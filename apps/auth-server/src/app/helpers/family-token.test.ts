@@ -11,7 +11,11 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
 import { decodeJwt, decodeProtectedHeader, importPKCS8, SignJWT } from 'jose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,9 +60,9 @@ const REENABLED_USER_DISABLED_AT = Date.now() - 300_000;
 const LIFTED_SUSPENDED_AT = Date.now() - 300_000;
 const REVOKED_JTI = 'revoked-jti';
 /** The check of the probe route that takes act-chain tokens (#523). */
-const actChainCheck = vi.fn<(request: FastifyRequest, claims: JWTPayload) => Promise<void>>(
-  async () => undefined
-);
+const actChainCheck = vi.fn<
+  (request: FastifyRequest, claims: JWTPayload) => Promise<void>
+>(async () => undefined);
 
 /**
  * Two realms, told apart by the host, as the realm resolver tells them
@@ -69,13 +73,24 @@ const actChainCheck = vi.fn<(request: FastifyRequest, claims: JWTPayload) => Pro
  */
 const HOST_B = 'b.test.example.com';
 const ISSUER_B = `https://${HOST_B}`;
-const REALM_A = { id: 'aaaaaaaa-0000-4000-8000-00000000000a', name: 'a', issuer: ISSUER };
-const REALM_B = { id: 'bbbbbbbb-0000-4000-8000-00000000000b', name: 'b', issuer: ISSUER_B };
+const REALM_A = {
+  id: 'aaaaaaaa-0000-4000-8000-00000000000a',
+  name: 'a',
+  issuer: ISSUER,
+};
+const REALM_B = {
+  id: 'bbbbbbbb-0000-4000-8000-00000000000b',
+  name: 'b',
+  issuer: ISSUER_B,
+};
 type TestRealm = typeof REALM_A;
 
 const USERS = new Map([
   [USER_ID, { id: USER_ID, enabled: true, realmId: REALM_A.id }],
-  [DISABLED_USER_ID, { id: DISABLED_USER_ID, enabled: false, realmId: REALM_A.id }],
+  [
+    DISABLED_USER_ID,
+    { id: DISABLED_USER_ID, enabled: false, realmId: REALM_A.id },
+  ],
   [USER_OF_B_ID, { id: USER_OF_B_ID, enabled: true, realmId: REALM_B.id }],
   [
     REENABLED_USER_ID,
@@ -96,15 +111,29 @@ const USERS = new Map([
  * suspended.
  */
 const CLIENTS = new Map([
-  [`${REALM_A.id}/client-1`, { clientId: 'client-1', enabled: true, suspended: false }],
-  [`${REALM_B.id}/client-1`, { clientId: 'client-1', enabled: true, suspended: false }],
+  [
+    `${REALM_A.id}/client-1`,
+    { clientId: 'client-1', enabled: true, suspended: false },
+  ],
+  [
+    `${REALM_B.id}/client-1`,
+    { clientId: 'client-1', enabled: true, suspended: false },
+  ],
   [`${REALM_A.id}/twin`, { clientId: 'twin', enabled: true, suspended: false }],
-  [`${REALM_B.id}/twin`, { clientId: 'twin', enabled: false, suspended: false }],
+  [
+    `${REALM_B.id}/twin`,
+    { clientId: 'twin', enabled: false, suspended: false },
+  ],
   [`${REALM_A.id}/solo`, { clientId: 'solo', enabled: true, suspended: false }],
   [`${REALM_A.id}/held`, { clientId: 'held', enabled: true, suspended: true }],
   [
     `${REALM_A.id}/lifted`,
-    { clientId: 'lifted', enabled: true, suspended: false, notValidBefore: LIFTED_SUSPENDED_AT },
+    {
+      clientId: 'lifted',
+      enabled: true,
+      suspended: false,
+      notValidBefore: LIFTED_SUSPENDED_AT,
+    },
   ],
 ]);
 
@@ -139,7 +168,9 @@ function withRealms(instance: FastifyInstance): void {
   } as never);
   instance.decorateRequest('realm', null);
   instance.addHook('onRequest', async (request) => {
-    request.realm = (request.headers.host === HOST_B ? REALM_B : REALM_A) as never;
+    request.realm = (
+      request.headers.host === HOST_B ? REALM_B : REALM_A
+    ) as never;
   });
 }
 
@@ -183,7 +214,11 @@ beforeEach(async () => {
       .privateKey.export({ type: 'pkcs8', format: 'pem' })
       .toString();
     realmKeys.set(realm.id, pem);
-    await signer.addRealm({ id: realm.id, issuer: realm.issuer, ed25519PrivateKey: pem });
+    await signer.addRealm({
+      id: realm.id,
+      issuer: realm.issuer,
+      ed25519PrivateKey: pem,
+    });
   }
   app = Fastify({ logger: false });
   withRealms(app);
@@ -197,7 +232,11 @@ beforeEach(async () => {
   for (const family of API_FAMILIES) {
     app.get(
       probePath(family),
-      { preHandler: requireFamilyToken(family, { subjects: ['user', 'client'] }) },
+      {
+        preHandler: requireFamilyToken(family, {
+          subjects: ['user', 'client'],
+        }),
+      },
       reply
     );
     app.get(
@@ -262,9 +301,14 @@ function mint(
 
 /** The `kid` of the realm's EdDSA `token_signing` key, as the signer lists it. */
 async function realmKid(realm: TestRealm): Promise<string> {
-  const keys = await signer.signer.getVerificationKeys('local', realm.id, 'token_signing');
+  const keys = await signer.signer.getVerificationKeys(
+    'local',
+    realm.id,
+    'token_signing'
+  );
   const key = keys.find((candidate) => candidate.algorithm === 'EdDSA');
-  if (key === undefined) throw new Error(`realm ${realm.name} has no EdDSA key`);
+  if (key === undefined)
+    throw new Error(`realm ${realm.name} has no EdDSA key`);
   return key.kid;
 }
 
@@ -288,7 +332,12 @@ async function signRaw(
     ...header,
   };
   if (protectedHeader['kid'] === undefined) delete protectedHeader['kid'];
-  return new SignJWT({ sub: USER_ID, client_id: 'client-1', iat: now, ...claims })
+  return new SignJWT({
+    sub: USER_ID,
+    client_id: 'client-1',
+    iat: now,
+    ...claims,
+  })
     .setProtectedHeader(protectedHeader)
     .sign(await importPKCS8(pem, 'EdDSA'));
 }
@@ -307,7 +356,10 @@ function call(path: string, token: string, scheme = 'Bearer', host?: string) {
   return app.inject({
     method: 'GET',
     url: path,
-    headers: { authorization: `${scheme} ${token}`, ...(host === undefined ? {} : { host }) },
+    headers: {
+      authorization: `${scheme} ${token}`,
+      ...(host === undefined ? {} : { host }),
+    },
   });
 }
 
@@ -315,7 +367,10 @@ describe('requireFamilyToken (#509)', () => {
   it.each(API_FAMILIES)(
     'admits a token for the %s family and puts its claims on the request',
     async (family) => {
-      for (const aud of [API_FAMILY_AUDIENCES[family], [API_FAMILY_AUDIENCES[family]]]) {
+      for (const aud of [
+        API_FAMILY_AUDIENCES[family],
+        [API_FAMILY_AUDIENCES[family]],
+      ]) {
         const response = await call(probePath(family), await mint({ aud }));
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({ sub: USER_ID, aud });
@@ -323,16 +378,19 @@ describe('requireFamilyToken (#509)', () => {
     }
   );
 
-  it.each(API_FAMILIES)('refuses another family’s token on the %s family', async (family) => {
-    for (const other of API_FAMILIES.filter((f) => f !== family)) {
-      const response = await call(
-        probePath(family),
-        await mint({ aud: API_FAMILY_AUDIENCES[other] })
-      );
-      expect(response.statusCode).toBe(401);
-      expect(response.json()).toMatchObject({ code: 'invalid_access_token' });
+  it.each(API_FAMILIES)(
+    'refuses another family’s token on the %s family',
+    async (family) => {
+      for (const other of API_FAMILIES.filter((f) => f !== family)) {
+        const response = await call(
+          probePath(family),
+          await mint({ aud: API_FAMILY_AUDIENCES[other] })
+        );
+        expect(response.statusCode).toBe(401);
+        expect(response.json()).toMatchObject({ code: 'invalid_access_token' });
+      }
     }
-  });
+  );
 
   describe('a token with two audiences', () => {
     it.each(API_FAMILIES)(
@@ -341,12 +399,19 @@ describe('requireFamilyToken (#509)', () => {
         const own = API_FAMILY_AUDIENCES[family];
         for (const aud of [
           [own, 'https://mcp.example.com'],
-          [own, API_FAMILY_AUDIENCES[API_FAMILIES.find((f) => f !== family) ?? 'admin']],
+          [
+            own,
+            API_FAMILY_AUDIENCES[
+              API_FAMILIES.find((f) => f !== family) ?? 'admin'
+            ],
+          ],
           [own, own],
         ]) {
           const response = await call(probePath(family), await mint({ aud }));
           expect(response.statusCode).toBe(401);
-          expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
+          expect(response.headers['www-authenticate']).toContain(
+            'error="invalid_token"'
+          );
         }
       }
     );
@@ -360,13 +425,23 @@ describe('requireFamilyToken (#509)', () => {
         // The same claims with the header the server stamps are admitted, so
         // only the header can be what refuses the others.
         expect(
-          (await call(probePath(family), await signRaw({ typ: 'at+jwt' }, claims))).statusCode
+          (
+            await call(
+              probePath(family),
+              await signRaw({ typ: 'at+jwt' }, claims)
+            )
+          ).statusCode
         ).toBe(200);
 
         for (const header of [{}, { typ: 'JWT' }]) {
-          const response = await call(probePath(family), await signRaw(header, claims));
+          const response = await call(
+            probePath(family),
+            await signRaw(header, claims)
+          );
           expect(response.statusCode).toBe(401);
-          expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
+          expect(response.headers['www-authenticate']).toContain(
+            'error="invalid_token"'
+          );
         }
       }
     );
@@ -377,14 +452,19 @@ describe('requireFamilyToken (#509)', () => {
 
     // #510: an agent's exchanged token never stands for an admin's passkey
     // sign-in, nor manages a developer's clients.
-    it.each(['developer', 'admin'] as const)('is refused on the %s family', async (family) => {
-      const response = await call(
-        probePath(family),
-        await mint({ aud: API_FAMILY_AUDIENCES[family], act })
-      );
-      expect(response.statusCode).toBe(401);
-      expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
-    });
+    it.each(['developer', 'admin'] as const)(
+      'is refused on the %s family',
+      async (family) => {
+        const response = await call(
+          probePath(family),
+          await mint({ aud: API_FAMILY_AUDIENCES[family], act })
+        );
+        expect(response.statusCode).toBe(401);
+        expect(response.headers['www-authenticate']).toContain(
+          'error="invalid_token"'
+        );
+      }
+    );
 
     // #523: the default is deny. An account route takes a token with an act
     // chain only when it declares so, after its own check of the chain.
@@ -398,8 +478,12 @@ describe('requireFamilyToken (#509)', () => {
       expect(actChainCheck).not.toHaveBeenCalled();
       // A token with no act chain passes the same route.
       expect(
-        (await call(probePath('account'), await mint({ aud: API_FAMILY_AUDIENCES.account })))
-          .statusCode
+        (
+          await call(
+            probePath('account'),
+            await mint({ aud: API_FAMILY_AUDIENCES.account })
+          )
+        ).statusCode
       ).toBe(200);
     });
 
@@ -458,7 +542,10 @@ describe('requireFamilyToken (#509)', () => {
 
     it('refuses to build a route that takes act-chain tokens without checking them', () => {
       expect(() =>
-        requireFamilyToken('account', { subjects: ['user'], allowActChain: true })
+        requireFamilyToken('account', {
+          subjects: ['user'],
+          allowActChain: true,
+        })
       ).toThrow(/checks them/);
     });
   });
@@ -475,7 +562,10 @@ describe('requireFamilyToken (#509)', () => {
         { ...claims, jti: '' },
         { ...claims, jti: 42 },
       ]) {
-        const response = await call(probePath(family), await signRaw({ typ: 'at+jwt' }, changed));
+        const response = await call(
+          probePath(family),
+          await signRaw({ typ: 'at+jwt' }, changed)
+        );
         expect(response.statusCode).toBe(401);
       }
     }
@@ -486,31 +576,50 @@ describe('requireFamilyToken (#509)', () => {
     for (const token of [
       await mint({}),
       await signRaw({ typ: 'at+jwt' }, { ...claims, aud: undefined }),
-      await signRaw({ typ: 'at+jwt' }, { ...claims, exp: Math.floor(Date.now() / 1000) - 60 }),
+      await signRaw(
+        { typ: 'at+jwt' },
+        { ...claims, exp: Math.floor(Date.now() / 1000) - 60 }
+      ),
       await signRaw({ typ: 'at+jwt' }, { ...claims, jti: REVOKED_JTI }),
     ]) {
       const response = await call(probePath('account'), token);
       expect(response.statusCode).toBe(401);
-      expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
+      expect(response.headers['www-authenticate']).toContain(
+        'error="invalid_token"'
+      );
     }
   });
 
   it('answers a missing or malformed credential with the RFC 6750 challenge', async () => {
     // No credentials: `unauthorized`, and a challenge that names no error
     // (RFC 6750 §3.1), as on every bearer-protected route.
-    for (const headers of [{}, { authorization: 'Basic dXNlcjpwYXNz' }, { authorization: '' }]) {
-      const missing = await app.inject({ method: 'GET', url: probePath('developer'), headers });
+    for (const headers of [
+      {},
+      { authorization: 'Basic dXNlcjpwYXNz' },
+      { authorization: '' },
+    ]) {
+      const missing = await app.inject({
+        method: 'GET',
+        url: probePath('developer'),
+        headers,
+      });
       expect(missing.statusCode).toBe(401);
-      expect(missing.headers['content-type']).toMatch(/^application\/problem\+json/);
+      expect(missing.headers['content-type']).toMatch(
+        /^application\/problem\+json/
+      );
       expect(missing.json()).toMatchObject({ code: 'unauthorized' });
       expect(missing.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
     }
 
     const malformed = await call(probePath('developer'), 'not-a-jwt');
     expect(malformed.statusCode).toBe(401);
-    expect(malformed.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(malformed.headers['content-type']).toMatch(
+      /^application\/problem\+json/
+    );
     expect(malformed.json()).toMatchObject({ code: 'invalid_access_token' });
-    expect(malformed.headers['www-authenticate']).toContain('error="invalid_token"');
+    expect(malformed.headers['www-authenticate']).toContain(
+      'error="invalid_token"'
+    );
   });
 
   describe('the issuer rule', () => {
@@ -518,7 +627,10 @@ describe('requireFamilyToken (#509)', () => {
       // Signed with the request realm's own key, so only its issuer refuses it.
       const response = await call(
         probePath('admin'),
-        await signRaw({ typ: 'at+jwt' }, { ...familyClaims('admin'), iss: OTHER_ISSUER })
+        await signRaw(
+          { typ: 'at+jwt' },
+          { ...familyClaims('admin'), iss: OTHER_ISSUER }
+        )
       );
       expect(response.statusCode).toBe(401);
       expect(response.json()).toMatchObject({
@@ -536,7 +648,9 @@ describe('requireFamilyToken (#509)', () => {
       expect(decodeJwt(ofB).iss).toBe(ISSUER_B);
 
       expect((await call(probePath('account'), minted)).statusCode).toBe(200);
-      expect((await call(probePath('account'), ofB, 'Bearer', HOST_B)).statusCode).toBe(200);
+      expect(
+        (await call(probePath('account'), ofB, 'Bearer', HOST_B)).statusCode
+      ).toBe(200);
 
       // At the other realm, each is refused on its key, before its subject is
       // looked up: no key of that realm verifies it.
@@ -545,7 +659,12 @@ describe('requireFamilyToken (#509)', () => {
         [minted, HOST_B],
         [ofB, undefined],
       ] as const) {
-        const response = await call(probePath('account'), token, 'Bearer', host);
+        const response = await call(
+          probePath('account'),
+          token,
+          'Bearer',
+          host
+        );
         expect(response.statusCode).toBe(401);
         expect(response.json()).toMatchObject({
           code: 'invalid_access_token',
@@ -568,7 +687,12 @@ describe('requireFamilyToken (#509)', () => {
         [namesA, HOST_B],
         [namesB, undefined],
       ] as const) {
-        const response = await call(probePath('account'), token, 'Bearer', host);
+        const response = await call(
+          probePath('account'),
+          token,
+          'Bearer',
+          host
+        );
         expect(response.statusCode).toBe(401);
         expect(response.json()).toMatchObject({
           code: 'invalid_access_token',
@@ -586,7 +710,9 @@ describe('requireFamilyToken (#509)', () => {
 
       vi.mocked(realmIssuer).mockClear();
       const ofB = await mint({ aud: account, sub: USER_OF_B_ID }, REALM_B);
-      expect((await call(probePath('account'), ofB, 'Bearer', HOST_B)).statusCode).toBe(200);
+      expect(
+        (await call(probePath('account'), ofB, 'Bearer', HOST_B)).statusCode
+      ).toBe(200);
       expect(realmIssuer).toHaveBeenCalledWith(REALM_B);
 
       // The rule compares with what the helper answers: when it names another
@@ -611,11 +737,19 @@ describe('requireFamilyToken (#509)', () => {
       // `JWT_ISSUER` with its trailing slash is refused until it expires, as
       // the changelog of #491 says.
       const legacy = (iss: string) =>
-        signRaw({ typ: 'at+jwt', kid: undefined }, { ...familyClaims('account'), iss });
+        signRaw(
+          { typ: 'at+jwt', kid: undefined },
+          { ...familyClaims('account'), iss }
+        );
       const legacyToken = await legacy(ISSUER);
       expect(decodeProtectedHeader(legacyToken)).not.toHaveProperty('kid');
-      expect((await call(probePath('account'), legacyToken)).statusCode).toBe(200);
-      const withSlash = await call(probePath('account'), await legacy(`${ISSUER}/`));
+      expect((await call(probePath('account'), legacyToken)).statusCode).toBe(
+        200
+      );
+      const withSlash = await call(
+        probePath('account'),
+        await legacy(`${ISSUER}/`)
+      );
       expect(withSlash.statusCode).toBe(401);
       expect(withSlash.json()).toMatchObject({ detail: ISSUER_NOT_ACCEPTED });
     });
@@ -628,11 +762,17 @@ describe('requireFamilyToken (#509)', () => {
       };
       const local = await localApp(
         '/admin/v1-rc.0/probe',
-        requireFamilyToken('admin', { issuerResolver: otherOnly, subjects: ['user'] })
+        requireFamilyToken('admin', {
+          issuerResolver: otherOnly,
+          subjects: ['user'],
+        })
       );
       try {
         const claims = familyClaims('admin');
-        const fromOther = await signRaw({ typ: 'at+jwt' }, { ...claims, iss: OTHER_ISSUER });
+        const fromOther = await signRaw(
+          { typ: 'at+jwt' },
+          { ...claims, iss: OTHER_ISSUER }
+        );
         const fromOwn = await signRaw({ typ: 'at+jwt' }, claims);
         const send = (token: string) =>
           local.inject({
@@ -659,7 +799,10 @@ describe('requireFamilyToken (#509)', () => {
       };
       const local = await localApp(
         '/account/v1-rc.1/probe',
-        requireFamilyToken('account', { issuerResolver: anyIssuer, subjects: ['user'] })
+        requireFamilyToken('account', {
+          issuerResolver: anyIssuer,
+          subjects: ['user'],
+        })
       );
       try {
         const send = (token: string) =>
@@ -699,12 +842,17 @@ describe('requireFamilyToken (#509)', () => {
         aud: API_FAMILY_AUDIENCES.account,
         scope: 'probe:write openid probe:read',
       });
-      expect((await call(probePath('account', 'scoped'), token)).statusCode).toBe(200);
+      expect(
+        (await call(probePath('account', 'scoped'), token)).statusCode
+      ).toBe(200);
     });
 
     it('answers 403 forbidden with an insufficient_scope challenge naming the scopes', async () => {
       for (const scope of [undefined, 'probe:read', 'probe:readwrite']) {
-        const token = await mint({ aud: API_FAMILY_AUDIENCES.admin, ...(scope ? { scope } : {}) });
+        const token = await mint({
+          aud: API_FAMILY_AUDIENCES.admin,
+          ...(scope ? { scope } : {}),
+        });
         const response = await call(probePath('admin', 'scoped'), token);
         expect(response.statusCode).toBe(403);
         // One answer for a missing scope, the one every route gives (#509).
@@ -717,16 +865,31 @@ describe('requireFamilyToken (#509)', () => {
 
     it('checks the audience before the scopes', async () => {
       const token = await mint({ aud: API_FAMILY_AUDIENCES.developer });
-      expect((await call(probePath('admin', 'scoped'), token)).statusCode).toBe(401);
+      expect((await call(probePath('admin', 'scoped'), token)).statusCode).toBe(
+        401
+      );
     });
 
     it("checks the subject's realm before the scopes", async () => {
-      const token = await mint({ aud: API_FAMILY_AUDIENCES.admin, scope: 'probe:read' });
-      expect((await call(probePath('admin', 'scoped'), token)).statusCode).toBe(403);
+      const token = await mint({
+        aud: API_FAMILY_AUDIENCES.admin,
+        scope: 'probe:read',
+      });
+      expect((await call(probePath('admin', 'scoped'), token)).statusCode).toBe(
+        403
+      );
       // Realm A's user, in a token realm B minted: its key and issuer pass at
       // realm B, so the subject is what refuses it, with 401 and not 403.
-      const atB = await mint({ aud: API_FAMILY_AUDIENCES.admin, scope: 'probe:read' }, REALM_B);
-      const response = await call(probePath('admin', 'scoped'), atB, 'Bearer', HOST_B);
+      const atB = await mint(
+        { aud: API_FAMILY_AUDIENCES.admin, scope: 'probe:read' },
+        REALM_B
+      );
+      const response = await call(
+        probePath('admin', 'scoped'),
+        atB,
+        'Bearer',
+        HOST_B
+      );
       expect(response.statusCode).toBe(401);
       expect(response.json()).toMatchObject({
         detail: 'Access token subject is not an active user',
@@ -758,12 +921,16 @@ describe('requireFamilyToken (#509)', () => {
         code: 'invalid_access_token',
         detail: 'Access token subject is not an active user',
       });
-      expect(atB.headers['www-authenticate']).toContain('error="invalid_token"');
+      expect(atB.headers['www-authenticate']).toContain(
+        'error="invalid_token"'
+      );
     });
 
     it("admits a realm-B user's token at realm B only", async () => {
       const token = await mint({ aud: account, sub: USER_OF_B_ID }, REALM_B);
-      expect((await call(probePath('account'), token, 'Bearer', HOST_B)).statusCode).toBe(200);
+      expect(
+        (await call(probePath('account'), token, 'Bearer', HOST_B)).statusCode
+      ).toBe(200);
       // At realm A, neither its key, its issuer nor its subject is realm A's.
       expect((await call(probePath('account'), token)).statusCode).toBe(401);
       const minted = await mint({ aud: account, sub: USER_OF_B_ID });
@@ -772,12 +939,18 @@ describe('requireFamilyToken (#509)', () => {
 
     it('refuses a disabled user, an unknown one and a subject that is no user id', async () => {
       for (const sub of [DISABLED_USER_ID, UNKNOWN_USER_ID, 'not-a-uuid']) {
-        const response = await call(probePath('account'), await mint({ aud: account, sub }));
+        const response = await call(
+          probePath('account'),
+          await mint({ aud: account, sub })
+        );
         expect(response.statusCode, sub).toBe(401);
         expect(response.json()).toMatchObject({ code: 'invalid_access_token' });
       }
       // A subject that is no UUID never reaches the users table.
-      expect(findUserById).not.toHaveBeenCalledWith(expect.anything(), 'not-a-uuid');
+      expect(findUserById).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'not-a-uuid'
+      );
     });
 
     it('refuses a token minted before its user was last disabled, as a disabled user’s token (#748)', async () => {
@@ -802,11 +975,14 @@ describe('requireFamilyToken (#509)', () => {
       });
       // One answer: the caller cannot tell the two apart. Only the trace id,
       // the request's own, differs.
-      const { trace_id: _issuedBeforeTrace, ...issuedBeforeBody } = issuedBefore.json();
+      const { trace_id: _issuedBeforeTrace, ...issuedBeforeBody } =
+        issuedBefore.json();
       const { trace_id: _disabledTrace, ...disabledBody } = disabled.json();
       expect(issuedBefore.statusCode).toBe(disabled.statusCode);
       expect(issuedBeforeBody).toEqual(disabledBody);
-      expect(issuedBefore.headers['www-authenticate']).toBe(disabled.headers['www-authenticate']);
+      expect(issuedBefore.headers['www-authenticate']).toBe(
+        disabled.headers['www-authenticate']
+      );
     });
 
     it('admits a token minted after its user was enabled again (#748)', async () => {
@@ -826,7 +1002,12 @@ describe('requireFamilyToken (#509)', () => {
           probePath('account'),
           await signRaw(
             { typ: 'at+jwt' },
-            { ...familyClaims('account'), sub, client_id: 'lifted', iat: iatBefore }
+            {
+              ...familyClaims('account'),
+              sub,
+              client_id: 'lifted',
+              iat: iatBefore,
+            }
           )
         );
         expect(before.statusCode, sub).toBe(401);
@@ -848,15 +1029,23 @@ describe('requireFamilyToken (#509)', () => {
       // token for it is admitted at A and refused at B.
       const twin = await mint({ aud: account, sub: 'twin', clientId: 'twin' });
       expect((await call(probePath('account'), twin)).statusCode).toBe(200);
-      const twinOfB = await mint({ aud: account, sub: 'twin', clientId: 'twin' }, REALM_B);
+      const twinOfB = await mint(
+        { aud: account, sub: 'twin', clientId: 'twin' },
+        REALM_B
+      );
       const atB = await call(probePath('account'), twinOfB, 'Bearer', HOST_B);
       expect(atB.statusCode).toBe(401);
       expect(atB.json()).toMatchObject({ code: 'invalid_access_token' });
       expect(findClientByClientId).toHaveBeenCalledWith(REALM_B.id, 'twin');
 
       // `solo` names no client of realm B; `held` is suspended.
-      const solo = await mint({ aud: account, sub: 'solo', clientId: 'solo' }, REALM_B);
-      expect((await call(probePath('account'), solo, 'Bearer', HOST_B)).statusCode).toBe(401);
+      const solo = await mint(
+        { aud: account, sub: 'solo', clientId: 'solo' },
+        REALM_B
+      );
+      expect(
+        (await call(probePath('account'), solo, 'Bearer', HOST_B)).statusCode
+      ).toBe(401);
       expect(findClientByClientId).toHaveBeenCalledWith(REALM_B.id, 'solo');
       const held = await mint({ aud: account, sub: 'held', clientId: 'held' });
       expect((await call(probePath('account'), held)).statusCode).toBe(401);
@@ -864,12 +1053,24 @@ describe('requireFamilyToken (#509)', () => {
 
     it('refuses a subject of a kind the route does not admit', async () => {
       const user = await mint({ aud: account });
-      const client = await mint({ aud: account, sub: 'twin', clientId: 'twin' });
+      const client = await mint({
+        aud: account,
+        sub: 'twin',
+        clientId: 'twin',
+      });
 
-      expect((await call(probePath('account', 'users'), user)).statusCode).toBe(200);
-      expect((await call(probePath('account', 'users'), client)).statusCode).toBe(401);
-      expect((await call(probePath('account', 'clients'), client)).statusCode).toBe(200);
-      expect((await call(probePath('account', 'clients'), user)).statusCode).toBe(401);
+      expect((await call(probePath('account', 'users'), user)).statusCode).toBe(
+        200
+      );
+      expect(
+        (await call(probePath('account', 'users'), client)).statusCode
+      ).toBe(401);
+      expect(
+        (await call(probePath('account', 'clients'), client)).statusCode
+      ).toBe(200);
+      expect(
+        (await call(probePath('account', 'clients'), user)).statusCode
+      ).toBe(401);
     });
 
     it('is required: a family route admits at least one kind of subject', () => {

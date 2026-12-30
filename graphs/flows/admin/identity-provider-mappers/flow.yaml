@@ -50,6 +50,14 @@ scope:
       already (409), an attribute the schema lost since (422), the approval and the If-Match"
     - 'what a mapper does at a sign-in (flows/federation/upstream-sign-in, flows/federation/upstream-link)'
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers
+    - PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers/{mapperId}
+  admin-console:
+    - /identity-providers/{provider}
+
 context:
   mappers:
     values: [none, some, full]
@@ -127,7 +135,14 @@ effects:
   # Another admin changed, added or deleted one since: the tab reads the mappers again.
   readAgain:
     {
-      set: { moved: false, change: none, typed: false, editor: closed, editorSays: nothing },
+      set:
+        {
+          moved: false,
+          change: none,
+          typed: false,
+          editor: closed,
+          editorSays: nothing,
+        },
       havoc: [mappers],
     }
 
@@ -167,33 +182,33 @@ states:
       What a mapper does and that the first of two that write one attribute wins; the mappers in their order, each headed
       by its place and its name, with Edit and Delete, or that there is none; the default mappers, folded; and Add a
       mapper, disabled with a note once the provider holds 50. After a change refused because the mapper moved, a
-      warning says so, with a link that loads the tab again, and everything else is disabled.
-    source: apps/admin-console/src/components/upstream-mappers.tsx:129
+      warning says so, with a link that loads the tab again, and everything else is disabled, an editor left open too.
+    source: apps/admin-console/src/components/upstream-mappers.tsx:143
     on:
       ADD:
         target: editing
         guard: canAdd
         effect: [openNew]
         say: 'the admin presses Add a mapper: the editor opens, empty, and takes the focus'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:277
+        source: apps/admin-console/src/components/upstream-mappers.tsx:306
       EDIT:
         target: editing
         guard: hasMappers
         effect: [openMapper]
         say: "the admin presses a mapper's Edit: the editor opens with the mapper"
-        source: apps/admin-console/src/components/upstream-mappers.tsx:266
+        source: apps/admin-console/src/components/upstream-mappers.tsx:295
       DELETE:
         target: confirmingDelete
         guard: hasMappers
         effect: [chooseDelete]
         say: "the admin presses a mapper's Delete"
-        source: apps/admin-console/src/components/upstream-mappers.tsx:267
+        source: apps/admin-console/src/components/upstream-mappers.tsx:296
       RELOAD:
         target: listShown
         guard: moved
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the mappers as they now stand'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:252
+        source: apps/admin-console/src/components/upstream-mappers.tsx:277
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab: the settings tab, the way back to the list, or the navigation'
@@ -205,50 +220,50 @@ states:
       user profile schema; the transform; and Review the change and Cancel. The list stays, its Edit and Delete enabled.
       After a Review the change with faults, each is said under its field; after one with the mapper as it is, a status
       says nothing changed.
-    source: apps/admin-console/src/components/upstream-mappers.tsx:418
+    source: apps/admin-console/src/components/upstream-mappers.tsx:461
     on:
       TYPE:
         target: editing
         effect: [fixEntry]
         say: 'the admin fills the editor in, or corrects it'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:449
+        source: apps/admin-console/src/components/upstream-mappers.tsx:492
       REVIEW:
         - guard: entryRefused
           target: editing
           effect: [sayFaults]
           say: 'the admin presses Review the change with a mapper the admin API would refuse: nothing is sent'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:494
+          source: apps/admin-console/src/components/upstream-mappers.tsx:544
         - guard: unchangedUpdate
           target: editing
           effect: [sayUnchanged]
           say: 'the admin presses Review the change with the mapper as it is: nothing is sent, and the editor says so'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:200
+          source: apps/admin-console/src/components/upstream-mappers.tsx:218
         - guard: editingNew
           target: reviewing
           effect: [reviewNew]
           say: "the admin presses Review the change: the new mapper's review opens"
-          source: apps/admin-console/src/components/upstream-mappers.tsx:180
+          source: apps/admin-console/src/components/upstream-mappers.tsx:198
         - target: reviewing
           effect: [reviewMapper]
           say: "the admin presses Review the change: the change's review opens"
-          source: apps/admin-console/src/components/upstream-mappers.tsx:206
+          source: apps/admin-console/src/components/upstream-mappers.tsx:224
       EDIT:
         target: editing
         guard: hasMappers
         effect: [openMapper]
         say: "the admin presses another mapper's Edit: the editor opens again with that mapper"
-        source: apps/admin-console/src/components/upstream-mappers.tsx:266
+        source: apps/admin-console/src/components/upstream-mappers.tsx:295
       DELETE:
         target: confirmingDelete
         guard: hasMappers
         effect: [chooseDelete]
         say: "the admin presses a mapper's Delete: the editor stays open behind the dialog"
-        source: apps/admin-console/src/components/upstream-mappers.tsx:267
+        source: apps/admin-console/src/components/upstream-mappers.tsx:296
       CANCEL:
         target: listShown
         effect: [closeEditor]
         say: 'the admin presses Cancel: the editor closes, and nothing is sent'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:294
+        source: apps/admin-console/src/components/upstream-mappers.tsx:331
 
   confirmingDelete:
     title: Ask for the mapper's name, typed
@@ -256,48 +271,48 @@ states:
       The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the mapper's
       name, which says what a deletion does to the attribute; and a field for the phrase, the mapper's name. Review the
       deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/components/upstream-mappers.tsx:298
+    source: apps/admin-console/src/components/upstream-mappers.tsx:335
     on:
       TYPE:
         target: confirmingDelete
         effect: [typePhrase]
         say: "the admin types the mapper's name"
-        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+        source: libs/ui/src/interactive/confirm-dialog.tsx:110
       CONFIRM:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:302
+        source: apps/admin-console/src/components/upstream-mappers.tsx:341
       CANCEL:
         - guard: editorOpen
           target: editing
           say: 'Cancel or Escape close the dialog: nothing is sent, and the editor is as it was'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:303
+          source: apps/admin-console/src/components/upstream-mappers.tsx:342
         - target: listShown
           say: 'Cancel or Escape close the dialog: nothing is sent'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:303
+          source: apps/admin-console/src/components/upstream-mappers.tsx:342
 
   reviewing:
     title: Review the mapper's addition, change or deletion before saving it
     description: >-
       What the change does, and the diff the console describes: an addition's lines are the name, the claim, the
       attribute and the transform, each from none; a change's the lines that differ; a deletion's each to none. Every line
-      but the name is marked loosening, as the server counts a mapper's change. The list, the editor and Add a mapper are
-      disabled while the review is open.
-    source: apps/admin-console/src/components/client-review.tsx:66
+      but the name is marked loosening, as the server counts a mapper's change. Edit, Delete, Add a mapper and the
+      editor's two buttons are disabled while the review is open; what is typed in the editor then is not in the change.
+    source: apps/admin-console/src/components/client-review.tsx:72
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         - guard: editorOpen
           target: editing
           say: 'the admin presses Back to editing: the review closes, nothing is sent, and the editor keeps what was typed'
-          source: apps/admin-console/src/components/client-review.tsx:70
+          source: apps/admin-console/src/components/client-review.tsx:76
         - target: listShown
           say: 'the admin presses Back to editing: the review closes, and nothing is sent'
-          source: apps/admin-console/src/components/client-review.tsx:70
+          source: apps/admin-console/src/components/client-review.tsx:76
 
   steppingUp:
     title: Run the change through the step-up
@@ -306,70 +321,69 @@ states:
       or the document that changed, or upstreamProviders.mappers.delete, the last two with If-Match naming the mapper's
       version, to the console's step-up function, which files its approval; the admin approves it with a passkey on the
       approval page, a second admin too where the realm's two-admin rule names the operation, and it runs once.
-    source: apps/admin-console/src/components/administration.tsx:139
+    source: apps/admin-console/src/components/administration.tsx:141
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: deleting
           target: deleted
           say: 'the mapper was deleted: the console loads the tab again with ?done=mapper-deleted'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:153
+          source: apps/admin-console/src/components/upstream-mappers.tsx:167
         - guard: updating
           target: updated
           say: 'the mapper changed: the console loads the tab again with ?done=mapper-updated'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:153
+          source: apps/admin-console/src/components/upstream-mappers.tsx:167
         - target: created
           say: 'the mapper was added: the console loads the tab again with ?done=mapper-created'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:153
+          source: apps/admin-console/src/components/upstream-mappers.tsx:167
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change (a name taken among
           them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
       FAIL.moved:
         target: notMade
         effect: [markMoved]
         say: 'the admin API answers 412 or 404: the mapper changed or went since the tab read it'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:145
+        source: apps/admin-console/src/components/upstream-mappers.tsx:159
 
   notMade:
     title: Say the change was not made
     description: >-
       Under the diff, what the step-up answered. Nothing changed, and the diff stays. When the mapper changed since the
       tab loaded, a warning over the review says so, with a link that loads the tab again.
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         - guard: moved
           target: listShown
-          effect: [closeEditor]
-          say: 'the admin presses Back to editing: the warning stays, and an open editor takes no change'
-          source: apps/admin-console/src/components/upstream-mappers.tsx:148
+          say: 'the admin presses Back to editing: the warning stays, and an editor that was open stays, disabled'
+          source: apps/admin-console/src/components/upstream-mappers.tsx:162
         - guard: editorOpen
           target: editing
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/components/client-review.tsx:70
+          source: apps/admin-console/src/components/client-review.tsx:76
         - target: listShown
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/components/client-review.tsx:70
+          source: apps/admin-console/src/components/client-review.tsx:76
       RELOAD:
         target: listShown
         guard: moved
         effect: [readAgain]
         say: 'the admin follows Load the page again'
-        source: apps/admin-console/src/components/upstream-mappers.tsx:252
+        source: apps/admin-console/src/components/upstream-mappers.tsx:277
 
   # The outcomes, each of which takes the focus.
 
   created:
     type: final
     title: Say the mapper was added, on the tab loaded again
-    source: apps/admin-console/src/components/upstream-mappers.tsx:192
+    source: apps/admin-console/src/components/upstream-mappers.tsx:210
     response:
       body:
         {
@@ -379,7 +393,7 @@ states:
   updated:
     type: final
     title: Say the mapper was changed, on the tab loaded again
-    source: apps/admin-console/src/components/upstream-mappers.tsx:216
+    source: apps/admin-console/src/components/upstream-mappers.tsx:237
     response:
       body:
         {
@@ -389,7 +403,7 @@ states:
   deleted:
     type: final
     title: Say the mapper was deleted, on the tab loaded again
-    source: apps/admin-console/src/components/upstream-mappers.tsx:237
+    source: apps/admin-console/src/components/upstream-mappers.tsx:258
     response:
       body:
         {
@@ -406,16 +420,16 @@ assertions:
   - id: never-deletes-untyped
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
     say: "A mapper's deletion is reviewed, and run, only once the mapper's name is typed"
-    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+    source: libs/ui/src/interactive/confirm-dialog.tsx:96
   - id: no-identity-or-privilege-from-a-provider
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'created', 'updated'] and change in ['create', 'update'] and entry != 'valid'"
     say: 'No mapper that writes an identifier, a role, a group or a verified flag is reviewed or sent'
-    source: apps/admin-console/src/components/upstream-mappers.tsx:494
+    source: apps/admin-console/src/components/upstream-mappers.tsx:544
   - id: no-addition-past-the-limit
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'created'] and change == 'create' and mappers == 'full'"
     say: 'A provider that holds 50 mappers is offered no new one'
-    source: apps/admin-console/src/components/upstream-mappers.tsx:149
+    source: apps/admin-console/src/components/upstream-mappers.tsx:163
   - id: nothing-offered-once-moved
     never: "state in ['editing', 'confirmingDelete', 'reviewing'] and moved"
     say: 'Once a change was refused because a mapper changed since, the tab offers no change until it loads again'
-    source: apps/admin-console/src/components/upstream-mappers.tsx:148
+    source: apps/admin-console/src/components/upstream-mappers.tsx:162

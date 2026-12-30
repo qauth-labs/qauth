@@ -58,13 +58,18 @@ describe('the TOTP algorithm (RFC 6238, ADR-020 §3)', () => {
       [20_000_000_000, '65353130'],
     ];
     for (const [seconds, eight] of vectors) {
-      expect(totpCode(RFC_SECRET, totpStep(seconds * 1000)), String(seconds)).toBe(eight.slice(2));
+      expect(
+        totpCode(RFC_SECRET, totpStep(seconds * 1000)),
+        String(seconds)
+      ).toBe(eight.slice(2));
     }
   });
 
   it("gives RFC 4226 Appendix D's HOTP values", () => {
     const expected = ['755224', '287082', '359152', '969429', '338314'];
-    expected.forEach((value, counter) => expect(hotp(RFC_SECRET, counter)).toBe(value));
+    expected.forEach((value, counter) =>
+      expect(hotp(RFC_SECRET, counter)).toBe(value)
+    );
     expect(() => hotp(RFC_SECRET, -1)).toThrow();
     expect(() => hotp(RFC_SECRET, 1.5)).toThrow();
   });
@@ -79,12 +84,14 @@ describe('the TOTP algorithm (RFC 6238, ADR-020 §3)', () => {
   it('matches one step of tolerance either way, and no further', () => {
     const now = totpStep(T0);
     for (const offset of [-1, 0, 1]) {
-      expect(matchTotpCode(RFC_SECRET, totpCode(RFC_SECRET, now + offset), T0, -1)).toBe(
-        now + offset
-      );
+      expect(
+        matchTotpCode(RFC_SECRET, totpCode(RFC_SECRET, now + offset), T0, -1)
+      ).toBe(now + offset);
     }
     for (const offset of [-2, 2]) {
-      expect(matchTotpCode(RFC_SECRET, totpCode(RFC_SECRET, now + offset), T0, -1)).toBeNull();
+      expect(
+        matchTotpCode(RFC_SECRET, totpCode(RFC_SECRET, now + offset), T0, -1)
+      ).toBeNull();
     }
   });
 
@@ -94,7 +101,9 @@ describe('the TOTP algorithm (RFC 6238, ADR-020 §3)', () => {
     expect(matchTotpCode(RFC_SECRET, previous, T0, now - 2)).toBe(now - 1);
     expect(matchTotpCode(RFC_SECRET, previous, T0, now - 1)).toBeNull();
     expect(matchTotpCode(RFC_SECRET, previous, T0, now)).toBeNull();
-    expect(matchTotpCode(RFC_SECRET, totpCode(RFC_SECRET, now + 1), T0, now)).toBe(now + 1);
+    expect(
+      matchTotpCode(RFC_SECRET, totpCode(RFC_SECRET, now + 1), T0, now)
+    ).toBe(now + 1);
   });
 
   it('refuses anything but six digits, matching it as long', () => {
@@ -108,13 +117,20 @@ describe('the TOTP algorithm (RFC 6238, ADR-020 §3)', () => {
       '12a456',
       '٠١٢٣٤٥',
     ]) {
-      expect(matchTotpCode(RFC_SECRET, bad, T0, -1), JSON.stringify(bad)).toBeNull();
+      expect(
+        matchTotpCode(RFC_SECRET, bad, T0, -1),
+        JSON.stringify(bad)
+      ).toBeNull();
     }
   });
 
   it("builds an otpauth URI the set-up step's grammar accepts", () => {
     const secret = base32Encode(RFC_SECRET);
-    const uri = otpauthUri({ secret, issuer: 'auth.example.com', account: 'alice@example.com' });
+    const uri = otpauthUri({
+      secret,
+      issuer: 'auth.example.com',
+      account: 'alice@example.com',
+    });
     expect(uri).toBe(
       `otpauth://totp/auth.example.com:alice%40example.com?secret=${secret}&issuer=auth.example.com&algorithm=SHA1&digits=6&period=30`
     );
@@ -124,9 +140,10 @@ describe('the TOTP algorithm (RFC 6238, ADR-020 §3)', () => {
       issuer: 'Ex "ample" <corp> \\ ünï',
       account: `${'a'.repeat(300)} &secret=AAAA#frag`,
     });
-    expect(grammarStep('totp_setup').personal.safeParse({ secret, otpauth_uri: odd }).success).toBe(
-      true
-    );
+    expect(
+      grammarStep('totp_setup').personal.safeParse({ secret, otpauth_uri: odd })
+        .success
+    ).toBe(true);
     expect(new URL(odd).searchParams.getAll('secret')).toEqual([secret]);
   });
 });
@@ -157,7 +174,8 @@ function recordingStore(initial: StoredTotp | null = null) {
 /** A cipher that seals reversibly (XOR and a tag), and keeps every secret it opened, to check each is wiped. */
 function trackingCipher() {
   const opened: Uint8Array[] = [];
-  const pad = (bytes: Uint8Array) => Buffer.from(bytes.map((byte, i) => byte ^ (0x5a + i)));
+  const pad = (bytes: Uint8Array) =>
+    Buffer.from(bytes.map((byte, i) => byte ^ (0x5a + i)));
   const cipher: TotpCipher = {
     async seal({ secret }) {
       return `v1.k.AAAAAAAAAAAAAAAA.${pad(secret).toString('base64url')}`;
@@ -165,7 +183,9 @@ function trackingCipher() {
     async open({ sealed }) {
       const body = sealed.split('.')[3];
       if (body === undefined) throw new Error('not a ciphertext');
-      const secret = new Uint8Array(pad(new Uint8Array(Buffer.from(body, 'base64url'))));
+      const secret = new Uint8Array(
+        pad(new Uint8Array(Buffer.from(body, 'base64url')))
+      );
       opened.push(secret);
       return secret;
     },
@@ -230,7 +250,11 @@ describe('the TOTP service: a code works once', () => {
       disabled: false,
     });
     const verify = (step: number) =>
-      built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code: totpCode(RFC_SECRET, step) });
+      built.totp.verify({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        code: totpCode(RFC_SECRET, step),
+      });
     expect(await verify(now)).toEqual({ kind: 'accepted' });
     expect(await verify(now - 1)).toEqual({ kind: 'refused' });
     expect(await verify(now + 1)).toEqual({ kind: 'accepted' });
@@ -244,9 +268,18 @@ describe('the TOTP service: a code works once', () => {
       lastStep: now - 5,
       disabled: false,
     });
-    const answer = { ...ACCOUNT, clientId: CLIENT, code: totpCode(RFC_SECRET, now) };
-    const results = await Promise.all([built.totp.verify(answer), built.totp.verify(answer)]);
-    expect(results.filter((result) => result.kind === 'accepted')).toHaveLength(1);
+    const answer = {
+      ...ACCOUNT,
+      clientId: CLIENT,
+      code: totpCode(RFC_SECRET, now),
+    };
+    const results = await Promise.all([
+      built.totp.verify(answer),
+      built.totp.verify(answer),
+    ]);
+    expect(results.filter((result) => result.kind === 'accepted')).toHaveLength(
+      1
+    );
   });
 
   it('refuses every code of a disabled TOTP, and of none', async () => {
@@ -257,12 +290,16 @@ describe('the TOTP service: a code works once', () => {
       lastStep: -1,
       disabled: true,
     });
-    expect(await disabled.totp.verify({ ...ACCOUNT, clientId: CLIENT, code })).toEqual({
+    expect(
+      await disabled.totp.verify({ ...ACCOUNT, clientId: CLIENT, code })
+    ).toEqual({
       kind: 'refused',
     });
     expect(disabled.store.writes).toEqual([]);
     const none = service(clock);
-    expect(await none.totp.verify({ ...ACCOUNT, clientId: CLIENT, code })).toEqual({
+    expect(
+      await none.totp.verify({ ...ACCOUNT, clientId: CLIENT, code })
+    ).toEqual({
       kind: 'refused',
     });
   });
@@ -284,9 +321,14 @@ describe('the TOTP service: the set-up', () => {
   it('draws 160 bits, seals them at once, and checks a first code without binding', async () => {
     const clock = manualClock();
     const built = service(clock);
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     expect(started.display.secret).toMatch(/^[A-Z2-7]{32}$/);
-    expect(started.display.otpauthUri).toContain(`secret=${started.display.secret}`);
+    expect(started.display.otpauthUri).toContain(
+      `secret=${started.display.secret}`
+    );
     expect(started.sealed).not.toContain(started.display.secret);
     // Shown again, the same secret.
     expect(
@@ -297,15 +339,26 @@ describe('the TOTP service: the set-up', () => {
       })
     ).toEqual(started.display);
     const now = totpStep(clock.now());
-    const reopened = await built.cipher.open({ ...ACCOUNT, sealed: started.sealed });
+    const reopened = await built.cipher.open({
+      ...ACCOUNT,
+      sealed: started.sealed,
+    });
     expect(base32Encode(reopened)).toBe(started.display.secret);
     const code = totpCode(reopened, now);
     const wrong = code === '000000' ? '111111' : '000000';
-    expect(await built.totp.check({ ...ACCOUNT, sealed: started.sealed, code: wrong })).toEqual({
+    expect(
+      await built.totp.check({
+        ...ACCOUNT,
+        sealed: started.sealed,
+        code: wrong,
+      })
+    ).toEqual({
       kind: 'refused',
     });
     // A right first code: valid for its step, and still nothing bound.
-    expect(await built.totp.check({ ...ACCOUNT, sealed: started.sealed, code })).toEqual({
+    expect(
+      await built.totp.check({ ...ACCOUNT, sealed: started.sealed, code })
+    ).toEqual({
       kind: 'valid',
       step: now,
     });
@@ -316,15 +369,31 @@ describe('the TOTP service: the set-up', () => {
   it('binds with the step the first code matched, so that code works no more', async () => {
     const clock = manualClock();
     const built = service(clock);
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
-    const secret = await built.cipher.open({ ...ACCOUNT, sealed: started.sealed });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
+    const secret = await built.cipher.open({
+      ...ACCOUNT,
+      sealed: started.sealed,
+    });
     const now = totpStep(clock.now());
     const code = totpCode(secret, now);
     expect(
-      await built.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: now })
+      await built.totp.bind({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        sealed: started.sealed,
+        step: now,
+      })
     ).toEqual({ kind: 'bound' });
-    expect(built.notices.bound).toHaveBeenCalledWith({ ...ACCOUNT, clientId: CLIENT });
-    expect(await built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code })).toEqual({
+    expect(built.notices.bound).toHaveBeenCalledWith({
+      ...ACCOUNT,
+      clientId: CLIENT,
+    });
+    expect(
+      await built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code })
+    ).toEqual({
       kind: 'refused',
     });
     expect(
@@ -340,9 +409,17 @@ describe('the TOTP service: the set-up', () => {
     const clock = manualClock();
     const built = service(clock);
     built.notices.bound.mockRejectedValueOnce(new Error('mail down'));
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     expect(
-      await built.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: 1 })
+      await built.totp.bind({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        sealed: started.sealed,
+        step: 1,
+      })
     ).toEqual({ kind: 'bound' });
     expect(built.reports).toHaveLength(1);
   });
@@ -355,9 +432,9 @@ describe('the TOTP service: the set-up', () => {
         open: async () => new Uint8Array(TOTP_SECRET_BYTES),
       },
     });
-    await expect(built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' })).rejects.toThrow(
-      'not a ciphertext'
-    );
+    await expect(
+      built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' })
+    ).rejects.toThrow('not a ciphertext');
     const failing = service(clock, null, {
       cipher: {
         seal: async () => 'v1.k.iv.ct',
@@ -365,7 +442,12 @@ describe('the TOTP service: the set-up', () => {
       },
     });
     await expect(
-      failing.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: 'v1.k.iv.ct', step: 1 })
+      failing.totp.bind({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        sealed: 'v1.k.iv.ct',
+        step: 1,
+      })
     ).rejects.toThrow('wrong context');
     expect(failing.store.writes).toEqual([]);
   });
@@ -379,7 +461,10 @@ describe('the TOTP secret is never stored or logged in clear', () => {
     const warn = vi.spyOn(console, 'warn');
     const error = vi.spyOn(console, 'error');
     const memory = createMemoryTotp(clock);
-    const started = await memory.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await memory.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     const clear = started.display.secret;
     const again = await memory.display({
       ...ACCOUNT,
@@ -392,9 +477,18 @@ describe('the TOTP secret is never stored or logged in clear', () => {
     // wrong code, a right one and a replayed one.
     memory.failNext = 'bound';
     await memory.check({ ...ACCOUNT, sealed: started.sealed, code: '000000' });
-    await memory.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: now });
+    await memory.bind({
+      ...ACCOUNT,
+      clientId: CLIENT,
+      sealed: started.sealed,
+      step: now,
+    });
     const secret = memory.secretOf(USER, REALM);
-    for (const code of ['999999', totpCode(secret, now + 1), totpCode(secret, now + 1)]) {
+    for (const code of [
+      '999999',
+      totpCode(secret, now + 1),
+      totpCode(secret, now + 1),
+    ]) {
       await memory.verify({ ...ACCOUNT, clientId: CLIENT, code });
     }
     reported.push(...memory.reports);
@@ -415,7 +509,9 @@ describe('the TOTP secret is never stored or logged in clear', () => {
       expect(kept).not.toContain(form);
       expect(logged).not.toContain(form);
     }
-    expect(reported).toEqual(['the TOTP-added notice: memory totp: the bound notice failed']);
+    expect(reported).toEqual([
+      'the TOTP-added notice: memory totp: the bound notice failed',
+    ]);
     // The row holds a ciphertext only, in the signer's shape.
     expect([...memory.rows.values()].map((row) => row.sealed)).toEqual([
       expect.stringMatching(/^v1\.memory\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/),
@@ -433,19 +529,36 @@ describe('the TOTP secret is never stored or logged in clear', () => {
       lastStep: now - 5,
       disabled: false,
     });
-    await built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code: totpCode(RFC_SECRET, now) });
+    await built.totp.verify({
+      ...ACCOUNT,
+      clientId: CLIENT,
+      code: totpCode(RFC_SECRET, now),
+    });
     await built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code: '000000' });
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     await built.totp.display({
       ...ACCOUNT,
       identifier: 'alice@example.com',
       sealed: started.sealed,
     });
-    await built.totp.check({ ...ACCOUNT, sealed: started.sealed, code: '000000' });
-    await built.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: now });
+    await built.totp.check({
+      ...ACCOUNT,
+      sealed: started.sealed,
+      code: '000000',
+    });
+    await built.totp.bind({
+      ...ACCOUNT,
+      clientId: CLIENT,
+      sealed: started.sealed,
+      step: now,
+    });
     // Two codes, a display, a first code and a binding: five secrets opened.
     expect(built.opened).toHaveLength(5);
-    for (const secret of built.opened) expect([...secret].every((byte) => byte === 0)).toBe(true);
+    for (const secret of built.opened)
+      expect([...secret].every((byte) => byte === 0)).toBe(true);
   });
 
   it('never puts the secret in an error the store or the cipher throws through it', async () => {
@@ -457,7 +570,10 @@ describe('the TOTP secret is never stored or logged in clear', () => {
         bind: async () => Promise.reject(new Error('store down')),
       },
     });
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     const errors = await Promise.all([
       built.totp
         .verify({ ...ACCOUNT, clientId: CLIENT, code: '123456' })
@@ -467,7 +583,9 @@ describe('the TOTP secret is never stored or logged in clear', () => {
         .catch((thrown: unknown) => thrown),
     ]);
     for (const thrown of errors) {
-      expect(String((thrown as Error).message)).not.toContain(started.display.secret);
+      expect(String((thrown as Error).message)).not.toContain(
+        started.display.secret
+      );
       expect(JSON.stringify(thrown)).not.toContain(started.display.secret);
     }
   });

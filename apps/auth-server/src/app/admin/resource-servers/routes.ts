@@ -15,7 +15,11 @@ import {
   protectedResourceScopesSchema,
   protectedResourceStatusSchema,
 } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -26,8 +30,14 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  type BackgroundTasks,
+  createBackgroundTasks,
+} from '../../helpers/background-tasks';
 import { requestClassification } from '../../plugins/admin-operations';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
@@ -43,7 +53,10 @@ import {
 } from '../pipeline';
 import { contactAddressOf, readAccount } from '../users/accounts';
 import { mailAfterCommit } from '../users/credential-routes';
-import { CREATE_HEADER_LINES, resourceServerCreateLines } from './approval-lines';
+import {
+  CREATE_HEADER_LINES,
+  resourceServerCreateLines,
+} from './approval-lines';
 import {
   assertAccessTokenKeyHeld,
   assertResourceServerUpdate,
@@ -112,7 +125,10 @@ const listQuery = pageQuerySchema.extend({
       'Only the resource servers with this status: `pending` is the queue of the ones a developer registered that wait for an admin.',
   }),
 });
-const resourceServerParams = z.object({ realmId: pathIdSchema, resourceServerId: pathIdSchema });
+const resourceServerParams = z.object({
+  realmId: pathIdSchema,
+  resourceServerId: pathIdSchema,
+});
 
 /** A JSON Pointer of the lines' problems as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>
@@ -128,10 +144,12 @@ const pathOf = (pointer: string): (string | number)[] =>
  * an ML-DSA set (#1241), or `null` (or left out of a registration) for the
  * realm's own.
  */
-const accessTokenSigningAlgBodySchema = protectedResourceAccessTokenAlgSchema.nullable().meta({
-  description:
-    'RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm.',
-});
+const accessTokenSigningAlgBodySchema = protectedResourceAccessTokenAlgSchema
+  .nullable()
+  .meta({
+    description:
+      'RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm.',
+  });
 
 /**
  * The body of a registration: the resource indicator, the scopes it defines,
@@ -153,8 +171,13 @@ export const resourceServerCreateBodySchema = z
     }),
   })
   .superRefine((body, context) => {
-    for (const problem of resourceServerCreateLines(body, CREATE_HEADER_LINES).problems) {
-      context.addIssue({ code: 'custom', message: problem.message, path: pathOf(problem.pointer) });
+    for (const problem of resourceServerCreateLines(body, CREATE_HEADER_LINES)
+      .problems) {
+      context.addIssue({
+        code: 'custom',
+        message: problem.message,
+        path: pathOf(problem.pointer),
+      });
     }
   })
   .meta({ id: 'AdminResourceServerCreateRequest' });
@@ -171,12 +194,17 @@ export const resourceServerCreateBodySchema = z
  */
 export const resourceServerPatchBodySchema = z
   .strictObject({
-    resource: z.string().max(PROTECTED_RESOURCE_LIMITS.resourceMaxLength).nullable().optional(),
+    resource: z
+      .string()
+      .max(PROTECTED_RESOURCE_LIMITS.resourceMaxLength)
+      .nullable()
+      .optional(),
     scopes: protectedResourceScopesSchema.nullable().optional(),
     clients: protectedResourceClientsSchema.nullable().optional(),
     accessTokenSigningAlg: accessTokenSigningAlgBodySchema.optional(),
     name: protectedResourceNameSchema.nullable().optional().meta({
-      description: 'The name the resource server goes by (#605); null removes it.',
+      description:
+        'The name the resource server goes by (#605); null removes it.',
     }),
     status: protectedResourceStatusSchema.nullable().optional().meta({
       description:
@@ -189,18 +217,18 @@ export const resourceServerPatchBodySchema = z
  * No body, or an empty object. A call that sends no body reaches the handler
  * with `null` (Fastify), as the approval it carries files it (`null` too).
  */
-const deleteBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminResourceServerDeleteRequest', description: 'No body, or an empty object.' });
+const deleteBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminResourceServerDeleteRequest',
+  description: 'No body, or an empty object.',
+});
 
 const resourceServerPageSchema = pageSchema(adminResourceServerSchema).meta({
   id: 'AdminResourceServerPage',
 });
 
 /** The `ETag` of a resource server. */
-const etagOf = (server: AdminResourceServer): string => `"${adminResourceServerVersion(server)}"`;
+const etagOf = (server: AdminResourceServer): string =>
+  `"${adminResourceServerVersion(server)}"`;
 
 /** The columns of `protected_resources` that `settings` are stored in. */
 function columnsOf(settings: ResourceServerSettings) {
@@ -231,7 +259,12 @@ async function noticeReview(
   if (after.owner === null || before.status === outcome) return;
   if (outcome !== 'approved' && outcome !== 'rejected') return;
   const realm = requestAdminCaller(request).targetRealm;
-  const owner = await readAccount(request.server, realm.id, after.owner, adminTransaction(request));
+  const owner = await readAccount(
+    request.server,
+    realm.id,
+    after.owner,
+    adminTransaction(request)
+  );
   mailAfterCommit(
     request,
     tasks,
@@ -252,22 +285,33 @@ async function classifiedResourceServer(
   operationId: string,
   realmId: string,
   resourceServerId: string
-): Promise<{ readonly row: ProtectedResourceRecord; readonly state: AdminResourceServer }> {
-  const row = await request.server.repositories.protectedResources.findByIdForUpdate(
-    realmId,
-    resourceServerId,
-    adminTransaction(request)
-  );
-  if (row === undefined) throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
+): Promise<{
+  readonly row: ProtectedResourceRecord;
+  readonly state: AdminResourceServer;
+}> {
+  const row =
+    await request.server.repositories.protectedResources.findByIdForUpdate(
+      realmId,
+      resourceServerId,
+      adminTransaction(request)
+    );
+  if (row === undefined)
+    throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
   const state = adminResourceServerOf(row);
-  if (adminResourceServerVersion(state) !== requestClassification(request).stateVersion) {
+  if (
+    adminResourceServerVersion(state) !==
+    requestClassification(request).stateVersion
+  ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
   return { row, state };
 }
 
 /** The resource server operations, by their key in {@link RESOURCE_SERVER_OPERATION_IDS}. */
-type ResourceServerOperations = Record<keyof typeof RESOURCE_SERVER_OPERATION_IDS, AdminOperation>;
+type ResourceServerOperations = Record<
+  keyof typeof RESOURCE_SERVER_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The resource server operations in the pipeline's registry, or `undefined`
@@ -277,7 +321,9 @@ type ResourceServerOperations = Record<keyof typeof RESOURCE_SERVER_OPERATION_ID
  *
  * @throws {Error} when it holds some and not the others
  */
-function resourceServerOperations(fastify: FastifyInstance): ResourceServerOperations | undefined {
+function resourceServerOperations(
+  fastify: FastifyInstance
+): ResourceServerOperations | undefined {
   const entries = Object.entries(RESOURCE_SERVER_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -288,7 +334,9 @@ function resourceServerOperations(fastify: FastifyInstance): ResourceServerOpera
       `The admin operation registry holds only some resource server operations; it lacks ${missing
         .map(
           ([key]) =>
-            RESOURCE_SERVER_OPERATION_IDS[key as keyof typeof RESOURCE_SERVER_OPERATION_IDS]
+            RESOURCE_SERVER_OPERATION_IDS[
+              key as keyof typeof RESOURCE_SERVER_OPERATION_IDS
+            ]
         )
         .join(', ')}`
     );
@@ -333,7 +381,10 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
           list: RESOURCE_SERVER_LIST,
           limit,
           cursor,
-          position: (row: ProtectedResourceRecord) => ({ at: row.createdAt, id: row.id }),
+          position: (row: ProtectedResourceRecord) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: adminResourceServerOf,
         },
         (keyset) =>
@@ -417,7 +468,8 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         columnsOf(settings),
         adminTransaction(request)
       );
-      if (row === undefined) throw new UniqueConstraintError(REALM_RESOURCE_CONSTRAINT);
+      if (row === undefined)
+        throw new UniqueConstraintError(REALM_RESOURCE_CONSTRAINT);
       const server = adminResourceServerOf(row);
       recordAdminChange(request, {
         change: { before: null, after: server },
@@ -426,7 +478,10 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
       reply
         .code(201)
         .header('etag', etagOf(server))
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/resource-servers/${row.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/resource-servers/${row.id}`
+        )
         .header('cache-control', 'no-store');
       return server;
     }
@@ -484,15 +539,18 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
           settings
         )
       ) {
-        const updated = await request.server.repositories.protectedResources.update(
-          realmId,
-          row.id,
-          columnsOf(settings),
-          row.version,
-          tx
-        );
+        const updated =
+          await request.server.repositories.protectedResources.update(
+            realmId,
+            row.id,
+            columnsOf(settings),
+            row.version,
+            tx
+          );
         if (updated === undefined) {
-          throw new PreconditionFailedError({ operation: operations.update.id });
+          throw new PreconditionFailedError({
+            operation: operations.update.id,
+          });
         }
         after = adminResourceServerOf(updated);
         await noticeReview(request, tasks, state, after);
@@ -596,7 +654,11 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: deleteBody,
-        response: { 204: z.null().meta({ description: 'The resource server is deleted.' }) },
+        response: {
+          204: z
+            .null()
+            .meta({ description: 'The resource server is deleted.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -607,13 +669,15 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         realmId,
         request.params.resourceServerId
       );
-      const removed = await request.server.repositories.protectedResources.delete(
-        realmId,
-        row.id,
-        row.version,
-        adminTransaction(request)
-      );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
+      const removed =
+        await request.server.repositories.protectedResources.delete(
+          realmId,
+          row.id,
+          row.version,
+          adminTransaction(request)
+        );
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
       recordAdminChange(request, {
         change: { before: state, after: null },
         annotations: {},

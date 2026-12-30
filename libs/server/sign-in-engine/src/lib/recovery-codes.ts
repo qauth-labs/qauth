@@ -38,7 +38,8 @@ const BASE32_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const RECOVERY_CODE_LENGTH = RECOVERY_CODE_BITS / 5;
 
 /** A code as it is shown: four groups of four base32 characters. */
-export const RECOVERY_CODE_PATTERN = /^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$/;
+export const RECOVERY_CODE_PATTERN =
+  /^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$/;
 
 /** A code once case, spaces and dashes are taken out: what is hashed. */
 const NORMALIZED_PATTERN = /^[a-z2-7]{16}$/;
@@ -66,20 +67,26 @@ function base32(bytes: Uint8Array): string {
 export type RandomBytes = (size: number) => Uint8Array;
 
 /** One code, as it is shown, from `random` (a CSPRNG). */
-export function generateRecoveryCode(random: RandomBytes = randomBytes): string {
+export function generateRecoveryCode(
+  random: RandomBytes = randomBytes
+): string {
   const bytes = random(RECOVERY_CODE_BITS / 8);
-  if (bytes.length !== RECOVERY_CODE_BITS / 8) throw new Error('recovery codes: short random');
+  if (bytes.length !== RECOVERY_CODE_BITS / 8)
+    throw new Error('recovery codes: short random');
   const raw = base32(bytes);
   return [0, 4, 8, 12].map((at) => raw.slice(at, at + 4)).join('-');
 }
 
 /** A set of {@link RECOVERY_CODE_COUNT} distinct codes, as they are shown. */
-export function generateRecoveryCodeSet(random: RandomBytes = randomBytes): string[] {
+export function generateRecoveryCodeSet(
+  random: RandomBytes = randomBytes
+): string[] {
   const codes = new Set<string>();
   // Two equal codes of 80 bits are as good as never drawn; a source that
   // repeats itself is a fault, not a reason to loop for ever.
   for (let draws = 0; codes.size < RECOVERY_CODE_COUNT; draws += 1) {
-    if (draws >= RECOVERY_CODE_COUNT * 2) throw new Error('recovery codes: the source repeats');
+    if (draws >= RECOVERY_CODE_COUNT * 2)
+      throw new Error('recovery codes: the source repeats');
     codes.add(generateRecoveryCode(random));
   }
   return [...codes];
@@ -92,7 +99,8 @@ export function generateRecoveryCodeSet(random: RandomBytes = randomBytes): stri
 export function normalizeRecoveryCode(typed: string): string | null {
   if (typeof typed !== 'string' || typed.length > 64) return null;
   const normalized = typed.replace(/[\s-]/g, '').toLowerCase();
-  return NORMALIZED_PATTERN.test(normalized) && normalized.length === RECOVERY_CODE_LENGTH
+  return NORMALIZED_PATTERN.test(normalized) &&
+    normalized.length === RECOVERY_CODE_LENGTH
     ? normalized
     : null;
 }
@@ -119,7 +127,10 @@ export interface RecoveryCodeLookup {
    * under a salt of the realm), so a stolen table costs a password hash a
    * guess. Never the code.
    */
-  digest(input: { readonly realmId: string; readonly code: string }): Promise<string>;
+  digest(input: {
+    readonly realmId: string;
+    readonly code: string;
+  }): Promise<string>;
   /**
    * Whether the account's sets carry lookup digests: an account with no
    * address and no password, whose credentials are passkeys. Read when a set
@@ -136,8 +147,25 @@ export interface StoredRecoveryCode {
   readonly hash: string;
 }
 
+/**
+ * A replacement its `admit` refused: what the set was drawn for no longer
+ * stands. Nothing was written.
+ */
+export class RecoveryCodesNotAdmittedError extends Error {
+  override readonly name = 'RecoveryCodesNotAdmittedError';
+  constructor() {
+    super('recovery codes: the replacement was not admitted');
+  }
+}
+
+/**
+ * Whether a set may still be written, asked in the write's transaction once
+ * the account's row is locked. `Tx` is the store's transaction.
+ */
+export type RecoveryCodeAdmission<Tx> = (tx: Tx) => Promise<boolean>;
+
 /** Where the sets live: the auth server's is `user_recovery_codes`. */
-export interface RecoveryCodeStore {
+export interface RecoveryCodeStore<Tx = unknown> {
   /** Whether the account holds a set, how many of its codes are unused, and whether it is confirmed. */
   status(account: RecoveryCodeAccount): Promise<RecoveryCodeStatus>;
   /** The unused codes of the account's set: none when it holds none. */
@@ -148,7 +176,10 @@ export interface RecoveryCodeStore {
    * (or the account holds none). Serialized with {@link replace}.
    */
   confirm(
-    account: RecoveryCodeAccount & { readonly setId: string; readonly at: number }
+    account: RecoveryCodeAccount & {
+      readonly setId: string;
+      readonly at: number;
+    }
   ): Promise<boolean>;
   /**
    * Replace the account's set, if any, with these hashes, in one write: the
@@ -156,6 +187,9 @@ export interface RecoveryCodeStore {
    * `keepConfirmed`, a set the person confirmed stays, nothing is written,
    * and the answer is `null`. `lookupDigests`, when given, are the codes'
    * lookup digests (#655), one for each hash, in the same order.
+   *
+   * @throws RecoveryCodesNotAdmittedError when `admit` answers `false`, or
+   *   the store's own check of a sign-in's set (`keepConfirmed`) does
    */
   replace(
     account: RecoveryCodeAccount & {
@@ -163,6 +197,7 @@ export interface RecoveryCodeStore {
       readonly lookupDigests?: readonly string[];
       readonly at: number;
       readonly keepConfirmed: boolean;
+      readonly admit?: RecoveryCodeAdmission<Tx>;
     }
   ): Promise<string | null>;
   /**
@@ -190,8 +225,8 @@ export interface RecoveryCodeStore {
 }
 
 /** What {@link createRecoveryCodeService} is built from. */
-export interface RecoveryCodeServiceDependencies {
-  readonly store: RecoveryCodeStore;
+export interface RecoveryCodeServiceDependencies<Tx = unknown> {
+  readonly store: RecoveryCodeStore<Tx>;
   readonly hasher: RecoveryCodeHasher;
   readonly clock?: Clock;
   /** The source of random bytes; a CSPRNG. Tests only. */
@@ -204,12 +239,19 @@ export interface RecoveryCodeServiceDependencies {
 }
 
 /** The recovery codes' rules over a store: what the engine's port needs but the notices. */
-export type RecoveryCodeService = Pick<
+export type RecoveryCodeService<Tx = unknown> = Pick<
   RecoveryCodes,
   'status' | 'issue' | 'redeem' | 'confirm' | 'findAccount'
 > & {
-  /** A new set in place of the account's, confirmed or not: a regeneration. */
-  replace(account: RecoveryCodeAccount): Promise<RecoveryCodeSet>;
+  /**
+   * A new set in place of the account's, confirmed or not: a regeneration.
+   *
+   * @throws RecoveryCodesNotAdmittedError when `admit` answers `false`
+   */
+  replace(
+    account: RecoveryCodeAccount,
+    admit?: RecoveryCodeAdmission<Tx>
+  ): Promise<RecoveryCodeSet>;
 };
 
 /**
@@ -233,9 +275,9 @@ export type RecoveryCodeService = Pick<
  *   answer, one that cannot be a code included. It takes nothing; `redeem`
  *   checks and takes the code against the account's salted hashes after.
  */
-export function createRecoveryCodeService(
-  deps: RecoveryCodeServiceDependencies
-): RecoveryCodeService {
+export function createRecoveryCodeService<Tx = unknown>(
+  deps: RecoveryCodeServiceDependencies<Tx>
+): RecoveryCodeService<Tx> {
   const { store, hasher } = deps;
   const clock = deps.clock ?? SYSTEM_CLOCK;
   const random = deps.random ?? randomBytes;
@@ -264,21 +306,27 @@ export function createRecoveryCodeService(
 
   const newSet = async (
     { realmId, userId }: RecoveryCodeAccount,
-    keepConfirmed: boolean
+    keepConfirmed: boolean,
+    admit?: RecoveryCodeAdmission<Tx>
   ): Promise<RecoveryCodeSet | null> => {
     const codes = generateRecoveryCodeSet(random);
     const normalized = codes.map((code) => {
       const typed = normalizeRecoveryCode(code);
-      if (typed === null) throw new Error('recovery codes: a code that cannot be typed');
+      if (typed === null)
+        throw new Error('recovery codes: a code that cannot be typed');
       return typed;
     });
-    const hashes = await Promise.all(normalized.map((code) => hasher.hash(code)));
+    const hashes = await Promise.all(
+      normalized.map((code) => hasher.hash(code))
+    );
     const findable =
       lookup !== undefined &&
       findByLookupDigest !== undefined &&
       (await lookup.findable({ realmId, userId }));
     const lookupDigests = findable
-      ? await Promise.all(normalized.map((code) => lookup.digest({ realmId, code })))
+      ? await Promise.all(
+          normalized.map((code) => lookup.digest({ realmId, code }))
+        )
       : undefined;
     const setId = await store.replace({
       realmId,
@@ -287,6 +335,7 @@ export function createRecoveryCodeService(
       ...(lookupDigests === undefined ? {} : { lookupDigests }),
       at: clock.now(),
       keepConfirmed,
+      ...(admit === undefined ? {} : { admit }),
     });
     if (setId === null) return null;
     return Object.freeze({ codes: Object.freeze(codes), setId });
@@ -295,35 +344,67 @@ export function createRecoveryCodeService(
   const findAccount =
     lookup === undefined || findByLookupDigest === undefined
       ? undefined
-      : async ({ realmId, code }: { readonly realmId: string; readonly code: string }) => {
+      : async ({
+          realmId,
+          code,
+        }: {
+          readonly realmId: string;
+          readonly code: string;
+        }) => {
           const normalized = normalizeRecoveryCode(code);
           // One digest for every answer: one that cannot be a code costs as much.
           const digest = await lookup.digest({
             realmId,
-            code: normalized ?? (typeof code === 'string' ? code.slice(0, 64) : ''),
+            code:
+              normalized ?? (typeof code === 'string' ? code.slice(0, 64) : ''),
           });
           if (normalized === null) return null;
           const found = await findByLookupDigest({ realmId, digest });
-          return found === null ? null : Object.freeze({ userId: found.userId });
+          return found === null
+            ? null
+            : Object.freeze({ userId: found.userId });
         };
 
   return Object.freeze({
     ...(findAccount === undefined ? {} : { findAccount }),
     status: (account: RecoveryCodeAccount) => store.status(account),
 
-    confirm: ({ realmId, userId, setId }: RecoveryCodeAccount & { readonly setId: string }) =>
+    confirm: ({
+      realmId,
+      userId,
+      setId,
+    }: RecoveryCodeAccount & { readonly setId: string }) =>
       store.confirm({ realmId, userId, setId, at: clock.now() }),
 
-    issue: (account: RecoveryCodeAccount) => newSet(account, true),
+    async issue(account: RecoveryCodeAccount) {
+      try {
+        return await newSet(account, true);
+      } catch (error) {
+        if (error instanceof RecoveryCodesNotAdmittedError)
+          return 'reset_since' as const;
+        throw error;
+      }
+    },
 
-    async replace(account: RecoveryCodeAccount) {
-      const set = await newSet(account, false);
-      if (set === null) throw new Error('recovery codes: a regeneration wrote no set');
+    async replace(
+      account: RecoveryCodeAccount,
+      admit?: RecoveryCodeAdmission<Tx>
+    ) {
+      const set = await newSet(account, false, admit);
+      if (set === null)
+        throw new Error('recovery codes: a regeneration wrote no set');
       return set;
     },
 
-    async redeem({ realmId, userId, clientId, code }): Promise<RecoveryCodeRedemption> {
-      const refused: RecoveryCodeRedemption = Object.freeze({ kind: 'refused' });
+    async redeem({
+      realmId,
+      userId,
+      clientId,
+      code,
+    }): Promise<RecoveryCodeRedemption> {
+      const refused: RecoveryCodeRedemption = Object.freeze({
+        kind: 'refused',
+      });
       const normalized = normalizeRecoveryCode(code);
       const unused = await store.unused({ realmId, userId });
       if (unused.length > RECOVERY_CODE_COUNT) {
@@ -332,17 +413,30 @@ export function createRecoveryCodeService(
       const padding = await decoyHash();
       const hashes = [
         ...unused.map((stored) => stored.hash),
-        ...Array.from({ length: RECOVERY_CODE_COUNT - unused.length }, () => padding),
+        ...Array.from(
+          { length: RECOVERY_CODE_COUNT - unused.length },
+          () => padding
+        ),
       ];
       // Every hash is checked, whatever matched first: the same work for a
       // right code, a wrong one and one that cannot be a code.
       const presented = normalized ?? code.slice(0, 64);
-      const matches = await Promise.all(hashes.map((hash) => hasher.verify(hash, presented)));
+      const matches = await Promise.all(
+        hashes.map((hash) => hasher.verify(hash, presented))
+      );
       if (normalized === null) return refused;
-      const index = matches.findIndex((match, at) => match && at < unused.length);
+      const index = matches.findIndex(
+        (match, at) => match && at < unused.length
+      );
       const match = index < 0 ? undefined : unused[index];
       if (match === undefined) return refused;
-      const taken = await store.take({ realmId, userId, clientId, id: match.id, at: clock.now() });
+      const taken = await store.take({
+        realmId,
+        userId,
+        clientId,
+        id: match.id,
+        at: clock.now(),
+      });
       return taken ? Object.freeze({ kind: 'redeemed' }) : refused;
     },
   });

@@ -36,9 +36,12 @@ describe('canonicalizeJson', () => {
     [1.7976931348623157e308, '1.7976931348623157e+308'],
     [9007199254740992, '9007199254740992'],
     [295147905179352830000, '295147905179352830000'],
-  ])('serializes the number %s as %s (RFC 8785 Appendix B)', (value, expected) => {
-    expect(canonicalizeJson(value)).toBe(expected);
-  });
+  ])(
+    'serializes the number %s as %s (RFC 8785 Appendix B)',
+    (value, expected) => {
+      expect(canonicalizeJson(value)).toBe(expected);
+    }
+  );
 
   it('writes no whitespace and keeps array order', () => {
     expect(canonicalizeJson({ b: [3, 1, { d: 1, c: [] }], a: {} })).toBe(
@@ -63,7 +66,10 @@ describe('canonicalizeJson', () => {
   });
 
   it('accepts an object without a prototype', () => {
-    const value = Object.assign(Object.create(null) as Record<string, unknown>, { a: 1 });
+    const value = Object.assign(
+      Object.create(null) as Record<string, unknown>,
+      { a: 1 }
+    );
     expect(canonicalizeJson(value)).toBe('{"a":1}');
   });
 

@@ -1830,9 +1830,12 @@ refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DE
   takes its answer alone only when the ID token's `auth_time` is not before the start. An answer
   that does not show it needs a factor of the account beside it. The browser session records a
   sign-in that rests on such an answer alone, and never counts as a recent one (amended
-  2026-12-27).
+  2026-12-27). The code and the refresh family record it too, and their tokens carry no
+  `auth_time`, since QAuth does not know when the person signed in (amended 2026-12-28).
 - Every challenge code names a logout-only session that the mint writes in the code's transaction,
   since no browser holds one there (amended 2026-12-18, #665; #1144 for a registration or a reset).
+  It ends when `/oauth/revoke` leaves it no live refresh token, as a sign-out by its user
+  (amended 2026-12-28).
   A sign-in's is of kind `app_sign_in` and records the sign-in's `amr`, `auth_time` and upstream
   provider; a registration's or a reset's records none. The ID token carries its `sid`, the client
   is recorded on it for back-channel logout, and the refresh family the code starts is linked to it
@@ -1962,7 +1965,13 @@ grant_type=password&username=alice%40example.com&password=…&scope=openid%20off
 ```ts
 // before: const tokens = await idp.passwordGrant({ username, password });
 // once, at startup (discovers metadata and checks the issuer):
-const qauth = await createFirstPartyClient({ issuer, clientId, signingKey, steps, store });
+const qauth = await createFirstPartyClient({
+  issuer,
+  clientId,
+  signingKey,
+  steps,
+  store,
+});
 // per sign-in request:
 const r = await qauth.signInWithPassword({
   sessionKey: appSession.id,

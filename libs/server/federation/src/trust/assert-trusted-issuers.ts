@@ -73,7 +73,9 @@ export function assertTrustedIssuersUsable(
 
   // Read through `unknown`: the map reaches this function from JSON an operator
   // wrote, so its declared type is a claim rather than a guarantee.
-  for (const [realmName, issuers] of Object.entries(allowlist as Record<string, unknown>)) {
+  for (const [realmName, issuers] of Object.entries(
+    allowlist as Record<string, unknown>
+  )) {
     if (!Array.isArray(issuers)) {
       throw new InvalidConfigurationError(
         'OID4VP_TRUSTED_ISSUERS maps a realm to something that is not an array of issuer identifiers (#236). The realm would trust no issuer at all and every Verifiable Presentation to it would be rejected. See this error\'s "details" for the realm.',

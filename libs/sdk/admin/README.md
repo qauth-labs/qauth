@@ -165,7 +165,10 @@ const outcome = await admin.realms.imports.apply(
 );
 if (outcome.kind === 'pendingApproval') {
   console.log(`approve it at ${outcome.approval.approvalUrl}`);
-  await admin.waitForApproval(outcome.approval.id, { realmId, timeoutMs: 5 * 60_000 });
+  await admin.waitForApproval(outcome.approval.id, {
+    realmId,
+    timeoutMs: 5 * 60_000,
+  });
   const done = await outcome.retry();
 }
 ```

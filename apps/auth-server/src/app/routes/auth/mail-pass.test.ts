@@ -1,29 +1,43 @@
-import { createRedisSendCaps, mailPassHash } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import {
+  createRedisSendCaps,
+  mailPassHash,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const started = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('../../helpers/interaction', () => ({
-  startMailedPassInteraction: vi.fn(async (_request: unknown, _reply: unknown, input: unknown) => {
-    started.calls.push(input);
-    return { id: 'I'.repeat(43), expiresAt: 0 };
-  }),
+  startMailedPassInteraction: vi.fn(
+    async (_request: unknown, _reply: unknown, input: unknown) => {
+      started.calls.push(input);
+      return { id: 'I'.repeat(43), expiresAt: 0 };
+    }
+  ),
 }));
 // The set-up of an account an admin created (#1388): its own tests read and
 // spend the link (`helpers/account-setup.test.ts`, the integration suite).
 const setup = vi.hoisted(() => ({
   tokens: [] as unknown[],
-  result: { kind: 'refused' } as { kind: 'refused' } | { kind: 'started'; id: string },
+  result: { kind: 'refused' } as
+    | { kind: 'refused' }
+    | { kind: 'started'; id: string },
 }));
 vi.mock('../../helpers/account-setup', () => ({
-  startAccountSetup: vi.fn(async (_fastify: unknown, _request: unknown, _reply: unknown, token) => {
-    setup.tokens.push(token);
-    return setup.result;
-  }),
+  startAccountSetup: vi.fn(
+    async (_fastify: unknown, _request: unknown, _reply: unknown, token) => {
+      setup.tokens.push(token);
+      return setup.result;
+    }
+  ),
 }));
-vi.mock('../../helpers/server-passwords', () => ({ serverPasswordPorts: () => ({}) }));
+vi.mock('../../helpers/server-passwords', () => ({
+  serverPasswordPorts: () => ({}),
+}));
 
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import mailPassRoutes from './mail-pass';
@@ -74,7 +88,11 @@ describe('GET /auth/pass (a mailed pass link)', () => {
   });
 
   const mint = (flow: 'reset' | 'register') =>
-    createRedisSendCaps(redis).mintPass({ realmId: REALM_ID, addressHmac: 'address-hmac', flow });
+    createRedisSendCaps(redis).mintPass({
+      realmId: REALM_ID,
+      addressHmac: 'address-hmac',
+      flow,
+    });
 
   it.each([
     ['reset', 'password_reset'],
@@ -84,7 +102,10 @@ describe('GET /auth/pass (a mailed pass link)', () => {
     async (flow, step) => {
       const pass = await mint(flow);
 
-      const res = await app.inject({ method: 'GET', url: `/auth/pass?pass=${pass}` });
+      const res = await app.inject({
+        method: 'GET',
+        url: `/auth/pass?pass=${pass}`,
+      });
 
       expect(res.statusCode).toBe(303);
       expect(res.headers.location).toBe(`/ui/interaction/${'I'.repeat(43)}`);
@@ -92,7 +113,11 @@ describe('GET /auth/pass (a mailed pass link)', () => {
       expect(res.headers['referrer-policy']).toBe('no-referrer');
       expect(started.calls).toEqual([
         {
-          request: { flow, passHash: mailPassHash(pass), addressHmac: 'address-hmac' },
+          request: {
+            flow,
+            passHash: mailPassHash(pass),
+            addressHmac: 'address-hmac',
+          },
           step: { name: stepUrn(step), params: {}, alternatives: [] },
         },
       ]);
@@ -104,7 +129,10 @@ describe('GET /auth/pass (a mailed pass link)', () => {
     const pass = await mint('reset');
 
     for (let i = 0; i < 2; i++) {
-      const res = await app.inject({ method: 'GET', url: `/auth/pass?pass=${pass}` });
+      const res = await app.inject({
+        method: 'GET',
+        url: `/auth/pass?pass=${pass}`,
+      });
       expect(res.statusCode).toBe(303);
     }
     expect(started.calls).toHaveLength(2);
@@ -129,7 +157,10 @@ describe('GET /auth/pass (a mailed pass link)', () => {
   it('hands a pass the send caps do not hold to the set-up, which refuses it with the same page', async () => {
     const token = 'u'.repeat(43);
 
-    const res = await app.inject({ method: 'GET', url: `/auth/pass?pass=${token}` });
+    const res = await app.inject({
+      method: 'GET',
+      url: `/auth/pass?pass=${token}`,
+    });
 
     expect(res.statusCode).toBe(400);
     expect(res.body).toContain('This link is no longer valid');
@@ -150,7 +181,10 @@ describe('GET /auth/pass (a mailed pass link)', () => {
     const token = 's'.repeat(43);
     setup.result = { kind: 'started', id: 'S'.repeat(43) };
 
-    const res = await app.inject({ method: 'GET', url: `/auth/pass?pass=${token}` });
+    const res = await app.inject({
+      method: 'GET',
+      url: `/auth/pass?pass=${token}`,
+    });
 
     expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe(`/ui/interaction/${'S'.repeat(43)}`);

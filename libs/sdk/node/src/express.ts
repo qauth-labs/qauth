@@ -20,17 +20,27 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import type { LoginCallbackResult, LoginStartOptions, QAuthClient } from './lib/client.js';
+import type {
+  LoginCallbackResult,
+  LoginStartOptions,
+  QAuthClient,
+} from './lib/client.js';
 import { webRequest } from './lib/web-request.js';
 
 /** An Express request, or Node's own. */
-export type ExpressRequest = IncomingMessage & { readonly originalUrl?: string };
+export type ExpressRequest = IncomingMessage & {
+  readonly originalUrl?: string;
+};
 
 /** Express's `next`. */
 export type ExpressNext = (error?: unknown) => void;
 
 /** An Express handler. */
-export type ExpressHandler = (req: ExpressRequest, res: ServerResponse, next: ExpressNext) => void;
+export type ExpressHandler = (
+  req: ExpressRequest,
+  res: ServerResponse,
+  next: ExpressNext
+) => void;
 
 /** A Web `Request` of an Express request: its path and query on `origin`, and its headers. */
 export function toWebRequest(req: ExpressRequest, origin: string): Request {
@@ -41,7 +51,9 @@ export function toWebRequest(req: ExpressRequest, origin: string): Request {
 export interface QAuthLoginOptions {
   readonly client: QAuthClient;
   /** Options for each `login.start`, such as `prompt`; `returnTo` defaults to the query's. */
-  readonly loginOptions?: (req: ExpressRequest) => LoginStartOptions | Promise<LoginStartOptions>;
+  readonly loginOptions?: (
+    req: ExpressRequest
+  ) => LoginStartOptions | Promise<LoginStartOptions>;
   /**
    * A sign-in finished: start the app's session. The response already
    * removes the login cookie; unless this ends the response itself, the
@@ -104,12 +116,14 @@ export function qauthLogin(options: QAuthLoginOptions): QAuthLoginHandlers {
         try {
           result = await client.login.callback(toWebRequest(req, origin));
         } catch (error) {
-          if (!res.headersSent) appendSetCookie(res, client.login.clearCookie());
+          if (!res.headersSent)
+            appendSetCookie(res, client.login.clearCookie());
           throw error;
         }
         appendSetCookie(res, result.clearCookie);
         await options.onLogin(result, req, res);
-        if (!res.headersSent && !res.writableEnded) redirect(res, result.returnTo);
+        if (!res.headersSent && !res.writableEnded)
+          redirect(res, result.returnTo);
       })().catch(next);
     },
   };

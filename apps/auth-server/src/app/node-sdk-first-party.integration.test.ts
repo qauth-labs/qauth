@@ -84,7 +84,11 @@ interface SdkResult {
   readonly kind: 'tokens' | 'step' | 'redirect_to_web' | 'failed';
   readonly reason?: string;
   readonly url?: string;
-  readonly step?: { readonly type: string; readonly error?: string; readonly length?: number };
+  readonly step?: {
+    readonly type: string;
+    readonly error?: string;
+    readonly length?: number;
+  };
   readonly tokens?: {
     readonly accessToken: string;
     readonly tokenType: string;
@@ -102,7 +106,9 @@ interface SdkFirstPartyClient {
   readonly signInWithPassword: Call;
   readonly tokens: { readonly refresh: Call };
   readonly redirectToWeb: { readonly complete: Call };
-  signOut(options: Record<string, unknown>): Promise<{ readonly revoked: boolean }>;
+  signOut(
+    options: Record<string, unknown>
+  ): Promise<{ readonly revoked: boolean }>;
 }
 
 /** The part of the SDK's `/first-party` entry this suite drives. */
@@ -120,7 +126,10 @@ interface FirstPartyModule {
 interface ContractModule {
   readonly firstPartyStoreContract: readonly {
     readonly name: string;
-    run(context: { makeStore(): unknown; elapse(ms: number): Promise<void> }): Promise<void>;
+    run(context: {
+      makeStore(): unknown;
+      elapse(ms: number): Promise<void>;
+    }): Promise<void>;
   }[];
 }
 
@@ -128,7 +137,9 @@ const SDK_ROOT = resolve(__dirname, '../../../../libs/sdk/node/src');
 
 /** A module of the SDK by its path, such as its `/first-party` entry (`exports["./first-party"]`). */
 async function loadSdk<Module>(file: string): Promise<Module> {
-  return (await import(/* @vite-ignore */ pathToFileURL(resolve(SDK_ROOT, file)).href)) as Module;
+  return (await import(
+    /* @vite-ignore */ pathToFileURL(resolve(SDK_ROOT, file)).href
+  )) as Module;
 }
 
 /** The authenticator app: the RFC 6238 code of `secret` at `at`. */
@@ -137,7 +148,10 @@ function totpCode(secret: Buffer, at: number): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(at / TOTP_STEP_MS)));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const offset = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 describe('@qauth-labs/node/first-party (#717, real containers)', () => {
@@ -165,7 +179,9 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
       FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '5000',
     });
     sdk = await loadSdk<FirstPartyModule>('first-party.ts');
-    contract = await loadSdk<ContractModule>('testing/first-party-store-contract.ts');
+    contract = await loadSdk<ContractModule>(
+      'testing/first-party-store-contract.ts'
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -230,7 +246,8 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
     const headers = new Headers();
     for (const [name, value] of Object.entries(response.headers)) {
       if (value === undefined) continue;
-      for (const item of Array.isArray(value) ? value : [String(value)]) headers.append(name, item);
+      for (const item of Array.isArray(value) ? value : [String(value)])
+        headers.append(name, item);
     }
     return new Response(new Uint8Array(response.rawPayload), {
       status: response.statusCode,
@@ -254,7 +271,11 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
     return sdk.createFirstPartyClient({
       issuer: ISSUER,
       clientId: CLIENT_ID,
-      signingKey: { ...(await exportJWK(key.privateKey)), kid: key.jwk.kid, alg: 'ES256' },
+      signingKey: {
+        ...(await exportJWK(key.privateKey)),
+        kid: key.jwk.kid,
+        alg: 'ES256',
+      },
       steps,
       redirectUri: LOOPBACK_REDIRECT,
       scopes: SCOPES,
@@ -280,7 +301,8 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
   async function bindTotp(): Promise<Buffer> {
     // Imported after the boot, as the harness imports the app.
     const { totpSecretContext } = await import('./helpers/totp-sign-in');
-    const { createInteractionEngines } = await import('./helpers/interaction-engines');
+    const { createInteractionEngines } =
+      await import('./helpers/interaction-engines');
     const secret = randomBytes(20);
     const sealed = await app().signer.encrypt('api', {
       realmId,
@@ -290,13 +312,19 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
     await app().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / TOTP_STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / TOTP_STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     const { recoveryCodes } = createInteractionEngines(app(), { tasks: TASKS });
     const issued = await recoveryCodes.issue({ realmId, userId });
-    if (issued === null) throw new Error('no recovery set issued');
-    expect(await recoveryCodes.confirm({ realmId, userId, setId: issued.setId })).toBe(true);
+    if (issued === null || issued === 'reset_since')
+      throw new Error('no recovery set issued');
+    expect(
+      await recoveryCodes.confirm({ realmId, userId, setId: issued.setId })
+    ).toBe(true);
     return secret;
   }
 
@@ -323,10 +351,16 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
     expect(answered.statusCode, answered.body).toBe(200);
     const answer = answered.json<InteractionAnswerResult>();
     if (answer.result !== 'redirect') {
-      throw new Error(`the browser's sign-in goes on at ${answer.interaction.step}`);
+      throw new Error(
+        `the browser's sign-in goes on at ${answer.interaction.step}`
+      );
     }
     let location = answer.location;
-    for (let hop = 0; hop < 3 && !location.startsWith(LOOPBACK_REDIRECT); hop += 1) {
+    for (
+      let hop = 0;
+      hop < 3 && !location.startsWith(LOOPBACK_REDIRECT);
+      hop += 1
+    ) {
       const response = await get(location);
       expect([302, 303], response.body).toContain(response.statusCode);
       location = String(response.headers['location']);
@@ -357,10 +391,15 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
         endUser: END_USER,
       })
     );
-    expect(decodeJwtClaims(tokens.accessToken)['cnf']).toEqual({ jkt: expect.any(String) });
+    expect(decodeJwtClaims(tokens.accessToken)['cnf']).toEqual({
+      jkt: expect.any(String),
+    });
 
     const refreshed = await client.tokens.refresh(session);
-    expect(refreshed).toMatchObject({ kind: 'tokens', tokens: { tokenType: 'DPoP' } });
+    expect(refreshed).toMatchObject({
+      kind: 'tokens',
+      tokens: { tokenType: 'DPoP' },
+    });
     expect(refreshed.tokens?.accessToken).not.toBe(tokens.accessToken);
 
     expect(await client.signOut(session)).toEqual({ revoked: true });
@@ -385,7 +424,10 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
       identifier: EMAIL,
       password: E2E_PASSWORD,
     });
-    expect(second).toMatchObject({ kind: 'step', step: { type: 'totp', length: 6 } });
+    expect(second).toMatchObject({
+      kind: 'step',
+      step: { type: 'totp', length: 6 },
+    });
 
     const tokens = expectTokens(
       await client.signIn.continue({
@@ -393,7 +435,11 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
         answer: { type: 'totp', code: totpCode(secret, Date.now()) },
       })
     );
-    expect(decodeJwtClaims(tokens.idToken as string)['amr']).toEqual(['pwd', 'otp', 'mfa']);
+    expect(decodeJwtClaims(tokens.idToken as string)['amr']).toEqual([
+      'pwd',
+      'otp',
+      'mfa',
+    ]);
   });
 
   it('continues in the system browser, and gives the code to the session that asked for it alone', async () => {
@@ -410,10 +456,12 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
 
     // Another app session, with a leg of its own, posts what this browser got.
     const other = { sessionKey: 'app-session-other' };
-    expect((await client.signIn.start({ ...other, endUser: END_USER })).kind).toBe(
-      'redirect_to_web'
-    );
-    await expect(client.redirectToWeb.complete({ ...other, response })).rejects.toMatchObject({
+    expect(
+      (await client.signIn.start({ ...other, endUser: END_USER })).kind
+    ).toBe('redirect_to_web');
+    await expect(
+      client.redirectToWeb.complete({ ...other, response })
+    ).rejects.toMatchObject({
       code: 'state_mismatch',
     });
 
@@ -429,7 +477,9 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
       expect(endpoint).toBe(`${ISSUER}/oauth/authorize-challenge`);
       return Response.json(metadata);
     };
-    await expect(backend(undefined, { fetch: withoutEndpoint })).rejects.toMatchObject({
+    await expect(
+      backend(undefined, { fetch: withoutEndpoint })
+    ).rejects.toMatchObject({
       code: 'endpoint_not_advertised',
     });
   });
@@ -442,7 +492,9 @@ describe('@qauth-labs/node/first-party (#717, real containers)', () => {
           elapse: (ms) => new Promise((done) => setTimeout(done, ms)),
         });
       } catch (error) {
-        throw new Error(`${check.name}: ${(error as Error).message}`, { cause: error });
+        throw new Error(`${check.name}: ${(error as Error).message}`, {
+          cause: error,
+        });
       }
     }
   }, 60_000);

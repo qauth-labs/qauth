@@ -16,7 +16,8 @@ export function parseFormBody(body: string): Record<string, unknown> {
   let fields = 1;
   for (let at = body.indexOf('&'); at !== -1; at = body.indexOf('&', at + 1)) {
     fields += 1;
-    if (fields > FORM_BODY_MAX_FIELDS) throw new BadRequestError('The form has too many fields.');
+    if (fields > FORM_BODY_MAX_FIELDS)
+      throw new BadRequestError('The form has too many fields.');
   }
   // No key limit of its own: `parse` would drop the fields past it silently.
   return parse(body, '&', '=', { maxKeys: 0 });

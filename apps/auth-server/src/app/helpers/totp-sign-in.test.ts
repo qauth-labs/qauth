@@ -3,12 +3,24 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EngineMailer, MailRealm } from './engine-mail';
-import { createServerTotp, totpCipher, totpSecretContext } from './totp-sign-in';
+import { roundOvertaken } from './sign-in-round-start';
+import {
+  createServerTotp,
+  totpCipher,
+  totpSecretContext,
+} from './totp-sign-in';
 import { emitUserEvent } from './user-events';
 
-vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => 'event-id') }));
+vi.mock('./sign-in-round-start', () => ({
+  roundOvertaken: vi.fn(async () => false),
+}));
+vi.mock('./user-events', () => ({
+  emitUserEvent: vi.fn(async () => 'event-id'),
+}));
 // The realm's window for a factor bound after a password-only sign-in (#1064).
-vi.mock('./new-factor-window', () => ({ newFactorWindowIn: async () => 7 * 86_400_000 }));
+vi.mock('./new-factor-window', () => ({
+  newFactorWindowIn: async () => 7 * 86_400_000,
+}));
 
 /** The request the engine's round runs for. */
 const REQUEST = { id: 'request-1' } as unknown as FastifyRequest;
@@ -17,7 +29,10 @@ const REALM_ID = 'realm-1';
 const USER_ID = 'user-1';
 const CLIENT_ID = 'notes-app';
 const ADDRESS = 'owner@example.test';
-const REALM = { id: REALM_ID, issuer: 'https://id.example.test/realms/one' } as MailRealm;
+const REALM = {
+  id: REALM_ID,
+  issuer: 'https://id.example.test/realms/one',
+} as MailRealm;
 const TX = 'the-transaction';
 
 /**
@@ -25,7 +40,10 @@ const TX = 'the-transaction';
  * account-bound context, the hard action's arming, and the notices.
  */
 describe('the server TOTPs (#653)', () => {
-  let signer: { encrypt: ReturnType<typeof vi.fn>; decrypt: ReturnType<typeof vi.fn> };
+  let signer: {
+    encrypt: ReturnType<typeof vi.fn>;
+    decrypt: ReturnType<typeof vi.fn>;
+  };
   let credentials: Record<string, ReturnType<typeof vi.fn>>;
   let mailer: {
     sendUncounted: ReturnType<typeof vi.fn>;
@@ -62,12 +80,24 @@ describe('the server TOTPs (#653)', () => {
       findAllByUserIdAndType: vi.fn(async () => []),
       findByRealmProviderSub: vi.fn(async () => undefined),
       findAllByUserId: vi.fn(async () => []),
+      lockUser: vi.fn(async () => true),
       acceptTotpStep: vi.fn(async () => true),
       upsertTotp: vi.fn(async () => ({ id: 'row-1' })),
-      setDisabledAt: vi.fn(async () => ({ id: 'row-1', realmId: REALM_ID, userId: USER_ID })),
+      setDisabledAt: vi.fn(async () => ({
+        id: 'row-1',
+        realmId: REALM_ID,
+        userId: USER_ID,
+      })),
     };
-    mailer = { sendUncounted: vi.fn(), secondFactorFailed: vi.fn(async () => true) };
-    recoveryStatus = vi.fn(async () => ({ issued: true, unused: 0, confirmed: true }));
+    mailer = {
+      sendUncounted: vi.fn(),
+      secondFactorFailed: vi.fn(async () => true),
+    };
+    recoveryStatus = vi.fn(async () => ({
+      issued: true,
+      unused: 0,
+      confirmed: true,
+    }));
     resetAccount = vi.fn(async () => undefined);
     logError = vi.fn();
     ownContactAddress = vi.fn(async (): Promise<string | null> => ADDRESS);
@@ -79,11 +109,16 @@ describe('the server TOTPs (#653)', () => {
       signer,
       repositories: {
         userCredentials: credentials,
-        users: { findById: vi.fn(async () => ({ id: USER_ID, enabled: true })), ownContactAddress },
+        users: {
+          findById: vi.fn(async () => ({ id: USER_ID, enabled: true })),
+          ownContactAddress,
+        },
         events: { emit },
       },
       metrics: { securityNotices: { inc: vi.fn() } },
-      db: { transaction: async (work: (tx: string) => Promise<unknown>) => work(TX) },
+      db: {
+        transaction: async (work: (tx: string) => Promise<unknown>) => work(TX),
+      },
       log: { error: logError },
     }) as unknown as FastifyInstance;
 
@@ -99,25 +134,34 @@ describe('the server TOTPs (#653)', () => {
 
   /** Drive the ceiling through the service: the store holds one enabled TOTP. */
   const reachCeiling = async (passkeys = false) => {
-    await build(passkeys).ceilingReached({ realmId: REALM_ID, userId: USER_ID });
+    await build(passkeys).ceilingReached({
+      realmId: REALM_ID,
+      userId: USER_ID,
+    });
   };
 
   it('seals and opens a secret as the api role, under a context bound to the account', async () => {
     const cipher = totpCipher(fastify());
     const secret = new Uint8Array([9, 9, 9]);
-    await expect(cipher.seal({ realmId: REALM_ID, userId: USER_ID, secret })).resolves.toBe(
-      'v1.sealed'
-    );
+    await expect(
+      cipher.seal({ realmId: REALM_ID, userId: USER_ID, secret })
+    ).resolves.toBe('v1.sealed');
     expect(signer.encrypt).toHaveBeenCalledWith('api', {
       realmId: REALM_ID,
       plaintext: secret,
       context: `totp-secret:${REALM_ID}:${USER_ID}`,
     });
-    expect(totpSecretContext(REALM_ID, USER_ID)).toBe(`totp-secret:${REALM_ID}:${USER_ID}`);
+    expect(totpSecretContext(REALM_ID, USER_ID)).toBe(
+      `totp-secret:${REALM_ID}:${USER_ID}`
+    );
 
     const plain = Buffer.from([1, 2, 3]);
     signer.decrypt.mockResolvedValueOnce(plain);
-    const opened = await cipher.open({ realmId: REALM_ID, userId: USER_ID, sealed: 'v1.sealed' });
+    const opened = await cipher.open({
+      realmId: REALM_ID,
+      userId: USER_ID,
+      sealed: 'v1.sealed',
+    });
     expect(Array.from(opened)).toEqual([1, 2, 3]);
     // The signer's buffer is overwritten once the secret is copied out.
     expect(Array.from(plain)).toEqual([0, 0, 0]);
@@ -134,9 +178,27 @@ describe('the server TOTPs (#653)', () => {
       userId: USER_ID,
       identifier: ADDRESS,
     });
-    expect(new URL(started.display.otpauthUri).searchParams.get('issuer')).toBe('id.example.test');
+    expect(new URL(started.display.otpauthUri).searchParams.get('issuer')).toBe(
+      'id.example.test'
+    );
     // What the transaction holds is the signer's ciphertext, never the secret.
     expect(started.sealed).toBe('v1.sealed');
+  });
+
+  it('binds nothing once a change ended the sign-in while the round ran, asked under the account’s lock', async () => {
+    vi.mocked(roundOvertaken).mockResolvedValueOnce(true);
+    await expect(
+      build().bind({
+        realmId: REALM_ID,
+        userId: USER_ID,
+        clientId: CLIENT_ID,
+        sealed: 'v1.sealed',
+        step: 7,
+      })
+    ).resolves.toEqual({ kind: 'refused', reason: 'reset_since' });
+    expect(credentials['lockUser']).toHaveBeenCalledWith(REALM_ID, USER_ID, TX);
+    expect(credentials['upsertTotp']).not.toHaveBeenCalled();
+    expect(mailer.sendUncounted).not.toHaveBeenCalled();
   });
 
   it('ends the counter’s run after a binding, then mails the "added" notice', async () => {
@@ -155,7 +217,9 @@ describe('the server TOTPs (#653)', () => {
       userId: USER_ID,
       factor: 'totp',
     });
-    expect(mailer.sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, { template: 'totp_added' });
+    expect(mailer.sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, {
+      template: 'totp_added',
+    });
     // The binding's record went into its transaction (#844).
     expect(emitUserEvent).toHaveBeenCalledWith(
       REQUEST,
@@ -199,7 +263,9 @@ describe('the server TOTPs (#653)', () => {
       sealed: 'v1.sealed',
     };
 
-    await expect(named().bind({ ...binding, step: 7, isNew: true })).resolves.toEqual({
+    await expect(
+      named().bind({ ...binding, step: 7, isNew: true })
+    ).resolves.toEqual({
       kind: 'bound',
       credentialId: 'row-1',
     });
@@ -211,7 +277,9 @@ describe('the server TOTPs (#653)', () => {
 
     // One no session names rolls back: the transaction throws.
     nameNewBinding.mockResolvedValueOnce(false);
-    await expect(named().bind({ ...binding, step: 8, isNew: true })).rejects.toThrow();
+    await expect(
+      named().bind({ ...binding, step: 8, isNew: true })
+    ).rejects.toThrow();
 
     // A binding that is not new is named nowhere, nor is one at a sign-in.
     nameNewBinding.mockClear();
@@ -221,7 +289,11 @@ describe('the server TOTPs (#653)', () => {
   });
 
   it('disables at the ceiling with an unused recovery code, then mails the notice', async () => {
-    recoveryStatus.mockResolvedValueOnce({ issued: true, unused: 3, confirmed: true });
+    recoveryStatus.mockResolvedValueOnce({
+      issued: true,
+      unused: 3,
+      confirmed: true,
+    });
     await reachCeiling();
 
     expect(credentials['setDisabledAt']).toHaveBeenCalledWith(
@@ -229,7 +301,8 @@ describe('the server TOTPs (#653)', () => {
       'totp',
       USER_ID,
       expect.any(Number),
-      TX
+      TX,
+      undefined
     );
     expect(mailer.sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, {
       template: 'second_factor_disabled',
@@ -245,9 +318,17 @@ describe('the server TOTPs (#653)', () => {
 
   it('disables nothing without another way in', async () => {
     // A set nobody confirmed was never seen for sure: it is no way back.
-    recoveryStatus.mockResolvedValue({ issued: true, unused: 10, confirmed: false });
+    recoveryStatus.mockResolvedValue({
+      issued: true,
+      unused: 10,
+      confirmed: false,
+    });
     await reachCeiling();
-    recoveryStatus.mockResolvedValue({ issued: true, unused: 0, confirmed: true });
+    recoveryStatus.mockResolvedValue({
+      issued: true,
+      unused: 0,
+      confirmed: true,
+    });
     await reachCeiling();
     // A passkey counts only while passkey sign-in is on.
     defined(credentials['findAllByUserIdAndType']).mockResolvedValue([
@@ -271,12 +352,19 @@ describe('the server TOTPs (#653)', () => {
       { realmId: REALM_ID, disabledAt: null },
     ]);
     await reachCeiling(true);
-    expect(credentials['findAllByUserIdAndType']).toHaveBeenLastCalledWith(USER_ID, 'webauthn');
+    expect(credentials['findAllByUserIdAndType']).toHaveBeenLastCalledWith(
+      USER_ID,
+      'webauthn'
+    );
     expect(credentials['setDisabledAt']).toHaveBeenCalledTimes(1);
   });
 
   it('mails no second disabled notice for a TOTP marked already', async () => {
-    recoveryStatus.mockResolvedValue({ issued: true, unused: 3, confirmed: true });
+    recoveryStatus.mockResolvedValue({
+      issued: true,
+      unused: 3,
+      confirmed: true,
+    });
     defined(credentials['setDisabledAt']).mockResolvedValueOnce(undefined);
     await reachCeiling();
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
@@ -284,7 +372,11 @@ describe('the server TOTPs (#653)', () => {
   });
 
   it('claims the wrong-code notice per account, whose address the mailer reads', async () => {
-    await build().failedAfterPassword({ realmId: REALM_ID, userId: USER_ID, clientId: CLIENT_ID });
+    await build().failedAfterPassword({
+      realmId: REALM_ID,
+      userId: USER_ID,
+      clientId: CLIENT_ID,
+    });
     expect(mailer.secondFactorFailed).toHaveBeenCalledExactlyOnceWith({
       realm: REALM,
       userId: USER_ID,

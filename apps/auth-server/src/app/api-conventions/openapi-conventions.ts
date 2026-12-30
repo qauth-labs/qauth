@@ -20,12 +20,26 @@
  */
 import { isSecurityEffect } from '@qauth-labs/shared-validation';
 
-import { OPERATION_REGISTRY, type OperationRegistry } from '../helpers/admin-operations';
-import { PERMISSION_ID_PATTERN, type PermissionRegistry } from '../helpers/admin-permissions';
+import {
+  OPERATION_REGISTRY,
+  type OperationRegistry,
+} from '../helpers/admin-operations';
+import {
+  PERMISSION_ID_PATTERN,
+  type PermissionRegistry,
+} from '../helpers/admin-permissions';
 import type { OperationClass, OperationStability } from '../openapi-options';
-import { type ApiFamily, apiFamilyOf, isUnversionedFamilyPath } from './families';
+import {
+  type ApiFamily,
+  apiFamilyOf,
+  isUnversionedFamilyPath,
+} from './families';
 import { PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX } from './paging';
-import { PROBLEM_MEDIA_TYPE, PROBLEM_SCHEMA_ID, PROBLEM_SCHEMA_REF } from './problem';
+import {
+  PROBLEM_MEDIA_TYPE,
+  PROBLEM_SCHEMA_ID,
+  PROBLEM_SCHEMA_REF,
+} from './problem';
 import { REGISTERED_NAMES } from './registered-names';
 
 /** The rule a violation breaks; each one is a section of the conventions page. */
@@ -61,9 +75,22 @@ export interface ConventionReport {
   checkedOperations: number;
 }
 
-const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const;
+const HTTP_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+] as const;
 
-const OPERATION_CLASSES: readonly OperationClass[] = ['read', 'write', 'security'];
+const OPERATION_CLASSES: readonly OperationClass[] = [
+  'read',
+  'write',
+  'security',
+];
 const STABILITIES: readonly OperationStability[] = ['stable', 'experimental'];
 
 /** `<resource>.<verb>`, the resource itself possibly dotted: `realms.get`, `realms.policies.update`. */
@@ -84,7 +111,13 @@ const TIME_NAME = /^[a-z][a-zA-Z0-9]*At$/;
 const MERGE_PATCH_MEDIA_TYPE = 'application/merge-patch+json';
 
 /** Query parameters of offset paging, which the conventions replace with a cursor. */
-const OFFSET_PAGING_PARAMETERS = new Set(['offset', 'page', 'pageSize', 'perPage', 'skip']);
+const OFFSET_PAGING_PARAMETERS = new Set([
+  'offset',
+  'page',
+  'pageSize',
+  'perPage',
+  'skip',
+]);
 
 type JsonObject = Record<string, unknown>;
 
@@ -117,29 +150,49 @@ function resolver(document: JsonObject) {
 type Resolve = ReturnType<typeof resolver>;
 
 /** The non-null alternatives of a schema: `anyOf: [X, {type: null}]` is `[X]`. */
-function valueBranches(schema: unknown, resolve: Resolve, depth = 0): JsonObject[] {
+function valueBranches(
+  schema: unknown,
+  resolve: Resolve,
+  depth = 0
+): JsonObject[] {
   const node = resolve(schema);
   if (!isObject(node) || depth > 16) return [];
   for (const key of ['anyOf', 'oneOf'] as const) {
     const alternatives = node[key];
     if (Array.isArray(alternatives)) {
-      return alternatives.flatMap((alternative) => valueBranches(alternative, resolve, depth + 1));
+      return alternatives.flatMap((alternative) =>
+        valueBranches(alternative, resolve, depth + 1)
+      );
     }
   }
   const type = node['type'];
-  if (type === 'null' || (Array.isArray(type) && type.every((t) => t === 'null'))) return [];
+  if (
+    type === 'null' ||
+    (Array.isArray(type) && type.every((t) => t === 'null'))
+  )
+    return [];
   return [node];
 }
 
 /** Whether every non-null branch of `schema` is a string of `format`. */
-function isStringOfFormat(schema: unknown, format: string, resolve: Resolve): boolean {
+function isStringOfFormat(
+  schema: unknown,
+  format: string,
+  resolve: Resolve
+): boolean {
   const branches = valueBranches(schema, resolve);
   return (
     branches.length > 0 &&
     branches.every((branch) => {
       const type = branch['type'];
-      const types = Array.isArray(type) ? type.filter((t) => t !== 'null') : [type];
-      return types.length === 1 && types[0] === 'string' && branch['format'] === format;
+      const types = Array.isArray(type)
+        ? type.filter((t) => t !== 'null')
+        : [type];
+      return (
+        types.length === 1 &&
+        types[0] === 'string' &&
+        branch['format'] === format
+      );
     })
   );
 }
@@ -181,7 +234,8 @@ function walkSchema(
   }
 
   const items = node['items'];
-  if (isObject(items)) walkSchema(items, `${at}[]`, resolve, visit, onObject, seen);
+  if (isObject(items))
+    walkSchema(items, `${at}[]`, resolve, visit, onObject, seen);
   const prefixItems = node['prefixItems'];
   if (Array.isArray(prefixItems)) {
     prefixItems.forEach((item, index) =>
@@ -189,7 +243,8 @@ function walkSchema(
     );
   }
   const additional = node['additionalProperties'];
-  if (isObject(additional)) walkSchema(additional, `${at}{}`, resolve, visit, onObject, seen);
+  if (isObject(additional))
+    walkSchema(additional, `${at}{}`, resolve, visit, onObject, seen);
   for (const key of ['anyOf', 'oneOf', 'allOf'] as const) {
     const alternatives = node[key];
     if (Array.isArray(alternatives)) {
@@ -198,7 +253,8 @@ function walkSchema(
       );
     }
   }
-  if (isObject(node['not'])) walkSchema(node['not'], at, resolve, visit, onObject, seen);
+  if (isObject(node['not']))
+    walkSchema(node['not'], at, resolve, visit, onObject, seen);
 }
 
 /** The media type map of a request body or a response, resolved. */
@@ -223,23 +279,40 @@ interface OperationContext {
 function checkOperationId({ operation, report }: OperationContext): void {
   const id = operation['operationId'];
   if (typeof id !== 'string' || id === '') {
-    report('operation-id', 'has no operationId; name it <resource>.<verb>, e.g. realms.get');
+    report(
+      'operation-id',
+      'has no operationId; name it <resource>.<verb>, e.g. realms.get'
+    );
   } else if (!OPERATION_ID.test(id)) {
-    report('operation-id', `operationId "${id}" is not <resource>.<verb>, e.g. realms.get`);
+    report(
+      'operation-id',
+      `operationId "${id}" is not <resource>.<verb>, e.g. realms.get`
+    );
   }
 }
 
-function checkSecurity({ operation, document, report }: OperationContext): void {
+function checkSecurity({
+  operation,
+  document,
+  report,
+}: OperationContext): void {
   const requirements = operation['security'] ?? document['security'];
   if (!Array.isArray(requirements) || requirements.length === 0) {
     report('security', 'has no security requirement');
     return;
   }
-  const components = isObject(document['components']) ? document['components'] : {};
-  const schemes = isObject(components['securitySchemes']) ? components['securitySchemes'] : {};
+  const components = isObject(document['components'])
+    ? document['components']
+    : {};
+  const schemes = isObject(components['securitySchemes'])
+    ? components['securitySchemes']
+    : {};
   for (const requirement of requirements) {
     if (!isObject(requirement) || Object.keys(requirement).length === 0) {
-      report('security', 'lists an empty security requirement, which lets an anonymous caller in');
+      report(
+        'security',
+        'lists an empty security requirement, which lets an anonymous caller in'
+      );
       continue;
     }
     for (const name of Object.keys(requirement)) {
@@ -265,12 +338,18 @@ function checkExtensions(
 ): void {
   const stability = operation['x-qauth-stability'];
   if (!STABILITIES.includes(stability as OperationStability)) {
-    report('stability', `x-qauth-stability must be one of ${STABILITIES.join(', ')}`);
+    report(
+      'stability',
+      `x-qauth-stability must be one of ${STABILITIES.join(', ')}`
+    );
   }
 
   const operationClass = operation['x-qauth-class'];
   if (!OPERATION_CLASSES.includes(operationClass as OperationClass)) {
-    report('class', `x-qauth-class must be one of ${OPERATION_CLASSES.join(', ')}`);
+    report(
+      'class',
+      `x-qauth-class must be one of ${OPERATION_CLASSES.join(', ')}`
+    );
   } else if (operationClass === 'security' && family !== 'admin') {
     report(
       'class',
@@ -282,7 +361,9 @@ function checkExtensions(
   const permissions = Array.isArray(permission) ? permission : [permission];
   if (
     permissions.length === 0 ||
-    !permissions.every((entry) => typeof entry === 'string' && PERMISSION_ID.test(entry)) ||
+    !permissions.every(
+      (entry) => typeof entry === 'string' && PERMISSION_ID.test(entry)
+    ) ||
     new Set(permissions).size !== permissions.length
   ) {
     report(
@@ -308,7 +389,9 @@ function checkExtensions(
     // operation that named only a write permission would let `qauth:admin:write`
     // reach it, and a write operation that named a security permission would
     // escape the effects and two-admin rules (ADR-019 Decision 7).
-    const strictest = OPERATION_CLASSES.filter((candidate) => classes.has(candidate)).at(-1);
+    const strictest = OPERATION_CLASSES.filter((candidate) =>
+      classes.has(candidate)
+    ).at(-1);
     if (
       strictest !== undefined &&
       OPERATION_CLASSES.includes(operationClass as OperationClass) &&
@@ -326,10 +409,15 @@ function checkExtensions(
   if (effects !== undefined) {
     if (
       !Array.isArray(effects) ||
-      !effects.every((effect) => typeof effect === 'string' && KEBAB_CASE.test(effect)) ||
+      !effects.every(
+        (effect) => typeof effect === 'string' && KEBAB_CASE.test(effect)
+      ) ||
       new Set(effects).size !== effects.length
     ) {
-      report('effects', 'x-qauth-effects must be a list of distinct kebab-case effect tags');
+      report(
+        'effects',
+        'x-qauth-effects must be a list of distinct kebab-case effect tags'
+      );
     } else if (!effects.every(isSecurityEffect)) {
       // The list is closed (#508): a tag outside it names no effect.
       report(
@@ -340,21 +428,35 @@ function checkExtensions(
   }
   const effectCount = Array.isArray(effects) ? effects.length : 0;
   if (isSecurity && effectCount === 0) {
-    report('effects', 'is a security operation, so x-qauth-effects must name its effects');
+    report(
+      'effects',
+      'is a security operation, so x-qauth-effects must name its effects'
+    );
   } else if (!isSecurity && effectCount > 0) {
-    report('effects', 'has x-qauth-effects, which only a security operation carries');
+    report(
+      'effects',
+      'has x-qauth-effects, which only a security operation carries'
+    );
   }
 
   const twoAdmin = operation['x-qauth-two-admin'];
   if (isSecurity && twoAdmin !== 'recommended') {
-    report('two-admin', 'is a security operation, so x-qauth-two-admin must be "recommended"');
+    report(
+      'two-admin',
+      'is a security operation, so x-qauth-two-admin must be "recommended"'
+    );
   } else if (!isSecurity && twoAdmin !== undefined) {
-    report('two-admin', 'has x-qauth-two-admin, which only a security operation carries');
+    report(
+      'two-admin',
+      'has x-qauth-two-admin, which only a security operation carries'
+    );
   }
 }
 
 const sameMembers = (a: readonly unknown[], b: readonly unknown[]): boolean =>
-  a.length === b.length && new Set(a).size === a.length && a.every((value) => b.includes(value));
+  a.length === b.length &&
+  new Set(a).size === a.length &&
+  a.every((value) => b.includes(value));
 
 const listed = (values: readonly unknown[]): string =>
   values.length === 0 ? 'none' : values.map(String).join(', ');
@@ -365,7 +467,10 @@ const listed = (values: readonly unknown[]): string =>
  * Run only on an operation whose id and extensions passed their own rules, so
  * a malformed member is reported once, by its rule.
  */
-function checkRegistry({ operation, report }: OperationContext, registry: OperationRegistry): void {
+function checkRegistry(
+  { operation, report }: OperationContext,
+  registry: OperationRegistry
+): void {
   const id = operation['operationId'] as string;
   const registered = registry.get(id);
   if (registered === undefined) {
@@ -405,13 +510,22 @@ function checkProperty(
   { name, schema, at }: SchemaVisit
 ): void {
   if (!CAMEL_CASE.test(name) && !REGISTERED_NAMES.has(name)) {
-    report('naming', `${at}: "${name}" is not camelCase and not a registered OAuth or OIDC name`);
+    report(
+      'naming',
+      `${at}: "${name}" is not camelCase and not a registered OAuth or OIDC name`
+    );
   }
   if (ID_NAME.test(name) && !isStringOfFormat(schema, 'uuid', resolve)) {
-    report('id-format', `${at}: an id is an opaque UUID string (type string, format uuid)`);
+    report(
+      'id-format',
+      `${at}: an id is an opaque UUID string (type string, format uuid)`
+    );
   }
   if (TIME_NAME.test(name) && !isStringOfFormat(schema, 'date-time', resolve)) {
-    report('time-format', `${at}: a time is an RFC 3339 string (type string, format date-time)`);
+    report(
+      'time-format',
+      `${at}: a time is an RFC 3339 string (type string, format date-time)`
+    );
   }
 }
 
@@ -420,12 +534,19 @@ function checkParameters(context: OperationContext): void {
   for (const parameter of parameters) {
     const where = parameter['in'];
     const name = parameter['name'];
-    if (typeof name !== 'string' || (where !== 'query' && where !== 'path')) continue;
+    if (typeof name !== 'string' || (where !== 'query' && where !== 'path'))
+      continue;
     if (!CAMEL_CASE.test(name) && !REGISTERED_NAMES.has(name)) {
       report('naming', `${where} parameter "${name}" is not camelCase`);
     }
-    if (ID_NAME.test(name) && !isStringOfFormat(parameter['schema'], 'uuid', resolve)) {
-      report('id-format', `${where} parameter "${name}": an id is an opaque UUID string`);
+    if (
+      ID_NAME.test(name) &&
+      !isStringOfFormat(parameter['schema'], 'uuid', resolve)
+    ) {
+      report(
+        'id-format',
+        `${where} parameter "${name}": an id is an opaque UUID string`
+      );
     }
   }
 }
@@ -452,7 +573,10 @@ function checkRequestBody(context: OperationContext): void {
       resolve,
       (property) => checkProperty(context, property),
       (object, at) => {
-        if (object['additionalProperties'] !== false && object['unevaluatedProperties'] !== false) {
+        if (
+          object['additionalProperties'] !== false &&
+          object['unevaluatedProperties'] !== false
+        ) {
           report(
             'unknown-fields',
             `${at}: a request object refuses unknown members (additionalProperties: false)`
@@ -465,8 +589,12 @@ function checkRequestBody(context: OperationContext): void {
 
 function checkResponses(context: OperationContext): void {
   const { operation, document, resolve, report } = context;
-  const responses = isObject(operation['responses']) ? operation['responses'] : {};
-  const components = isObject(document['components']) ? document['components'] : {};
+  const responses = isObject(operation['responses'])
+    ? operation['responses']
+    : {};
+  const components = isObject(document['components'])
+    ? document['components']
+    : {};
   const schemas = isObject(components['schemas']) ? components['schemas'] : {};
 
   for (const [status, response] of Object.entries(responses)) {
@@ -475,7 +603,9 @@ function checkResponses(context: OperationContext): void {
 
     if (isError) {
       const media = content[PROBLEM_MEDIA_TYPE];
-      const others = Object.keys(content).filter((mediaType) => mediaType !== PROBLEM_MEDIA_TYPE);
+      const others = Object.keys(content).filter(
+        (mediaType) => mediaType !== PROBLEM_MEDIA_TYPE
+      );
       if (
         !isObject(media) ||
         !isObject(media['schema']) ||
@@ -487,15 +617,21 @@ function checkResponses(context: OperationContext): void {
           `response ${status} must be ${PROBLEM_MEDIA_TYPE} with the shared schema ${PROBLEM_SCHEMA_REF}`
         );
       } else if (!isObject(schemas[PROBLEM_SCHEMA_ID])) {
-        report('problem', `response ${status} references ${PROBLEM_SCHEMA_REF}, which is missing`);
+        report(
+          'problem',
+          `response ${status} references ${PROBLEM_SCHEMA_REF}, which is missing`
+        );
       }
       continue;
     }
 
     for (const [mediaType, media] of Object.entries(content)) {
       if (!isObject(media)) continue;
-      walkSchema(media['schema'], `response ${status} (${mediaType})`, resolve, (property) =>
-        checkProperty(context, property)
+      walkSchema(
+        media['schema'],
+        `response ${status} (${mediaType})`,
+        resolve,
+        (property) => checkProperty(context, property)
       );
     }
   }
@@ -508,20 +644,27 @@ function checkResponses(context: OperationContext): void {
  * its last page. `events.list` is the admin API's event read
  * (`admin/events/operations.ts`).
  */
-export const STREAM_OPERATION_IDS: ReadonlySet<string> = new Set(['events.list']);
+export const STREAM_OPERATION_IDS: ReadonlySet<string> = new Set([
+  'events.list',
+]);
 
 /** The paging rule for a `GET` whose 200 answer is a list. */
 function checkPaging(context: OperationContext): void {
   const { method, operation, parameters, resolve, report } = context;
   if (method !== 'get') return;
-  const responses = isObject(operation['responses']) ? operation['responses'] : {};
+  const responses = isObject(operation['responses'])
+    ? operation['responses']
+    : {};
   const media = contentOf(responses['200'], resolve)['application/json'];
   if (!isObject(media)) return;
   const body = resolve(media['schema']);
   if (!isObject(body)) return;
 
   if (body['type'] === 'array') {
-    report('paging', 'response 200 is a bare array; a list answers { items, nextCursor }');
+    report(
+      'paging',
+      'response 200 is a bare array; a list answers { items, nextCursor }'
+    );
     return;
   }
   const properties = isObject(body['properties']) ? body['properties'] : {};
@@ -530,7 +673,9 @@ function checkPaging(context: OperationContext): void {
 
   const required = Array.isArray(body['required']) ? body['required'] : [];
   const names = Object.keys(properties);
-  const extra = names.filter((name) => name !== 'items' && name !== 'nextCursor');
+  const extra = names.filter(
+    (name) => name !== 'items' && name !== 'nextCursor'
+  );
   const stream = STREAM_OPERATION_IDS.has(String(operation['operationId']));
   if (
     !('nextCursor' in properties) ||
@@ -550,7 +695,10 @@ function checkPaging(context: OperationContext): void {
 
   const query = new Map(
     parameters
-      .filter((parameter) => parameter['in'] === 'query' && typeof parameter['name'] === 'string')
+      .filter(
+        (parameter) =>
+          parameter['in'] === 'query' && typeof parameter['name'] === 'string'
+      )
       .map((parameter) => [parameter['name'] as string, parameter])
   );
   const limit = query.get('limit');
@@ -574,7 +722,10 @@ function checkPaging(context: OperationContext): void {
   }
   for (const name of query.keys()) {
     if (OFFSET_PAGING_PARAMETERS.has(name)) {
-      report('paging', `query parameter "${name}" is offset paging; a list pages by cursor`);
+      report(
+        'paging',
+        `query parameter "${name}" is offset paging; a list pages by cursor`
+      );
     }
   }
 }
@@ -588,12 +739,15 @@ function allowsNull(schema: unknown, resolve: Resolve, depth = 0): boolean {
   const node = resolve(schema);
   if (!isObject(node) || depth > 16) return false;
   const type = node['type'];
-  if (type === 'null' || (Array.isArray(type) && type.includes('null'))) return true;
+  if (type === 'null' || (Array.isArray(type) && type.includes('null')))
+    return true;
   return (['anyOf', 'oneOf'] as const).some((key) => {
     const alternatives = node[key];
     return (
       Array.isArray(alternatives) &&
-      alternatives.some((alternative) => allowsNull(alternative, resolve, depth + 1))
+      alternatives.some((alternative) =>
+        allowsNull(alternative, resolve, depth + 1)
+      )
     );
   });
 }
@@ -605,7 +759,9 @@ function isStringSchema(schema: unknown, resolve: Resolve): boolean {
     branches.length > 0 &&
     branches.every((branch) => {
       const type = branch['type'];
-      const types = Array.isArray(type) ? type.filter((t) => t !== 'null') : [type];
+      const types = Array.isArray(type)
+        ? type.filter((t) => t !== 'null')
+        : [type];
       return types.length === 1 && types[0] === 'string';
     })
   );
@@ -624,10 +780,15 @@ function checkConditionalUpdate(context: OperationContext): void {
   if (!ifMatch || ifMatch['required'] !== true) {
     report('if-match', 'an update requires the If-Match header');
   }
-  const responses = isObject(operation['responses']) ? operation['responses'] : {};
+  const responses = isObject(operation['responses'])
+    ? operation['responses']
+    : {};
   for (const status of ['412', '428']) {
     if (!(status in responses)) {
-      report('if-match', `an update declares the ${status} response (stale or missing If-Match)`);
+      report(
+        'if-match',
+        `an update declares the ${status} response (stale or missing If-Match)`
+      );
     }
   }
 }
@@ -664,7 +825,8 @@ export function checkApiConventions(
 
     for (const method of HTTP_METHODS) {
       const operation = item[method];
-      if (!isObject(operation) || typeof operation['operationId'] !== 'string') continue;
+      if (!isObject(operation) || typeof operation['operationId'] !== 'string')
+        continue;
       const key = `${method.toUpperCase()} ${path}`;
       const id = operation['operationId'];
       const first = operationIds.get(id);
@@ -689,13 +851,17 @@ export function checkApiConventions(
     const family = apiFamilyOf(path);
     if (!family) continue;
 
-    const pathParameters = Array.isArray(item['parameters']) ? item['parameters'] : [];
+    const pathParameters = Array.isArray(item['parameters'])
+      ? item['parameters']
+      : [];
     for (const method of HTTP_METHODS) {
       const operation = item[method];
       if (!isObject(operation)) continue;
       checkedOperations++;
       const key = `${method.toUpperCase()} ${path}`;
-      const ownParameters = Array.isArray(operation['parameters']) ? operation['parameters'] : [];
+      const ownParameters = Array.isArray(operation['parameters'])
+        ? operation['parameters']
+        : [];
       const context: OperationContext = {
         key,
         method,
@@ -706,7 +872,8 @@ export function checkApiConventions(
           .filter(isObject),
         document: root,
         resolve,
-        report: (rule, message) => violations.push({ operation: key, rule, message }),
+        report: (rule, message) =>
+          violations.push({ operation: key, rule, message }),
       };
       const start = violations.length;
       checkOperationId(context);

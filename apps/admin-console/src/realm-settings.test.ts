@@ -3,9 +3,15 @@ import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
 import { BRAND_LOGO_DOCS } from './components/brand-logo';
-import { BRAND_LOGO_ACTION_PATH, brandLogoImageHref } from './server/brand-logo-path';
+import {
+  BRAND_LOGO_ACTION_PATH,
+  brandLogoImageHref,
+} from './server/brand-logo-path';
 import { csrfValue } from './server/csrf';
-import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
@@ -20,7 +26,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * admin's passkey. The SMTP password is sealed first and never shown.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -29,7 +37,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** The settings pages, their navigation names and the settings each renders. */
 const PAGES = [
@@ -125,7 +136,11 @@ const PAGES = [
     path: '/settings/password',
     title: en.t('admin.password.title'),
     nav: en.t('admin.nav.settings-password'),
-    settings: ['password.minLength', 'password.minScore', 'password.breachListSource'],
+    settings: [
+      'password.minLength',
+      'password.minScore',
+      'password.breachListSource',
+    ],
   },
   {
     path: '/settings/brute-force',
@@ -168,7 +183,10 @@ const PAGES = [
 async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
   const setup = await createSignedInApp(options);
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -209,7 +227,8 @@ async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
   /** Approve a started save's approval as the approval page would, and run it. */
   const approve = async (started: Record<string, unknown>) => {
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
@@ -219,22 +238,30 @@ async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
 
 /** Whether the page marks the setting at `path` as differing from its default. */
 const notDefault = (html: string, path: string) =>
-  new RegExp(`data-setting="${path.replaceAll('.', '\\.')}" data-not-default=""`).test(html);
+  new RegExp(
+    `data-setting="${path.replaceAll('.', '\\.')}" data-not-default=""`
+  ).test(html);
 
 describe('the realm settings pages', () => {
   it('each show their settings, each with its explanation and docs link, under its own navigation entry', async () => {
     const { page } = await signedIn();
     for (const entry of PAGES) {
       const html = await page(entry.path);
-      expect(html, entry.path).toContain(`<title>${escaped(entry.title)} · Admin console</title>`);
+      expect(html, entry.path).toContain(
+        `<title>${escaped(entry.title)} · Admin console</title>`
+      );
       expect(html, entry.path).toMatch(
-        new RegExp(`<a href="${entry.path}" aria-current="page">${escaped(entry.nav)}</a>`)
+        new RegExp(
+          `<a href="${entry.path}" aria-current="page">${escaped(entry.nav)}</a>`
+        )
       );
       for (const setting of entry.settings) {
         expect(html, setting).toContain(`data-setting="${setting}"`);
         // A realm at its defaults: nothing is marked, but the profile fields, which the fake
         // realm holds none of, as one from before the default display name (#1094).
-        expect(notDefault(html, setting), setting).toBe(setting === 'userProfile.fields');
+        expect(notDefault(html, setting), setting).toBe(
+          setting === 'userProfile.fields'
+        );
       }
       expect(html, entry.path).toContain('href="https://docs.qauth.dev/');
     }
@@ -251,7 +278,9 @@ describe('the realm settings pages', () => {
     const { page } = await signedIn();
     const html = await page('/settings/email');
     expect(html).toContain(escaped(en.t('admin.email.security')));
-    expect(html).toMatch(/type="password"[^>]*autoComplete="new-password"|type="password"/);
+    expect(html).toMatch(
+      /type="password"[^>]*autoComplete="new-password"|type="password"/
+    );
     expect(html).toContain(
       en.t('ui.setting-row.secret', { state: en.t('ui.secret-value.not-set') })
     );
@@ -280,7 +309,8 @@ describe('the realm settings pages', () => {
   it('are in a realm-local admin’s navigation too', async () => {
     const { page } = await signedIn({ operator: false });
     const html = await page('/');
-    for (const entry of PAGES) expect(html).toContain(`<a href="${entry.path}"`);
+    for (const entry of PAGES)
+      expect(html).toContain(`<a href="${entry.path}"`);
     expect(html).toContain('<a href="/settings/security-headers"');
   });
 
@@ -306,14 +336,20 @@ describe('the realm settings pages', () => {
     ).toMatchObject({ kind: 'done' });
     const tenant = await page(`/settings/retention?realm=${TENANT_REALM_ID}`);
     expect(notDefault(tenant, 'retention.userEventDays')).toBe(true);
-    expect(notDefault(await page('/settings/retention'), 'retention.userEventDays')).toBe(false);
+    expect(
+      notDefault(await page('/settings/retention'), 'retention.userEventDays')
+    ).toBe(false);
   });
 
   it('run only scripts the answer’s nonce allows, and no inline style', async () => {
     const { page } = await signedIn();
-    for (const path of [...PAGES.map((entry) => entry.path), '/settings/security-headers']) {
+    for (const path of [
+      ...PAGES.map((entry) => entry.path),
+      '/settings/security-headers',
+    ]) {
       const parsed = readPage(await page(path));
-      for (const script of parsed.scripts) expect(script.nonce, path).toBe(NONCE);
+      for (const script of parsed.scripts)
+        expect(script.nonce, path).toBe(NONCE);
       expect(parsed.scriptAttributes, path).toEqual([]);
       expect(parsed.inlineStyles, path).toEqual([]);
     }
@@ -345,20 +381,33 @@ describe('a change of the realm settings', () => {
 
   it('that lengthens a lifetime, or lifts a session limit, is a security change, which waits for the passkey', async () => {
     const { preview, save, approve, page } = await signedIn();
-    expect(await preview({ tokens: { accessTokenLifespanSeconds: 1800 } })).toMatchObject({
+    expect(
+      await preview({ tokens: { accessTokenLifespanSeconds: 1800 } })
+    ).toMatchObject({
       class: 'security',
       approvalRequired: true,
       changes: [{ direction: 'loosening', class: 'security' }],
     });
     // A session limit set is stricter than none; taking it away again loosens.
-    expect(await save({ sessions: { idleTimeoutSeconds: 1800 } })).toMatchObject({
+    expect(
+      await save({ sessions: { idleTimeoutSeconds: 1800 } })
+    ).toMatchObject({
       kind: 'approval',
     });
-    expect(await approve(await save({ sessions: { idleTimeoutSeconds: 1800 } }))).toMatchObject({
+    expect(
+      await approve(await save({ sessions: { idleTimeoutSeconds: 1800 } }))
+    ).toMatchObject({
       kind: 'done',
     });
-    expect(notDefault(await page('/settings/sessions'), 'sessions.idleTimeoutSeconds')).toBe(true);
-    expect(await preview({ sessions: { idleTimeoutSeconds: null } })).toMatchObject({
+    expect(
+      notDefault(
+        await page('/settings/sessions'),
+        'sessions.idleTimeoutSeconds'
+      )
+    ).toBe(true);
+    expect(
+      await preview({ sessions: { idleTimeoutSeconds: null } })
+    ).toMatchObject({
       class: 'security',
       changes: [{ before: 1800, after: null, direction: 'loosening' }],
     });
@@ -366,16 +415,24 @@ describe('a change of the realm settings', () => {
 
   it('of the SMTP sender asks for the passkey; a brand colour does not', async () => {
     const { save, approve, page } = await signedIn();
-    const sender = await save({ mail: { fromAddress: 'no-reply@acme.example' } });
+    const sender = await save({
+      mail: { fromAddress: 'no-reply@acme.example' },
+    });
     expect(sender).toMatchObject({ kind: 'approval' });
     expect(await approve(sender)).toMatchObject({ kind: 'done', status: 200 });
-    expect(notDefault(await page('/settings/email'), 'mail.fromAddress')).toBe(true);
+    expect(notDefault(await page('/settings/email'), 'mail.fromAddress')).toBe(
+      true
+    );
 
     const colour = await save({
-      brand: { colors: { light: { primary: '#1d4ed8', background: '#ffffff' } } },
+      brand: {
+        colors: { light: { primary: '#1d4ed8', background: '#ffffff' } },
+      },
     });
     expect(colour).toMatchObject({ kind: 'done', status: 200 });
-    expect(notDefault(await page('/settings/brand'), 'brand.colors.light')).toBe(true);
+    expect(
+      notDefault(await page('/settings/brand'), 'brand.colors.light')
+    ).toBe(true);
   });
 
   it('of a brand colour pair under 4.5:1 is refused', async () => {
@@ -386,7 +443,11 @@ describe('a change of the realm settings', () => {
         operation: 'realms.policies.update',
         request: {
           path: { realmId: OPERATOR_REALM_ID },
-          body: { brand: { colors: { dark: { primary: '#777777', background: '#888888' } } } },
+          body: {
+            brand: {
+              colors: { dark: { primary: '#777777', background: '#888888' } },
+            },
+          },
         },
       })
     ).toMatchObject({ kind: 'refused', status: 422, code: 'invalid_policy' });
@@ -398,7 +459,9 @@ describe('a change of the realm settings', () => {
       class: 'security',
       changes: [{ direction: 'loosening' }],
     });
-    expect(await save({ retention: { adminEventDays: 730 } })).toMatchObject({ kind: 'done' });
+    expect(await save({ retention: { adminEventDays: 730 } })).toMatchObject({
+      kind: 'done',
+    });
     const refused = await post({
       action: 'preview',
       operation: 'realms.policies.update',
@@ -413,7 +476,11 @@ describe('a change of the realm settings', () => {
   it('of a localization override is a write', async () => {
     const { save, page } = await signedIn();
     expect(
-      await save({ localization: { overrides: { en: { 'ui.copy-field.copy': 'Copy it' } } } })
+      await save({
+        localization: {
+          overrides: { en: { 'ui.copy-field.copy': 'Copy it' } },
+        },
+      })
     ).toMatchObject({ kind: 'done' });
     const html = await page('/settings/localization');
     expect(notDefault(html, 'localization.overrides')).toBe(true);
@@ -453,7 +520,9 @@ describe('a change of the realm settings', () => {
     const started = await save({ mail: { smtp: { password: { sealed } } } });
     expect(await approve(started)).toMatchObject({ kind: 'done' });
     const html = await page('/settings/email');
-    expect(html).toContain(en.t('ui.setting-row.secret', { state: en.t('ui.secret-value.set') }));
+    expect(html).toContain(
+      en.t('ui.setting-row.secret', { state: en.t('ui.secret-value.set') })
+    );
     expect(html).not.toContain('correct horse battery staple');
     expect(html).not.toContain(sealed);
     expect(html).toContain(escaped(en.t('admin.email.smtp-password-clear')));
@@ -467,17 +536,30 @@ const ONE_PIXEL_PNG =
 describe('the brand logo', () => {
   async function logoSession() {
     const setup = await signedIn();
-    const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+    const csrf = csrfValue(
+      TEST_SESSION_SECRET,
+      setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+    );
     const logo = async (body: Record<string, unknown>) => {
       const response = await setup.browser.fetch(BRAND_LOGO_ACTION_PATH, {
         method: 'POST',
         headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
-        body: JSON.stringify({ csrf, realmId: OPERATOR_REALM_ID, scheme: 'light', ...body }),
+        body: JSON.stringify({
+          csrf,
+          realmId: OPERATOR_REALM_ID,
+          scheme: 'light',
+          ...body,
+        }),
       });
-      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+      return {
+        status: response.status,
+        body: (await response.json()) as Record<string, unknown>,
+      };
     };
     const picture = (path: string, site: string | null = 'same-origin') =>
-      setup.browser.fetch(path, { headers: site === null ? {} : { 'sec-fetch-site': site } });
+      setup.browser.fetch(path, {
+        headers: site === null ? {} : { 'sec-fetch-site': site },
+      });
     return { ...setup, logo, picture };
   }
 
@@ -499,23 +581,39 @@ describe('the brand logo', () => {
   it('uploads a PNG at once, a write with no approval, naming no logo for a first upload', async () => {
     const { logo, page, realm } = await logoSession();
     const sent = realm.requests.length;
-    const answer = await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
+    const answer = await logo({
+      action: 'put',
+      ifMatch: '"none"',
+      image: ONE_PIXEL_PNG,
+    });
     expect(answer.body).toMatchObject({
       kind: 'done',
       logo: { scheme: 'light', width: 1, height: 1, mediaType: 'image/png' },
     });
-    const put = realm.requests.slice(sent).find((request) => request.method === 'PUT');
-    expect(put?.url).toContain(`/realms/${OPERATOR_REALM_ID}/brand/logos/light`);
+    const put = realm.requests
+      .slice(sent)
+      .find((request) => request.method === 'PUT');
+    expect(put?.url).toContain(
+      `/realms/${OPERATOR_REALM_ID}/brand/logos/light`
+    );
     expect(put?.headers.get('if-match')).toBe('"none"');
     expect(put?.headers.get('qauth-approval')).toBeNull();
     expect(realm.approvals()).toEqual([]);
 
     const sha256 = (answer.body['logo'] as { sha256: string }).sha256;
     const html = await page('/settings/brand');
-    expect(html).toContain(`src="${escaped(brandLogoImageHref('light', sha256))}"`);
+    expect(html).toContain(
+      `src="${escaped(brandLogoImageHref('light', sha256))}"`
+    );
     expect(html).toContain(`alt="${en.t('admin.brand.logo.alt-light')}"`);
     expect(html).toContain(
-      escaped(en.t('admin.brand.logo.details', { width: 1, height: 1, kibibytes: '0.1' }))
+      escaped(
+        en.t('admin.brand.logo.details', {
+          width: 1,
+          height: 1,
+          kibibytes: '0.1',
+        })
+      )
     );
   });
 
@@ -528,8 +626,12 @@ describe('the brand logo', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('content-disposition')).toBe('inline');
-    expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
-    expect(Buffer.from(await response.arrayBuffer()).toString('base64')).toBe(ONE_PIXEL_PNG);
+    expect(response.headers.get('content-security-policy')).toContain(
+      "default-src 'none'"
+    );
+    expect(Buffer.from(await response.arrayBuffer()).toString('base64')).toBe(
+      ONE_PIXEL_PNG
+    );
 
     // No session: no picture.
     const signedOut = await app.fetch('/settings/brand/logo/light', {
@@ -539,7 +641,10 @@ describe('the brand logo', () => {
     expect(signedOut.headers.get('content-type')).not.toBe('image/png');
     // Another site's request, or none.
     for (const site of ['cross-site', null]) {
-      expect((await picture('/settings/brand/logo/light', site)).status, String(site)).toBe(403);
+      expect(
+        (await picture('/settings/brand/logo/light', site)).status,
+        String(site)
+      ).toBe(403);
     }
     // A scheme with no logo.
     expect((await picture('/settings/brand/logo/dark')).status).toBe(404);
@@ -548,21 +653,33 @@ describe('the brand logo', () => {
   it('shows why the admin API refused an image, refuses a stale If-Match, and removes a logo', async () => {
     const { logo, picture, realm } = await logoSession();
     const notPng = Buffer.from('GIF89a, not a PNG at all').toString('base64');
-    const refused = await logo({ action: 'put', ifMatch: '"none"', image: notPng });
+    const refused = await logo({
+      action: 'put',
+      ifMatch: '"none"',
+      image: notPng,
+    });
     expect(refused.body).toMatchObject({
       kind: 'refused',
       status: 422,
       refusal: 'The logo is not a PNG; only image/png is taken.',
     });
 
-    const first = await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
+    const first = await logo({
+      action: 'put',
+      ifMatch: '"none"',
+      image: ONE_PIXEL_PNG,
+    });
     expect(first.body).toMatchObject({ kind: 'done' });
     // Another logo is stored now: an upload that names none is refused.
     expect(
-      (await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG })).body
+      (await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG }))
+        .body
     ).toMatchObject({ kind: 'refused', status: 412 });
 
-    expect((await logo({ action: 'delete' })).body).toEqual({ kind: 'done', logo: null });
+    expect((await logo({ action: 'delete' })).body).toEqual({
+      kind: 'done',
+      logo: null,
+    });
     expect(realm.brandLogoOf(OPERATOR_REALM_ID, 'light')).toBeNull();
     expect((await picture('/settings/brand/logo/light')).status).toBe(404);
   });
@@ -586,8 +703,12 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
   it('show lowering the MFA policy from required to optional as a loosening, which waits for the passkey', async () => {
     const { preview, save, approve, page } = await signedIn();
     // Raising it is a write: it saves at once.
-    expect(await save({ signIn: { mfa: 'required' } })).toMatchObject({ kind: 'done' });
-    expect(notDefault(await page('/settings/sign-in'), 'signIn.mfa')).toBe(true);
+    expect(await save({ signIn: { mfa: 'required' } })).toMatchObject({
+      kind: 'done',
+    });
+    expect(notDefault(await page('/settings/sign-in'), 'signIn.mfa')).toBe(
+      true
+    );
 
     const body = { signIn: { mfa: 'optional' } };
     expect(await preview(body)).toMatchObject({
@@ -630,14 +751,20 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
     });
     expect(await approve(await save(off))).toMatchObject({ kind: 'done' });
     expect(
-      notDefault(await page('/settings/resource-servers'), 'resourceServers.approvalRequired')
+      notDefault(
+        await page('/settings/resource-servers'),
+        'resourceServers.approvalRequired'
+      )
     ).toBe(true);
     expect(await page('/resource-servers')).toContain(
       escaped(en.t('admin.resource-servers.approval.off'))
     );
 
     const on = { resourceServers: { approvalRequired: true } };
-    expect(await preview(on)).toMatchObject({ class: 'write', approvalRequired: false });
+    expect(await preview(on)).toMatchObject({
+      class: 'write',
+      approvalRequired: false,
+    });
     expect(await save(on)).toMatchObject({ kind: 'done', status: 200 });
   });
 
@@ -647,14 +774,22 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
     const { preview, save, approve, page } = await signedIn();
     // The ceiling starts at production, the strictest: loosen it first.
     expect(
-      await approve(await save({ posture: { maxEnvironmentLaxity: 'development' } }))
+      await approve(
+        await save({ posture: { maxEnvironmentLaxity: 'development' } })
+      )
     ).toMatchObject({ kind: 'done' });
 
     const body = { posture: { maxEnvironmentLaxity: 'staging' } };
     expect(await preview(body)).toMatchObject({
       class: 'write',
       approvalRequired: false,
-      changes: [{ path: 'posture.maxEnvironmentLaxity', direction: 'tightening', class: 'write' }],
+      changes: [
+        {
+          path: 'posture.maxEnvironmentLaxity',
+          direction: 'tightening',
+          class: 'write',
+        },
+      ],
     });
     expect(await save(body)).toMatchObject({ kind: 'done', status: 200 });
     const html = await page('/settings/environment');
@@ -674,7 +809,10 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
         operation: 'realms.policies.update',
         request: { path: { realmId: OPERATOR_REALM_ID }, body },
       });
-      expect(answer, JSON.stringify(body)).toMatchObject({ kind: 'refused', status: 422 });
+      expect(answer, JSON.stringify(body)).toMatchObject({
+        kind: 'refused',
+        status: 422,
+      });
     }
   });
 
@@ -689,7 +827,9 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
       })
     ).toMatchObject({ kind: 'done' });
     const html = await page('/settings/self-registration');
-    expect(notDefault(html, 'registration.dynamicRegistrationAllowedScopes')).toBe(true);
+    expect(
+      notDefault(html, 'registration.dynamicRegistrationAllowedScopes')
+    ).toBe(true);
     expect(notDefault(html, 'registration.cimd.deniedDomains')).toBe(true);
     expect(html).toContain('bad.example.org');
   });
@@ -710,13 +850,21 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
     expect(signIn).toContain('SHA1');
     // Nothing is turned off yet, so the page warns of nothing (#1504).
     expect(signIn).not.toContain('data-methods-turned-off');
-    expect(signIn).toContain('href="https://docs.qauth.dev/reference/realm-policies/#passkeys"');
+    expect(signIn).toContain(
+      'href="https://docs.qauth.dev/reference/realm-policies/#passkeys"'
+    );
 
     const bruteForce = await page('/settings/brute-force');
-    for (const fact of ['bruteForce.floor', 'ladder', 'botChallenge.provider']) {
+    for (const fact of [
+      'bruteForce.floor',
+      'ladder',
+      'botChallenge.provider',
+    ]) {
       expect(bruteForce, fact).toContain(`data-fact="${fact}"`);
     }
-    expect(bruteForce).toContain(escaped(en.t('admin.brute-force.provider-pow')));
+    expect(bruteForce).toContain(
+      escaped(en.t('admin.brute-force.provider-pow'))
+    );
 
     const password = await page('/settings/password');
     expect(password).toContain('data-no-composition=""');

@@ -36,7 +36,8 @@ export const Route = createFileRoute('/_authed/cimd')({
   loader: async ({ deps }): Promise<Result<CimdValidation> | null> => {
     if (deps.url === undefined) return null;
     const result = await validateCimdFn({ data: { url: deps.url } });
-    if (!result.ok && result.error.code === 'UNAUTHENTICATED') throw redirect({ to: '/login' });
+    if (!result.ok && result.error.code === 'UNAUTHENTICATED')
+      throw redirect({ to: '/login' });
     return result;
   },
   component: CimdValidatorPage,
@@ -58,7 +59,10 @@ function CimdValidatorPage() {
     // Without JavaScript the form's GET does the same: `/cimd?url=…`.
     event.preventDefault();
     const url = cimdUrlOf(new FormData(event.currentTarget).get('url'));
-    void router.navigate({ to: '/cimd', search: url === undefined ? {} : { url } });
+    void router.navigate({
+      to: '/cimd',
+      search: url === undefined ? {} : { url },
+    });
   }
 
   return (
@@ -68,10 +72,11 @@ function CimdValidatorPage() {
           Validate a client metadata document
         </h1>
         <p className="text-body mt-2 text-sm">
-          An MCP client can use the https URL of its Client ID Metadata Document (CIMD) as its{' '}
-          <code>client_id</code>. Paste the URL to see what this realm would make of the document,
-          with a hint at the fix for each problem. QAuth fetches it as it does when the client signs
-          in, and shows only what it found, never the document.
+          An MCP client can use the https URL of its Client ID Metadata Document
+          (CIMD) as its <code>client_id</code>. Paste the URL to see what this
+          realm would make of the document, with a hint at the fix for each
+          problem. QAuth fetches it as it does when the client signs in, and
+          shows only what it found, never the document.
         </p>
       </div>
 
@@ -122,7 +127,9 @@ function CimdValidatorPage() {
 }
 
 /** The message of a failed validation. */
-function validatorErrorMessage(error: Parameters<typeof clientErrorMessage>[0]): string {
+function validatorErrorMessage(
+  error: Parameters<typeof clientErrorMessage>[0]
+): string {
   // `clientErrorMessage`'s 403 is the static-API-key gate's; here it is a
   // sign-in without the developer API's read scope.
   if (error.code === 'FORBIDDEN') {
@@ -169,10 +176,14 @@ function ValidationResult({ validation }: { validation: CimdValidation }) {
         <p>{verdict.text}</p>
       </Alert>
       {validation.findings.length === 0 ? (
-        <p className="text-body text-sm">No findings: the document meets every rule.</p>
+        <p className="text-body text-sm">
+          No findings: the document meets every rule.
+        </p>
       ) : null}
       {GROUPS.map(({ severity, heading }) => {
-        const findings = validation.findings.filter((finding) => finding.severity === severity);
+        const findings = validation.findings.filter(
+          (finding) => finding.severity === severity
+        );
         if (findings.length === 0) return null;
         const id = `cimd-${severity}`;
         return (
@@ -182,7 +193,10 @@ function ValidationResult({ validation }: { validation: CimdValidation }) {
             </h3>
             <ul className="flex flex-col gap-3">
               {findings.map((finding, index) => (
-                <FindingItem key={`${finding.code}-${index}`} finding={finding} />
+                <FindingItem
+                  key={`${finding.code}-${index}`}
+                  finding={finding}
+                />
               ))}
             </ul>
           </section>

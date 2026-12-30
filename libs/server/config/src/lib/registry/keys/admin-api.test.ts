@@ -24,7 +24,9 @@ describe('the admin listener keys', () => {
       });
     }
     expect(entries.map((entry) => entry?.name)).toEqual(
-      SERVER_CONFIG_KEYS.filter((key) => key.name.startsWith('ADMIN_API_')).map((key) => key.name)
+      SERVER_CONFIG_KEYS.filter((key) => key.name.startsWith('ADMIN_API_')).map(
+        (key) => key.name
+      )
     );
   });
 
@@ -37,6 +39,11 @@ describe('the admin listener keys', () => {
       parsed.ADMIN_API_HOST,
       String(parsed.ADMIN_API_PORT),
     ]);
-    expect(entries.map((entry) => entry?.default)).toEqual([null, 'false', '127.0.0.1', '3002']);
+    expect(entries.map((entry) => entry?.default)).toEqual([
+      null,
+      'false',
+      '127.0.0.1',
+      '3002',
+    ]);
   });
 });

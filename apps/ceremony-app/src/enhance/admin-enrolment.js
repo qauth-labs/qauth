@@ -4,7 +4,12 @@
   if (!form) return;
   const token = new URLSearchParams(location.hash.slice(1)).get('token');
   // The token leaves the address bar and this history entry: it stays in the form alone.
-  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  if (location.hash)
+    history.replaceState(
+      history.state,
+      '',
+      location.pathname + location.search
+    );
   document.querySelector('[data-enrolment-no-script]').hidden = true;
   if (!token || !/^[A-Za-z0-9_-]{1,512}$/.test(token)) {
     document.querySelector('[data-enrolment-missing]').hidden = false;

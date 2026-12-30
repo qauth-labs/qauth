@@ -31,10 +31,15 @@ export interface ParsedKekRef {
  * @throws TypeError when the key material ID is empty, holds `#` or is not
  *   printable ASCII
  */
-export function formatKekRef(keyArn: string, keyMaterialId: string | undefined): string {
+export function formatKekRef(
+  keyArn: string,
+  keyMaterialId: string | undefined
+): string {
   if (keyMaterialId === undefined) return keyArn;
   if (!KEY_MATERIAL_ID.test(keyMaterialId)) {
-    throw new TypeError('A KMS key material ID must be printable ASCII without "#"');
+    throw new TypeError(
+      'A KMS key material ID must be printable ASCII without "#"'
+    );
   }
   return `${keyArn}${SEPARATOR}${keyMaterialId}`;
 }

@@ -1,4 +1,9 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  randomBytes,
+} from 'node:crypto';
 
 import {
   deriveMlDsaPublicKey,
@@ -35,7 +40,9 @@ function source(value: string, ...variables: string[]): EnvironmentKeySource {
 }
 
 /** The refusal of `promise`, which must be an `InvalidConfigurationError`. */
-async function refusal(promise: Promise<unknown>): Promise<InvalidConfigurationError> {
+async function refusal(
+  promise: Promise<unknown>
+): Promise<InvalidConfigurationError> {
   const error = await promise.then(
     () => undefined,
     (reason: unknown) => reason
@@ -51,12 +58,16 @@ const SEED = randomBytes(32).toString('base64url');
 describe('prepareEnvironmentKeys — Ed25519', () => {
   it('derives the public key with node:crypto and names the key by its thumbprint', async () => {
     const [key] = await prepareEnvironmentKeys(
-      { ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') } },
+      {
+        ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') },
+      },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
     assert.isDefined(key);
 
-    const expectedJwk = createPublicKey(ED25519.publicKey).export({ format: 'jwk' });
+    const expectedJwk = createPublicKey(ED25519.publicKey).export({
+      format: 'jwk',
+    });
     const thumbprint = await calculateJwkThumbprint(expectedJwk, 'sha256');
     expect(key).toMatchObject({
       purpose: 'token_signing',
@@ -76,12 +87,18 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
 
   it('keeps the private key as PKCS#8 DER, the form a generated key is sealed in', async () => {
     const [key] = await prepareEnvironmentKeys(
-      { ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') } },
+      {
+        ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') },
+      },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
     assert.isDefined(key);
 
-    const reimported = createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' });
+    const reimported = createPrivateKey({
+      key: key.material,
+      format: 'der',
+      type: 'pkcs8',
+    });
     expect(reimported.equals(createPrivateKey(ED25519.privateKey))).toBe(true);
   });
 
@@ -115,7 +132,9 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
       )
     );
 
-    expect(error.message).toContain('JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY');
+    expect(error.message).toContain(
+      'JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY'
+    );
     expect(error.message).not.toContain('BEGIN');
     expect(error.details).toEqual({ variables: ['JWT_PUBLIC_KEY'] });
   });
@@ -123,12 +142,21 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
   it('refuses a value that is not a PEM key without quoting it', async () => {
     const error = await refusal(
       prepareEnvironmentKeys(
-        { ed25519: { privateKey: source('not-a-key-but-a-secret-value', 'JWT_PRIVATE_KEY') } },
+        {
+          ed25519: {
+            privateKey: source(
+              'not-a-key-but-a-secret-value',
+              'JWT_PRIVATE_KEY'
+            ),
+          },
+        },
         { enabledSignatureAlgorithms: ED25519_ONLY }
       )
     );
 
-    expect(error.message).toContain('JWT_PRIVATE_KEY does not hold a private key');
+    expect(error.message).toContain(
+      'JWT_PRIVATE_KEY does not hold a private key'
+    );
     expect(error.message).not.toContain('not-a-key-but-a-secret-value');
   });
 
@@ -140,14 +168,20 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
       )
     );
 
-    expect(error.message).toBe('JWT_PRIVATE_KEY must hold an Ed25519 or EC P-384 private key.');
+    expect(error.message).toBe(
+      'JWT_PRIVATE_KEY must hold an Ed25519 or EC P-384 private key.'
+    );
   });
 });
 
 describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
   const p384 = generateKeyPairSync('ec', { namedCurve: 'P-384' });
-  const P384_PKCS8 = p384.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-  const P384_SEC1 = p384.privateKey.export({ type: 'sec1', format: 'pem' }).toString();
+  const P384_PKCS8 = p384.privateKey
+    .export({ type: 'pkcs8', format: 'pem' })
+    .toString();
+  const P384_SEC1 = p384.privateKey
+    .export({ type: 'sec1', format: 'pem' })
+    .toString();
 
   it("reads a P-384 JWT_PRIVATE_KEY as the realm's ES384 token key", async () => {
     const [key] = await prepareEnvironmentKeys(
@@ -163,11 +197,21 @@ describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
       algorithm: 'ES384',
       kid: thumbprint,
       thumbprint,
-      publicJwk: { ...expectedJwk, kty: 'EC', crv: 'P-384', alg: 'ES384', use: 'sig' },
+      publicJwk: {
+        ...expectedJwk,
+        kty: 'EC',
+        crv: 'P-384',
+        alg: 'ES384',
+        use: 'sig',
+      },
       variables: ['JWT_PRIVATE_KEY'],
     });
     expect(key.publicJwk).not.toHaveProperty('d');
-    const stored = createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' });
+    const stored = createPrivateKey({
+      key: key.material,
+      format: 'der',
+      type: 'pkcs8',
+    });
     expect(stored.asymmetricKeyDetails?.namedCurve).toBe('secp384r1');
   });
 
@@ -203,24 +247,31 @@ describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
       )
     );
 
-    expect(error.message).toContain('JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY');
-  });
-
-  it.each(['P-256', 'P-521'] as const)('refuses a %s key: ES384 is P-384', async (namedCurve) => {
-    const pem = generateKeyPairSync('ec', { namedCurve })
-      .privateKey.export({ type: 'pkcs8', format: 'pem' })
-      .toString();
-
-    const error = await refusal(
-      prepareEnvironmentKeys(
-        { ed25519: { privateKey: source(pem, 'JWT_PRIVATE_KEY') } },
-        { enabledSignatureAlgorithms: ED25519_ONLY }
-      )
+    expect(error.message).toContain(
+      'JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY'
     );
-
-    expect(error.message).toBe('JWT_PRIVATE_KEY must hold an Ed25519 or EC P-384 private key.');
-    expect(error.details).toMatchObject({ keyType: 'ec' });
   });
+
+  it.each(['P-256', 'P-521'] as const)(
+    'refuses a %s key: ES384 is P-384',
+    async (namedCurve) => {
+      const pem = generateKeyPairSync('ec', { namedCurve })
+        .privateKey.export({ type: 'pkcs8', format: 'pem' })
+        .toString();
+
+      const error = await refusal(
+        prepareEnvironmentKeys(
+          { ed25519: { privateKey: source(pem, 'JWT_PRIVATE_KEY') } },
+          { enabledSignatureAlgorithms: ED25519_ONLY }
+        )
+      );
+
+      expect(error.message).toBe(
+        'JWT_PRIVATE_KEY must hold an Ed25519 or EC P-384 private key.'
+      );
+      expect(error.details).toMatchObject({ keyType: 'ec' });
+    }
+  );
 
   it('refuses a P-384 key in JWT_RS256_PRIVATE_KEY', async () => {
     const error = await refusal(
@@ -230,7 +281,9 @@ describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
       )
     );
 
-    expect(error.message).toBe('JWT_RS256_PRIVATE_KEY must hold an RSA private key.');
+    expect(error.message).toBe(
+      'JWT_RS256_PRIVATE_KEY must hold an RSA private key.'
+    );
   });
 });
 
@@ -247,19 +300,28 @@ describe('prepareEnvironmentKeys — RS256', () => {
     );
     assert.isDefined(key);
 
-    const expectedJwk = createPublicKey(RSA.publicKey).export({ format: 'jwk' });
+    const expectedJwk = createPublicKey(RSA.publicKey).export({
+      format: 'jwk',
+    });
     expect(key).toMatchObject({
       algorithm: 'RS256',
       kid: 'rsa-2026',
       thumbprint: await calculateJwkThumbprint(expectedJwk, 'sha256'),
       variables: ['JWT_RS256_PRIVATE_KEY', 'JWT_RS256_KID'],
     });
-    expect(key.publicJwk).toEqual({ ...expectedJwk, alg: 'RS256', use: 'sig', kid: 'rsa-2026' });
+    expect(key.publicJwk).toEqual({
+      ...expectedJwk,
+      alg: 'RS256',
+      use: 'sig',
+      kid: 'rsa-2026',
+    });
   });
 
   it('names the key by its thumbprint when no kid is configured', async () => {
     const [key] = await prepareEnvironmentKeys(
-      { rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') } },
+      {
+        rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') },
+      },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
     assert.isDefined(key);
@@ -268,11 +330,18 @@ describe('prepareEnvironmentKeys — RS256', () => {
   });
 
   it('accepts an RSA key in PKCS#1 PEM and stores it as PKCS#8, as operate/keys says', async () => {
-    const pkcs1 = createPrivateKey(RSA.privateKey).export({ type: 'pkcs1', format: 'pem' });
+    const pkcs1 = createPrivateKey(RSA.privateKey).export({
+      type: 'pkcs1',
+      format: 'pem',
+    });
     expect(pkcs1.toString()).toMatch(/^-----BEGIN RSA PRIVATE KEY-----/);
 
     const [key] = await prepareEnvironmentKeys(
-      { rs256: { privateKey: source(pkcs1.toString(), 'JWT_RS256_PRIVATE_KEY') } },
+      {
+        rs256: {
+          privateKey: source(pkcs1.toString(), 'JWT_RS256_PRIVATE_KEY'),
+        },
+      },
       { enabledSignatureAlgorithms: ED25519_ONLY }
     );
     assert.isDefined(key);
@@ -280,7 +349,9 @@ describe('prepareEnvironmentKeys — RS256', () => {
     expect(Buffer.from(key.material)).toEqual(
       createPrivateKey(RSA.privateKey).export({ type: 'pkcs8', format: 'der' })
     );
-    expect(key.publicJwk).toMatchObject(createPublicKey(RSA.publicKey).export({ format: 'jwk' }));
+    expect(key.publicJwk).toMatchObject(
+      createPublicKey(RSA.publicKey).export({ format: 'jwk' })
+    );
   });
 
   it(`refuses an RSA key shorter than ${MIN_RSA_MODULUS_BITS} bits`, async () => {
@@ -288,12 +359,19 @@ describe('prepareEnvironmentKeys — RS256', () => {
 
     const error = await refusal(
       prepareEnvironmentKeys(
-        { rs256: { privateKey: source(short.privateKey, 'JWT_RS256_PRIVATE_KEY') } },
+        {
+          rs256: {
+            privateKey: source(short.privateKey, 'JWT_RS256_PRIVATE_KEY'),
+          },
+        },
         { enabledSignatureAlgorithms: ED25519_ONLY }
       )
     );
 
-    expect(error.details).toEqual({ variables: ['JWT_RS256_PRIVATE_KEY'], bits: 1024 });
+    expect(error.details).toEqual({
+      variables: ['JWT_RS256_PRIVATE_KEY'],
+      bits: 1024,
+    });
   });
 
   it('refuses a JWT_RS256_PUBLIC_KEY that is not the public half', async () => {
@@ -309,7 +387,9 @@ describe('prepareEnvironmentKeys — RS256', () => {
       )
     );
 
-    expect(error.message).toContain('JWT_RS256_PUBLIC_KEY does not match JWT_RS256_PRIVATE_KEY');
+    expect(error.message).toContain(
+      'JWT_RS256_PUBLIC_KEY does not match JWT_RS256_PRIVATE_KEY'
+    );
   });
 
   it('refuses an empty configured kid', async () => {
@@ -343,7 +423,9 @@ describe('prepareEnvironmentKeys — ML-DSA-65', () => {
     assert.isDefined(key);
 
     const backend = getSignatureBackend('ML-DSA-65', HYBRID_CAPABLE);
-    const pub = backend.exportKey(deriveMlDsaPublicKey(backend.importKey(SEED, 'private')));
+    const pub = backend.exportKey(
+      deriveMlDsaPublicKey(backend.importKey(SEED, 'private'))
+    );
     expect(key).toMatchObject({ algorithm: 'ML-DSA-65', kid: 'pq-1' });
     expect(key.publicJwk).toEqual({
       kty: 'AKP',
@@ -353,7 +435,10 @@ describe('prepareEnvironmentKeys — ML-DSA-65', () => {
       kid: 'pq-1',
     });
     expect(key.thumbprint).toBe(
-      await calculateJwkThumbprint({ kty: 'AKP', alg: 'ML-DSA-65', pub }, 'sha256')
+      await calculateJwkThumbprint(
+        { kty: 'AKP', alg: 'ML-DSA-65', pub },
+        'sha256'
+      )
     );
     expect(key.material).toEqual(Buffer.from(SEED, 'base64url'));
   });
@@ -381,7 +466,14 @@ describe('prepareEnvironmentKeys — ML-DSA-65', () => {
       prepareEnvironmentKeys(
         // Decoding stops at the first `=`, so this passes the length check and
         // reaches the padding check, where `/=+$/` backtracked for seconds.
-        { mlDsa: { seed: source(`${SEED}${'='.repeat(100_000)}x`, 'JWT_MLDSA_PRIVATE_KEY') } },
+        {
+          mlDsa: {
+            seed: source(
+              `${SEED}${'='.repeat(100_000)}x`,
+              'JWT_MLDSA_PRIVATE_KEY'
+            ),
+          },
+        },
         { enabledSignatureAlgorithms: HYBRID_CAPABLE }
       )
     );
@@ -431,7 +523,9 @@ describe('prepareEnvironmentKeys — OID4VP verifier key (#546)', () => {
   it.each(['pkcs8', 'sec1'] as const)(
     'stores a %s P-256 key as PKCS#8 under its thumbprint',
     async (type) => {
-      const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const { privateKey, publicKey } = generateKeyPairSync('ec', {
+        namedCurve: 'prime256v1',
+      });
       const pem = privateKey.export({ type, format: 'pem' }).toString();
 
       const [key] = await prepareEnvironmentKeys(
@@ -449,10 +543,19 @@ describe('prepareEnvironmentKeys — OID4VP verifier key (#546)', () => {
         thumbprint,
         variables: [VARIABLE],
       });
-      expect(key.publicJwk).toEqual({ ...jwk, alg: 'ES256', use: 'sig', kid: thumbprint });
+      expect(key.publicJwk).toEqual({
+        ...jwk,
+        alg: 'ES256',
+        use: 'sig',
+        kid: thumbprint,
+      });
       expect(key.publicJwk).not.toHaveProperty('d');
       expect(
-        createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' }).equals(privateKey)
+        createPrivateKey({
+          key: key.material,
+          format: 'der',
+          type: 'pkcs8',
+        }).equals(privateKey)
       ).toBe(true);
     }
   );
@@ -469,7 +572,9 @@ describe('prepareEnvironmentKeys — OID4VP verifier key (#546)', () => {
   ])('refuses %s, naming the variable', async (_case, pem) => {
     const error = await refusal(
       prepareEnvironmentKeys(
-        { oid4vpRequestSigning: { privateKey: source(pem, `${VARIABLE}_PATH`) } },
+        {
+          oid4vpRequestSigning: { privateKey: source(pem, `${VARIABLE}_PATH`) },
+        },
         { enabledSignatureAlgorithms: ED25519_ONLY }
       )
     );
@@ -485,7 +590,9 @@ describe('prepareEnvironmentKeys — OID4VP verifier key (#546)', () => {
       )
     );
     expect(error.message).toContain(VARIABLE);
-    expect(JSON.stringify({ message: error.message, details: error.details })).not.toContain(value);
+    expect(
+      JSON.stringify({ message: error.message, details: error.details })
+    ).not.toContain(value);
   });
 });
 
@@ -531,8 +638,12 @@ describe('prepareEnvironmentKeys — the DER material (#1112)', () => {
     try {
       keys = await prepareEnvironmentKeys(
         {
-          ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') },
-          rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') },
+          ed25519: {
+            privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY'),
+          },
+          rs256: {
+            privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY'),
+          },
           oid4vpRequestSigning: { privateKey: source(P256, VARIABLE) },
         },
         { enabledSignatureAlgorithms: ED25519_ONLY }
@@ -554,10 +665,16 @@ describe('prepareEnvironmentKeys — the DER material (#1112)', () => {
       await refusal(
         prepareEnvironmentKeys(
           {
-            ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') },
-            rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') },
+            ed25519: {
+              privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY'),
+            },
+            rs256: {
+              privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY'),
+            },
             // An Ed25519 key where the verifier's P-256 key belongs.
-            oid4vpRequestSigning: { privateKey: source(ED25519.privateKey, VARIABLE) },
+            oid4vpRequestSigning: {
+              privateKey: source(ED25519.privateKey, VARIABLE),
+            },
           },
           { enabledSignatureAlgorithms: ED25519_ONLY }
         )

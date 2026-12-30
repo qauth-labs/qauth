@@ -20,7 +20,13 @@ export const Route = createFileRoute('/_signed-in/user-events')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.events.user.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.events.user.title')),
+        },
+      ],
+    };
   },
   component: UserEventsPage,
 });

@@ -75,7 +75,11 @@ export type RelyingPartyIdErrorReason =
 export class RelyingPartyIdError extends Error {
   readonly reason: RelyingPartyIdErrorReason;
 
-  constructor(reason: RelyingPartyIdErrorReason, message: string, options?: { cause?: unknown }) {
+  constructor(
+    reason: RelyingPartyIdErrorReason,
+    message: string,
+    options?: { cause?: unknown }
+  ) {
     super(message, options);
     this.name = 'RelyingPartyIdError';
     this.reason = reason;
@@ -99,10 +103,16 @@ function isPublicSuffix(name: string): boolean {
  * unrelated to the realm host, is a public suffix other than `localhost`, or
  * is a parent domain without `allowParentDomainRpId`.
  */
-export function resolveRelyingPartyId(settings: RelyingPartyIdSettings): ResolvedRelyingPartyId {
+export function resolveRelyingPartyId(
+  settings: RelyingPartyIdSettings
+): ResolvedRelyingPartyId {
   const configured = settings.configured?.trim();
   if (configured === undefined || configured === '') {
-    return { rpId: settings.realmHost, scope: 'realm-host', warning: undefined };
+    return {
+      rpId: settings.realmHost,
+      scope: 'realm-host',
+      warning: undefined,
+    };
   }
 
   let rpId: string;
@@ -117,7 +127,8 @@ export function resolveRelyingPartyId(settings: RelyingPartyIdSettings): Resolve
     );
   }
 
-  if (rpId === settings.realmHost) return { rpId, scope: 'realm-host', warning: undefined };
+  if (rpId === settings.realmHost)
+    return { rpId, scope: 'realm-host', warning: undefined };
 
   if (!rpIdCoversHost(rpId, settings.realmHost)) {
     throw new RelyingPartyIdError(

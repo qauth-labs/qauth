@@ -74,7 +74,10 @@ export interface FakeRealmSessionsOptions {
   /** The realm's live sessions, newest first. */
   readonly live: (realmId: string) => readonly FakeLiveSession[];
   /** End the realm's live sessions used since `since`, or every one: those that ended. */
-  readonly end: (realmId: string, since: string | null) => readonly FakeLiveSession[];
+  readonly end: (
+    realmId: string,
+    since: string | null
+  ) => readonly FakeLiveSession[];
 }
 
 export interface FakeRealmSessions {
@@ -104,15 +107,29 @@ export const ENDED_SESSION_IDS = {
 
 const REVOKE_ALL_TITLE = 'Sign a whole realm out';
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0011' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0011',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
@@ -120,15 +137,25 @@ const problem = (status: number, code: string, title: string): Response =>
 const appOf = (host: string, clientId: string): FakeClient => ({
   client_id: clientId,
   kind: 'admin_registered',
-  verifiedDomain: { host, registrableDomain: 'example.com', sharedHosting: false },
+  verifiedDomain: {
+    host,
+    registrableDomain: 'example.com',
+    sharedHosting: false,
+  },
   newClient: false,
 });
 
 const NOTES = appOf('notes.example.com', 'notes');
 const MAIL = appOf('mail.example.com', 'mail');
 
-const GRACE = { id: 'e1000000-0000-4000-8000-000000000001', displayName: 'Grace Hopper' };
-const ALAN = { id: 'e1000000-0000-4000-8000-000000000002', displayName: 'Alan Turing' };
+const GRACE = {
+  id: 'e1000000-0000-4000-8000-000000000001',
+  displayName: 'Grace Hopper',
+};
+const ALAN = {
+  id: 'e1000000-0000-4000-8000-000000000002',
+  displayName: 'Alan Turing',
+};
 
 /** The operator realm's ended sessions, seeded with fixed dates. */
 const ENDED: readonly FakeEndedSession[] = [
@@ -200,7 +227,11 @@ const ENDED: readonly FakeEndedSession[] = [
     createdAt: '2026-11-01T08:00:00.000Z',
     lastSeenAt: '2026-11-01T09:00:00.000Z',
     expiresAt: '2026-12-01T08:00:00.000Z',
-    end: { at: '2026-11-08T09:00:00.000Z', reason: 'idle', logoutDeliveries: [] },
+    end: {
+      at: '2026-11-08T09:00:00.000Z',
+      reason: 'idle',
+      logoutDeliveries: [],
+    },
   },
   {
     sessionId: ENDED_SESSION_IDS.failed,
@@ -230,11 +261,18 @@ const ENDED: readonly FakeEndedSession[] = [
 ];
 
 /** Every realm's sessions and sign-outs, seeded with fixed dates. */
-export function createFakeRealmSessions(options: FakeRealmSessionsOptions): FakeRealmSessions {
+export function createFakeRealmSessions(
+  options: FakeRealmSessionsOptions
+): FakeRealmSessions {
   const { operatorRealmId, adminSubject } = options;
   const requestedBy = { type: 'user' as const, userId: adminSubject };
-  const ended = new Map<string, FakeEndedSession[]>([[operatorRealmId, [...ENDED]]]);
-  const revocations = new Map<string, { readonly realmId: string; record: FakeRevocation }>([
+  const ended = new Map<string, FakeEndedSession[]>([
+    [operatorRealmId, [...ENDED]],
+  ]);
+  const revocations = new Map<
+    string,
+    { readonly realmId: string; record: FakeRevocation }
+  >([
     [
       RUNNING_SIGN_OUT_ID,
       {
@@ -357,12 +395,19 @@ export function createFakeRealmSessions(options: FakeRealmSessionsOptions): Fake
             clients: session.clients,
             end: null,
           }))
-        : (ended.get(realmId) ?? []).map((session) => ({ ...session, state, clients: [] }));
+        : (ended.get(realmId) ?? []).map((session) => ({
+            ...session,
+            state,
+            clients: [],
+          }));
     const limit = Number(query.get('limit') ?? '50');
-    const offset = Number(/^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0');
+    const offset = Number(
+      /^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0'
+    );
     return json(200, {
       items: items.slice(offset, offset + limit),
-      nextCursor: offset + limit < items.length ? `o:${String(offset + limit)}` : null,
+      nextCursor:
+        offset + limit < items.length ? `o:${String(offset + limit)}` : null,
     });
   }
 
@@ -393,7 +438,10 @@ export function createFakeRealmSessions(options: FakeRealmSessionsOptions): Fake
     query: URLSearchParams
   ): AdministrationRoute | undefined {
     const [resource, id] = rest;
-    const plain = (operation: string, run: () => Response): AdministrationRoute => ({
+    const plain = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -403,18 +451,26 @@ export function createFakeRealmSessions(options: FakeRealmSessionsOptions): Fake
     if (resource === 'sessions' && id === undefined && method === 'GET') {
       return plain('realms.sessions.list', () => list(realmId, query));
     }
-    if (resource === 'session-revocations' && id !== undefined && method === 'GET') {
+    if (
+      resource === 'session-revocations' &&
+      id !== undefined &&
+      method === 'GET'
+    ) {
       return plain('realms.sessionRevocations.get', () => read(realmId, id));
     }
-    if (resource !== 'sessions' || id !== 'revoke-all' || method !== 'POST') return undefined;
+    if (resource !== 'sessions' || id !== 'revoke-all' || method !== 'POST')
+      return undefined;
     const request = (body ?? {}) as Record<string, unknown>;
     const since = request['activeSince'];
     const check = (): Response | undefined => {
       const allowed =
         typeof request === 'object' &&
         Object.keys(request).every((member) => member === 'activeSince') &&
-        (since === undefined || (typeof since === 'string' && Date.parse(since) <= Date.now()));
-      return allowed ? undefined : problem(400, 'invalid_request', 'Bad Request');
+        (since === undefined ||
+          (typeof since === 'string' && Date.parse(since) <= Date.now()));
+      return allowed
+        ? undefined
+        : problem(400, 'invalid_request', 'Bad Request');
     };
     return {
       operation: 'realms.sessions.revokeAll',
@@ -425,7 +481,12 @@ export function createFakeRealmSessions(options: FakeRealmSessionsOptions): Fake
       run: () => {
         const refused = check();
         if (refused !== undefined) return refused;
-        const record = start(realmId, 'admin', null, typeof since === 'string' ? since : null);
+        const record = start(
+          realmId,
+          'admin',
+          null,
+          typeof since === 'string' ? since : null
+        );
         return json(202, record, {
           location: `/admin/v1-rc.0/realms/${realmId}/session-revocations/${record.id}`,
         });
@@ -433,10 +494,15 @@ export function createFakeRealmSessions(options: FakeRealmSessionsOptions): Fake
     };
   }
 
-  return { route, retired: (realmId, kid, since) => start(realmId, 'key_retired', kid, since) };
+  return {
+    route,
+    retired: (realmId, kid, since) => start(realmId, 'key_retired', kid, since),
+  };
 }
 
 /** The approval page's title of a realm's sign-out, or `undefined` for any other operation. */
 export function realmSessionsTitleOf(operation: string): string | undefined {
-  return operation === 'realms.sessions.revokeAll' ? REVOKE_ALL_TITLE : undefined;
+  return operation === 'realms.sessions.revokeAll'
+    ? REVOKE_ALL_TITLE
+    : undefined;
 }

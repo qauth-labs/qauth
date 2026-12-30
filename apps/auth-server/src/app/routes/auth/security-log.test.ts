@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { testPolicyStore } from '../../../testing/realm-policies';
@@ -19,8 +22,14 @@ describe('GET /auth/security-log (the link of a security notice)', () => {
     app = Fastify();
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
-    app.decorate('policyStore', testPolicyStore({}, { accounts: { consoleUrl } }) as never);
-    supplyRequestRealm(app, testRealm({ id: '9a1f6a1e-5a5b-4c1a-9a7e-3d1c1c2b0a01' }));
+    app.decorate(
+      'policyStore',
+      testPolicyStore({}, { accounts: { consoleUrl } }) as never
+    );
+    supplyRequestRealm(
+      app,
+      testRealm({ id: '9a1f6a1e-5a5b-4c1a-9a7e-3d1c1c2b0a01' })
+    );
     await app.register(securityLogRoutes, { prefix: '/auth' });
     await app.ready();
     return app;
@@ -38,14 +47,18 @@ describe('GET /auth/security-log (the link of a security notice)', () => {
     ]) {
       const response = await server.inject({ method: 'GET', ...request });
       expect(response.statusCode).toBe(303);
-      expect(response.headers.location).toBe('https://account.example.com/security-log');
+      expect(response.headers.location).toBe(
+        'https://account.example.com/security-log'
+      );
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.headers['referrer-policy']).toBe('no-referrer');
     }
   });
 
   it('answers a realm that names no console with a page, and redirects nowhere', async () => {
-    const response = await (await serve(null)).inject({ method: 'GET', url: '/auth/security-log' });
+    const response = await (
+      await serve(null)
+    ).inject({ method: 'GET', url: '/auth/security-log' });
 
     expect(response.statusCode).toBe(404);
     expect(response.headers.location).toBeUndefined();

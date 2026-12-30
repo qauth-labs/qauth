@@ -26,7 +26,8 @@ import { returnedRow } from './returned-row';
 const PASSWORD_PROVIDER_TYPE = 'password';
 
 /** The textual form of a PostgreSQL `uuid`: an id of another shape names no account. */
-const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The `provider_type` of an enterprise ID-JAG subject's link (#432;
@@ -83,7 +84,8 @@ export async function insertUserCredential(
   } catch (error) {
     if (isUniqueConstraintError(error)) {
       const constraint =
-        extractConstraintName(error) || 'idx_user_credentials_realm_provider_sub_unique';
+        extractConstraintName(error) ||
+        'idx_user_credentials_realm_provider_sub_unique';
       throw new UniqueConstraintError(constraint, error);
     }
     throw error;
@@ -98,7 +100,9 @@ export async function insertUserCredential(
  * `'password'`: `passwordCredentialDataSchema` in `@qauth-labs/server-federation`),
  * keeping the repository provider-agnostic.
  */
-export function createUserCredentialsRepository(defaultDb: DbClient): UserCredentialsRepository {
+export function createUserCredentialsRepository(
+  defaultDb: DbClient
+): UserCredentialsRepository {
   return {
     /**
      * Create a credential row for an account that exists: never its primary
@@ -109,8 +113,14 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
      * repository's duplicate-email error, so even the pathological path where
      * the credential index fires before the users index maps identically.
      */
-    async create(data: NewUserCredential, tx?: DbClient): Promise<UserCredential> {
-      return insertUserCredential(tx ?? defaultDb, { ...data, isPrimary: false });
+    async create(
+      data: NewUserCredential,
+      tx?: DbClient
+    ): Promise<UserCredential> {
+      return insertUserCredential(tx ?? defaultDb, {
+        ...data,
+        isPrimary: false,
+      });
     },
 
     /**
@@ -149,7 +159,9 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       const [credential] = await invoker
         .select()
         .from(userCredentials)
-        .where(and(eq(userCredentials.realmId, realmId), eq(userCredentials.id, id)))
+        .where(
+          and(eq(userCredentials.realmId, realmId), eq(userCredentials.id, id))
+        )
         .limit(1);
       return credential;
     },
@@ -195,7 +207,10 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         .select()
         .from(userCredentials)
         .where(
-          and(eq(userCredentials.userId, userId), eq(userCredentials.providerType, providerType))
+          and(
+            eq(userCredentials.userId, userId),
+            eq(userCredentials.providerType, providerType)
+          )
         )
         .limit(1);
       return credential;
@@ -232,7 +247,10 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         .select()
         .from(userCredentials)
         .where(
-          and(eq(userCredentials.realmId, realmId), eq(userCredentials.externalSub, externalSub))
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.externalSub, externalSub)
+          )
         );
     },
 
@@ -254,7 +272,10 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         .select()
         .from(userCredentials)
         .where(
-          and(eq(userCredentials.userId, userId), eq(userCredentials.providerType, providerType))
+          and(
+            eq(userCredentials.userId, userId),
+            eq(userCredentials.providerType, providerType)
+          )
         );
     },
 
@@ -263,9 +284,15 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
      * sign-in proved, read once with all its factors and upstream identities
      * (#639). Bounded by the user's own credentials.
      */
-    async findAllByUserId(userId: string, tx?: DbClient): Promise<UserCredential[]> {
+    async findAllByUserId(
+      userId: string,
+      tx?: DbClient
+    ): Promise<UserCredential[]> {
       const invoker = tx ?? defaultDb;
-      return invoker.select().from(userCredentials).where(eq(userCredentials.userId, userId));
+      return invoker
+        .select()
+        .from(userCredentials)
+        .where(eq(userCredentials.userId, userId));
     },
 
     /**
@@ -288,7 +315,9 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         disabled_at: string | number | null;
         identifier: string | null;
         proof_data: CredentialProofRow['proofData'] | null;
-      }>(sql`select * from "user_credential_proofs"(${realmId}::uuid, ${userId}::uuid)`);
+      }>(
+        sql`select * from "user_credential_proofs"(${realmId}::uuid, ${userId}::uuid)`
+      );
       return rows.map((row) => ({
         id: row.id,
         providerType: row.provider_type,
@@ -323,12 +352,18 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
           createdAt: userCredentials.createdAt,
         })
         .from(userCredentials)
-        .where(and(eq(userCredentials.realmId, realmId), inArray(userCredentials.userId, shaped)))
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            inArray(userCredentials.userId, shaped)
+          )
+        )
         .orderBy(asc(userCredentials.userId), asc(userCredentials.id));
       return rows.map(({ externalSub, ...row }) => ({
         ...row,
         identifier:
-          row.providerType === PASSWORD_PROVIDER_TYPE || ID_JAG_SUBJECT_TYPE.test(row.providerType)
+          row.providerType === PASSWORD_PROVIDER_TYPE ||
+          ID_JAG_SUBJECT_TYPE.test(row.providerType)
             ? externalSub
             : null,
       }));
@@ -341,7 +376,10 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
     ): Promise<ReadonlyMap<string, string>> {
       const shaped = userIds.filter((id) => UUID_SHAPE.test(id));
       if (shaped.length === 0) return new Map();
-      const { rows } = await (tx ?? defaultDb).execute<{ id: string; format: string }>(
+      const { rows } = await (tx ?? defaultDb).execute<{
+        id: string;
+        format: string;
+      }>(
         sql`select "id", "format" from "user_credentials_imported_hash_formats"(${realmId}::uuid, ${sql.param(shaped)}::uuid[])`
       );
       return new Map(rows.map(({ id, format }) => [id, format]));
@@ -351,7 +389,10 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       if (!UUID_SHAPE.test(userId)) return undefined;
       let rows: { id: string; created_at: string | number }[];
       try {
-        ({ rows } = await tx.execute<{ id: string; created_at: string | number }>(
+        ({ rows } = await tx.execute<{
+          id: string;
+          created_at: string | number;
+        }>(
           sql`select "id", "created_at" from "users_link_id_jag_subject"(${realmId}::uuid, ${userId}::uuid, ${issuer}::text, ${subject}::text)`
         ));
       } catch (error) {
@@ -362,11 +403,14 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       }
       const [row] = rows;
       // node-postgres reads a bigint as a string.
-      return row === undefined ? undefined : { id: row.id, createdAt: Number(row.created_at) };
+      return row === undefined
+        ? undefined
+        : { id: row.id, createdAt: Number(row.created_at) };
     },
 
     async unlinkIdJagSubject(realmId, userId, credentialId, tx) {
-      if (!UUID_SHAPE.test(userId) || !UUID_SHAPE.test(credentialId)) return undefined;
+      if (!UUID_SHAPE.test(userId) || !UUID_SHAPE.test(credentialId))
+        return undefined;
       const { rows } = await tx.execute<{
         id: string;
         provider_type: string;
@@ -377,7 +421,11 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       const [row] = rows;
       return row === undefined
         ? undefined
-        : { id: row.id, providerType: row.provider_type, externalSub: row.external_sub };
+        : {
+            id: row.id,
+            providerType: row.provider_type,
+            externalSub: row.external_sub,
+          };
     },
 
     /**
@@ -478,7 +526,9 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         new_until: string | number | null;
         upstream: boolean;
         passkey: Record<string, unknown> | null;
-      }>(sql`select * from "user_credentials_for_removal"(${realmId}::uuid, ${userId}::uuid)`);
+      }>(
+        sql`select * from "user_credentials_for_removal"(${realmId}::uuid, ${userId}::uuid)`
+      );
       return rows.map((row) => ({
         id: row.id,
         providerType: row.provider_type,
@@ -490,12 +540,15 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
     },
 
     async removeUserCredential(realmId, userId, credentialId, tx) {
-      if (!UUID_SHAPE.test(userId) || !UUID_SHAPE.test(credentialId)) return undefined;
+      if (!UUID_SHAPE.test(userId) || !UUID_SHAPE.test(credentialId))
+        return undefined;
       const { rows } = await tx.execute<{ id: string; provider_type: string }>(
         sql`select "id", "provider_type" from "users_remove_credential"(${realmId}::uuid, ${userId}::uuid, ${credentialId}::uuid)`
       );
       const [row] = rows;
-      return row === undefined ? undefined : { id: row.id, providerType: row.provider_type };
+      return row === undefined
+        ? undefined
+        : { id: row.id, providerType: row.provider_type };
     },
 
     async changePasswordIdentifier(realmId, userId, identifier, tx) {
@@ -647,7 +700,9 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
           and(
             eq(userCredentials.realmId, realmId),
             eq(userCredentials.providerType, PASSWORD_PROVIDER_TYPE),
-            page.after === undefined ? undefined : gt(userCredentials.id, page.after),
+            page.after === undefined
+              ? undefined
+              : gt(userCredentials.id, page.after),
             sql`${PASSWORD_HASH} ~ ${IMPORTED_HASH_PATTERN}`
           )
         )
@@ -660,29 +715,57 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
      * the credential the unique `(realm_id, provider_type, external_sub)`
      * names, in one statement that changes only an unmarked row: of two
      * callers at once, one sets the mark and gets the row back, the other
-     * gets `undefined`, so the hard action fires once per mark.
+     * gets `undefined`, so the hard action fires once per mark. An expected
+     * password hash is compared in the same statement, so a password that
+     * replaced the one the caller judged is never marked.
      */
     async setDisabledAt(
       realmId: string,
       providerType: string,
       externalSub: string,
       disabledAt: number,
-      tx?: DbClient
+      tx?: DbClient,
+      options?: { readonly expectedPasswordHash?: string }
     ): Promise<UserCredential | undefined> {
       const invoker = tx ?? defaultDb;
+      const expected = options?.expectedPasswordHash;
       const [credential] = await invoker
         .update(userCredentials)
-        .set({ disabledAt, updatedAt: Date.now() })
+        .set({ disabledAt, disabledNoticeAt: null, updatedAt: Date.now() })
         .where(
           and(
             eq(userCredentials.realmId, realmId),
             eq(userCredentials.providerType, providerType),
             eq(userCredentials.externalSub, externalSub),
-            isNull(userCredentials.disabledAt)
+            isNull(userCredentials.disabledAt),
+            expected === undefined
+              ? undefined
+              : sql`${PASSWORD_HASH} = ${expected}`
           )
         )
         .returning();
       return credential;
+    },
+
+    async recordDisabledNotice(
+      realmId: string,
+      id: string,
+      disabledAt: number,
+      at: number,
+      tx?: DbClient
+    ): Promise<boolean> {
+      const rows = await (tx ?? defaultDb)
+        .update(userCredentials)
+        .set({ disabledNoticeAt: at })
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.id, id),
+            eq(userCredentials.disabledAt, disabledAt)
+          )
+        )
+        .returning({ id: userCredentials.id });
+      return rows.length > 0;
     },
 
     /**
@@ -804,7 +887,11 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
      * credentials that takes it and lets an insert that only references the
      * user through. `false` when the realm has no such user.
      */
-    async lockUser(realmId: string, userId: string, tx: DbClient): Promise<boolean> {
+    async lockUser(
+      realmId: string,
+      userId: string,
+      tx: DbClient
+    ): Promise<boolean> {
       const [user] = await tx
         .select({ id: users.id })
         .from(users)
@@ -823,7 +910,9 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       const invoker = tx ?? defaultDb;
       const [credential] = await invoker
         .delete(userCredentials)
-        .where(and(eq(userCredentials.realmId, realmId), eq(userCredentials.id, id)))
+        .where(
+          and(eq(userCredentials.realmId, realmId), eq(userCredentials.id, id))
+        )
         .returning();
       return credential;
     },
@@ -837,7 +926,10 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
     ): Promise<ReadonlyMap<string, string>> {
       if (externalSubs.length === 0) return new Map();
       const rows = await (tx ?? defaultDb)
-        .select({ externalSub: userCredentials.externalSub, userId: userCredentials.userId })
+        .select({
+          externalSub: userCredentials.externalSub,
+          userId: userCredentials.userId,
+        })
         .from(userCredentials)
         .where(
           and(
@@ -846,7 +938,9 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
             inArray(userCredentials.externalSub, [...externalSubs])
           )
         );
-      return new Map(rows.map(({ externalSub, userId }) => [externalSub, userId]));
+      return new Map(
+        rows.map(({ externalSub, userId }) => [externalSub, userId])
+      );
     },
   };
 }

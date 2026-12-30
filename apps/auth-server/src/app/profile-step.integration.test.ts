@@ -4,7 +4,10 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -61,7 +64,13 @@ const CLIENT_ID = 'profile-notes-app';
 const REDIRECT_URI = 'https://client.example.com/callback';
 /** A public key the client authenticates with; no test here reaches the token endpoint. */
 const CLIENT_JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 const EMAIL = 'profile-person@example.test';
 const NEW_EMAIL = 'new-profile-person@example.test';
@@ -106,8 +115,14 @@ const BADGE = {
 
 interface ProfileParams {
   readonly purpose: string;
-  readonly fields: readonly { readonly name: string; readonly required: boolean }[];
-  readonly rejected?: readonly { readonly field: string; readonly code: string }[];
+  readonly fields: readonly {
+    readonly name: string;
+    readonly required: boolean;
+  }[];
+  readonly rejected?: readonly {
+    readonly field: string;
+    readonly code: string;
+  }[];
 }
 
 describe('the person’s profile details (#1506, real containers)', () => {
@@ -133,8 +148,14 @@ describe('the person’s profile details (#1506, real containers)', () => {
     );
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if (mail.template === 'code')
+        codes.set(to, [...(codes.get(to) ?? []), mail.code]);
       return original(realm, to, mail, context);
     };
   }, 240_000);
@@ -187,10 +208,14 @@ describe('the person’s profile details (#1506, real containers)', () => {
   }
 
   /** Set the realm's policies `update`, as an admin does (#516). */
-  async function realmPolicies(update: Record<string, Record<string, unknown>>): Promise<void> {
+  async function realmPolicies(
+    update: Record<string, Record<string, unknown>>
+  ): Promise<void> {
     const current = await server().policyStore.get(realmId);
     if (current === undefined) throw new Error('no policies for the realm');
-    await server().policyStore.update(realmId, update, { expectedVersion: current.version });
+    await server().policyStore.update(realmId, update, {
+      expectedVersion: current.version,
+    });
     server().realmHostCache.clear();
   }
 
@@ -198,7 +223,10 @@ describe('the person’s profile details (#1506, real containers)', () => {
     realmPolicies({ userProfile: { fields: [...fields] } });
 
   /** `/oauth/authorize` from the browser holding `jar`, to the ceremony page it starts. */
-  async function authorize(jar: CookieJar, extra: Record<string, string> = {}): Promise<string> {
+  async function authorize(
+    jar: CookieJar,
+    extra: Record<string, string> = {}
+  ): Promise<string> {
     const response = await server().inject({
       method: 'GET',
       url: `/oauth/authorize?${new URLSearchParams({
@@ -211,7 +239,8 @@ describe('the person’s profile details (#1506, real containers)', () => {
         state: 'profile-state',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     expect(response.statusCode, response.body).toBe(302);
@@ -236,21 +265,33 @@ describe('the person’s profile details (#1506, real containers)', () => {
   }
 
   /** The profile step of the interaction `id`, which must be at it. */
-  async function profileStep(id: string): Promise<ProfileParams & { readonly error?: string }> {
+  async function profileStep(
+    id: string
+  ): Promise<ProfileParams & { readonly error?: string }> {
     const { step, params, error } = await read(id);
     expect(step).toBe(PROFILE);
-    return { ...(params[PROFILE] as ProfileParams), ...(error === undefined ? {} : { error }) };
+    return {
+      ...(params[PROFILE] as ProfileParams),
+      ...(error === undefined ? {} : { error }),
+    };
   }
 
   /** The step's personal data, as the page's script reads it. */
-  async function personal(jar: CookieJar, id: string): Promise<Record<string, unknown>> {
+  async function personal(
+    jar: CookieJar,
+    id: string
+  ): Promise<Record<string, unknown>> {
     const response = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${id}/personal`,
       headers: { cookie: jar.header() ?? '' },
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ data: Record<string, Record<string, unknown>> }>().data[PROFILE] ?? {};
+    return (
+      response.json<{ data: Record<string, Record<string, unknown>> }>().data[
+        PROFILE
+      ] ?? {}
+    );
   }
 
   /** Answer the current step from the ceremony page: a form post, or JSON when `values` is given. */
@@ -267,7 +308,9 @@ describe('the person’s profile details (#1506, real containers)', () => {
       method: 'POST',
       url: `${INTERACTION_API_PREFIX}/${id}/answer`,
       headers: {
-        'content-type': json ? 'application/json' : 'application/x-www-form-urlencoded',
+        'content-type': json
+          ? 'application/json'
+          : 'application/x-www-form-urlencoded',
         ...(json ? { accept: 'application/json' } : {}),
         origin: ORIGIN,
         'sec-fetch-site': 'same-origin',
@@ -283,7 +326,9 @@ describe('the person’s profile details (#1506, real containers)', () => {
 
   /** The profile answer as a page without JavaScript posts it: one `values.<name>` per field. */
   const profileForm = (values: Record<string, string>) =>
-    Object.fromEntries(Object.entries(values).map(([name, value]) => [`values.${name}`, value]));
+    Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [`values.${name}`, value])
+    );
 
   /** Assert that an answer completed the sign-in: the leave page, on to the client with a code. */
   function expectCompleted(response: LightMyRequestResponse): void {
@@ -296,7 +341,9 @@ describe('the person’s profile details (#1506, real containers)', () => {
   function expectStays(response: LightMyRequestResponse, id: string): void {
     expect(response.statusCode, response.body).toBe(303);
     const location = new URL(String(response.headers['location']), ORIGIN);
-    expect(`${location.origin}${location.pathname}`).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
   }
 
   /** A new browser signs in as `email`, up to and including the password. */
@@ -304,7 +351,11 @@ describe('the person’s profile details (#1506, real containers)', () => {
     const jar = new CookieJar();
     const id = await authorize(jar);
     expectStays(await answer(jar, id, IDENTIFIER, { login_hint: email }), id);
-    return { jar, id, response: await answer(jar, id, PASSWORD, { password: E2E_PASSWORD }) };
+    return {
+      jar,
+      id,
+      response: await answer(jar, id, PASSWORD, { password: E2E_PASSWORD }),
+    };
   }
 
   /** The account's stored values of the schema's fields, with who said them. */
@@ -349,11 +400,16 @@ describe('the person’s profile details (#1506, real containers)', () => {
     expectStays(response, id);
     const step = await profileStep(id);
     expect(step.purpose).toBe('missing');
-    expect(step.fields.map(({ name }) => name)).toEqual(['department', 'nickname']);
+    expect(step.fields.map(({ name }) => name)).toEqual([
+      'department',
+      'nickname',
+    ]);
     // Not signed in yet: no session before the details are given.
     expect(await sessionsOf(userId)).toBe(1);
 
-    expectCompleted(await answer(jar, id, PROFILE, profileForm({ department: 'Sales' })));
+    expectCompleted(
+      await answer(jar, id, PROFILE, profileForm({ department: 'Sales' }))
+    );
     expect(await storedValues(userId)).toEqual([said('department', 'Sales')]);
     expect(await sessionsOf(userId)).toBe(2);
 
@@ -374,7 +430,12 @@ describe('the person’s profile details (#1506, real containers)', () => {
     const { jar, id } = await signIn();
 
     expectStays(
-      await answer(jar, id, PROFILE, profileForm({ department: 'x', nickname: 'Ali' })),
+      await answer(
+        jar,
+        id,
+        PROFILE,
+        profileForm({ department: 'x', nickname: 'Ali' })
+      ),
       id
     );
     expect(await profileStep(id)).toMatchObject({
@@ -383,15 +444,24 @@ describe('the person’s profile details (#1506, real containers)', () => {
     });
     expect(await storedValues(userId)).toEqual([]);
     // What the person typed is theirs alone to read: in the personal read, never in the step's.
-    expect(await personal(jar, id)).toMatchObject({ values: { department: 'x', nickname: 'Ali' } });
+    expect(await personal(jar, id)).toMatchObject({
+      values: { department: 'x', nickname: 'Ali' },
+    });
     expect(JSON.stringify(await read(id))).not.toContain('"Ali"');
 
     // A required field left empty is refused by its name too.
-    expectStays(await answer(jar, id, PROFILE, profileForm({ nickname: 'Ali' })), id);
-    expect((await profileStep(id)).rejected).toEqual([{ field: 'department', code: 'required' }]);
+    expectStays(
+      await answer(jar, id, PROFILE, profileForm({ nickname: 'Ali' })),
+      id
+    );
+    expect((await profileStep(id)).rejected).toEqual([
+      { field: 'department', code: 'required' },
+    ]);
     expect(await storedValues(userId)).toEqual([]);
 
-    expectCompleted(await answer(jar, id, PROFILE, profileForm({ department: 'Sales' })));
+    expectCompleted(
+      await answer(jar, id, PROFILE, profileForm({ department: 'Sales' }))
+    );
   });
 
   it('never shows a field only an admin edits, and refuses an answer for it', async () => {
@@ -402,21 +472,34 @@ describe('the person’s profile details (#1506, real containers)', () => {
 
     await profileFields(DEPARTMENT, BADGE);
     const { jar, id } = await signIn();
-    expect((await profileStep(id)).fields.map(({ name }) => name)).toEqual(['department']);
+    expect((await profileStep(id)).fields.map(({ name }) => name)).toEqual([
+      'department',
+    ]);
     expect(JSON.stringify(await read(id))).not.toContain('badge');
 
     expectStays(
-      await answer(jar, id, PROFILE, profileForm({ department: 'Sales', badge: 'gold' })),
+      await answer(
+        jar,
+        id,
+        PROFILE,
+        profileForm({ department: 'Sales', badge: 'gold' })
+      ),
       id
     );
-    expect((await profileStep(id)).rejected).toEqual([{ field: 'badge', code: 'read_only' }]);
+    expect((await profileStep(id)).rejected).toEqual([
+      { field: 'badge', code: 'read_only' },
+    ]);
     expect(await storedValues(userId)).toEqual([]);
   });
 
   it('asks for the details an admin asked for at the next sign-in, and clears the action', async () => {
     const userId = await registerPasswordAccount(server(), EMAIL, E2E_PASSWORD);
-    const adminId = (await server().repositories.users.create({ realmId }, testPrimaryCredential()))
-      .id;
+    const adminId = (
+      await server().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
     await server().repositories.adminGrants.create({
       userId: adminId,
       role: { kind: 'built-in', name: 'editor' },
@@ -456,12 +539,17 @@ describe('the person’s profile details (#1506, real containers)', () => {
     expectCompleted((await signIn()).response);
     const asked = await call('POST', { action: 'complete_profile' });
     expect(asked.statusCode, asked.body).toBe(200);
-    expect(asked.json()).toMatchObject({ action: 'complete_profile', changed: true });
+    expect(asked.json()).toMatchObject({
+      action: 'complete_profile',
+      changed: true,
+    });
 
     const { jar, id, response } = await signIn();
     expectStays(response, id);
     expect((await profileStep(id)).purpose).toBe('requested');
-    expectCompleted(await answer(jar, id, PROFILE, profileForm({ nickname: 'Ali' })));
+    expectCompleted(
+      await answer(jar, id, PROFILE, profileForm({ nickname: 'Ali' }))
+    );
     expect(await storedValues(userId)).toEqual([said('nickname', 'Ali')]);
     expect((await call('GET')).json()).toMatchObject({ items: [] });
     expectCompleted((await signIn()).response);
@@ -469,12 +557,22 @@ describe('the person’s profile details (#1506, real containers)', () => {
     // A JSON answer may empty a field; a form's blank one keeps what the account has.
     await call('POST', { action: 'complete_profile' });
     const form = await signIn();
-    expect(await personal(form.jar, form.id)).toMatchObject({ values: { nickname: 'Ali' } });
-    expectCompleted(await answer(form.jar, form.id, PROFILE, profileForm({ nickname: '' })));
+    expect(await personal(form.jar, form.id)).toMatchObject({
+      values: { nickname: 'Ali' },
+    });
+    expectCompleted(
+      await answer(form.jar, form.id, PROFILE, profileForm({ nickname: '' }))
+    );
     expect(await storedValues(userId)).toEqual([said('nickname', 'Ali')]);
     await call('POST', { action: 'complete_profile' });
     const json = await signIn();
-    const emptied = await answer(json.jar, json.id, PROFILE, {}, { nickname: '' });
+    const emptied = await answer(
+      json.jar,
+      json.id,
+      PROFILE,
+      {},
+      { nickname: '' }
+    );
     expect(emptied.statusCode, emptied.body).toBe(200);
     expect(await storedValues(userId)).toEqual([]);
   });
@@ -484,9 +582,18 @@ describe('the person’s profile details (#1506, real containers)', () => {
     await profileFields(DEPARTMENT, NICKNAME, BADGE);
     const jar = new CookieJar();
     const id = await authorize(jar, { prompt: 'create' });
-    expectStays(await answer(jar, id, IDENTIFIER, { login_hint: NEW_EMAIL }), id);
-    expectStays(await answer(jar, id, EMAIL_CODE, { otp: await mailedCode(NEW_EMAIL) }), id);
-    expectStays(await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }), id);
+    expectStays(
+      await answer(jar, id, IDENTIFIER, { login_hint: NEW_EMAIL }),
+      id
+    );
+    expectStays(
+      await answer(jar, id, EMAIL_CODE, { otp: await mailedCode(NEW_EMAIL) }),
+      id
+    );
+    expectStays(
+      await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }),
+      id
+    );
 
     const step = await profileStep(id);
     expect(step.purpose).toBe('sign_up');
@@ -496,12 +603,19 @@ describe('the person’s profile details (#1506, real containers)', () => {
     ]);
 
     expectCompleted(
-      await answer(jar, id, PROFILE, profileForm({ department: 'Sales', nickname: '' }))
+      await answer(
+        jar,
+        id,
+        PROFILE,
+        profileForm({ department: 'Sales', nickname: '' })
+      )
     );
     const { rows } = await server().dbPool.query<{ user_id: string }>(
       "SELECT user_id FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
       [NEW_EMAIL]
     );
-    expect(await storedValues(String(rows[0]?.user_id))).toEqual([said('department', 'Sales')]);
+    expect(await storedValues(String(rows[0]?.user_id))).toEqual([
+      said('department', 'Sales'),
+    ]);
   });
 });

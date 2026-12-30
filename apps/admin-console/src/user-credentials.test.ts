@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
 import { userTabOf } from './server/users';
-import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  ADMIN_SUBJECT,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   ALAN_USER_ID,
   ANNIE_LINKED_ID,
@@ -30,7 +34,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * once, to the page that asked.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -38,12 +44,18 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -53,10 +65,14 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
@@ -68,7 +84,9 @@ async function signedIn() {
     );
   /** The account's ETag, as its page holds it for the changes it sends. */
   const etagOf = async (realmId: string, userId: string) => {
-    const version = new RegExp(`user-${userId}-(\\d+)`).exec(await tab(realmId, userId))?.[1];
+    const version = new RegExp(`user-${userId}-(\\d+)`).exec(
+      await tab(realmId, userId)
+    )?.[1];
     expect(version, 'the page holds the account’s version').toBeDefined();
     return `"user-${userId}-${String(version)}"`;
   };
@@ -77,10 +95,12 @@ async function signedIn() {
 
 describe('the credentials tab', () => {
   it('is the tab ?tab=credentials names, and the overview otherwise', () => {
-    expect(userTabOf(new URL('https://console.example/users/x?tab=credentials'))).toBe(
-      'credentials'
-    );
-    expect(userTabOf(new URL('https://console.example/users/x?tab=anything'))).toBe('overview');
+    expect(
+      userTabOf(new URL('https://console.example/users/x?tab=credentials'))
+    ).toBe('credentials');
+    expect(
+      userTabOf(new URL('https://console.example/users/x?tab=anything'))
+    ).toBe('overview');
     expect(userTabOf(undefined)).toBe('overview');
   });
 
@@ -94,27 +114,39 @@ describe('the credentials tab', () => {
       expect(html, type).toContain(`data-credential="${type}"`);
     }
     // The password signs in with its address, and no admin removes it.
-    expect(html).toMatch(/data-credential="password"(?:(?!<\/li>).)*annie@acme\.example/s);
-    expect(html).not.toMatch(/data-credential="password"(?:(?!<\/li>).)*<button/s);
+    expect(html).toMatch(
+      /data-credential="password"(?:(?!<\/li>).)*annie@acme\.example/s
+    );
+    expect(html).not.toMatch(
+      /data-credential="password"(?:(?!<\/li>).)*<button/s
+    );
     expect(html).toContain(
       `aria-label="${en.t('admin.users.credentials.passkey.remove-label', { time: 'November 7, 2026 at 8:00 AM' })}"`
     );
-    expect(html).toContain(`aria-label="${en.t('admin.users.credentials.totp.remove-label')}"`);
+    expect(html).toContain(
+      `aria-label="${en.t('admin.users.credentials.totp.remove-label')}"`
+    );
     expect(html).toContain(
       `aria-label="${en.t('admin.users.credentials.linked.unlink-label', { label: 'oidc_acme-sso' })}"`
     );
     // The enterprise subject, in its own section, with the form that links another.
     expect(html).toContain(`data-subject="${ANNIE_SUBJECT_ID}"`);
     expect(html).toContain(`00u1a2b3c4d5e6f7 at ${TRUSTED_ID_JAG_ISSUER}`);
-    expect(html).toContain(en.t('admin.users.credentials.subject.link-heading'));
+    expect(html).toContain(
+      en.t('admin.users.credentials.subject.link-heading')
+    );
     // The recovery codes, the link, the address.
     expect(html).toContain('10 unused codes');
     expect(html).toContain(en.t('admin.users.credentials.codes.remove'));
     expect(html).toContain(en.t('admin.users.link.copy.open'));
     // A mailed reset does not replace a password a passkey or an authenticator app guards.
-    expect(html).toContain(escaped(en.t('admin.users.link.send.stronger-factor')));
+    expect(html).toContain(
+      escaped(en.t('admin.users.link.send.stronger-factor'))
+    );
     expect(html).toMatch(
-      new RegExp(`<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`)
+      new RegExp(
+        `<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`
+      )
     );
     expect(html).toContain(en.t('admin.users.address.new'));
   });
@@ -123,10 +155,14 @@ describe('the credentials tab', () => {
     const { tab } = await signedIn();
     const html = await tab(OPERATOR_REALM_ID, KATHERINE_USER_ID);
     expect(html).toContain(
-      escaped(en.t('admin.users.link.send.help', { address: 'katherine@example.com' }))
+      escaped(
+        en.t('admin.users.link.send.help', { address: 'katherine@example.com' })
+      )
     );
     expect(html).not.toMatch(
-      new RegExp(`<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`)
+      new RegExp(
+        `<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`
+      )
     );
   });
 
@@ -135,7 +171,9 @@ describe('the credentials tab', () => {
     const html = await tab(OPERATOR_REALM_ID, PASSKEY_USER_ID);
     expect(html).toContain(escaped(en.t('admin.users.link.send.no-address')));
     expect(html).toMatch(
-      new RegExp(`<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`)
+      new RegExp(
+        `<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`
+      )
     );
     expect(html).toContain(en.t('admin.users.link.copy.open'));
   });
@@ -146,7 +184,9 @@ describe('the credentials tab', () => {
     expect(html).toContain(escaped(en.t('admin.users.service-account.notice')));
     expect(html).not.toContain(en.t('admin.users.link.copy.open'));
     expect(html).not.toContain(en.t('admin.users.address.new'));
-    expect(html).not.toContain(en.t('admin.users.credentials.subject.link-heading'));
+    expect(html).not.toContain(
+      en.t('admin.users.credentials.subject.link-heading')
+    );
   });
 
   it('says what the change before the page load did, on the credentials tab', async () => {
@@ -162,7 +202,9 @@ describe('the credentials tab', () => {
       'subject-linked',
       'subject-unlinked',
     ] as const) {
-      const html = await page(`/users/${GRACE_USER_ID}?tab=credentials&done=${done}`);
+      const html = await page(
+        `/users/${GRACE_USER_ID}?tab=credentials&done=${done}`
+      );
       expect(html, done).toContain(escaped(en.t(`admin.users.done.${done}`)));
       expect(html, done).toContain('data-credential="webauthn"');
     }
@@ -178,15 +220,27 @@ describe('the set-up or reset link', () => {
       // An address in the request is no part of the operation: the admin API takes none.
       request: { path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID } },
     });
-    expect(done).toMatchObject({ kind: 'done', status: 200, data: { id: GRACE_USER_ID } });
+    expect(done).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { id: GRACE_USER_ID },
+    });
     expect(realm.approvals()).toEqual(
-      expect.not.arrayContaining([expect.objectContaining({ status: 'pending' })])
+      expect.not.arrayContaining([
+        expect.objectContaining({ status: 'pending' }),
+      ])
     );
     expect(realm.invitationMails()).toEqual([
-      { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID, to: 'grace@example.com' },
+      {
+        realmId: OPERATOR_REALM_ID,
+        userId: GRACE_USER_ID,
+        to: 'grace@example.com',
+      },
     ]);
     expect(JSON.stringify(done)).not.toMatch(/pass=|token=/);
-    expect(await tab(OPERATOR_REALM_ID, GRACE_USER_ID)).not.toMatch(/pass=|token=/);
+    expect(await tab(OPERATOR_REALM_ID, GRACE_USER_ID)).not.toMatch(
+      /pass=|token=/
+    );
   });
 
   it('refuses an address in the request: the admin API takes none, and mails nobody', async () => {
@@ -218,7 +272,9 @@ describe('the set-up or reset link', () => {
       await post({
         action: 'start',
         operation: 'users.links.send',
-        request: { path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID } },
+        request: {
+          path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID },
+        },
       })
     ).toMatchObject({ kind: 'refused', status: 409, code: 'address_unproved' });
     expect(realm.invitationMails()).toHaveLength(sent);
@@ -231,24 +287,37 @@ describe('the set-up or reset link', () => {
       headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) },
       body: { expiresInMinutes: 30 },
     };
-    const started = await post({ action: 'start', operation: 'users.links.copy', request });
+    const started = await post({
+      action: 'start',
+      operation: 'users.links.copy',
+      request,
+    });
     expect(started).toMatchObject({
       kind: 'approval',
       approval: { title: 'Copy a set-up or reset link' },
     });
     const ran = await runApproved('users.links.copy', request);
     expect(ran).toMatchObject({ kind: 'done', status: 200 });
-    const link = (ran['data'] as { link: { url: string; expiresAt: string } }).link;
+    const link = (ran['data'] as { link: { url: string; expiresAt: string } })
+      .link;
     expect(link.url).toMatch(/\/auth\/pass\?pass=[0-9a-f]{32}$/);
     const token = new URL(link.url).searchParams.get('pass') as string;
     // The account says a link was copied, and no page or read of it holds the link.
-    expect(account(realm, GRACE_USER_ID)).toMatchObject({ invitation: { delivery: 'copy' } });
+    expect(account(realm, GRACE_USER_ID)).toMatchObject({
+      invitation: { delivery: 'copy' },
+    });
     const shown = await tab(OPERATOR_REALM_ID, GRACE_USER_ID);
     expect(shown).toContain(en.t('admin.users.invitation.copied'));
-    for (const html of [shown, await page(`/users/${GRACE_USER_ID}`), await page('/users')]) {
+    for (const html of [
+      shown,
+      await page(`/users/${GRACE_USER_ID}`),
+      await page('/users'),
+    ]) {
       expect(html).not.toContain(token);
     }
-    expect(JSON.stringify(realm.userAccounts(OPERATOR_REALM_ID))).not.toContain(token);
+    expect(JSON.stringify(realm.userAccounts(OPERATOR_REALM_ID))).not.toContain(
+      token
+    );
     // No mail went out for a copied link.
     expect(realm.invitationMails()).toEqual([]);
   });
@@ -263,9 +332,18 @@ describe('the email address', () => {
       body: { email: 'grace.hopper@example.com' },
     };
     expect(
-      await post({ action: 'start', operation: 'users.identifiers.update', request })
-    ).toMatchObject({ kind: 'approval', approval: { title: "Change an account's email address" } });
-    expect(await runApproved('users.identifiers.update', request)).toMatchObject({
+      await post({
+        action: 'start',
+        operation: 'users.identifiers.update',
+        request,
+      })
+    ).toMatchObject({
+      kind: 'approval',
+      approval: { title: "Change an account's email address" },
+    });
+    expect(
+      await runApproved('users.identifiers.update', request)
+    ).toMatchObject({
       kind: 'done',
       status: 200,
     });
@@ -273,13 +351,18 @@ describe('the email address', () => {
       type: string;
       identifier: string | null;
     }[];
-    expect(credentials.find((credential) => credential.type === 'password')?.identifier).toBe(
-      'grace.hopper@example.com'
-    );
+    expect(
+      credentials.find((credential) => credential.type === 'password')
+        ?.identifier
+    ).toBe('grace.hopper@example.com');
     // The version it named moved: it is refused at once, and no approval is asked.
     const asked = realm.approvals().length;
     expect(
-      await post({ action: 'start', operation: 'users.identifiers.update', request })
+      await post({
+        action: 'start',
+        operation: 'users.identifiers.update',
+        request,
+      })
     ).toMatchObject({ kind: 'refused', status: 412 });
     expect(realm.approvals()).toHaveLength(asked);
   });
@@ -292,24 +375,37 @@ describe('removing a credential', () => {
       path: { realmId: TENANT_REALM_ID, userId: CHRISTINE_USER_ID },
       headers: { 'if-match': await etagOf(TENANT_REALM_ID, CHRISTINE_USER_ID) },
     };
-    const started = await post({ action: 'start', operation: 'users.totp.delete', request });
+    const started = await post({
+      action: 'start',
+      operation: 'users.totp.delete',
+      request,
+    });
     expect(started).toMatchObject({
       kind: 'approval',
-      approval: { title: 'Remove an authenticator app', twoAdmin: 'recommended' },
+      approval: {
+        title: 'Remove an authenticator app',
+        twoAdmin: 'recommended',
+      },
     });
     // Nothing ran before the approval.
-    expect(JSON.stringify(account(realm, CHRISTINE_USER_ID, TENANT_REALM_ID))).toContain('"totp"');
+    expect(
+      JSON.stringify(account(realm, CHRISTINE_USER_ID, TENANT_REALM_ID))
+    ).toContain('"totp"');
     expect(await runApproved('users.totp.delete', request)).toMatchObject({
       kind: 'done',
       status: 200,
     });
-    expect(JSON.stringify(account(realm, CHRISTINE_USER_ID, TENANT_REALM_ID))).not.toContain(
-      '"totp"'
+    expect(
+      JSON.stringify(account(realm, CHRISTINE_USER_ID, TENANT_REALM_ID))
+    ).not.toContain('"totp"');
+    expect(await tab(TENANT_REALM_ID, CHRISTINE_USER_ID)).not.toContain(
+      'data-credential="totp"'
     );
-    expect(await tab(TENANT_REALM_ID, CHRISTINE_USER_ID)).not.toContain('data-credential="totp"');
     // The version it named moved: it is refused at once, and no approval is asked.
     const asked = realm.approvals().length;
-    expect(await post({ action: 'start', operation: 'users.totp.delete', request })).toMatchObject({
+    expect(
+      await post({ action: 'start', operation: 'users.totp.delete', request })
+    ).toMatchObject({
       kind: 'refused',
       status: 412,
     });
@@ -329,7 +425,9 @@ describe('removing a credential', () => {
             userId: CHRISTINE_USER_ID,
             credentialId: ANNIE_PASSKEY_ID,
           },
-          headers: { 'if-match': await etagOf(TENANT_REALM_ID, CHRISTINE_USER_ID) },
+          headers: {
+            'if-match': await etagOf(TENANT_REALM_ID, CHRISTINE_USER_ID),
+          },
         },
       })
     ).toMatchObject({ kind: 'refused', status: 404 });
@@ -365,19 +463,30 @@ describe('removing a credential', () => {
         path: credentialId === undefined ? path : { ...path, credentialId },
         headers: { 'if-match': await etagOf(TENANT_REALM_ID, ANNIE_USER_ID) },
       });
-    expect(await run('users.passkeys.delete', ANNIE_PASSKEY_ID)).toMatchObject({ kind: 'done' });
-    expect(await run('users.recoveryCodes.delete')).toMatchObject({ kind: 'done' });
-    expect(await run('users.linkedAccounts.delete', ANNIE_LINKED_ID)).toMatchObject({
+    expect(await run('users.passkeys.delete', ANNIE_PASSKEY_ID)).toMatchObject({
       kind: 'done',
     });
-    expect(await run('users.idJagSubjects.delete', ANNIE_SUBJECT_ID)).toMatchObject({
+    expect(await run('users.recoveryCodes.delete')).toMatchObject({
+      kind: 'done',
+    });
+    expect(
+      await run('users.linkedAccounts.delete', ANNIE_LINKED_ID)
+    ).toMatchObject({
+      kind: 'done',
+    });
+    expect(
+      await run('users.idJagSubjects.delete', ANNIE_SUBJECT_ID)
+    ).toMatchObject({
       kind: 'done',
     });
     const held = account(realm, ANNIE_USER_ID, TENANT_REALM_ID) as {
       credentials: { type: string }[];
       recoveryCodes: unknown;
     };
-    expect(held.credentials.map((credential) => credential.type)).toEqual(['password', 'totp']);
+    expect(held.credentials.map((credential) => credential.type)).toEqual([
+      'password',
+      'totp',
+    ]);
     expect(held.recoveryCodes).toBeNull();
   });
 
@@ -402,10 +511,16 @@ describe('removing a credential', () => {
         operation: 'users.recoveryCodes.delete',
         request: {
           path: { realmId: OPERATOR_REALM_ID, userId: ADMIN_SUBJECT },
-          headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, ADMIN_SUBJECT) },
+          headers: {
+            'if-match': await etagOf(OPERATOR_REALM_ID, ADMIN_SUBJECT),
+          },
         },
       })
-    ).toMatchObject({ kind: 'refused', status: 409, code: 'administrator_credentials' });
+    ).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'administrator_credentials',
+    });
     expect(realm.approvals()).toHaveLength(asked);
   });
 });
@@ -427,7 +542,10 @@ describe('an enterprise subject', () => {
       })
     ).toMatchObject({ kind: 'refused', status: 422 });
     expect(
-      await runApproved('users.idJagSubjects.create', await request(TRUSTED_ID_JAG_ISSUER))
+      await runApproved(
+        'users.idJagSubjects.create',
+        await request(TRUSTED_ID_JAG_ISSUER)
+      )
     ).toMatchObject({ kind: 'done', status: 200 });
     expect(JSON.stringify(account(realm, GRACE_USER_ID))).toContain(
       `"type":"oidc_${TRUSTED_ID_JAG_ISSUER}"`
@@ -463,8 +581,12 @@ describe('an enterprise subject', () => {
   it('is offered no link on an account whose mailed invitation is open', async () => {
     const { tab } = await signedIn();
     const html = await tab(OPERATOR_REALM_ID, KATHERINE_USER_ID);
-    expect(html).toContain(escaped(en.t('admin.users.credentials.subject.invitation-open')));
-    expect(html).not.toContain(en.t('admin.users.credentials.subject.link-heading'));
+    expect(html).toContain(
+      escaped(en.t('admin.users.credentials.subject.invitation-open'))
+    );
+    expect(html).not.toContain(
+      en.t('admin.users.credentials.subject.link-heading')
+    );
   });
 });
 

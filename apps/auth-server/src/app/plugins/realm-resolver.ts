@@ -1,6 +1,14 @@
 import { MisdirectedRequestError } from '@qauth-labs/shared-errors';
-import { InvalidRealmHostError, normaliseRealmHost } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginOptions, FastifyRequest, RouteOptions } from 'fastify';
+import {
+  InvalidRealmHostError,
+  normaliseRealmHost,
+} from '@qauth-labs/shared-validation';
+import type {
+  FastifyInstance,
+  FastifyPluginOptions,
+  FastifyRequest,
+  RouteOptions,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import {
@@ -9,7 +17,10 @@ import {
   type RealmHostLookup,
   type RealmHostMatch,
 } from '../helpers/realm-host-cache';
-import { type RouteSurface, routeSurfaceProblem } from '../helpers/route-surface';
+import {
+  type RouteSurface,
+  routeSurfaceProblem,
+} from '../helpers/route-surface';
 
 /** The `realm_hosts` row a request was resolved through. */
 export interface ResolvedRealmHost {
@@ -122,7 +133,9 @@ export const realmResolverPlugin = fp<RealmResolverPluginOptions>(
     }
     const cache = createRealmHostCache({
       lookup,
-      ...(options.cacheTtlMs === undefined ? {} : { ttlMs: options.cacheTtlMs }),
+      ...(options.cacheTtlMs === undefined
+        ? {}
+        : { ttlMs: options.cacheTtlMs }),
       ...(options.now === undefined ? {} : { now: options.now }),
     });
 
@@ -142,7 +155,8 @@ export const realmResolverPlugin = fp<RealmResolverPluginOptions>(
       if (request.is404) return;
       // A route that escaped the `onRoute` check above gets the strictest
       // realm-bound surface rather than none.
-      const surface: RouteSurface = request.routeOptions.config.surface ?? 'browser';
+      const surface: RouteSurface =
+        request.routeOptions.config.surface ?? 'browser';
       if (surface === 'none') return;
 
       const refuse = (reason: RefusalReason): never => {
@@ -164,7 +178,8 @@ export const realmResolverPlugin = fp<RealmResolverPluginOptions>(
       if (match === undefined) return refuse('unknown_host');
       if (!match.realm.enabled) return refuse('realm_disabled');
       if (match.realm.issuer === null) return refuse('realm_without_issuer');
-      if (surface === 'browser' && match.host.kind !== 'primary') return refuse('endpoint_host');
+      if (surface === 'browser' && match.host.kind !== 'primary')
+        return refuse('endpoint_host');
 
       request.realm = match.realm;
       request.realmHost = { host: match.host.host, kind: match.host.kind };

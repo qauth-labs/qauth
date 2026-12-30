@@ -125,7 +125,10 @@ export interface ValidatedWorkloadToken {
 const workloadClaimsSchema = z.object({
   iss: z.string().min(1).max(MAX_ISSUER_LENGTH),
   sub: z.string().min(1).max(255),
-  aud: z.union([z.string().min(1).max(2048), z.array(z.string().min(1).max(2048)).min(1).max(10)]),
+  aud: z.union([
+    z.string().min(1).max(2048),
+    z.array(z.string().min(1).max(2048)).min(1).max(10),
+  ]),
   iat: z.number().int(),
   exp: z.number().int(),
   nbf: z.number().int().optional(),
@@ -137,7 +140,8 @@ const workloadClaimsSchema = z.object({
  * member is a string `jkt` (RFC 9449 §6.1).
  */
 function isDpopConfirmation(cnf: unknown): cnf is { readonly jkt: string } {
-  if (typeof cnf !== 'object' || cnf === null || Array.isArray(cnf)) return false;
+  if (typeof cnf !== 'object' || cnf === null || Array.isArray(cnf))
+    return false;
   const members = Object.keys(cnf);
   return (
     members.length === 1 &&
@@ -153,7 +157,10 @@ function isDpopConfirmation(cnf: unknown): cnf is { readonly jkt: string } {
  * pattern that is `*` alone, and a prefix that does not name two segments
  * and end at a `:` or `/`.
  */
-export function workloadSubjectMatches(pattern: string, subject: string): boolean {
+export function workloadSubjectMatches(
+  pattern: string,
+  subject: string
+): boolean {
   // The schema's own pattern, checked again, so a hand-written row can never
   // make a pattern match every subject, or another tenant's name that only
   // starts like the one meant.
@@ -189,17 +196,27 @@ export type WorkloadEntryMatch =
  */
 export function matchWorkloadEntry(
   entries: readonly WorkloadIssuerEntry[],
-  claims: { readonly iss: string; readonly sub: string; readonly aud: readonly string[] }
+  claims: {
+    readonly iss: string;
+    readonly sub: string;
+    readonly aud: readonly string[];
+  }
 ): WorkloadEntryMatch {
   const ofIssuer = entries.filter((entry) => entry.issuer === claims.iss);
   if (ofIssuer.length === 0) return { refusal: 'issuer_not_listed' };
-  const ofAudience = ofIssuer.filter((entry) => claims.aud.includes(entry.audience));
+  const ofAudience = ofIssuer.filter((entry) =>
+    claims.aud.includes(entry.audience)
+  );
   if (ofAudience.length === 0) return { refusal: 'audience_invalid' };
-  const matching = ofAudience.filter((entry) => workloadSubjectMatches(entry.subject, claims.sub));
+  const matching = ofAudience.filter((entry) =>
+    workloadSubjectMatches(entry.subject, claims.sub)
+  );
   if (matching.length === 0) return { refusal: 'subject_not_listed' };
 
   const best = Math.max(...matching.map((entry) => specificity(entry.subject)));
-  const chosen = matching.filter((entry) => specificity(entry.subject) === best);
+  const chosen = matching.filter(
+    (entry) => specificity(entry.subject) === best
+  );
   if (new Set(chosen.map((entry) => entry.serviceAccount)).size > 1) {
     return { refusal: 'ambiguous_service_account' };
   }
@@ -221,10 +238,13 @@ function workloadIssuerKeyOptions(
   return {
     label: 'Workload',
     allowlist: (issuer) =>
-      typeof issuer === 'string' && issuer.length <= MAX_ISSUER_LENGTH && listed.has(issuer)
+      typeof issuer === 'string' &&
+      issuer.length <= MAX_ISSUER_LENGTH &&
+      listed.has(issuer)
         ? issuer
         : undefined,
-    documentNames: (documentIssuer, identifier) => documentIssuer === identifier,
+    documentNames: (documentIssuer, identifier) =>
+      documentIssuer === identifier,
     discoveryUrl: (identifier) =>
       `${identifier.endsWith('/') ? identifier.slice(0, -1) : identifier}/.well-known/openid-configuration`,
     discoverySource: 'admin',
@@ -258,7 +278,11 @@ export function createWorkloadIssuerKeyResolver(
   realm: string,
   entries: readonly WorkloadIssuerEntry[]
 ): AllowlistedIssuerKeyResolver {
-  return createAllowlistedIssuerKeyResolver(fastify, realm, workloadIssuerKeyOptions(entries));
+  return createAllowlistedIssuerKeyResolver(
+    fastify,
+    realm,
+    workloadIssuerKeyOptions(entries)
+  );
 }
 
 /**
@@ -268,15 +292,32 @@ export function createWorkloadIssuerKeyResolver(
  */
 function decodeUnverified(
   token: string
-): { header: Record<string, unknown>; payload: Record<string, unknown> } | undefined {
+):
+  | { header: Record<string, unknown>; payload: Record<string, unknown> }
+  | undefined {
   const parts = token.split('.');
   const [headerPart, payloadPart] = parts;
-  if (headerPart === undefined || payloadPart === undefined || parts.length !== 3) return undefined;
+  if (
+    headerPart === undefined ||
+    payloadPart === undefined ||
+    parts.length !== 3
+  )
+    return undefined;
   try {
-    const header: unknown = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8'));
-    const payload: unknown = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'));
-    if (typeof header !== 'object' || header === null || Array.isArray(header)) return undefined;
-    if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
+    const header: unknown = JSON.parse(
+      Buffer.from(headerPart, 'base64url').toString('utf8')
+    );
+    const payload: unknown = JSON.parse(
+      Buffer.from(payloadPart, 'base64url').toString('utf8')
+    );
+    if (typeof header !== 'object' || header === null || Array.isArray(header))
+      return undefined;
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      Array.isArray(payload)
+    )
+      return undefined;
     return {
       header: header as Record<string, unknown>,
       payload: payload as Record<string, unknown>,
@@ -294,7 +335,10 @@ function decodeUnverified(
  * §3.11).
  */
 function isWorkloadTyp(typ: unknown): boolean {
-  return typ === undefined || (typeof typ === 'string' && typ.toLowerCase() === 'jwt');
+  return (
+    typ === undefined ||
+    (typeof typ === 'string' && typ.toLowerCase() === 'jwt')
+  );
 }
 
 /**
@@ -317,14 +361,20 @@ async function consumeWorkloadJti(
       'NX'
     );
   } catch (err) {
-    fastify.log.error({ err }, 'workload token replay store unavailable; refusing the token');
+    fastify.log.error(
+      { err },
+      'workload token replay store unavailable; refusing the token'
+    );
     throw new WorkloadTokenError(
       'replay_store_unavailable',
       'replay protection is unavailable for this token'
     );
   }
   if (stored === null) {
-    throw new WorkloadTokenError('replayed', 'the workload token was exchanged before');
+    throw new WorkloadTokenError(
+      'replayed',
+      'the workload token was exchanged before'
+    );
   }
 }
 
@@ -363,11 +413,15 @@ export async function validateWorkloadToken(
   options: ValidateWorkloadTokenOptions
 ): Promise<ValidatedWorkloadToken> {
   const decoded = decodeUnverified(options.token);
-  if (!decoded) throw new WorkloadTokenError('malformed', 'the token is not a compact JWS');
+  if (!decoded)
+    throw new WorkloadTokenError('malformed', 'the token is not a compact JWS');
 
   const alg = decoded.header['alg'];
   if (!isAllowlistedIssuerAlgorithm(alg)) {
-    throw new WorkloadTokenError('unsupported_algorithm', 'the token alg is not supported');
+    throw new WorkloadTokenError(
+      'unsupported_algorithm',
+      'the token alg is not supported'
+    );
   }
   if (!isWorkloadTyp(decoded.header['typ'])) {
     throw new WorkloadTokenError('unsupported_typ', 'the token typ is not JWT');
@@ -378,17 +432,32 @@ export async function validateWorkloadToken(
   }
   // The policy first: an issuer it does not list costs no fetch.
   if (!options.entries.some((entry) => entry.issuer === claimedIssuer)) {
-    throw new WorkloadTokenError('issuer_not_listed', 'the token issuer is not trusted');
+    throw new WorkloadTokenError(
+      'issuer_not_listed',
+      'the token issuer is not trusted'
+    );
   }
 
   const resolver =
-    options.resolver ?? createWorkloadIssuerKeyResolver(fastify, options.realm, options.entries);
-  const keyId = typeof decoded.header['kid'] === 'string' ? decoded.header['kid'] : undefined;
-  const request = { issuer: claimedIssuer, keyId, algorithm: alg as JwsAlgorithm };
+    options.resolver ??
+    createWorkloadIssuerKeyResolver(fastify, options.realm, options.entries);
+  const keyId =
+    typeof decoded.header['kid'] === 'string'
+      ? decoded.header['kid']
+      : undefined;
+  const request = {
+    issuer: claimedIssuer,
+    keyId,
+    algorithm: alg as JwsAlgorithm,
+  };
   const resolved =
-    (await resolver(request)) ?? (await resolver({ ...request, forceRefresh: true }));
+    (await resolver(request)) ??
+    (await resolver({ ...request, forceRefresh: true }));
   if (!resolved) {
-    throw new WorkloadTokenError('unresolvable_key', 'no signing key resolves for the token');
+    throw new WorkloadTokenError(
+      'unresolvable_key',
+      'no signing key resolves for the token'
+    );
   }
 
   let verified;
@@ -398,7 +467,10 @@ export async function validateWorkloadToken(
       clockTolerance: WORKLOAD_TOKEN_CLOCK_SKEW_SECONDS,
     });
   } catch {
-    throw new WorkloadTokenError('signature_invalid', 'the token failed verification or expired');
+    throw new WorkloadTokenError(
+      'signature_invalid',
+      'the token failed verification or expired'
+    );
   }
   if (!isWorkloadTyp(verified.protectedHeader['typ'])) {
     throw new WorkloadTokenError('unsupported_typ', 'the token typ is not JWT');
@@ -406,11 +478,17 @@ export async function validateWorkloadToken(
 
   const parsed = workloadClaimsSchema.safeParse(verified.claims);
   if (!parsed.success) {
-    throw new WorkloadTokenError('claims_invalid', 'the token lacks a required claim');
+    throw new WorkloadTokenError(
+      'claims_invalid',
+      'the token lacks a required claim'
+    );
   }
   const claims = parsed.data;
   if (claims.iss !== resolved.identifier) {
-    throw new WorkloadTokenError('issuer_invalid', 'the token iss is not the issuer of its key');
+    throw new WorkloadTokenError(
+      'issuer_invalid',
+      'the token iss is not the issuer of its key'
+    );
   }
 
   // A `cnf` claim binds the token to a key (RFC 7800). The exchange proves a
@@ -425,7 +503,10 @@ export async function validateWorkloadToken(
         'the token cnf names a confirmation method other than jkt'
       );
     }
-    if (options.dpopThumbprint === undefined || options.dpopThumbprint !== cnf.jkt) {
+    if (
+      options.dpopThumbprint === undefined ||
+      options.dpopThumbprint !== cnf.jkt
+    ) {
       throw new WorkloadTokenError(
         'dpop_key_mismatch',
         'the DPoP proof is not under the key the token is bound to'
@@ -435,7 +516,10 @@ export async function validateWorkloadToken(
 
   const nowSeconds = Math.floor(Date.now() / 1000);
   if (claims.iat > nowSeconds + WORKLOAD_TOKEN_CLOCK_SKEW_SECONDS) {
-    throw new WorkloadTokenError('issued_in_future', 'the token is issued in the future');
+    throw new WorkloadTokenError(
+      'issued_in_future',
+      'the token is issued in the future'
+    );
   }
   if (nowSeconds - claims.iat > WORKLOAD_TOKEN_MAX_AGE_SECONDS) {
     throw new WorkloadTokenError('too_old', 'the token is too old to exchange');
@@ -447,7 +531,10 @@ export async function validateWorkloadToken(
     aud: Array.isArray(claims.aud) ? claims.aud : [claims.aud],
   });
   if ('refusal' in match) {
-    throw new WorkloadTokenError(match.refusal, 'the token matches no trusted workload');
+    throw new WorkloadTokenError(
+      match.refusal,
+      'the token matches no trusted workload'
+    );
   }
 
   await consumeWorkloadJti(fastify, claims.iss, claims.jti);

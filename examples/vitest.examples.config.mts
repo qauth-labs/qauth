@@ -14,7 +14,9 @@ function runsOnThisLeg(): boolean {
   if (shard === undefined || shard === '') return true;
   const match = /^(\d+)\/(\d+)$/.exec(shard);
   if (match === null)
-    throw new Error(`QAUTH_INTEGRATION_SHARD must be <leg>/<legs>, not "${shard}"`);
+    throw new Error(
+      `QAUTH_INTEGRATION_SHARD must be <leg>/<legs>, not "${shard}"`
+    );
   return match[1] === match[2];
 }
 

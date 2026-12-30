@@ -21,7 +21,10 @@ vi.mock('../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 import { buildLoggerOptions } from '../config/logger';
 import { type SmtpFixture, startSmtpFixture } from '../testing/smtp-fixture';
 import { UnprocessableContentError } from './helpers/api-request-errors';
-import { unprocessablePolicyField, updateRealmPolicies } from './helpers/realm-policy-update';
+import {
+  unprocessablePolicyField,
+  updateRealmPolicies,
+} from './helpers/realm-policy-update';
 import { realmMailSource } from './helpers/realm-secrets';
 import errorHandler from './plugins/error-handler';
 
@@ -48,7 +51,9 @@ const SECRETS = [PASSWORD, WRONG_PASSWORD, API_KEY, ...PLAIN_FORMS];
 
 /** A realm row with policies, as the realms table returns one. */
 function realmRow() {
-  const policies = defaultsFromEnv({ EMAIL_FROM_ADDRESS: 'no-reply@example.com' });
+  const policies = defaultsFromEnv({
+    EMAIL_FROM_ADDRESS: 'no-reply@example.com',
+  });
   return {
     id: REALM_ID,
     name: 'master',
@@ -58,7 +63,8 @@ function realmRow() {
     policiesVersion: 1,
     accessTokenLifespan: policies.tokens.accessTokenLifespanSeconds,
     refreshTokenLifespan: policies.tokens.refreshTokenLifespanSeconds,
-    dynamicRegistrationAllowedScopes: policies.registration.dynamicRegistrationAllowedScopes,
+    dynamicRegistrationAllowedScopes:
+      policies.registration.dynamicRegistrationAllowedScopes,
     maxEnvironmentLaxity: policies.posture.maxEnvironmentLaxity,
   };
 }
@@ -66,14 +72,20 @@ function realmRow() {
 /** The realms table and `realm_secrets`, in memory, and every value written to either. */
 function memoryTables() {
   let row = realmRow();
-  const secretRows = new Map<string, { ciphertext: string | null; keyId: string | null }>();
+  const secretRows = new Map<
+    string,
+    { ciphertext: string | null; keyId: string | null }
+  >();
   const recordOf = () => ({
     realmId: row.id,
     realmName: row.name,
     isOperator: row.isOperator,
     version: row.policiesVersion,
     schemaVersion: row.policySchemaVersion,
-    document: structuredClone(row.policies) as unknown as Record<string, unknown>,
+    document: structuredClone(row.policies) as unknown as Record<
+      string,
+      unknown
+    >,
     keptOnFill: {},
   });
   const realms = {
@@ -98,7 +110,9 @@ function memoryTables() {
   const repository = {
     find: vi.fn(async (realmId: string, name: string) => {
       const stored = secretRows.get(`${realmId} ${name}`);
-      return stored === undefined ? undefined : { realmId, name, updatedAt: 0, ...stored };
+      return stored === undefined
+        ? undefined
+        : { realmId, name, updatedAt: 0, ...stored };
     }),
     write: vi.fn(
       async (
@@ -106,7 +120,10 @@ function memoryTables() {
         name: string,
         value: { ciphertext: string; keyId: string } | null
       ) => {
-        secretRows.set(`${realmId} ${name}`, value ?? { ciphertext: null, keyId: null });
+        secretRows.set(
+          `${realmId} ${name}`,
+          value ?? { ciphertext: null, keyId: null }
+        );
       }
     ),
     insertIfAbsent: vi.fn(async () => true),
@@ -121,7 +138,9 @@ const cipher = {
   encrypt: async ({ plaintext }: { plaintext: string }) =>
     `v1.kid-1.${'A'.repeat(16)}.${flip(Buffer.from(plaintext, 'utf8')).toString('base64url')}`,
   decrypt: async ({ ciphertext }: { ciphertext: string }) =>
-    flip(Buffer.from(ciphertext.split('.')[3] ?? '', 'base64url')).toString('utf8'),
+    flip(Buffer.from(ciphertext.split('.')[3] ?? '', 'base64url')).toString(
+      'utf8'
+    ),
 };
 
 let fixture: SmtpFixture | undefined;
@@ -138,7 +157,11 @@ async function buildServer() {
       done();
     },
   });
-  const options = buildLoggerOptions({ LOG_LEVEL: 'info', LOG_PRETTY: false, NODE_ENV: 'test' });
+  const options = buildLoggerOptions({
+    LOG_LEVEL: 'info',
+    LOG_PRETTY: false,
+    NODE_ENV: 'test',
+  });
   const app = Fastify({
     logger: { ...(options as object), stream },
     logController: new LogController({ disableRequestLogging: false }),
@@ -159,7 +182,10 @@ async function buildServer() {
     )
   );
   await app.register(errorHandler);
-  const secrets = createRealmSecretStoreOfRealms({ repository: tables.repository, cipher });
+  const secrets = createRealmSecretStoreOfRealms({
+    repository: tables.repository,
+    cipher,
+  });
   await app.register(realmPolicyPlugin, {
     seeds: defaultsFromEnv({}),
     realms: tables.realms as never,
@@ -179,7 +205,10 @@ async function buildServer() {
     const snapshot = await updateRealmPolicies(app, REALM_ID, request.body, {
       expectedVersion: tables.version(),
     });
-    request.log.info({ diff: diffPolicies(realmRow().policies, request.body) }, 'policy diff');
+    request.log.info(
+      { diff: diffPolicies(realmRow().policies, request.body) },
+      'policy diff'
+    );
     return (await app.policyStore.representation(snapshot.realmId))?.policies;
   });
   app.post('/send', async (request) => {
@@ -190,7 +219,8 @@ async function buildServer() {
         { template: 'password_changed' },
         { baseUrl: 'https://auth.example.com' }
       );
-      if (!result.success) request.log.error({ result }, 'Failed to send the mail');
+      if (!result.success)
+        request.log.error({ result }, 'Failed to send the mail');
       return { sent: result.success };
     } catch (error) {
       request.log.error(error, 'Failed to send the mail');
@@ -202,7 +232,8 @@ async function buildServer() {
 }
 
 /** Every secret found in `text`. */
-const leaksIn = (text: string) => SECRETS.filter((secret) => text.includes(secret));
+const leaksIn = (text: string) =>
+  SECRETS.filter((secret) => text.includes(secret));
 
 describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
   it('refuses smtp without a password with 422, and logs, answers and stores no secret', async () => {
@@ -221,7 +252,10 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
       },
     });
     expect(refused.statusCode).toBe(422);
-    expect(refused.json()).toMatchObject({ status: 422, code: 'unprocessable_content' });
+    expect(refused.json()).toMatchObject({
+      status: 422,
+      code: 'unprocessable_content',
+    });
     expect(refused.json().errors).toContainEqual({
       pointer: '/mail/smtp/user',
       message: 'mail.smtp.user is required when mail.provider is smtp',
@@ -248,7 +282,12 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
     expect(tables.version()).toBe(1);
 
     await app.close();
-    const everything = [captured.join(''), refused.body, noPassword.body, tables.dump()].join('\n');
+    const everything = [
+      captured.join(''),
+      refused.body,
+      noPassword.body,
+      tables.dump(),
+    ].join('\n');
     expect(leaksIn(everything)).toEqual([]);
     // The body the handler logged is there, with the password censored.
     expect(captured.join('')).toContain('realm policy patch received');
@@ -281,11 +320,18 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
 
     const sent = await app.inject({ method: 'POST', url: '/send' });
     expect(sent.json()).toEqual({ sent: true });
-    expect(fixture.logins).toEqual([{ user: 'mailer', password: PASSWORD, accepted: true }]);
+    expect(fixture.logins).toEqual([
+      { user: 'mailer', password: PASSWORD, accepted: true },
+    ]);
     expect(fixture.messages[0]?.to).toEqual(['user@example.com']);
 
     await app.close();
-    const everything = [captured.join(''), updated.body, sent.body, tables.dump()].join('\n');
+    const everything = [
+      captured.join(''),
+      updated.body,
+      sent.body,
+      tables.dump(),
+    ].join('\n');
     expect(leaksIn(everything)).toEqual([]);
   });
 
@@ -295,16 +341,28 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
     fixture = await startSmtpFixture({ password: 'the-server-wants-another' });
     const transport = {
       provider: 'smtp',
-      smtp: { host: fixture.host, port: fixture.port, secure: false, user: 'mailer' },
+      smtp: {
+        host: fixture.host,
+        port: fixture.port,
+        secure: false,
+        user: 'mailer',
+      },
     };
     await app.inject({
       method: 'PATCH',
       url: `/admin/v1-rc.0/realms/${REALM_ID}/policies`,
-      payload: { mail: { ...transport, smtp: { ...transport.smtp, password: WRONG_PASSWORD } } },
+      payload: {
+        mail: {
+          ...transport,
+          smtp: { ...transport.smtp, password: WRONG_PASSWORD },
+        },
+      },
     });
     const refused = await app.inject({ method: 'POST', url: '/send' });
     expect(refused.json()).toEqual({ sent: false });
-    expect(fixture.logins).toEqual([{ user: 'mailer', password: WRONG_PASSWORD, accepted: false }]);
+    expect(fixture.logins).toEqual([
+      { user: 'mailer', password: WRONG_PASSWORD, accepted: false },
+    ]);
 
     // Resend, with its API key, then the key cleared behind the store's back:
     // the sender cannot build the transport and says which path is missing.
@@ -331,27 +389,36 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
   it('keeps every secret out of the policy diff and the admin audit diff', () => {
     const before = realmRow().policies;
     const patch = {
-      mail: { provider: 'smtp', smtp: { host: 'smtp.example.com', password: PASSWORD } },
+      mail: {
+        provider: 'smtp',
+        smtp: { host: 'smtp.example.com', password: PASSWORD },
+      },
     };
 
     const policyDiff = diffPolicies(before, patch, { setSecrets: [] });
-    expect(policyDiff.changes.find((change) => change.path === 'mail.smtp.password')).toMatchObject(
-      {
-        before: false,
-        after: true,
-        secret: true,
-      }
-    );
+    expect(
+      policyDiff.changes.find((change) => change.path === 'mail.smtp.password')
+    ).toMatchObject({
+      before: false,
+      after: true,
+      secret: true,
+    });
     expect(leaksIn(JSON.stringify(policyDiff))).toEqual([]);
 
     const auditDiff = buildAdminDiff(
       before as unknown as JsonObject,
       {
         ...before,
-        mail: { ...before.mail, ...patch.mail, smtp: { ...before.mail.smtp, ...patch.mail.smtp } },
+        mail: {
+          ...before.mail,
+          ...patch.mail,
+          smtp: { ...before.mail.smtp, ...patch.mail.smtp },
+        },
       } as unknown as JsonObject
     );
-    expect(auditDiff.find((change) => change.path === '/mail/smtp/password')).toMatchObject({
+    expect(
+      auditDiff.find((change) => change.path === '/mail/smtp/password')
+    ).toMatchObject({
       after: '***',
     });
     expect(leaksIn(JSON.stringify(auditDiff))).toEqual([]);
@@ -361,13 +428,21 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
     const policyStore = {
       update: vi.fn(async () => {
         throw new PolicyValidationError('The realm policies are not valid', [
-          { path: 'mail.smtp.password', message: 'must be set when mail.provider is smtp' },
+          {
+            path: 'mail.smtp.password',
+            message: 'must be set when mail.provider is smtp',
+          },
           { path: '', message: 'a policy patch is a JSON object' },
         ]);
       }),
     } as unknown as FastifyInstance['policyStore'];
 
-    const refused = await updateRealmPolicies({ policyStore }, REALM_ID, {}, { expectedVersion: 1 })
+    const refused = await updateRealmPolicies(
+      { policyStore },
+      REALM_ID,
+      {},
+      { expectedVersion: 1 }
+    )
       .then(() => undefined)
       .catch((error: unknown) => error);
 
@@ -380,6 +455,8 @@ describe('realm mail secrets stay out of logs, errors and diffs (#529)', () => {
       },
       { pointer: '', message: 'a policy patch is a JSON object' },
     ]);
-    expect(unprocessablePolicyField({ path: 'a~b.c/d', message: 'x' }).pointer).toBe('/a~0b/c~1d');
+    expect(
+      unprocessablePolicyField({ path: 'a~b.c/d', message: 'x' }).pointer
+    ).toBe('/a~0b/c~1d');
   });
 });

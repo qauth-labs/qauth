@@ -62,7 +62,12 @@ describe('plan.mjs', () => {
       stdout: '',
       stderr: 'image-scan: auth-server has no digest\n',
     });
-    for (const args of [[], [file(page)], [file(page), '--tag', 'x'], [file(page), '--version']]) {
+    for (const args of [
+      [],
+      [file(page)],
+      [file(page), '--tag', 'x'],
+      [file(page), '--version'],
+    ]) {
       expect(plan(...args)).toMatchObject({ status: EXIT_INPUT, stdout: '' });
     }
   });

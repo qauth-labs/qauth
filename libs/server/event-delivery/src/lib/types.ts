@@ -318,7 +318,10 @@ export interface DeliveryAttemptDetails {
  * outcome is an attempt, and the store keeps it in the delivery history.
  */
 export type DeliveryAttemptRecord =
-  | ({ readonly result: 'delivered'; readonly statusCode?: number } & DeliveryAttemptDetails)
+  | ({
+      readonly result: 'delivered';
+      readonly statusCode?: number;
+    } & DeliveryAttemptDetails)
   | ({
       readonly result: 'retry';
       readonly nextAttemptAt: number;
@@ -381,8 +384,15 @@ export interface DeliveryStore {
    * redelivery (#538) numbers attempts from 1 again, so only the lease tells
    * a claim of the run before it, stalled past its lease, from the new one's.
    */
-  record(claim: DeliveryClaimRef, outcome: DeliveryAttemptRecord, now: number): Promise<boolean>;
-  release(claims: ReadonlyArray<DeliveryClaimRef>, now: number): Promise<number>;
+  record(
+    claim: DeliveryClaimRef,
+    outcome: DeliveryAttemptRecord,
+    now: number
+  ): Promise<boolean>;
+  release(
+    claims: ReadonlyArray<DeliveryClaimRef>,
+    now: number
+  ): Promise<number>;
 }
 
 /** What names a claim to the store: its row, its attempt and, when known, its lease end. */

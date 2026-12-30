@@ -41,7 +41,12 @@ const REQUIRED = [
 ];
 
 /** Every run a pull request started on its head commit. */
-async function readRuns({ HEAD_SHA, GITHUB_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY }) {
+async function readRuns({
+  HEAD_SHA,
+  GITHUB_TOKEN,
+  GITHUB_API_URL,
+  GITHUB_REPOSITORY,
+}) {
   const runs = [];
   for (let page = 1; ; page += 1) {
     const query = new URLSearchParams({

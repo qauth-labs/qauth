@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
@@ -36,11 +39,16 @@ afterEach(async () => {
 });
 
 /** The route on a realm that names `errorPage` as its ceremony error page. */
-async function buildApp(errorPage: string | null = null): Promise<FastifyInstance> {
+async function buildApp(
+  errorPage: string | null = null
+): Promise<FastifyInstance> {
   app = Fastify({ logger: false, genReqId: () => 'req-709' });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  app.decorate('policyStore', testPolicyStore({}, { ceremonyApp: { errorPage } }) as never);
+  app.decorate(
+    'policyStore',
+    testPolicyStore({}, { ceremonyApp: { errorPage } }) as never
+  );
   supplyRequestRealm(app, REALM);
   await app.register(accountStatusRoute);
   await app.ready();
@@ -59,26 +67,31 @@ describe('GET /interaction/v1-rc.0/account/status (#709)', () => {
     expect(ACCOUNT_STATUS_PATH).toBe('/interaction/v1-rc.0/account/status');
   });
 
-  it.each(ACCOUNT_RESULTS)('says how the ceremony ended for result=%s', async (result) => {
-    const server = await buildApp();
-    const response = await server.inject({
-      method: 'GET',
-      url: `${ACCOUNT_STATUS_PATH}?result=${result}`,
-    });
+  it.each(ACCOUNT_RESULTS)(
+    'says how the ceremony ended for result=%s',
+    async (result) => {
+      const server = await buildApp();
+      const response = await server.inject({
+        method: 'GET',
+        url: `${ACCOUNT_STATUS_PATH}?result=${result}`,
+      });
 
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.headers['referrer-policy']).toBe('no-referrer');
-    expect(response.headers['set-cookie']).toBeUndefined();
-    expect(response.body).toContain(`<h1>${HEADINGS[result]}</h1>`);
-    expect(response.body).toContain(`<title>${HEADINGS[result]} — QAuth</title>`);
-    // One stylesheet of its own origin, and nothing to follow, submit or run.
-    expect([...response.body.matchAll(/<link [^>]*>/g)].map(([tag]) => tag)).toEqual([
-      `<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`,
-    ]);
-    expect(response.body).not.toMatch(/<script|<style|<form|<a |http-equiv/i);
-  });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['referrer-policy']).toBe('no-referrer');
+      expect(response.headers['set-cookie']).toBeUndefined();
+      expect(response.body).toContain(`<h1>${HEADINGS[result]}</h1>`);
+      expect(response.body).toContain(
+        `<title>${HEADINGS[result]} — QAuth</title>`
+      );
+      // One stylesheet of its own origin, and nothing to follow, submit or run.
+      expect(
+        [...response.body.matchAll(/<link [^>]*>/g)].map(([tag]) => tag)
+      ).toEqual([`<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`]);
+      expect(response.body).not.toMatch(/<script|<style|<form|<a |http-equiv/i);
+    }
+  );
 
   it.each([
     ['no result', ''],
@@ -87,17 +100,20 @@ describe('GET /interaction/v1-rc.0/account/status (#709)', () => {
     ['one in another case', '?result=SIGNED_IN'],
     ['the name of an object’s own member', '?result=constructor'],
     ['markup', '?result=%3Cscript%3Ealert(1)%3C%2Fscript%3E'],
-  ])('reads %s as closed, and shows nothing of the query', async (_label, query) => {
-    const server = await buildApp();
-    const response = await server.inject({
-      method: 'GET',
-      url: `${ACCOUNT_STATUS_PATH}${query}`,
-    });
+  ])(
+    'reads %s as closed, and shows nothing of the query',
+    async (_label, query) => {
+      const server = await buildApp();
+      const response = await server.inject({
+        method: 'GET',
+        url: `${ACCOUNT_STATUS_PATH}${query}`,
+      });
 
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain(`<h1>${HEADINGS.closed}</h1>`);
-    expect(response.body).not.toMatch(/approved|SIGNED_IN|constructor|alert/);
-  });
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain(`<h1>${HEADINGS.closed}</h1>`);
+      expect(response.body).not.toMatch(/approved|SIGNED_IN|constructor|alert/);
+    }
+  );
 
   it.each([
     ['signed_in', 'signed_in'],

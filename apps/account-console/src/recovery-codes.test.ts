@@ -18,7 +18,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * account API asks for (ACC-02), answered once, which stops the old one.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -27,7 +29,10 @@ const PATH = '/security/recovery-codes';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** A person with an authenticator app and `remaining` codes left. */
 async function signedIn(remaining = 8) {
@@ -43,7 +48,10 @@ async function signedIn(remaining = 8) {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         ...body,
       }),
@@ -67,7 +75,8 @@ function resumeIdOf(url: string): string {
   return new URL(back, CONSOLE_ORIGIN).searchParams.get('resume') ?? '';
 }
 
-const urlOf = (result: ActionResult) => (result as { readonly url: string }).url;
+const urlOf = (result: ActionResult) =>
+  (result as { readonly url: string }).url;
 
 describe('the recovery codes page', () => {
   it('says how many codes are left and when the set was made, never the codes', async () => {
@@ -77,11 +86,17 @@ describe('the recovery codes page', () => {
     expect(html).toContain(
       `<title>${escaped(en.t('account.security.recovery-codes.name'))} · Account</title>`
     );
-    expect(html).toContain(escaped(en.t('account.security.recovery-codes.status', { count: 8 })));
-    expect(html).toContain(`<time dateTime="${FAKE_RECOVERY_CODES_ISSUED_AT}">`);
+    expect(html).toContain(
+      escaped(en.t('account.security.recovery-codes.status', { count: 8 }))
+    );
+    expect(html).toContain(
+      `<time dateTime="${FAKE_RECOVERY_CODES_ISSUED_AT}">`
+    );
     expect(html).toContain('data-regenerate=""');
     expect(html).not.toContain('data-codes=""');
-    expect(html).not.toContain(escaped(en.t('account.recovery-codes.few-left', { count: 8 })));
+    expect(html).not.toContain(
+      escaped(en.t('account.recovery-codes.few-left', { count: 8 }))
+    );
     expect(html).not.toContain('data-section-state="empty"');
   });
 
@@ -120,8 +135,14 @@ describe('making a new set', () => {
   it('asks for a recent sign-in, then answers the new set once on the resume, which stops the old one', async () => {
     const { post, realm, browser, page, app } = await signedIn();
     // A first set, made with a fresh sign-in.
-    const first = await post({ action: 'run', name: 'recoveryCodes.regenerate' });
-    expect(first.body).toMatchObject({ kind: 'done', name: 'recoveryCodes.regenerate' });
+    const first = await post({
+      action: 'run',
+      name: 'recoveryCodes.regenerate',
+    });
+    expect(first.body).toMatchObject({
+      kind: 'done',
+      name: 'recoveryCodes.regenerate',
+    });
     const old = [...realm.recoveryCodesOf(PERSON_SUBJECT)];
     expect(old).toHaveLength(10);
 
@@ -133,28 +154,45 @@ describe('making a new set', () => {
     expect(realm.recoveryCodesOf(PERSON_SUBJECT)).toEqual(old);
 
     await browser.signIn(url);
-    const resumed = await post({ action: 'resume', id: resumeIdOf(url), confirmed: true });
+    const resumed = await post({
+      action: 'resume',
+      id: resumeIdOf(url),
+      confirmed: true,
+    });
     expect(resumed.cacheControl).toBe('no-store');
-    expect(resumed.body).toMatchObject({ kind: 'done', name: 'recoveryCodes.regenerate' });
-    const set = (resumed.body as { readonly data: { codes: string[]; issuedAt: string } }).data;
+    expect(resumed.body).toMatchObject({
+      kind: 'done',
+      name: 'recoveryCodes.regenerate',
+    });
+    const set = (
+      resumed.body as { readonly data: { codes: string[]; issuedAt: string } }
+    ).data;
     expect(set.codes).toEqual([...realm.recoveryCodesOf(PERSON_SUBJECT)]);
     expect(set.codes).toHaveLength(10);
-    for (const code of set.codes) expect(code).toMatch(/^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/);
+    for (const code of set.codes)
+      expect(code).toMatch(/^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/);
     // The old set is gone: none of its codes is in the new one.
     expect(set.codes.some((code) => old.includes(code))).toBe(false);
     // Once: the resume is spent.
-    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: resumeIdOf(url), confirmed: true }))
+        .body
+    ).toEqual({
       kind: 'closed',
     });
 
     // The page says the new set's count, and shows none of its codes.
     const { html } = await page();
-    expect(html).toContain(escaped(en.t('account.security.recovery-codes.status', { count: 10 })));
+    expect(html).toContain(
+      escaped(en.t('account.security.recovery-codes.status', { count: 10 }))
+    );
     const logged = JSON.stringify(app.logged);
     for (const code of [...old, ...set.codes]) {
       expect(html).not.toContain(code);
       expect(logged).not.toContain(code);
-      expect(realm.requests.some((request) => request.url.includes(code))).toBe(false);
+      expect(realm.requests.some((request) => request.url.includes(code))).toBe(
+        false
+      );
       expect(url).not.toContain(code);
     }
   });
@@ -166,7 +204,10 @@ describe('making a new set', () => {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({
-        csrf: csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? ''),
+        csrf: csrfValue(
+          TEST_SESSION_SECRET,
+          setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+        ),
         returnTo: PATH,
         action: 'run',
         name: 'recoveryCodes.regenerate',
@@ -187,9 +228,17 @@ describe('making a new set', () => {
     const { post, realm } = await signedIn();
     const before = realm.requests.length;
     expect(
-      (await post({ action: 'run', name: 'recoveryCodes.regenerate', input: { codes: 20 } })).body
+      (
+        await post({
+          action: 'run',
+          name: 'recoveryCodes.regenerate',
+          input: { codes: 20 },
+        })
+      ).body
     ).toMatchObject({ kind: 'done' });
     // An input is ignored, not sent: the regeneration has none.
-    expect(realm.requests.slice(before).map((request) => request.body)).toEqual(['']);
+    expect(realm.requests.slice(before).map((request) => request.body)).toEqual(
+      ['']
+    );
   });
 });

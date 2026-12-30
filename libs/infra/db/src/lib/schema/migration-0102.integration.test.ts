@@ -29,7 +29,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 const MIGRATION_IDX = 102;
 
@@ -90,9 +98,10 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
   async function seedRealm(name = 'r'): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ($1) RETURNING id`, [
-      name,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ($1) RETURNING id`,
+      [name]
+    );
     return defined(realm).id;
   }
 
@@ -101,7 +110,11 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     realmId: string,
     clientId: string,
     secretHash: string,
-    method: 'client_secret_basic' | 'client_secret_post' | 'none' | 'private_key_jwt'
+    method:
+      | 'client_secret_basic'
+      | 'client_secret_post'
+      | 'none'
+      | 'private_key_jwt'
   ): Promise<string> {
     const {
       rows: [client],
@@ -136,10 +149,30 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
   it('keeps the secret of every client that authenticates with one, and it still verifies', async () => {
     const realmId = await seedRealm();
     const oldHash = await hash('the-old-secret');
-    const basic = await seedClient(realmId, 'basic', oldHash, 'client_secret_basic');
-    const post = await seedClient(realmId, 'post', await hash('post-secret'), 'client_secret_post');
-    const publicClient = await seedClient(realmId, 'spa', await hash('nobody'), 'none');
-    const keyClient = await seedClient(realmId, 'agent', await hash('nobody'), 'private_key_jwt');
+    const basic = await seedClient(
+      realmId,
+      'basic',
+      oldHash,
+      'client_secret_basic'
+    );
+    const post = await seedClient(
+      realmId,
+      'post',
+      await hash('post-secret'),
+      'client_secret_post'
+    );
+    const publicClient = await seedClient(
+      realmId,
+      'spa',
+      await hash('nobody'),
+      'none'
+    );
+    const keyClient = await seedClient(
+      realmId,
+      'agent',
+      await hash('nobody'),
+      'private_key_jwt'
+    );
 
     await migrate();
 
@@ -164,11 +197,20 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
   it('gives a client the previous release inserts its secret, and a public client none', async () => {
     await migrate();
     const realmId = await seedRealm();
-    const confidential = await seedClient(realmId, 'new', 'hash-new', 'client_secret_basic');
+    const confidential = await seedClient(
+      realmId,
+      'new',
+      'hash-new',
+      'client_secret_basic'
+    );
     const publicClient = await seedClient(realmId, 'spa', 'hash-spa', 'none');
 
     expect(await secretsOf(confidential)).toEqual([
-      expect.objectContaining({ slot: 1, secret_hash: 'hash-new', label: 'Secret 2026-10-01' }),
+      expect.objectContaining({
+        slot: 1,
+        secret_hash: 'hash-new',
+        label: 'Secret 2026-10-01',
+      }),
     ]);
     expect(await secretsOf(publicClient)).toEqual([]);
   });
@@ -199,7 +241,9 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     const [first, second] = await secretsOf(defined(client).id);
     assert.isDefined(first);
     assert.isDefined(second);
-    expect(Number(second.created_at)).toBeGreaterThanOrEqual(Number(first.created_at));
+    expect(Number(second.created_at)).toBeGreaterThanOrEqual(
+      Number(first.created_at)
+    );
   });
 
   it('gives a client whose method comes to take a secret the one it kept, and leaves held secrets', async () => {
@@ -207,7 +251,12 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     const realmId = await seedRealm();
     // Left a secret method before the migration, which skipped it: its column
     // keeps the secret it authenticated with.
-    const client = await seedClient(realmId, 'back', 'hash-kept', 'private_key_jwt');
+    const client = await seedClient(
+      realmId,
+      'back',
+      'hash-kept',
+      'private_key_jwt'
+    );
     expect(await secretsOf(client)).toEqual([]);
 
     await db().query(
@@ -225,48 +274,61 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
       [realmId, client]
     );
     for (const method of ['none', 'client_secret_basic']) {
-      await db().query(`UPDATE oauth_clients SET token_endpoint_auth_method = $2 WHERE id = $1`, [
-        client,
-        method,
-      ]);
-      expect((await secretsOf(client)).map((secret) => secret.secret_hash)).toEqual([
-        'hash-kept',
-        'hash-b',
-      ]);
+      await db().query(
+        `UPDATE oauth_clients SET token_endpoint_auth_method = $2 WHERE id = $1`,
+        [client, method]
+      );
+      expect(
+        (await secretsOf(client)).map((secret) => secret.secret_hash)
+      ).toEqual(['hash-kept', 'hash-b']);
     }
   });
 
   it("replaces a client's secrets when the previous release rotates its secret in one step", async () => {
     await migrate();
     const realmId = await seedRealm();
-    const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
+    const client = await seedClient(
+      realmId,
+      'app',
+      'hash-a',
+      'client_secret_basic'
+    );
     await db().query(
       `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
        VALUES ($1, $2, 2, 'hash-b', 'Second')`,
       [realmId, client]
     );
 
-    await db().query(`UPDATE oauth_clients SET client_secret_hash = 'hash-c' WHERE id = $1`, [
-      client,
-    ]);
+    await db().query(
+      `UPDATE oauth_clients SET client_secret_hash = 'hash-c' WHERE id = $1`,
+      [client]
+    );
 
     const secrets = await secretsOf(client);
-    expect(secrets.map((secret) => [secret.slot, secret.secret_hash])).toEqual([[1, 'hash-c']]);
+    expect(secrets.map((secret) => [secret.slot, secret.secret_hash])).toEqual([
+      [1, 'hash-c'],
+    ]);
   });
 
   it('changes nothing when the column is set to a secret the client holds, as this release sets it', async () => {
     await migrate();
     const realmId = await seedRealm();
-    const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
+    const client = await seedClient(
+      realmId,
+      'app',
+      'hash-a',
+      'client_secret_basic'
+    );
     await db().query(
       `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
        VALUES ($1, $2, 2, 'hash-b', 'Second')`,
       [realmId, client]
     );
 
-    await db().query(`UPDATE oauth_clients SET client_secret_hash = 'hash-b' WHERE id = $1`, [
-      client,
-    ]);
+    await db().query(
+      `UPDATE oauth_clients SET client_secret_hash = 'hash-b' WHERE id = $1`,
+      [client]
+    );
     // Naming the column with the value it has is no change either.
     await db().query(
       `UPDATE oauth_clients SET client_secret_hash = client_secret_hash, name = 'Renamed' WHERE id = $1`,
@@ -283,7 +345,12 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
   it("removes a client's secrets when a new hash comes with a method that takes none", async () => {
     await migrate();
     const realmId = await seedRealm();
-    const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
+    const client = await seedClient(
+      realmId,
+      'app',
+      'hash-a',
+      'client_secret_basic'
+    );
 
     await db().query(
       `UPDATE oauth_clients
@@ -298,7 +365,12 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
   it('holds no third secret of a client', async () => {
     await migrate();
     const realmId = await seedRealm();
-    const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
+    const client = await seedClient(
+      realmId,
+      'app',
+      'hash-a',
+      'client_secret_basic'
+    );
     await db().query(
       `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
        VALUES ($1, $2, 2, 'hash-b', 'Second')`,
@@ -311,7 +383,9 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
          VALUES ($1, $2, 2, 'hash-c', 'Third')`,
         [realmId, client]
       )
-    ).rejects.toMatchObject({ constraint: 'oauth_client_secrets_client_slot_unique' });
+    ).rejects.toMatchObject({
+      constraint: 'oauth_client_secrets_client_slot_unique',
+    });
     await expect(
       db().query(
         `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
@@ -325,7 +399,12 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     await migrate();
     const realmId = await seedRealm('one');
     const otherRealmId = await seedRealm('two');
-    const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
+    const client = await seedClient(
+      realmId,
+      'app',
+      'hash-a',
+      'client_secret_basic'
+    );
 
     await expect(
       db().query(
@@ -333,7 +412,9 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
          VALUES ($1, $2, 2, 'hash-b', 'Elsewhere')`,
         [otherRealmId, client]
       )
-    ).rejects.toMatchObject({ constraint: 'oauth_client_secrets_client_realm_fk' });
+    ).rejects.toMatchObject({
+      constraint: 'oauth_client_secrets_client_realm_fk',
+    });
 
     await db().query('DELETE FROM oauth_clients WHERE id = $1', [client]);
     expect(await secretsOf(client)).toEqual([]);
@@ -342,9 +423,20 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
   it('refuses a blank label, and one with a control or an invisible formatting character', async () => {
     await migrate();
     const realmId = await seedRealm();
-    const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
+    const client = await seedClient(
+      realmId,
+      'app',
+      'hash-a',
+      'client_secret_basic'
+    );
 
-    for (const label of ['', 'line\nbreak', 'prod\u202Eved', 'zero\u200Bwidth', 'bom\uFEFF']) {
+    for (const label of [
+      '',
+      'line\nbreak',
+      'prod\u202Eved',
+      'zero\u200Bwidth',
+      'bom\uFEFF',
+    ]) {
       await expect(
         db().query(
           `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)

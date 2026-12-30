@@ -63,19 +63,26 @@ function content(page: EndSessionPage): { title: string; body: SafeHtml } {
       };
     case 'leaving':
       return {
-        title: page.othersLeft ? 'This account is signed out' : 'You are signed out',
-        body: html`<h1>${page.othersLeft ? 'This account is signed out' : 'You are signed out'}</h1>
+        title: page.othersLeft
+          ? 'This account is signed out'
+          : 'You are signed out',
+        body: html`<h1>
+            ${page.othersLeft ? 'This account is signed out' : 'You are signed out'}
+          </h1>
           ${page.othersLeft ? OTHERS_LEFT : html`<p>This browser is no longer signed in.</p>`}
           <p>
-            The app that asked was not set up by the operator of this server, so you are not sent
-            back to it automatically. Continue only if you expected to return to
+            The app that asked was not set up by the operator of this server, so
+            you are not sent back to it automatically. Continue only if you
+            expected to return to
             <strong>${page.host}</strong>.
           </p>
           ${
             page.href === undefined
               ? safe('')
               : html`<p>
-                  <a href="${page.href}" rel="noopener noreferrer">Continue to ${page.host}</a>
+                  <a href="${page.href}" rel="noopener noreferrer"
+                    >Continue to ${page.host}</a
+                  >
                 </p>`
           }`,
       };
@@ -90,8 +97,8 @@ function content(page: EndSessionPage): { title: string; body: SafeHtml } {
         title: 'This sign-out request is not valid',
         body: html`<h1>This sign-out request is not valid</h1>
           <p>
-            The app sent a sign-out request that cannot be carried out. Nothing was changed: if you
-            were signed in, you still are.
+            The app sent a sign-out request that cannot be carried out. Nothing
+            was changed: if you were signed in, you still are.
           </p>
           <p class="reference">Reference: ${page.traceId}</p>`,
       };

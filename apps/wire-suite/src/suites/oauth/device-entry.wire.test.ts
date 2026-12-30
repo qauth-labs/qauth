@@ -32,7 +32,10 @@ async function startDeviceAuthorization(): Promise<{
   });
   const text = await response.text();
   expect(response.status, text).toBe(200);
-  return JSON.parse(text) as { user_code: string; verification_uri_complete: string };
+  return JSON.parse(text) as {
+    user_code: string;
+    verification_uri_complete: string;
+  };
 }
 
 /** Assert a redirect to a ceremony page with nothing but the interaction id, and return its URL. */
@@ -44,7 +47,9 @@ function expectCeremonyRedirect(response: Response): URL {
   expect(location.hash, location.href).toBe('');
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-  expect(response.headers.get('set-cookie') ?? '').toContain('__Host-qauth_flow=');
+  expect(response.headers.get('set-cookie') ?? '').toContain(
+    '__Host-qauth_flow='
+  );
   return location;
 }
 
@@ -57,14 +62,18 @@ describe('[GET /device] RFC 8628 §3.3 — the verification URI, opened with no 
     const started = await startDeviceAuthorization();
     const complete = new URL(started.verification_uri_complete);
     expect(complete.searchParams.get('user_code')).toBe(started.user_code);
-    const response = await call('GET /device', { query: complete.searchParams });
+    const response = await call('GET /device', {
+      query: complete.searchParams,
+    });
     const location = expectCeremonyRedirect(response);
     expect(location.href).not.toContain(started.user_code);
     expect(location.href).not.toContain(started.user_code.replace('-', ''));
   });
 
   it('answers a malformed user code as it answers none', async () => {
-    expectCeremonyRedirect(await call('GET /device', { query: { user_code: 'x'.repeat(200) } }));
+    expectCeremonyRedirect(
+      await call('GET /device', { query: { user_code: 'x'.repeat(200) } })
+    );
   });
 });
 
@@ -77,7 +86,9 @@ describe('[GET /device/status] RFC 8628 §3.3 — the page a code entry ends on'
     );
     const body = await response.text();
     expect(response.status, body.slice(0, 500)).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(HTML_CONTENT_TYPE);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      HTML_CONTENT_TYPE
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(response.headers.get('set-cookie')).toBeNull();
@@ -88,8 +99,12 @@ describe('[GET /device/status] RFC 8628 §3.3 — the page a code entry ends on'
     expect(await statusPage('approved')).toContain('Return to your device');
     expect(await statusPage('denied')).toContain('The request is denied');
     expect(await statusPage('cancelled')).toContain('Nothing was decided');
-    expect(await statusPage('expired')).toContain('This code can no longer be used');
-    expect(await statusPage('refused')).toContain('This request cannot be approved');
+    expect(await statusPage('expired')).toContain(
+      'This code can no longer be used'
+    );
+    expect(await statusPage('refused')).toContain(
+      'This request cannot be approved'
+    );
   });
 
   it('reads a value that is not an ending, or none, as expired', async () => {

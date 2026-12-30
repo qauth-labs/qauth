@@ -119,7 +119,11 @@ export interface StoredKeySummary {
  */
 export type StoredKeyStatusChange =
   | { readonly status: 'active'; readonly activateAt: number }
-  | { readonly status: 'retired'; readonly retireAt: number; readonly unpublishAt: number | null };
+  | {
+      readonly status: 'retired';
+      readonly retireAt: number;
+      readonly unpublishAt: number | null;
+    };
 
 /**
  * The key storage the factory needs. `Tx` is the store's transaction handle,

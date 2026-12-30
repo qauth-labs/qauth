@@ -7,11 +7,16 @@ policy library itself (`scope:server`), so this package also re-exports what it 
 `defaultsFromEnv`, `seedKeysSetIn`, the schema version, the store's errors and its types.
 
 ```typescript
-import { defaultsFromEnv, realmPolicyPlugin } from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  defaultsFromEnv,
+  realmPolicyPlugin,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 
 const seeds = defaultsFromEnv(env);
 await fastify.register(databasePlugin, {
-  realmPolicySeeds: { policies: { document: seeds, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+  realmPolicySeeds: {
+    policies: { document: seeds, schemaVersion: REALM_POLICY_SCHEMA_VERSION },
+  },
   // ...
 });
 await fastify.register(realmPolicyPlugin, { seeds });

@@ -23,6 +23,10 @@ scope:
     - "the console's gate and its read of the realm before the page renders (flows/admin/console-sign-in)"
     - 'the headers themselves, which the auth server sets on its answers (apps/auth-server)'
 
+claims:
+  admin-console:
+    - /settings/security-headers
+
 main:
   events: [OPEN_PAGE]
 
@@ -30,18 +34,18 @@ initial: idle
 states:
   idle:
     title: Wait for the security headers page to open
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:22
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:29
     on:
       OPEN_PAGE:
         target: security_headers_page.shown
         say: "a signed-in admin opens the console's /settings/security-headers"
-        source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:29
+        source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:43
 
   security_headers_page.shown:
     type: final
     title: Show the fixed security headers
     description: 'One entry per header of the generated list, in its order; no control changes any of them.'
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:64
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:80
     response:
       status: 200
       headers:

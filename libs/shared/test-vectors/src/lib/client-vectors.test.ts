@@ -1,4 +1,10 @@
-import { createPrivateKey, createPublicKey, sign, verify, type webcrypto } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  sign,
+  verify,
+  type webcrypto,
+} from 'node:crypto';
 
 import { assert, describe, expect, it } from 'vitest';
 
@@ -41,7 +47,11 @@ describe('client/redirect-response vectors', () => {
       return refuse('iss_missing');
     }
     if (response['error'] !== undefined) {
-      return { accepted: false, error: 'authorization_error', oauth_error: response['error'] };
+      return {
+        accepted: false,
+        error: 'authorization_error',
+        oauth_error: response['error'],
+      };
     }
     const code = response['code'];
     if (code === undefined || code === '') return refuse('code_missing');
@@ -72,9 +82,14 @@ describe('client/private-key-jwt vectors', () => {
   const vectors = loadVectors<AssertionInput, Json>('client/private-key-jwt');
 
   /** The digest each signing algorithm uses with node:crypto's sign; EdDSA takes none. */
-  const DIGESTS: Record<string, string | null> = { ES256: 'sha256', EdDSA: null, RS256: 'sha256' };
+  const DIGESTS: Record<string, string | null> = {
+    ES256: 'sha256',
+    EdDSA: null,
+    RS256: 'sha256',
+  };
 
-  const encode = (value: Json) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const encode = (value: Json) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
   const decode = (segment: string) =>
     JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
 
@@ -84,9 +99,11 @@ describe('client/private-key-jwt vectors', () => {
    */
   function assertion(input: AssertionInput): Json {
     const { alg, jwk } = input.key;
-    if (alg === 'none' || /^HS(256|384|512)$/.test(alg)) return { error: 'unsupported_alg' };
+    if (alg === 'none' || /^HS(256|384|512)$/.test(alg))
+      return { error: 'unsupported_alg' };
     const digest = DIGESTS[alg];
-    if (digest === undefined || jwk === undefined) throw new Error(`no signing key for ${alg}`);
+    if (digest === undefined || jwk === undefined)
+      throw new Error(`no signing key for ${alg}`);
     const privateKey = createPrivateKey({ key: jwk, format: 'jwk' });
     const header = { alg, typ: 'client-authentication+jwt', kid: jwk.kid };
     const claims = {
@@ -99,8 +116,12 @@ describe('client/private-key-jwt vectors', () => {
     };
     const signingInput = `${encode(header)}.${encode(claims)}`;
     const dsaEncoding = alg === 'ES256' ? 'ieee-p1363' : undefined;
-    const signature = sign(digest, Buffer.from(signingInput), { key: privateKey, dsaEncoding });
-    const [h, c, s] = `${signingInput}.${signature.toString('base64url')}`.split('.');
+    const signature = sign(digest, Buffer.from(signingInput), {
+      key: privateKey,
+      dsaEncoding,
+    });
+    const [h, c, s] =
+      `${signingInput}.${signature.toString('base64url')}`.split('.');
     assert.isDefined(h);
     assert.isDefined(c);
     assert.isDefined(s);
@@ -110,7 +131,11 @@ describe('client/private-key-jwt vectors', () => {
       { key: createPublicKey(privateKey), dsaEncoding },
       Buffer.from(s, 'base64url')
     );
-    return { header: decode(h), claims: decode(c), signature: verifies ? 'valid' : 'invalid' };
+    return {
+      header: decode(h),
+      claims: decode(c),
+      signature: verifies ? 'valid' : 'invalid',
+    };
   }
 
   it.each(vectors.cases)('$id', ({ input, expected }) => {
@@ -130,29 +155,45 @@ describe('client/token-exchange-request vectors', () => {
     scope?: string[];
   }
 
-  const vectors = loadVectors<ExchangeInput, Json>('client/token-exchange-request');
+  const vectors = loadVectors<ExchangeInput, Json>(
+    'client/token-exchange-request'
+  );
 
   /** The form body as the description says, sent and then decoded. */
   function request(input: ExchangeInput): Json {
-    if (input.actor_token !== undefined && input.actor_token_type === undefined) {
+    if (
+      input.actor_token !== undefined &&
+      input.actor_token_type === undefined
+    ) {
       return { error: 'missing_actor_token_type' };
     }
-    if (input.actor_token === undefined && input.actor_token_type !== undefined) {
+    if (
+      input.actor_token === undefined &&
+      input.actor_token_type !== undefined
+    ) {
       return { error: 'actor_token_type_without_actor_token' };
     }
     const form = new URLSearchParams();
-    form.append('grant_type', 'urn:ietf:params:oauth:grant-type:token-exchange');
+    form.append(
+      'grant_type',
+      'urn:ietf:params:oauth:grant-type:token-exchange'
+    );
     form.append('subject_token', input.subject_token);
     form.append('subject_token_type', input.subject_token_type);
-    if (input.actor_token !== undefined && input.actor_token_type !== undefined) {
+    if (
+      input.actor_token !== undefined &&
+      input.actor_token_type !== undefined
+    ) {
       form.append('actor_token', input.actor_token);
       form.append('actor_token_type', input.actor_token_type);
     }
     if (input.requested_token_type !== undefined) {
       form.append('requested_token_type', input.requested_token_type);
     }
-    for (const resource of input.resource ?? []) form.append('resource', resource);
-    for (const audience of input.audience ?? []) form.append('audience', audience);
+    for (const resource of input.resource ?? [])
+      form.append('resource', resource);
+    for (const audience of input.audience ?? [])
+      form.append('audience', audience);
     if (input.scope !== undefined && input.scope.length > 0) {
       form.append('scope', input.scope.join(' '));
     }

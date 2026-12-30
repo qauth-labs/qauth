@@ -40,7 +40,9 @@ describe('migration 0047 (oauth_clients.verified_domain)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0046', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0046_realm_policies');
   });
@@ -50,6 +52,8 @@ describe('migration 0047 (oauth_clients.verified_domain)', () => {
       'ALTER TABLE "oauth_clients" ADD COLUMN "verified_domain" varchar(253);',
       `ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_verified_domain_form" CHECK ("oauth_clients"."verified_domain" IS NULL OR "oauth_clients"."verified_domain" ~ '${VERIFIED_DOMAIN_PATTERN}');`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|NOT NULL|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|NOT NULL|DEFAULT)\b/
+    );
   });
 });

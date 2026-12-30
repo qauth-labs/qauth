@@ -23,8 +23,8 @@ export const SERVER_INFO_OPERATION_IDS = Object.freeze({
 } as const);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const SERVER_INFO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze(
-  [
+export const SERVER_INFO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
     {
       id: SERVER_INFO_OPERATION_IDS.get,
       class: 'read',
@@ -33,5 +33,4 @@ export const SERVER_INFO_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
       description:
         "Read what describes the whole deployment: the QAuth release it runs, its deployment switches and the experimental features it turns on. An operator-realm admin's read only.",
     },
-  ]
-);
+  ]);

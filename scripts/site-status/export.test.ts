@@ -5,9 +5,15 @@
  */
 import { describe, expect, it } from 'vitest';
 
+// oxlint-disable-next-line qauth/enforce-module-boundaries -- scripts/ is no Nx project, and no package exports this file
 import type { FeatureStatus } from '../../apps/docs-site/src/lib/status.ts';
+// oxlint-disable-next-line qauth/enforce-module-boundaries -- scripts/ is no Nx project, and no package exports this file
 import { FEATURE_STATUS } from '../../apps/docs-site/src/lib/status.ts';
-import { buildSiteStatus, SITE_STATUS_FORMAT, siteStatusProblems } from './export.mts';
+import {
+  buildSiteStatus,
+  SITE_STATUS_FORMAT,
+  siteStatusProblems,
+} from './export.mts';
 
 const entry = (overrides: Partial<FeatureStatus>): FeatureStatus => ({
   id: 'passkey-sign-in',
@@ -40,9 +46,9 @@ describe('siteStatusProblems', () => {
   });
 
   it('refuses an id used twice', () => {
-    expect(siteStatusProblems([entry({}), entry({ feature: 'Other' })])).toEqual([
-      'passkey-sign-in: id is used twice',
-    ]);
+    expect(
+      siteStatusProblems([entry({}), entry({ feature: 'Other' })])
+    ).toEqual(['passkey-sign-in: id is used twice']);
   });
 
   it.each(['planned', 'partial'] as const)(
@@ -52,18 +58,26 @@ describe('siteStatusProblems', () => {
         `passkey-sign-in: a ${state} entry lists its open work with an issue, after "Open:" (#N); ` +
         'if none is left, the feature is shipped';
       // An issue outside the open-work list, or open work with no issue, is not enough.
-      expect(siteStatusProblems([entry({ state, summary: 'Built (#651).' })])).toEqual([refusal]);
       expect(
-        siteStatusProblems([entry({ state, summary: 'Built (#651). Open: provider icons.' })])
+        siteStatusProblems([entry({ state, summary: 'Built (#651).' })])
       ).toEqual([refusal]);
       expect(
-        siteStatusProblems([entry({ state, summary: 'Built (#651). Open: the screens (#652).' })])
+        siteStatusProblems([
+          entry({ state, summary: 'Built (#651). Open: provider icons.' }),
+        ])
+      ).toEqual([refusal]);
+      expect(
+        siteStatusProblems([
+          entry({ state, summary: 'Built (#651). Open: the screens (#652).' }),
+        ])
       ).toEqual([]);
     }
   );
 
   it('lets a shipped entry name no open work', () => {
-    expect(siteStatusProblems([entry({ summary: 'Built (#651).' })])).toEqual([]);
+    expect(siteStatusProblems([entry({ summary: 'Built (#651).' })])).toEqual(
+      []
+    );
   });
 });
 
@@ -94,11 +108,15 @@ describe('buildSiteStatus', () => {
 
   it('refuses a version that is not X.Y.Z or X.Y.Z-rc.N', () => {
     for (const version of ['v0.2.10', '0.2', '1.0.0-beta.1', '']) {
-      expect(() => buildSiteStatus(version, [entry({})])).toThrow(/is not X\.Y\.Z/);
+      expect(() => buildSiteStatus(version, [entry({})])).toThrow(
+        /is not X\.Y\.Z/
+      );
     }
   });
 
   it('refuses an unsound list', () => {
-    expect(() => buildSiteStatus('0.2.10', [entry({}), entry({})])).toThrow(/id is used twice/);
+    expect(() => buildSiteStatus('0.2.10', [entry({}), entry({})])).toThrow(
+      /id is used twice/
+    );
   });
 });

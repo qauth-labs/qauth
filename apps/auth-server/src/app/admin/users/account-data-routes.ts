@@ -7,8 +7,14 @@ import { z } from 'zod';
 import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  type BackgroundTasks,
+  createBackgroundTasks,
+} from '../../helpers/background-tasks';
 import { revokeConsentForUser } from '../../helpers/consent-management';
 import { sweepAfterSessionsEnded } from '../../helpers/ended-sessions-sweep';
 import { deleteSessionSideRecord } from '../../helpers/session-side-record';
@@ -87,7 +93,8 @@ const emptyBody = (id: string) =>
     .meta({ id, description: 'No body, or an empty object.' });
 
 /** The name each list's cursors carry: a cursor of one account's list is refused by another's. */
-const listOf = (userId: string, list: string) => `admin.users.${userId}.${list}`;
+const listOf = (userId: string, list: string) =>
+  `admin.users.${userId}.${list}`;
 
 /** Why an admin ended a session, as the session row and its logout notices keep it. */
 const ADMIN_SESSION_REASON = 'admin';
@@ -99,14 +106,19 @@ const SESSION_ENDED_REVOKE_REASON = 'session_ended';
 export const ADMIN_SIGN_OUT_REVOKE_REASON = 'admin_signed_out';
 
 /** The account operations the routes serve, each one the registry holds. */
-type AccountDataOperations = Record<keyof typeof ACCOUNT_DATA_OPERATION_IDS, AdminOperation>;
+type AccountDataOperations = Record<
+  keyof typeof ACCOUNT_DATA_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none of
  * these routes, and the server's own registry holds them all.
  */
-function accountDataOperations(fastify: FastifyInstance): AccountDataOperations | undefined {
+function accountDataOperations(
+  fastify: FastifyInstance
+): AccountDataOperations | undefined {
   const entries = Object.entries(ACCOUNT_DATA_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -115,7 +127,12 @@ function accountDataOperations(fastify: FastifyInstance): AccountDataOperations 
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some operations on an account's sessions and data; it lacks ${missing
-        .map(([key]) => ACCOUNT_DATA_OPERATION_IDS[key as keyof typeof ACCOUNT_DATA_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            ACCOUNT_DATA_OPERATION_IDS[
+              key as keyof typeof ACCOUNT_DATA_OPERATION_IDS
+            ]
+        )
         .join(', ')}`
     );
   }
@@ -142,14 +159,20 @@ function forgetEndedSessionsAfterCommit(
         server.redis,
         sids.map((sid) => ({ realmId, sid }))
       );
-      await Promise.all(sids.map((sid) => deleteSessionSideRecord(server, realmId, sid)));
-      if (failed > 0) throw new Error(`${String(failed)} tombstones were not written`);
+      await Promise.all(
+        sids.map((sid) => deleteSessionSideRecord(server, realmId, sid))
+      );
+      if (failed > 0)
+        throw new Error(`${String(failed)} tombstones were not written`);
     }, 'the session cache was not told of sessions an admin ended');
   });
 }
 
 /** The time the reads take as now, and the session lifespan where a realm sets none. */
-async function sessionClock(): Promise<{ now: number; defaultMaxLifespanSeconds: number }> {
+async function sessionClock(): Promise<{
+  now: number;
+  defaultMaxLifespanSeconds: number;
+}> {
   // Read when a list is made, not when the module loads: the operation
   // registry imports it, and the environment is read and checked at import.
   const { env } = await import('../../../config/env');
@@ -256,7 +279,9 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         { sid: ended.session.id, reason: 'admin_revoked' },
         { tx, realmId, userId, actor: adminEventActor(caller) }
       );
-      forgetEndedSessionsAfterCommit(request, tasks, realmId, [ended.session.id]);
+      forgetEndedSessionsAfterCommit(request, tasks, realmId, [
+        ended.session.id,
+      ]);
       recordAdminChange(request, {
         change: {
           before: {
@@ -299,7 +324,10 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       // Locked, and the version the call was approved against (412 otherwise).
       await lockedAccount(request, context);
       // Codes first, so none redeemed meanwhile opens a family after the revoke.
-      await request.server.repositories.authorizationCodes.invalidateForUser(userId, tx);
+      await request.server.repositories.authorizationCodes.invalidateForUser(
+        userId,
+        tx
+      );
       await request.server.repositories.refreshTokens.revokeAllForUser(
         userId,
         ADMIN_SIGN_OUT_REVOKE_REASON,
@@ -332,7 +360,12 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       const server = request.server;
       afterAdminCommit(request, () => {
         tasks.run(
-          () => sweepAfterSessionsEnded(server, userId, ADMIN_SIGN_OUT_REVOKE_REASON),
+          () =>
+            sweepAfterSessionsEnded(
+              server,
+              userId,
+              ADMIN_SIGN_OUT_REVOKE_REASON
+            ),
           'what the sessions an admin ended opened meanwhile was not ended'
         );
       });
@@ -395,7 +428,9 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: consentParams,
         body: emptyBody('AdminUserConsentDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The consent is revoked.' }) },
+        response: {
+          204: z.null().meta({ description: 'The consent is revoked.' }),
+        },
       },
     },
     async (request, reply) => {

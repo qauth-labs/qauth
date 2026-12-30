@@ -35,7 +35,11 @@ import {
   sslRequiredEnum,
   tokenEndpointAuthMethodEnum,
 } from './enums';
-import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY, JSONB_EMPTY_OBJECT } from './sql-helpers';
+import {
+  EPOCH_MS_NOW,
+  JSONB_EMPTY_ARRAY,
+  JSONB_EMPTY_OBJECT,
+} from './sql-helpers';
 
 /**
  * Password Policy Configuration
@@ -114,9 +118,12 @@ export const realms = pgTable(
      * sandbox whose environment ceiling is `development`. The foreign key
      * refuses deleting a live realm while its sandbox exists.
      */
-    sandboxOfRealmId: uuid('sandbox_of_realm_id').references((): AnyPgColumn => realms.id, {
-      onDelete: 'restrict',
-    }),
+    sandboxOfRealmId: uuid('sandbox_of_realm_id').references(
+      (): AnyPgColumn => realms.id,
+      {
+        onDelete: 'restrict',
+      }
+    ),
     /**
      * The realm's passkey RP ID (ADR-019 Decision 2, issues #467 and #553):
      * NULL means the realm's primary host, the default. A value is a parent
@@ -138,21 +145,39 @@ export const realms = pgTable(
      * permanent: the trigger `realms_webauthn_rp_id_locked` refuses clearing
      * or changing it, and every change of {@link realms.webauthnRpId} after it.
      */
-    webauthnRpIdLockedAt: bigint('webauthn_rp_id_locked_at', { mode: 'number' }),
-    accessTokenLifespan: bigint('access_token_lifespan', { mode: 'number' }).default(900),
-    refreshTokenLifespan: bigint('refresh_token_lifespan', { mode: 'number' }).default(604800),
+    webauthnRpIdLockedAt: bigint('webauthn_rp_id_locked_at', {
+      mode: 'number',
+    }),
+    accessTokenLifespan: bigint('access_token_lifespan', {
+      mode: 'number',
+    }).default(900),
+    refreshTokenLifespan: bigint('refresh_token_lifespan', {
+      mode: 'number',
+    }).default(604800),
     sslRequired: sslRequiredEnum('ssl_required').default('external'),
     verifyEmail: boolean('verify_email').notNull().default(true),
-    registrationAllowed: boolean('registration_allowed').notNull().default(false),
-    loginWithEmailAllowed: boolean('login_with_email_allowed').notNull().default(true),
-    duplicateEmailsAllowed: boolean('duplicate_emails_allowed').notNull().default(false),
+    registrationAllowed: boolean('registration_allowed')
+      .notNull()
+      .default(false),
+    loginWithEmailAllowed: boolean('login_with_email_allowed')
+      .notNull()
+      .default(true),
+    duplicateEmailsAllowed: boolean('duplicate_emails_allowed')
+      .notNull()
+      .default(false),
     passwordPolicy: jsonb('password_policy').$type<PasswordPolicy | null>(),
     ssoIdleTimeout: bigint('sso_idle_timeout', { mode: 'number' }),
     ssoMaxLifespan: bigint('sso_max_lifespan', { mode: 'number' }),
-    revokeRefreshToken: boolean('revoke_refresh_token').notNull().default(false),
-    refreshTokenMaxReuse: bigint('refresh_token_max_reuse', { mode: 'number' }).default(0),
+    revokeRefreshToken: boolean('revoke_refresh_token')
+      .notNull()
+      .default(false),
+    refreshTokenMaxReuse: bigint('refresh_token_max_reuse', {
+      mode: 'number',
+    }).default(0),
     defaultLocale: varchar('default_locale', { length: 10 }),
-    supportedLocales: jsonb('supported_locales').default(JSONB_EMPTY_ARRAY).$type<unknown[]>(),
+    supportedLocales: jsonb('supported_locales')
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<unknown[]>(),
     /**
      * Scopes that may be requested by clients created via Dynamic Client
      * Registration (RFC 7591). This is the hard cap enforced by the
@@ -162,7 +187,9 @@ export const realms = pgTable(
      * scope in QAuth's reserved `qauth:` namespace cannot: the CHECK
      * `realms_dynamic_registration_scopes_not_qauth` refuses it (#507).
      */
-    dynamicRegistrationAllowedScopes: jsonb('dynamic_registration_allowed_scopes')
+    dynamicRegistrationAllowedScopes: jsonb(
+      'dynamic_registration_allowed_scopes'
+    )
       .notNull()
       .default(JSONB_EMPTY_ARRAY)
       .$type<string[]>(),
@@ -186,7 +213,9 @@ export const realms = pgTable(
      * directly. Defaulting NOT NULL keeps the migration backward-compatible:
      * every existing realm becomes `production` (the prior, strict behaviour).
      */
-    maxEnvironmentLaxity: environmentEnum('max_environment_laxity').notNull().default('production'),
+    maxEnvironmentLaxity: environmentEnum('max_environment_laxity')
+      .notNull()
+      .default('production'),
     /**
      * Days the realm keeps its user events (ADR-020 §3, issue #536), 1 to
      * 36500. The retention job deletes a user event once it is older than
@@ -218,7 +247,9 @@ export const realms = pgTable(
      * SSF_TRANSMITTER_ENABLED is on. Off by default: an operator turns it on
      * for each realm that has receivers.
      */
-    ssfTransmitterEnabled: boolean('ssf_transmitter_enabled').notNull().default(false),
+    ssfTransmitterEnabled: boolean('ssf_transmitter_enabled')
+      .notNull()
+      .default(false),
     /**
      * The realm's policies (ADR-019 Decision 10, issue #516): one document of
      * the realm policy schema (`@qauth-labs/server-realm-policy`), stored in
@@ -257,8 +288,12 @@ export const realms = pgTable(
      */
     policiesVersion: integer('policies_version').notNull().default(0),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     index('idx_realms_enabled')
@@ -278,7 +313,10 @@ export const realms = pgTable(
     ),
     // The operator realm is no sandbox; the trigger `realms_sandbox_pairing`
     // keeps it from having one.
-    check('realms_sandbox_not_operator', sql`${t.sandboxOfRealmId} IS NULL OR NOT ${t.isOperator}`),
+    check(
+      'realms_sandbox_not_operator',
+      sql`${t.sandboxOfRealmId} IS NULL OR NOT ${t.isOperator}`
+    ),
     // A sandbox's ADR-008 ceiling is `staging` or stricter, never
     // `development` (ADR-019 Decision 11), whoever writes the row.
     check(
@@ -295,7 +333,10 @@ export const realms = pgTable(
     ),
     // The URL parser drops white space and control characters and reads `\`
     // as `/`, so such an issuer is not the string a parser compares.
-    check('realms_issuer_no_space_or_control', sql`${t.issuer} !~ '[[:space:][:cntrl:]\\\\]'`),
+    check(
+      'realms_issuer_no_space_or_control',
+      sql`${t.issuer} !~ '[[:space:][:cntrl:]\\\\]'`
+    ),
     // The host form of `realm_hosts.host`, without the IP literal branch: an RP
     // ID is a domain name (ADR-019 Decision 2).
     check(
@@ -341,8 +382,14 @@ export const realms = pgTable(
     // and a schema version written as `1-rc.<M>` or `<N>` once the realm has
     // policies. The token lifetimes are policy fields from then on, so they
     // are set, whoever writes the row.
-    check('realms_policies_object', sql`jsonb_typeof(${t.policies}) = 'object'`),
-    check('realms_policies_version_not_negative', sql`${t.policiesVersion} >= 0`),
+    check(
+      'realms_policies_object',
+      sql`jsonb_typeof(${t.policies}) = 'object'`
+    ),
+    check(
+      'realms_policies_version_not_negative',
+      sql`${t.policiesVersion} >= 0`
+    ),
     check(
       'realms_policy_schema_version_format',
       sql`${t.policySchemaVersion} ~ '^[1-9][0-9]*(-rc\\.(0|[1-9][0-9]*))?$'`
@@ -387,7 +434,9 @@ export const realmHosts = pgTable(
       .notNull()
       .references(() => realms.id, { onDelete: 'cascade' }),
     kind: realmHostKindEnum('kind').notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     uniqueIndex('idx_realm_hosts_one_primary')
@@ -443,8 +492,12 @@ export const users = pgTable(
     firstName: varchar('first_name', { length: 255 }),
     lastName: varchar('last_name', { length: 255 }),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     lastLoginAt: bigint('last_login_at', { mode: 'number' }),
     /**
      * When an operator verified the account, in epoch ms (ADR-015 Decision 8,
@@ -568,10 +621,15 @@ export const oauthClients = pgTable(
      * client needs `sid` in every logout token. QAuth puts the session's `sid`
      * in every one; a notice without a sid is not sent to such a client.
      */
-    backchannelLogoutSessionRequired: boolean('backchannel_logout_session_required')
+    backchannelLogoutSessionRequired: boolean(
+      'backchannel_logout_session_required'
+    )
       .notNull()
       .default(false),
-    scopes: jsonb('scopes').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    scopes: jsonb('scopes')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /**
      * The scopes the `client_credentials` grant may issue to this client, out
      * of {@link oauthClients.scopes} (issue #891). A `client_credentials`
@@ -596,7 +654,9 @@ export const oauthClients = pgTable(
      * `UpdateOAuthClient` excludes it, so no owner can take the operator's
      * narrowing away.
      */
-    clientCredentialsScopes: jsonb('client_credentials_scopes').$type<string[] | null>(),
+    clientCredentialsScopes: jsonb('client_credentials_scopes').$type<
+      string[] | null
+    >(),
     audience: jsonb('audience').$type<string[] | null>(),
     /**
      * The foreign parties this client may name in an Identity Assertion
@@ -618,7 +678,10 @@ export const oauthClients = pgTable(
      * body or metadata document can reach it, and `UpdateOAuthClient` excludes
      * it so no route can change it.
      */
-    idJagTargets: jsonb('id_jag_targets').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    idJagTargets: jsonb('id_jag_targets')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /**
      * The OWNER's on/off switch: `PATCH /api/clients/:id` may set it either
      * way. An operator's cut-off is {@link oauthClients.suspended}, a separate
@@ -654,7 +717,9 @@ export const oauthClients = pgTable(
      */
     notValidBefore: bigint('not_valid_before', { mode: 'number' }),
     requirePkce: boolean('require_pkce').notNull().default(true),
-    tokenEndpointAuthMethod: tokenEndpointAuthMethodEnum('token_endpoint_auth_method')
+    tokenEndpointAuthMethod: tokenEndpointAuthMethodEnum(
+      'token_endpoint_auth_method'
+    )
       .notNull()
       .default('client_secret_post'),
     /**
@@ -700,7 +765,9 @@ export const oauthClients = pgTable(
       .notNull()
       .default(sql`'["code"]'::jsonb`)
       .$type<ResponseType[]>(),
-    developerId: uuid('developer_id').references(() => users.id, { onDelete: 'set null' }),
+    developerId: uuid('developer_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     /**
      * First-class classification flag for autonomous AI-agent clients
      * (ADR-007 §2 agent-native authorization). When true, the auth server
@@ -794,7 +861,9 @@ export const oauthClients = pgTable(
      * `upsertCimdClient` conflict update. Mirror that at every future write
      * path that persists a client.
      */
-    provisionedByOperator: boolean('provisioned_by_operator').notNull().default(false),
+    provisionedByOperator: boolean('provisioned_by_operator')
+      .notNull()
+      .default(false),
     /**
      * OPERATOR-SET passkey origins of a native app (ADR-017 Decision 14, issue
      * #467): extra `clientDataJSON.origin` values a WebAuthn ceremony started
@@ -831,7 +900,9 @@ export const oauthClients = pgTable(
      * the `false` default, and `UpdateOAuthClient` excludes it. A client that
      * could clear it could ask for bearer tokens its operator meant to refuse.
      */
-    dpopBoundAccessTokens: boolean('dpop_bound_access_tokens').notNull().default(false),
+    dpopBoundAccessTokens: boolean('dpop_bound_access_tokens')
+      .notNull()
+      .default(false),
     /**
      * The domain an admin verified for this client (ADR-019 Decision 6, issue
      * #593): what consent, device-code entry, logout and the account console
@@ -884,7 +955,10 @@ export const oauthClients = pgTable(
      * makes the client not first party; one that is not a JSON object is
      * refused (CHECK `oauth_clients_first_party_policy_object`).
      */
-    firstPartyPolicy: jsonb('first_party_policy').$type<Record<string, unknown> | null>(),
+    firstPartyPolicy: jsonb('first_party_policy').$type<Record<
+      string,
+      unknown
+    > | null>(),
     /**
      * The operator's written reason for the profile (ADR-017 Decision 2):
      * why the entity that operates this server controls the app and users see
@@ -1013,8 +1087,16 @@ export const oauthClients = pgTable(
      * unchecked. CHECK `oauth_clients_id_token_signed_response_alg` holds it
      * to the six values above.
      */
-    idTokenSignedResponseAlg: varchar('id_token_signed_response_alg', { length: 16 }).$type<
-      'RS256' | 'ES384' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null
+    idTokenSignedResponseAlg: varchar('id_token_signed_response_alg', {
+      length: 16,
+    }).$type<
+      | 'RS256'
+      | 'ES384'
+      | 'EdDSA'
+      | 'ML-DSA-44'
+      | 'ML-DSA-65'
+      | 'ML-DSA-87'
+      | null
     >(),
     /**
      * The client's own sign-in policy (ADR-020 §2 B, issue #1511): the object
@@ -1034,10 +1116,17 @@ export const oauthClients = pgTable(
      * `UpdateOAuthClient` excludes it. A JSON object, never another type
      * (CHECK `oauth_clients_sign_in_policy_object`).
      */
-    signInPolicy: jsonb('sign_in_policy').$type<Record<string, unknown> | null>(),
+    signInPolicy: jsonb('sign_in_policy').$type<Record<
+      string,
+      unknown
+    > | null>(),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
     /**
      * Since when a CIMD client has been stored without obtaining a token, in
@@ -1054,7 +1143,10 @@ export const oauthClients = pgTable(
     index('idx_oauth_clients_unused_since')
       .on(t.unusedSince)
       .where(sql`${t.unusedSince} is not null`),
-    uniqueIndex('idx_oauth_clients_realm_client_id_unique').on(t.realmId, t.clientId),
+    uniqueIndex('idx_oauth_clients_realm_client_id_unique').on(
+      t.realmId,
+      t.clientId
+    ),
     // The target of `roles_client_realm_fk` (#1324): a client role's client is
     // of the role's realm. A constraint rather than an index because
     // drizzle-kit adds foreign keys before it creates indexes.
@@ -1065,17 +1157,26 @@ export const oauthClients = pgTable(
     index('idx_oauth_clients_enabled')
       .on(t.enabled)
       .where(sql`${t.enabled} = true`),
-    index('idx_oauth_clients_realm_client_id_enabled').on(t.realmId, t.clientId, t.enabled),
+    index('idx_oauth_clients_realm_client_id_enabled').on(
+      t.realmId,
+      t.clientId,
+      t.enabled
+    ),
     // The realms with a client that receives back-channel logout, which the
     // delivery role asks for every cycle.
     index('idx_oauth_clients_backchannel_logout_realm')
       .on(t.realmId)
-      .where(sql`${t.backchannelLogoutUri} is not null and ${t.enabled} and not ${t.suspended}`),
+      .where(
+        sql`${t.backchannelLogoutUri} is not null and ${t.enabled} and not ${t.suspended}`
+      ),
     check(
       'oauth_clients_audience_is_array',
       sql`${t.audience} IS NULL OR jsonb_typeof(${t.audience}) = 'array'`
     ),
-    check('oauth_clients_id_jag_targets_is_array', sql`jsonb_typeof(${t.idJagTargets}) = 'array'`),
+    check(
+      'oauth_clients_id_jag_targets_is_array',
+      sql`jsonb_typeof(${t.idJagTargets}) = 'array'`
+    ),
     // #891: NULL, or a list. The token endpoint also re-checks the members.
     check(
       'oauth_clients_client_credentials_scopes_is_array',
@@ -1241,7 +1342,9 @@ export const apiKeys = pgTable(
      * a deleted developer does not orphan the historical key row (matches
      * `oauth_clients.developer_id`).
      */
-    developerId: uuid('developer_id').references(() => users.id, { onDelete: 'set null' }),
+    developerId: uuid('developer_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     /** Human-readable label chosen by the developer (e.g. "local laptop"). */
     name: varchar('name', { length: 255 }).notNull(),
     /**
@@ -1259,7 +1362,9 @@ export const apiKeys = pgTable(
     prefix: varchar('prefix', { length: 64 }).notNull(),
     /** Trailing 4 chars of the secret portion, for masked display only. */
     last4: varchar('last4', { length: 4 }).notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** Last time this key successfully authenticated a request (best-effort). */
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
     /**
@@ -1337,7 +1442,9 @@ export const oauthClientSecrets = pgTable(
     // release, keep their order (newest first).
     createdAt: bigint('created_at', { mode: 'number' })
       .notNull()
-      .default(sql`(floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint)`),
+      .default(
+        sql`(floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint)`
+      ),
     /** When the secret last authenticated the client, to the minute; null when never. */
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
   },
@@ -1376,23 +1483,44 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   oauthClientsAsDeveloper: many(oauthClients),
 }));
 
-export const oauthClientsRelations = relations(oauthClients, ({ one, many }) => ({
-  realm: one(realms, { fields: [oauthClients.realmId], references: [realms.id] }),
-  developer: one(users, { fields: [oauthClients.developerId], references: [users.id] }),
-  apiKeys: many(apiKeys),
-  secrets: many(oauthClientSecrets),
-}));
+export const oauthClientsRelations = relations(
+  oauthClients,
+  ({ one, many }) => ({
+    realm: one(realms, {
+      fields: [oauthClients.realmId],
+      references: [realms.id],
+    }),
+    developer: one(users, {
+      fields: [oauthClients.developerId],
+      references: [users.id],
+    }),
+    apiKeys: many(apiKeys),
+    secrets: many(oauthClientSecrets),
+  })
+);
 
-export const oauthClientSecretsRelations = relations(oauthClientSecrets, ({ one }) => ({
-  realm: one(realms, { fields: [oauthClientSecrets.realmId], references: [realms.id] }),
-  client: one(oauthClients, {
-    fields: [oauthClientSecrets.clientId],
-    references: [oauthClients.id],
-  }),
-}));
+export const oauthClientSecretsRelations = relations(
+  oauthClientSecrets,
+  ({ one }) => ({
+    realm: one(realms, {
+      fields: [oauthClientSecrets.realmId],
+      references: [realms.id],
+    }),
+    client: one(oauthClients, {
+      fields: [oauthClientSecrets.clientId],
+      references: [oauthClients.id],
+    }),
+  })
+);
 
 export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
   realm: one(realms, { fields: [apiKeys.realmId], references: [realms.id] }),
-  client: one(oauthClients, { fields: [apiKeys.clientId], references: [oauthClients.id] }),
-  developer: one(users, { fields: [apiKeys.developerId], references: [users.id] }),
+  client: one(oauthClients, {
+    fields: [apiKeys.clientId],
+    references: [oauthClients.id],
+  }),
+  developer: one(users, {
+    fields: [apiKeys.developerId],
+    references: [users.id],
+  }),
 }));

@@ -13,7 +13,8 @@ export function mailedCodeIn(text: string): string | undefined {
 async function getJson(url: URL): Promise<Record<string, unknown>> {
   const response = await fetch(url);
   const text = await response.text();
-  if (!response.ok) throw new Error(`GET ${url.href} answered ${response.status}: ${text}`);
+  if (!response.ok)
+    throw new Error(`GET ${url.href} answered ${response.status}: ${text}`);
   return JSON.parse(text) as Record<string, unknown>;
 }
 
@@ -30,14 +31,18 @@ export async function waitForMailedCode(
   search.searchParams.set('query', `to:"${address}"`);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const { messages } = (await getJson(search)) as { messages?: { ID: string }[] };
+    const { messages } = (await getJson(search)) as {
+      messages?: { ID: string }[];
+    };
     for (const { ID } of messages ?? []) {
       const mail = await getJson(new URL(`/api/v1/message/${ID}`, mailUrl));
       const code = mailedCodeIn(String(mail['Text'] ?? ''));
       if (code !== undefined) return code;
     }
     if (Date.now() > deadline) {
-      throw new Error(`no mail with a code for ${address} within ${timeoutMs / 1000} s`);
+      throw new Error(
+        `no mail with a code for ${address} within ${timeoutMs / 1000} s`
+      );
     }
     await delay(250);
   }

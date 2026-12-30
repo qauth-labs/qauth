@@ -4,12 +4,26 @@ import {
   REALM_POLICY_SCHEMA_VERSION,
   realmPolicyPlugin,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -21,7 +35,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { storePasskeyEnrolment } from './helpers/passkey-enrolment';
-import { defaultRealmPlugin, type DefaultRealmPluginOptions } from './plugins/default-realm';
+import {
+  defaultRealmPlugin,
+  type DefaultRealmPluginOptions,
+} from './plugins/default-realm';
 
 /**
  * THE PASSKEY RELYING PARTY AGAINST A REAL POSTGRES (ADR-017 Decision 14,
@@ -127,12 +144,21 @@ describe('the passkey relying party on a real Postgres', () => {
     // The realm policies as the app seeds them (#516).
     const seeds = defaultsFromEnv({});
     await app.register(databasePlugin, {
-      config: { connectionString: infra.postgres.connectionString, pool: { max: 2, min: 0 } },
+      config: {
+        connectionString: infra.postgres.connectionString,
+        pool: { max: 2, min: 0 },
+      },
       realmPolicySeeds: {
-        policies: { document: seeds, schemaVersion: REALM_POLICY_SCHEMA_VERSION },
+        policies: {
+          document: seeds,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
       },
     });
-    await app.register(realmPolicyPlugin, { seeds, realms: app.repositories.realms });
+    await app.register(realmPolicyPlugin, {
+      seeds,
+      realms: app.repositories.realms,
+    });
     await app.register(defaultRealmPlugin, {
       realmName: 'master',
       jwtIssuer: ISSUER,
@@ -144,9 +170,14 @@ describe('the passkey relying party on a real Postgres', () => {
   }
 
   /** Boot the real auth-server with extra environment. */
-  async function bootServer(environment: Record<string, string>): Promise<BootedAuthServer> {
+  async function bootServer(
+    environment: Record<string, string>
+  ): Promise<BootedAuthServer> {
     if (!infra || !jwt) throw new Error('database not started');
-    const server = await bootAuthServer({ ...baseEnvironment(infra, jwt), ...environment });
+    const server = await bootAuthServer({
+      ...baseEnvironment(infra, jwt),
+      ...environment,
+    });
     servers.push(server);
     return server;
   }
@@ -165,10 +196,19 @@ describe('the passkey relying party on a real Postgres', () => {
     return defined(rows[0]).id;
   }
 
-  async function enrol(realmId: string, userId: string, externalSub: string, rpId = REALM_HOST) {
+  async function enrol(
+    realmId: string,
+    userId: string,
+    externalSub: string,
+    rpId = REALM_HOST
+  ) {
     const { db, repositories } = database();
     return storePasskeyEnrolment(
-      { db, realms: repositories.realms, userCredentials: repositories.userCredentials },
+      {
+        db,
+        realms: repositories.realms,
+        userCredentials: repositories.userCredentials,
+      },
       { realmId, userId, enrolment: enrolment(externalSub, rpId) }
     );
   }
@@ -192,12 +232,19 @@ describe('the passkey relying party on a real Postgres', () => {
       await bootNode();
       const realmId = await defaultRealmId();
 
-      const stored = await enrol(realmId, await newUser(realmId), 'Y3JlZGVudGlhbC0x');
+      const stored = await enrol(
+        realmId,
+        await newUser(realmId),
+        'Y3JlZGVudGlhbC0x'
+      );
 
       expect(stored).toMatchObject({
         providerType: 'webauthn',
         externalSub: 'Y3JlZGVudGlhbC0x',
-        credentialData: expect.objectContaining({ rp_id: REALM_HOST, sign_count: 0 }),
+        credentialData: expect.objectContaining({
+          rp_id: REALM_HOST,
+          sign_count: 0,
+        }),
       });
       const realm = await defaultRealm();
       expect(realm).toMatchObject({ webauthnRpId: null });
@@ -215,7 +262,10 @@ describe('the passkey relying party on a real Postgres', () => {
         enrol(realmId, grace, 'Y29uY3VycmVudC1i'),
       ]);
 
-      expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
+      expect(results.map((result) => result.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
       expect(await passkeyCount(realmId)).toBe(2);
       // The row-level choreography of the race is in infra-db's
       // webauthn-relying-party.integration.test.ts; here, the helper end to end.
@@ -242,9 +292,9 @@ describe('the passkey relying party on a real Postgres', () => {
       const grace = await newUser(realmId);
       await enrol(realmId, ada, 'ZHVwbGljYXRl');
 
-      await expect(enrol(realmId, grace, 'ZHVwbGljYXRl')).rejects.toBeInstanceOf(
-        UniqueConstraintError
-      );
+      await expect(
+        enrol(realmId, grace, 'ZHVwbGljYXRl')
+      ).rejects.toBeInstanceOf(UniqueConstraintError);
       await expect(enrol(realmId, ada, 'ZHVwbGljYXRl')).rejects.toBeInstanceOf(
         UniqueConstraintError
       );
@@ -257,9 +307,9 @@ describe('the passkey relying party on a real Postgres', () => {
       const user = await newUser(realmId);
       await enrol(realmId, user, 'Zmlyc3Q');
 
-      await expect(enrol(realmId, user, 'c2Vjb25k', 'example.com')).rejects.toBeInstanceOf(
-        BadRequestError
-      );
+      await expect(
+        enrol(realmId, user, 'c2Vjb25k', 'example.com')
+      ).rejects.toBeInstanceOf(BadRequestError);
       expect(await passkeyCount(realmId)).toBe(1);
     });
   });
@@ -268,7 +318,9 @@ describe('the passkey relying party on a real Postgres', () => {
     it('stores any valid WEBAUTHN_RP_ID on the realm while it has no passkey', async () => {
       await bootNode();
       await expect(
-        bootNode({ passkeys: { rpId: 'example.com', allowParentDomainRpId: true } })
+        bootNode({
+          passkeys: { rpId: 'example.com', allowParentDomainRpId: true },
+        })
       ).resolves.toBeDefined();
       expect(await defaultRealm()).toMatchObject({
         webauthnRpId: 'example.com',
@@ -280,10 +332,17 @@ describe('the passkey relying party on a real Postgres', () => {
     });
 
     it('locks a parent-domain RP ID at the first enrolment and keeps reporting it', async () => {
-      await bootNode({ passkeys: { rpId: 'example.com', allowParentDomainRpId: true } });
+      await bootNode({
+        passkeys: { rpId: 'example.com', allowParentDomainRpId: true },
+      });
       const realmId = await defaultRealmId();
 
-      await enrol(realmId, await newUser(realmId), 'cGFyZW50LWRvbWFpbg', 'example.com');
+      await enrol(
+        realmId,
+        await newUser(realmId),
+        'cGFyZW50LWRvbWFpbg',
+        'example.com'
+      );
 
       const realm = await defaultRealm();
       expect(realm.webauthnRpIdLockedAt).toEqual(expect.any(Number));
@@ -292,10 +351,15 @@ describe('the passkey relying party on a real Postgres', () => {
         'The default realm "master" has passkeys bound to the RP ID "example.com", but WEBAUTHN_RP_ID gives "auth.example.com".'
       );
       await expect(
-        database().dbPool.query(`UPDATE realms SET webauthn_rp_id = NULL WHERE id = $1`, [realmId])
+        database().dbPool.query(
+          `UPDATE realms SET webauthn_rp_id = NULL WHERE id = $1`,
+          [realmId]
+        )
       ).rejects.toMatchObject({ constraint: 'realms_webauthn_rp_id_locked' });
       await expect(
-        bootNode({ passkeys: { rpId: 'example.com', allowParentDomainRpId: true } })
+        bootNode({
+          passkeys: { rpId: 'example.com', allowParentDomainRpId: true },
+        })
       ).resolves.toBeDefined();
     });
 
@@ -305,13 +369,17 @@ describe('the passkey relying party on a real Postgres', () => {
       await enrol(realmId, await newUser(realmId), 'bG9ja2Vk');
 
       await expect(
-        bootNode({ passkeys: { rpId: 'example.com', allowParentDomainRpId: true } })
+        bootNode({
+          passkeys: { rpId: 'example.com', allowParentDomainRpId: true },
+        })
       ).rejects.toThrow(
         'The default realm "master" has passkeys bound to the RP ID "auth.example.com", but WEBAUTHN_RP_ID gives "example.com". The RP ID is locked once a realm has a passkey: another one would orphan every passkey enrolled under "auth.example.com". Unset WEBAUTHN_RP_ID, or set it to "auth.example.com".'
       );
       await expect(bootNode()).resolves.toBeDefined();
       await expect(
-        bootNode({ passkeys: { rpId: REALM_HOST, allowParentDomainRpId: false } })
+        bootNode({
+          passkeys: { rpId: REALM_HOST, allowParentDomainRpId: false },
+        })
       ).resolves.toBeDefined();
     });
 
@@ -321,7 +389,10 @@ describe('the passkey relying party on a real Postgres', () => {
       await enrol(realmId, await newUser(realmId), 'YXV0aC1zZXJ2ZXI');
 
       await expect(
-        bootServer({ WEBAUTHN_RP_ID: 'example.com', WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN: 'true' })
+        bootServer({
+          WEBAUTHN_RP_ID: 'example.com',
+          WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN: 'true',
+        })
       ).rejects.toThrow('has passkeys bound to the RP ID "auth.example.com"');
       await expect(bootServer({})).resolves.toBeDefined();
     });
@@ -330,7 +401,9 @@ describe('the passkey relying party on a real Postgres', () => {
   describe('the association files', () => {
     const APPS = {
       WEBAUTHN_APPLE_APP_IDS: APPLE_APP_ID,
-      WEBAUTHN_ANDROID_APPS: JSON.stringify({ 'com.example.app': [FINGERPRINT] }),
+      WEBAUTHN_ANDROID_APPS: JSON.stringify({
+        'com.example.app': [FINGERPRINT],
+      }),
     };
 
     it('are served while the RP ID is the realm host, as the platforms require', async () => {
@@ -343,7 +416,9 @@ describe('the passkey relying party on a real Postgres', () => {
       });
       expect(apple.statusCode).toBe(200);
       expect(apple.headers['content-type']).toBe('application/json');
-      expect(apple.json()).toEqual({ webcredentials: { apps: [APPLE_APP_ID] } });
+      expect(apple.json()).toEqual({
+        webcredentials: { apps: [APPLE_APP_ID] },
+      });
 
       const android = await app.inject({
         method: 'GET',
@@ -384,19 +459,28 @@ describe('the passkey relying party on a real Postgres', () => {
         '/.well-known/apple-app-site-association',
         '/.well-known/assetlinks.json',
       ]) {
-        const response = await app.inject({ method: 'GET', url, headers: { host: REALM_HOST } });
+        const response = await app.inject({
+          method: 'GET',
+          url,
+          headers: { host: REALM_HOST },
+        });
         expect(response.statusCode).toBe(404);
       }
     });
 
     it('are not served when the operator listed no app for the platform', async () => {
-      const { app } = await bootServer({ WEBAUTHN_APPLE_APP_IDS: APPLE_APP_ID });
+      const { app } = await bootServer({
+        WEBAUTHN_APPLE_APP_IDS: APPLE_APP_ID,
+      });
 
       const apple = await app.inject({
         method: 'GET',
         url: '/.well-known/apple-app-site-association',
       });
-      const android = await app.inject({ method: 'GET', url: '/.well-known/assetlinks.json' });
+      const android = await app.inject({
+        method: 'GET',
+        url: '/.well-known/assetlinks.json',
+      });
       expect(apple.statusCode).toBe(200);
       expect(android.statusCode).toBe(404);
     });

@@ -36,10 +36,13 @@ function statementsOf(tag: string): string[] {
 }
 
 const CREATE_TABLE = /^CREATE TABLE "([a-z0-9_]+)" \(/;
-const CREATE_INDEX = /^CREATE (?:UNIQUE )?INDEX "[a-z0-9_]+" ON "([a-z0-9_]+)" USING btree \(/;
+const CREATE_INDEX =
+  /^CREATE (?:UNIQUE )?INDEX "[a-z0-9_]+" ON "([a-z0-9_]+)" USING btree \(/;
 
 describe('migration 0029 (event store)', () => {
-  const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+  const entry = journal.entries.find(
+    (candidate) => candidate.tag === MIGRATION_TAG
+  );
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal', () => {
@@ -49,24 +52,33 @@ describe('migration 0029 (event store)', () => {
   it('holds only CREATE TABLE and CREATE INDEX statements, one per breakpoint', () => {
     expect(statements.length).toBeGreaterThan(0);
     for (const statement of statements) {
-      expect(CREATE_TABLE.test(statement) || CREATE_INDEX.test(statement), statement).toBe(true);
+      expect(
+        CREATE_TABLE.test(statement) || CREATE_INDEX.test(statement),
+        statement
+      ).toBe(true);
       // A second statement hidden behind the first would end in its own `;`.
       expect(statement.replace(/;$/, ''), statement).not.toContain(';');
     }
   });
 
   it('creates tables no earlier migration created, and indexes only those', () => {
-    const created = statements.flatMap((statement) => CREATE_TABLE.exec(statement)?.[1] ?? []);
+    const created = statements.flatMap(
+      (statement) => CREATE_TABLE.exec(statement)?.[1] ?? []
+    );
     expect(created).toEqual(['events']);
 
     const earlier = journal.entries
       .filter((candidate) => candidate.idx < 29)
       .flatMap((candidate) =>
-        statementsOf(candidate.tag).flatMap((statement) => CREATE_TABLE.exec(statement)?.[1] ?? [])
+        statementsOf(candidate.tag).flatMap(
+          (statement) => CREATE_TABLE.exec(statement)?.[1] ?? []
+        )
       );
     expect(earlier).not.toEqual(expect.arrayContaining(['events']));
 
-    const indexed = statements.flatMap((statement) => CREATE_INDEX.exec(statement)?.[1] ?? []);
+    const indexed = statements.flatMap(
+      (statement) => CREATE_INDEX.exec(statement)?.[1] ?? []
+    );
     expect(indexed.length).toBeGreaterThan(0);
     for (const table of indexed) expect(created).toContain(table);
   });

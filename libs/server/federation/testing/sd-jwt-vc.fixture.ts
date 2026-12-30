@@ -69,7 +69,10 @@ export function encodeDisclosure(parts: readonly unknown[]): string {
 }
 
 /** Digest an encoded Disclosure. */
-export function digestDisclosure(encoded: string, hashAlgorithm = 'sha256'): string {
+export function digestDisclosure(
+  encoded: string,
+  hashAlgorithm = 'sha256'
+): string {
   return createHash(hashAlgorithm).update(encoded, 'ascii').digest('base64url');
 }
 
@@ -119,7 +122,9 @@ export async function generateFixtureKeys(
   algorithm: JwsAlgorithm = 'ES256',
   kid?: string
 ): Promise<FixtureKeys> {
-  const keyPair = await generateSigningKeyPair(algorithm, { extractable: true });
+  const keyPair = await generateSigningKeyPair(algorithm, {
+    extractable: true,
+  });
   const jwk = await exportPublicSigningJwk(keyPair.publicKey, {
     alg: algorithm,
     ...(kid === undefined ? {} : { kid }),
@@ -172,7 +177,8 @@ export interface IssuedSdJwtVc {
 
 /** Node hash identifier for an IANA `_sd_alg` name. */
 function nodeHashAlgorithm(sdAlg: string | null | undefined): string {
-  if (sdAlg === undefined || sdAlg === null || sdAlg === 'sha-256') return 'sha256';
+  if (sdAlg === undefined || sdAlg === null || sdAlg === 'sha-256')
+    return 'sha256';
   if (sdAlg === 'sha-384') return 'sha384';
   if (sdAlg === 'sha-512') return 'sha512';
   return 'sha256';
@@ -185,15 +191,22 @@ function nodeHashAlgorithm(sdAlg: string | null | undefined): string {
  * Defaults produce a credential that validates cleanly, so every test states
  * only what it changes.
  */
-export async function issueSdJwtVc(options: IssueSdJwtVcOptions = {}): Promise<IssuedSdJwtVc> {
+export async function issueSdJwtVc(
+  options: IssueSdJwtVcOptions = {}
+): Promise<IssuedSdJwtVc> {
   const algorithm = options.algorithm ?? 'ES256';
   const holderAlgorithm = options.holderAlgorithm ?? 'ES256';
-  const issuerKeys = options.issuerKeys ?? (await generateFixtureKeys(algorithm, options.kid));
-  const holderKeys = options.holderKeys ?? (await generateFixtureKeys(holderAlgorithm));
+  const issuerKeys =
+    options.issuerKeys ?? (await generateFixtureKeys(algorithm, options.kid));
+  const holderKeys =
+    options.holderKeys ?? (await generateFixtureKeys(holderAlgorithm));
   const hashAlgorithm = nodeHashAlgorithm(options.sdAlg);
   const nowSeconds = Math.floor(Date.now() / 1000);
 
-  const selectiveClaims = options.selectiveClaims ?? { given_name: 'Alice', family_name: 'Doe' };
+  const selectiveClaims = options.selectiveClaims ?? {
+    given_name: 'Alice',
+    family_name: 'Doe',
+  };
   const disclosures: string[] = [];
   const digests: string[] = [];
 
@@ -209,7 +222,9 @@ export async function issueSdJwtVc(options: IssueSdJwtVcOptions = {}): Promise<I
   }
 
   const confirmation =
-    options.cnf === undefined ? { jwk: holderKeys.jwk } : (options.cnf ?? undefined);
+    options.cnf === undefined
+      ? { jwk: holderKeys.jwk }
+      : (options.cnf ?? undefined);
 
   const payload: Record<string, unknown> = {
     iss: options.issuer ?? TEST_ISSUER,
@@ -278,7 +293,10 @@ export async function presentSdJwtVc(
 
   const algorithm = options.algorithm ?? 'ES256';
   const sdHash =
-    options.sdHash ?? createHash(issued.hashAlgorithm).update(prefix, 'ascii').digest('base64url');
+    options.sdHash ??
+    createHash(issued.hashAlgorithm)
+      .update(prefix, 'ascii')
+      .digest('base64url');
 
   const keyBindingJwt = await signCompactJws(
     {

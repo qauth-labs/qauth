@@ -24,7 +24,10 @@ export interface MemorySendCaps extends SendCapStore {
   /** Every decision, in order. */
   readonly decisions: SendCapDecision[];
   /** The passes kept, by realm and hash (`<realm id>:<pass hash>`). */
-  passes(): ReadonlyMap<string, MailPassBinding & { readonly expiresAt: number }>;
+  passes(): ReadonlyMap<
+    string,
+    MailPassBinding & { readonly expiresAt: number }
+  >;
 }
 
 /** The SHA-256 of a pass, base64url: the key the store keeps its binding under. */
@@ -54,7 +57,9 @@ export function createMemorySendCaps(
   const retry = (times: readonly number[], window: SendWindow, at: number) => {
     const inWindow = within(times, window, at);
     const leaving = inWindow[inWindow.length - window.limit];
-    return leaving === undefined ? 1 : Math.max(1, leaving + window.windowMs - at);
+    return leaving === undefined
+      ? 1
+      : Math.max(1, leaving + window.windowMs - at);
   };
   /** Claim a mark for `ttl`: `true` when none was live. */
   const claim = (key: string, ttl: number, at: number) => {
@@ -65,7 +70,12 @@ export function createMemorySendCaps(
   };
 
   const decide = (request: SendCapRequest, at: number): SendCapDecision => {
-    const { realmId, addressHmac: address, endUserIpHmac: ip, clientKey: client } = request;
+    const {
+      realmId,
+      addressHmac: address,
+      endUserIpHmac: ip,
+      clientKey: client,
+    } = request;
     const key = (...parts: string[]) => [realmId, ...parts].join(':');
     const refused = (
       tier: SendCapRefusingTier,
@@ -79,24 +89,39 @@ export function createMemorySendCaps(
       alert,
     });
 
-    const ipLog = ip === undefined ? undefined : log(key('ip', ip), policy.endUserIp.windowMs, at);
+    const ipLog =
+      ip === undefined
+        ? undefined
+        : log(key('ip', ip), policy.endUserIp.windowMs, at);
     if (ipLog !== undefined && ipLog.length >= policy.endUserIp.limit) {
       return refused('end_user_ip', ipLog, policy.endUserIp);
     }
     const clientLog =
-      client === undefined ? undefined : log(key('client', client), policy.client.windowMs, at);
+      client === undefined
+        ? undefined
+        : log(key('client', client), policy.client.windowMs, at);
     if (clientLog !== undefined && clientLog.length >= policy.client.limit) {
       return refused('client', clientLog, policy.client);
     }
 
-    const passKey = request.passHash === undefined ? undefined : `${realmId}:${request.passHash}`;
+    const passKey =
+      request.passHash === undefined
+        ? undefined
+        : `${realmId}:${request.passHash}`;
     const pass = passKey === undefined ? undefined : passes.get(passKey);
-    const passOk = pass !== undefined && pass.expiresAt > at && pass.addressHmac === address;
-    const ceilingKey = key(request.afterFirstFactor ? 'after-first-factor' : 'ceiling', address);
-    const ceilingWindow = request.afterFirstFactor ? policy.afterFirstFactor : policy.ceiling;
+    const passOk =
+      pass !== undefined && pass.expiresAt > at && pass.addressHmac === address;
+    const ceilingKey = key(
+      request.afterFirstFactor ? 'after-first-factor' : 'ceiling',
+      address
+    );
+    const ceilingWindow = request.afterFirstFactor
+      ? policy.afterFirstFactor
+      : policy.ceiling;
     const addressClientKey =
       client === undefined ? undefined : key('address-client', address, client);
-    const addressIpKey = ip === undefined ? undefined : key('address-ip', address, ip);
+    const addressIpKey =
+      ip === undefined ? undefined : key('address-ip', address, ip);
     const countShared = () => {
       ipLog?.push(at);
       clientLog?.push(at);
@@ -113,8 +138,13 @@ export function createMemorySendCaps(
           return { kind: 'send', passUsed: false };
         }
         const alert =
-          tier === 'ceiling' && claim(key('alert', address), policy.noticeIntervalMs, at);
-        if (request.knownNetwork && !request.afterFirstFactor && tier !== 'after_first_factor') {
+          tier === 'ceiling' &&
+          claim(key('alert', address), policy.noticeIntervalMs, at);
+        if (
+          request.knownNetwork &&
+          !request.afterFirstFactor &&
+          tier !== 'after_first_factor'
+        ) {
           countShared();
           return { kind: 'quiet', tier, alert };
         }
@@ -137,7 +167,8 @@ export function createMemorySendCaps(
       if (addressIpKey !== undefined) {
         const times = log(addressIpKey, policy.addressIpLong.windowMs, at);
         if (
-          within(times, policy.addressIpShort, at).length >= policy.addressIpShort.limit ||
+          within(times, policy.addressIpShort, at).length >=
+            policy.addressIpShort.limit ||
           times.length >= policy.addressIpLong.limit
         ) {
           if (request.knownIp) {
@@ -170,7 +201,11 @@ export function createMemorySendCaps(
       return decision;
     },
 
-    async mintPass(input: { realmId: string; addressHmac: string; flow: MailPassFlow }) {
+    async mintPass(input: {
+      realmId: string;
+      addressHmac: string;
+      flow: MailPassFlow;
+    }) {
       const pass = randomBytes(32).toString('base64url');
       passes.set(`${input.realmId}:${mailPassHash(pass)}`, {
         passHash: mailPassHash(pass),
@@ -192,7 +227,11 @@ export function createMemorySendCaps(
       passes.delete(`${realmId}:${passHash}`);
     },
 
-    async claimNotice(input: { realmId: string; addressHmac: string; kind: OnceANoticeKind }) {
+    async claimNotice(input: {
+      realmId: string;
+      addressHmac: string;
+      kind: OnceANoticeKind;
+    }) {
       return claim(
         [input.realmId, 'notice', input.kind, input.addressHmac].join(':'),
         policy.noticeIntervalMs,
@@ -200,8 +239,14 @@ export function createMemorySendCaps(
       );
     },
 
-    async releaseNotice(input: { realmId: string; addressHmac: string; kind: OnceANoticeKind }) {
-      marks.delete([input.realmId, 'notice', input.kind, input.addressHmac].join(':'));
+    async releaseNotice(input: {
+      realmId: string;
+      addressHmac: string;
+      kind: OnceANoticeKind;
+    }) {
+      marks.delete(
+        [input.realmId, 'notice', input.kind, input.addressHmac].join(':')
+      );
     },
   };
 }

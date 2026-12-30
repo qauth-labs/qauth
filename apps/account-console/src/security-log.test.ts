@@ -19,7 +19,11 @@ import {
 } from './testing/fake-account-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_SESSION_SECRET,
+  type TestBrowser,
+} from './testing/signed-in';
 
 /**
  * THE SECURITY LOG (#689, ACC-06), signed in to the fake realm through the
@@ -31,7 +35,9 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * through is a sign-in of its own.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -39,20 +45,33 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
   const csrfOf = (browser: TestBrowser) =>
     csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? '');
-  const post = async (body: Record<string, unknown>, browser: TestBrowser = setup.browser) => {
+  const post = async (
+    body: Record<string, unknown>,
+    browser: TestBrowser = setup.browser
+  ) => {
     const response = await browser.fetch('/actions/account', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ csrf: csrfOf(browser), returnTo: '/security-log', ...body }),
+      body: JSON.stringify({
+        csrf: csrfOf(browser),
+        returnTo: '/security-log',
+        ...body,
+      }),
     });
-    return { status: response.status, body: (await response.json()) as ActionResult };
+    return {
+      status: response.status,
+      body: (await response.json()) as ActionResult,
+    };
   };
   const page = async (path = '/security-log') => {
     const response = await setup.browser.fetch(path);
@@ -63,7 +82,9 @@ async function signedIn() {
 
 /** The ids of the entries a page lists, in its order. */
 const entryIds = (html: string) =>
-  [...html.matchAll(/data-security-log-entry="([^"]+)"/g)].map((match) => match[1]);
+  [...html.matchAll(/data-security-log-entry="([^"]+)"/g)].map(
+    (match) => match[1]
+  );
 
 /** The `<li>` of one entry in the page's HTML. */
 function entryOf(html: string, entryId: string): string {
@@ -78,13 +99,17 @@ describe('the security log page', () => {
     const { page } = await signedIn();
     const { status, html } = await page();
     expect(status).toBe(200);
-    expect(html).toContain(`<title>${escaped(en.t('account.nav.security-log'))} · Account</title>`);
+    expect(html).toContain(
+      `<title>${escaped(en.t('account.nav.security-log'))} · Account</title>`
+    );
     expect(html).toContain('<a href="/security-log" aria-current="page">');
     expect(html).toContain(escaped(en.t('account.security-log.list.heading')));
     const ids = entryIds(html);
     expect(ids).toHaveLength(20);
     // The newest first: this browser's sign-in, then the seeded log from its newest.
-    expect(ids.indexOf(PHONE_SIGN_IN_ENTRY_ID)).toBeLessThan(ids.indexOf(LAPTOP_SIGN_IN_ENTRY_ID));
+    expect(ids.indexOf(PHONE_SIGN_IN_ENTRY_ID)).toBeLessThan(
+      ids.indexOf(LAPTOP_SIGN_IN_ENTRY_ID)
+    );
     expect(ids).not.toContain(OLDEST_ENTRY_ID);
     // Never another person's.
     expect(html).not.toContain(OTHER_PERSON_ENTRY_ID);
@@ -97,18 +122,24 @@ describe('the security log page', () => {
     expect(own).toContain('<time dateTime="2026-12-21T08:14:05Z" id="');
     expect(own).toContain('Dec 21, 2026, 8:14 AM UTC');
     // The sign-in of the session the console runs through: the API offers no report of it.
-    expect(own).not.toContain(escaped(en.t('account.security-log.report.open')));
+    expect(own).not.toContain(
+      escaped(en.t('account.security-log.report.open'))
+    );
 
     const phone = entryOf(html, PHONE_SIGN_IN_ENTRY_ID);
     expect(phone).toContain(en.t('account.security-log.kind.new-device'));
     expect(phone).toContain('Shibuya, Tokyo, Japan');
     // Its button is described by the entry's name and time, for a screen reader.
-    expect(phone).toMatch(/aria-describedby="([^" ]+) ([^" ]+)"[^>]*>This wasn&#x27;t me</);
+    expect(phone).toMatch(
+      /aria-describedby="([^" ]+) ([^" ]+)"[^>]*>This wasn&#x27;t me</
+    );
 
     // A sign-in reported already, and every entry that is no sign-in, has no button.
     const reported = entryOf(html, REPORTED_SIGN_IN_ENTRY_ID);
     expect(reported).toContain('United States');
-    expect(reported).not.toContain(escaped(en.t('account.security-log.report.open')));
+    expect(reported).not.toContain(
+      escaped(en.t('account.security-log.report.open'))
+    );
     expect(entryOf(html, PASSWORD_CHANGED_ENTRY_ID)).not.toContain(
       escaped(en.t('account.security-log.report.open'))
     );
@@ -116,7 +147,9 @@ describe('the security log page', () => {
 
     // The app an entry concerns, by the name it declared; the credential of a change.
     expect(html).toContain('Example Notes');
-    expect(html).toContain(`>${en.t('account.security-log.credential.passkey')}<`);
+    expect(html).toContain(
+      `>${en.t('account.security-log.credential.passkey')}<`
+    );
     // Who did it, when not the person.
     expect(html).toContain(en.t('account.security-log.by.system'));
     expect(html).toContain(en.t('account.security-log.by.admin'));
@@ -128,7 +161,9 @@ describe('the security log page', () => {
     expect(html).toMatch(
       /<form [^>]*data-security-log-filter="" action="\/security-log" method="get">/
     );
-    const options = [...html.matchAll(/<option value="([a-z_]*)"/g)].map((match) => match[1]);
+    const options = [...html.matchAll(/<option value="([a-z_]*)"/g)].map(
+      (match) => match[1]
+    );
     expect(options[0]).toBe('');
     expect(options.slice(1)).toEqual([
       'signed_in',
@@ -165,7 +200,9 @@ describe('the security log page', () => {
     expect(entryIds(html)).toHaveLength(FAKE_LOG_SEEDED + 1 - 20);
     expect(entryIds(html)).toContain(OLDEST_ENTRY_ID);
     // The recovery codes an admin removed.
-    expect(html).toContain(`>${en.t('account.security-log.credential.recovery-codes')}<`);
+    expect(html).toContain(
+      `>${en.t('account.security-log.credential.recovery-codes')}<`
+    );
     expect(html).toContain(escaped(en.t('account.security-log.list.older')));
     expect(html).not.toContain('>Show older<');
     expect(html).toMatch(/href="\/security-log"[^>]*>Back to the newest</);
@@ -183,18 +220,24 @@ describe('the security log page', () => {
         })
       )
     );
-    expect(realm.requests.some((request) => request.url.includes('kind=new_device'))).toBe(true);
+    expect(
+      realm.requests.some((request) => request.url.includes('kind=new_device'))
+    ).toBe(true);
 
     // An unknown kind is no filter, and is never sent.
     const unknown = await page('/security-log?kind=everything');
     expect(entryIds(unknown.html)).toHaveLength(20);
-    expect(realm.requests.some((request) => request.url.includes('kind=everything'))).toBe(false);
+    expect(
+      realm.requests.some((request) => request.url.includes('kind=everything'))
+    ).toBe(false);
 
     // Another person, whose log has a single sign-in: nothing of this kind.
     const other = await createSignedInApp();
     other.realm.signInAs(OTHER_SUBJECT);
     await other.browser.signIn();
-    const none = await (await other.browser.fetch('/security-log?kind=password_changed')).text();
+    const none = await (
+      await other.browser.fetch('/security-log?kind=password_changed')
+    ).text();
     expect(entryIds(none)).toEqual([]);
     expect(none).toContain(
       escaped(
@@ -207,16 +250,22 @@ describe('the security log page', () => {
 
   it('starts again from the newest when the API refuses the cursor', async () => {
     const { page } = await signedIn();
-    const { status, response } = await page('/security-log?kind=signed_in&cursor=bm9wZQ');
+    const { status, response } = await page(
+      '/security-log?kind=signed_in&cursor=bm9wZQ'
+    );
     expect(status).toBe(307);
-    expect(response.headers.get('location')).toBe('/security-log?kind=signed_in');
+    expect(response.headers.get('location')).toBe(
+      '/security-log?kind=signed_in'
+    );
   });
 
   it('reports a sign-in that was not the person’s: its session ends, and the console stays signed in', async () => {
     const { post, realm, page } = await signedIn();
     // A sign-in of an hour ago: a report needs no recent one.
     realm.ageSignIn(3600);
-    const before = realm.issuedTokens().filter((token) => token.startsWith('fake-refresh'));
+    const before = realm
+      .issuedTokens()
+      .filter((token) => token.startsWith('fake-refresh'));
     const run = await post({
       action: 'run',
       name: 'securityLog.report',
@@ -254,7 +303,12 @@ describe('the security log page', () => {
           input: { entryId: PHONE_SIGN_IN_ENTRY_ID },
         })
       ).body
-    ).toMatchObject({ kind: 'refused', status: 409, code: 'conflict', name: 'securityLog.report' });
+    ).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'conflict',
+      name: 'securityLog.report',
+    });
     expect(realm.changes()).toHaveLength(1);
   });
 
@@ -263,8 +317,19 @@ describe('the security log page', () => {
     const own = realm.browserSession(PERSON_SUBJECT);
     const ownEntry = entryIds((await page()).html)[0];
     expect(
-      (await post({ action: 'run', name: 'securityLog.report', input: { entryId: ownEntry } })).body
-    ).toMatchObject({ kind: 'refused', status: 409, code: 'conflict', name: 'securityLog.report' });
+      (
+        await post({
+          action: 'run',
+          name: 'securityLog.report',
+          input: { entryId: ownEntry },
+        })
+      ).body
+    ).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'conflict',
+      name: 'securityLog.report',
+    });
     expect(realm.changes()).toEqual([]);
     expect(realm.liveSessions(PERSON_SUBJECT)).toContain(own);
   });
@@ -279,8 +344,13 @@ describe('the security log page', () => {
       code: 'not_found',
       name: 'securityLog.report',
     });
-    expect(realm.liveSessions(OTHER_SUBJECT)).toEqual([OTHER_PERSON_SESSION_ID]);
-    for (const entryId of [PASSWORD_CHANGED_ENTRY_ID, REPORTED_SIGN_IN_ENTRY_ID]) {
+    expect(realm.liveSessions(OTHER_SUBJECT)).toEqual([
+      OTHER_PERSON_SESSION_ID,
+    ]);
+    for (const entryId of [
+      PASSWORD_CHANGED_ENTRY_ID,
+      REPORTED_SIGN_IN_ENTRY_ID,
+    ]) {
       expect(await report({ entryId })).toMatchObject({
         kind: 'refused',
         status: 409,
@@ -294,7 +364,11 @@ describe('the security log page', () => {
       { entryId: PHONE_SIGN_IN_ENTRY_ID, keepCurrent: true },
       {},
     ]) {
-      expect(await report(input)).toEqual({ kind: 'refused', status: 400, code: 'bad_request' });
+      expect(await report(input)).toEqual({
+        kind: 'refused',
+        status: 400,
+        code: 'bad_request',
+      });
     }
     expect(realm.changes()).toEqual([]);
     expect(realm.liveSessions(PERSON_SUBJECT)).toContain(PHONE_SESSION_ID);

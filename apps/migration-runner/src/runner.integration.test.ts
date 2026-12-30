@@ -25,9 +25,20 @@ import {
   startPostgresContainer,
 } from '@qauth-labs/shared-testing';
 import { Client } from 'pg';
-import { afterAll, afterEach, assert, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
-const RUNNER = path.resolve(process.cwd(), 'dist/apps/migration-runner/main.js');
+const RUNNER = path.resolve(
+  process.cwd(),
+  'dist/apps/migration-runner/main.js'
+);
 const TAGS = qauthMigrationTags();
 const KNOWN = TAGS.length;
 const LAST = TAGS[KNOWN - 1] as string;
@@ -59,8 +70,14 @@ function startRunner(
   });
   let stdout = '';
   let stderr = '';
-  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-  child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+  child.stdout.on(
+    'data',
+    (chunk: Buffer) => (stdout += chunk.toString('utf8'))
+  );
+  child.stderr.on(
+    'data',
+    (chunk: Buffer) => (stderr += chunk.toString('utf8'))
+  );
   const done = new Promise<RunnerResult>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code) => resolve({ code, stdout, stderr }));
@@ -76,7 +93,10 @@ function runRunner(
   return startRunner(databaseUrl, args, env).done;
 }
 
-async function until(condition: () => Promise<boolean> | boolean, what: string): Promise<void> {
+async function until(
+  condition: () => Promise<boolean> | boolean,
+  what: string
+): Promise<void> {
   const deadline = Date.now() + 30_000;
   while (!(await condition())) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
@@ -91,7 +111,9 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
 
   beforeAll(async () => {
     if (!existsSync(RUNNER)) {
-      throw new Error(`${RUNNER} is missing: run \`pnpm nx run migration-runner:build\` first`);
+      throw new Error(
+        `${RUNNER} is missing: run \`pnpm nx run migration-runner:build\` first`
+      );
     }
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
@@ -99,7 +121,8 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
   }, 180_000);
 
   afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
   });
 
   afterAll(async () => {
@@ -144,16 +167,25 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     expect(first.stderr).toBe('');
     expect(first.code).toBe(0);
     const lines = first.stdout.trimEnd().split('\n');
-    expect(lines[0]).toMatch(new RegExp(`^Applying ${KNOWN} migrations in one transaction: `));
+    expect(lines[0]).toMatch(
+      new RegExp(`^Applying ${KNOWN} migrations in one transaction: `)
+    );
     expect(lines.slice(1, -1)).toEqual(
-      TAGS.map((tag) => expect.stringMatching(new RegExp(`^  ${tag} ran in \\d+ ms$`)))
+      TAGS.map((tag) =>
+        expect.stringMatching(new RegExp(`^  ${tag} ran in \\d+ ms$`))
+      )
     );
     expect(lines.at(-1)).toMatch(
-      new RegExp(`^Applied ${KNOWN} migrations in \\d+ ms\\. The database is current\\.$`)
+      new RegExp(
+        `^Applied ${KNOWN} migrations in \\d+ ms\\. The database is current\\.$`
+      )
     );
 
     const journal = JSON.parse(
-      readFileSync(path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')
+      readFileSync(
+        path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'),
+        'utf8'
+      )
     ) as { entries: { when: number }[] };
     const rows = await appliedRows(url);
     expect(rows.map((row) => Number(row.created_at))).toEqual(
@@ -182,10 +214,15 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     await holder.connect();
     let runners: StartedRunner[] = [];
     try {
-      await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
+      await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+        MIGRATION_LOCK_NAME,
+      ]);
       runners = [startRunner(url), startRunner(url)];
       await until(
-        () => runners.every((runner) => runner.output().includes('holds the migration lock')),
+        () =>
+          runners.every((runner) =>
+            runner.output().includes('holds the migration lock')
+          ),
         'both runners to wait for the lock'
       );
     } finally {
@@ -200,8 +237,12 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
         'Another migration runner holds the migration lock. Waiting for it to finish.'
       );
     }
-    const applying = results.filter((result) => result.stdout.includes('Applying'));
-    const idle = results.filter((result) => result.stdout.includes('Nothing to do.'));
+    const applying = results.filter((result) =>
+      result.stdout.includes('Applying')
+    );
+    const idle = results.filter((result) =>
+      result.stdout.includes('Nothing to do.')
+    );
     expect(applying).toHaveLength(1);
     expect(idle).toHaveLength(1);
     expect(applying[0]?.stdout).toContain(`Applied ${KNOWN} migrations in `);
@@ -231,7 +272,9 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
 
     const run = await runRunner(url);
     expect(run.code).toBe(0);
-    expect(run.stdout.split('\n')[0]).toBe(`Applying 1 migration in one transaction: ${LAST}.`);
+    expect(run.stdout.split('\n')[0]).toBe(
+      `Applying 1 migration in one transaction: ${LAST}.`
+    );
 
     const current = await runRunner(url, ['--check']);
     expect(current).toEqual({
@@ -261,7 +304,11 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     // The first two real migrations, then one that collides with the first.
     const folder = qauthMigrationsFolderWithFirst(2);
     folders.push(folder);
-    appendQauthMigration(folder, '9999_collides', 'CREATE TABLE "realms" ("id" integer);');
+    appendQauthMigration(
+      folder,
+      '9999_collides',
+      'CREATE TABLE "realms" ("id" integer);'
+    );
 
     const result = await runRunner(url, [`--migrations-folder=${folder}`]);
     expect(result.code).toBe(1);
@@ -284,7 +331,11 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     folders.push(folder);
     await applyQauthMigrations(url, folder);
     const before = await appliedRows(url);
-    appendQauthMigration(folder, '9999_waits', 'ALTER TABLE "realms" ADD COLUMN "late" integer;');
+    appendQauthMigration(
+      folder,
+      '9999_waits',
+      'ALTER TABLE "realms" ADD COLUMN "late" integer;'
+    );
 
     const holder = new Client({ connectionString: url });
     await holder.connect();
@@ -311,8 +362,12 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     await holder.connect();
     let runner: StartedRunner | undefined;
     try {
-      await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
-      const started = startRunner(url, [], { DB_MIGRATION_LOCK_TIMEOUT: '200' });
+      await holder.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+        MIGRATION_LOCK_NAME,
+      ]);
+      const started = startRunner(url, [], {
+        DB_MIGRATION_LOCK_TIMEOUT: '200',
+      });
       runner = started;
       await until(
         () => started.output().includes('holds the migration lock'),
@@ -352,7 +407,13 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
   describe('the system client (#631, ADR-017 phase F0)', () => {
     const CALLBACK = 'https://portal.example.com/auth/callback';
     const JWKS = {
-      keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+      keys: [
+        {
+          kty: 'OKP',
+          crv: 'Ed25519',
+          x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+        },
+      ],
     };
     const SYSTEM_CLIENT_ENV = {
       SYSTEM_CLIENT_REDIRECT_URI: CALLBACK,
@@ -438,11 +499,19 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
         [realm.id, user.id]
       );
 
-      const refused = await runRunner(url, [], { ...SYSTEM_CLIENT_ENV, SYSTEM_CLIENT_ID: 'mine' });
+      const refused = await runRunner(url, [], {
+        ...SYSTEM_CLIENT_ENV,
+        SYSTEM_CLIENT_ID: 'mine',
+      });
 
       expect(refused.code).toBe(4);
-      expect(refused.stderr).toContain(`client "mine" in realm "master" is a developer's client`);
-      const [row] = await query<{ first_party_profile: string | null; developer_id: string }>(
+      expect(refused.stderr).toContain(
+        `client "mine" in realm "master" is a developer's client`
+      );
+      const [row] = await query<{
+        first_party_profile: string | null;
+        developer_id: string;
+      }>(
         url,
         `SELECT first_party_profile, developer_id FROM oauth_clients WHERE client_id = 'mine'`
       );
@@ -452,13 +521,18 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     it('exits 2 and touches nothing on a half-written configuration', async (ctx) => {
       const url = await freshDatabase(ctx);
 
-      const result = await runRunner(url, [], { SYSTEM_CLIENT_REDIRECT_URI: CALLBACK });
+      const result = await runRunner(url, [], {
+        SYSTEM_CLIENT_REDIRECT_URI: CALLBACK,
+      });
 
       expect(result.code).toBe(2);
       expect(result.stdout).toBe('');
-      expect(await query(url, `SELECT to_regclass('drizzle.__drizzle_migrations') AS t`)).toEqual([
-        { t: null },
-      ]);
+      expect(
+        await query(
+          url,
+          `SELECT to_regclass('drizzle.__drizzle_migrations') AS t`
+        )
+      ).toEqual([{ t: null }]);
     });
   });
 
@@ -482,14 +556,22 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     }
 
     const verification = (url: string, userId: string) =>
-      query<{ operator_verified_at: string | null; operator_verified_by: string | null }>(
+      query<{
+        operator_verified_at: string | null;
+        operator_verified_by: string | null;
+      }>(
         url,
         'SELECT operator_verified_at, operator_verified_by FROM users WHERE id = $1',
         [userId]
       );
 
     const eventsOf = (url: string, realmId: string) =>
-      query<{ type: string; actor_type: string; subject_id: string; data: unknown }>(
+      query<{
+        type: string;
+        actor_type: string;
+        subject_id: string;
+        data: unknown;
+      }>(
         url,
         'SELECT type, actor_type, subject_id, data FROM events WHERE realm_id = $1 ORDER BY seq',
         [realmId]
@@ -520,7 +602,11 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
         },
       ]);
 
-      const again = await runRunner(url, ['verify-account', `--realm=master`, `--user=${userId}`]);
+      const again = await runRunner(url, [
+        'verify-account',
+        `--realm=master`,
+        `--user=${userId}`,
+      ]);
       expect(again.code, again.stderr).toBe(0);
       expect(again.stdout).toContain('already verified');
       expect(await verification(url, userId)).toEqual([stored]);
@@ -530,7 +616,9 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
     it('refuses a disabled account and an unknown one with exit 6, changing nothing', async (ctx) => {
       const url = await freshDatabase(ctx);
       const { realmId, userId } = await seedAccount(url);
-      await query(url, 'UPDATE users SET enabled = false WHERE id = $1', [userId]);
+      await query(url, 'UPDATE users SET enabled = false WHERE id = $1', [
+        userId,
+      ]);
 
       const disabled = await runRunner(url, [
         'verify-account',
@@ -568,7 +656,9 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
       ]);
       expect(result.code).toBe(1);
       expect(result.stderr).toContain('Run the migration runner to apply them');
-      expect(await query(url, `SELECT to_regclass('public.users') AS t`)).toEqual([{ t: null }]);
+      expect(
+        await query(url, `SELECT to_regclass('public.users') AS t`)
+      ).toEqual([{ t: null }]);
     });
   });
 });

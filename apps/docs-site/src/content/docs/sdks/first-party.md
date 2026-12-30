@@ -34,7 +34,10 @@ It is for your own apps only. A web app signs in with the redirect flow through 
 ## Create the client
 
 ```ts
-import { createFirstPartyClient, createRedisFirstPartyStore } from '@qauth-labs/node/first-party';
+import {
+  createFirstPartyClient,
+  createRedisFirstPartyStore,
+} from '@qauth-labs/node/first-party';
 
 const qauth = await createFirstPartyClient({
   issuer: 'https://auth.example.com',

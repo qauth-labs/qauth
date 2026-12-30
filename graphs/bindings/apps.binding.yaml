@@ -6,6 +6,8 @@
 # What runs at these addresses is each app's check server, as apps/ui-checks/pages.json starts it: the built app, in
 # front of it a proxy that sends the session of a person already signed in, and behind it a fake realm. Nothing here
 # reaches a real server. The flows of the auth server itself extend server.binding.yaml instead (#565).
+#
+# A flow whose server steps the effect stub answers extends effects.binding.yaml, which adds what the stub answers with.
 schema: delurio-graph/0
 kind: binding
 root: ../.. # the repository's root, where the commands run
@@ -20,6 +22,13 @@ apps:
 # delurio's own Chromium, and the walk in e2e/self-test-replay.e2e.ts the one @playwright/test pins (#557).
 browser: { width: 1280, height: 800, locale: en-US, timezone: UTC, timeout: 10 }
 
+# How `ui-checks:gallery` captures each state (#567): in both themes, on a phone and on a desktop. A flow held to
+# baselines adds `gallery: { baseline: <folder> }` to its own binding, apps/ui-checks/baselines/graph-states/<its id>.
+# The others are captured and scanned, and compared with nothing (apps/ui-checks/README.md, "The state gallery").
+# `threshold: 0`: a pixel that moved by any amount has changed, as in the visual check. delurio's own 0.1 lets a colour
+# token move by a tenth of its range unseen.
+gallery: { themes: [light, dark], widths: [360, 1280], threshold: 0 }
+
 # Who a scenario acts `as`. Each check server signs its person in before it answers, and sends that session with every
 # request of a browser that brings none, so signing in is opening the app. The ceremony app's pages come before a sign-in
 # and need nobody.
@@ -29,20 +38,5 @@ accounts:
   developer: { home: 'http://127.0.0.1:4460/' } # the developer portal's
 signIn:
   - goto: '{account.home}'
-
-# What the effect stub answers with: { examples: { <entity>: <its first example> } }. The stub writes the file as it
-# starts, so a binding can name a value a page shows, as {stub.examples.Consent.appName}.
-data:
-  stub: { json: ../../dist/ui-checks/replay/effect-stub.json }
-
-# How a step the server takes ends. The effect stub (apps/ui-checks/effect-stub) holds the request of an action a
-# scenario's setup put on hold, `run: [node, apps/ui-checks/effect-stub/control.ts, hold, <action>]`, so the state that
-# invokes it can be checked while it waits. DONE lets it finish, FAIL.server fails it as a server that broke does. A flow
-# with a class of its own adds that event: `FAIL.gone: [{ run: [.., release, --fail, <the action's refusal>] }]`.
-events:
-  DONE:
-    - run: [node, apps/ui-checks/effect-stub/control.ts, release]
-  FAIL.server:
-    - run: [node, apps/ui-checks/effect-stub/control.ts, release, --fail, 5xx]
 
 parallel: false # the stub's modes are the machine's, not a walk's: two walks at once would release each other's request

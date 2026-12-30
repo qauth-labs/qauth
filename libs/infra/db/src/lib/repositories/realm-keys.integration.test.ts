@@ -15,7 +15,15 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
 import { Pool } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { NewRealmKey, RealmKeysRepository } from '../../types';
 import { realmKeyDenylist, realms } from '../schema';
@@ -26,7 +34,11 @@ import {
   KEY_DENYLIST_READ_STATEMENT_TIMEOUT_MS,
 } from './realm-public-keys.repository';
 
-const PUBLIC_JWK = { kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' };
+const PUBLIC_JWK = {
+  kty: 'OKP',
+  crv: 'Ed25519',
+  x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+};
 /** Far ahead, so what a test dates by it is never past the denylist's window. */
 const PUBLISH_AT = 4_000_000_000_000;
 
@@ -104,9 +116,19 @@ describe('realm_keys integration (real Postgres)', () => {
     } catch (error) {
       let current: unknown = error;
       while (current && typeof current === 'object') {
-        const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
-        if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
-          return { code: candidate.code, constraint: candidate.constraint as string | undefined };
+        const candidate = current as {
+          code?: unknown;
+          constraint?: unknown;
+          cause?: unknown;
+        };
+        if (
+          typeof candidate.code === 'string' &&
+          /^[0-9A-Z]{5}$/.test(candidate.code)
+        ) {
+          return {
+            code: candidate.code,
+            constraint: candidate.constraint as string | undefined,
+          };
         }
         current = candidate.cause;
       }
@@ -152,19 +174,25 @@ describe('realm_keys integration (real Postgres)', () => {
 
       const second = keys.create({ key: keyRow(realmA) });
       await expect(second).rejects.toBeInstanceOf(UniqueConstraintError);
-      await expect(second).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active' });
-
-      await expect(keys.create({ key: keyRow(realmB) })).resolves.toMatchObject({
-        realmId: realmB,
-        status: 'active',
+      await expect(second).rejects.toMatchObject({
+        constraint: 'idx_realm_keys_one_active',
       });
+
+      await expect(keys.create({ key: keyRow(realmB) })).resolves.toMatchObject(
+        {
+          realmId: realmB,
+          status: 'active',
+        }
+      );
     });
 
     it('refuses a second active unscoped key: NULL scopes do not slip past the index', async () => {
       const realmId = await seedRealm();
       await keys.create({ key: keyRow(realmId, { scopeId: null }) });
 
-      await expect(keys.create({ key: keyRow(realmId, { scopeId: null }) })).rejects.toMatchObject({
+      await expect(
+        keys.create({ key: keyRow(realmId, { scopeId: null }) })
+      ).rejects.toMatchObject({
         constraint: 'idx_realm_keys_one_active',
       });
     });
@@ -172,16 +200,24 @@ describe('realm_keys integration (real Postgres)', () => {
     it('refuses a second active key for the same scope and allows another scope', async () => {
       const realmId = await seedRealm();
       const webhook = { purpose: 'webhook_signing', algorithm: 'HS256' };
-      await keys.create({ key: keyRow(realmId, { ...webhook, scopeId: 'subscription-1' }) });
+      await keys.create({
+        key: keyRow(realmId, { ...webhook, scopeId: 'subscription-1' }),
+      });
 
       await expect(
-        keys.create({ key: keyRow(realmId, { ...webhook, scopeId: 'subscription-1' }) })
+        keys.create({
+          key: keyRow(realmId, { ...webhook, scopeId: 'subscription-1' }),
+        })
       ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active' });
       await expect(
-        keys.create({ key: keyRow(realmId, { ...webhook, scopeId: 'subscription-2' }) })
+        keys.create({
+          key: keyRow(realmId, { ...webhook, scopeId: 'subscription-2' }),
+        })
       ).resolves.toMatchObject({ scopeId: 'subscription-2' });
       // A scoped key does not collide with the unscoped one of the same purpose.
-      await expect(keys.create({ key: keyRow(realmId, webhook) })).resolves.toMatchObject({
+      await expect(
+        keys.create({ key: keyRow(realmId, webhook) })
+      ).resolves.toMatchObject({
         scopeId: null,
       });
     });
@@ -189,14 +225,21 @@ describe('realm_keys integration (real Postgres)', () => {
     it('allows both keys of a hybrid pair to be active, and next or retired keys beside them', async () => {
       const realmId = await seedRealm();
       const pairId = '0190a000-0000-7000-8000-00000000babe';
-      await keys.create({ key: keyRow(realmId, { algorithm: 'EdDSA', pairId }) });
-      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-65', pairId }) });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'EdDSA', pairId }),
+      });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'ML-DSA-65', pairId }),
+      });
       await keys.create({ key: keyRow(realmId, { status: 'next' }) });
       await keys.create({ key: keyRow(realmId, { status: 'next' }) });
       await keys.create({ key: keyRow(realmId, { status: 'retired' }) });
 
       const active = await keys.listByRealm(realmId, { status: 'active' });
-      expect(active.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
+      expect(active.map((key) => key.algorithm).sort()).toEqual([
+        'EdDSA',
+        'ML-DSA-65',
+      ]);
       expect(active.every((key) => key.pairId === pairId)).toBe(true);
     });
 
@@ -204,33 +247,55 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
       const esSet = '0190a000-0000-7000-8000-00000000e384';
       const rsaSet = '0190a000-0000-7000-8000-00000000a256';
-      await keys.create({ key: keyRow(realmId, { algorithm: 'ES384', pairId: esSet }) });
-      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: esSet }) });
-      await keys.create({ key: keyRow(realmId, { algorithm: 'RS256', pairId: rsaSet }) });
-      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: rsaSet }) });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'ES384', pairId: esSet }),
+      });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: esSet }),
+      });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'RS256', pairId: rsaSet }),
+      });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: rsaSet }),
+      });
 
       // A second partner of one algorithm in a set is refused.
       await expect(
-        keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: rsaSet }) })
-      ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active_partner' });
+        keys.create({
+          key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: rsaSet }),
+        })
+      ).rejects.toMatchObject({
+        constraint: 'idx_realm_keys_one_active_partner',
+      });
       // A plain ML-DSA key (#1241) is one per realm, purpose and algorithm.
-      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: null }) });
+      await keys.create({
+        key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: null }),
+      });
       await expect(
-        keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: null }) })
+        keys.create({
+          key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: null }),
+        })
       ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active' });
       // A classical key in a set is still one per realm, purpose and algorithm.
       await expect(
-        keys.create({ key: keyRow(realmId, { algorithm: 'RS256', pairId: esSet }) })
+        keys.create({
+          key: keyRow(realmId, { algorithm: 'RS256', pairId: esSet }),
+        })
       ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active' });
 
       const active = await keys.listByRealm(realmId, { status: 'active' });
-      expect(active.filter((key) => key.algorithm === 'ML-DSA-87')).toHaveLength(3);
+      expect(
+        active.filter((key) => key.algorithm === 'ML-DSA-87')
+      ).toHaveLength(3);
     });
 
     it('refuses an empty scope_id, which would collide with the unscoped key', async () => {
       const realmId = await seedRealm();
 
-      await expect(pgError(insertKeyRow(realmId, { scopeId: '' }))).resolves.toEqual({
+      await expect(
+        pgError(insertKeyRow(realmId, { scopeId: '' }))
+      ).resolves.toEqual({
         code: '23514',
         constraint: 'realm_keys_scope_id_not_empty',
       });
@@ -243,7 +308,11 @@ describe('realm_keys integration (real Postgres)', () => {
       await keys.create({ key: keyRow(realmId, { kid: 'shared-kid' }) });
 
       const duplicate = keys.create({
-        key: keyRow(realmId, { kid: 'shared-kid', purpose: 'event_signing', status: 'next' }),
+        key: keyRow(realmId, {
+          kid: 'shared-kid',
+          purpose: 'event_signing',
+          status: 'next',
+        }),
       });
       await expect(duplicate).rejects.toBeInstanceOf(UniqueConstraintError);
       await expect(duplicate).rejects.toMatchObject({
@@ -266,7 +335,9 @@ describe('realm_keys integration (real Postgres)', () => {
     it('refuses a compromised key without compromised_at', async () => {
       const realmId = await seedRealm();
 
-      await expect(pgError(insertKeyRow(realmId, { status: 'compromised' }))).resolves.toEqual({
+      await expect(
+        pgError(insertKeyRow(realmId, { status: 'compromised' }))
+      ).resolves.toEqual({
         code: '23514',
         constraint: 'realm_keys_compromised_at_matches_status',
       });
@@ -276,7 +347,12 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
 
       await expect(
-        pgError(insertKeyRow(realmId, { status: 'retired', compromisedAt: PUBLISH_AT }))
+        pgError(
+          insertKeyRow(realmId, {
+            status: 'retired',
+            compromisedAt: PUBLISH_AT,
+          })
+        )
       ).resolves.toEqual({
         code: '23514',
         constraint: 'realm_keys_compromised_at_matches_status',
@@ -287,7 +363,10 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
 
       await expect(
-        insertKeyRow(realmId, { status: 'compromised', compromisedAt: PUBLISH_AT })
+        insertKeyRow(realmId, {
+          status: 'compromised',
+          compromisedAt: PUBLISH_AT,
+        })
       ).resolves.toBeDefined();
     });
 
@@ -295,10 +374,20 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
 
       await expect(
-        pgError(insertKeyRow(realmId, { publishAt: PUBLISH_AT, unpublishAt: PUBLISH_AT - 1 }))
-      ).resolves.toEqual({ code: '23514', constraint: 'realm_keys_unpublish_not_before_publish' });
+        pgError(
+          insertKeyRow(realmId, {
+            publishAt: PUBLISH_AT,
+            unpublishAt: PUBLISH_AT - 1,
+          })
+        )
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'realm_keys_unpublish_not_before_publish',
+      });
 
-      const key = await keys.create({ key: keyRow(realmId, { publishAt: PUBLISH_AT }) });
+      const key = await keys.create({
+        key: keyRow(realmId, { publishAt: PUBLISH_AT }),
+      });
       await expect(
         pgError(
           pool().query(
@@ -318,7 +407,10 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
 
       await expect(
-        insertKeyRow(realmId, { publishAt: PUBLISH_AT, unpublishAt: PUBLISH_AT })
+        insertKeyRow(realmId, {
+          publishAt: PUBLISH_AT,
+          unpublishAt: PUBLISH_AT,
+        })
       ).resolves.toBeDefined();
     });
 
@@ -346,7 +438,10 @@ describe('realm_keys integration (real Postgres)', () => {
     it('create writes the public row from the key row', async () => {
       const realmId = await seedRealm();
       const key = await keys.create({
-        key: keyRow(realmId, { publishAt: PUBLISH_AT, unpublishAt: PUBLISH_AT + 10 }),
+        key: keyRow(realmId, {
+          publishAt: PUBLISH_AT,
+          unpublishAt: PUBLISH_AT + 10,
+        }),
         publicJwk: PUBLIC_JWK,
       });
 
@@ -370,9 +465,13 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('create writes no public row for a symmetric key', async () => {
       const realmId = await seedRealm();
-      await keys.create({ key: keyRow(realmId, { purpose: 'cookie_hmac', algorithm: 'HS256' }) });
+      await keys.create({
+        key: keyRow(realmId, { purpose: 'cookie_hmac', algorithm: 'HS256' }),
+      });
 
-      const { rows } = await pool().query(`SELECT count(*)::int AS n FROM realm_public_keys`);
+      const { rows } = await pool().query(
+        `SELECT count(*)::int AS n FROM realm_public_keys`
+      );
       expect(rows[0].n).toBe(0);
     });
 
@@ -397,8 +496,16 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
 
       await expect(
-        pgError(keys.create({ key: keyRow(realmId, { publishAt: PUBLISH_AT }), publicJwk }))
-      ).resolves.toEqual({ code: '23514', constraint: 'realm_public_keys_public_jwk_asymmetric' });
+        pgError(
+          keys.create({
+            key: keyRow(realmId, { publishAt: PUBLISH_AT }),
+            publicJwk,
+          })
+        )
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'realm_public_keys_public_jwk_asymmetric',
+      });
     });
 
     it('create inside an outer transaction rolls back only its own rows', async () => {
@@ -417,7 +524,10 @@ describe('realm_keys integration (real Postgres)', () => {
         ).rejects.toBeDefined();
         // The savepoint rolled back; the outer transaction is still usable.
         await keys.create(
-          { key: keyRow(realmId, { kid: 'kept', publishAt: PUBLISH_AT }), publicJwk: PUBLIC_JWK },
+          {
+            key: keyRow(realmId, { kid: 'kept', publishAt: PUBLISH_AT }),
+            publicJwk: PUBLIC_JWK,
+          },
           tx
         );
       });
@@ -432,14 +542,24 @@ describe('realm_keys integration (real Postgres)', () => {
     it('follows a status change on the key row, compromised included', async () => {
       const realmId = await seedRealm();
       const key = await keys.create({
-        key: keyRow(realmId, { status: 'next' as const, publishAt: PUBLISH_AT }),
+        key: keyRow(realmId, {
+          status: 'next' as const,
+          publishAt: PUBLISH_AT,
+        }),
         publicJwk: PUBLIC_JWK,
       });
       const publicStatus = async () =>
-        (await pool().query(`SELECT status FROM realm_public_keys WHERE kid = $1`, [key.kid]))
-          .rows[0].status;
+        (
+          await pool().query(
+            `SELECT status FROM realm_public_keys WHERE kid = $1`,
+            [key.kid]
+          )
+        ).rows[0].status;
 
-      await pool().query(`UPDATE realm_keys SET status = 'active' WHERE id = $1`, [key.id]);
+      await pool().query(
+        `UPDATE realm_keys SET status = 'active' WHERE id = $1`,
+        [key.id]
+      );
       expect(await publicStatus()).toBe('active');
 
       await pool().query(
@@ -459,11 +579,19 @@ describe('realm_keys integration (real Postgres)', () => {
       // Changing the copy alone, e.g. un-compromising a key in the JWKS.
       await expect(
         pgError(
-          pool().query(`UPDATE realm_public_keys SET status = 'retired' WHERE kid = $1`, [key.kid])
+          pool().query(
+            `UPDATE realm_public_keys SET status = 'retired' WHERE kid = $1`,
+            [key.kid]
+          )
         )
-      ).resolves.toEqual({ code: '23503', constraint: 'realm_public_keys_realm_key_fk' });
+      ).resolves.toEqual({
+        code: '23503',
+        constraint: 'realm_public_keys_realm_key_fk',
+      });
 
-      await pool().query(`DELETE FROM realm_public_keys WHERE kid = $1`, [key.kid]);
+      await pool().query(`DELETE FROM realm_public_keys WHERE kid = $1`, [
+        key.kid,
+      ]);
       for (const mismatch of [
         { purpose: 'token_signing', algorithm: 'EdDSA', status: 'next' },
         { purpose: 'event_signing', algorithm: 'EdDSA', status: 'active' },
@@ -486,7 +614,10 @@ describe('realm_keys integration (real Postgres)', () => {
               ]
             )
           )
-        ).resolves.toEqual({ code: '23503', constraint: 'realm_public_keys_realm_key_fk' });
+        ).resolves.toEqual({
+          code: '23503',
+          constraint: 'realm_public_keys_realm_key_fk',
+        });
       }
     });
 
@@ -502,7 +633,10 @@ describe('realm_keys integration (real Postgres)', () => {
             [realmId, PUBLIC_JWK, PUBLISH_AT]
           )
         )
-      ).resolves.toEqual({ code: '23503', constraint: 'realm_public_keys_realm_key_fk' });
+      ).resolves.toEqual({
+        code: '23503',
+        constraint: 'realm_public_keys_realm_key_fk',
+      });
     });
 
     it('loses its row with the key row, and both go with the realm', async () => {
@@ -512,7 +646,10 @@ describe('realm_keys integration (real Postgres)', () => {
         publicJwk: PUBLIC_JWK,
       });
       await keys.create({
-        key: keyRow(realmId, { status: 'next' as const, publishAt: PUBLISH_AT }),
+        key: keyRow(realmId, {
+          status: 'next' as const,
+          publishAt: PUBLISH_AT,
+        }),
         publicJwk: PUBLIC_JWK,
       });
 
@@ -570,7 +707,9 @@ describe('realm_keys integration (real Postgres)', () => {
 
       // 42501 = insufficient_privilege, for the whole table and for a single
       // harmless-looking column alike.
-      await expect(pgError(readerPool().query(`SELECT * FROM realm_keys`))).resolves.toMatchObject({
+      await expect(
+        pgError(readerPool().query(`SELECT * FROM realm_keys`))
+      ).resolves.toMatchObject({
         code: '42501',
       });
       await expect(
@@ -580,7 +719,9 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('cannot write realm_public_keys', async () => {
       const realmId = await seedRealm();
-      const key = await keys.create({ key: keyRow(realmId, { publishAt: PUBLISH_AT }) });
+      const key = await keys.create({
+        key: keyRow(realmId, { publishAt: PUBLISH_AT }),
+      });
 
       await expect(
         pgError(
@@ -646,16 +787,20 @@ describe('realm_keys integration (real Postgres)', () => {
       const newestA = await keys.create({
         key: keyRow(realmA, { kekRef: 'kek-a', status: 'next' }),
       });
-      const onlyB = await keys.create({ key: keyRow(realmB, { kekRef: 'kek-b' }) });
+      const onlyB = await keys.create({
+        key: keyRow(realmB, { kekRef: 'kek-b' }),
+      });
       // A retired key's KEK reference is no longer in use: insertKeyRow seals under `kek`.
       await insertKeyRow(realmB, { status: 'retired' });
 
       const canaries = await keys.listKekCanaries(8);
 
-      expect(canaries.map((key) => [key.kekRef, key.realmId, key.kid])).toEqual([
-        ['kek-a', realmA, newestA.kid],
-        ['kek-b', realmB, onlyB.kid],
-      ]);
+      expect(canaries.map((key) => [key.kekRef, key.realmId, key.kid])).toEqual(
+        [
+          ['kek-a', realmA, newestA.kid],
+          ['kek-b', realmB, onlyB.kid],
+        ]
+      );
       for (const key of canaries) {
         for (const column of ['ciphertext', 'iv', 'wrappedDek']) {
           expect(key).not.toHaveProperty(column);
@@ -667,27 +812,44 @@ describe('realm_keys integration (real Postgres)', () => {
     it('counts and pages the keys per KEK reference, any status, in every realm (#545)', async () => {
       const realmA = await seedRealm();
       const realmB = await seedRealm();
-      const first = await keys.create({ key: keyRow(realmA, { kekRef: 'kek-old' }) });
+      const first = await keys.create({
+        key: keyRow(realmA, { kekRef: 'kek-old' }),
+      });
       const second = await keys.create({
         key: keyRow(realmB, { kekRef: 'kek-old', status: 'next' }),
       });
       await keys.create({ key: keyRow(realmB, { kekRef: 'kek-new' }) });
       const retired = await keys.create({
-        key: keyRow(realmA, { kekRef: 'kek-old', purpose: 'data_at_rest', algorithm: 'A256GCM' }),
+        key: keyRow(realmA, {
+          kekRef: 'kek-old',
+          purpose: 'data_at_rest',
+          algorithm: 'A256GCM',
+        }),
       });
-      await pool().query(`UPDATE realm_keys SET status = 'retired', retire_at = 1 WHERE kid = $1`, [
-        retired.kid,
-      ]);
+      await pool().query(
+        `UPDATE realm_keys SET status = 'retired', retire_at = 1 WHERE kid = $1`,
+        [retired.kid]
+      );
 
       await expect(keys.countByKekRef()).resolves.toEqual([
         { kekRef: 'kek-new', rows: 1 },
         { kekRef: 'kek-old', rows: 3 },
       ]);
       const page = await keys.listByKekRef('kek-old', null, 2);
-      const byId = [first, second, retired].sort((a, b) => (a.id < b.id ? -1 : 1));
-      expect(page).toEqual(byId.slice(0, 2).map(({ id, realmId, kid }) => ({ id, realmId, kid })));
-      await expect(keys.listByKekRef('kek-old', defined(page[1]).id, 2)).resolves.toEqual([
-        { id: defined(byId[2]).id, realmId: defined(byId[2]).realmId, kid: defined(byId[2]).kid },
+      const byId = [first, second, retired].sort((a, b) =>
+        a.id < b.id ? -1 : 1
+      );
+      expect(page).toEqual(
+        byId.slice(0, 2).map(({ id, realmId, kid }) => ({ id, realmId, kid }))
+      );
+      await expect(
+        keys.listByKekRef('kek-old', defined(page[1]).id, 2)
+      ).resolves.toEqual([
+        {
+          id: defined(byId[2]).id,
+          realmId: defined(byId[2]).realmId,
+          kid: defined(byId[2]).kid,
+        },
       ]);
     });
 
@@ -704,14 +866,24 @@ describe('realm_keys integration (real Postgres)', () => {
 
       // Another wrap than the one read, or another reference: nothing changes.
       await expect(
-        keys.replaceWrappedDek(realmId, row.kid, { ...change, fromWrappedDek: Buffer.alloc(40, 1) })
+        keys.replaceWrappedDek(realmId, row.kid, {
+          ...change,
+          fromWrappedDek: Buffer.alloc(40, 1),
+        })
       ).resolves.toBeUndefined();
       await expect(
-        keys.replaceWrappedDek(realmId, row.kid, { ...change, fromKekRef: 'kek-other' })
+        keys.replaceWrappedDek(realmId, row.kid, {
+          ...change,
+          fromKekRef: 'kek-other',
+        })
       ).resolves.toBeUndefined();
 
       const updated = await keys.replaceWrappedDek(realmId, row.kid, change);
-      expect(updated).toMatchObject({ kid: row.kid, kekRef: 'kek-new', aadVersion: 1 });
+      expect(updated).toMatchObject({
+        kid: row.kid,
+        kekRef: 'kek-new',
+        aadVersion: 1,
+      });
       for (const column of ['ciphertext', 'iv', 'wrappedDek']) {
         expect(updated).not.toHaveProperty(column);
       }
@@ -723,7 +895,9 @@ describe('realm_keys integration (real Postgres)', () => {
       expect(stored?.iv).toEqual(row.iv);
 
       // The same write again finds the row moved.
-      await expect(keys.replaceWrappedDek(realmId, row.kid, change)).resolves.toBeUndefined();
+      await expect(
+        keys.replaceWrappedDek(realmId, row.kid, change)
+      ).resolves.toBeUndefined();
     });
 
     it("never opens another realm's key by kid", async () => {
@@ -732,7 +906,9 @@ describe('realm_keys integration (real Postgres)', () => {
       const row = keyRow(realmA);
       await keys.create({ key: row });
 
-      await expect(keys.getWrappedForSigner(realmB, row.kid)).resolves.toBeUndefined();
+      await expect(
+        keys.getWrappedForSigner(realmB, row.kid)
+      ).resolves.toBeUndefined();
       await expect(keys.findByKid(realmB, row.kid)).resolves.toBeUndefined();
     });
 
@@ -757,7 +933,9 @@ describe('realm_keys integration (real Postgres)', () => {
       const realmId = await seedRealm();
       const otherRealm = await seedRealm();
       const signing = await keys.create({ key: keyRow(realmId) });
-      const next = await keys.create({ key: keyRow(realmId, { status: 'next' }) });
+      const next = await keys.create({
+        key: keyRow(realmId, { status: 'next' }),
+      });
       const hmac = await keys.create({
         key: keyRow(realmId, { purpose: 'cookie_hmac', algorithm: 'HS256' }),
       });
@@ -770,32 +948,55 @@ describe('realm_keys integration (real Postgres)', () => {
       });
       await keys.create({ key: keyRow(otherRealm) });
 
-      const kids = async (filter?: Parameters<RealmKeysRepository['listByRealm']>[1]) =>
-        (await keys.listByRealm(realmId, filter)).map((key) => key.kid);
+      const kids = async (
+        filter?: Parameters<RealmKeysRepository['listByRealm']>[1]
+      ) => (await keys.listByRealm(realmId, filter)).map((key) => key.kid);
 
-      expect(await kids()).toEqual([signing.kid, next.kid, hmac.kid, webhook.kid]);
-      expect(await kids({ purpose: 'token_signing' })).toEqual([signing.kid, next.kid]);
-      expect(await kids({ purpose: 'token_signing', status: 'next' })).toEqual([next.kid]);
+      expect(await kids()).toEqual([
+        signing.kid,
+        next.kid,
+        hmac.kid,
+        webhook.kid,
+      ]);
+      expect(await kids({ purpose: 'token_signing' })).toEqual([
+        signing.kid,
+        next.kid,
+      ]);
+      expect(await kids({ purpose: 'token_signing', status: 'next' })).toEqual([
+        next.kid,
+      ]);
       expect(await kids({ scopeId: 'subscription-1' })).toEqual([webhook.kid]);
-      expect(await kids({ scopeId: null })).toEqual([signing.kid, next.kid, hmac.kid]);
+      expect(await kids({ scopeId: null })).toEqual([
+        signing.kid,
+        next.kid,
+        hmac.kid,
+      ]);
     });
 
     it('listPublicByRealm returns the public rows of one realm, by purpose, publish_at and kid', async () => {
       const realmId = await seedRealm();
       const otherRealm = await seedRealm();
       const event = await keys.create({
-        key: keyRow(realmId, { purpose: 'event_signing', publishAt: PUBLISH_AT }),
+        key: keyRow(realmId, {
+          purpose: 'event_signing',
+          publishAt: PUBLISH_AT,
+        }),
         publicJwk: PUBLIC_JWK,
       });
       const later = await keys.create({
-        key: keyRow(realmId, { status: 'next' as const, publishAt: PUBLISH_AT + 1 }),
+        key: keyRow(realmId, {
+          status: 'next' as const,
+          publishAt: PUBLISH_AT + 1,
+        }),
         publicJwk: PUBLIC_JWK,
       });
       const first = await keys.create({
         key: keyRow(realmId, { publishAt: PUBLISH_AT }),
         publicJwk: PUBLIC_JWK,
       });
-      await keys.create({ key: keyRow(realmId, { purpose: 'cookie_hmac', algorithm: 'HS256' }) });
+      await keys.create({
+        key: keyRow(realmId, { purpose: 'cookie_hmac', algorithm: 'HS256' }),
+      });
       await keys.create({
         key: keyRow(otherRealm, { publishAt: PUBLISH_AT }),
         publicJwk: PUBLIC_JWK,
@@ -803,7 +1004,11 @@ describe('realm_keys integration (real Postgres)', () => {
 
       const listed = await keys.listPublicByRealm(realmId);
 
-      expect(listed.map((key) => key.kid)).toEqual([event.kid, first.kid, later.kid]);
+      expect(listed.map((key) => key.kid)).toEqual([
+        event.kid,
+        first.kid,
+        later.kid,
+      ]);
       expect(listed[2]).toMatchObject({
         realmId,
         purpose: 'token_signing',
@@ -817,13 +1022,21 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('updateStatus moves a rotation one step and the public row follows', async () => {
       const realmId = await seedRealm();
-      const scoped = { purpose: 'upstream_client_assertion', algorithm: 'RS256', scopeId: 'idp-1' };
+      const scoped = {
+        purpose: 'upstream_client_assertion',
+        algorithm: 'RS256',
+        scopeId: 'idp-1',
+      };
       const old = await keys.create({
         key: keyRow(realmId, { ...scoped, publishAt: PUBLISH_AT }),
         publicJwk: PUBLIC_JWK,
       });
       const next = await keys.create({
-        key: keyRow(realmId, { ...scoped, status: 'next' as const, publishAt: PUBLISH_AT }),
+        key: keyRow(realmId, {
+          ...scoped,
+          status: 'next' as const,
+          publishAt: PUBLISH_AT,
+        }),
         publicJwk: PUBLIC_JWK,
       });
       const switchAt = PUBLISH_AT + 7 * 86_400_000;
@@ -831,7 +1044,10 @@ describe('realm_keys integration (real Postgres)', () => {
 
       // Retire first: the one-active index refuses the other order.
       await expect(
-        keys.updateStatus(realmId, next.kid, { status: 'active', activateAt: switchAt })
+        keys.updateStatus(realmId, next.kid, {
+          status: 'active',
+          activateAt: switchAt,
+        })
       ).rejects.toMatchObject({
         cause: { code: '23505', constraint: 'idx_realm_keys_one_active' },
       });
@@ -845,9 +1061,17 @@ describe('realm_keys integration (real Postgres)', () => {
         activateAt: switchAt,
       });
 
-      expect(retired).toMatchObject({ status: 'retired', retireAt: switchAt, unpublishAt });
+      expect(retired).toMatchObject({
+        status: 'retired',
+        retireAt: switchAt,
+        unpublishAt,
+      });
       expect(retired).not.toHaveProperty('ciphertext');
-      expect(activated).toMatchObject({ status: 'active', activateAt: switchAt, retireAt: null });
+      expect(activated).toMatchObject({
+        status: 'active',
+        activateAt: switchAt,
+        retireAt: null,
+      });
       const published = await keys.listPublicByRealm(realmId);
       expect(published.find((key) => key.kid === old.kid)).toMatchObject({
         status: 'retired',
@@ -862,28 +1086,46 @@ describe('realm_keys integration (real Postgres)', () => {
     it('updateStatus leaves a key that is not in the status the step starts from', async () => {
       const realmId = await seedRealm();
       const active = await keys.create({ key: keyRow(realmId) });
-      const retired = await keys.create({ key: keyRow(realmId, { status: 'retired' }) });
-      const retire = { status: 'retired', retireAt: PUBLISH_AT, unpublishAt: null } as const;
+      const retired = await keys.create({
+        key: keyRow(realmId, { status: 'retired' }),
+      });
+      const retire = {
+        status: 'retired',
+        retireAt: PUBLISH_AT,
+        unpublishAt: null,
+      } as const;
 
       await expect(
-        keys.updateStatus(realmId, active.kid, { status: 'active', activateAt: PUBLISH_AT })
+        keys.updateStatus(realmId, active.kid, {
+          status: 'active',
+          activateAt: PUBLISH_AT,
+        })
       ).resolves.toBeUndefined();
-      await expect(keys.updateStatus(realmId, retired.kid, retire)).resolves.toBeUndefined();
+      await expect(
+        keys.updateStatus(realmId, retired.kid, retire)
+      ).resolves.toBeUndefined();
       await expect(
         keys.updateStatus(await seedRealm(), active.kid, retire)
       ).resolves.toBeUndefined();
-      expect((await keys.findByKid(realmId, active.kid))?.status).toBe('active');
+      expect((await keys.findByKid(realmId, active.kid))?.status).toBe(
+        'active'
+      );
     });
 
     it('markCompromised ends a key at once, unpublishes it and denies its kid, whatever its status (#551)', async () => {
       const realmId = await seedRealm();
-      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
+      const publicRepo = createRealmPublicKeysRepository(
+        defined(ctx).database.db
+      );
       const active = await keys.create({
         key: keyRow(realmId, { publishAt: PUBLISH_AT, activateAt: PUBLISH_AT }),
         publicJwk: PUBLIC_JWK,
       });
       const next = await keys.create({
-        key: keyRow(realmId, { status: 'next' as const, publishAt: PUBLISH_AT }),
+        key: keyRow(realmId, {
+          status: 'next' as const,
+          publishAt: PUBLISH_AT,
+        }),
         publicJwk: PUBLIC_JWK,
       });
       const at = PUBLISH_AT + 86_400_000;
@@ -915,9 +1157,15 @@ describe('realm_keys integration (real Postgres)', () => {
         }))
       );
       // A second retirement of the same key changes nothing.
-      await expect(keys.markCompromised(realmId, active.kid, at + 1)).resolves.toBeUndefined();
-      expect((await keys.findByKid(realmId, active.kid))?.compromisedAt).toBe(at);
-      await expect(keys.markCompromised(realmId, 'no-such-kid', at)).resolves.toBeUndefined();
+      await expect(
+        keys.markCompromised(realmId, active.kid, at + 1)
+      ).resolves.toBeUndefined();
+      expect((await keys.findByKid(realmId, active.kid))?.compromisedAt).toBe(
+        at
+      );
+      await expect(
+        keys.markCompromised(realmId, 'no-such-kid', at)
+      ).resolves.toBeUndefined();
       expect(await publicRepo.listDenied()).toHaveLength(2);
     });
 
@@ -935,37 +1183,55 @@ describe('realm_keys integration (real Postgres)', () => {
         publicJwk: PUBLIC_JWK,
       });
       const later = await keys.create({
-        key: keyRow(realmId, { status: 'next' as const, publishAt: PUBLISH_AT + 10_000 }),
+        key: keyRow(realmId, {
+          status: 'next' as const,
+          publishAt: PUBLISH_AT + 10_000,
+        }),
         publicJwk: PUBLIC_JWK,
       });
       const at = PUBLISH_AT + 5_000;
 
-      await expect(keys.markCompromised(realmId, retired.kid, at)).resolves.toMatchObject({
+      await expect(
+        keys.markCompromised(realmId, retired.kid, at)
+      ).resolves.toMatchObject({
         retireAt: retiredAt,
         unpublishAt: at,
       });
-      await expect(keys.markCompromised(realmId, later.kid, at)).resolves.toMatchObject({
+      await expect(
+        keys.markCompromised(realmId, later.kid, at)
+      ).resolves.toMatchObject({
         unpublishAt: PUBLISH_AT + 10_000,
       });
       const published = await keys.listPublicByRealm(realmId);
-      expect(published.find((key) => key.kid === later.kid)?.unpublishAt).toBe(PUBLISH_AT + 10_000);
+      expect(published.find((key) => key.kid === later.kid)?.unpublishAt).toBe(
+        PUBLISH_AT + 10_000
+      );
     });
 
     it('gives up a denylist read stuck behind a lock, freeing its connection (#551)', async () => {
-      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
+      const publicRepo = createRealmPublicKeysRepository(
+        defined(ctx).database.db
+      );
       const holder = await pool().connect();
       try {
         await holder.query('BEGIN');
-        await holder.query('LOCK TABLE realm_key_denylist IN ACCESS EXCLUSIVE MODE');
+        await holder.query(
+          'LOCK TABLE realm_key_denylist IN ACCESS EXCLUSIVE MODE'
+        );
         const started = Date.now();
         await expect(publicRepo.listDenied()).rejects.toThrow();
-        expect(Date.now() - started).toBeLessThan(KEY_DENYLIST_READ_STATEMENT_TIMEOUT_MS);
+        expect(Date.now() - started).toBeLessThan(
+          KEY_DENYLIST_READ_STATEMENT_TIMEOUT_MS
+        );
       } finally {
         await holder.query('ROLLBACK');
         holder.release();
       }
       // The limits were the read's own: the connection it used has none.
-      const { rows } = await pool().query<{ lock_timeout: string; statement_timeout: string }>(
+      const { rows } = await pool().query<{
+        lock_timeout: string;
+        statement_timeout: string;
+      }>(
         `SELECT current_setting('lock_timeout') AS lock_timeout,
                 current_setting('statement_timeout') AS statement_timeout`
       );
@@ -975,20 +1241,28 @@ describe('realm_keys integration (real Postgres)', () => {
 
     it('keeps a denied kid with no key behind it, and drops it with the realm', async () => {
       const realmId = await seedRealm();
-      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
+      const publicRepo = createRealmPublicKeysRepository(
+        defined(ctx).database.db
+      );
       const key = await keys.create({
         key: keyRow(realmId, { purpose: 'webhook_signing', scopeId: 'sub-1' }),
       });
       await keys.markCompromised(realmId, key.kid, PUBLISH_AT);
       await keys.deleteByScope(realmId, 'webhook_signing', 'sub-1');
-      expect((await publicRepo.listDenied()).map((row) => row.kid)).toEqual([key.kid]);
+      expect((await publicRepo.listDenied()).map((row) => row.kid)).toEqual([
+        key.kid,
+      ]);
 
-      await defined(ctx).database.db.delete(realms).where(eq(realms.id, realmId));
+      await defined(ctx)
+        .database.db.delete(realms)
+        .where(eq(realms.id, realmId));
       expect(await publicRepo.listDenied()).toEqual([]);
     });
 
     it('lists a denied kid while a node may still hold its key, and counts the retirements since a time', async () => {
-      const publicRepo = createRealmPublicKeysRepository(defined(ctx).database.db);
+      const publicRepo = createRealmPublicKeysRepository(
+        defined(ctx).database.db
+      );
       const realmId = await seedRealm();
       const other = await seedRealm();
       const now = Date.now();
@@ -1006,8 +1280,12 @@ describe('realm_keys integration (real Postgres)', () => {
       const today = await retire(realmId, now);
       await retire(other, now);
 
-      const denied = (await publicRepo.listDenied()).filter((row) => row.realmId === realmId);
-      expect(denied.map(({ kid }) => kid).sort()).toEqual([recent, today].sort());
+      const denied = (await publicRepo.listDenied()).filter(
+        (row) => row.realmId === realmId
+      );
+      expect(denied.map(({ kid }) => kid).sort()).toEqual(
+        [recent, today].sort()
+      );
 
       // A denied kid whose key is not marked compromised stays, whatever its age.
       const revived = await keys.create({
@@ -1027,51 +1305,80 @@ describe('realm_keys integration (real Postgres)', () => {
       expect(kids).toContain(revived.kid);
       expect(kids).not.toContain(old);
 
-      expect(await publicRepo.countRetirementsSince(realmId, now - day)).toBe(1);
-      expect(await publicRepo.countRetirementsSince(realmId, now - 30 * day)).toBe(2);
+      expect(await publicRepo.countRetirementsSince(realmId, now - day)).toBe(
+        1
+      );
+      expect(
+        await publicRepo.countRetirementsSince(realmId, now - 30 * day)
+      ).toBe(2);
     });
 
     it('deleteByScope removes one scope and its public rows, and nothing else', async () => {
       const realmId = await seedRealm();
       const otherRealm = await seedRealm();
       const webhook = { purpose: 'webhook_signing', algorithm: 'HS256' };
-      const upstream = { purpose: 'upstream_client_assertion', algorithm: 'RS256' };
+      const upstream = {
+        purpose: 'upstream_client_assertion',
+        algorithm: 'RS256',
+      };
       const gone = [
-        await keys.create({ key: keyRow(realmId, { ...webhook, scopeId: 'sub-1' }) }),
         await keys.create({
-          key: keyRow(realmId, { ...webhook, scopeId: 'sub-1', status: 'next' as const }),
+          key: keyRow(realmId, { ...webhook, scopeId: 'sub-1' }),
+        }),
+        await keys.create({
+          key: keyRow(realmId, {
+            ...webhook,
+            scopeId: 'sub-1',
+            status: 'next' as const,
+          }),
         }),
       ];
       const kept = [
-        await keys.create({ key: keyRow(realmId, { ...webhook, scopeId: 'sub-2' }) }),
         await keys.create({
-          key: keyRow(realmId, { ...upstream, scopeId: 'sub-1', publishAt: PUBLISH_AT }),
+          key: keyRow(realmId, { ...webhook, scopeId: 'sub-2' }),
+        }),
+        await keys.create({
+          key: keyRow(realmId, {
+            ...upstream,
+            scopeId: 'sub-1',
+            publishAt: PUBLISH_AT,
+          }),
           publicJwk: PUBLIC_JWK,
         }),
         await keys.create({ key: keyRow(realmId) }),
-        await keys.create({ key: keyRow(otherRealm, { ...webhook, scopeId: 'sub-1' }) }),
+        await keys.create({
+          key: keyRow(otherRealm, { ...webhook, scopeId: 'sub-1' }),
+        }),
       ];
 
-      const deleted = await keys.deleteByScope(realmId, 'webhook_signing', 'sub-1');
+      const deleted = await keys.deleteByScope(
+        realmId,
+        'webhook_signing',
+        'sub-1'
+      );
 
       expect(deleted.sort()).toEqual(gone.map((key) => key.kid).sort());
-      expect((await keys.listByRealm(realmId)).map((key) => key.kid).sort()).toEqual(
+      expect(
+        (await keys.listByRealm(realmId)).map((key) => key.kid).sort()
+      ).toEqual(
         kept
           .slice(0, 3)
           .map((key) => key.kid)
           .sort()
       );
       expect(await keys.listByRealm(otherRealm)).toHaveLength(1);
-      expect((await keys.listPublicByRealm(realmId)).map((key) => key.kid)).toEqual([
-        defined(kept[1]).kid,
-      ]);
+      expect(
+        (await keys.listPublicByRealm(realmId)).map((key) => key.kid)
+      ).toEqual([defined(kept[1]).kid]);
 
       // The provider's keys go the same way, with their public rows.
       await expect(
         keys.deleteByScope(realmId, 'upstream_client_assertion', 'sub-1')
       ).resolves.toEqual([defined(kept[1]).kid]);
       await expect(keys.listPublicByRealm(realmId)).resolves.toEqual([]);
-      await expect(keys.deleteByScope(realmId, 'webhook_signing', 'sub-1')).resolves.toEqual([]);
+      await expect(
+        keys.deleteByScope(realmId, 'webhook_signing', 'sub-1')
+      ).resolves.toEqual([]);
     });
   });
 });

@@ -16,16 +16,26 @@ const { baseUrl } = wireConfig();
 
 describe('[POST /developer/v1-rc.1/cimd/validate] the CIMD validator', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/cimd/validate'), {
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url: 'https://client.example.com/oauth/client.json' }),
-    });
+    const response = await fetch(
+      serverPath(baseUrl, '/developer/v1-rc.1/cimd/validate'),
+      {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          url: 'https://client.example.com/oauth/client.json',
+        }),
+      }
+    );
 
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
     expect(problem).not.toHaveProperty('findings');
     expect(problem).not.toHaveProperty('verdict');
   });

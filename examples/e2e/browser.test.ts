@@ -43,14 +43,20 @@ describe('answerPage', () => {
       '<button type="submit" name="decision" value="deny">Deny</button>' +
       '<button type="submit" name="decision" value="allow">Allow</button>';
     const ticked = await answerPage(
-      form('consent', `<input type="checkbox" name="remember" value="true" checked=""/>${buttons}`),
+      form(
+        'consent',
+        `<input type="checkbox" name="remember" value="true" checked=""/>${buttons}`
+      ),
       user
     );
     expect(ticked?.page).toBe('consent');
     expect(ticked?.body.getAll('decision')).toEqual(['allow']);
     expect(ticked?.body.get('remember')).toBe('true');
     const unticked = await answerPage(
-      form('consent', `<input type="checkbox" name="remember" value="true"/>${buttons}`),
+      form(
+        'consent',
+        `<input type="checkbox" name="remember" value="true"/>${buttons}`
+      ),
       user
     );
     expect(unticked?.body.has('remember')).toBe(false);
@@ -64,7 +70,10 @@ describe('answerPage', () => {
     const code = await answerPage(codePage, newUser);
     expect(code?.page).toBe('email_code');
     expect(code?.body.get('otp')).toBe('01234567');
-    const passwordPage = form('new_password', '<input type="password" name="new_password"/>');
+    const passwordPage = form(
+      'new_password',
+      '<input type="password" name="new_password"/>'
+    );
     const password = await answerPage(passwordPage, newUser);
     expect(password?.page).toBe('new_password');
     expect(password?.body.get('new_password')).toBe(user.password);
@@ -81,8 +90,12 @@ describe('answerPage', () => {
   });
 
   it('answers no page that asks for something else', async () => {
-    expect(await answerPage(form('totp', '<input name="code"/>'), user)).toBeUndefined();
-    expect(await answerPage('<h1>This sign-in has ended</h1>', user)).toBeUndefined();
+    expect(
+      await answerPage(form('totp', '<input name="code"/>'), user)
+    ).toBeUndefined();
+    expect(
+      await answerPage('<h1>This sign-in has ended</h1>', user)
+    ).toBeUndefined();
   });
 });
 

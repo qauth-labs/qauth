@@ -3,9 +3,18 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
-import { readAuthorizationError, sendUntrustedRedirectPage } from '../helpers/authorization-error';
-import { ceremonyErrorPageOf, sendToCeremonyErrorPage } from '../helpers/ceremony-error-page';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  readAuthorizationError,
+  sendUntrustedRedirectPage,
+} from '../helpers/authorization-error';
+import {
+  ceremonyErrorPageOf,
+  sendToCeremonyErrorPage,
+} from '../helpers/ceremony-error-page';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 import { requestRealm } from '../helpers/request-realm';
 import { sendUpstreamErrorPage } from '../helpers/upstream-pages';
 
@@ -36,7 +45,9 @@ export default async function (fastify: FastifyInstance) {
         'x-qauth-errors': [429],
         params: z.object({
           // Any value is answered: one that names no error is an expired one.
-          errorId: z.string().describe('The random id the server gave the error.'),
+          errorId: z
+            .string()
+            .describe('The random id the server gave the error.'),
         }),
       },
       config: {
@@ -55,11 +66,20 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       reply.header('Referrer-Policy', 'no-referrer');
       const realm = requestRealm(request);
-      const shown = await readAuthorizationError(fastify, realm.id, request.params.errorId);
+      const shown = await readAuthorizationError(
+        fastify,
+        realm.id,
+        request.params.errorId
+      );
       if (shown !== undefined) return sendUntrustedRedirectPage(reply, shown);
       const page = ceremonyErrorPageOf(fastify, realm);
       if (page !== null)
-        return sendToCeremonyErrorPage(request, reply, page, 'interaction_expired');
+        return sendToCeremonyErrorPage(
+          request,
+          reply,
+          page,
+          'interaction_expired'
+        );
       return sendUpstreamErrorPage(request, reply);
     }
   );

@@ -18,7 +18,8 @@ const { mockRedirect } = vi.hoisted(() => ({
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     redirect: mockRedirect,
@@ -34,7 +35,9 @@ describe('login beforeLoad guard', () => {
       user: { sub: 'u1', email: 'dev@example.com', email_verified: true },
     });
 
-    const beforeLoad = Route.options.beforeLoad as (ctx: unknown) => Promise<unknown>;
+    const beforeLoad = Route.options.beforeLoad as (
+      ctx: unknown
+    ) => Promise<unknown>;
     await expect(beforeLoad({})).rejects.toMatchObject({ to: '/dashboard' });
     expect(mockRedirect).toHaveBeenCalledWith({ to: '/dashboard' });
   });
@@ -42,7 +45,9 @@ describe('login beforeLoad guard', () => {
   it('does not redirect when user is not authenticated', async () => {
     vi.mocked(currentUserFn).mockResolvedValue(null);
 
-    const beforeLoad = Route.options.beforeLoad as (ctx: unknown) => Promise<unknown>;
+    const beforeLoad = Route.options.beforeLoad as (
+      ctx: unknown
+    ) => Promise<unknown>;
     await expect(beforeLoad({})).resolves.toBeUndefined();
   });
 });
@@ -65,7 +70,9 @@ describe('login validateSearch', () => {
 
 describe('the sign-in panel (#710)', () => {
   it('starts the sign-in at the realm through the server, with no password field', () => {
-    const html = renderToString(<SignInPanel setUp signUp={false} failed={false} />);
+    const html = renderToString(
+      <SignInPanel setUp signUp={false} failed={false} />
+    );
     expect(html).toContain('action="/auth/login"');
     expect(html).toContain('method="get"');
     expect(html).toContain('name="returnTo" value="/dashboard"');
@@ -80,20 +87,26 @@ describe('the sign-in panel (#710)', () => {
     expect(offered).toContain('href="/register"');
     expect(offered).toContain('Create account');
 
-    const closed = renderToString(<SignInPanel setUp signUp={false} failed={false} />);
+    const closed = renderToString(
+      <SignInPanel setUp signUp={false} failed={false} />
+    );
     expect(closed).not.toContain('/register');
     expect(closed).not.toContain('Create account');
   });
 
   it('says when a sign-in did not finish', () => {
-    expect(renderToString(<SignInPanel setUp signUp={false} failed />)).toContain('did not finish');
-    expect(renderToString(<SignInPanel setUp signUp={false} failed={false} />)).not.toContain(
-      'did not finish'
-    );
+    expect(
+      renderToString(<SignInPanel setUp signUp={false} failed />)
+    ).toContain('did not finish');
+    expect(
+      renderToString(<SignInPanel setUp signUp={false} failed={false} />)
+    ).not.toContain('did not finish');
   });
 
   it('offers no sign-in, and says why, when sign-in is not set up', () => {
-    const html = renderToString(<SignInPanel setUp={false} signUp failed={false} />);
+    const html = renderToString(
+      <SignInPanel setUp={false} signUp failed={false} />
+    );
     expect(html).toContain('not set up');
     expect(html).not.toContain('action="/auth/login"');
     expect(html).not.toContain('/register');

@@ -45,10 +45,16 @@ describe('the step-up of a settings save', () => {
       reason: 'Ticket OPS-12',
       csrf: 'csrf-1',
     });
-    expect(seen.current.result).toEqual({ kind: 'done', status: 200, data: {} });
+    expect(seen.current.result).toEqual({
+      kind: 'done',
+      status: 200,
+      data: {},
+    });
 
     seen.current.stepUp.onOpen?.();
-    await expect.poll(() => seen.current.stepUp.state).toEqual({ kind: 'ready' });
+    await expect
+      .poll(() => seen.current.stepUp.state)
+      .toEqual({ kind: 'ready' });
     expect(seen.current.result).toBeUndefined();
   });
 
@@ -57,7 +63,9 @@ describe('the step-up of a settings save', () => {
     // A proxy's error page instead of the function's answer …
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
+      vi.fn(
+        async () => new Response('<html>Bad gateway</html>', { status: 502 })
+      )
     );
     seen.current.stepUp.onStart(undefined);
     const lost = {
@@ -78,19 +86,27 @@ describe('the step-up of a settings save', () => {
       vi.fn(() => connection)
     );
     seen.current.stepUp.onStart(undefined);
-    await expect.poll(() => seen.current.stepUp.state).toEqual({ kind: 'pending' });
+    await expect
+      .poll(() => seen.current.stepUp.state)
+      .toEqual({ kind: 'pending' });
     drop(new TypeError('Failed to fetch'));
     await expect.poll(() => seen.current.stepUp.state).toEqual(lost);
     seen.current.stepUp.onOpen?.();
-    await expect.poll(() => seen.current.stepUp.state).toEqual({ kind: 'ready' });
+    await expect
+      .poll(() => seen.current.stepUp.state)
+      .toEqual({ kind: 'ready' });
   });
 
   it('keeps a failure until Save opens a fresh step-up', async () => {
     const seen = await mount();
     answer({ kind: 'closed', reason: 'denied' });
     seen.current.stepUp.onStart(undefined);
-    await expect.poll(() => seen.current.stepUp.state).toMatchObject({ kind: 'failed' });
+    await expect
+      .poll(() => seen.current.stepUp.state)
+      .toMatchObject({ kind: 'failed' });
     seen.current.stepUp.onOpen?.();
-    await expect.poll(() => seen.current.stepUp.state).toEqual({ kind: 'ready' });
+    await expect
+      .poll(() => seen.current.stepUp.state)
+      .toEqual({ kind: 'ready' });
   });
 });

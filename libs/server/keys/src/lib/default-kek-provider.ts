@@ -37,10 +37,13 @@ const WRAPPED_BYTES = 1 + IV_BYTES + DATA_KEY_BYTES + TAG_BYTES;
  * @throws InvalidConfigurationError when the KEK settings cannot be used. See
  *   {@link readLocalKeks}.
  */
-export function createLocalKekProvider(context: KekProviderContext): KekProvider {
+export function createLocalKekProvider(
+  context: KekProviderContext
+): KekProvider {
   const { current, previous } = readLocalKeks(context.env, context.warn);
   const keks = new Map<string, LocalKek>([[current.ref, current]]);
-  if (previous !== undefined && !keks.has(previous.ref)) keks.set(previous.ref, previous);
+  if (previous !== undefined && !keks.has(previous.ref))
+    keks.set(previous.ref, previous);
 
   return Object.freeze({
     name: LOCAL_KEK_PROVIDER,
@@ -51,16 +54,27 @@ export function createLocalKekProvider(context: KekProviderContext): KekProvider
       }
       const aadBytes = encodeKeyAad(aad);
       const iv = randomBytes(IV_BYTES);
-      const cipher = createCipheriv('aes-256-gcm', current.key, iv, { authTagLength: TAG_BYTES });
+      const cipher = createCipheriv('aes-256-gcm', current.key, iv, {
+        authTagLength: TAG_BYTES,
+      });
       cipher.setAAD(aadBytes);
       const body = Buffer.concat([cipher.update(dek), cipher.final()]);
       return Object.freeze({
-        wrapped: Buffer.concat([Buffer.from([WRAP_FORMAT]), iv, body, cipher.getAuthTag()]),
+        wrapped: Buffer.concat([
+          Buffer.from([WRAP_FORMAT]),
+          iv,
+          body,
+          cipher.getAuthTag(),
+        ]),
         kekRef: current.ref,
       });
     },
 
-    async unwrap(wrapped: Uint8Array, aad: KeyAad, kekRef: string): Promise<Uint8Array> {
+    async unwrap(
+      wrapped: Uint8Array,
+      aad: KeyAad,
+      kekRef: string
+    ): Promise<Uint8Array> {
       const kek = keks.get(kekRef);
       if (kek === undefined) throw new UnknownKekRefError(kekRef);
 
@@ -68,27 +82,42 @@ export function createLocalKekProvider(context: KekProviderContext): KekProvider
       try {
         aadBytes = encodeKeyAad(aad);
       } catch (error) {
-        throw new KeyDecryptionError({ detail: 'unusable associated data', cause: error });
+        throw new KeyDecryptionError({
+          detail: 'unusable associated data',
+          cause: error,
+        });
       }
       if (wrapped.length !== WRAPPED_BYTES || wrapped[0] !== WRAP_FORMAT) {
         throw new KeyDecryptionError({ detail: 'malformed wrapped data key' });
       }
 
       const iv = wrapped.subarray(1, 1 + IV_BYTES);
-      const body = wrapped.subarray(1 + IV_BYTES, 1 + IV_BYTES + DATA_KEY_BYTES);
+      const body = wrapped.subarray(
+        1 + IV_BYTES,
+        1 + IV_BYTES + DATA_KEY_BYTES
+      );
       const tag = wrapped.subarray(1 + IV_BYTES + DATA_KEY_BYTES);
-      const decipher = createDecipheriv('aes-256-gcm', kek.key, iv, { authTagLength: TAG_BYTES });
+      const decipher = createDecipheriv('aes-256-gcm', kek.key, iv, {
+        authTagLength: TAG_BYTES,
+      });
       decipher.setAAD(aadBytes);
       decipher.setAuthTag(tag);
       try {
         return finishGcmDecryption(decipher, body);
       } catch (error) {
-        throw new KeyDecryptionError({ detail: 'data key did not authenticate', cause: error });
+        throw new KeyDecryptionError({
+          detail: 'data key did not authenticate',
+          cause: error,
+        });
       }
     },
 
     async health(): Promise<KekProviderHealth> {
-      return Object.freeze({ ok: true, provider: LOCAL_KEK_PROVIDER, kekRef: current.ref });
+      return Object.freeze({
+        ok: true,
+        provider: LOCAL_KEK_PROVIDER,
+        kekRef: current.ref,
+      });
     },
   });
 }

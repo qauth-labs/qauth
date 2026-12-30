@@ -41,17 +41,27 @@ export const RESOURCE_SERVER_STATUSES: Readonly<
 };
 
 /** A resource server's status as a short label, for a list. */
-export function ResourceServerStatusLabel({ status }: { status: ResourceServerStatus }) {
+export function ResourceServerStatusLabel({
+  status,
+}: {
+  status: ResourceServerStatus;
+}) {
   const { label, tone } = RESOURCE_SERVER_STATUSES[status];
   return (
-    <span className={`rounded-control border px-2 py-0.5 text-xs whitespace-nowrap ${tone}`}>
+    <span
+      className={`rounded-control border px-2 py-0.5 text-xs whitespace-nowrap ${tone}`}
+    >
       {label}
     </span>
   );
 }
 
 /** A resource server's status, with what it means for its tokens, for its page. */
-export function ResourceServerStatusNotice({ status }: { status: ResourceServerStatus }) {
+export function ResourceServerStatusNotice({
+  status,
+}: {
+  status: ResourceServerStatus;
+}) {
   const { label, text, alert } = RESOURCE_SERVER_STATUSES[status];
   return (
     // The state of the record, there from the start: read with the page, not an interruption.

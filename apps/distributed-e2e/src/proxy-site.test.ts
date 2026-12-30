@@ -47,14 +47,17 @@ function sourceOf(module: string): string {
 
 /** Every entry of the route manifest, read from its source. */
 function routeModules(): RouteModule[] {
-  const manifest = read(join(WORKSPACE_ROOT, 'apps/auth-server/src/app/route-manifest.ts'));
+  const manifest = read(
+    join(WORKSPACE_ROOT, 'apps/auth-server/src/app/route-manifest.ts')
+  );
   const entries = manifest
     .slice(manifest.indexOf('export const ROUTE_MANIFEST'))
     .split(/^ {4}module: /m)
     .slice(1);
   return entries.map((entry) => {
     const module = /^'([^']+)'/.exec(entry)?.[1];
-    if (module === undefined) throw new Error(`No module name in ${entry.slice(0, 80)}`);
+    if (module === undefined)
+      throw new Error(`No module name in ${entry.slice(0, 80)}`);
     const roles = /^ {4}roles: ([^\n]+),$/m.exec(entry)?.[1];
     if (roles === undefined) throw new Error(`${module} names no roles`);
     const prefix = /^ {4}prefix: '([^']+)'/m.exec(entry)?.[1] ?? '';
@@ -71,26 +74,40 @@ function routesOf(module: string, prefix: string): readonly string[] {
   );
   const routes = [...calls].map(([, method = '', literal, constant]) => {
     const path = literal ?? PATH_CONSTANTS[constant ?? ''];
-    if (path === undefined) throw new Error(`${module} registers ${constant}: name its value here`);
+    if (path === undefined)
+      throw new Error(`${module} registers ${constant}: name its value here`);
     return `${method.toUpperCase()} ${prefix}${path}`;
   });
-  if (routes.length === 0) throw new Error(`No route found in the web module ${module}`);
+  if (routes.length === 0)
+    throw new Error(`No route found in the web module ${module}`);
   return routes;
 }
 
 /** A path a client would request for a route: each parameter filled in. */
-const sample = (path: string) => path.replace(/:[a-zA-Z]+/g, 'x1').replace(/(?<=.)\/$/, '');
+const sample = (path: string) =>
+  path.replace(/:[a-zA-Z]+/g, 'x1').replace(/(?<=.)\/$/, '');
 
 /** The upstream realms.conf sends `path` to: its own locations, else the api nodes. */
 function upstreamOf(path: string): string {
   const locations = [
-    ...site.matchAll(/^ {4}location (=|\^~) (\S+) \{[^}]*?proxy_pass http:\/\/([a-z_]+)/gm),
-  ].map(([, modifier, location = '', upstream = '']) => ({ modifier, location, upstream }));
+    ...site.matchAll(
+      /^ {4}location (=|\^~) (\S+) \{[^}]*?proxy_pass http:\/\/([a-z_]+)/gm
+    ),
+  ].map(([, modifier, location = '', upstream = '']) => ({
+    modifier,
+    location,
+    upstream,
+  }));
   // nginx: an exact match first, then the longest `^~` prefix.
   const match =
-    locations.find(({ modifier, location }) => modifier === '=' && location === path) ??
+    locations.find(
+      ({ modifier, location }) => modifier === '=' && location === path
+    ) ??
     locations
-      .filter(({ modifier, location }) => modifier === '^~' && path.startsWith(location))
+      .filter(
+        ({ modifier, location }) =>
+          modifier === '^~' && path.startsWith(location)
+      )
       .sort((a, b) => b.location.length - a.location.length)[0];
   return match === undefined ? 'qauth_auth_server' : match.upstream;
 }

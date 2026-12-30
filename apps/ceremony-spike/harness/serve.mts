@@ -15,7 +15,10 @@ import { fileURLToPath } from 'node:url';
 import { clientHandler, createInteractionStub } from './interaction-stub.mts';
 import { CLIENT_ORIGIN, ORIGINS, PORTS } from './ports.mts';
 import { startProxy } from './proxy.mts';
-import { SPIKE_POLICY, SPIKE_POLICY_WITH_FORM_ACTION } from './proxy-policy.mts';
+import {
+  SPIKE_POLICY,
+  SPIKE_POLICY_WITH_FORM_ACTION,
+} from './proxy-policy.mts';
 
 const serverEntry = fileURLToPath(
   new URL('../../../dist/apps/ceremony-spike/server/index.mjs', import.meta.url)
@@ -42,7 +45,9 @@ function startApp(port: number, hydration: 'on' | 'off' | 'transform'): void {
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   child.on('exit', (code) => {
-    console.error(`[ceremony-spike] the ${hydration} app server exited (${code})`);
+    console.error(
+      `[ceremony-spike] the ${hydration} app server exited (${code})`
+    );
     process.exit(1);
   });
   process.on('exit', () => child.kill());
@@ -76,5 +81,8 @@ await startProxy({
   authServerPort: PORTS.stub,
   policy: SPIKE_POLICY_WITH_FORM_ACTION,
 });
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));
-console.log(`[ceremony-spike] ready: ${ORIGINS.static} (static), ${ORIGINS.hydrate} (hydrate)`);
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.on(signal, () => process.exit(0));
+console.log(
+  `[ceremony-spike] ready: ${ORIGINS.static} (static), ${ORIGINS.hydrate} (hydrate)`
+);

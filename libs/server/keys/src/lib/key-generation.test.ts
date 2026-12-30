@@ -47,7 +47,10 @@ const PUBLIC_MEMBERS: Record<string, readonly string[]> = {
   RSA: ['kty', 'n', 'e'],
 };
 
-function pick(jwk: Record<string, unknown>, members: readonly string[]): Record<string, unknown> {
+function pick(
+  jwk: Record<string, unknown>,
+  members: readonly string[]
+): Record<string, unknown> {
   return Object.fromEntries(members.map((member) => [member, jwk[member]]));
 }
 
@@ -62,9 +65,15 @@ describe('jwkThumbprintKid', () => {
   });
 
   it('ignores the optional members kid, alg and use', async () => {
-    const bare: JWK = { kty: RFC_7638_JWK.kty, n: RFC_7638_JWK.n, e: RFC_7638_JWK.e };
+    const bare: JWK = {
+      kty: RFC_7638_JWK.kty,
+      n: RFC_7638_JWK.n,
+      e: RFC_7638_JWK.e,
+    };
     expect(await jwkThumbprintKid(bare)).toBe(RFC_7638_THUMBPRINT);
-    expect(await jwkThumbprintKid({ ...bare, use: 'sig', kid: 'other' })).toBe(RFC_7638_THUMBPRINT);
+    expect(await jwkThumbprintKid({ ...bare, use: 'sig', kid: 'other' })).toBe(
+      RFC_7638_THUMBPRINT
+    );
   });
 });
 
@@ -83,7 +92,11 @@ describe('generateKeyMaterial', () => {
 
       // A private JWK carries the public members too; take them from the
       // stored material and compare.
-      const privateKey = createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' });
+      const privateKey = createPrivateKey({
+        key: key.material,
+        format: 'der',
+        type: 'pkcs8',
+      });
       const derived = privateKey.export({ format: 'jwk' });
       expect(pick({ ...publicJwk }, defined(PUBLIC_MEMBERS[kty]))).toEqual(
         pick({ ...derived }, defined(PUBLIC_MEMBERS[kty]))
@@ -134,7 +147,10 @@ describe('generateKeyMaterial', () => {
       expect(key.material).toHaveLength(32);
 
       const backend = getSignatureBackend('ML-DSA-65', HYBRID_CAPABLE);
-      const privateKey = backend.importKey(key.material.toString('base64url'), 'private');
+      const privateKey = backend.importKey(
+        key.material.toString('base64url'),
+        'private'
+      );
       const derived = deriveMlDsaPublicKey(privateKey);
       privateKey.destroy();
 
@@ -152,7 +168,9 @@ describe('generateKeyMaterial', () => {
       const key = await generateKeyMaterial('ML-DSA-65', {
         enabledSignatureAlgorithms: HYBRID_CAPABLE,
       });
-      expect(key.kid).toBe(await calculateJwkThumbprint(key.publicJwk as JWK, 'sha256'));
+      expect(key.kid).toBe(
+        await calculateJwkThumbprint(key.publicJwk as JWK, 'sha256')
+      );
     });
   });
 
@@ -164,7 +182,9 @@ describe('generateKeyMaterial', () => {
 
       expect(first.material).toHaveLength(SYMMETRIC_KEY_BYTES);
       expect(first.publicJwk).toBeUndefined();
-      expect(Buffer.from(first.kid, 'base64url')).toHaveLength(RANDOM_KID_BYTES);
+      expect(Buffer.from(first.kid, 'base64url')).toHaveLength(
+        RANDOM_KID_BYTES
+      );
       expect(first.kid).toMatch(/^[A-Za-z0-9_-]{22}$/);
       expect(first.kid).not.toBe(second.kid);
       expect(first.material.equals(second.material)).toBe(false);
@@ -172,16 +192,23 @@ describe('generateKeyMaterial', () => {
   });
 
   it('refuses ML-DSA-65 when SIGNING_ALGORITHM_MODE is ed25519', async () => {
-    const attempt = generateKeyMaterial('ML-DSA-65', { enabledSignatureAlgorithms: ED25519_ONLY });
+    const attempt = generateKeyMaterial('ML-DSA-65', {
+      enabledSignatureAlgorithms: ED25519_ONLY,
+    });
 
     await expect(attempt).rejects.toBeInstanceOf(KeyCreationRefusedError);
-    await expect(attempt).rejects.toMatchObject({ reason: 'ALGORITHM_NOT_ENABLED' });
+    await expect(attempt).rejects.toMatchObject({
+      reason: 'ALGORITHM_NOT_ENABLED',
+    });
   });
 
   it('refuses EdDSA when the mode enables no signature algorithm', async () => {
     await expect(
       generateKeyMaterial('EdDSA', { enabledSignatureAlgorithms: [] })
-    ).rejects.toMatchObject({ code: 'KEY_CREATION_REFUSED', reason: 'ALGORITHM_NOT_ENABLED' });
+    ).rejects.toMatchObject({
+      code: 'KEY_CREATION_REFUSED',
+      reason: 'ALGORITHM_NOT_ENABLED',
+    });
   });
 });
 
@@ -198,7 +225,9 @@ describe('isAllowedBySigningMode', () => {
     ['HS256', [], true],
     ['A256GCM', [], true],
   ] as const)('%s with %j → %s', (algorithm, enabled, allowed) => {
-    expect(isAllowedBySigningMode(algorithm as KeyAlgorithm, enabled)).toBe(allowed);
+    expect(isAllowedBySigningMode(algorithm as KeyAlgorithm, enabled)).toBe(
+      allowed
+    );
   });
 });
 
@@ -215,7 +244,8 @@ describe('the material of a generated asymmetric key (#1112)', () => {
         .spyOn(subtle, 'exportKey')
         .mockImplementation(async (format: string, key: CryptoKey) => {
           const result = await exportKey.call(crypto.subtle, format, key);
-          if (format === 'pkcs8' && result instanceof ArrayBuffer) exported.push(result);
+          if (format === 'pkcs8' && result instanceof ArrayBuffer)
+            exported.push(result);
           return result;
         });
       let material: Buffer;

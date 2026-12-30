@@ -18,15 +18,25 @@ export const STATE_PREVIEW: boolean = import.meta.env.MODE === 'checks';
 
 /** A section route's `head`: the section's name, then the console's. */
 export function sectionHead(section: SectionId) {
-  return ({ matches }: { matches: readonly { routeId: string; loaderData?: unknown }[] }) => {
+  return ({
+    matches,
+  }: {
+    matches: readonly { routeId: string; loaderData?: unknown }[];
+  }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, sectionName(translator.t, section)) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, sectionName(translator.t, section)) },
+      ],
+    };
   };
 }
 
 /** A section's loading state, while its route loads. */
 export function SectionPending({ section }: { readonly section: SectionId }) {
-  return <SectionPage section={section} state="loading" traceId={useTraceId()} />;
+  return (
+    <SectionPage section={section} state="loading" traceId={useTraceId()} />
+  );
 }
 
 /** A section's error state, when its route failed: the cause stays on the server (`router.tsx`). */

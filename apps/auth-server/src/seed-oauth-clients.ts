@@ -44,7 +44,9 @@ runSeedProcess(
     err: (line) => process.stderr.write(`${line}\n`),
   },
   // The repository's .env, which the seed always read in a checkout.
-  existsSync(join(checkout, 'pnpm-workspace.yaml')) ? { envFile: join(checkout, '.env') } : {}
+  existsSync(join(checkout, 'pnpm-workspace.yaml'))
+    ? { envFile: join(checkout, '.env') }
+    : {}
 ).then(
   (code) => {
     process.exitCode = code;

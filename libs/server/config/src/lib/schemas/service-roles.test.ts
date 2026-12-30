@@ -60,14 +60,18 @@ describe('serviceRolesEnvSchema', () => {
   });
 
   it('reports a bad SERVICE_ROLES under its own name', () => {
-    const result = serviceRolesEnvSchema.safeParse({ SERVICE_ROLES: 'api,frontend' });
+    const result = serviceRolesEnvSchema.safeParse({
+      SERVICE_ROLES: 'api,frontend',
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual(['SERVICE_ROLES']);
   });
 
   it('takes an https SIGNER_URL and refuses any other', () => {
     expect(
-      serviceRolesEnvSchema.parse({ SIGNER_URL: 'https://signer.internal:3443' }).SIGNER_URL
+      serviceRolesEnvSchema.parse({
+        SIGNER_URL: 'https://signer.internal:3443',
+      }).SIGNER_URL
     ).toBe('https://signer.internal:3443');
     for (const value of ['http://signer.internal', 'signer.internal']) {
       const result = serviceRolesEnvSchema.safeParse({ SIGNER_URL: value });
@@ -96,7 +100,10 @@ describe('jwtEnvSchema under the role switch', () => {
 
   it('requires no private key where the signer runs either: the key store holds the keys (#491)', () => {
     for (const roles of [undefined, 'all', 'api,signer']) {
-      const result = jwtEnvSchema.safeParse({ ...issuer, SERVICE_ROLES: roles });
+      const result = jwtEnvSchema.safeParse({
+        ...issuer,
+        SERVICE_ROLES: roles,
+      });
       expect(result.success, roles).toBe(true);
       expect(result.data?.JWT_PRIVATE_KEY, roles).toBeUndefined();
     }
@@ -118,16 +125,25 @@ describe('jwtEnvSchema under the role switch', () => {
 });
 
 describe('cryptoEnvSchema under the role switch', () => {
-  const hybrid = { HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+  const hybrid = {
+    HYBRID_SIGNING_ENABLED: 'true',
+    SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
+  };
 
   it('allows hybrid signing on a process without the signer, which verifies hybrid tokens (#491)', () => {
-    const result = cryptoEnvSchema.safeParse({ ...hybrid, SERVICE_ROLES: 'api,web' });
+    const result = cryptoEnvSchema.safeParse({
+      ...hybrid,
+      SERVICE_ROLES: 'api,web',
+    });
     expect(result.success).toBe(true);
     expect(result.data?.HYBRID_SIGNING_ENABLED).toBe(true);
   });
 
   it('allows it where the signer runs, with no ML-DSA key variable: the key store holds the pair (#491)', () => {
-    const result = cryptoEnvSchema.safeParse({ ...hybrid, SERVICE_ROLES: 'api,signer' });
+    const result = cryptoEnvSchema.safeParse({
+      ...hybrid,
+      SERVICE_ROLES: 'api,signer',
+    });
     expect(result.success).toBe(true);
   });
 });
@@ -135,7 +151,9 @@ describe('cryptoEnvSchema under the role switch', () => {
 describe('keyMaterialProblems', () => {
   it('finds nothing where the signer runs', () => {
     expect(keyMaterialProblems(['signer'], { KEK: 'a2V5' })).toEqual([]);
-    expect(keyMaterialProblems(SERVICE_ROLE_NAMES, { JWT_PRIVATE_KEY: 'pem' })).toEqual([]);
+    expect(
+      keyMaterialProblems(SERVICE_ROLE_NAMES, { JWT_PRIVATE_KEY: 'pem' })
+    ).toEqual([]);
   });
 
   it('names each key variable of a process without the signer, in order', () => {
@@ -151,8 +169,8 @@ describe('keyMaterialProblems', () => {
 
   it('writes the roles as the operator would', () => {
     expect(describeServiceRoles(SERVICE_ROLE_NAMES)).toBe('all');
-    expect(keyMaterialProblems(['web', 'api'], { KEK: 'a2V5' })[0]?.message).toContain(
-      'SERVICE_ROLES=web,api'
-    );
+    expect(
+      keyMaterialProblems(['web', 'api'], { KEK: 'a2V5' })[0]?.message
+    ).toContain('SERVICE_ROLES=web,api');
   });
 });

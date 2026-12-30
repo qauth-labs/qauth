@@ -27,13 +27,13 @@ describe('user_required_actions (#635)', () => {
     const config = getTableConfig(userRequiredActions);
     expect(config.name).toBe('user_required_actions');
     const unique = config.indexes.find(
-      (index) => index.config.name === 'idx_user_required_actions_user_action_unique'
+      (index) =>
+        index.config.name === 'idx_user_required_actions_user_action_unique'
     );
     expect(unique?.config.unique).toBe(true);
-    expect(unique?.config.columns.map((column) => (column as { name: string }).name)).toEqual([
-      'user_id',
-      'action',
-    ]);
+    expect(
+      unique?.config.columns.map((column) => (column as { name: string }).name)
+    ).toEqual(['user_id', 'action']);
     expect(config.checks.map((check) => check.name).sort()).toEqual([
       'user_required_actions_action_known',
       'user_required_actions_requester_pair',

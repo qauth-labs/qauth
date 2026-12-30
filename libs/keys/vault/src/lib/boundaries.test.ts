@@ -4,8 +4,8 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
 import { defined } from '@qauth-labs/shared-testing/defined';
-import * as ts from 'typescript';
-import { assert, beforeAll, describe, expect, it } from 'vitest';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The Nx constraints of `.oxlintrc.json` for a KEK adapter (ADR-019
@@ -18,12 +18,19 @@ import { assert, beforeAll, describe, expect, it } from 'vitest';
  *   so the auth server and the signer's wiring ship without it.
  */
 
+/** The TypeScript compiler, a process of its own: it reads `.oxlintrc.json`, which has comments. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(__dirname, '../../../../..');
 const IN_ADAPTER = join(WORKSPACE_ROOT, 'libs/keys/vault/src/lib/sample.ts');
 
-const ADAPTER_RULE = 'A project tagged with "type:kek-adapter" can only depend on libs tagged with';
-const SERVER_RULE = 'A project tagged with "scope:server" can only depend on libs tagged with';
-const NO_DEPENDENTS_RULE = 'can not depend on libs tagged with "type:kek-adapter"';
+const ADAPTER_RULE =
+  'A project tagged with "type:kek-adapter" can only depend on libs tagged with';
+const SERVER_RULE =
+  'A project tagged with "scope:server" can only depend on libs tagged with';
+const NO_DEPENDENTS_RULE =
+  'can not depend on libs tagged with "type:kek-adapter"';
 
 /**
  * What the test loads, through `require` because Oxlint and Nx publish these
@@ -35,7 +42,11 @@ type TestFn = (text: string, fn: () => void) => void;
 const { RuleTester } = requireFromHere('oxlint/plugins-dev') as {
   RuleTester: {
     new (): {
-      run(name: string, rule: unknown, tests: { valid: object[]; invalid: object[] }): void;
+      run(
+        name: string,
+        rule: unknown,
+        tests: { valid: object[]; invalid: object[] }
+      ): void;
     };
     describe: TestFn;
     it: TestFn;
@@ -70,16 +81,24 @@ function nxCachesPresent(): boolean {
  */
 function boundaryOptions(): unknown {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
-  const overrides = (config as { overrides: Array<{ files: string[]; rules?: object }> }).overrides;
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
+  if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
+  const overrides = (
+    config as { overrides: Array<{ files: string[]; rules?: object }> }
+  ).overrides;
   const [block] = overrides.filter(
-    (override) => override.rules && 'qauth/enforce-module-boundaries' in override.rules
+    (override) =>
+      override.rules && 'qauth/enforce-module-boundaries' in override.rules
   );
   assert.isDefined(block);
   expect(block.files).toContain('**/*.ts');
   return defined(
-    (block.rules as Record<string, [string, unknown]>)['qauth/enforce-module-boundaries']
+    (block.rules as Record<string, [string, unknown]>)[
+      'qauth/enforce-module-boundaries'
+    ]
   )[1];
 }
 

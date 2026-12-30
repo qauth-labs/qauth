@@ -20,6 +20,7 @@ and a schema change no unit test could see.
 | Documentation guards | `pnpm exec nx test docs-site`                                     | part of the unit tier          | Drift between this site and the tree it describes                       |
 | Docs checks          | `pnpm exec nx test docs-checks`                                   | part of the unit tier          | Generated pages and docs links out of step with the libraries           |
 | Wire suite           | `pnpm nx run wire-suite:run`                                      | the `wire-suite` job           | What a client sees over HTTP from the built image                       |
+| Flow graphs          | `pnpm nx run graphs:verify`                                       | the `affected (verify)` job    | A flow graph out of step with its rules, its kit or the code it cites   |
 | Stable surface       | `pnpm stable-surface`                                             | the `stable-surface` job       | A surface out of step with the code or the last release                 |
 | Migration policy     | `pnpm exec nx run infra-db:migration-policy`                      | the `affected (typecheck)` job | A destructive or edited migration ([policy](/extend/migration-policy/)) |
 | Upgrade grants       | `node scripts/upgrade-grants/check.mjs`                           | the `docs-checks` job          | A new grant with no line in the [upgrade guide](/operate/upgrades/)     |
@@ -61,15 +62,17 @@ pnpm exec nx test account-console -- --project browser # the browser tests alone
 - **Pass configuration in.** The code under test takes what it reads of the deployment as an argument
   (`AuthServerClient` in the developer portal), so a test needs no mock of a configuration module.
 
-These tests load one component at a time. Whole pages, with their accessibility, phone layout and
-screenshots, are `apps/ui-checks`' subject, against the built apps.
+These tests load one component at a time. Whole pages, with their accessibility and phone
+layout, are `apps/ui-checks`' subject, against the built apps. Screenshots are compared for `libs/ui`'s
+components only, on the component gallery's pages. The state gallery (`nx run ui-checks:gallery`) captures
+each state the flows' bindings lead to, and compares only the fixture page it is proven on.
 
 ### The honest limitation
 
 **`apps/auth-server`'s route tests do not boot the app.** Read one before you trust one — take
 `apps/auth-server/src/app/routes/oauth/revoke.test.ts`. It mocks the environment module wholesale
-(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:38`) and builds a hand-written stand-in for
-the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:73`) whose
+(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:50`) and builds a hand-written stand-in for
+the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:87`) whose
 `withTypeProvider().post()` simply captures the handler function so the test can call it directly.
 Repositories, the password hasher, and the JWT utilities are all `vi.fn()` stubs.
 
@@ -197,7 +200,7 @@ failure anywhere else.
 
 Locally, an integration suite skips when Docker is not running. On CI it does not: inside
 `requireDockerOrSkip` there is a CI branch that throws instead of skipping
-(`libs/shared/testing/src/lib/pg-testcontainer.ts:361`), with a message explaining that skipping
+(`libs/shared/testing/src/lib/pg-testcontainer.ts:407`), with a message explaining that skipping
 "turns the run into a green no-op". The `integration` job in `ci.yml` runs on
 a GitHub-hosted runner, which ships a Docker daemon, so the throw is unreachable in practice — it
 exists so that a runner _without_ one fails loudly instead of reporting success.
@@ -210,9 +213,11 @@ it, named in that project's `project.json`. A suite that starts reading a file o
 a published document or another app's source, must name the file there too, or a change to that
 file alone will not run the suite.
 
-Three runners share the suites. Each runs every affected project's `test-integration` with its own
-shard of the files (`QAUTH_INTEGRATION_SHARD`, which `vitest.integration.config.mts` reads), so
-every file runs exactly once, and the `integration` check passes when all three shards do. To run
+Six runners share the suites. Three run the affected projects' `test-integration` with a shard of
+the files each (`QAUTH_INTEGRATION_SHARD`, which `vitest.integration.config.mts` reads), so every
+file runs exactly once. The other three share the projects that start whole deployments with Docker
+Compose (`consoles-e2e`, `distributed-e2e` and `examples`), split by the same variable. The
+`integration` check passes when all six do. To run
 one shard locally, set the variable: `QAUTH_INTEGRATION_SHARD=2/3 pnpm exec nx run auth-server:test-integration`.
 
 ## Tier 3 — the repo-wide coverage gate
@@ -231,7 +236,8 @@ container-backed suite grows.
 
 CI runs this in its **own job**, `coverage`, and has no job for the
 per-project `test` targets: this one run holds every one of those tests, under the same settings.
-The threshold is evaluated once across the whole fast unit suite rather than per project. Running
+Two runners share its files, and the job merges their reports, so
+the threshold is evaluated once across the whole fast unit suite rather than per project. Running
 `nx affected -t test` locally therefore tells you nothing about the gate; run the command above
 before assuming a large deletion is safe.
 
@@ -256,7 +262,7 @@ re-run with `--skip-nx-cache` before concluding anything.
 ### The docs-site target's extra `inputs`
 
 `apps/docs-site/project.json:32` overrides the inferred `inputs` array, and the description at
-`apps/docs-site/project.json:46` explains every entry. The short version: several of this
+`apps/docs-site/project.json:49` explains every entry. The short version: several of this
 project's guards read files **outside** `apps/docs-site` at runtime — `README.md`, `docs/*.md`,
 the auth-server route tree, and (coarsely) every `.ts` file under `apps/` and `libs/`. Nx hashes
 only what a target declares, so without those declarations, editing the thing a guard checks left
@@ -278,8 +284,8 @@ assertions that this site has not drifted from the tree.
 
 | Guard               | Entry point                                              | Fails when                                                                      |
 | ------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Link resolution     | `apps/docs-site/src/invariants/link-resolution.ts:177`   | A link points at a route, heading anchor, or repository file that is not there  |
-| `path:line` anchors | `apps/docs-site/src/invariants/anchor-validity.ts:81`    | A quoted `path:line` names a missing file, or a symbol quoted beside it is gone |
+| Link resolution     | `apps/docs-site/src/invariants/link-resolution.ts:185`   | A link points at a route, heading anchor, or repository file that is not there  |
+| `path:line` anchors | `apps/docs-site/src/invariants/anchor-validity.ts:85`    | A quoted `path:line` names a missing file, or a symbol quoted beside it is gone |
 | Endpoint coverage   | `apps/docs-site/src/invariants/endpoint-coverage.ts:127` | The route tree, `openapi.json`, and the API reference page disagree on paths    |
 | Status claims       | `apps/docs-site/src/invariants/status-claims.ts:21`      | Prose calls a feature unbuilt while its evidence path exists on disk            |
 
@@ -310,7 +316,7 @@ These are the limits **by construction**, not gaps waiting to be filled:
   behaves — a client library's defaults, a browser's cookie policy, what a specification requires —
   has nothing in the repo to check it against and is outside their reach entirely. Those claims are
   carried by `lastVerified` and human review, nothing else.
-- **Line numbers in anchors are not checked.** `apps/docs-site/src/invariants/anchor-validity.ts:77`
+- **Line numbers in anchors are not checked.** `apps/docs-site/src/invariants/anchor-validity.ts:81`
   says so directly: they "drift on every unrelated edit above them, and a guard that fails on
   innocent edits gets disabled". A wrong line number survives a green run silently — so when you
   write one, open the file and count. This has already produced a round of corrections on another
@@ -352,7 +358,9 @@ images from the pull request, starts them with Postgres 18 and Redis 7, seeds th
 `apps/wire-suite/seed/clients.json`, and runs the suite with the rate limits raised. It is not
 affected-scoped, for the same reason as the image smoke test: almost any change can break the
 image. Its JSON report joins the unit suite's in the spec-conformance matrix, so a wire test that
-cites a registered spec section counts as evidence for that row.
+cites a registered spec section counts as evidence for that row. On the same server the job then has
+delurio replay the protocol flows that have a binding, which holds each state to the answer its flow
+graph gives (`graphs/README.md`, "What CI runs").
 
 Four rules keep it honest:
 

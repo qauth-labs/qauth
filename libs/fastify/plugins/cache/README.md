@@ -329,7 +329,10 @@ fastify.post('/session-demo', async (request, reply) => {
   await fastify.sessionUtils.setSession(userId, sessionData, 3600);
 
   // Or use direct Redis access
-  await fastify.redis.set(`user:${userId}:last-login`, new Date().toISOString());
+  await fastify.redis.set(
+    `user:${userId}:last-login`,
+    new Date().toISOString()
+  );
 
   return { success: true };
 });

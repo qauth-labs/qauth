@@ -70,9 +70,13 @@ function engineClassify<T extends object>(classify: T): T {
  * engine defines them: its id and its `classify` both. The approval gate lets
  * these through, and no renderer is asked of them.
  */
-export function isApprovalEngineOperation(operation: AdminOperation | undefined): boolean {
+export function isApprovalEngineOperation(
+  operation: AdminOperation | undefined
+): boolean {
   // oxlint-disable-next-line typescript/unbound-method -- its brand is read, it is not called
-  const classify = operation?.classify as (object & { [ENGINE_CLASSIFY]?: unknown }) | undefined;
+  const classify = operation?.classify as
+    | (object & { [ENGINE_CLASSIFY]?: unknown })
+    | undefined;
   return (
     operation !== undefined &&
     ENGINE_IDS.has(operation.id) &&
@@ -125,8 +129,15 @@ function declarationOf(
     class: operation.class,
     effects: [...operation.effects],
     permissions:
-      showsState && operation.loadState !== undefined && operation.masksState !== true
-        ? [...new Set([...needed, ...needed.flatMap((id) => readPermissionOf(permissions, id))])]
+      showsState &&
+      operation.loadState !== undefined &&
+      operation.masksState !== true
+        ? [
+            ...new Set([
+              ...needed,
+              ...needed.flatMap((id) => readPermissionOf(permissions, id)),
+            ]),
+          ]
         : needed,
   };
 }
@@ -136,7 +147,10 @@ function declarationOf(
  * `clients.security`, `realms.read` for `realms.policies.security`; none when
  * the catalog has none.
  */
-function readPermissionOf(permissions: PermissionRegistry, id: string): string[] {
+function readPermissionOf(
+  permissions: PermissionRegistry,
+  id: string
+): string[] {
   const area = id.split('.').slice(0, -1);
   for (; area.length > 0; area.pop()) {
     const read = [...area, 'read'].join('.');
@@ -159,7 +173,9 @@ interface CancelState {
 async function loadCancelState(request: FastifyRequest): Promise<CancelState> {
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('approvals.cancel reads its approval only behind the admin pipeline');
+    throw new Error(
+      'approvals.cancel reads its approval only behind the admin pipeline'
+    );
   }
   const { approvalId } = request.params as { approvalId: string };
   const approval = await request.server.repositories.adminApprovals.findById(
@@ -176,7 +192,10 @@ async function loadCancelState(request: FastifyRequest): Promise<CancelState> {
   ) {
     throw new NotFoundError('Approval', approvalId);
   }
-  return { operationId: approval.operationId, version: approvalVersion(approval) };
+  return {
+    operationId: approval.operationId,
+    version: approvalVersion(approval),
+  };
 }
 
 /**

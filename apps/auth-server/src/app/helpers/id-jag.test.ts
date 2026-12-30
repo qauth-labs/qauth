@@ -67,15 +67,23 @@ beforeAll(async () => {
 });
 
 /** The realm's JWKS, as `/.well-known/jwks.json` of the realm serves it. */
-async function realmJwks(realm: { readonly id: string }): Promise<{ keys: JWK[] }> {
+async function realmJwks(realm: {
+  readonly id: string;
+}): Promise<{ keys: JWK[] }> {
   const jwks = await SIGNER.signer.getJwks('local', realm.id);
   return { keys: [...jwks.keys] };
 }
 
 /** The `kid` of the realm's active EdDSA `token_signing` key, as the signer lists it. */
 async function realmEdDsaKid(realm: { readonly id: string }): Promise<string> {
-  const keys = await SIGNER.signer.getVerificationKeys('local', realm.id, 'token_signing');
-  const active = keys.filter((key) => key.algorithm === 'EdDSA' && key.status === 'active');
+  const keys = await SIGNER.signer.getVerificationKeys(
+    'local',
+    realm.id,
+    'token_signing'
+  );
+  const active = keys.filter(
+    (key) => key.algorithm === 'EdDSA' && key.status === 'active'
+  );
   expect(active).toHaveLength(1);
   return defined(active[0]).kid;
 }
@@ -94,8 +102,12 @@ function trustedResolver(overrides?: {
   key?: Awaited<ReturnType<typeof importPublicSigningKey>>;
 }): IdJagIssuerKeyResolver {
   return vi.fn(async (request) => {
-    if (request.issuer !== IDP_ISSUER && request.issuer !== `${IDP_ISSUER}/`) return undefined;
-    return { key: overrides?.key ?? idpPublicKey, identifier: overrides?.identifier ?? IDP_ISSUER };
+    if (request.issuer !== IDP_ISSUER && request.issuer !== `${IDP_ISSUER}/`)
+      return undefined;
+    return {
+      key: overrides?.key ?? idpPublicKey,
+      identifier: overrides?.identifier ?? IDP_ISSUER,
+    };
   });
 }
 
@@ -121,7 +133,9 @@ interface AssertionOverrides {
 
 let jtiCounter = 0;
 
-async function makeAssertion(overrides: AssertionOverrides = {}): Promise<string> {
+async function makeAssertion(
+  overrides: AssertionOverrides = {}
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const iat = overrides.iat ?? now;
   const exp = overrides.exp ?? iat + 120;
@@ -141,7 +155,10 @@ async function makeAssertion(overrides: AssertionOverrides = {}): Promise<string
   if (overrides.extraClaims) Object.assign(payload, overrides.extraClaims);
 
   return new SignJWT(payload)
-    .setProtectedHeader({ alg: overrides.alg ?? 'EdDSA', typ: overrides.typ ?? ID_JAG_TYP })
+    .setProtectedHeader({
+      alg: overrides.alg ?? 'EdDSA',
+      typ: overrides.typ ?? ID_JAG_TYP,
+    })
     .sign(overrides.key ?? idpPrivateKey);
 }
 
@@ -149,11 +166,19 @@ async function makeAssertion(overrides: AssertionOverrides = {}): Promise<string
 function fastifyStub() {
   const store = new Map<string, string>();
   const redis = {
-    set: vi.fn(async (key: string, value: string, _ex?: string, _ttl?: number, nx?: string) => {
-      if (nx === 'NX' && store.has(key)) return null;
-      store.set(key, value);
-      return 'OK';
-    }),
+    set: vi.fn(
+      async (
+        key: string,
+        value: string,
+        _ex?: string,
+        _ttl?: number,
+        nx?: string
+      ) => {
+        if (nx === 'NX' && store.has(key)) return null;
+        store.set(key, value);
+        return 'OK';
+      }
+    ),
     get: vi.fn(async (key: string) => store.get(key) ?? null),
   };
   return {
@@ -171,7 +196,10 @@ function fastifyStub() {
 }
 
 beforeEach(async () => {
-  idpPrivateKey = (await importPKCS8(IDP_KEYS.privateKeyPem, 'EdDSA')) as CryptoKey;
+  idpPrivateKey = (await importPKCS8(
+    IDP_KEYS.privateKeyPem,
+    'EdDSA'
+  )) as CryptoKey;
   idpPublicKey = await importPublicSigningKey(IDP_KEYS.publicKeyPem, 'EdDSA');
   ENV.ID_JAG_ENABLED = true;
   ENV.ID_JAG_TRUSTED_ISSUERS = [IDP_ISSUER];
@@ -196,7 +224,9 @@ async function expectRejection(
 describe('validateIdJagAssertion — happy path', () => {
   it('accepts a well-formed assertion from an allowlisted issuer', async () => {
     const { fastify } = fastifyStub();
-    const assertion = await makeAssertion({ scope: 'chat.read chat.history chat.read' });
+    const assertion = await makeAssertion({
+      scope: 'chat.read chat.history chat.read',
+    });
 
     const validated = await validateIdJagAssertion(fastify, REALM, {
       assertion,
@@ -280,9 +310,9 @@ describe('validateIdJagAssertion — deny paths', () => {
 
   it('rejects `alg: none` before any key is resolved', async () => {
     const { fastify } = fastifyStub();
-    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: ID_JAG_TYP })).toString(
-      'base64url'
-    );
+    const header = Buffer.from(
+      JSON.stringify({ alg: 'none', typ: ID_JAG_TYP })
+    ).toString('base64url');
     const payload = Buffer.from(
       JSON.stringify({
         jti: 'x',
@@ -357,7 +387,10 @@ describe('validateIdJagAssertion — deny paths', () => {
   it('rejects an assertion signed with a key the issuer does not publish', async () => {
     const { fastify } = fastifyStub();
     const otherKeys = generateEd25519Pem();
-    const otherPrivate = (await importPKCS8(otherKeys.privateKeyPem, 'EdDSA')) as CryptoKey;
+    const otherPrivate = (await importPKCS8(
+      otherKeys.privateKeyPem,
+      'EdDSA'
+    )) as CryptoKey;
     const assertion = await makeAssertion({ key: otherPrivate });
 
     await expectRejection(
@@ -373,7 +406,9 @@ describe('validateIdJagAssertion — deny paths', () => {
 
   it('rejects an `aud` that is not this authorization server', async () => {
     const { fastify } = fastifyStub();
-    const assertion = await makeAssertion({ aud: 'https://someone-else.example.com' });
+    const assertion = await makeAssertion({
+      aud: 'https://someone-else.example.com',
+    });
 
     await expectRejection(
       validateIdJagAssertion(fastify, REALM, {
@@ -411,7 +446,9 @@ describe('validateIdJagAssertion — deny paths', () => {
 
   it('rejects a MULTI-VALUED `aud` even when it contains this server', async () => {
     const { fastify } = fastifyStub();
-    const assertion = await makeAssertion({ aud: [AS_ISSUER, 'https://other-as.example.com'] });
+    const assertion = await makeAssertion({
+      aud: [AS_ISSUER, 'https://other-as.example.com'],
+    });
 
     await expectRejection(
       validateIdJagAssertion(fastify, REALM, {
@@ -435,7 +472,9 @@ describe('validateIdJagAssertion — deny paths', () => {
     const { fastify } = fastifyStub();
     const assertion = await makeAssertion({
       extraClaims: {
-        authorization_details: [{ type: 'payment_initiation', actions: ['initiate'] }],
+        authorization_details: [
+          { type: 'payment_initiation', actions: ['initiate'] },
+        ],
       },
     });
 
@@ -602,7 +641,9 @@ describe('validateIdJagAssertion — deny paths', () => {
         assertion,
         expectedClientId: CLIENT_ID,
         realm: 'master',
-        resolver: trustedResolver({ identifier: 'https://someone-else.example.com' }),
+        resolver: trustedResolver({
+          identifier: 'https://someone-else.example.com',
+        }),
       }),
       'issuer_invalid'
     );
@@ -645,9 +686,13 @@ describe('validateIdJagAssertion — no self-issuance (ADR-011 gate 5)', () => {
     const { fastify } = fastifyStub();
     // The realm's genuine public key, from its JWKS: only gate 5 refuses it.
     const kid = await realmEdDsaKid(REALM);
-    const realmKey = (await realmJwks(REALM)).keys.find((key) => key.kid === kid);
+    const realmKey = (await realmJwks(REALM)).keys.find(
+      (key) => key.kid === kid
+    );
     expect(realmKey).toBeDefined();
-    const resolver = trustEverything((await importJWK(realmKey as JWK, 'EdDSA')) as CryptoKey);
+    const resolver = trustEverything(
+      (await importJWK(realmKey as JWK, 'EdDSA')) as CryptoKey
+    );
     const minted = await mintIdJag(fastify, REALM, {
       subject: 'user-1',
       audience: AS_ISSUER,
@@ -700,7 +745,10 @@ describe('validateIdJagAssertion — replay protection', () => {
     const { fastify, redis } = fastifyStub();
     const skew = ENV.ID_JAG_CLOCK_SKEW_LEEWAY - 5;
     const iat = Math.floor(Date.now() / 1000) + skew;
-    const assertion = await makeAssertion({ iat, exp: iat + ENV.ID_JAG_MAX_ASSERTION_LIFETIME });
+    const assertion = await makeAssertion({
+      iat,
+      exp: iat + ENV.ID_JAG_MAX_ASSERTION_LIFETIME,
+    });
 
     await validateIdJagAssertion(fastify, REALM, {
       assertion,
@@ -748,12 +796,20 @@ describe('validateIdJagAssertion — replay protection', () => {
     const { fastify, store } = fastifyStub();
     const secondIssuer = 'https://idp2.example.com';
     const secondKeys = generateEd25519Pem();
-    const secondPrivate = (await importPKCS8(secondKeys.privateKeyPem, 'EdDSA')) as CryptoKey;
-    const secondPublic = await importPublicSigningKey(secondKeys.publicKeyPem, 'EdDSA');
+    const secondPrivate = (await importPKCS8(
+      secondKeys.privateKeyPem,
+      'EdDSA'
+    )) as CryptoKey;
+    const secondPublic = await importPublicSigningKey(
+      secondKeys.publicKeyPem,
+      'EdDSA'
+    );
 
     const resolver: IdJagIssuerKeyResolver = vi.fn(async (request) => {
-      if (request.issuer === IDP_ISSUER) return { key: idpPublicKey, identifier: IDP_ISSUER };
-      if (request.issuer === secondIssuer) return { key: secondPublic, identifier: secondIssuer };
+      if (request.issuer === IDP_ISSUER)
+        return { key: idpPublicKey, identifier: IDP_ISSUER };
+      if (request.issuer === secondIssuer)
+        return { key: secondPublic, identifier: secondIssuer };
       return undefined;
     });
 
@@ -810,7 +866,9 @@ describe('validateIdJagAssertion — replay protection', () => {
 
   it('does not burn a jti for an assertion that fails verification', async () => {
     const { fastify, store } = fastifyStub();
-    const assertion = await makeAssertion({ aud: 'https://elsewhere.example.com' });
+    const assertion = await makeAssertion({
+      aud: 'https://elsewhere.example.com',
+    });
 
     await expectRejection(
       validateIdJagAssertion(fastify, REALM, {
@@ -839,7 +897,9 @@ describe('validateIdJagAssertion — the cnf binding (draft §9.8.1.2, ADR-011 g
 
   it('accepts a bound assertion with a proof under its key, and returns the key', async () => {
     const { fastify, store } = dpopOnStub();
-    const assertion = await makeAssertion({ extraClaims: { cnf: { jkt: BOUND_JKT } } });
+    const assertion = await makeAssertion({
+      extraClaims: { cnf: { jkt: BOUND_JKT } },
+    });
 
     const validated = await validateIdJagAssertion(fastify, REALM, {
       assertion,
@@ -875,7 +935,9 @@ describe('validateIdJagAssertion — the cnf binding (draft §9.8.1.2, ADR-011 g
     'refuses a bound assertion with %s, and leaves its jti unspent',
     async (_case, dpopOn, dpopThumbprint, reason) => {
       const { fastify, store } = dpopOn ? dpopOnStub() : fastifyStub();
-      const assertion = await makeAssertion({ extraClaims: { cnf: { jkt: BOUND_JKT } } });
+      const assertion = await makeAssertion({
+        extraClaims: { cnf: { jkt: BOUND_JKT } },
+      });
       const resolver = trustedResolver();
 
       await expectRejection(
@@ -926,7 +988,10 @@ describe('validateIdJagAssertion — the cnf binding (draft §9.8.1.2, ADR-011 g
   // without the proof of possession its issuer required.
   it.each([
     ['an mTLS certificate binding', { 'x5t#S256': 'c'.repeat(43) }],
-    ['jkt beside another method', { jkt: BOUND_JKT, 'x5t#S256': 'c'.repeat(43) }],
+    [
+      'jkt beside another method',
+      { jkt: BOUND_JKT, 'x5t#S256': 'c'.repeat(43) },
+    ],
     ['a bare jwk', { jwk: { kty: 'OKP', crv: 'Ed25519', x: 'x'.repeat(43) } }],
     ['an empty object', {}],
     ['null', null],
@@ -954,22 +1019,25 @@ describe('validateIdJagAssertion — the cnf binding (draft §9.8.1.2, ADR-011 g
     ['too long', 'b'.repeat(44)],
     ['not base64url', `${'b'.repeat(42)}=`],
     ['not a string', 43],
-  ])('refuses a cnf.jkt that is %s as a malformed claim', async (_case, jkt) => {
-    const { fastify, store } = dpopOnStub();
-    const assertion = await makeAssertion({ extraClaims: { cnf: { jkt } } });
+  ])(
+    'refuses a cnf.jkt that is %s as a malformed claim',
+    async (_case, jkt) => {
+      const { fastify, store } = dpopOnStub();
+      const assertion = await makeAssertion({ extraClaims: { cnf: { jkt } } });
 
-    await expectRejection(
-      validateIdJagAssertion(fastify, REALM, {
-        assertion,
-        expectedClientId: CLIENT_ID,
-        dpopThumbprint: typeof jkt === 'string' ? jkt : BOUND_JKT,
-        realm: 'master',
-        resolver: trustedResolver(),
-      }),
-      'claims_invalid'
-    );
-    expect(store.size).toBe(0);
-  });
+      await expectRejection(
+        validateIdJagAssertion(fastify, REALM, {
+          assertion,
+          expectedClientId: CLIENT_ID,
+          dpopThumbprint: typeof jkt === 'string' ? jkt : BOUND_JKT,
+          realm: 'master',
+          resolver: trustedResolver(),
+        }),
+        'claims_invalid'
+      );
+      expect(store.size).toBe(0);
+    }
+  );
 });
 
 describe('mintIdJag', () => {
@@ -992,7 +1060,17 @@ describe('mintIdJag', () => {
 
     const claims = decodeJwt(minted.assertion) as Record<string, unknown>;
     expect(Object.keys(claims).sort()).toEqual(
-      ['aud', 'client_id', 'exp', 'iat', 'iss', 'jti', 'resource', 'scope', 'sub'].sort()
+      [
+        'aud',
+        'client_id',
+        'exp',
+        'iat',
+        'iss',
+        'jti',
+        'resource',
+        'scope',
+        'sub',
+      ].sort()
     );
     expect(claims['iss']).toBe(AS_ISSUER);
     expect(claims['sub']).toBe('user-uuid-1');
@@ -1121,7 +1199,9 @@ describe('mintIdJag', () => {
     });
 
     expect(decodeJwt(minted.assertion).iss).toBe(REALM_B.issuer);
-    expect(decodeProtectedHeader(minted.assertion).kid).toBe(await realmEdDsaKid(REALM_B));
+    expect(decodeProtectedHeader(minted.assertion).kid).toBe(
+      await realmEdDsaKid(REALM_B)
+    );
     await expect(
       jwtVerify(minted.assertion, createLocalJWKSet(await realmJwks(REALM_B)), {
         issuer: REALM_B.issuer,

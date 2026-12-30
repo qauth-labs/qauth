@@ -6,10 +6,16 @@ import { parseArgs } from 'node:util';
 
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { passwordPlugin } from '@qauth-labs/fastify-plugin-password';
-import { defaultsFromEnv, realmPolicyPlugin } from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  defaultsFromEnv,
+  realmPolicyPlugin,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 import { TOTP_SECRET_BYTES } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { signerPlugin } from '@qauth-labs/fastify-plugin-signer';
-import { passwordEnvSchema, webauthnEnvSchema } from '@qauth-labs/server-config';
+import {
+  passwordEnvSchema,
+  webauthnEnvSchema,
+} from '@qauth-labs/server-config';
 import { IMPORT_HASH_LIMITS } from '@qauth-labs/shared-validation';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -18,9 +24,19 @@ import type { JobLease } from '../jobs/job-runner';
 import { ADMIN_ROLE_CATALOG } from './admin-roles';
 import type { BreakGlassOperator } from './break-glass';
 import { hostOperator } from './break-glass-host';
-import { type ImportCounts, importUsers, type ReportEntry } from './import-users';
-import { createImportStore, type ImportEnvironment } from './import-users-store';
-import { createRetirementStore, retireImportedHashes } from './retire-imported-hashes';
+import {
+  type ImportCounts,
+  importUsers,
+  type ReportEntry,
+} from './import-users';
+import {
+  createImportStore,
+  type ImportEnvironment,
+} from './import-users-store';
+import {
+  createRetirementStore,
+  retireImportedHashes,
+} from './retire-imported-hashes';
 import { totpCipher } from './totp-sign-in';
 
 /**
@@ -125,7 +141,8 @@ run it again).`;
  * reads once which source subjects were imported before, so two runs side by
  * side could give one source subject two accounts.
  */
-export const importLockName = (realmId: string): string => `import-users:${realmId}`;
+export const importLockName = (realmId: string): string =>
+  `import-users:${realmId}`;
 
 /** What a hash of the server costs, as the server reads it: the cost of a retired one. */
 const PASSWORD_COST_SCHEMA = passwordEnvSchema.pick({
@@ -154,7 +171,11 @@ export type ImportCommand =
       readonly report: string;
       readonly dryRun: boolean;
     }
-  | { readonly action: 'retire'; readonly realm: string; readonly dryRun: boolean };
+  | {
+      readonly action: 'retire';
+      readonly realm: string;
+      readonly dryRun: boolean;
+    };
 
 /**
  * Read the command's arguments.
@@ -162,7 +183,9 @@ export type ImportCommand =
  * @returns `'help'` for `--help` or `-h`
  * @throws ImportUsageError for an unknown option or a missing one
  */
-export function parseImportArguments(argv: readonly string[]): ImportCommand | 'help' {
+export function parseImportArguments(
+  argv: readonly string[]
+): ImportCommand | 'help' {
   let values;
   try {
     ({ values } = parseArgs({
@@ -178,7 +201,9 @@ export function parseImportArguments(argv: readonly string[]): ImportCommand | '
       strict: true,
     }));
   } catch (error) {
-    throw new ImportUsageError(error instanceof Error ? error.message : String(error));
+    throw new ImportUsageError(
+      error instanceof Error ? error.message : String(error)
+    );
   }
   if (values.help === true) return 'help';
   const { realm, file, report } = values;
@@ -192,8 +217,12 @@ export function parseImportArguments(argv: readonly string[]): ImportCommand | '
     }
     return { action: 'retire', realm, dryRun };
   }
-  if (!file) throw new ImportUsageError('Name the file of records: --file=<path>.');
-  if (!report) throw new ImportUsageError('Name the file to write the report to: --report=<path>.');
+  if (!file)
+    throw new ImportUsageError('Name the file of records: --file=<path>.');
+  if (!report)
+    throw new ImportUsageError(
+      'Name the file to write the report to: --report=<path>.'
+    );
   return { action: 'import', realm, file, report, dryRun };
 }
 
@@ -219,15 +248,19 @@ export interface ImportProcessOptions {
  */
 export function importFailure(error: unknown): string {
   let current = error;
-  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
+  while (current instanceof Error && current.cause instanceof Error)
+    current = current.cause;
   if (current instanceof AggregateError && current.errors[0] instanceof Error) {
     current = current.errors[0];
   }
   if (!(current instanceof Error)) return 'an unknown error';
-  if ('params' in current || 'query' in current) return 'a database statement failed';
+  if ('params' in current || 'query' in current)
+    return 'a database statement failed';
   const { code } = current as { readonly code?: unknown };
   const message = current.message === '' ? current.name : current.message;
-  return typeof code === 'string' && !message.includes(code) ? `${message} (${code})` : message;
+  return typeof code === 'string' && !message.includes(code)
+    ? `${message} (${code})`
+    : message;
 }
 
 /** The report's lines: one JSON object per record. */
@@ -267,12 +300,16 @@ function printCounts(counts: ImportCounts, io: ImportIo): void {
  * @throws TypeError for bytes that are not UTF-8, rather than import a record
  *   with a replacement character in it
  */
-export async function* readImportLines(input: FileHandle): AsyncGenerator<string, void, undefined> {
+export async function* readImportLines(
+  input: FileHandle
+): AsyncGenerator<string, void, undefined> {
   // Drops a leading byte order mark.
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let rest = '';
   for await (const chunk of input.createReadStream()) {
-    const lines = (rest + decoder.decode(chunk as Buffer, { stream: true })).split('\n');
+    const lines = (
+      rest + decoder.decode(chunk as Buffer, { stream: true })
+    ).split('\n');
     rest = lines.pop() as string;
     yield* lines;
   }
@@ -340,7 +377,10 @@ export async function runImportProcess(
 }
 
 /** The database and nothing else: no route and no listening port. */
-async function connect(server: FastifyInstance, databaseUrl: string): Promise<void> {
+async function connect(
+  server: FastifyInstance,
+  databaseUrl: string
+): Promise<void> {
   await server.register(databasePlugin, {
     // One connection holds the realm's import lock, and the run uses the others.
     config: { connectionString: databaseUrl, pool: { max: 3, min: 0 } },
@@ -371,7 +411,9 @@ function totpSealing(
   realmId: string,
   environ: Record<string, string | undefined>,
   io: ImportIo
-): Pick<ImportEnvironment, 'totpCipher'> & { readonly close: () => Promise<void> } {
+): Pick<ImportEnvironment, 'totpCipher'> & {
+  readonly close: () => Promise<void>;
+} {
   let signing: FastifyInstance | undefined;
   let cipher: ReturnType<ImportEnvironment['totpCipher']> | undefined;
   const open: ImportEnvironment['totpCipher'] = async () => {
@@ -386,7 +428,11 @@ function totpSealing(
       });
       await signing.ready();
       const made = totpCipher(signing);
-      await made.seal({ realmId, userId: randomUUID(), secret: randomBytes(TOTP_SECRET_BYTES) });
+      await made.seal({
+        realmId,
+        userId: randomUUID(),
+        secret: randomBytes(TOTP_SECRET_BYTES),
+      });
       return made;
     } catch (error) {
       io.err(
@@ -413,18 +459,23 @@ async function takeRealm(
   server: FastifyInstance,
   { realm: name, dryRun }: ImportCommand,
   io: ImportIo
-): Promise<{ readonly id: string; readonly lease: JobLease | null } | undefined> {
+): Promise<
+  { readonly id: string; readonly lease: JobLease | null } | undefined
+> {
   const realm = await server.repositories.realms.findByName(name);
   if (realm === undefined) {
     io.err(`Realm "${name}" not found. Nothing was written.`);
     return undefined;
   }
   if (dryRun) return { id: realm.id, lease: null };
-  const lease = await createAdvisoryJobLock(server.dbPool, server.log).tryAcquire(
-    importLockName(realm.id)
-  );
+  const lease = await createAdvisoryJobLock(
+    server.dbPool,
+    server.log
+  ).tryAcquire(importLockName(realm.id));
   if (lease === null) {
-    io.err(`Another import into realm "${name}" is running. Nothing was written.`);
+    io.err(
+      `Another import into realm "${name}" is running. Nothing was written.`
+    );
     return undefined;
   }
   return { id: realm.id, lease };
@@ -485,7 +536,9 @@ async function runImport(
       },
       report: (entries) => written.appendFile(reportLines(entries)),
       dryRun,
-      ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
+      ...(options.batchSize === undefined
+        ? {}
+        : { batchSize: options.batchSize }),
       progress: (sofar) => {
         counts = sofar;
       },
@@ -536,7 +589,9 @@ async function runRetirement(
   const { realm: realmName, dryRun } = command;
   const cost = PASSWORD_COST_SCHEMA.safeParse(environ);
   if (!cost.success) {
-    const names = [...new Set(cost.error.issues.map(({ path }) => String(path[0])))];
+    const names = [
+      ...new Set(cost.error.issues.map(({ path }) => String(path[0]))),
+    ];
     io.err(`Not a valid setting: ${names.join(', ')}. Nothing was written.`);
     return IMPORT_EXIT.usage;
   }
@@ -580,7 +635,9 @@ async function runRetirement(
         },
       },
       dryRun,
-      ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
+      ...(options.batchSize === undefined
+        ? {}
+        : { batchSize: options.batchSize }),
       progress: (sofar) => {
         retired = sofar;
       },
@@ -606,10 +663,16 @@ async function runRetirement(
 }
 
 /** How many hashes were retired: one line, then one per format. */
-function printRetired(counts: ReadonlyMap<string, number>, dryRun: boolean, io: ImportIo): void {
+function printRetired(
+  counts: ReadonlyMap<string, number>,
+  dryRun: boolean,
+  io: ImportIo
+): void {
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   io.out(
-    total === 0 ? 'No PBKDF2 hash is left.' : `${total} ${dryRun ? 'would be retired' : 'retired'}.`
+    total === 0
+      ? 'No PBKDF2 hash is left.'
+      : `${total} ${dryRun ? 'would be retired' : 'retired'}.`
   );
   for (const [format, count] of counts) io.out(`  ${format}: ${count}`);
 }

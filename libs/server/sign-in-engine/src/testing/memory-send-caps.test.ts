@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkSendCapPolicy, retryAfterSeconds, SEND_CAP_POLICY } from '../lib/send-caps';
+import {
+  checkSendCapPolicy,
+  retryAfterSeconds,
+  SEND_CAP_POLICY,
+} from '../lib/send-caps';
 import { createMemorySendCaps } from './memory-send-caps';
 import { describeSendCapStore } from './send-cap-store-contract';
 
@@ -33,7 +37,9 @@ describe('checkSendCapPolicy (#637)', () => {
     ['a pass valid past 24 hours', { passTtlMs: 86_400_001 }],
     ['a notice interval under a minute', { noticeIntervalMs: 1 }],
   ])('refuses %s', (_label, change) => {
-    expect(() => checkSendCapPolicy({ ...SEND_CAP_POLICY, ...change })).toThrow();
+    expect(() =>
+      checkSendCapPolicy({ ...SEND_CAP_POLICY, ...change })
+    ).toThrow();
   });
 
   it('rounds Retry-After up to whole seconds, at least one', () => {

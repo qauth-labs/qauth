@@ -54,7 +54,10 @@ export function evidenceLink(evidence: string): string {
 }
 
 function summaryTable(items: readonly ExperimentalItem[]): string {
-  const lines = ['| Item | Built | Switch | Spec |', '| --- | --- | --- | --- |'];
+  const lines = [
+    '| Item | Built | Switch | Spec |',
+    '| --- | --- | --- | --- |',
+  ];
   for (const item of items) {
     lines.push(
       `| [${code(item.id)}](#${headingAnchor(item.id)}) | ${item.built ? 'yes' : 'no'} | ${tableCell(switchCell(item))} | ${item.spec.status} |`
@@ -66,7 +69,9 @@ function summaryTable(items: readonly ExperimentalItem[]): string {
 function switchCell(item: ExperimentalItem): string {
   if (item.switchKey === null) return 'none named yet';
   const setting =
-    item.switchValue === null ? item.switchKey : `${item.switchKey}=${item.switchValue}`;
+    item.switchValue === null
+      ? item.switchKey
+      : `${item.switchKey}=${item.switchValue}`;
   return item.requires.length === 0
     ? code(setting)
     : `${code(setting)}, with ${item.requires.map(code).join(', ')}`;
@@ -87,16 +92,23 @@ function itemSection(item: ExperimentalItem): string {
         ? '. A decision record names it; nothing reads it until the item is built'
         : ''
     }.`,
-    ...(item.surface === 'server' ? [`- Discovery members: ${discoveryCell(item)}.`] : []),
+    ...(item.surface === 'server'
+      ? [`- Discovery members: ${discoveryCell(item)}.`]
+      : []),
     `- Spec: [${item.spec.name}](${item.spec.url}), status ${code(item.spec.status)}.`,
     `- Built: ${item.built ? 'yes' : 'no'}. Stable: ${item.stable ? 'yes' : 'no'}.`,
     `- Documented in: ${item.docsPage === null ? 'no page yet' : `[${code(item.docsPage)}](${item.docsPage})`}.`,
   ];
-  const conditions = ['| Condition | Holds | Evidence and notes |', '| --- | --- | --- |'];
+  const conditions = [
+    '| Condition | Holds | Evidence and notes |',
+    '| --- | --- | --- |',
+  ];
   PROMOTION_CONDITIONS.forEach((condition, index) => {
     const entry = item.conditions[condition.id];
     const evidence = entry.evidence.map(evidenceLink).join(', ');
-    const cell = [evidence, entry.note ?? ''].filter((part) => part !== '').join(' ');
+    const cell = [evidence, entry.note ?? '']
+      .filter((part) => part !== '')
+      .join(' ');
     conditions.push(
       `| ${index + 1}. ${tableCell(condition.text)} | ${entry.evidence.length > 0 ? 'yes' : 'no'} | ${tableCell(cell) || '—'} |`
     );
@@ -110,7 +122,9 @@ function itemSection(item: ExperimentalItem): string {
 }
 
 /** Render the whole page. */
-export function renderExperimentalFeaturesPage(items: readonly ExperimentalItem[]): string {
+export function renderExperimentalFeaturesPage(
+  items: readonly ExperimentalItem[]
+): string {
   const sections = [
     `---
 title: Experimental features
@@ -143,7 +157,9 @@ warning of the key, so a deployment sees one line, and only once the item is on.
     `An item becomes stable in a minor release once four conditions hold (ADR-018 §5). Each
 condition needs evidence: an RFC number, an issue, a link, or a path in the repository that exists,
 such as a test file or a section of an audit report.`,
-    PROMOTION_CONDITIONS.map((condition, index) => `${index + 1}. ${condition.text}`).join('\n'),
+    PROMOTION_CONDITIONS.map(
+      (condition, index) => `${index + 1}. ${condition.text}`
+    ).join('\n'),
     `\`node scripts/experimental-status.mjs\` prints the four conditions of every item and names the
 items that may become stable. With \`--check-stable\` it fails when an item marked stable lacks
 evidence for a condition.`,

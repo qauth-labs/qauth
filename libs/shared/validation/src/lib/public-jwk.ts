@@ -22,14 +22,25 @@
  * an ML-DSA key): the private part of an EC, OKP or RSA key, the RSA primes
  * and CRT values, and a symmetric key.
  */
-export const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
+export const PRIVATE_JWK_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'oth',
+  'k',
+  'priv',
+] as const;
 
 /** The public members each known key type needs (RFC 7518 §6.2.1, §6.3.1; RFC 8037 §2). */
-const REQUIRED_PUBLIC_JWK_MEMBERS: Readonly<Record<string, readonly string[]>> = {
-  EC: ['crv', 'x', 'y'],
-  OKP: ['crv', 'x'],
-  RSA: ['n', 'e'],
-};
+const REQUIRED_PUBLIC_JWK_MEMBERS: Readonly<Record<string, readonly string[]>> =
+  {
+    EC: ['crv', 'x', 'y'],
+    OKP: ['crv', 'x'],
+    RSA: ['n', 'e'],
+  };
 
 /** Why a JWK is not a public key the server may hold, as {@link publicJwkProblem} finds it. */
 export interface PublicJwkProblem {
@@ -66,14 +77,21 @@ export function publicJwkProblem(
     };
   }
   const { kty } = jwk;
-  if (typeof kty !== 'string' || !Object.hasOwn(REQUIRED_PUBLIC_JWK_MEMBERS, kty)) {
+  if (
+    typeof kty !== 'string' ||
+    !Object.hasOwn(REQUIRED_PUBLIC_JWK_MEMBERS, kty)
+  ) {
     return undefined;
   }
   const missing = (REQUIRED_PUBLIC_JWK_MEMBERS[kty] ?? []).filter(
     (member) => typeof jwk[member] !== 'string' || jwk[member] === ''
   );
   if (missing.length === 0) return undefined;
-  return { kind: 'incomplete', members: missing, message: `a ${kty} key needs ${quoted(missing)}` };
+  return {
+    kind: 'incomplete',
+    members: missing,
+    message: `a ${kty} key needs ${quoted(missing)}`,
+  };
 }
 
 function quoted(members: readonly string[]): string {

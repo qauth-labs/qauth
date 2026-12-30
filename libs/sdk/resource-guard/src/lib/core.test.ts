@@ -1,4 +1,10 @@
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ValidatedToken } from '../types';
@@ -26,7 +32,10 @@ function jwksFetch(jwks: { keys: JWK[] }) {
     }) as unknown) as never;
 }
 
-async function signToken(claims: Record<string, unknown>, audience: string | string[]) {
+async function signToken(
+  claims: Record<string, unknown>,
+  audience: string | string[]
+) {
   return new SignJWT(claims)
     .setProtectedHeader({ alg: 'EdDSA' })
     .setIssuedAt()
@@ -78,14 +87,14 @@ describe('extractBearerToken', () => {
 
 describe('ResourceGuard config validation', () => {
   it('throws without a resource', () => {
-    expect(() => new ResourceGuard({ resource: '', authorizationServer: ISSUER })).toThrow(
-      ResourceGuardConfigError
-    );
+    expect(
+      () => new ResourceGuard({ resource: '', authorizationServer: ISSUER })
+    ).toThrow(ResourceGuardConfigError);
   });
   it('throws without an authorization server', () => {
-    expect(() => new ResourceGuard({ resource: RESOURCE, authorizationServer: '' })).toThrow(
-      ResourceGuardConfigError
-    );
+    expect(
+      () => new ResourceGuard({ resource: RESOURCE, authorizationServer: '' })
+    ).toThrow(ResourceGuardConfigError);
   });
   it('throws when introspection mode lacks client credentials', () => {
     expect(
@@ -103,7 +112,9 @@ describe('ResourceGuard — the JWKS cache rule and the deny-list (#668)', () =>
   const base = { resource: RESOURCE, authorizationServer: ISSUER };
 
   it('refuses jwksCacheTtlMs above 5 minutes, naming the loud option that allows it', () => {
-    expect(() => new ResourceGuard({ ...base, jwksCacheTtlMs: 300_001 })).toThrow(
+    expect(
+      () => new ResourceGuard({ ...base, jwksCacheTtlMs: 300_001 })
+    ).toThrow(
       /`jwksCacheTtlMs`.*`dangerouslyAllowJwksCacheAboveFiveMinutes: true`/
     );
     expect(
@@ -118,15 +129,26 @@ describe('ResourceGuard — the JWKS cache rule and the deny-list (#668)', () =>
 
   it('accepts lower numbers and refuses ones that are not positive integers', () => {
     expect(
-      () => new ResourceGuard({ ...base, jwksCacheTtlMs: 60_000, jwksUnknownKidCooldownMs: 5_000 })
+      () =>
+        new ResourceGuard({
+          ...base,
+          jwksCacheTtlMs: 60_000,
+          jwksUnknownKidCooldownMs: 5_000,
+        })
     ).not.toThrow();
-    expect(() => new ResourceGuard({ ...base, jwksUnknownKidCooldownMs: 0 })).toThrow(
-      /`jwksUnknownKidCooldownMs`/
+    expect(
+      () => new ResourceGuard({ ...base, jwksUnknownKidCooldownMs: 0 })
+    ).toThrow(/`jwksUnknownKidCooldownMs`/);
+    expect(() => new ResourceGuard({ ...base, deniedKids: [''] })).toThrow(
+      /deniedKids/
     );
-    expect(() => new ResourceGuard({ ...base, deniedKids: [''] })).toThrow(/deniedKids/);
     // A kid read from the environment is a string, which would deny its characters.
     expect(
-      () => new ResourceGuard({ ...base, deniedKids: 'k-2026-01' as unknown as string[] })
+      () =>
+        new ResourceGuard({
+          ...base,
+          deniedKids: 'k-2026-01' as unknown as string[],
+        })
     ).toThrow(/`deniedKids` must be an array/);
   });
 
@@ -143,14 +165,21 @@ describe('ResourceGuard — the JWKS cache rule and the deny-list (#668)', () =>
       deniedKids: ['k1'],
       fetch: jwksFetch({ keys: [publicJwk] }),
     });
-    await expect(seeded.authenticate(`Bearer ${token}`)).rejects.toThrow(/signing key is denied/);
+    await expect(seeded.authenticate(`Bearer ${token}`)).rejects.toThrow(
+      /signing key is denied/
+    );
 
-    const guard = new ResourceGuard({ ...base, fetch: jwksFetch({ keys: [publicJwk] }) });
+    const guard = new ResourceGuard({
+      ...base,
+      fetch: jwksFetch({ keys: [publicJwk] }),
+    });
     await expect(guard.authenticate(`Bearer ${token}`)).resolves.toBeDefined();
     expect(guard.denyKid('k1')).toBe(true);
     expect(guard.denyKid('k1')).toBe(false);
     expect(guard.deniedKids()).toEqual(['k1']);
-    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toThrow(/signing key is denied/);
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toThrow(
+      /signing key is denied/
+    );
   });
 
   it('refuses a denied kid in introspection mode before introspecting', async () => {
@@ -177,7 +206,9 @@ describe('ResourceGuard — the JWKS cache rule and the deny-list (#668)', () =>
         };
       }) as never,
     });
-    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
     expect(introspections).toBe(0);
   });
 });
@@ -205,7 +236,9 @@ describe('ResourceGuard metadata', () => {
   });
 
   it('exposes the well-known path and absolute URL', () => {
-    expect(guard.getMetadataPath()).toBe('/.well-known/oauth-protected-resource');
+    expect(guard.getMetadataPath()).toBe(
+      '/.well-known/oauth-protected-resource'
+    );
     expect(guard.getMetadataUrl()).toBe(
       'https://mcp.example.com/.well-known/oauth-protected-resource'
     );
@@ -223,7 +256,9 @@ describe('ResourceGuard.authenticate (JWT mode)', () => {
   }
 
   it('throws MissingTokenError when no bearer is present', async () => {
-    await expect(guard().authenticate(undefined)).rejects.toBeInstanceOf(MissingTokenError);
+    await expect(guard().authenticate(undefined)).rejects.toBeInstanceOf(
+      MissingTokenError
+    );
   });
 
   // #284 — the 401 challenge advertises what the route needs, so the error has
@@ -235,32 +270,52 @@ describe('ResourceGuard.authenticate (JWT mode)', () => {
   });
 
   it('carries an empty required set when the route requires no scopes', async () => {
-    await expect(guard().authenticate(undefined)).rejects.toMatchObject({ requiredScopes: [] });
+    await expect(guard().authenticate(undefined)).rejects.toMatchObject({
+      requiredScopes: [],
+    });
   });
 
   it('validates a good token and returns claims', async () => {
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+    const token = await signToken(
+      { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+      RESOURCE
+    );
     const claims = await guard(['mcp:read']).authenticate(`Bearer ${token}`);
     expect(claims.sub).toBe('u');
     expect(claims.scopes).toContain('mcp:read');
   });
 
   it('rejects a wrong-audience token (no passthrough)', async () => {
-    const token = await signToken({ sub: 'u', client_id: 'c' }, 'https://other.example.com');
-    await expect(guard().authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    const token = await signToken(
+      { sub: 'u', client_id: 'c' },
+      'https://other.example.com'
+    );
+    await expect(
+      guard().authenticate(`Bearer ${token}`)
+    ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   // RFC 9449 §7.2: no proof is verified here, so a bound token is refused.
   it('refuses a DPoP-bound token sent under Bearer as invalid_token', async () => {
     const token = await signToken(
-      { sub: 'u', client_id: 'c', scope: 'mcp:read', cnf: { jkt: 'thumbprint' } },
+      {
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+        cnf: { jkt: 'thumbprint' },
+      },
       RESOURCE
     );
-    await expect(guard().authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(
+      guard().authenticate(`Bearer ${token}`)
+    ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   it('throws InsufficientScopeError listing the full required set on step-up', async () => {
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+    const token = await signToken(
+      { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+      RESOURCE
+    );
     try {
       await guard(['mcp:read']).authenticate(`Bearer ${token}`, ['mcp:admin']);
       expect.unreachable('should have thrown');
@@ -300,10 +355,22 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       if (isIntrospection) {
         introspected.push(new URLSearchParams(init?.body).get('token') ?? '');
       } else if (options.jwksDown) {
-        return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({}),
+          text: async () => '',
+        };
       }
-      const body = isIntrospection ? active : { keys: [options.jwk ?? publicJwk] };
-      return { ok: true, status: 200, json: async () => body, text: async () => '' };
+      const body = isIntrospection
+        ? active
+        : { keys: [options.jwk ?? publicJwk] };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => body,
+        text: async () => '',
+      };
     }) as never;
     const guard = new ResourceGuard({
       resource: RESOURCE,
@@ -325,15 +392,25 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
   // able to reach the RS could empty the budget with made-up bearers.
   it('refuses a bearer that fails local verification without introspecting it', async () => {
     const { guard, introspected } = introspectionGuard();
-    await expect(guard.authenticate('Bearer junk-0')).rejects.toBeInstanceOf(InvalidTokenError);
-    const other = await signToken({ sub: 'u', client_id: 'c' }, 'https://other.example.com');
-    await expect(guard.authenticate(`Bearer ${other}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(guard.authenticate('Bearer junk-0')).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
+    const other = await signToken(
+      { sub: 'u', client_id: 'c' },
+      'https://other.example.com'
+    );
+    await expect(guard.authenticate(`Bearer ${other}`)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
     expect(introspected).toEqual([]);
   });
 
   it('introspects a locally valid token and returns the introspection claims', async () => {
     const { guard, introspected } = introspectionGuard();
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+    const token = await signToken(
+      { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+      RESOURCE
+    );
     const claims = await guard.authenticate(`Bearer ${token}`, ['mcp:read']);
     expect(introspected).toEqual([token]);
     expect(claims.sub).toBe('u');
@@ -344,15 +421,22 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
   // authoritative introspection call instead of answering 401 to everyone.
   it('falls through to introspection when the JWKS cannot be fetched', async () => {
     const { guard, introspected } = introspectionGuard({ jwksDown: true });
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+    const token = await signToken(
+      { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+      RESOURCE
+    );
     const claims = await guard.authenticate(`Bearer ${token}`, ['mcp:read']);
     expect(introspected).toEqual([token]);
     expect(claims.sub).toBe('u');
   });
 
   it('introspects opaque tokens when the local check is turned off', async () => {
-    const { guard, introspected } = introspectionGuard({ introspectionLocalCheck: false });
-    const claims = await guard.authenticate('Bearer opaque-token-value', ['mcp:read']);
+    const { guard, introspected } = introspectionGuard({
+      introspectionLocalCheck: false,
+    });
+    const claims = await guard.authenticate('Bearer opaque-token-value', [
+      'mcp:read',
+    ]);
     expect(introspected).toEqual(['opaque-token-value']);
     expect(claims.sub).toBe('u');
   });
@@ -371,8 +455,13 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
     };
 
     it('introspects a token once however often it is presented', async () => {
-      const { guard, introspected } = introspectionGuard({ introspectionBody: KEPT_BODY });
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+      const { guard, introspected } = introspectionGuard({
+        introspectionBody: KEPT_BODY,
+      });
+      const token = await signToken(
+        { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+        RESOURCE
+      );
       await guard.authenticate(`Bearer ${token}`, ['mcp:read']);
       const again = await guard.authenticate(`Bearer ${token}`, ['mcp:read']);
 
@@ -381,18 +470,27 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
     });
 
     it('refuses another spelling of a token without introspecting it', async () => {
-      const { guard, introspected } = introspectionGuard({ introspectionBody: KEPT_BODY });
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
-      const [header, payload, signature] = token.split('.') as [string, string, string];
+      const { guard, introspected } = introspectionGuard({
+        introspectionBody: KEPT_BODY,
+      });
+      const token = await signToken(
+        { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+        RESOURCE
+      );
+      const [header, payload, signature] = token.split('.') as [
+        string,
+        string,
+        string,
+      ];
       const spellings = [
         `${header}.${payload}.${signature.slice(0, 9)} ${signature.slice(9)}`,
         `${header}.${payload}.${signature}==`,
         `${header}.${payload}.${signature.slice(0, 9)}\t${signature.slice(9)}`,
       ];
       for (const spelling of spellings) {
-        await expect(guard.authenticate(`Bearer ${spelling}`)).rejects.toBeInstanceOf(
-          InvalidTokenError
-        );
+        await expect(
+          guard.authenticate(`Bearer ${spelling}`)
+        ).rejects.toBeInstanceOf(InvalidTokenError);
       }
       expect(introspected).toEqual([]);
       await guard.authenticate(`Bearer ${token}`);
@@ -407,7 +505,11 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
         introspectionBody: KEPT_BODY,
         jwk: { ...(await exportJWK(publicKey)), alg: 'ES384', kid: 'k1' },
       });
-      const token = await new SignJWT({ sub: 'u', client_id: 'c', scope: 'mcp:read' })
+      const token = await new SignJWT({
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+      })
         .setProtectedHeader({ alg: 'ES384' })
         .setIssuedAt()
         .setIssuer(ISSUER)
@@ -427,7 +529,9 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       ]).toString('base64url');
 
       await guard.authenticate(`Bearer ${token}`);
-      const claims = await guard.authenticate(`Bearer ${token.slice(0, dot)}.${twin}`);
+      const claims = await guard.authenticate(
+        `Bearer ${token.slice(0, dot)}.${twin}`
+      );
       expect(claims.sub).toBe('u');
       expect(introspected).toEqual([token]);
     });
@@ -437,7 +541,10 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
         introspectionBody: KEPT_BODY,
         introspectionCacheTtlMs: 0,
       });
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+      const token = await signToken(
+        { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+        RESOURCE
+      );
       await guard.authenticate(`Bearer ${token}`);
       await guard.authenticate(`Bearer ${token}`);
 
@@ -445,12 +552,12 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
     });
 
     it('refuses an introspectionCacheTtlMs above 60 seconds', () => {
-      expect(() => introspectionGuard({ introspectionCacheTtlMs: 60_001 })).toThrow(
-        ResourceGuardConfigError
-      );
-      expect(() => introspectionGuard({ introspectionCacheTtlMs: 60_001 })).toThrow(
-        /`introspectionCacheTtlMs` is 60001/
-      );
+      expect(() =>
+        introspectionGuard({ introspectionCacheTtlMs: 60_001 })
+      ).toThrow(ResourceGuardConfigError);
+      expect(() =>
+        introspectionGuard({ introspectionCacheTtlMs: 60_001 })
+      ).toThrow(/`introspectionCacheTtlMs` is 60001/);
     });
   });
 
@@ -467,12 +574,21 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
   };
 
   it('refuses a DPoP-bound JWT at the local check, without introspecting it', async () => {
-    const { guard, introspected } = introspectionGuard({ introspectionBody: BOUND });
+    const { guard, introspected } = introspectionGuard({
+      introspectionBody: BOUND,
+    });
     const token = await signToken(
-      { sub: 'u', client_id: 'c', scope: 'mcp:read', cnf: { jkt: 'thumbprint' } },
+      {
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+        cnf: { jkt: 'thumbprint' },
+      },
       RESOURCE
     );
-    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toThrow(/DPoP-bound/);
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toThrow(
+      /DPoP-bound/
+    );
     expect(introspected).toEqual([]);
   });
 
@@ -482,10 +598,17 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       introspectionBody: BOUND,
     });
     const token = await signToken(
-      { sub: 'u', client_id: 'c', scope: 'mcp:read', cnf: { jkt: 'thumbprint' } },
+      {
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+        cnf: { jkt: 'thumbprint' },
+      },
       RESOURCE
     );
-    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
     expect(introspected).toEqual([token]);
   });
 
@@ -494,7 +617,9 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       introspectionLocalCheck: false,
       introspectionBody: BOUND,
     });
-    await expect(guard.authenticate('Bearer opaque-bound')).rejects.toThrow(/DPoP-bound/);
+    await expect(guard.authenticate('Bearer opaque-bound')).rejects.toThrow(
+      /DPoP-bound/
+    );
   });
 });
 
@@ -514,7 +639,10 @@ describe('ResourceGuard.authenticate — the DPoP scheme is not accepted', () =>
   it.each(['DPoP', 'dpop', 'DPOP'])(
     'answers the %s scheme as a missing bearer, naming the scheme',
     async (scheme) => {
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+      const token = await signToken(
+        { sub: 'u', client_id: 'c', scope: 'mcp:read' },
+        RESOURCE
+      );
       const rejection = guard(['mcp:read']).authenticate(`${scheme} ${token}`);
       await expect(rejection).rejects.toBeInstanceOf(MissingTokenError);
       await expect(rejection).rejects.toMatchObject({
@@ -526,8 +654,12 @@ describe('ResourceGuard.authenticate — the DPoP scheme is not accepted', () =>
   );
 
   it('keeps the generic message for other schemes', async () => {
-    await expect(guard().authenticate('Basic abc')).rejects.toThrow('No bearer token presented');
-    await expect(guard().authenticate('DPoPabc')).rejects.toThrow('No bearer token presented');
+    await expect(guard().authenticate('Basic abc')).rejects.toThrow(
+      'No bearer token presented'
+    );
+    await expect(guard().authenticate('DPoPabc')).rejects.toThrow(
+      'No bearer token presented'
+    );
   });
 });
 
@@ -548,9 +680,9 @@ describe('ResourceGuard — requireAccessTokenTyp reaches the validator (#283)',
   it('rejects a typ-less token when the guard config sets the flag', async () => {
     // `signToken` stamps no `typ`, i.e. exactly what a pre-#283 AS mints.
     const token = await signToken({ sub: 'u', client_id: 'c' }, RESOURCE);
-    await expect(guard(true).authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(
-      InvalidTokenError
-    );
+    await expect(
+      guard(true).authenticate(`Bearer ${token}`)
+    ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   it('accepts the same token when the flag is left at its default', async () => {
@@ -580,7 +712,9 @@ describe('ResourceGuard.assertScopes', () => {
   });
 
   it('throws when a stepped-up scope is missing', () => {
-    expect(() => guard.assertScopes(claims, ['mcp:admin'])).toThrow(InsufficientScopeError);
+    expect(() => guard.assertScopes(claims, ['mcp:admin'])).toThrow(
+      InsufficientScopeError
+    );
   });
 });
 
@@ -589,7 +723,11 @@ describe('ResourceGuard.assertScopes', () => {
 // configuration, the `DPoP` scheme's 401 and the scopes each error carries.
 describe('ResourceGuard — challenges without scopesSupported are those of 0.2.2', () => {
   const METADATA = `resource_metadata="${RESOURCE}/.well-known/oauth-protected-resource"`;
-  const unscoped: ValidatedToken = { scopes: [], audience: [RESOURCE], raw: {} };
+  const unscoped: ValidatedToken = {
+    scopes: [],
+    audience: [RESOURCE],
+    raw: {},
+  };
 
   const cases: {
     requiredScopes?: string[];
@@ -598,7 +736,12 @@ describe('ResourceGuard — challenges without scopesSupported are those of 0.2.
     unauthenticated: string;
     insufficient: string | null;
   }[] = [
-    { scopes: [], named: [], unauthenticated: `Bearer ${METADATA}`, insufficient: null },
+    {
+      scopes: [],
+      named: [],
+      unauthenticated: `Bearer ${METADATA}`,
+      insufficient: null,
+    },
     {
       scopes: ['mcp:admin'],
       named: ['mcp:admin'],
@@ -630,7 +773,13 @@ describe('ResourceGuard — challenges without scopesSupported are those of 0.2.
 
   it.each(cases)(
     'requiredScopes $requiredScopes, call scopes $scopes',
-    async ({ requiredScopes, scopes, named, unauthenticated, insufficient }) => {
+    async ({
+      requiredScopes,
+      scopes,
+      named,
+      unauthenticated,
+      insufficient,
+    }) => {
       const guard = new ResourceGuard({
         resource: RESOURCE,
         authorizationServer: ISSUER,
@@ -645,7 +794,9 @@ describe('ResourceGuard — challenges without scopesSupported are those of 0.2.
         );
         expect(missing).toBeInstanceOf(MissingTokenError);
         expect((missing as MissingTokenError).requiredScopes).toEqual(named);
-        expect(guard.challengeHeader(missing as MissingTokenError)).toBe(unauthenticated);
+        expect(guard.challengeHeader(missing as MissingTokenError)).toBe(
+          unauthenticated
+        );
       }
 
       if (insufficient === null) {
@@ -658,7 +809,9 @@ describe('ResourceGuard — challenges without scopesSupported are those of 0.2.
       } catch (error) {
         expect(error).toBeInstanceOf(InsufficientScopeError);
         expect((error as InsufficientScopeError).requiredScopes).toEqual(named);
-        expect(guard.challengeHeader(error as InsufficientScopeError)).toBe(insufficient);
+        expect(guard.challengeHeader(error as InsufficientScopeError)).toBe(
+          insufficient
+        );
       }
     }
   );
@@ -671,7 +824,10 @@ describe('ResourceGuard — scopesSupported', () => {
   const METADATA = `resource_metadata="${RESOURCE}/.well-known/oauth-protected-resource"`;
   const TOOL_SCOPES = ['notes:read', 'notes:write', 'notes:delete'];
 
-  function guard(config: { requiredScopes?: string[]; scopesSupported?: string[] }) {
+  function guard(config: {
+    requiredScopes?: string[];
+    scopesSupported?: string[];
+  }) {
     return new ResourceGuard({
       resource: RESOURCE,
       authorizationServer: ISSUER,
@@ -695,15 +851,23 @@ describe('ResourceGuard — scopesSupported', () => {
 
   it('refuses a requiredScopes entry missing from scopesSupported', () => {
     expect(() =>
-      guard({ requiredScopes: ['notes:read', 'mcp:admin'], scopesSupported: TOOL_SCOPES })
+      guard({
+        requiredScopes: ['notes:read', 'mcp:admin'],
+        scopesSupported: TOOL_SCOPES,
+      })
     ).toThrow(ResourceGuardConfigError);
     expect(() =>
-      guard({ requiredScopes: ['notes:read', 'mcp:admin'], scopesSupported: TOOL_SCOPES })
-    ).toThrow('`scopesSupported` must hold every `requiredScopes` entry; missing: mcp:admin');
-    // An empty list leaves out every default.
-    expect(() => guard({ requiredScopes: ['notes:read'], scopesSupported: [] })).toThrow(
-      ResourceGuardConfigError
+      guard({
+        requiredScopes: ['notes:read', 'mcp:admin'],
+        scopesSupported: TOOL_SCOPES,
+      })
+    ).toThrow(
+      '`scopesSupported` must hold every `requiredScopes` entry; missing: mcp:admin'
     );
+    // An empty list leaves out every default.
+    expect(() =>
+      guard({ requiredScopes: ['notes:read'], scopesSupported: [] })
+    ).toThrow(ResourceGuardConfigError);
   });
 
   it('accepts a scopesSupported holding every requiredScopes entry, in any order', () => {
@@ -717,9 +881,15 @@ describe('ResourceGuard — scopesSupported', () => {
 
   it('defaults to requiredScopes', async () => {
     const reader = guard({ requiredScopes: ['notes:read'] });
-    expect(reader.getProtectedResourceMetadata().scopes_supported).toEqual(['notes:read']);
-    expect((await missingTokenError(reader, undefined)).requiredScopes).toEqual(['notes:read']);
-    expect(guard({}).getProtectedResourceMetadata()).not.toHaveProperty('scopes_supported');
+    expect(reader.getProtectedResourceMetadata().scopes_supported).toEqual([
+      'notes:read',
+    ]);
+    expect((await missingTokenError(reader, undefined)).requiredScopes).toEqual(
+      ['notes:read']
+    );
+    expect(guard({}).getProtectedResourceMetadata()).not.toHaveProperty(
+      'scopes_supported'
+    );
   });
 
   // The guard keeps its own copy: a host that changes the array it passed
@@ -728,8 +898,12 @@ describe('ResourceGuard — scopesSupported', () => {
     const configured = [...TOOL_SCOPES];
     const perTool = guard({ scopesSupported: configured });
     configured.length = 0;
-    expect(perTool.getProtectedResourceMetadata().scopes_supported).toEqual(TOOL_SCOPES);
-    expect((await missingTokenError(perTool, undefined)).requiredScopes).toEqual(TOOL_SCOPES);
+    expect(perTool.getProtectedResourceMetadata().scopes_supported).toEqual(
+      TOOL_SCOPES
+    );
+    expect(
+      (await missingTokenError(perTool, undefined)).requiredScopes
+    ).toEqual(TOOL_SCOPES);
   });
 
   it('accepts a token that carries none of the supported scopes', async () => {
@@ -742,7 +916,8 @@ describe('ResourceGuard — scopesSupported', () => {
 
   it('lists every supported scope in the metadata', () => {
     expect(
-      guard({ scopesSupported: TOOL_SCOPES }).getProtectedResourceMetadata().scopes_supported
+      guard({ scopesSupported: TOOL_SCOPES }).getProtectedResourceMetadata()
+        .scopes_supported
     ).toEqual(TOOL_SCOPES);
   });
 
@@ -754,19 +929,26 @@ describe('ResourceGuard — scopesSupported', () => {
       expect(error.requiredScopes).toEqual(TOOL_SCOPES);
       expect(perTool.challengeHeader(error)).toBe(challenge);
     }
-    expect(perTool.challengeHeader(await missingTokenError(perTool, undefined, []))).toBe(
-      challenge
-    );
+    expect(
+      perTool.challengeHeader(await missingTokenError(perTool, undefined, []))
+    ).toBe(challenge);
   });
 
   it('names the per-operation scopes and requiredScopes when the call passes some', async () => {
     const perTool = guard({ scopesSupported: TOOL_SCOPES });
     const write = await missingTokenError(perTool, undefined, ['notes:write']);
     expect(write.requiredScopes).toEqual(['notes:write']);
-    expect(perTool.challengeHeader(write)).toBe(`Bearer scope="notes:write", ${METADATA}`);
+    expect(perTool.challengeHeader(write)).toBe(
+      `Bearer scope="notes:write", ${METADATA}`
+    );
 
-    const withDefault = guard({ requiredScopes: ['notes:read'], scopesSupported: TOOL_SCOPES });
-    const both = await missingTokenError(withDefault, undefined, ['notes:delete']);
+    const withDefault = guard({
+      requiredScopes: ['notes:read'],
+      scopesSupported: TOOL_SCOPES,
+    });
+    const both = await missingTokenError(withDefault, undefined, [
+      'notes:delete',
+    ]);
     expect(withDefault.challengeHeader(both)).toBe(
       `Bearer scope="notes:read notes:delete", ${METADATA}`
     );
@@ -774,13 +956,17 @@ describe('ResourceGuard — scopesSupported', () => {
 
   it('names only the asserted scope in the 403 of assertScopes', async () => {
     const perTool = guard({ scopesSupported: TOOL_SCOPES });
-    const claims = await perTool.authenticate(`Bearer ${await signToken({ sub: 'u' }, RESOURCE)}`);
+    const claims = await perTool.authenticate(
+      `Bearer ${await signToken({ sub: 'u' }, RESOURCE)}`
+    );
     try {
       perTool.assertScopes(claims, ['notes:write']);
       expect.unreachable('should have thrown');
     } catch (error) {
       expect(error).toBeInstanceOf(InsufficientScopeError);
-      expect((error as InsufficientScopeError).requiredScopes).toEqual(['notes:write']);
+      expect((error as InsufficientScopeError).requiredScopes).toEqual([
+        'notes:write',
+      ]);
       expect(perTool.challengeHeader(error as InsufficientScopeError)).toBe(
         `Bearer error="insufficient_scope", scope="notes:write", ${METADATA}`
       );
@@ -788,12 +974,17 @@ describe('ResourceGuard — scopesSupported', () => {
   });
 
   it('requires requiredScopes and the per-call scopes only', async () => {
-    const withDefault = guard({ requiredScopes: ['notes:read'], scopesSupported: TOOL_SCOPES });
+    const withDefault = guard({
+      requiredScopes: ['notes:read'],
+      scopesSupported: TOOL_SCOPES,
+    });
     const reader = await signToken({ sub: 'u', scope: 'notes:read' }, RESOURCE);
     expect((await withDefault.authenticate(`Bearer ${reader}`)).sub).toBe('u');
 
     const nobody = await signToken({ sub: 'u' }, RESOURCE);
-    await expect(withDefault.authenticate(`Bearer ${nobody}`)).rejects.toMatchObject({
+    await expect(
+      withDefault.authenticate(`Bearer ${nobody}`)
+    ).rejects.toMatchObject({
       requiredScopes: ['notes:read'],
       missingScopes: ['notes:read'],
     });
@@ -807,19 +998,22 @@ describe('ResourceGuard — scopesSupported', () => {
 
   it('de-duplicates scopesSupported and keeps offline_access out of what it advertises', async () => {
     const perTool = guard({
-      scopesSupported: ['notes:read', 'offline_access', 'notes:write', 'notes:read'],
+      scopesSupported: [
+        'notes:read',
+        'offline_access',
+        'notes:write',
+        'notes:read',
+      ],
     });
-    expect((await missingTokenError(perTool, undefined)).requiredScopes).toEqual([
-      'notes:read',
-      'offline_access',
-      'notes:write',
-    ]);
+    expect(
+      (await missingTokenError(perTool, undefined)).requiredScopes
+    ).toEqual(['notes:read', 'offline_access', 'notes:write']);
     expect(perTool.getProtectedResourceMetadata().scopes_supported).toEqual([
       'notes:read',
       'notes:write',
     ]);
-    expect(perTool.challengeHeader(await missingTokenError(perTool, undefined))).toBe(
-      `Bearer scope="notes:read notes:write", ${METADATA}`
-    );
+    expect(
+      perTool.challengeHeader(await missingTokenError(perTool, undefined))
+    ).toBe(`Bearer scope="notes:read notes:write", ${METADATA}`);
   });
 });

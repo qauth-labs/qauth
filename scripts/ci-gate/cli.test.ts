@@ -10,7 +10,15 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 const EXIT_OK = 0;
 const EXIT_REFUSED = 1;
@@ -23,10 +31,14 @@ function run(
   environment: Record<string, string>,
   cwd?: string
 ) {
-  const child = spawn(process.execPath, [join(import.meta.dirname, script), ...args], {
-    env: environment,
-    cwd,
-  });
+  const child = spawn(
+    process.execPath,
+    [join(import.meta.dirname, script), ...args],
+    {
+      env: environment,
+      cwd,
+    }
+  );
   let output = '';
   let stdout = '';
   child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -48,8 +60,11 @@ describe('jobs.mjs', () => {
   beforeAll(() => {
     directory = mkdtempSync(join(tmpdir(), 'ci-gate-'));
     workflow = join(directory, 'ci.yml');
-    const jobs = ['lint', 'gitleaks', 'ci-ok'];
-    writeFileSync(workflow, `jobs:\n${jobs.map((job) => `  ${job}:\n    x: y\n`).join('')}`);
+    const jobs = ['lint', 'gitleaks', 'graphs-coverage', 'ci-ok'];
+    writeFileSync(
+      workflow,
+      `jobs:\n${jobs.map((job) => `  ${job}:\n    x: y\n`).join('')}`
+    );
   });
 
   afterAll(() => {
@@ -70,21 +85,34 @@ describe('jobs.mjs', () => {
 
   it('passes when every job did', async () => {
     const { status, output } = await check(
-      '{"lint":{"result":"success","outputs":{}},"gitleaks":{"result":"success"}}'
+      '{"lint":{"result":"success","outputs":{}},"gitleaks":{"result":"success"},"graphs-coverage":{"result":"success"}}'
     );
 
     expect(status, output).toBe(EXIT_OK);
+    expect(output).toContain('every job passed');
+  });
+
+  it('refuses a flow graph that is not walked whole', async () => {
+    const { status, output } = await check(
+      '{"lint":{"result":"success"},"gitleaks":{"result":"success"},"graphs-coverage":{"result":"failure"}}'
+    );
+
+    expect(status).toBe(EXIT_REFUSED);
+    expect(output).toContain('::error::`graphs-coverage` ended as failure');
   });
 
   it('takes a job that runs on pull requests only as skipped on a push alone', async () => {
-    const needs = '{"lint":{"result":"success"},"gitleaks":{"result":"skipped"}}';
+    const needs =
+      '{"lint":{"result":"success"},"gitleaks":{"result":"skipped"},"graphs-coverage":{"result":"success"}}';
 
     const push = await check(needs, undefined, { GITHUB_EVENT_NAME: 'push' });
     const pullRequest = await check(needs);
 
     expect(push.status, push.output).toBe(EXIT_OK);
     expect(pullRequest.status).toBe(EXIT_REFUSED);
-    expect(pullRequest.output).toContain('::error::`gitleaks` ended as skipped');
+    expect(pullRequest.output).toContain(
+      '::error::`gitleaks` ended as skipped'
+    );
   });
 
   it('refuses a cancelled job', async () => {
@@ -98,7 +126,9 @@ describe('jobs.mjs', () => {
     const { status, output } = await check('{}');
 
     expect(status).toBe(EXIT_REFUSED);
-    expect(output).toContain('::error::`lint` is not in the `needs` of `ci-ok`');
+    expect(output).toContain(
+      '::error::`lint` is not in the `needs` of `ci-ok`'
+    );
   });
 
   it.each([
@@ -118,7 +148,13 @@ describe('jobs.mjs', () => {
 });
 
 describe('other-workflows.mjs', () => {
-  const CI_RUN = { id: 7, workflow_id: 1, run_number: 1, path: 'ci.yml', status: 'in_progress' };
+  const CI_RUN = {
+    id: 7,
+    workflow_id: 1,
+    run_number: 1,
+    path: 'ci.yml',
+    status: 'in_progress',
+  };
   const UPGRADE_RUN = {
     id: 8,
     workflow_id: 2,
@@ -127,15 +163,25 @@ describe('other-workflows.mjs', () => {
     status: 'completed',
   };
   let api: Server;
-  let asked: { url: string | undefined; authorization: string | undefined }[] = [];
+  let asked: { url: string | undefined; authorization: string | undefined }[] =
+    [];
   let runs: unknown[] = [];
 
   beforeAll(async () => {
     api = createServer((request, response) => {
-      asked.push({ url: request.url, authorization: request.headers.authorization });
-      const page = Number(new URL(request.url ?? '', 'http://api').searchParams.get('page'));
+      asked.push({
+        url: request.url,
+        authorization: request.headers.authorization,
+      });
+      const page = Number(
+        new URL(request.url ?? '', 'http://api').searchParams.get('page')
+      );
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ workflow_runs: runs.slice((page - 1) * 100, page * 100) }));
+      response.end(
+        JSON.stringify({
+          workflow_runs: runs.slice((page - 1) * 100, page * 100),
+        })
+      );
     });
     await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
   });
@@ -175,7 +221,11 @@ describe('other-workflows.mjs', () => {
   });
 
   it('refuses a failed one, on whichever page of the list it is', async () => {
-    const older = Array.from({ length: 99 }, (_, n) => ({ ...CI_RUN, id: 100 + n, run_number: 0 }));
+    const older = Array.from({ length: 99 }, (_, n) => ({
+      ...CI_RUN,
+      id: 100 + n,
+      run_number: 0,
+    }));
     runs = [CI_RUN, ...older, { ...UPGRADE_RUN, conclusion: 'failure' }];
 
     const { status, output } = await check();
@@ -198,10 +248,14 @@ describe('docs-only.mjs', () => {
   let repository = '';
 
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
-      cwd: repository,
-      encoding: 'utf8',
-    }).trim();
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args],
+      {
+        cwd: repository,
+        encoding: 'utf8',
+      }
+    ).trim();
 
   function write(files: Record<string, string>) {
     for (const [path, text] of Object.entries(files)) {
@@ -213,7 +267,10 @@ describe('docs-only.mjs', () => {
   }
 
   /** The merge CI checks out: a pull request that changes `files`, on a base that moved on. */
-  async function check(files: Record<string, string>, environment: Record<string, string> = {}) {
+  async function check(
+    files: Record<string, string>,
+    environment: Record<string, string> = {}
+  ) {
     git('switch', '--quiet', '--create', 'pull-request');
     write(files);
     const head = git('rev-parse', 'HEAD');
@@ -244,14 +301,20 @@ describe('docs-only.mjs', () => {
   });
 
   it('says so for prose alone, whatever the base brought', async () => {
-    const { status, stdout, output } = await check({ 'README.md': 'two', 'docs/b.md': 'new' });
+    const { status, stdout, output } = await check({
+      'README.md': 'two',
+      'docs/b.md': 'new',
+    });
 
     expect(status, output).toBe(EXIT_OK);
     expect(stdout).toBe('docs-only=true\n');
   });
 
   it('does not for a code change beside the prose, and names it', async () => {
-    const { status, stdout, output } = await check({ 'README.md': 'two', 'libs/a.ts': 'two' });
+    const { status, stdout, output } = await check({
+      'README.md': 'two',
+      'libs/a.ts': 'two',
+    });
 
     expect(status).toBe(EXIT_OK);
     expect(stdout).toBe('docs-only=false\n');
@@ -314,18 +377,23 @@ describe('cancel-closed.mjs', () => {
   beforeAll(async () => {
     api = createServer((request, response) => {
       const url = new URL(request.url ?? '', 'http://api');
-      const post = /\/actions\/runs\/(\d+)\/(cancel|force-cancel)$/.exec(url.pathname);
+      const post = /\/actions\/runs\/(\d+)\/(cancel|force-cancel)$/.exec(
+        url.pathname
+      );
       response.setHeader('content-type', 'application/json');
       if (request.method === 'POST' && post !== null) {
         posts.push(`${post[2]} ${post[1]}`);
         const run = runs.find(({ id }) => id === Number(post[1]));
-        if (run && !deaf && (post[2] === 'force-cancel' || !run.stubborn)) run.status = 'completed';
+        if (run && !deaf && (post[2] === 'force-cancel' || !run.stubborn))
+          run.status = 'completed';
         response.statusCode = 202;
         response.end('{}');
       } else if (url.pathname.endsWith('/pulls')) {
         response.end(JSON.stringify(open));
       } else {
-        const listed = runs.filter((run) => run.head_branch === url.searchParams.get('branch'));
+        const listed = runs.filter(
+          (run) => run.head_branch === url.searchParams.get('branch')
+        );
         response.end(JSON.stringify({ workflow_runs: listed }));
       }
     });
@@ -347,6 +415,7 @@ describe('cancel-closed.mjs', () => {
     run('cancel-closed.mjs', [], {
       PR_NUMBER: '5',
       HEAD_REF: 'docs/a',
+      DEFAULT_BRANCH: 'main',
       CLOSED_AT: '2026-12-25T10:00:00Z',
       GITHUB_TOKEN: 'a-token',
       GITHUB_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
@@ -372,14 +441,32 @@ describe('cancel-closed.mjs', () => {
     const { status, output } = await check();
 
     expect(status, output).toBe(EXIT_OK);
-    expect(posts).toEqual(['cancel 23', 'cancel 20', 'cancel 21', 'force-cancel 21']);
+    expect(posts).toEqual([
+      'cancel 23',
+      'cancel 20',
+      'cancel 21',
+      'force-cancel 21',
+    ]);
   });
 
   it('leaves the runs of a branch another open pull request has', async () => {
-    runs = [{ ...RUN }, { ...RUN, id: 23, event: 'dynamic', head_branch: 'refs/pull/5/head' }];
+    runs = [
+      { ...RUN },
+      { ...RUN, id: 23, event: 'dynamic', head_branch: 'refs/pull/5/head' },
+    ];
     open = [{ number: 6 }];
 
     expect((await check()).status).toBe(EXIT_OK);
+    expect(posts).toEqual(['cancel 23']);
+  });
+
+  it('leaves the runs of the default branch when the pull request came from it', async () => {
+    runs = [
+      { ...RUN, event: 'dynamic', head_branch: 'main' },
+      { ...RUN, id: 23, event: 'dynamic', head_branch: 'refs/pull/5/head' },
+    ];
+
+    expect((await check({ HEAD_REF: 'main' })).status).toBe(EXIT_OK);
     expect(posts).toEqual(['cancel 23']);
   });
 

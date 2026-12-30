@@ -93,9 +93,15 @@ export function createOid4vpRequestStatesRepository(
      * @param tx - Optional transaction client
      * @returns the created row
      */
-    async create(data: NewOid4vpRequestState, tx?: DbClient): Promise<Oid4vpRequestState> {
+    async create(
+      data: NewOid4vpRequestState,
+      tx?: DbClient
+    ): Promise<Oid4vpRequestState> {
       const invoker = tx ?? defaultDb;
-      const rows = await invoker.insert(oid4vpRequestStates).values(data).returning();
+      const rows = await invoker
+        .insert(oid4vpRequestStates)
+        .values(data)
+        .returning();
       return returnedRow(rows, 'oid4vpRequestStates.create');
     },
 
@@ -162,7 +168,11 @@ export function createOid4vpRequestStatesRepository(
 
       const [redeemed] = await invoker
         .update(oid4vpRequestStates)
-        .set({ redeemedAt: now, ...CLEAR_RESPONSE_ENCRYPTION, ...issueResponseCode(responseCode) })
+        .set({
+          redeemedAt: now,
+          ...CLEAR_RESPONSE_ENCRYPTION,
+          ...issueResponseCode(responseCode),
+        })
         .where(
           and(
             eq(oid4vpRequestStates.realmId, realmId),
@@ -262,7 +272,11 @@ export function createOid4vpRequestStatesRepository(
 
       const [redeemed] = await invoker
         .update(oid4vpRequestStates)
-        .set({ redeemedAt: now, ...CLEAR_RESPONSE_ENCRYPTION, ...issueResponseCode(responseCode) })
+        .set({
+          redeemedAt: now,
+          ...CLEAR_RESPONSE_ENCRYPTION,
+          ...issueResponseCode(responseCode),
+        })
         .from(before)
         .where(
           and(
@@ -277,7 +291,8 @@ export function createOid4vpRequestStatesRepository(
           ...getTableColumns(oid4vpRequestStates),
           responseEncryptionKid: before.responseEncryptionKid,
           responseEncryptionPrivateJwk: before.responseEncryptionPrivateJwk,
-          responseEncryptionKeyProtection: before.responseEncryptionKeyProtection,
+          responseEncryptionKeyProtection:
+            before.responseEncryptionKeyProtection,
           responseEncryptionSealingKid: before.responseEncryptionSealingKid,
         });
 

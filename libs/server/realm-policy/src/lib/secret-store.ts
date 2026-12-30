@@ -1,5 +1,9 @@
 import { REALM_POLICY_REGISTRY } from './realm-policies';
-import { type PolicyRegistry, PolicyValidationError, type RegisteredPolicyField } from './registry';
+import {
+  type PolicyRegistry,
+  PolicyValidationError,
+  type RegisteredPolicyField,
+} from './registry';
 
 /**
  * Where a realm keeps the values of its secret policy fields (ADR-019
@@ -24,7 +28,12 @@ export interface RealmSecretStore<Tx = unknown> {
    * when one is given: a policy update commits its document and its secrets
    * together, or neither.
    */
-  put(realmId: string, path: string, value: string | null, tx?: Tx): Promise<void>;
+  put(
+    realmId: string,
+    path: string,
+    value: string | null,
+    tx?: Tx
+  ): Promise<void>;
   /** Whether the secret at `path` holds a value: what the representation shows as `<name>Set`. */
   readonly isSet: (realmId: string, path: string, tx?: Tx) => Promise<boolean>;
   /**
@@ -36,7 +45,9 @@ export interface RealmSecretStore<Tx = unknown> {
 }
 
 /** The paths of the secret fields of `registry`: the names a {@link RealmSecretStore} keeps values under. */
-export function realmSecretPaths(registry: PolicyRegistry = REALM_POLICY_REGISTRY): string[] {
+export function realmSecretPaths(
+  registry: PolicyRegistry = REALM_POLICY_REGISTRY
+): string[] {
   return registry
     .fields()
     .filter((entry) => entry.field.secret)
@@ -77,9 +88,18 @@ export interface RealmSecretStorage<Tx> {
    * The secret's row: its ciphertext, `null` when it holds none, or
    * `undefined` when the realm has no row for it.
    */
-  read(realmId: string, path: string, tx?: Tx): Promise<{ ciphertext: string | null } | undefined>;
+  read(
+    realmId: string,
+    path: string,
+    tx?: Tx
+  ): Promise<{ ciphertext: string | null } | undefined>;
   /** Set the row to `value`, or to none with `null`, creating it. */
-  write(realmId: string, path: string, value: EncryptedRealmSecret | null, tx?: Tx): Promise<void>;
+  write(
+    realmId: string,
+    path: string,
+    value: EncryptedRealmSecret | null,
+    tx?: Tx
+  ): Promise<void>;
   /**
    * Create the row with `value` unless the realm has one, whatever it holds.
    *
@@ -186,7 +206,8 @@ export interface RealmSecretStoreOptions<Tx> {
 }
 
 /** A ciphertext in the signer's `data_at_rest` format, and its `kid`. */
-const CIPHERTEXT_PATTERN = /^v1\.([A-Za-z0-9_-]{1,255})\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const CIPHERTEXT_PATTERN =
+  /^v1\.([A-Za-z0-9_-]{1,255})\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 /**
  * Create a realm secret store over `options.storage` (#529). Each value is
@@ -214,7 +235,9 @@ export function createRealmSecretStore<Tx>(
     // Never repeat the path: a value passed in its place by mistake would
     // reach the message.
     if (entry === undefined)
-      throw new TypeError('The path is not a secret field of the realm policies');
+      throw new TypeError(
+        'The path is not a secret field of the realm policies'
+      );
     return entry;
   }
 
@@ -223,7 +246,10 @@ export function createRealmSecretStore<Tx>(
     entry: RegisteredPolicyField,
     value: unknown
   ): Promise<EncryptedRealmSecret> {
-    if (typeof value !== 'string' || !entry.field.schema.safeParse(value).success) {
+    if (
+      typeof value !== 'string' ||
+      !entry.field.schema.safeParse(value).success
+    ) {
       throw new PolicyValidationError('The secret is not valid', [
         { path: entry.path, message: 'is not a valid value of this secret' },
       ]);
@@ -234,17 +260,26 @@ export function createRealmSecretStore<Tx>(
       context: realmSecretContext(entry.path),
     });
     const keyId =
-      typeof ciphertext === 'string' ? CIPHERTEXT_PATTERN.exec(ciphertext)?.[1] : undefined;
+      typeof ciphertext === 'string'
+        ? CIPHERTEXT_PATTERN.exec(ciphertext)?.[1]
+        : undefined;
     if (keyId === undefined) {
       // Never store what the cipher returned unless it is a ciphertext: it
       // could be the value itself.
-      throw new Error('The cipher returned a value that is not a data-at-rest ciphertext');
+      throw new Error(
+        'The cipher returned a value that is not a data-at-rest ciphertext'
+      );
     }
     return { ciphertext, keyId };
   }
 
   return Object.freeze({
-    async put(realmId: string, path: string, value: string | null, tx?: Tx): Promise<void> {
+    async put(
+      realmId: string,
+      path: string,
+      value: string | null,
+      tx?: Tx
+    ): Promise<void> {
       const entry = secretField(path);
       await storage.write(
         realmId,
@@ -260,7 +295,10 @@ export function createRealmSecretStore<Tx>(
       return row !== undefined && row.ciphertext !== null;
     },
 
-    async getForUse(realmId: string, path: string): Promise<string | undefined> {
+    async getForUse(
+      realmId: string,
+      path: string
+    ): Promise<string | undefined> {
       const entry = secretField(path);
       const row = await storage.read(realmId, entry.path);
       if (row === undefined || row.ciphertext === null) return undefined;
@@ -292,7 +330,8 @@ export function createRealmSecretStore<Tx>(
           leftWithoutRow.push(entry.path);
           continue;
         }
-        const stored = value === undefined ? null : await encrypt(realmId, entry, value);
+        const stored =
+          value === undefined ? null : await encrypt(realmId, entry, value);
         if (!(await storage.insertIfAbsent(realmId, entry.path, stored, tx))) {
           // Another node seeded it since the read: its row stays.
           present.push(entry.path);

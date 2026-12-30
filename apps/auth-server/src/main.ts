@@ -35,7 +35,11 @@ import {
   signerClientTlsFiles,
 } from './app/service-roles';
 import { bootTlsKeyExchange } from './app/tls-key-exchange';
-import { env, envDeprecationWarnings, envExperimentalWarnings } from './config/env';
+import {
+  env,
+  envDeprecationWarnings,
+  envExperimentalWarnings,
+} from './config/env';
 import { buildLoggerOptions } from './config/logger';
 
 // Instantiate Fastify with structured logging + request-id tracking.
@@ -140,8 +144,13 @@ server.setSerializerCompiler(serializerCompiler);
 // refusals and unknown paths); the app installs the admin API on it, sharing
 // its database, cache, signer and JWT plugins, and closes it when this
 // server closes. It logs through this server's logger.
-const adminServer = servesAdminListener(env.SERVICE_ROLES, env.ADMIN_API_ENABLED)
-  ? createAdminServer({ loggerInstance: server.log.child({ listener: 'admin' }) })
+const adminServer = servesAdminListener(
+  env.SERVICE_ROLES,
+  env.ADMIN_API_ENABLED
+)
+  ? createAdminServer({
+      loggerInstance: server.log.child({ listener: 'admin' }),
+    })
   : undefined;
 
 // The internal listener (ADR-019 Decision 8, #496): a further Fastify
@@ -183,7 +192,10 @@ async function start() {
     // env is parsed before the logger exists, so the warnings wait until here.
     for (const deprecation of envDeprecationWarnings) {
       server.log.warn(
-        { variable: deprecation.variable, replacement: deprecation.replacement },
+        {
+          variable: deprecation.variable,
+          replacement: deprecation.replacement,
+        },
         deprecation.message
       );
     }
@@ -192,7 +204,10 @@ async function start() {
     // experimental feature warns through its feature instead, from `app.ts`
     // (`config/experimental-features.ts`).
     for (const experimental of envExperimentalWarnings) {
-      server.log.warn({ variable: experimental.variable }, experimental.message);
+      server.log.warn(
+        { variable: experimental.variable },
+        experimental.message
+      );
     }
 
     // The TLS key exchange (#1188), before any TLS connection opens: a
@@ -231,7 +246,8 @@ async function start() {
       }
       if (internalPlan.tls !== undefined) {
         internalMaterial = readInternalTlsFiles(internalPlan.tls, {
-          onWarning: (message) => server.log.warn({ listener: 'internal' }, message),
+          onWarning: (message) =>
+            server.log.warn({ listener: 'internal' }, message),
         });
       }
       internalServer = createInternalServer({
@@ -269,7 +285,8 @@ async function start() {
               material:
                 internalMaterial ??
                 readInternalTlsFiles(signerTls, {
-                  onWarning: (message) => server.log.warn({ component: 'signer-client' }, message),
+                  onWarning: (message) =>
+                    server.log.warn({ component: 'signer-client' }, message),
                 }),
               allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
             },
@@ -310,8 +327,12 @@ async function start() {
 
     // Register app (routes) after swagger so they appear in OpenAPI spec
     await server.register(app, {
-      ...(adminServer === undefined ? {} : { adminListener: { server: adminServer } }),
-      ...(internalServer === undefined ? {} : { internalListener: { server: internalServer } }),
+      ...(adminServer === undefined
+        ? {}
+        : { adminListener: { server: adminServer } }),
+      ...(internalServer === undefined
+        ? {}
+        : { internalListener: { server: internalServer } }),
       ...(remoteSigner === undefined ? {} : { remoteSigner }),
     });
 
@@ -322,11 +343,19 @@ async function start() {
       await server.ready();
     }
     if (adminServer !== undefined) {
-      await adminServer.listen({ port: env.ADMIN_API_PORT, host: env.ADMIN_API_HOST });
-      server.log.info(`Admin API listening on http://${env.ADMIN_API_HOST}:${env.ADMIN_API_PORT}`);
+      await adminServer.listen({
+        port: env.ADMIN_API_PORT,
+        host: env.ADMIN_API_HOST,
+      });
+      server.log.info(
+        `Admin API listening on http://${env.ADMIN_API_HOST}:${env.ADMIN_API_PORT}`
+      );
     }
     if (internalServer !== undefined && internalPlan.serves) {
-      await internalServer.listen({ port: internalPlan.port, host: internalPlan.host });
+      await internalServer.listen({
+        port: internalPlan.port,
+        host: internalPlan.host,
+      });
       const scheme = internalPlan.tls === undefined ? 'http' : 'https';
       server.log.info(
         `Internal listener listening on ${scheme}://${internalPlan.host}:${internalPlan.port}${internalPlan.tls === undefined ? ' (plain HTTP, loopback callers only)' : ' (mutual TLS)'}`

@@ -49,14 +49,17 @@ function statementsOf(tag: string): string[] {
     .map((statement) => statement.replace(/\s+/g, ' '));
 }
 
-const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
+const list = (values: readonly string[]) =>
+  values.map((value) => `'${value}'`).join(', ');
 
 describe('migration 0112 (the realm brand logos)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const create = statements[0] ?? '';
 
   it('is in the journal, after 0111', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0111_realm_policy_session_retention_columns'
@@ -67,11 +70,16 @@ describe('migration 0112 (the realm brand logos)', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -88,7 +96,9 @@ describe('migration 0112 (the realm brand logos)', () => {
   });
 
   it('keeps one logo per realm and scheme, with its bytes, digest and time', () => {
-    expect(create).toContain('CONSTRAINT "realm_brand_logos_pk" PRIMARY KEY("realm_id","scheme")');
+    expect(create).toContain(
+      'CONSTRAINT "realm_brand_logos_pk" PRIMARY KEY("realm_id","scheme")'
+    );
     expect(create).toContain('"image" "bytea" NOT NULL');
     expect(create).toContain('"sha256" varchar(64) NOT NULL');
     expect(create).toContain(

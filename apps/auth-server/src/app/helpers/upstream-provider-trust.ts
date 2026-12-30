@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import type { RealmAuthMethodPlugin, RealmUpstreamProvider } from '@qauth-labs/fastify-plugin-db';
+import type {
+  RealmAuthMethodPlugin,
+  RealmUpstreamProvider,
+} from '@qauth-labs/fastify-plugin-db';
 import {
   UPSTREAM_OIDC_TYPE_PATTERN,
   type UpstreamOidcTrust,
@@ -8,7 +11,10 @@ import {
 } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
-import { type AuthMethodPluginRuntime, authMethodPluginStateMismatch } from './auth-method-plugins';
+import {
+  type AuthMethodPluginRuntime,
+  authMethodPluginStateMismatch,
+} from './auth-method-plugins';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -36,16 +42,28 @@ import type { EventTransaction } from './user-events';
 
 /** The digest of what `parts` say, base64url: one value to compare, and to keep in a record. */
 const digestOf = (parts: readonly unknown[]): string =>
-  createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('base64url');
+  createHash('sha256')
+    .update(JSON.stringify(parts), 'utf8')
+    .digest('base64url');
 
 /**
  * The trust of a generic OpenID Connect provider: its row, its issuer and,
  * set by hand, its key set and token endpoint. The row's id is in it, so a
  * provider deleted and created again under its alias is another one.
  */
-export function upstreamProviderTrustOf(row: Pick<RealmUpstreamProvider, 'id' | 'config'>): string {
-  const { issuer, endpoints } = upstreamOidcTrust(row.config as unknown as UpstreamOidcTrust);
-  return digestOf(['oidc', row.id, issuer, endpoints?.jwks ?? null, endpoints?.token ?? null]);
+export function upstreamProviderTrustOf(
+  row: Pick<RealmUpstreamProvider, 'id' | 'config'>
+): string {
+  const { issuer, endpoints } = upstreamOidcTrust(
+    row.config as unknown as UpstreamOidcTrust
+  );
+  return digestOf([
+    'oidc',
+    row.id,
+    issuer,
+    endpoints?.jwks ?? null,
+    endpoints?.token ?? null,
+  ]);
 }
 
 /**
@@ -54,7 +72,10 @@ export function upstreamProviderTrustOf(row: Pick<RealmUpstreamProvider, 'id' | 
  * plugin's own to know, so only its deletion ends its links.
  */
 export function pluginProviderTrustOf(
-  state: Pick<RealmAuthMethodPlugin, 'pluginId' | 'pluginPackage' | 'pluginType' | 'createdAt'>
+  state: Pick<
+    RealmAuthMethodPlugin,
+    'pluginId' | 'pluginPackage' | 'pluginType' | 'createdAt'
+  >
 ): string {
   return digestOf([
     'plugin',
@@ -88,18 +109,33 @@ export async function holdUpstreamProviderTrust(
   trust: string | undefined,
   tx: EventTransaction
 ): Promise<boolean> {
-  await fastify.repositories.realmUpstreamProviders.lockTrust(realmId, type, 'use', tx);
+  await fastify.repositories.realmUpstreamProviders.lockTrust(
+    realmId,
+    type,
+    'use',
+    tx
+  );
   let now: string | undefined;
   if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
-    const row = await fastify.repositories.realmUpstreamProviders.find(realmId, type, tx);
+    const row = await fastify.repositories.realmUpstreamProviders.find(
+      realmId,
+      type,
+      tx
+    );
     now = row?.enabled === true ? upstreamProviderTrustOf(row) : undefined;
   } else {
     // A process that loads no plugin (`authMethodPlugins` unset) has none.
-    const plugin = (fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined)?.ofType(type);
+    const plugin = (
+      fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined
+    )?.ofType(type);
     const state =
       plugin === undefined
         ? undefined
-        : await fastify.repositories.realmAuthMethodPlugins.find(realmId, plugin.id, tx);
+        : await fastify.repositories.realmAuthMethodPlugins.find(
+            realmId,
+            plugin.id,
+            tx
+          );
     now =
       plugin === undefined ||
       state?.enabled !== true ||

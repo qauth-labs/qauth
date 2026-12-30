@@ -67,7 +67,9 @@ export function describedChange(
   return {
     operation,
     request,
-    labels: Object.fromEntries(fields.map((field) => [field.path, field.label])),
+    labels: Object.fromEntries(
+      fields.map((field) => [field.path, field.label])
+    ),
     preview: {
       class: changeClass,
       approvalRequired: changeClass === 'security',
@@ -158,7 +160,9 @@ export function ChangeReview({
         stepUp={{ state: stepUpState, onStart: start, onOpen: reset }}
       />
       {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
-      {result !== undefined && result.kind !== 'done' ? <StepUpOutcome result={result} /> : null}
+      {result !== undefined && result.kind !== 'done' ? (
+        <StepUpOutcome result={result} />
+      ) : null}
     </section>
   );
 }
@@ -173,12 +177,16 @@ export function ListFailureNotice({
   readonly refused: string;
 }) {
   const { t } = useTranslator();
-  if (failure.kind === 'refused') return <Alert variant="info">{refused}</Alert>;
+  if (failure.kind === 'refused')
+    return <Alert variant="info">{refused}</Alert>;
   return (
     <Alert variant="error">
       {t('admin.administration.failed')}
       {failure.traceId === null ? null : (
-        <> {t('admin.server-info.failed-trace', { traceId: failure.traceId })}</>
+        <>
+          {' '}
+          {t('admin.server-info.failed-trace', { traceId: failure.traceId })}
+        </>
       )}
     </Alert>
   );
@@ -205,17 +213,23 @@ export function roleName(role: AdminSchemas.AdminGrant['role']): string {
 }
 
 /** What a grant covers: the realm of the path, another realm, or every realm. */
-export function useGrantTarget(view: ConsoleView): (targetRealmId: string | null) => string {
+export function useGrantTarget(
+  view: ConsoleView
+): (targetRealmId: string | null) => string {
   const { t } = useTranslator();
   return (targetRealmId) => {
     if (targetRealmId === null) return t('admin.administration.every-realm');
-    const realm = view.realms.find((candidate) => candidate.id === targetRealmId);
+    const realm = view.realms.find(
+      (candidate) => candidate.id === targetRealmId
+    );
     return realm?.name ?? targetRealmId;
   };
 }
 
 /** A role a grant names, as the admin API takes it. */
-export type RoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
+export type RoleReference =
+  | { readonly builtIn: string }
+  | { readonly customRoleId: string };
 
 /** The role and the target a new grant names. */
 export interface GrantChoice {
@@ -227,7 +241,10 @@ export interface GrantChoice {
 }
 
 /** The members of a grant request: `targetRealmId` or `everyRealm`, or neither for the realm of the path. */
-export function grantRequestOf(choice: GrantChoice, pathRealmId: string): Record<string, unknown> {
+export function grantRequestOf(
+  choice: GrantChoice,
+  pathRealmId: string
+): Record<string, unknown> {
   return {
     role: choice.role,
     ...(choice.targetRealmId === null
@@ -281,7 +298,11 @@ export function NativeSelect({
         className="rounded-control border-input bg-background text-foreground min-h-10 max-w-full border px-2 text-sm sm:max-w-96"
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
+          <option
+            key={option.value}
+            value={option.value}
+            disabled={option.disabled}
+          >
             {option.label}
           </option>
         ))}
@@ -290,7 +311,9 @@ export function NativeSelect({
         <p
           id={`${id}-help`}
           className={
-            error === undefined ? 'text-muted-foreground text-sm' : 'text-destructive text-sm'
+            error === undefined
+              ? 'text-muted-foreground text-sm'
+              : 'text-destructive text-sm'
           }
         >
           {help}
@@ -327,7 +350,10 @@ export function NativeCheckbox({
         className="accent-primary mt-0.5 size-5 shrink-0"
       />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={id} className="text-foreground text-sm font-medium wrap-anywhere">
+        <label
+          htmlFor={id}
+          className="text-foreground text-sm font-medium wrap-anywhere"
+        >
           {children}
         </label>
         {description === undefined ? null : (
@@ -374,7 +400,10 @@ export function GrantFields({
   const custom = role.startsWith('custom:');
   const everyRealmAllowed = !custom && role !== builtInValue('account-closer');
   const roleOptions = [
-    ...BUILT_IN_ROLES.map((entry) => ({ value: builtInValue(entry.name), label: entry.name })),
+    ...BUILT_IN_ROLES.map((entry) => ({
+      value: builtInValue(entry.name),
+      label: entry.name,
+    })),
     ...(customRoles ?? []).map((entry) => ({
       value: customValue(entry.id),
       label: entry.disabled
@@ -392,7 +421,11 @@ export function GrantFields({
           : entry.name,
       disabled: custom && entry.id !== realm.id,
     })),
-    { value: '*', label: t('admin.administration.every-realm'), disabled: !everyRealmAllowed },
+    {
+      value: '*',
+      label: t('admin.administration.every-realm'),
+      disabled: !everyRealmAllowed,
+    },
   ];
   const description = BUILT_IN_ROLES.find(
     (entry) => builtInValue(entry.name) === role
@@ -402,8 +435,10 @@ export function GrantFields({
       setError(t('admin.administration.role-required'));
       return;
     }
-    const effectiveTarget = custom || (target === '*' && !everyRealmAllowed) ? realm.id : target;
-    const label = roleOptions.find((option) => option.value === role)?.label ?? role;
+    const effectiveTarget =
+      custom || (target === '*' && !everyRealmAllowed) ? realm.id : target;
+    const label =
+      roleOptions.find((option) => option.value === role)?.label ?? role;
     setError(undefined);
     onReview({
       role: custom

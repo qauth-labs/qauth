@@ -21,10 +21,11 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  */
 
 /** What a role that writes events holds, by table. */
-export const EVENTS_WRITER_GRANTS: Readonly<Record<string, readonly TablePrivilege[]>> =
-  Object.freeze({
-    events: Object.freeze(['INSERT'] as const),
-  });
+export const EVENTS_WRITER_GRANTS: Readonly<
+  Record<string, readonly TablePrivilege[]>
+> = Object.freeze({
+  events: Object.freeze(['INSERT'] as const),
+});
 
 /** The functions a role that writes events may execute, by signature. */
 export const EVENTS_WRITER_FUNCTIONS: readonly string[] = Object.freeze([
@@ -45,7 +46,8 @@ export function eventsWriterGrantStatements(role: string): string[] {
   return [
     `REVOKE ALL ON TABLE "events" FROM ${grantee}`,
     ...Object.entries(EVENTS_WRITER_GRANTS).map(
-      ([table, privileges]) => `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
+      ([table, privileges]) =>
+        `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
     ),
     `GRANT EXECUTE ON FUNCTION ${EVENTS_WRITER_FUNCTIONS.join(', ')} TO ${grantee}`,
   ];

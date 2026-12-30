@@ -24,8 +24,15 @@ describe('the token file under Terrazzo', () => {
     for (const token of COLOR_TOKENS) {
       const parsed = tokens[token.path];
       expect(parsed, token.path).toBeDefined();
-      expect(Object.keys(parsed?.mode ?? {}).sort(), token.path).toEqual(['.', 'dark', 'light']);
-      const dark = parsed?.mode['dark']?.$value as { components: number[]; alpha?: number };
+      expect(Object.keys(parsed?.mode ?? {}).sort(), token.path).toEqual([
+        '.',
+        'dark',
+        'light',
+      ]);
+      const dark = parsed?.mode['dark']?.$value as {
+        components: number[];
+        alpha?: number;
+      };
       expect(
         oklchCss({
           l: dark.components[0] ?? NaN,

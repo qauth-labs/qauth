@@ -19,6 +19,13 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Every job checks out in two steps: one that may take two minutes, and one that
+# runs only when it failed or ran out of them. A checkout takes seconds, but
+# with `filter: tree:0` git asks GitHub for the trees while it writes the
+# files, and that request can hang with no limit of its own: twice in one day
+# it held a job until the job's own ten minutes were over, and failed the run.
+# The second step repeats the first one's `with`; scripts/ci-gate's tests hold
+# the two together.
 jobs:
   # Does the pull request change prose alone? Then the jobs that read none are
   # skipped: each carries `if: needs.changes.outputs.docs-only != 'true'`, and
@@ -40,6 +47,15 @@ jobs:
     steps:
       # Two commits deep: the merge commit and its parents.
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 2
@@ -77,6 +93,15 @@ jobs:
   # JSON. That check is not affected-scoped: it reads the whole project graph
   # and takes seconds. The `format` job checks formatting.
   #
+  # The verify leg (#568) runs `graphs:verify`: the checks of the flow graphs
+  # (graphs/README.md) that need no server, no network and no account, so a
+  # fork's pull request gets them too. `domain-drift` is one of them, and fails
+  # when a table or a schema changed and the domain graph was not generated
+  # again. `claims` (#569) is another: on a pull request it reads the change
+  # against the first parent of the merge commit, the base branch, and the
+  # description from the event file, so it needs the full history and no token.
+  # It fails when code a graph cites changed and the graph did not.
+  #
   # Remote cache (#960): a self-hosted server speaking Nx's HTTP cache spec
   # (`NX_REMOTE_CACHE_URL`, a repository variable). A push to main reads and
   # writes it with the write token, a secret of the `protected` environment,
@@ -101,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [lint, typecheck, build]
+        target: [lint, typecheck, build, verify]
     steps:
       # Full history for nx-set-shas, without file contents. The build leg
       # also keeps every tree: Starlight runs `git log --name-status` over the
@@ -110,6 +135,15 @@ jobs:
       # git fetches each commit's tree from the remote one at a time. That was
       # about 850 fetches and 9 minutes of a 9.5-minute docs-site build.
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: ${{ matrix.target == 'build' && 'blob:none' || 'tree:0' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: ${{ matrix.target == 'build' && 'blob:none' || 'tree:0' }}
           fetch-depth: 0
@@ -133,7 +167,7 @@ jobs:
       # The docs site's own Astro caches: the content layer's data store and
       # processed assets (cacheDir, node_modules/.astro) and the generated
       # content types (.astro). Both `astro build` (build leg) and `astro
-      # check` (typecheck leg) sync the content collections first, and a cold
+      # sync` (typecheck leg) sync the content collections first, and a cold
       # sync is most of a cold build. Astro checks every entry's digest, so a
       # cache from an older commit is safe: only changed entries are processed
       # again. Restored after the install, which would otherwise own
@@ -141,7 +175,7 @@ jobs:
       # request, so one cannot reach main or another branch.
       - name: Restore the docs site's Astro cache
         id: astro-cache
-        if: matrix.target != 'lint'
+        if: matrix.target == 'typecheck' || matrix.target == 'build'
         uses: actions/cache/restore@v6.1.0
         with:
           path: |
@@ -157,6 +191,26 @@ jobs:
           url: ${{ vars.NX_REMOTE_CACHE_URL }}
           token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.NX_REMOTE_CACHE_WRITE_TOKEN || secrets.NX_REMOTE_CACHE_READ_TOKEN }}
 
+      # A line `file:line:column: error: … [rule-id]` becomes an annotation on
+      # the line it names. The runner makes it from the log, so it needs no
+      # token.
+      - name: Show delurio's findings on the lines they name
+        if: matrix.target == 'verify'
+        run: echo "::add-matcher::.github/problem-matchers/delurio.json"
+
+      # `graphs:kit-check` opens the drawn screens in the headless Chromium of
+      # the pinned Playwright. Only when the graphs are affected: no other
+      # project's `verify` needs it, and a download that fails must not fail a
+      # pull request that runs no check.
+      - name: Install Chromium for the kit check
+        if: matrix.target == 'verify'
+        run: |
+          affected=$(pnpm exec nx show projects --affected -t verify --json)
+          case "$affected" in
+            *'"graphs"'*) pnpm exec playwright install --with-deps chromium-headless-shell ;;
+            *) echo "The graphs are not affected: $affected" ;;
+          esac
+
       # The target reaches the script through the environment, not by
       # interpolation into it.
       # `--output-style=static` prints every task's output, not only a failed
@@ -165,22 +219,21 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
 
+      # scripts/ is no Nx project, so `nx affected` never lints it. After it,
+      # for the project graph the module boundary rule reads.
+      - name: Lint scripts/
+        if: matrix.target == 'lint' && !cancelled()
+        run: pnpm run lint:scripts
+
       # `!cancelled()` so one run reports both a lint error and this.
       - name: Every import of shipped source is a declared dependency
         if: matrix.target == 'lint' && !cancelled()
         run: pnpm run dependency-checks
 
-      # The generated part of the domain graph (graphs/domain) is what the
-      # Drizzle tables and the Zod schemas give (#563); a difference prints its
-      # diff. In the typecheck leg, since it loads the code the leg checks.
-      - name: The generated domain graph matches the code
-        if: matrix.target == 'typecheck' && !cancelled()
-        run: pnpm exec nx affected -t domain-drift --output-style=static
-
       # Only when the docs site ran in this leg: an unaffected docs site
       # leaves no cache to save.
       - name: Save the docs site's Astro cache
-        if: matrix.target != 'lint' && steps.astro-cache.outputs.cache-hit != 'true' && hashFiles('apps/docs-site/node_modules/.astro/**') != ''
+        if: (matrix.target == 'typecheck' || matrix.target == 'build') && steps.astro-cache.outputs.cache-hit != 'true' && hashFiles('apps/docs-site/node_modules/.astro/**') != ''
         uses: actions/cache/save@v6.1.0
         with:
           path: |
@@ -209,6 +262,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -256,6 +317,15 @@ jobs:
     steps:
       # Two commits: the merge commit and its first parent, the base branch.
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 2
@@ -337,6 +407,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -352,21 +430,20 @@ jobs:
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
   # AA rules in light and dark, a keyboard pass, the phone layout at 360 and
-  # 320 px, a screenshot comparison with the baselines in
-  # apps/ui-checks/snapshots and a check that every linked page is
-  # registered; then the checks' own tests. Affected-scoped by task like the
+  # 320 px and a check that every linked page is registered; on libs/ui's
+  # component gallery also a screenshot comparison with the baselines in
+  # apps/ui-checks/snapshots; then the checks' own tests. Affected-scoped by task like the
   # `affected` job: each UI project's `ui-checks` target runs when its inputs
   # (the project, what it depends on, apps/ui-checks) change.
   #
-  # One job per affected project, side by side: `ui-checks-plan` lists the
-  # projects, `ui-checks-project` runs each one's checks in a job of its own,
-  # and `ui-checks` passes only when every one of them did. With all six
-  # affected, as by a change to libs/ui's catalog or on a branch that takes
-  # in main, one job running them one after another took 24 to 28 minutes,
-  # admin-console alone 12 to 14, and its 25-minute limit cut #1485's runs
-  # off while ceremony-app's checks ran. Side by side, the longest project
-  # sets the time. Each job runs one project, so its checks have the
-  # runner's four cores for their four browsers.
+  # One job per affected project, side by side, and several for a long one:
+  # `ui-checks-plan` lists them, `ui-checks-project` runs each, and
+  # `ui-checks` passes only when every one of them did. The longest job sets
+  # the time, so admin-console's checks (18 minutes in one job) run in three
+  # parts and ceremony-app's (10 minutes) in two.
+  # apps/ui-checks/scripts/ci-parts.mts says which suites a part runs, and its
+  # test that the parts of a project hold every suite once. Each job runs one
+  # part, so its checks have the runner's four cores for their four browsers.
   ui-checks-plan:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -374,9 +451,20 @@ jobs:
       contents: read
       actions: read
     outputs:
-      projects: ${{ steps.list.outputs.projects }}
+      parts: ${{ steps.list.outputs.parts }}
+      replay: ${{ steps.list.outputs.replay }}
+      protocol-replay: ${{ steps.replays.outputs.protocol-replay }}
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 0
@@ -396,15 +484,41 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: nrwl/nx-set-shas@v5.1.0
 
-      # A JSON array of project names, `[]` when no UI project is affected.
-      # Nx reads the base and head nx-set-shas exported. stdout only: pnpm's
-      # warnings go to stderr.
-      - name: List the affected UI projects
+      # A JSON array with one entry per job, `[]` when no UI project is
+      # affected. Nx reads the base and head nx-set-shas exported. stdout only:
+      # pnpm's warnings go to stderr.
+      - name: List the jobs of the affected UI projects
         id: list
         run: |
           projects=$(pnpm exec nx show projects --affected -t ui-checks --json)
-          echo "projects=$projects" >> "$GITHUB_OUTPUT"
+          parts=$(node apps/ui-checks/scripts/ci-parts.mts "$projects")
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          # The browser replay belongs to the project `ui-checks`.
+          case "$projects" in
+            *'"ui-checks"'*) echo "replay=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "replay=false" >> "$GITHUB_OUTPUT" ;;
+          esac
           echo "UI projects affected: $projects" >> "$GITHUB_STEP_SUMMARY"
+
+      # Whether `wire-suite` replays the protocol flows (#568): when the change
+      # touches what a replay reads, the graphs, the server with its libraries or
+      # the replay's scripts (`inputs` of `graphs:replay`), and whenever the
+      # browser replay runs, so coverage never has the browser's report alone. A
+      # push to main always replays. Only `false` skips it, so a value that is
+      # missing does not.
+      - name: Decide whether the protocol flows are replayed
+        id: replays
+        run: |
+          projects=$(pnpm exec nx show projects --affected -t replay --json)
+          case "$GITHUB_EVENT_NAME $BROWSER_REPLAY $projects" in
+            'pull_request false '*'"graphs"'*) replay=true ;;
+            'pull_request false ['*']') replay=false ;;
+            *) replay=true ;;
+          esac
+          echo "protocol-replay=$replay" >> "$GITHUB_OUTPUT"
+          echo "Protocol flows replayed: $replay" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          BROWSER_REPLAY: ${{ steps.list.outputs.replay }}
 
   # The job runs in Playwright's own image, at the version @playwright/test
   # pins and by digest (a tag can be pushed again): its Chromium build and its
@@ -414,18 +528,18 @@ jobs:
   # no download to cache, and a Playwright bump moves the image with it
   # (apps/ui-checks/README.md). The report, and the expected, actual and diff
   # images of a failed comparison, are uploaded whatever the outcome, as
-  # `ui-checks-<project>`. `fail-fast: false`, so a red project does not
+  # `ui-checks-<part>`. `fail-fast: false`, so a red part does not
   # cancel the others and one run reports every failure.
   #
-  # The longest project, admin-console, takes 17 to 22 minutes; the job gets
-  # 45, so neither a project that grew nor the second run after a failure,
-  # which writes the baselines, is cut off before it ends.
+  # The longest part takes about 8 minutes; the job gets 30, so neither a
+  # project that grew nor the second run after a failure, which writes the
+  # baselines, is cut off before it ends.
   ui-checks-project:
-    name: ui-checks (${{ matrix.project }})
+    name: ui-checks (${{ matrix.part.name }})
     needs: ui-checks-plan
-    if: needs.ui-checks-plan.outputs.projects != '[]'
+    if: needs.ui-checks-plan.outputs.parts != '[]'
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
     container:
@@ -435,16 +549,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(needs.ui-checks-plan.outputs.projects) }}
+        part: ${{ fromJSON(needs.ui-checks-plan.outputs.parts) }}
     env:
-      PROJECT: ${{ matrix.project }}
+      PROJECT: ${{ matrix.part.project }}
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
         with:
           filter: tree:0
           fetch-depth: 0
           # The checks run the branch's code, which writes the folders this job
           # uploads; no token stays in .git/config for it to read.
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          fetch-depth: 0
           persist-credentials: false
 
       # The container runs as root on a checkout the runner's user owns, and
@@ -468,27 +591,35 @@ jobs:
       # the tasks it depends on, one at a time.
       - name: Run the UI checks
         id: checks
-        run: pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static
+        # In a container the default shell is `sh`, which has no arrays.
+        shell: bash
+        run: |
+          read -ra options <<< "$PLAYWRIGHT_OPTIONS"
+          pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static -- "${options[@]}"
+        env:
+          # Playwright's options for the part; empty for a project in one job.
+          PLAYWRIGHT_OPTIONS: ${{ matrix.part.arguments }}
 
       - name: Upload the report and the screenshot diffs
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ui-checks-${{ matrix.project }}
+          name: ui-checks-${{ matrix.part.id }}
           path: dist/ui-checks/
           if-no-files-found: ignore
           retention-days: 14
 
-      # After a failed run, the visual suite runs again and writes the
+      # After a failed run on libs/ui's component gallery, the one project with
+      # baselines, the visual suite runs again and writes the
       # screenshots this container makes over the baselines they differ from
       # (a missing one the first run wrote already). When any changed, they go
-      # up as `ui-checks-snapshots-<project>`, in the layout of
-      # apps/ui-checks/snapshots: after a deliberate change to a page, look at
+      # up as `ui-checks-snapshots-ui`, in the layout of
+      # apps/ui-checks/snapshots: after a deliberate change to a component, look at
       # them and commit them, with no Docker needed. The job stays failed
-      # either way. apps/ui-checks's own tests have no visual suite.
+      # either way.
       - name: Write this container's screenshots as baselines
         id: rewrite
-        if: failure() && steps.checks.outcome == 'failure' && matrix.project != 'ui-checks'
+        if: failure() && steps.checks.outcome == 'failure' && matrix.part.project == 'ui'
         run: |
           pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static -- --project=visual --update-snapshots=changed --reporter=dot || true
           if [ -n "$(git status --porcelain -- apps/ui-checks/snapshots)" ]; then
@@ -499,19 +630,133 @@ jobs:
         if: failure() && steps.rewrite.outputs.changed == 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ui-checks-snapshots-${{ matrix.project }}
+          name: ui-checks-snapshots-${{ matrix.part.id }}
           path: apps/ui-checks/snapshots/
           retention-days: 14
 
+  # delurio's browser replay of every UI graph that has a binding (#566, #568,
+  # ADR-021 §3), when the project `ui-checks` is affected, as by any change to a
+  # graph. The pages run on this machine, on made-up data, and so does delurio's
+  # engine (`--here`), in the runner image's Chrome: delurio fetches it from
+  # delur.io and checks its signature. The state gallery comes first (#567,
+  # #1633); delurio takes that at delur.io alone, through a connection this job
+  # opens. So the job needs neither the container nor a browser of the jobs
+  # above.
+  #
+  # It is a job of its own for its token: `id-token: write` lets a job ask
+  # GitHub for the short-lived token that proves to delurio which repository and
+  # run it is, so the repository stores no key. The jobs above run every UI
+  # project's code and get no such token.
+  #
+  # delurio takes no pull request from a fork, and GitHub gives one no token.
+  # The job then says so in its summary, and the push to main does both.
+  ui-checks-replay:
+    needs: ui-checks-plan
+    if: needs.ui-checks-plan.outputs.replay == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      # The QAuth project at delur.io. An id, not a secret: a run there is
+      # allowed by the job's token.
+      DELURIO_PROJECT: 45560f8c-ccd6-4d0a-b70e-d3a7bf57d77c
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+        id: install
+
+      # Each state of the flows named here, captured in light and dark on a phone
+      # and on a desktop, scanned for WCAG 2.2 AA and compared with its baseline.
+      # A state that is not reached fails the job, and so does a capture that is
+      # not its baseline any more; the job summary names the graph and the state.
+      #
+      # The names are the flows whose gallery passes whole, and every flow that is
+      # held to baselines must be one of them (apps/ui-checks/src/bindings.test.ts).
+      # apps/ui-checks/README.md ("The state gallery") says what keeps the others
+      # out.
+      #
+      # It comes before the replay, since both serve the pages on the same ports: a
+      # replay that is stopped at its limit leaves its servers running, and no
+      # gallery could start after it. The engine takes about half a minute; the
+      # rest of the limit is for the wait, ten minutes for a place at delur.io and
+      # then for a free engine, which took 19 on 2026-12-29. A failed gallery does not
+      # skip the replay, so one run reports both.
+      - name: Take the state gallery
+        if: env.FROM_FORK != 'true'
+        timeout-minutes: 30
+        run: pnpm exec nx run ui-checks:gallery --output-style=static -- fixture.revoke-consent
+
+      # Each flow's page of its captures with the pictures, of a changed one also
+      # what was expected and the difference; a11y.json, the accessibility
+      # findings; and summary.md.
+      - name: Upload the state gallery
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-gallery
+          path: dist/ui-checks/gallery/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The flows go in several runs (MAX_RUN_WALKS in apps/ui-checks/src/bindings.ts),
+      # as delur.io needs; here none waits for a place. The limit is from when they
+      # were walked there.
+      - name: Replay the UI graphs
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.FROM_FORK != 'true' }}
+        timeout-minutes: 60
+        run: pnpm exec nx run ui-checks:replay --output-style=static -- --here
+
+      - name: Say that a fork's pull request is not replayed
+        if: env.FROM_FORK == 'true'
+        run: echo "The UI graphs were not replayed and their state gallery was not taken, as delurio takes no pull request from a fork. The push to \`main\` does both." >> "$GITHUB_STEP_SUMMARY"
+
+      # Each flow's replay.md, replay.json and coverage.json, coverage.txt, and
+      # a picture of each step that failed.
+      - name: Upload the replay and coverage reports
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-replay-browser
+          path: dist/ui-checks/replay/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The check named `ui-checks`, as it was before the projects were split: it
-  # passes when the plan ran and every affected project's checks passed, or
-  # when no UI project is affected. `always()`, so the job runs and fails when
-  # a project failed or the run was cancelled: a job its condition skips
-  # reports success, and a required check that was skipped does not block a
-  # merge. The step carries `always()` too: under the default `success()` a
-  # cancelled run would skip it, and the job would pass with nothing checked.
+  # passes when the plan ran and every affected project's checks passed, the
+  # replay's job included, or when no UI project is affected. `always()`, so the
+  # job runs and fails when a project failed or the run was cancelled: a job its
+  # condition skips reports success, and a required check that was skipped does
+  # not block a merge. The step carries `always()` too: under the default
+  # `success()` a cancelled run would skip it, and the job would pass with
+  # nothing checked.
   ui-checks:
-    needs: [ui-checks-plan, ui-checks-project]
+    needs: [ui-checks-plan, ui-checks-project, ui-checks-replay]
     if: ${{ always() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -522,10 +767,13 @@ jobs:
         run: |
           test "$PLAN" = success
           test "$PROJECTS" = success || { test "$PROJECTS" = skipped && test "$AFFECTED" = '[]'; }
+          test "$REPLAY" = success || { test "$REPLAY" = skipped && test "$REPLAY_AFFECTED" = false; }
         env:
           PLAN: ${{ needs.ui-checks-plan.result }}
           PROJECTS: ${{ needs.ui-checks-project.result }}
-          AFFECTED: ${{ needs.ui-checks-plan.outputs.projects }}
+          AFFECTED: ${{ needs.ui-checks-plan.outputs.parts }}
+          REPLAY: ${{ needs.ui-checks-replay.result }}
+          REPLAY_AFFECTED: ${{ needs.ui-checks-plan.outputs.replay }}
 
   # The checks of the docs, on every pull request, one that changes prose alone
   # included, and on every push to main: the vector files against the
@@ -547,10 +795,19 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
         with:
           filter: tree:0
           # The upgrade guide's grants are compared with the latest release tag's,
           # and the versions on the generated pages with every release's.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
           fetch-depth: 0
           persist-credentials: false
 
@@ -628,15 +885,33 @@ jobs:
   # it reads build output (every workspace package resolves to its sources) or
   # git history (none of it is affected-scoped), so it needs neither a build
   # first nor nx-set-shas' full clone.
-  coverage:
+  #
+  # Two runners share the files, since one took 11 minutes: Vitest sorts them by
+  # a hash of their path and gives each shard one contiguous slice, so every
+  # file runs once. A shard's own coverage says nothing, so its thresholds are
+  # off here; `coverage`, below, merges the shards' reports and applies them.
+  coverage-shard:
+    name: coverage (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -672,10 +947,83 @@ jobs:
       - name: Install Chromium for the browser tests
         run: pnpm exec playwright install --with-deps chromium-headless-shell
 
-      # `--reporter=default --reporter=json` keeps the human output AND emits the
-      # machine report the conformance matrix joins against, so the suite is not
-      # run twice (#400).
-      - run: pnpm exec vitest run --config vitest.unit.config.mts --coverage --reporter=default --reporter=json --outputFile.json=dist/vitest-report.json
+      - name: Run the shard's tests
+        run: >-
+          pnpm exec vitest run --config vitest.unit.config.mts --coverage
+          --shard="$SHARD"
+          --coverage.reporter=text-summary
+          --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
+          --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+          --reporter=default --reporter=blob
+          --outputFile.blob="dist/vitest-blobs/$BLOB.json"
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          BLOB: ${{ matrix.shard }}
+
+      - name: Upload the shard's report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: dist/vitest-blobs/
+          if-no-files-found: error
+          # "Re-run failed jobs" repeats the red shard alone and merges it with
+          # the other's report, so that one must still be there days later.
+          retention-days: 7
+
+  # The check named `coverage`: the shards' reports as one run, held to the
+  # thresholds in vitest.config.mts. No test runs here. A failed shard skips it,
+  # and the gate refuses the shard; for prose alone both are skipped.
+  coverage:
+    needs: coverage-shard
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Into one folder, and nothing else in it: Vitest merges every file there.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: vitest-blob-*
+          path: dist/vitest-blobs
+          merge-multiple: true
+
+      - name: Both shards left a report
+        run: test "$(find dist/vitest-blobs -type f | wc -l)" = 2
+
+      # The JSON reporter emits the machine report the conformance matrix joins
+      # against, so the suite is not run twice (#400).
+      - name: Merge the reports and check the thresholds
+        run: >-
+          pnpm exec vitest run --config vitest.unit.config.mts --coverage
+          --mergeReports=dist/vitest-blobs
+          --reporter=default --reporter=json
+          --outputFile.json=dist/vitest-report.json
 
       # Handed to the `conformance-matrix` job, which joins it with the wire
       # suite's report (#450). Deliberately NOT `if: always()`: when the suite
@@ -700,17 +1048,23 @@ jobs:
   # GitHub-hosted runners ship a Docker daemon, and `requireDockerOrSkip()`
   # fails rather than skips when `CI` is set, so this job cannot pass vacuously.
   #
-  # Three runners share the suites (#1044). Each leg runs every affected
-  # project's `test-integration` with QAUTH_INTEGRATION_SHARD=<leg>/<legs>, and
-  # vitest.integration.config.mts gives the leg its slice of each project's
-  # files: Vitest sorts a project's files by a hash of their path and cuts the
-  # list into contiguous slices, so every file runs on exactly one leg. On one
-  # runner the job took 8 to 12 minutes whenever the auth server's suite ran,
-  # the longest of CI; by the measured file times the longest of its three
-  # slices holds about 3.3 minutes of tests. `fail-fast: false`, so a red leg
-  # does not cancel the others and one run reports every failing file.
+  # Six runners share the suites (#1044), in two groups of three. `suites` holds
+  # every affected project but the ones in STACK_PROJECTS, and `stacks` those:
+  # each of them starts whole deployments with Docker Compose and runs alone on
+  # its runner (`parallelism: false`), so behind the others they added 2 to 8
+  # minutes to every leg. One `--exclude` is the complement of the other, so a
+  # project is in one group, and a new one in `suites`.
+  #
+  # Each leg runs its group's `test-integration` with
+  # QAUTH_INTEGRATION_SHARD=<leg>/3. vitest.integration.config.mts gives the leg
+  # its slice of each project's files: Vitest sorts a project's files by a hash
+  # of their path and cuts the list into contiguous slices, so every file runs
+  # on exactly one leg. The stack projects take whole suites by the same
+  # variable (their config says which), which spreads them evenly over three
+  # legs. `fail-fast: false`, so a red leg does not cancel the others and one
+  # run reports every failing file.
   integration-shard:
-    name: integration (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    name: integration (${{ matrix.group }} ${{ matrix.shard }}/3)
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     permissions:
@@ -719,9 +1073,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        group: [suites, stacks]
         shard: [1, 2, 3]
+    env:
+      STACK_PROJECTS: consoles-e2e distributed-e2e examples
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 0
@@ -759,9 +1125,17 @@ jobs:
       # E2E boots the real server against testcontainers Postgres + Redis, and
       # it is the only place the OID4VP flow, `acr` propagation and the
       # password-login invariant are asserted end to end.
-      - run: pnpm exec nx affected -t test-integration
+      - name: Run the affected integration suites
+        run: |
+          if [ "$GROUP" = stacks ]; then
+            exclude="*,!${STACK_PROJECTS// /,!}"
+          else
+            exclude="${STACK_PROJECTS// /,}"
+          fi
+          pnpm exec nx affected -t test-integration --exclude="$exclude"
         env:
-          QAUTH_INTEGRATION_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          GROUP: ${{ matrix.group }}
+          QAUTH_INTEGRATION_SHARD: ${{ matrix.shard }}/3
 
       # Nx prints nothing of a task that passed. This is what the consoles-e2e
       # suite did (#1601): the commands of the docs page operate/consoles on an
@@ -809,6 +1183,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           fetch-depth: 0
@@ -901,6 +1284,14 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1057,14 +1448,32 @@ jobs:
   # Not affected-scoped, for the same reason as docker-smoke: the image is
   # assembled from the lockfile and every workspace package, so almost any
   # change can break it.
+  #
+  # Then, on the same server, delurio replays the protocol flows (#568, ADR-021
+  # §3): every flow graph whose binding is for HTTP is walked, and each state it
+  # reaches is held to what the graph says the server answers. The engine runs at
+  # delur.io and reaches the server through a connection this job opens; the job
+  # proves itself with the short-lived token GitHub signs for it
+  # (`id-token: write`), so the repository stores no key. GitHub grants that to a
+  # job and not to a step, so the job's other steps could ask for a token too; a
+  # job of its own would build the image a second time. After the wire suite,
+  # as the walks change the realm, its clients and its accounts. A pull request
+  # that touches neither a graph nor the server skips them, as they would find
+  # what they found on main (`ui-checks-plan` decides). delurio takes no pull
+  # request from a fork, and GitHub gives one no token: the job then says so in
+  # its summary, and the push to main replays.
   wire-suite:
-    needs: changes
+    needs: [changes, ui-checks-plan]
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    # The suite's job takes about 5 minutes and the replays may take 40, their
+    # own limit below.
+    timeout-minutes: 55
     permissions:
       contents: read
+      id-token: write
     env:
+      FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       SERVER_IMAGE: qauth/auth-server:wire
       MIGRATION_IMAGE: qauth/migration-runner:wire
       CONTAINER: qauth-auth-server-wire
@@ -1117,6 +1526,14 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1156,7 +1573,11 @@ jobs:
       # environment. It runs the command's script from this checkout's install
       # (the `db:seed-oauth-clients` target without Nx): the migration-runner
       # image holds only the runner (#474).
-      - name: Seed the realm and the wire-suite clients
+      #
+      # The same command then makes the clients the graphs' bindings name, and
+      # psql their accounts (graphs/README.md, "Replaying a protocol flow"). Each
+      # secret is QAUTH_GRAPH_SECRET_ and the client's id in capitals.
+      - name: Seed the realm, the wire-suite clients and the graphs' fixtures
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -1179,12 +1600,49 @@ jobs:
             echo "QAUTH_WIRE_CLIENT_SECRET=$secret"
           } >> "$GITHUB_ENV"
 
+          graph_output="$(pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
+            --manifest="$PWD/graphs/fixtures/seed-manifest.json")"
+          graph_secrets="$(printf '%s\n' "$graph_output" | awk '
+            /^  [a-z0-9-]+$/ { id = toupper($1); gsub("-", "_", id) }
+            $1 == "secret:" { print "QAUTH_GRAPH_SECRET_" id "=" $2 }')"
+          while IFS='=' read -r _ value; do echo "::add-mask::$value"; done <<< "$graph_secrets"
+          printf '%s\n' "$graph_output" | grep -E '^Seeded realm'
+          for name in QAUTH_GRAPH_SECRET_REPLAY_BASIC QAUTH_GRAPH_SECRET_REPLAY_POST; do
+            if ! grep -q "^$name=." <<< "$graph_secrets"; then
+              echo "::error::The seed of graphs/fixtures printed no $name."
+              exit 1
+            fi
+          done
+          printf '%s\n' "$graph_secrets" >> "$GITHUB_ENV"
+          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+            < graphs/fixtures/users.sql
+
+      # `core.registration-cimd` has QAuth read Client ID Metadata Documents,
+      # which it fetches from a public address over a verified certificate and in
+      # no other way. So this machine answers at a public address of a block kept
+      # for DNS sinks, where no host serves documents, and the server trusts a CA
+      # made for this run, whose key is never written. Both before the server
+      # boots. The binding's header has the reasons, its `vars` the address and
+      # the folder, which is relative to apps/auth-server.
+      - name: Make a host for the client documents of the replays
+        run: |
+          set -euo pipefail
+          sudo ip address add 192.31.196.10/32 dev lo
+          pnpm --dir apps/auth-server exec tsx src/testing/cimd-document-server-command.ts \
+            certificates tmp/cimd-documents 192.31.196.10
+
       # As docker-smoke, plus mail over SMTP to Mailpit and raised rate limits:
       # the defaults allow three registrations and five logins per window per
       # address, the code flows spend more than the default 30 token requests
       # a minute, and every request of the suite comes from one address. Raised,
       # not disabled — the rate-limit suite spends the registration budget and
-      # requires a 429. The limits are scripts/upgrade-test's.
+      # requires a 429. The limits are scripts/upgrade-test's, but for two the
+      # graph replays need higher: LOGIN_RATE_LIMIT, above the sign-ins of the
+      # suite and of the walks together, and REGISTER_CLIENT_RATE_LIMIT, which is
+      # `registerRateLimit` of graphs/flows/core/registration-dcr/binding.yaml.
+      # TOKEN_RATE_LIMIT is `tokenRateLimit` of core.token's: a walk spends each
+      # budget and requires a 429. The replays also need DPoP on and the CA of
+      # the client documents.
       #
       # The signing setup is the default one (#1409): no key variable, so the
       # first boot generates the realm's hybrid key set, and discovery
@@ -1222,12 +1680,15 @@ jobs:
             -e ALLOW_SIGN_UP=true \
             -e RATE_LIMIT_MAX=10000 \
             -e REGISTRATION_RATE_LIMIT=100 \
-            -e LOGIN_RATE_LIMIT=100 \
+            -e LOGIN_RATE_LIMIT=1000 \
             -e TOKEN_RATE_LIMIT=1000 \
             -e AUTHORIZE_RATE_LIMIT=1000 \
             -e INTROSPECT_RATE_LIMIT=1000 \
             -e USERINFO_RATE_LIMIT=1000 \
-            -e REGISTER_CLIENT_RATE_LIMIT=100 \
+            -e REGISTER_CLIENT_RATE_LIMIT=300 \
+            -e DPOP_ENABLED=true \
+            -v "$PWD/apps/auth-server/tmp/cimd-documents/ca.pem:/etc/qauth/client-documents-ca.pem:ro" \
+            -e NODE_EXTRA_CA_CERTS=/etc/qauth/client-documents-ca.pem \
             "$SERVER_IMAGE"
 
       - name: Wait for /health to report healthy
@@ -1268,6 +1729,56 @@ jobs:
           path: dist/wire-report.json
           if-no-files-found: ignore
 
+      # Every flow bound for HTTP, the token flows before the registration flows
+      # (scripts/graph-bindings/flows.mjs says why). The bindings' setups run on
+      # this machine: psql is the runner image's, and valkey-cli is redis-cli of
+      # the job's own cache container, which speaks the same protocol, so nothing
+      # is installed. A step that did not match fails the job, and so does a
+      # replay that could not run, as when delur.io does not answer: run the job
+      # again then. The walks take about 15 minutes, and the limit leaves each of
+      # the two runs its ten of waiting for a place there
+      # (scripts/graph-bindings/delurio.mts). They stay at delur.io, as delurio
+      # 0.32.0 walks no flow without a screen on this machine (`--here`).
+      - name: Replay the protocol flows
+        if: env.FROM_FORK != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
+        timeout-minutes: 40
+        env:
+          # The QAuth project at delur.io. An id, not a secret: a run there is
+          # allowed by the job's token.
+          DELURIO_PROJECT: 45560f8c-ccd6-4d0a-b70e-d3a7bf57d77c
+          QAUTH_GRAPH_ALLOW_WRITES: '1'
+          QAUTH_GRAPH_DATABASE_URL: ${{ env.DATABASE_URL }}
+          QAUTH_GRAPH_REDIS_URL: redis://localhost:6379/0
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/valkey-cli" <<'SH'
+          #!/bin/sh
+          exec docker exec "$REDIS_CONTAINER" redis-cli "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/bin/valkey-cli"
+          PATH="$RUNNER_TEMP/bin:$PATH" pnpm exec nx run graphs:replay --output-style=static -- \
+            --bound --out dist/graph-replay
+
+      - name: Say that a fork's pull request is not replayed
+        if: env.FROM_FORK == 'true'
+        run: echo "The protocol flows were not replayed, as delurio replays no pull request from a fork. The push to \`main\` replays them." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say that this change needs no replay
+        if: env.FROM_FORK != 'true' && needs.ui-checks-plan.outputs.protocol-replay == 'false'
+        run: echo "The protocol flows were not replayed, as the change touches neither a graph, nor the server, nor its libraries." >> "$GITHUB_STEP_SUMMARY"
+
+      # Each flow's replay.md, replay.json and coverage.json.
+      - name: Upload the replay and coverage reports
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-replay-http
+          path: dist/graph-replay/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Dump container diagnostics on failure
         if: failure()
         run: |
@@ -1293,6 +1804,14 @@ jobs:
     needs: [coverage, wire-suite]
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1331,6 +1850,169 @@ jobs:
           path: dist/conformance/
           if-no-files-found: ignore
 
+  # The flow tests (ADR-021 §3): QAuth's own tests that walk a flow graph where no
+  # replay can, such as a background job, a store that fails or an engine without
+  # an address of its own. Each writes a coverage report, which `graphs-coverage`
+  # reads beside the replays'. The suites also run in `coverage` and `integration`,
+  # but only when a change affects them and with no report: here all of them run
+  # whenever the flows are replayed. It needs no secret, so a fork's pull request
+  # runs it too.
+  flow-tests:
+    needs: [changes, ui-checks-plan]
+    if: needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # The walks on a page (`*.browser.test.tsx`) run in the Chromium of the `coverage` job.
+      - name: Install Chromium for the walks on a page
+        run: pnpm exec playwright install --with-deps chromium-headless-shell
+
+      - name: Walk the flows no replay can
+        run: pnpm exec nx run graphs:flow-tests
+
+      # Only of a run that passed: what a failed one reached is no evidence, and
+      # `graphs-coverage` fails on the missing report.
+      - name: Upload the reports
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-flow-tests
+          path: dist/flow-reports/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Every state and every transition of every flow graph is reached by a walk of
+  # a replay or a flow test that passed (#568, ADR-021 §3), with no list of
+  # exceptions. It joins the reports of the two replays and of `flow-tests`, writes one row per flow in the job summary,
+  # and says there what the change does to each graph it touches.
+  #
+  # `ui-checks-replay` is the one of the UI checks' jobs that leaves a report,
+  # so the job waits for it and not for `ui-checks`, which ends with the slowest
+  # screenshot. When the project `ui-checks` is not affected no browser replay
+  # ran: only the flows without screens are checked, and the summary says so. It
+  # runs whatever the two ended as: a missing, empty or malformed report fails
+  # it, and is never a pass. A fork's pull request is not replayed, so there is
+  # nothing to check, and the summary says that the push to main does. A pull
+  # request that no replay is due for skips the job, which `ci-ok` accepts only
+  # when the plan said so.
+  graphs-coverage:
+    needs: [changes, wire-suite, flow-tests, ui-checks-plan, ui-checks-replay]
+    if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+    steps:
+      # Two commits deep: what the change does is read against the first parent,
+      # the base branch of a pull request and the previous main of a push.
+      - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with:
+          filter: tree:0
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Each by a pattern that is its whole name: a replay that left no report
+      # has no artifact, which fails a download by name and not one by pattern,
+      # and the check says it better. One step each, since the action makes a
+      # folder per artifact only when a pattern matches more than one.
+      - uses: actions/download-artifact@v8.0.2
+        if: env.FROM_FORK != 'true'
+        with:
+          pattern: graphs-replay-http
+          path: dist/graph-reports/http
+      - uses: actions/download-artifact@v8.0.2
+        if: env.FROM_FORK != 'true'
+        with:
+          pattern: graphs-replay-browser
+          path: dist/graph-reports/browser
+      - uses: actions/download-artifact@v8.0.2
+        if: env.FROM_FORK != 'true'
+        with:
+          pattern: graphs-flow-tests
+          path: dist/graph-reports/tests
+
+      - name: Every state and transition is reached
+        if: env.FROM_FORK != 'true'
+        run: |
+          if [ "$BROWSER_REPLAY" = false ]; then
+            browser=(--no-browser)
+          else
+            browser=(--browser dist/graph-reports/browser)
+          fi
+          node scripts/graph-ci/coverage.mjs --http dist/graph-reports/http "${browser[@]}" \
+            --tests dist/graph-reports/tests
+        env:
+          # `false` only when the plan ran and the project is not affected.
+          BROWSER_REPLAY: ${{ needs.ui-checks-plan.outputs.replay }}
+
+      - name: Say that a fork's pull request is not checked
+        if: env.FROM_FORK == 'true'
+        run: echo "Graph coverage was not checked, as delurio replays no pull request from a fork. The push to \`main\` replays the flows and checks it." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: What the change does to the graphs
+        if: ${{ !cancelled() }}
+        run: node scripts/graph-ci/diff.mjs --base 'HEAD^1'
+
+      - name: Upload the coverage report
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-coverage
+          path: dist/graph-ci/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Developer-portal boot smoke test.
   #
   # The portal's production server is a small srvx entry of our own
@@ -1355,6 +2037,14 @@ jobs:
       CONTAINER: qauth-developer-portal-smoke
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1523,6 +2213,14 @@ jobs:
       INTERACTION_ID: aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1742,6 +2440,14 @@ jobs:
       QAUTH_CEREMONY_APP_IMAGE: qauth/ceremony-app:proxy-headers
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -1804,6 +2510,14 @@ jobs:
       CONTAINER: qauth-${{ matrix.app }}-smoke
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -2070,6 +2784,14 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false
@@ -2120,8 +2842,10 @@ jobs:
       - gitleaks
       - ui-checks-plan
       - ui-checks-project
+      - ui-checks-replay
       - ui-checks
       - docs-checks
+      - coverage-shard
       - coverage
       - integration-shard
       - integration
@@ -2129,6 +2853,8 @@ jobs:
       - docker-smoke
       - wire-suite
       - conformance-matrix
+      - flow-tests
+      - graphs-coverage
       - portal-smoke
       - ceremony-smoke
       - proxy-headers
@@ -2141,6 +2867,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          filter: tree:0
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        if: steps.checkout.outcome != 'success'
         with:
           filter: tree:0
           persist-credentials: false

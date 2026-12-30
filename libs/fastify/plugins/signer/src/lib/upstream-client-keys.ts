@@ -98,7 +98,9 @@ export interface UpstreamClientKeys {
    * @throws as `KeyFactory.importKey`: `KeyCreationRefusedError` for a key,
    *   kid or KEK it refuses, `KeyIdConflictError` and `NextKeyConflictError`
    */
-  importKey(input: ImportUpstreamClientKeyInput): Promise<ImportedUpstreamClientKey>;
+  importKey(
+    input: ImportUpstreamClientKeyInput
+  ): Promise<ImportedUpstreamClientKey>;
   /**
    * Make the provider's `next` key `kid` its active key, and retire the
    * active key of its algorithm, under the realm's key lock, at once
@@ -142,7 +144,9 @@ export interface UpstreamClientKeysDependencies {
 }
 
 /** The provider client-assertion keys over the database and the signer's KEK. */
-export function createUpstreamClientKeys(deps: UpstreamClientKeysDependencies): UpstreamClientKeys {
+export function createUpstreamClientKeys(
+  deps: UpstreamClientKeysDependencies
+): UpstreamClientKeys {
   const store = createRepositoryKeyStore(deps.db);
   const factory = createKeyFactory({
     store,
@@ -158,7 +162,9 @@ export function createUpstreamClientKeys(deps: UpstreamClientKeysDependencies): 
   }
 
   return Object.freeze({
-    async importKey(input: ImportUpstreamClientKeyInput): Promise<ImportedUpstreamClientKey> {
+    async importKey(
+      input: ImportUpstreamClientKeyInput
+    ): Promise<ImportedUpstreamClientKey> {
       const created = await store.transaction(async (tx) => {
         await store.lockRealm(input.realmId, tx);
         return factory.importKey({
@@ -180,7 +186,9 @@ export function createUpstreamClientKeys(deps: UpstreamClientKeysDependencies): 
       });
     },
 
-    async activate(input: ActivateUpstreamClientKeyInput): Promise<ActivatedKey> {
+    async activate(
+      input: ActivateUpstreamClientKeyInput
+    ): Promise<ActivatedKey> {
       const activated = await store.transaction(async (tx) => {
         await store.lockRealm(input.realmId, tx);
         const next = (

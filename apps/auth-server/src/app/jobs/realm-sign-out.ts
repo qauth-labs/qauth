@@ -49,10 +49,11 @@ export function createRealmSignOutJob(
     role: REALM_SIGN_OUT_ROLE,
     intervalMs: REALM_SIGN_OUT_INTERVAL_MS,
     async run({ signal, log }) {
-      const taken = await server.repositories.realmSessionRevocations.takeOverIdle(
-        REALM_SIGN_OUT_IDLE_MS,
-        REALM_SIGN_OUT_TAKE_OVER
-      );
+      const taken =
+        await server.repositories.realmSessionRevocations.takeOverIdle(
+          REALM_SIGN_OUT_IDLE_MS,
+          REALM_SIGN_OUT_TAKE_OVER
+        );
       let failed = 0;
       for (const { realmId, id } of taken) {
         signal.throwIfAborted();
@@ -62,14 +63,22 @@ export function createRealmSignOutJob(
             { realmId, id },
             { ...settings, stopping: () => signal.aborted }
           );
-          log.info({ realmId, revocationId: id, completed }, 'realm-wide sign-out taken over');
+          log.info(
+            { realmId, revocationId: id, completed },
+            'realm-wide sign-out taken over'
+          );
         } catch (error) {
           failed += 1;
-          log.error({ realmId, revocationId: id, err: error }, 'realm-wide sign-out failed');
+          log.error(
+            { realmId, revocationId: id, err: error },
+            'realm-wide sign-out failed'
+          );
         }
       }
       if (failed > 0) {
-        throw new Error(`${String(failed)} realm-wide sign-out(s) failed; the next run goes on`);
+        throw new Error(
+          `${String(failed)} realm-wide sign-out(s) failed; the next run goes on`
+        );
       }
     },
   });

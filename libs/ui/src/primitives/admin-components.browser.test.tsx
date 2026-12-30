@@ -26,13 +26,19 @@ const SMTP_PASSWORD: SettingMetadata = {
   secret: true,
 };
 
-function renderRow(setting: SettingMetadata, value: unknown, label = 'Minimum password length') {
+function renderRow(
+  setting: SettingMetadata,
+  value: unknown,
+  label = 'Minimum password length'
+) {
   return render(
     <SettingRow
       setting={setting}
       label={label}
       value={value}
-      control={(field) => <Input {...field} defaultValue={String(value ?? '')} />}
+      control={(field) => (
+        <Input {...field} defaultValue={String(value ?? '')} />
+      )}
     />
   );
 }
@@ -44,7 +50,9 @@ describe('SettingRow', () => {
     await expect.element(group.getByText('Not the default')).toBeVisible();
     const row = group.element();
     expect(row.getAttribute('data-not-default')).toBe('');
-    expect(row.textContent).toContain('The fewest characters a new password may have.');
+    expect(row.textContent).toContain(
+      'The fewest characters a new password may have.'
+    );
     expect(row.textContent).toContain('The default is 15.');
     const docs = group
       .getByRole('link', { name: 'Learn more about Minimum password length' })
@@ -66,7 +74,10 @@ describe('SettingRow', () => {
   });
 
   it('compares lists and objects by value, not by identity or key order', async () => {
-    await renderRow({ ...MIN_LENGTH, default: { a: 1, b: [1, 2] } }, { b: [1, 2], a: 1 });
+    await renderRow(
+      { ...MIN_LENGTH, default: { a: 1, b: [1, 2] } },
+      { b: [1, 2], a: 1 }
+    );
     await expect.element(page.getByRole('group')).toBeVisible();
     expect(page.getByText('Not the default').query()).toBeNull();
   });
@@ -90,7 +101,9 @@ describe('SettingRow', () => {
 
   it('labels the control and describes it by the explanation and the mark', async () => {
     await renderRow(MIN_LENGTH, 12);
-    const input = page.getByRole('textbox', { name: 'Minimum password length' }).element();
+    const input = page
+      .getByRole('textbox', { name: 'Minimum password length' })
+      .element();
     const described = (input.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent)
@@ -100,7 +113,11 @@ describe('SettingRow', () => {
   });
 
   it('shows a secret as set or not set, never its value, and never a default', async () => {
-    await renderRow(SMTP_PASSWORD, 'hunter2-the-real-password', 'SMTP password');
+    await renderRow(
+      SMTP_PASSWORD,
+      'hunter2-the-real-password',
+      'SMTP password'
+    );
     const row = page.getByRole('group', { name: 'SMTP password' }).element();
     expect(row.textContent).toContain('Secret: Set');
     expect(row.textContent).not.toContain('hunter2');
@@ -120,7 +137,9 @@ describe('SettingRow', () => {
         setting={MIN_LENGTH}
         label="Minimum password length"
         value={12}
-        control={(field) => <Input {...field} name="minLength" defaultValue="12" />}
+        control={(field) => (
+          <Input {...field} name="minLength" defaultValue="12" />
+        )}
       />
     );
     expect(html).toContain('Not the default');
@@ -153,7 +172,12 @@ describe('KeyValueList', () => {
         aria-label="Client"
         items={[
           { key: 'id', label: 'Client ID', value: 'app-7d1f0c', mono: true },
-          { key: 'secret', label: 'Client secret', value: 'qs_9b2e4c', secret: true },
+          {
+            key: 'secret',
+            label: 'Client secret',
+            value: 'qs_9b2e4c',
+            secret: true,
+          },
           { key: 'none', label: 'Signing key', value: null, secret: true },
         ]}
       />
@@ -180,20 +204,35 @@ interface User {
 }
 
 const USERS: User[] = [
-  { id: 'u1', email: 'ada@example.com', verified: true, totpSecret: 'JBSWY3DPEHPK3PXP' },
+  {
+    id: 'u1',
+    email: 'ada@example.com',
+    verified: true,
+    totpSecret: 'JBSWY3DPEHPK3PXP',
+  },
   { id: 'u2', email: 'grace@example.com', verified: false, totpSecret: null },
 ];
 
 const COLUMNS: DataTableColumn<User>[] = [
   { key: 'email', header: 'Email', sortable: true, rowHeader: true },
   { key: 'verified', header: 'Verified', sortable: true },
-  { key: 'totpSecret', header: 'Authenticator', secret: true, cell: (user) => user.totpSecret },
+  {
+    key: 'totpSecret',
+    header: 'Authenticator',
+    secret: true,
+    cell: (user) => user.totpSecret,
+  },
 ];
 
 describe('DataTable', () => {
   it('shows the rows, a row header per row, and masks a secret column without calling its cell', async () => {
     await render(
-      <DataTable caption="Users" columns={COLUMNS} rows={USERS} rowKey={(user) => user.id} />
+      <DataTable
+        caption="Users"
+        columns={COLUMNS}
+        rows={USERS}
+        rowKey={(user) => user.id}
+      />
     );
     const locator = page.getByRole('table', { name: 'Users' });
     await expect.element(locator).toBeVisible();
@@ -223,7 +262,9 @@ describe('DataTable', () => {
         rows={USERS}
         rowKey={(user) => user.id}
         sort={{ column: 'email', direction: 'ascending' }}
-        sortHref={({ column, direction }) => `?sort=${column}&order=${direction}`}
+        sortHref={({ column, direction }) =>
+          `?sort=${column}&order=${direction}`
+        }
       />
     );
     const headers = page.getByRole('columnheader').elements();
@@ -233,10 +274,14 @@ describe('DataTable', () => {
       null,
     ]);
     await expect
-      .element(page.getByRole('link', { name: 'Email, sort in descending order' }))
+      .element(
+        page.getByRole('link', { name: 'Email, sort in descending order' })
+      )
       .toHaveAttribute('href', '?sort=email&order=descending');
     await expect
-      .element(page.getByRole('link', { name: 'Verified, sort in ascending order' }))
+      .element(
+        page.getByRole('link', { name: 'Verified, sort in ascending order' })
+      )
       .toHaveAttribute('href', '?sort=verified&order=ascending');
   });
 
@@ -247,7 +292,12 @@ describe('DataTable', () => {
         columns={COLUMNS}
         rows={USERS}
         rowKey={(user) => user.id}
-        filter={{ label: 'Filter by email', name: 'q', value: 'ada', keep: { sort: 'email' } }}
+        filter={{
+          label: 'Filter by email',
+          name: 'q',
+          value: 'ada',
+          keep: { sort: 'email' },
+        }}
       />
     );
     const search = page.getByRole('search');
@@ -256,10 +306,13 @@ describe('DataTable', () => {
       .element(page.getByRole('searchbox', { name: 'Filter by email' }))
       .toHaveValue('ada');
     const form = search.element();
-    expect(form.querySelector<HTMLInputElement>('input[type="hidden"][name="sort"]')?.value).toBe(
-      'email'
-    );
-    await expect.element(search.getByRole('button', { name: 'Filter' })).toBeVisible();
+    expect(
+      form.querySelector<HTMLInputElement>('input[type="hidden"][name="sort"]')
+        ?.value
+    ).toBe('email');
+    await expect
+      .element(search.getByRole('button', { name: 'Filter' }))
+      .toBeVisible();
   });
 
   it('pages by cursor links, and draws only the ones that exist', async () => {
@@ -295,13 +348,24 @@ describe('DataTable', () => {
         state="loading"
       />
     );
-    await expect.element(page.getByRole('table')).toHaveAttribute('aria-busy', 'true');
-    await expect.element(page.getByRole('status')).toHaveTextContent('Loading…');
+    await expect
+      .element(page.getByRole('table'))
+      .toHaveAttribute('aria-busy', 'true');
+    await expect
+      .element(page.getByRole('status'))
+      .toHaveTextContent('Loading…');
 
     await view.rerender(
-      <DataTable caption="Users" columns={COLUMNS} rows={[]} rowKey={(user) => user.id} />
+      <DataTable
+        caption="Users"
+        columns={COLUMNS}
+        rows={[]}
+        rowKey={(user) => user.id}
+      />
     );
-    await expect.element(page.getByRole('table')).toMatchTextContent('Nothing to show.');
+    await expect
+      .element(page.getByRole('table'))
+      .toMatchTextContent('Nothing to show.');
 
     await view.rerender(
       <DataTable
@@ -310,13 +374,21 @@ describe('DataTable', () => {
         rows={[]}
         rowKey={(user) => user.id}
         state="failed"
-        error={{ message: 'The admin API did not answer.', traceId: 'abc123', retryHref: '?' }}
+        error={{
+          message: 'The admin API did not answer.',
+          traceId: 'abc123',
+          retryHref: '?',
+        }}
       />
     );
     const alert = page.getByRole('alert');
-    await expect.element(alert).toMatchTextContent('The list could not be loaded.');
+    await expect
+      .element(alert)
+      .toMatchTextContent('The list could not be loaded.');
     await expect.element(alert).toMatchTextContent('Trace ID: abc123');
-    await expect.element(alert.getByRole('link', { name: 'Try again' })).toBeVisible();
+    await expect
+      .element(alert.getByRole('link', { name: 'Try again' }))
+      .toBeVisible();
     expect(page.getByRole('table').query()).toBeNull();
   });
 
@@ -343,7 +415,9 @@ describe('DataTable', () => {
         columns={COLUMNS}
         rows={USERS}
         rowKey={(user) => user.id}
-        sortHref={({ column, direction }) => `?sort=${column}&order=${direction}`}
+        sortHref={({ column, direction }) =>
+          `?sort=${column}&order=${direction}`
+        }
         filter={{ label: 'Filter by email', name: 'q', value: '' }}
         pages={{ next: '?cursor=c2' }}
       />
@@ -368,6 +442,8 @@ describe('safeHref', () => {
   });
 
   it('refuses plain http when it asks for https', async () => {
-    expect(safeHref('http://docs.qauth.dev/x', { httpsOnly: true })).toBeUndefined();
+    expect(
+      safeHref('http://docs.qauth.dev/x', { httpsOnly: true })
+    ).toBeUndefined();
   });
 });

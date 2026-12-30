@@ -1,7 +1,10 @@
 import { ACCOUNT_STATUS_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import {
+  ceremonyErrorPageOf,
+  ceremonyErrorPageUrl,
+} from './ceremony-error-page';
 import { html, render } from './html';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
@@ -13,7 +16,12 @@ import { uiStylesheetLink } from './ui-assets';
  * step said how it ended; `cancelled`, the person gave it up; `refused`, the
  * link that started it could no longer be used.
  */
-export const ACCOUNT_RESULTS = ['signed_in', 'closed', 'cancelled', 'refused'] as const;
+export const ACCOUNT_RESULTS = [
+  'signed_in',
+  'closed',
+  'cancelled',
+  'refused',
+] as const;
 
 export type AccountResult = (typeof ACCOUNT_RESULTS)[number];
 
@@ -30,13 +38,17 @@ export function accountEndUrl(
   const realm = requestRealm(request);
   const errorPage = ceremonyErrorPageOf(fastify, realm);
   if (errorPage !== null) {
-    return ceremonyErrorPageUrl(request, errorPage, 'account_finished', { result });
+    return ceremonyErrorPageUrl(request, errorPage, 'account_finished', {
+      result,
+    });
   }
   return buildRealmUrl(realm, `${ACCOUNT_STATUS_PATH}?result=${result}`);
 }
 
 /** What the auth server's own page says, by how the ceremony ended. */
-const PAGES: Readonly<Record<AccountResult, { readonly title: string; readonly text: string }>> = {
+const PAGES: Readonly<
+  Record<AccountResult, { readonly title: string; readonly text: string }>
+> = {
   signed_in: {
     title: 'You are signed in',
     text: 'This browser is signed in. Go back to the app you want to use, or close this page.',
@@ -70,7 +82,8 @@ export function answerAccountStatus(
   result: unknown
 ): FastifyReply {
   const ending: AccountResult =
-    typeof result === 'string' && (ACCOUNT_RESULTS as readonly string[]).includes(result)
+    typeof result === 'string' &&
+    (ACCOUNT_RESULTS as readonly string[]).includes(result)
       ? (result as AccountResult)
       : 'closed';
   reply.header('Cache-Control', 'no-store');

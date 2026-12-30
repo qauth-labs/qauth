@@ -2,7 +2,13 @@
  * The domain rules of `graphs:check` (#564): the graphs under graphs/ keep them, so a pull request
  * that breaks one fails here, and a copy with one more file breaks each.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
@@ -71,16 +77,23 @@ describe('the graphs under graphs/', () => {
   });
 
   it('give each actor the scopes the auth server defines for it', () => {
-    const scopesIn = (text: string) => new Set(text.match(/(?<!urn:)\bqauth:\w+:\w+\b/g));
-    const { text = '' } = graphs.domain.find(({ file }) => file.endsWith('/actors.yaml')) ?? {};
-    const { actors } = readYaml(text) as { actors: Record<string, { note: string }> };
-    const code = ['helpers/admin-scopes.ts', 'api-conventions/families.ts'].map((file) =>
-      readFileSync(join(ROOT, 'apps/auth-server/src/app', file), 'utf8')
+    const scopesIn = (text: string) =>
+      new Set(text.match(/(?<!urn:)\bqauth:\w+:\w+\b/g));
+    const { text = '' } =
+      graphs.domain.find(({ file }) => file.endsWith('/actors.yaml')) ?? {};
+    const { actors } = readYaml(text) as {
+      actors: Record<string, { note: string }>;
+    };
+    const code = ['helpers/admin-scopes.ts', 'api-conventions/families.ts'].map(
+      (file) =>
+        readFileSync(join(ROOT, 'apps/auth-server/src/app', file), 'utf8')
     );
     const defined = [...scopesIn(code.join('\n'))];
     expect(Object.keys(actors)).toEqual(['admin', 'account', 'developer']);
     for (const [actor, { note }] of Object.entries(actors)) {
-      const own = defined.filter((scope) => scope.startsWith(`qauth:${actor}:`));
+      const own = defined.filter((scope) =>
+        scope.startsWith(`qauth:${actor}:`)
+      );
       expect(own.length).toBeGreaterThan(1);
       expect(scopesIn(note)).toEqual(new Set(own));
     }
@@ -211,7 +224,11 @@ describe('a new column whose name reads like a secret', () => {
   it.each([
     ['the sensitivity of a secret', '{ sensitivity: credential }', 0],
     ['a sensitivity no rule holds', '{ sensitivity: internal }', 1],
-    ['a note that says it is not secret', "{ note: 'not secret: a counter' }", 0],
+    [
+      'a note that says it is not secret',
+      "{ note: 'not secret: a counter' }",
+      0,
+    ],
     ['a note that gives no reason', "{ note: 'not secret:' }", 1],
     ['another note', '{ note: the hash }', 1],
   ])('with %s', (_what, mark, count) => {
@@ -219,14 +236,18 @@ describe('a new column whose name reads like a secret', () => {
       file: 'overlay.yaml',
       text: `entities:\n  RefreshToken:\n    fields:\n      refreshHash: ${mark}\n`,
     };
-    const generated = { file: 'new.generated.yaml', text: column('refreshHash') };
+    const generated = {
+      file: 'new.generated.yaml',
+      text: column('refreshHash'),
+    };
     const domain = [...graphs.domain, overlay, generated];
     expect(findingsOf({ ...graphs, domain })).toHaveLength(count);
   });
 });
 
 describe('a flow and its screens', () => {
-  const screen = (node: string) => `nodes:\n  key: { ${node}, holds: ApiKey.keyHash }\n`;
+  const screen = (node: string) =>
+    `nodes:\n  key: { ${node}, holds: ApiKey.keyHash }\n`;
 
   it.each(['type: text', "type: field, value: { literal: 'qauth_1' }"])(
     'fail for a node that shows a secret: %s',
@@ -239,12 +260,15 @@ describe('a flow and its screens', () => {
     }
   );
 
-  it.each(['text', 'name', 'value'])('fail for a secret in a placeholder of %s', (words) => {
-    const node = `{ type: field, ${words}: { key: Key.shown, params: { key: ApiKey.keyHash } } }`;
-    expect(findingsIn('ui.yaml', `nodes:\n  key: ${node}\n`)).toEqual([
-      'ui.yaml:2:23: error: key shows ApiKey.keyHash [secret-projected]',
-    ]);
-  });
+  it.each(['text', 'name', 'value'])(
+    'fail for a secret in a placeholder of %s',
+    (words) => {
+      const node = `{ type: field, ${words}: { key: Key.shown, params: { key: ApiKey.keyHash } } }`;
+      expect(findingsIn('ui.yaml', `nodes:\n  key: ${node}\n`)).toEqual([
+        'ui.yaml:2:23: error: key shows ApiKey.keyHash [secret-projected]',
+      ]);
+    }
+  );
 
   it.each(['type: field', "type: field, value: { literal: '' }"])(
     'pass a field a secret is typed into: %s',
@@ -256,13 +280,20 @@ describe('a flow and its screens', () => {
   it('fail for a response that points at a secret, and pass one with a field of its name', () => {
     const flow = (body: string) =>
       `states:\n  done:\n    type: final\n    response: { status: 200, body: ${body} }\n`;
-    expect(findingsIn('flow.yaml', flow('{ code: AuthorizationCode.code }'))).toEqual([
+    expect(
+      findingsIn('flow.yaml', flow('{ code: AuthorizationCode.code }'))
+    ).toEqual([
       'flow.yaml:4:5: error: the response of done gives AuthorizationCode.code [secret-projected]',
     ]);
-    expect(findingsIn('flow.yaml', flow('{ code: access_denied }'))).toEqual([]);
-    expect(findingsIn('flow.yaml', flow('{ challenge: AuthorizationCode.codeChallenge }'))).toEqual(
+    expect(findingsIn('flow.yaml', flow('{ code: access_denied }'))).toEqual(
       []
     );
+    expect(
+      findingsIn(
+        'flow.yaml',
+        flow('{ challenge: AuthorizationCode.codeChallenge }')
+      )
+    ).toEqual([]);
   });
 });
 

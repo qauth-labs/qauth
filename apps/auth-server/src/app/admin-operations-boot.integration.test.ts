@@ -21,7 +21,10 @@ import {
   operationSchemaExtensions,
 } from './helpers/admin-operations';
 import { openapiOptions } from './openapi-options';
-import { adminOperationsPlugin, requestClassification } from './plugins/admin-operations';
+import {
+  adminOperationsPlugin,
+  requestClassification,
+} from './plugins/admin-operations';
 
 /**
  * THE ADMIN LISTENER REFUSES TO BOOT A ROUTE WITH NO REGISTERED OPERATION
@@ -65,7 +68,12 @@ const GET_OPERATION = defineOperation({
 const PATCH_OPERATION = defineOperation<{ minScore: number }>({
   id: 'fixtureRealms.policies.update',
   class: 'security',
-  effects: ['credential-path', 'token-content', 'posture-loosening', 'administration'],
+  effects: [
+    'credential-path',
+    'token-content',
+    'posture-loosening',
+    'administration',
+  ],
   permissions: ['realms.policies.write', 'realms.policies.security'],
   description: "Change a realm's policies.",
   loadState: async () => ({ minScore: 2 }),
@@ -137,7 +145,10 @@ function referenceRoutes(instance: FastifyInstance): void {
         security: [{ bearerAuth: [] }],
         'x-qauth-stability': 'experimental',
         params: realmParams,
-        response: { 200: z.object({ class: z.string() }), ...problemResponses(401, 403, 404) },
+        response: {
+          200: z.object({ class: z.string() }),
+          ...problemResponses(401, 403, 404),
+        },
       },
     },
     async (request) => ({ class: requestClassification(request).class })
@@ -155,14 +166,21 @@ function referenceRoutes(instance: FastifyInstance): void {
         headers: z.looseObject({ 'if-match': z.string() }),
         body: z.strictObject({ minScore: z.int().min(0).max(4).optional() }),
         response: {
-          200: z.object({ class: z.string(), permissions: z.array(z.string()) }),
+          200: z.object({
+            class: z.string(),
+            permissions: z.array(z.string()),
+          }),
           ...problemResponses(400, 401, 403, 404, 412, 422, 428),
         },
       },
     },
     async (request) => {
-      const classification: OperationClassification = requestClassification(request);
-      return { class: classification.class, permissions: [...classification.permissions] };
+      const classification: OperationClassification =
+        requestClassification(request);
+      return {
+        class: classification.class,
+        permissions: [...classification.permissions],
+      };
     }
   );
 }
@@ -175,12 +193,16 @@ describe('the admin listener boot check (#508)', () => {
       startAdminListener(OPERATION_REGISTRY, (scope) =>
         scope.get('/admin/v1-rc.0/realms/:realmId', async () => ({}))
       )
-    ).rejects.toThrow(/GET \/admin\/v1-rc.0\/realms\/:realmId has no admin operation/);
+    ).rejects.toThrow(
+      /GET \/admin\/v1-rc.0\/realms\/:realmId has no admin operation/
+    );
     expect(listener?.server.listening).toBe(false);
   });
 
   it('refuses to boot a route whose operation the server registry does not hold', async () => {
-    await expect(startAdminListener(OPERATION_REGISTRY, referenceRoutes)).rejects.toThrow(
+    await expect(
+      startAdminListener(OPERATION_REGISTRY, referenceRoutes)
+    ).rejects.toThrow(
       /names the admin operation "fixtureRealms.get", which the operation registry does not hold/
     );
     expect(listener?.server.listening).toBe(false);
@@ -193,7 +215,10 @@ describe('the admin listener boot check (#508)', () => {
           '/admin/v1-rc.0/realms/:realmId',
           {
             config: { operation: 'fixtureRealms.get' },
-            schema: { ...operationSchemaExtensions(GET_OPERATION), 'x-qauth-class': 'write' },
+            schema: {
+              ...operationSchemaExtensions(GET_OPERATION),
+              'x-qauth-class': 'write',
+            },
           },
           async () => ({})
         )
@@ -215,11 +240,17 @@ describe('the admin listener boot check (#508)', () => {
     const patch = (body: unknown) =>
       fetch(`${address}/admin/v1-rc.0/realms/${REALM_ID}/policies`, {
         method: 'PATCH',
-        headers: { 'content-type': 'application/merge-patch+json', 'if-match': '"1"' },
+        headers: {
+          'content-type': 'application/merge-patch+json',
+          'if-match': '"1"',
+        },
         body: JSON.stringify(body),
       });
     const raise = await patch({ minScore: 3 });
-    expect(await raise.json()).toEqual({ class: 'write', permissions: ['realms.policies.write'] });
+    expect(await raise.json()).toEqual({
+      class: 'write',
+      permissions: ['realms.policies.write'],
+    });
     const lower = await patch({ minScore: 1 });
     expect(await lower.json()).toEqual({
       class: 'security',
@@ -228,16 +259,24 @@ describe('the admin listener boot check (#508)', () => {
 
     // The document the booted listener generates is the registry's.
     const document = structuredClone(listener?.swagger());
-    const report = checkApiConventions(document, { operations: FIXTURE_REGISTRY });
+    const report = checkApiConventions(document, {
+      operations: FIXTURE_REGISTRY,
+    });
     expect(report.checkedOperations).toBe(2);
     expect(report.violations).toEqual([]);
     expect(
-      (document as unknown as { paths: Record<string, Record<string, Record<string, unknown>>> })
-        .paths['/admin/v1-rc.0/realms/{realmId}/policies']?.['patch']
+      (
+        document as unknown as {
+          paths: Record<string, Record<string, Record<string, unknown>>>;
+        }
+      ).paths['/admin/v1-rc.0/realms/{realmId}/policies']?.['patch']
     ).toMatchObject({
       operationId: 'fixtureRealms.policies.update',
       'x-qauth-class': 'security',
-      'x-qauth-permission': ['realms.policies.write', 'realms.policies.security'],
+      'x-qauth-permission': [
+        'realms.policies.write',
+        'realms.policies.security',
+      ],
       'x-qauth-effects': [
         'credential-path',
         'token-content',

@@ -6,7 +6,9 @@ export type RealmHostMatch = NonNullable<
 >;
 
 /** Looks a normalised host up in `realm_hosts`. */
-export type RealmHostLookup = (host: string) => Promise<RealmHostMatch | undefined>;
+export type RealmHostLookup = (
+  host: string
+) => Promise<RealmHostMatch | undefined>;
 
 /** How long a host that names a realm is cached, by default. */
 export const REALM_HOST_CACHE_TTL_MS = 30_000;
@@ -46,7 +48,12 @@ export interface RealmHostCache {
 }
 
 /** Set `key` in `map`, dropping the oldest entry first when the map is full. */
-function setBounded<V>(map: Map<string, V>, key: string, value: V, maxEntries: number): void {
+function setBounded<V>(
+  map: Map<string, V>,
+  key: string,
+  value: V,
+  maxEntries: number
+): void {
   map.delete(key);
   if (map.size >= maxEntries) {
     const oldest = map.keys().next();
@@ -71,13 +78,18 @@ function setBounded<V>(map: Map<string, V>, key: string, value: V, maxEntries: n
  * proxy that forwards only the deployment's own host names keeps that off the
  * database.
  */
-export function createRealmHostCache(options: RealmHostCacheOptions): RealmHostCache {
+export function createRealmHostCache(
+  options: RealmHostCacheOptions
+): RealmHostCache {
   const ttlMs = options.ttlMs ?? REALM_HOST_CACHE_TTL_MS;
   const missTtlMs = Math.min(ttlMs, REALM_HOST_MISS_TTL_MS);
   const now = options.now ?? Date.now;
   const maxEntries = options.maxEntries ?? REALM_HOST_CACHE_MAX_ENTRIES;
 
-  const hits = new Map<string, { readonly match: RealmHostMatch; readonly expiresAt: number }>();
+  const hits = new Map<
+    string,
+    { readonly match: RealmHostMatch; readonly expiresAt: number }
+  >();
   const misses = new Map<string, number>();
   const pending = new Map<string, Promise<RealmHostMatch | undefined>>();
   /** Bumped by `clear()`, so a lookup that started before it stores nothing. */

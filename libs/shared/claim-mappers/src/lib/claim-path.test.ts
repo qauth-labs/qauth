@@ -14,14 +14,28 @@ describe('claim paths (#703)', () => {
     expect(isClaimPath(['department'])).toBe(true);
     expect(isClaimPath(['realm_access', 'roles'])).toBe(true);
     expect(isClaimPath(['https://example.com/roles'])).toBe(true);
-    expect(isClaimPath(Array.from({ length: MAX_CLAIM_PATH_DEPTH }, () => 'a'))).toBe(true);
-    expect(isClaimPath(Array.from({ length: MAX_CLAIM_PATH_DEPTH + 1 }, () => 'a'))).toBe(false);
+    expect(
+      isClaimPath(Array.from({ length: MAX_CLAIM_PATH_DEPTH }, () => 'a'))
+    ).toBe(true);
+    expect(
+      isClaimPath(Array.from({ length: MAX_CLAIM_PATH_DEPTH + 1 }, () => 'a'))
+    ).toBe(false);
     expect(isClaimPath([])).toBe(false);
     expect(isClaimPath('department')).toBe(false);
   });
 
   it('refuses a name with a space, a quote, an angle bracket, a backslash, a backquote or a control', () => {
-    for (const name of ['', 'a b', 'a"b', 'a<b', 'a>b', 'a\\b', 'a`b', 'a\nb', 'é']) {
+    for (const name of [
+      '',
+      'a b',
+      'a"b',
+      'a<b',
+      'a>b',
+      'a\\b',
+      'a`b',
+      'a\nb',
+      'é',
+    ]) {
       expect(isClaimName(name), JSON.stringify(name)).toBe(false);
     }
     expect(isClaimName('x'.repeat(MAX_CLAIM_NAME_LENGTH))).toBe(true);
@@ -46,6 +60,8 @@ describe('claim paths (#703)', () => {
   });
 
   it('formats a path with dots', () => {
-    expect(formatClaimPath(['realm_access', 'roles'])).toBe('realm_access.roles');
+    expect(formatClaimPath(['realm_access', 'roles'])).toBe(
+      'realm_access.roles'
+    );
   });
 });

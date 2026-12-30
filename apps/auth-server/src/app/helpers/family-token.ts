@@ -11,7 +11,10 @@ import {
   type ScopedApiFamily,
 } from '../api-conventions/families';
 import { DelegatedTokenRefusedError } from './account-operation-errors';
-import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
+import {
+  accessTokenIssuedAt,
+  accountCredentialRefusal,
+} from './account-validity';
 import { isClientUsable } from './client-status';
 import { clientCredentialRefusal, tokenClientRefusal } from './client-validity';
 import { realmIssuer } from './realm-url';
@@ -99,7 +102,10 @@ export interface FamilyTokenOptions {
    * act-chain token to its record and marks the call for its audit row
    * (`admin-access.ts`). Required with `allowActChain`.
    */
-  readonly checkActChain?: (request: FastifyRequest, claims: JWTPayload) => Promise<void>;
+  readonly checkActChain?: (
+    request: FastifyRequest,
+    claims: JWTPayload
+  ) => Promise<void>;
 }
 
 /**
@@ -151,7 +157,11 @@ function assertFamilyClaims(family: ApiFamily, claims: JWTPayload): void {
   if (typeof claims.sub !== 'string' || claims.sub.length === 0) {
     throw new JWTInvalidError('Access token lacks a sub claim');
   }
-  if (claims.exp === undefined || typeof claims.jti !== 'string' || claims.jti.length === 0) {
+  if (
+    claims.exp === undefined ||
+    typeof claims.jti !== 'string' ||
+    claims.jti.length === 0
+  ) {
     throw new JWTInvalidError('Access token lacks an expiry or a token id');
   }
   const audiences = audiencesOf(claims);
@@ -163,7 +173,9 @@ function assertFamilyClaims(family: ApiFamily, claims: JWTPayload): void {
     claims.act !== undefined &&
     claims.act !== null
   ) {
-    throw new JWTInvalidError(`A delegated access token cannot use the ${family} API`);
+    throw new JWTInvalidError(
+      `A delegated access token cannot use the ${family} API`
+    );
   }
 }
 
@@ -206,25 +218,38 @@ async function assertSubjectOfRealm(
       !isClientUsable(client) ||
       clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null
     ) {
-      throw new JWTInvalidError('Access token client is not an active client of this realm');
+      throw new JWTInvalidError(
+        'Access token client is not an active client of this realm'
+      );
     }
     return;
   }
-  if (!subjects.has('user') || !uuidSubjectSchema.safeParse(claims.sub).success) {
+  if (
+    !subjects.has('user') ||
+    !uuidSubjectSchema.safeParse(claims.sub).success
+  ) {
     throw inactiveSubjectError();
   }
   // Looked up in the request's realm (#489): a user of another realm is no
   // user here, refused as an unknown one is. A token minted before the
   // account was last disabled is refused as a disabled account's is (#748).
   const user = await repositories.users.findById(realm.id, claims.sub);
-  if (!user || accountCredentialRefusal(user, accessTokenIssuedAt(claims)) !== null) {
+  if (
+    !user ||
+    accountCredentialRefusal(user, accessTokenIssuedAt(claims)) !== null
+  ) {
     throw inactiveSubjectError();
   }
   // So is a token issued to a client before that client was last suspended,
   // also once the suspension is lifted (#1111). An admin's act-chain token is
   // its admin client's, which the route's act-chain check reads.
-  if ((await tokenClientRefusal(repositories.oauthClients, realm.id, claims)) !== null) {
-    throw new JWTInvalidError('Access token client is not an active client of this realm');
+  if (
+    (await tokenClientRefusal(repositories.oauthClients, realm.id, claims)) !==
+    null
+  ) {
+    throw new JWTInvalidError(
+      'Access token client is not an active client of this realm'
+    );
   }
 }
 
@@ -268,13 +293,17 @@ export function requireFamilyToken(
   const issuerResolver = options.issuerResolver ?? requestRealmIssuer;
   const subjects = new Set(options.subjects);
   if (subjects.size === 0) {
-    throw new Error('requireFamilyToken: a family route admits at least one kind of subject');
+    throw new Error(
+      'requireFamilyToken: a family route admits at least one kind of subject'
+    );
   }
   const requiredScopes = [...(options.requiredScopes ?? [])];
   const { requireDpop, checkActChain } = options;
   const allowActChain = options.allowActChain === true;
   if (allowActChain && checkActChain === undefined) {
-    throw new Error('requireFamilyToken: a route that takes act-chain tokens checks them');
+    throw new Error(
+      'requireFamilyToken: a route that takes act-chain tokens checks them'
+    );
   }
 
   return async function requireFamilyTokenHandler(request) {
@@ -284,7 +313,11 @@ export function requireFamilyToken(
       ...(requireDpop === undefined ? {} : { requireDpop }),
     });
     assertFamilyClaims(family, claims);
-    await assertSubjectOfRealm(request, claims as JWTPayload & { sub: string }, subjects);
+    await assertSubjectOfRealm(
+      request,
+      claims as JWTPayload & { sub: string },
+      subjects
+    );
     // Default deny (#523): a token with an act chain reaches only a route
     // that declares it takes one, after the route's own check.
     if (claims.act !== undefined && claims.act !== null) {
@@ -334,11 +367,16 @@ export function assertGrantedScopes(
   requiredScopes: readonly string[]
 ): void {
   if (requiredScopes.length === 0) return;
-  const granted = new Set((claims?.scope ?? '').split(/\s+/).filter((s) => s.length > 0));
+  const granted = new Set(
+    (claims?.scope ?? '').split(/\s+/).filter((s) => s.length > 0)
+  );
   if (!requiredScopes.every((scope) => granted.has(scope))) {
-    throw new ForbiddenError('The access token lacks a scope this operation needs', {
-      requiredScope: [...requiredScopes],
-    });
+    throw new ForbiddenError(
+      'The access token lacks a scope this operation needs',
+      {
+        requiredScope: [...requiredScopes],
+      }
+    );
   }
 }
 
@@ -353,7 +391,10 @@ export interface FamilyOperationAccess {
 /** The guard of one account or developer operation and what its schema states. */
 export interface FamilyOperationGuard {
   /** The family's token guard, requiring the scope of the operation's class. */
-  readonly guard: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  readonly guard: (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => Promise<void>;
   /** The scopes the guard requires: the family's scope of the operation's class. */
   readonly requiredScopes: readonly string[];
   /** The members of the route's schema that publish what the guard checks. */
@@ -395,7 +436,9 @@ export function familyOperation(
     );
   }
   if (!FAMILY_PERMISSION_ID.test(access.permission)) {
-    throw new Error(`familyOperation: ${access.permission} is not a permission id`);
+    throw new Error(
+      `familyOperation: ${access.permission} is not a permission id`
+    );
   }
   const requiredScopes = Object.freeze([scopes[access.operationClass]]);
   return Object.freeze({

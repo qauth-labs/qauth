@@ -23,7 +23,11 @@ export function clientOfLogoPath(pathname: string): string | undefined {
  * upload is a new address the browser loads at once, and the realm when it is not the console's
  * own.
  */
-export function clientLogoImageHref(clientId: string, sha256: string, realmId?: string): string {
+export function clientLogoImageHref(
+  clientId: string,
+  sha256: string,
+  realmId?: string
+): string {
   const query = new URLSearchParams({
     v: sha256,
     ...(realmId === undefined ? {} : { realm: realmId }),

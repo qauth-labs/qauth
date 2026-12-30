@@ -50,12 +50,15 @@ export function runInAdminHandler<T>(transaction: object, run: () => T): T {
  * repository is read from `repositories` when it is first used, so one this
  * process does not load still fails as it does there.
  */
-export function adminHandlerRepositories(repositories: Repositories): Repositories {
+export function adminHandlerRepositories(
+  repositories: Repositories
+): Repositories {
   const views = new WeakMap<object, object>();
   return new Proxy(repositories, {
     get(target, property, receiver) {
       const repository: unknown = Reflect.get(target, property, receiver);
-      if (typeof repository !== 'object' || repository === null) return repository;
+      if (typeof repository !== 'object' || repository === null)
+        return repository;
       let view = views.get(repository);
       if (view === undefined) {
         view = guardedRepository(String(property), repository);
@@ -90,7 +93,10 @@ export function adminHandlerEgress(egress: Egress): Egress {
 
 /** `repository`, whose methods refuse a call without the handler's transaction. */
 function guardedRepository(name: string, repository: object): object {
-  const methods = new WeakMap<(...args: unknown[]) => unknown, (...args: unknown[]) => unknown>();
+  const methods = new WeakMap<
+    (...args: unknown[]) => unknown,
+    (...args: unknown[]) => unknown
+  >();
   return new Proxy(repository, {
     get(target, property) {
       const value: unknown = Reflect.get(target, property, target);

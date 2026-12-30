@@ -8,7 +8,10 @@ import {
   accountConsoleClientColumns,
   accountConsoleClientSpecSchema,
 } from '@qauth-labs/infra-db/system-client';
-import { ADMIN_API_AUDIENCE, ADMIN_API_SCOPES } from '@qauth-labs/shared-validation';
+import {
+  ADMIN_API_AUDIENCE,
+  ADMIN_API_SCOPES,
+} from '@qauth-labs/shared-validation';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { WORKSPACE_ROOT } from './config';
@@ -49,11 +52,17 @@ describe('scripts/console-clients.mjs', () => {
   const urls = ['--admin-url', ADMIN, '--account-url', ACCOUNT];
 
   it('writes a manifest that registers both consoles, and their keys as .env lines', () => {
-    const { status, stdout, stderr } = script(...urls, '--manifest', manifestFile);
+    const { status, stdout, stderr } = script(
+      ...urls,
+      '--manifest',
+      manifestFile
+    );
     expect(stderr).toBe('');
     expect(status).toBe(0);
 
-    const manifest = parseManifest(JSON.parse(readFileSync(manifestFile, 'utf8')));
+    const manifest = parseManifest(
+      JSON.parse(readFileSync(manifestFile, 'utf8'))
+    );
     expect(manifest.realm).toBe('master');
     const [admin, account] = manifest.clients ?? [];
     expect(admin).toMatchObject({
@@ -73,7 +82,10 @@ describe('scripts/console-clients.mjs', () => {
 
     // The migration runner writes the same client from ACCOUNT_CONSOLE_URL.
     const provisioned = accountConsoleClientColumns(
-      accountConsoleClientSpecSchema.parse({ url: ACCOUNT, jwks: account?.jwks })
+      accountConsoleClientSpecSchema.parse({
+        url: ACCOUNT,
+        jwks: account?.jwks,
+      })
     );
     expect(account).toMatchObject({
       client_id: 'account-console',
@@ -95,7 +107,9 @@ describe('scripts/console-clients.mjs', () => {
       'ACCOUNT_CONSOLE_CLIENT_KEY',
       'ADMIN_CONSOLE_CLIENT_KEY',
     ]);
-    const [accountKey, adminKey] = keys.map((match) => JSON.parse(match?.[2] ?? '') as Jwk);
+    const [accountKey, adminKey] = keys.map(
+      (match) => JSON.parse(match?.[2] ?? '') as Jwk
+    );
     const privateHalf = expect.stringMatching(/^[A-Za-z0-9_-]{43}$/);
     expect(accountKey).toEqual({ ...account?.jwks?.keys[0], d: privateHalf });
     expect(adminKey).toEqual({ ...admin?.jwks?.keys[0], d: privateHalf });
@@ -109,7 +123,10 @@ describe('scripts/console-clients.mjs', () => {
       '--account-url',
       'http://127.0.0.1:3003',
     ];
-    expect(script(...local, '--manifest', manifestFile, '--realm', 'operators').status).toBe(0);
+    expect(
+      script(...local, '--manifest', manifestFile, '--realm', 'operators')
+        .status
+    ).toBe(0);
     const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
     expect(manifest).toMatchObject({ realm: 'operators' });
     // The realm sends logout tokens over https alone.
@@ -117,12 +134,25 @@ describe('scripts/console-clients.mjs', () => {
   });
 
   it.each([
-    ['plain http off this machine', ['--admin-url', 'http://admin.example.com'], '--admin-url'],
-    ['a URL with a path', ['--account-url', `${ACCOUNT}/console`], '--account-url'],
+    [
+      'plain http off this machine',
+      ['--admin-url', 'http://admin.example.com'],
+      '--admin-url',
+    ],
+    [
+      'a URL with a path',
+      ['--account-url', `${ACCOUNT}/console`],
+      '--account-url',
+    ],
     ['no manifest file', ['--manifest', ''], '--manifest'],
     ['an option it does not know', ['--unknown'], '--unknown'],
   ])('refuses %s, and prints no key', (_name, args, named) => {
-    const { status, stdout, stderr } = script(...urls, '--manifest', manifestFile, ...args);
+    const { status, stdout, stderr } = script(
+      ...urls,
+      '--manifest',
+      manifestFile,
+      ...args
+    );
     expect(status).toBe(2);
     expect(stdout).toBe('');
     expect(stderr).toContain(named);

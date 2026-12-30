@@ -22,7 +22,10 @@ export const SIGNER_LISTENER: Readonly<Record<string, string>> = Object.freeze({
   INTERNAL_TLS_CERT_PATH: '/run/secrets/signer.crt',
   INTERNAL_TLS_KEY_PATH: '/run/secrets/signer.key',
   INTERNAL_TLS_CA_PATH: '/run/secrets/internal-ca.crt',
-  INTERNAL_PEER_ROLES: JSON.stringify({ 'spiffe://qauth.test/web': 'web', ...METRICS_PEER }),
+  INTERNAL_PEER_ROLES: JSON.stringify({
+    'spiffe://qauth.test/web': 'web',
+    ...METRICS_PEER,
+  }),
 });
 
 /**

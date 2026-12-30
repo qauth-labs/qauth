@@ -21,12 +21,18 @@ vi.mock('../../config/env', () => ({
 vi.mock('./user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./user-events')>();
   const { checkedEmitUserEvent } = await import('../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 vi.mock('./authorization-code', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./authorization-code')>();
-  return { ...actual, mintAuthorizationCode: vi.fn(async () => ({ code: 'code-1' })) };
+  return {
+    ...actual,
+    mintAuthorizationCode: vi.fn(async () => ({ code: 'code-1' })),
+  };
 });
 
 import {
@@ -38,9 +44,15 @@ import { testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { type AuthSessionState, takeAuthSession } from './auth-session';
 import type { ChallengeClient } from './authorization-challenge-request';
-import { type ChallengeRoundAnswer, createChallengeRounds } from './authorization-challenge-round';
+import {
+  type ChallengeRoundAnswer,
+  createChallengeRounds,
+} from './authorization-challenge-round';
 import { mintAuthorizationCode } from './authorization-code';
-import type { InteractionEngines, RoundRequestChecks } from './interaction-engines';
+import type {
+  InteractionEngines,
+  RoundRequestChecks,
+} from './interaction-engines';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -53,7 +65,10 @@ import { emitUserEvent } from './user-events';
  */
 
 const ISSUER = 'https://auth.example.com';
-const REALM = testRealm({ id: '0199a000-0000-7000-8000-000000000001', issuer: ISSUER });
+const REALM = testRealm({
+  id: '0199a000-0000-7000-8000-000000000001',
+  issuer: ISSUER,
+});
 const CLIENT_ID = 'notes-backend';
 const USER = '0199a000-0000-7000-8000-0000000000a1';
 const END_USER_IP = '203.0.113.9';
@@ -97,7 +112,9 @@ const ROUND_0 = {
 };
 
 /** A transaction as the engine hands it back. */
-function transaction(extra: Partial<SignInTransaction> = {}): SignInTransaction {
+function transaction(
+  extra: Partial<SignInTransaction> = {}
+): SignInTransaction {
   return {
     v: 1,
     realmId: REALM.id,
@@ -109,7 +126,11 @@ function transaction(extra: Partial<SignInTransaction> = {}): SignInTransaction 
 }
 
 /** An offer of `step`, with `alternatives` and an `error` when its answer was refused. */
-function offer(step: string, alternatives: string[] = [], error?: string): StepOffer {
+function offer(
+  step: string,
+  alternatives: string[] = [],
+  error?: string
+): StepOffer {
   return {
     current: { step, params: {}, ...(error === undefined ? {} : { error }) },
     alternatives: alternatives.map((name) => ({ step: name, params: {} })),
@@ -134,9 +155,12 @@ function fakeEngines(next: () => RoundResult, limited?: () => RoundResult) {
     ): Promise<RoundResult> => {
       if (limited !== undefined) return limited();
       if (checks === undefined) throw new Error('no request checks');
-      const answered = answer === null ? undefined : fipaStepNameOf(answer.step);
+      const answered =
+        answer === null ? undefined : fipaStepNameOf(answer.step);
       // A round 0 transaction carries the flow it was started for, as the engine's does.
-      const started = transaction(context.flow === undefined ? {} : { flow: context.flow });
+      const started = transaction(
+        context.flow === undefined ? {} : { flow: context.flow }
+      );
       const verdict = await checks({
         realmId: REALM.id,
         clientId: CLIENT_ID,
@@ -163,7 +187,10 @@ function fakeEngines(next: () => RoundResult, limited?: () => RoundResult) {
     checkRequest: (_request: FastifyRequest, given: RoundRequestChecks) => {
       checks = given;
     },
-    forRequest: (_request: FastifyRequest, rounds: () => Promise<RoundResult>) => rounds(),
+    forRequest: (
+      _request: FastifyRequest,
+      rounds: () => Promise<RoundResult>
+    ) => rounds(),
   } as unknown as InteractionEngines;
   return { engines, advance };
 }
@@ -183,7 +210,9 @@ function stub() {
       realmScopes: { listByRealm: vi.fn(async () => []) },
       userRequiredActions: { listForUser: vi.fn(async () => []) },
     },
-    db: { transaction: vi.fn(async (run: (tx: unknown) => unknown) => run('tx')) },
+    db: {
+      transaction: vi.fn(async (run: (tx: unknown) => unknown) => run('tx')),
+    },
   } as unknown as FastifyInstance;
 }
 
@@ -202,27 +231,39 @@ function round(
   client: ChallengeClient = CLIENT,
   dpopJkt: string | null = null
 ): Promise<ChallengeRoundAnswer> {
-  return createChallengeRounds(fastify, { engines }).run(request, {
-    realm: REALM,
-    client,
-    body,
-    endUserIp: END_USER_IP,
-    peerIp: '198.51.100.7',
-    environment: 'production',
-    receivedAt: Date.now(),
-    taken,
-    dpopJkt,
-  });
+  return createChallengeRounds(fastify, { engines }).run(
+    { ...request, server: fastify } as FastifyRequest,
+    {
+      realm: REALM,
+      client,
+      body,
+      endUserIp: END_USER_IP,
+      peerIp: '198.51.100.7',
+      environment: 'production',
+      receivedAt: Date.now(),
+      taken,
+      dpopJkt,
+    }
+  );
 }
 
 /** Take a handle as the route does, for the next round. */
-async function take(fastify: FastifyInstance, handle: unknown): Promise<AuthSessionState> {
+async function take(
+  fastify: FastifyInstance,
+  handle: unknown
+): Promise<AuthSessionState> {
   const result = await takeAuthSession(
     fastify.redis,
-    { realmId: REALM.id, clientId: CLIENT_ID, handle: handle as string, endUserIp: END_USER_IP },
+    {
+      realmId: REALM.id,
+      clientId: CLIENT_ID,
+      handle: handle as string,
+      endUserIp: END_USER_IP,
+    },
     request.log
   );
-  if (!result.taken) throw new Error(`expected the handle to be taken, got ${result.reason}`);
+  if (!result.taken)
+    throw new Error(`expected the handle to be taken, got ${result.reason}`);
   return result.state;
 }
 
@@ -244,6 +285,24 @@ beforeEach(() => {
 });
 
 describe('round 0', () => {
+  it('answers 503 and runs no round when the time it begins cannot be read', async () => {
+    const fastify = stub();
+    vi.spyOn(fastify.redis, 'time').mockRejectedValueOnce(
+      new Error('redis down')
+    );
+    const { engines, advance } = fakeEngines(() => {
+      throw new Error('no round may run');
+    });
+
+    const answer = await round(fastify, engines, ROUND_0);
+
+    expect(answer).toMatchObject({
+      status: 503,
+      body: { error: 'temporarily_unavailable' },
+    });
+    expect(advance).not.toHaveBeenCalled();
+  });
+
   it('answers an eager password that completes the sign-in with the code, in one call', async () => {
     const fastify = stub();
     const authTime = Date.now() - 1000;
@@ -277,7 +336,12 @@ describe('round 0', () => {
       expect.objectContaining({ step: PASSWORD, encoding: 'form' }),
       expect.objectContaining({
         loginHint: 'alice@example.com',
-        serves: expect.arrayContaining(['identifier', 'password', 'email_code', 'password_reset']),
+        serves: expect.arrayContaining([
+          'identifier',
+          'password',
+          'email_code',
+          'password_reset',
+        ]),
         endUserIp: END_USER_IP,
       })
     );
@@ -320,21 +384,30 @@ describe('round 0', () => {
     };
     expect(grant.session.expiresAt).toBe(grant.sessionExpiresAt);
     expect(grant.sessionExpiresAt).toBeGreaterThan(Date.now());
-    expect(lastEvent('urn:qauth:event:consent.administrative:v1-rc.0')).toEqual({
-      basis: 'native_backend',
-      scopes: ['openid'],
-      path: '/oauth/authorize-challenge',
-    });
-    expect(lastEvent('urn:qauth:event:authorization.completed:v1-rc.0')).toEqual({});
+    expect(lastEvent('urn:qauth:event:consent.administrative:v1-rc.0')).toEqual(
+      {
+        basis: 'native_backend',
+        scopes: ['openid'],
+        path: '/oauth/authorize-challenge',
+      }
+    );
+    expect(
+      lastEvent('urn:qauth:event:authorization.completed:v1-rc.0')
+    ).toEqual({});
     // No transaction was started: nothing to go on with.
     expect(memory.strings.size).toBe(0);
   });
 
   it('answers the next step 403 insufficient_authorization with a handle the next round takes (FiPA draft-04 §5.2.2.1)', async () => {
     const fastify = stub();
-    const { engines } = fakeEngines(() => stepResult(offer('password', ['password_reset'])));
+    const { engines } = fakeEngines(() =>
+      stepResult(offer('password', ['password_reset']))
+    );
 
-    const answer = await round(fastify, engines, { ...ROUND_0, login_hint: 'alice@example.com' });
+    const answer = await round(fastify, engines, {
+      ...ROUND_0,
+      login_hint: 'alice@example.com',
+    });
 
     expect(answer.status).toBe(403);
     expect(answer.body).toEqual({
@@ -375,10 +448,17 @@ describe('round 0', () => {
       password: 'the old one',
     });
 
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_session' },
+    });
     expect(answer.body).not.toHaveProperty('authorization_code');
     expect(fastify.sessionService.revoke).toHaveBeenCalledWith(
-      expect.objectContaining({ realmId: REALM.id, sid: 'app-sign-in-sid', userId: USER })
+      expect.objectContaining({
+        realmId: REALM.id,
+        sid: 'app-sign-in-sid',
+        userId: USER,
+      })
     );
   });
 
@@ -400,12 +480,16 @@ describe('round 0', () => {
       interaction_type_required: PASSWORD,
       qauth_interaction_error: 'invalid_credentials',
     });
-    expect((await take(fastify, answer.body['auth_session'])).failures).toEqual({ [PASSWORD]: 1 });
+    expect((await take(fastify, answer.body['auth_session'])).failures).toEqual(
+      { [PASSWORD]: 1 }
+    );
   });
 
   it('ignores an eager answer to a step the client did not list (ADR-017 Decision 4)', async () => {
     const fastify = stub();
-    const { engines, advance } = fakeEngines(() => stepResult(offer('password_reset')));
+    const { engines, advance } = fakeEngines(() =>
+      stepResult(offer('password_reset'))
+    );
 
     const answer = await round(fastify, engines, {
       ...ROUND_0,
@@ -416,17 +500,22 @@ describe('round 0', () => {
     });
 
     expect(advance).toHaveBeenCalledWith(null, null, expect.anything());
-    expect(lastEvent('urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0')).toBe(
-      undefined
-    );
+    expect(
+      lastEvent('urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0')
+    ).toBe(undefined);
     expectWire(answer);
   });
 
   it('starts a reset with its marker and a registration with prompt=create', async () => {
     const fastify = stub();
-    const { engines, advance } = fakeEngines(() => stepResult(offer('password')));
+    const { engines, advance } = fakeEngines(() =>
+      stepResult(offer('password'))
+    );
 
-    await round(fastify, engines, { ...ROUND_0, qauth_interaction_type: PASSWORD_RESET });
+    await round(fastify, engines, {
+      ...ROUND_0,
+      qauth_interaction_type: PASSWORD_RESET,
+    });
     expect(advance).toHaveBeenLastCalledWith(
       null,
       null,
@@ -454,14 +543,20 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
       { qauth_interaction_type: PASSWORD_RESET, max_age: '300' },
       'fresh_sign_in',
     ],
-    ['a registration under prompt=login', { prompt: 'create login' }, 'fresh_sign_in'],
+    [
+      'a registration under prompt=login',
+      { prompt: 'create login' },
+      'fresh_sign_in',
+    ],
   ])(
     'sends %s to a browser, starting nothing (FiPA draft-04 §5.2.2.1, §5.2.2.1.1)',
     async (_case, overrides, reason) => {
       const fastify = stub();
       const { engines } = fakeEngines(() => stepResult(offer('password')));
       const body = Object.fromEntries(
-        Object.entries({ ...ROUND_0, ...overrides }).filter(([, value]) => value !== undefined)
+        Object.entries({ ...ROUND_0, ...overrides }).filter(
+          ([, value]) => value !== undefined
+        )
       ) as Record<string, string>;
 
       const answer = await round(fastify, engines, body);
@@ -473,7 +568,9 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
         outcome: 'redirect_to_web',
       });
       expect(
-        lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
+        lastEvent(
+          'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0'
+        )
       ).toMatchObject({ reason });
       expect(memory.strings.size).toBe(0);
     }
@@ -484,7 +581,10 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
     const { engines } = fakeEngines(() => stepResult(offer('password')));
     const waived = {
       ...CLIENT,
-      firstPartyPolicy: { flows: ['login', 'register', 'reset'], pkce_required: false },
+      firstPartyPolicy: {
+        flows: ['login', 'register', 'reset'],
+        pkce_required: false,
+      },
     } as ChallengeClient;
     const body = Object.fromEntries(
       Object.entries({
@@ -549,19 +649,40 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
 
 describe('the other outcomes', () => {
   it.each<[string, Record<string, string>, number, string]>([
-    ['response_type=token', { response_type: 'token' }, 400, 'unsupported_response_type'],
-    ['acr_values', { acr_values: 'urn:example:loa:2' }, 400, 'unmet_authentication_requirements'],
+    [
+      'response_type=token',
+      { response_type: 'token' },
+      400,
+      'unsupported_response_type',
+    ],
+    [
+      'acr_values',
+      { acr_values: 'urn:example:loa:2' },
+      400,
+      'unmet_authentication_requirements',
+    ],
     ['prompt=none', { prompt: 'none' }, 400, 'login_required'],
-    ['a missing PKCE challenge', { code_challenge: '' }, 400, 'invalid_request'],
-  ])('answers %s with its own error, and no prose', async (_case, overrides, status, error) => {
-    const fastify = stub();
-    const { engines } = fakeEngines(() => stepResult(offer('password')));
+    [
+      'a missing PKCE challenge',
+      { code_challenge: '' },
+      400,
+      'invalid_request',
+    ],
+  ])(
+    'answers %s with its own error, and no prose',
+    async (_case, overrides, status, error) => {
+      const fastify = stub();
+      const { engines } = fakeEngines(() => stepResult(offer('password')));
 
-    const answer = await round(fastify, engines, { ...ROUND_0, ...overrides });
+      const answer = await round(fastify, engines, {
+        ...ROUND_0,
+        ...overrides,
+      });
 
-    expect(answer).toMatchObject({ status, body: { error, iss: ISSUER } });
-    expectWire(answer);
-  });
+      expect(answer).toMatchObject({ status, body: { error, iss: ISSUER } });
+      expectWire(answer);
+    }
+  );
 
   it.each<[string, RoundResult, number, string]>([
     [
@@ -588,13 +709,21 @@ describe('the other outcomes', () => {
     ],
     [
       'a store outage',
-      { kind: 'refused', reason: 'unavailable', transaction: transaction() } as RoundResult,
+      {
+        kind: 'refused',
+        reason: 'unavailable',
+        transaction: transaction(),
+      } as RoundResult,
       503,
       'temporarily_unavailable',
     ],
     [
       'a malformed answer',
-      { kind: 'refused', reason: 'invalid_answer', transaction: transaction() } as RoundResult,
+      {
+        kind: 'refused',
+        reason: 'invalid_answer',
+        transaction: transaction(),
+      } as RoundResult,
       400,
       'invalid_request',
     ],
@@ -629,10 +758,13 @@ describe('the other outcomes', () => {
 
     const answer = await round(fastify, engines, ROUND_0);
 
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
-    expect(lastEvent('urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0')).toMatchObject(
-      { reason: 'subject_mismatch' }
-    );
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_session' },
+    });
+    expect(
+      lastEvent('urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0')
+    ).toMatchObject({ reason: 'subject_mismatch' });
   });
 
   it('issues no sign-in code to a client whose flows do not list login', async () => {
@@ -650,21 +782,29 @@ describe('the other outcomes', () => {
       firstPartyPolicy: { flows: ['register'] },
     } as unknown as ChallengeClient;
 
-    const answer = await createChallengeRounds(fastify, { engines }).run(request, {
-      realm: REALM,
-      client: registrar,
-      body: { ...ROUND_0, prompt: 'create' },
-      endUserIp: END_USER_IP,
-      peerIp: '198.51.100.7',
-      environment: 'production',
-      receivedAt: Date.now(),
-      taken: null,
-      dpopJkt: null,
-    });
+    const answer = await createChallengeRounds(fastify, { engines }).run(
+      { ...request, server: fastify } as FastifyRequest,
+      {
+        realm: REALM,
+        client: registrar,
+        body: { ...ROUND_0, prompt: 'create' },
+        endUserIp: END_USER_IP,
+        peerIp: '198.51.100.7',
+        environment: 'production',
+        receivedAt: Date.now(),
+        taken: null,
+        dpopJkt: null,
+      }
+    );
 
-    expect(answer).toMatchObject({ status: 400, body: { error: 'unauthorized_client' } });
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: 'unauthorized_client' },
+    });
     expect(mintMock).not.toHaveBeenCalled();
-    expect(lastEvent('urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0')).toMatchObject({
+    expect(
+      lastEvent('urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0')
+    ).toMatchObject({
       reason: 'flow_not_allowed',
       flow: 'login',
     });
@@ -680,7 +820,14 @@ describe('the other outcomes', () => {
 
     for (const dpopJkt of ['A'.repeat(43), null]) {
       mintMock.mockClear();
-      await round(stub(), fakeEngines(complete).engines, ROUND_0, null, CLIENT, dpopJkt);
+      await round(
+        stub(),
+        fakeEngines(complete).engines,
+        ROUND_0,
+        null,
+        CLIENT,
+        dpopJkt
+      );
       expect(mintMock).toHaveBeenCalledExactlyOnceWith(
         expect.anything(),
         expect.objectContaining({ dpopJkt }),
@@ -694,7 +841,14 @@ describe('the other outcomes', () => {
     const { engines } = fakeEngines(() => stepResult(offer('password')));
     const dpopJkt = 'A'.repeat(43);
 
-    const answer = await round(fastify, engines, ROUND_0, null, CLIENT, dpopJkt);
+    const answer = await round(
+      fastify,
+      engines,
+      ROUND_0,
+      null,
+      CLIENT,
+      dpopJkt
+    );
 
     const presented = {
       realmId: REALM.id,
@@ -702,12 +856,18 @@ describe('the other outcomes', () => {
       handle: answer.body['auth_session'] as string,
       endUserIp: END_USER_IP,
     };
-    expect(await takeAuthSession(fastify.redis, presented, request.log)).toMatchObject({
+    expect(
+      await takeAuthSession(fastify.redis, presented, request.log)
+    ).toMatchObject({
       taken: false,
       reason: 'dpop_missing_proof',
     });
     expect(
-      await takeAuthSession(fastify.redis, { ...presented, dpopJkt }, request.log)
+      await takeAuthSession(
+        fastify.redis,
+        { ...presented, dpopJkt },
+        request.log
+      )
     ).toMatchObject({ taken: true, state: { dpopJkt } });
   });
 
@@ -742,7 +902,12 @@ describe('the other outcomes', () => {
 
   it.each([
     ['a registration', { registered: true }, { prompt: 'create' }, 'register'],
-    ['a reset', { recovered: true, epoch: 1 }, { qauth_interaction_type: PASSWORD_RESET }, 'reset'],
+    [
+      'a reset',
+      { recovered: true, epoch: 1 },
+      { qauth_interaction_type: PASSWORD_RESET },
+      'reset',
+    ],
   ] as const)(
     'sends %s on to a browser, with no code, for a client that asks for MFA of its own (#1511)',
     async (_, members, parameters, flow) => {
@@ -755,25 +920,29 @@ describe('the other outcomes', () => {
               signIn: { subject: USER, ...members },
             }) as RoundResult
         );
-        return createChallengeRounds(stub(), { engines }).run(request, {
-          realm: REALM,
-          client: {
-            ...CLIENT,
-            signInPolicy: {
-              methods: null,
-              mfa,
-              passkeyFirst: null,
-              stepUp: { freshSignInSeconds: null },
-            },
-          } as unknown as ChallengeClient,
-          body: { ...ROUND_0, ...parameters },
-          endUserIp: END_USER_IP,
-          peerIp: '198.51.100.7',
-          environment: 'production',
-          receivedAt: Date.now(),
-          taken: null,
-          dpopJkt: null,
-        });
+        const fastify = stub();
+        return createChallengeRounds(fastify, { engines }).run(
+          { ...request, server: fastify } as FastifyRequest,
+          {
+            realm: REALM,
+            client: {
+              ...CLIENT,
+              signInPolicy: {
+                methods: null,
+                mfa,
+                passkeyFirst: null,
+                stepUp: { freshSignInSeconds: null },
+              },
+            } as unknown as ChallengeClient,
+            body: { ...ROUND_0, ...parameters },
+            endUserIp: END_USER_IP,
+            peerIp: '198.51.100.7',
+            environment: 'production',
+            receivedAt: Date.now(),
+            taken: null,
+            dpopJkt: null,
+          }
+        );
       };
 
       expect(await run('required')).toMatchObject({
@@ -782,7 +951,9 @@ describe('the other outcomes', () => {
       });
       expect(mintMock).not.toHaveBeenCalled();
       expect(
-        lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
+        lastEvent(
+          'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0'
+        )
       ).toMatchObject({ flow, reason: 'step_not_available' });
 
       expect(await run('optional')).toMatchObject({ status: 200 });
@@ -836,13 +1007,20 @@ describe('a later round', () => {
   async function afterRound0(o: StepOffer) {
     const fastify = stub();
     const first = fakeEngines(() => stepResult(o));
-    const answer = await round(fastify, first.engines, { ...ROUND_0, login_hint: 'a@b.co' });
+    const answer = await round(fastify, first.engines, {
+      ...ROUND_0,
+      login_hint: 'a@b.co',
+    });
     return { fastify, taken: await take(fastify, answer.body['auth_session']) };
   }
 
   it('answers the step the last 403 offered, with the frozen request and transaction', async () => {
-    const { fastify, taken } = await afterRound0(offer('password', ['password_reset']));
-    const { engines, advance } = fakeEngines(() => stepResult(offer('password')));
+    const { fastify, taken } = await afterRound0(
+      offer('password', ['password_reset'])
+    );
+    const { engines, advance } = fakeEngines(() =>
+      stepResult(offer('password'))
+    );
 
     const answer = await round(
       fastify,
@@ -861,7 +1039,9 @@ describe('a later round', () => {
 
   it('takes the only step offered when the request names none', async () => {
     const { fastify, taken } = await afterRound0(offer('password'));
-    const { engines, advance } = fakeEngines(() => stepResult(offer('password')));
+    const { engines, advance } = fakeEngines(() =>
+      stepResult(offer('password'))
+    );
 
     await round(fastify, engines, { password: 'correct horse' }, taken);
 
@@ -878,24 +1058,46 @@ describe('a later round', () => {
       { qauth_interaction_type: EMAIL_CODE, otp: '123456' },
       'answer_not_offered',
     ],
-    ['no step when several were offered', { password: 'x' }, 'interaction_type_missing'],
-    ['a malformed answer', { qauth_interaction_type: PASSWORD }, 'invalid_answer'],
-  ])('refuses %s with invalid_request and ends the transaction', async (_case, body, reason) => {
-    const { fastify, taken } = await afterRound0(offer('password', ['password_reset']));
-    const { engines, advance } = fakeEngines(() => stepResult(offer('password')));
+    [
+      'no step when several were offered',
+      { password: 'x' },
+      'interaction_type_missing',
+    ],
+    [
+      'a malformed answer',
+      { qauth_interaction_type: PASSWORD },
+      'invalid_answer',
+    ],
+  ])(
+    'refuses %s with invalid_request and ends the transaction',
+    async (_case, body, reason) => {
+      const { fastify, taken } = await afterRound0(
+        offer('password', ['password_reset'])
+      );
+      const { engines, advance } = fakeEngines(() =>
+        stepResult(offer('password'))
+      );
 
-    const answer = await round(fastify, engines, body, taken);
+      const answer = await round(fastify, engines, body, taken);
 
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
-    expectWire(answer);
-    expect(advance).not.toHaveBeenCalled();
-    expect(lastEvent('urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0')).toMatchObject(
-      { reason }
-    );
-    expect(
-      await fastify.redis.get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM.id, taken.transactionId))
-    ).toBeNull();
-  });
+      expect(answer).toMatchObject({
+        status: 400,
+        body: { error: 'invalid_request' },
+      });
+      expectWire(answer);
+      expect(advance).not.toHaveBeenCalled();
+      expect(
+        lastEvent(
+          'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0'
+        )
+      ).toMatchObject({ reason });
+      expect(
+        await fastify.redis.get(
+          REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM.id, taken.transactionId)
+        )
+      ).toBeNull();
+    }
+  );
 
   it('ends the transaction at the fourth wrong answer to a step', async () => {
     const wrong = offer('password', [], 'invalid_credentials');
@@ -903,17 +1105,30 @@ describe('a later round', () => {
     let taken = first;
     const { engines } = fakeEngines(() => stepResult(wrong));
     for (let failure = 2; failure <= 3; failure += 1) {
-      const answer = await round(fastify, engines, { password: 'wrong' }, taken);
-      expect(answer.body['qauth_interaction_error']).toBe('invalid_credentials');
+      const answer = await round(
+        fastify,
+        engines,
+        { password: 'wrong' },
+        taken
+      );
+      expect(answer.body['qauth_interaction_error']).toBe(
+        'invalid_credentials'
+      );
       taken = await take(fastify, answer.body['auth_session']);
     }
 
     const answer = await round(fastify, engines, { password: 'wrong' }, taken);
 
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
-    expect(lastEvent('urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0')).toMatchObject(
-      { reason: 'failures_exhausted', transactionId: taken.transactionId }
-    );
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_session' },
+    });
+    expect(
+      lastEvent('urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0')
+    ).toMatchObject({
+      reason: 'failures_exhausted',
+      transactionId: taken.transactionId,
+    });
   });
 
   it('answers a throttle 429 with a handle, so the transaction goes on after Retry-After', async () => {
@@ -929,7 +1144,12 @@ describe('a later round', () => {
         }) as RoundResult
     );
 
-    const answer = await round(fastify, throttled.engines, { password: 'x' }, taken);
+    const answer = await round(
+      fastify,
+      throttled.engines,
+      { password: 'x' },
+      taken
+    );
 
     expect(answer).toMatchObject({
       status: 429,
@@ -943,12 +1163,17 @@ describe('a later round', () => {
   it('lists the transaction under the user a factor proved', async () => {
     const { fastify, taken } = await afterRound0(offer('password'));
     const { engines } = fakeEngines(() =>
-      stepResult(offer('password'), transaction({ subject: USER, authTime: Date.now() }))
+      stepResult(
+        offer('password'),
+        transaction({ subject: USER, authTime: Date.now() })
+      )
     );
 
     const answer = await round(fastify, engines, { password: 'right' }, taken);
 
-    expect((await take(fastify, answer.body['auth_session'])).userId).toBe(USER);
+    expect((await take(fastify, answer.body['auth_session'])).userId).toBe(
+      USER
+    );
   });
 
   it('completes the transaction before the code, and issues none for one that ended meanwhile', async () => {
@@ -963,12 +1188,18 @@ describe('a later round', () => {
     );
 
     const first = await round(fastify, engines, { password: 'right' }, taken);
-    expect(first).toMatchObject({ status: 200, body: { authorization_code: 'code-1' } });
+    expect(first).toMatchObject({
+      status: 200,
+      body: { authorization_code: 'code-1' },
+    });
     expect(first.body).not.toHaveProperty('auth_session');
 
     // The same state again: its transaction completed, so no second code.
     const again = await round(fastify, engines, { password: 'right' }, taken);
-    expect(again).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
+    expect(again).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_session' },
+    });
     expect(mintMock).toHaveBeenCalledTimes(1);
   });
 });

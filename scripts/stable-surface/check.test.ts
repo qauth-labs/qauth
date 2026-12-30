@@ -6,7 +6,13 @@
  * downloads oasdiff, and is exercised by the stable-surface CI job.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +30,9 @@ afterAll(() => {
 function fixtureRepo() {
   const root = mkdtempSync(join(tmpdir(), 'stable-surface-cli-'));
   workspaces.push(root);
-  cpSync(join(HERE, '__fixtures__', 'second-surface'), root, { recursive: true });
+  cpSync(join(HERE, '__fixtures__', 'second-surface'), root, {
+    recursive: true,
+  });
   expect(spawnSync('node', ['generate.mjs'], { cwd: root }).status).toBe(0);
   return root;
 }
@@ -33,8 +41,15 @@ function check(...args: string[]) {
   const env = { ...process.env };
   delete env.GITHUB_STEP_SUMMARY;
   delete env.GITHUB_ACTIONS;
-  const result = spawnSync('node', [SCRIPT, ...args], { encoding: 'utf8', env });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  const result = spawnSync('node', [SCRIPT, ...args], {
+    encoding: 'utf8',
+    env,
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 describe('stable-surface check CLI', () => {
@@ -57,7 +72,14 @@ describe('stable-surface check CLI', () => {
   it('exits 0 when the surfaces match their generators and every operation is tagged', () => {
     const root = fixtureRepo();
     const summary = join(root, 'summary.md');
-    const { status, stdout } = check('--root', root, '--only', 'drift,tags', '--summary', summary);
+    const { status, stdout } = check(
+      '--root',
+      root,
+      '--only',
+      'drift,tags',
+      '--summary',
+      summary
+    );
     expect(status).toBe(0);
     expect(stdout).toContain('stable-surface: running node generate.mjs');
     expect(readFileSync(summary, 'utf8')).toContain(
@@ -71,7 +93,13 @@ describe('stable-surface check CLI', () => {
     const doc = JSON.parse(readFileSync(openapi, 'utf8'));
     delete doc.paths['/things'].get['x-qauth-stability'];
     writeFileSync(openapi, JSON.stringify(doc));
-    const { status, stdout } = check('--root', root, '--only', 'drift,tags', '--no-summary');
+    const { status, stdout } = check(
+      '--root',
+      root,
+      '--only',
+      'drift,tags',
+      '--no-summary'
+    );
     expect(status).toBe(1);
     expect(stdout).toContain(
       'error: stable-surface/openapi.json: stable-surface/openapi.json differs from what'
@@ -88,7 +116,13 @@ describe('stable-surface check CLI', () => {
       expect(
         spawnSync(
           'git',
-          ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test', ...args],
+          [
+            '-c',
+            'user.name=fixture',
+            '-c',
+            'user.email=fixture@example.test',
+            ...args,
+          ],
           { cwd: root }
         ).status
       ).toBe(0);
@@ -119,15 +153,30 @@ describe('stable-surface check CLI', () => {
       encoding: 'utf8',
     }).stdout.trim();
     rmSync(join(root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
-    const { status, stdout, stderr } = check('--root', root, '--only', 'breaks', '--no-summary');
+    const { status, stdout, stderr } = check(
+      '--root',
+      root,
+      '--only',
+      'breaks',
+      '--no-summary'
+    );
     expect(status).toBe(2);
     expect(stdout + stderr).toContain('cannot read the tree of v1.0.0');
   });
 
   it('exits 2 on an invalid registry', () => {
     const root = fixtureRepo();
-    writeFileSync(join(root, 'stable-surface', 'surfaces.json'), '{"surfaces": [{"name": "x"}]}');
-    const { status, stderr } = check('--root', root, '--only', 'tags', '--no-summary');
+    writeFileSync(
+      join(root, 'stable-surface', 'surfaces.json'),
+      '{"surfaces": [{"name": "x"}]}'
+    );
+    const { status, stderr } = check(
+      '--root',
+      root,
+      '--only',
+      'tags',
+      '--no-summary'
+    );
     expect(status).toBe(2);
     expect(stderr).toContain('stable-surface/surfaces.json is invalid');
   });

@@ -6,12 +6,29 @@ import {
   RESERVED_AUTH_METHOD_TYPES,
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/plugin-sdk';
-import { DISPLAY_TEXT_PATTERN, stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import {
+  DISPLAY_TEXT_PATTERN,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
+import {
+  IMPORTED_PROFILE_SOURCE,
+  PROFILE_SOURCES,
+} from '@qauth-labs/shared-user-profile';
+import * as ts from 'typescript/ast';
+import {
+  API,
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+  type Symbol as TsSymbol,
+  SymbolFlags,
+} from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
-import { PASSWORD_PROVIDER_TYPE, SELF_REPORTED_SOURCE } from '../providers/password.provider';
+import {
+  PASSWORD_PROVIDER_TYPE,
+  SELF_REPORTED_SOURCE,
+} from '../providers/password.provider';
 import { WALLET_PROVIDER_TYPE } from '../providers/wallet.provider';
 import { WEBAUTHN_PROVIDER_TYPE } from '../providers/webauthn.provider';
 
@@ -29,6 +46,10 @@ import { WEBAUTHN_PROVIDER_TYPE } from '../providers/webauthn.provider';
  * or not.
  */
 
+/** The TypeScript compiler, a process of its own: it reads both libraries. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const FEDERATION_SOURCE = resolve(__dirname, '..');
 /** The library's test support beside `src/`, which its suites import. */
 const FEDERATION_TEST_SUPPORT = resolve(__dirname, '../../testing');
@@ -43,7 +64,9 @@ function federationModules(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return federationModules(path);
-    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [path] : [];
+    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
+      ? [path]
+      : [];
   });
 }
 
@@ -84,32 +107,44 @@ describe(
   'the AuthMethod contract has one copy, in @qauth-labs/plugin-sdk',
   { timeout: 60_000 },
   () => {
-    const program = ts.createProgram([...SDK_ENTRIES, ...FEDERATION_FILES], {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      types: ['node'],
-    });
-    const checker = program.getTypeChecker();
+    const program = compiler.createProgram(
+      [...SDK_ENTRIES, ...FEDERATION_FILES],
+      {
+        target: ScriptTarget.ES2022,
+        module: ModuleKind.ESNext,
+        moduleResolution: ModuleResolutionKind.Bundler,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        types: ['node'],
+      }
+    );
+    const { checker } = program.getProject();
 
-    const exportsOf = (file: string): ts.Symbol[] => {
+    const exportsOf = (file: string): readonly TsSymbol[] => {
       const source = program.getSourceFile(file);
-      if (source === undefined) throw new Error(`${file} is not part of the program`);
+      if (source === undefined)
+        throw new Error(`${file} is not part of the program`);
       const module = checker.getSymbolAtLocation(source);
       if (module === undefined) throw new Error(`${file} is not a module`);
       return checker.getExportsOfModule(module);
     };
-    const target = (symbol: ts.Symbol): ts.Symbol =>
-      symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    const target = (symbol: TsSymbol): TsSymbol =>
+      symbol.flags & SymbolFlags.Alias
+        ? checker.getAliasedSymbol(symbol)
+        : symbol;
 
-    const sdkNames = new Set(SDK_ENTRIES.flatMap(exportsOf).map((symbol) => symbol.name));
+    const sdkNames = new Set(
+      SDK_ENTRIES.flatMap(exportsOf).map((symbol) => symbol.name)
+    );
 
     it('finds the names it is asserting about', () => {
       expect(sdkNames.size).toBeGreaterThan(80);
-      for (const name of ['AuthMethod', 'AUTH_METHOD_CONTRACT', 'checkAuthMethod']) {
+      for (const name of [
+        'AuthMethod',
+        'AUTH_METHOD_CONTRACT',
+        'checkAuthMethod',
+      ]) {
         expect(sdkNames.has(name)).toBe(true);
       }
     });
@@ -120,9 +155,12 @@ describe(
       for (const symbol of exportsOf(FEDERATION_ENTRY)) {
         if (!sdkNames.has(symbol.name)) continue;
         reExported += 1;
-        const declarations = target(symbol).declarations ?? [];
+        const { declarations } = target(symbol);
         const elsewhere = declarations
-          .map((declaration) => declaration.getSourceFile().fileName)
+          .map(
+            (declaration) =>
+              declaration.resolve()?.getSourceFile().fileName ?? 'unresolved'
+          )
           .filter((file) => !inSdk(file));
         if (declarations.length === 0 || elsewhere.length > 0) {
           copies.push(
@@ -138,13 +176,17 @@ describe(
       const copies: string[] = [];
       // A path that stopped matching would leave nothing to check.
       expect(FEDERATION_FILES.length).toBeGreaterThan(60);
-      expect(FEDERATION_FILES).toContain(join(FEDERATION_SOURCE, 'auth-method/contract.ts'));
+      expect(FEDERATION_FILES).toContain(
+        join(FEDERATION_SOURCE, 'auth-method/contract.ts')
+      );
       for (const file of FEDERATION_FILES) {
         const source = program.getSourceFile(file);
-        if (source === undefined) throw new Error(`${file} is not part of the program`);
+        if (source === undefined)
+          throw new Error(`${file} is not part of the program`);
         for (const statement of source.statements) {
           for (const name of declaredNames(statement)) {
-            if (sdkNames.has(name)) copies.push(`${relative(FEDERATION_SOURCE, file)}: ${name}`);
+            if (sdkNames.has(name))
+              copies.push(`${relative(FEDERATION_SOURCE, file)}: ${name}`);
           }
         }
       }

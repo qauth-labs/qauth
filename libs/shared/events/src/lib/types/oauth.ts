@@ -7,8 +7,19 @@ import {
   CAEP_TOKEN_CLAIMS_CHANGE,
   QAUTH_TOKEN_REVOKED,
 } from '../ssf-mapping';
-import { CLIENT_FIRST_PARTY_FLOWS, CLIENT_FIRST_PARTY_PROFILES } from './client';
-import { count, FIRST_RELEASE, oauthError, reason, recordId, scopeList, scopeMode } from './fields';
+import {
+  CLIENT_FIRST_PARTY_FLOWS,
+  CLIENT_FIRST_PARTY_PROFILES,
+} from './client';
+import {
+  count,
+  FIRST_RELEASE,
+  oauthError,
+  reason,
+  recordId,
+  scopeList,
+  scopeMode,
+} from './fields';
 
 /**
  * The OAuth and OpenID Connect endpoints: authorization, consent, step-up,
@@ -21,7 +32,9 @@ const grantType = () =>
     .string()
     .min(1)
     .max(255)
-    .describe('The `grant_type` of the token request, such as `authorization_code`.');
+    .describe(
+      'The `grant_type` of the token request, such as `authorization_code`.'
+    );
 
 const failure = () => ({
   error: oauthError(),
@@ -73,14 +86,20 @@ export const stepUpRequired = defineEventType({
     elevatedScopes: scopeList(
       'The scopes the request adds to what the user already granted.'
     ).optional(),
-    dangerousScopes: scopeList('The requested scopes classed as dangerous.').optional(),
+    dangerousScopes: scopeList(
+      'The requested scopes classed as dangerous.'
+    ).optional(),
     prompt: z
       .string()
       .min(1)
       .max(64)
       .optional()
       .describe('The OpenID Connect `prompt` value of the request.'),
-    maxAge: z.int().min(0).optional().describe('The `max_age` of the request, in seconds.'),
+    maxAge: z
+      .int()
+      .min(0)
+      .optional()
+      .describe('The `max_age` of the request, in seconds.'),
   }),
 });
 
@@ -89,7 +108,8 @@ export const stepUpElevated = defineEventType({
   version: 1,
   rc: 0,
   title: 'Dangerous scopes granted after a step-up',
-  description: 'After a fresh sign-in, a user granted a client dangerous scopes (ADR-007 §2).',
+  description:
+    'After a fresh sign-in, a user granted a client dangerous scopes (ADR-007 §2).',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -123,8 +143,12 @@ export const consentGranted = defineEventType({
     scopes: scopeList('The scopes granted.'),
     remembered: z
       .boolean()
-      .describe('Whether the approval stands for later requests: the user chose to remember it.'),
-    dangerousScopes: scopeList('The granted scopes classed as dangerous.').optional(),
+      .describe(
+        'Whether the approval stands for later requests: the user chose to remember it.'
+      ),
+    dangerousScopes: scopeList(
+      'The granted scopes classed as dangerous.'
+    ).optional(),
   }),
 });
 
@@ -200,7 +224,9 @@ export const consentRevoked = defineEventType({
   subject: 'user',
   data: z.strictObject({
     consentId: recordId('The id of the consent that was withdrawn.'),
-    revokedRefreshCount: count('How many refresh tokens were revoked with it.').optional(),
+    revokedRefreshCount: count(
+      'How many refresh tokens were revoked with it.'
+    ).optional(),
   }),
   security: true,
   ssf: {
@@ -255,7 +281,9 @@ export const tokenIssued = defineEventType({
       .min(0)
       .max(16)
       .optional()
-      .describe('How many actors the RFC 8693 `act` chain of the issued token holds.'),
+      .describe(
+        'How many actors the RFC 8693 `act` chain of the issued token holds.'
+      ),
     idJagId: z
       .string()
       .min(1)
@@ -269,7 +297,9 @@ export const tokenIssued = defineEventType({
       .min(1)
       .max(2048)
       .optional()
-      .describe('The issuer of a consumed identity assertion authorization grant (ADR-011).'),
+      .describe(
+        'The issuer of a consumed identity assertion authorization grant (ADR-011).'
+      ),
     scopeMode: scopeMode().optional(),
   }),
 });
@@ -301,7 +331,11 @@ export const tokenRequestFailed = defineEventType({
  * The replays that revoke a refresh family (RFC 9700 §2.2.2, OAuth 2.1
  * §4.1.3), and a device code redeemed a second time (RFC 8628, #659).
  */
-export const REPLAY_REASONS = ['code_replay', 'device_code_replay', 'refresh_replay'] as const;
+export const REPLAY_REASONS = [
+  'code_replay',
+  'device_code_replay',
+  'refresh_replay',
+] as const;
 
 export const tokenFamilyRevoked = defineEventType({
   name: 'token.family_revoked',
@@ -324,7 +358,9 @@ export const tokenFamilyRevoked = defineEventType({
       .int()
       .min(1)
       .max(1_000_000)
-      .describe('How many refresh tokens of the family were revoked, at least 1.'),
+      .describe(
+        'How many refresh tokens of the family were revoked, at least 1.'
+      ),
   }),
   security: true,
   ssf: {
@@ -368,7 +404,9 @@ export const tokenRevoked = defineEventType({
       .min(1)
       .max(64)
       .optional()
-      .describe('The `token_type_hint` the client sent, such as `refresh_token`.'),
+      .describe(
+        'The `token_type_hint` the client sent, such as `refresh_token`.'
+      ),
   }),
   security: true,
   ssf: {
@@ -587,7 +625,9 @@ export const authorizeChallengeRequestRejected = defineEventType({
   since: 'v0.4.0',
   data: z.strictObject({
     error: oauthError(),
-    reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
+    reason: extensibleEnum(
+      AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS
+    ).describe(
       'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), its DPoP proof (`dpop_missing_proof`, `dpop_proof_refused`, `dpop_key_mismatch`, `dpop_nonce_required`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `resource_not_approved`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
@@ -759,7 +799,9 @@ export const authorizeChallengeSessionRejected = defineEventType({
   severity: 'warning',
   since: 'v0.4.0',
   data: z.strictObject({
-    reason: extensibleEnum(AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS).describe(
+    reason: extensibleEnum(
+      AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS
+    ).describe(
       '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`, `transaction_ended`, `dpop_not_bound` or `dpop_disabled`. The set may grow in a minor release.'
     ),
     transactionId: authSessionTransactionId()

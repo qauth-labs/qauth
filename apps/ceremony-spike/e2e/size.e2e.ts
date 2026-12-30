@@ -57,12 +57,16 @@ async function measurePasswordPage(page: Page, setup: Setup): Promise<Row[]> {
       url: new URL(response.url()).pathname,
       bytes: raw,
       // A proxy sends a response compressed only when that makes it smaller.
-      gzip: PRECOMPRESSED.has(kind) ? raw : Math.min(raw, gzipSync(body, { level: 9 }).length),
+      gzip: PRECOMPRESSED.has(kind)
+        ? raw
+        : Math.min(raw, gzipSync(body, { level: 9 }).length),
       brotli: PRECOMPRESSED.has(kind)
         ? raw
         : Math.min(
             raw,
-            brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length
+            brotliCompressSync(body, {
+              params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+            }).length
           ),
     });
   }
@@ -70,7 +74,10 @@ async function measurePasswordPage(page: Page, setup: Setup): Promise<Row[]> {
 }
 
 function totals(rows: readonly Row[]) {
-  const byKind: Record<string, { bytes: number; gzip: number; brotli: number }> = {};
+  const byKind: Record<
+    string,
+    { bytes: number; gzip: number; brotli: number }
+  > = {};
   for (const row of rows) {
     const sum = (byKind[row.kind] ??= { bytes: 0, gzip: 0, brotli: 0 });
     sum.bytes += row.bytes;
@@ -89,7 +96,9 @@ function totals(rows: readonly Row[]) {
 }
 
 for (const setup of ['static', 'hydrate'] as const) {
-  test(`${setup}: the password page's transfer size, JavaScript on`, async ({ page }, testInfo) => {
+  test(`${setup}: the password page's transfer size, JavaScript on`, async ({
+    page,
+  }, testInfo) => {
     const rows = await measurePasswordPage(page, setup);
     await record(testInfo, 'responses', rows);
     const sums = totals(rows);

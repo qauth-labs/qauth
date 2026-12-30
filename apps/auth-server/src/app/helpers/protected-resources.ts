@@ -124,10 +124,16 @@ export async function registeredResourcesOf(
   fastify: Pick<FastifyInstance, 'repositories'>,
   realmId: string,
   lookup: RegisteredResourceLookup,
-  tx?: Parameters<FastifyInstance['repositories']['protectedResources']['listForRequest']>[2]
+  tx?: Parameters<
+    FastifyInstance['repositories']['protectedResources']['listForRequest']
+  >[2]
 ): Promise<RegisteredResources> {
   if (lookup.resources.length === 0 && lookup.scopes.length === 0) return [];
-  return fastify.repositories.protectedResources.listForRequest(realmId, lookup, tx);
+  return fastify.repositories.protectedResources.listForRequest(
+    realmId,
+    lookup,
+    tx
+  );
 }
 
 /**
@@ -166,7 +172,9 @@ export function withheldResources(
   return [aud]
     .flat()
     .filter((audience) =>
-      registered.some((resource) => resource.resource === audience && isWithheld(resource))
+      registered.some(
+        (resource) => resource.resource === audience && isWithheld(resource)
+      )
     );
 }
 
@@ -183,9 +191,14 @@ function openTo(resource: RegisteredResource, clientId: string): boolean {
 }
 
 /** Whether some registered resource in force defines `scope`. */
-export function isResourceBoundScope(scope: string, registered: RegisteredResources): boolean {
+export function isResourceBoundScope(
+  scope: string,
+  registered: RegisteredResources
+): boolean {
   return registered.some(
-    (resource) => isInForce(resource) && resource.scopes.some((entry) => entry.scope === scope)
+    (resource) =>
+      isInForce(resource) &&
+      resource.scopes.some((entry) => entry.scope === scope)
   );
 }
 
@@ -206,11 +219,19 @@ export function grantingEntry(
   let granting: RegisteredResourceScope | undefined;
   let sensitive = false;
   for (const indicator of resources) {
-    const resource = registered.find((candidate) => candidate.resource === indicator);
-    if (resource === undefined || !isInForce(resource) || !openTo(resource, client.clientId)) {
+    const resource = registered.find(
+      (candidate) => candidate.resource === indicator
+    );
+    if (
+      resource === undefined ||
+      !isInForce(resource) ||
+      !openTo(resource, client.clientId)
+    ) {
       return undefined;
     }
-    const entry = resource.scopes.find((candidate) => candidate.scope === scope);
+    const entry = resource.scopes.find(
+      (candidate) => candidate.scope === scope
+    );
     if (entry === undefined) return undefined;
     granting ??= entry;
     sensitive ||= entry.sensitive === true;
@@ -298,7 +319,8 @@ export function scopesOnlyAResourceGrants(
   registered: RegisteredResources
 ): string[] {
   return scopes.filter(
-    (scope) => isResourceBoundScope(scope, registered) && !client.scopes.includes(scope)
+    (scope) =>
+      isResourceBoundScope(scope, registered) && !client.scopes.includes(scope)
   );
 }
 
@@ -317,8 +339,12 @@ export function scopeCeilingAt(
     client.scopes.filter((scope) => !isResourceBoundScope(scope, registered))
   );
   // Only a scope the first named resource defines can be granted at all.
-  const first = registered.find((resource) => resource.resource === resources[0]);
-  for (const entry of first !== undefined && isInForce(first) ? first.scopes : []) {
+  const first = registered.find(
+    (resource) => resource.resource === resources[0]
+  );
+  for (const entry of first !== undefined && isInForce(first)
+    ? first.scopes
+    : []) {
     if (
       grantingEntry(entry.scope, client, resources, registered) !== undefined &&
       (client.catalogOpens?.(entry.scope) ?? true)
@@ -341,7 +367,9 @@ export function resourceScopeDisplay(
   resources: readonly string[],
   registered: RegisteredResources,
   locales: readonly string[]
-): { readonly text: string | undefined; readonly sensitive: boolean } | undefined {
+):
+  | { readonly text: string | undefined; readonly sensitive: boolean }
+  | undefined {
   const entry = grantingEntry(scope, client, resources, registered);
   if (entry === undefined) return undefined;
   const text = consentTextFor(entry.text, locales);

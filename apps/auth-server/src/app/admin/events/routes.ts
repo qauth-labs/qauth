@@ -17,11 +17,21 @@ import {
   pageSchema,
   streamPageSchema,
 } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { InvalidCursorError } from '../../helpers/api-request-errors';
-import { type EventStreamFilters, readEventStream } from '../../helpers/event-stream';
+import {
+  type EventStreamFilters,
+  readEventStream,
+} from '../../helpers/event-stream';
 import { pathIdSchema } from '../path-id';
-import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
+import {
+  ADMIN_SECURITY_SCHEME,
+  adminTransaction,
+  requestAdminCaller,
+} from '../pipeline';
 import { EVENT_OPERATION_IDS } from './operations';
 
 /**
@@ -87,7 +97,10 @@ export const eventQuerySchema = pageQuerySchema.extend({
     .describe(
       'Only events of this type, `urn:qauth:event:<name>:v<N>`. Repeat the parameter to read several types.'
     ),
-  category: z.enum(EVENT_CATEGORIES).optional().describe('Only `user` or only `admin` events.'),
+  category: z
+    .enum(EVENT_CATEGORIES)
+    .optional()
+    .describe('Only `user` or only `admin` events.'),
   subject: z
     .string()
     .min(1)
@@ -99,7 +112,9 @@ export const eventQuerySchema = pageQuerySchema.extend({
     .min(1)
     .max(255)
     .optional()
-    .describe("Only events whose request came through this client: the envelope's `client.id`."),
+    .describe(
+      "Only events whose request came through this client: the envelope's `client.id`."
+    ),
   from: z.iso
     .datetime({ offset: true })
     .optional()
@@ -179,7 +194,9 @@ export function recordedAddress(ip: string): string {
 }
 
 /** The filters of a read, from its query. */
-export function filtersOf(query: z.infer<typeof eventQuerySchema>): EventStreamFilters {
+export function filtersOf(
+  query: z.infer<typeof eventQuerySchema>
+): EventStreamFilters {
   return {
     ...(query.type === undefined ? {} : { types: query.type }),
     ...(query.category === undefined ? {} : { category: query.category }),
@@ -198,7 +215,9 @@ export const eventTypeQuerySchema = pageQuerySchema.extend({
   category: z
     .enum(EVENT_CATEGORIES)
     .optional()
-    .describe('Only the types of `user` events, or only those of `admin` events.'),
+    .describe(
+      'Only the types of `user` events, or only those of `admin` events.'
+    ),
 });
 
 /** One event type, as the event type list answers it (#706). */
@@ -212,9 +231,12 @@ const eventTypeSchema = z
       description:
         'What happened, in a few readable words, such as `Signed in`: what an event viewer shows beside the type. No two types of different names share one.',
     }),
-    description: z.string().meta({ description: 'When QAuth emits it, in one or two sentences.' }),
+    description: z
+      .string()
+      .meta({ description: 'When QAuth emits it, in one or two sentences.' }),
     category: z.enum(EVENT_CATEGORIES).meta({
-      description: "`user`: an end user's own activity. `admin`: an administrator's change.",
+      description:
+        "`user`: an end user's own activity. `admin`: an administrator's change.",
     }),
     severity: z.string().meta({
       'x-extensible-enum': [...EVENT_SEVERITIES],
@@ -291,7 +313,8 @@ const eventRetentionSchema = z
   });
 
 /** An epoch-millisecond time as RFC 3339 in UTC, or `null`. */
-const isoTime = (time: number | null) => (time === null ? null : new Date(time).toISOString());
+const isoTime = (time: number | null) =>
+  time === null ? null : new Date(time).toISOString();
 
 /**
  * An event operation, from the registry the admin pipeline classifies
@@ -340,9 +363,10 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
           items: page,
           nextCursor:
             last !== undefined && start + page.length < listed.length
-              ? Buffer.from(JSON.stringify({ l: EVENT_TYPE_LIST, i: last.type }), 'utf8').toString(
-                  'base64url'
-                )
+              ? Buffer.from(
+                  JSON.stringify({ l: EVENT_TYPE_LIST, i: last.type }),
+                  'utf8'
+                ).toString('base64url')
               : null,
         };
       }

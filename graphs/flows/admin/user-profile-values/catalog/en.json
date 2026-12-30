@@ -6,6 +6,8 @@
   "UserProfileValues.bodySchema": "The account's first and last name, and the fields of the realm's profile. An empty field clears its value.",
   "UserProfileValues.firstName": "First name",
   "UserProfileValues.lastName": "Last name",
+  "UserProfileValues.firstNameNow": "{firstName}",
+  "UserProfileValues.lastNameNow": "{lastName}",
   "UserProfileValues.label": "{label}",
   "UserProfileValues.requiredLabel": "{label} (required)",
   "UserProfileValues.help": "{help}",
@@ -24,7 +26,6 @@
   "UserProfileValues.save": "Save changes",
   "UserProfileValues.back": "Back to editing",
   "UserProfileValues.refusedChange": "The admin API refused the operation ({errorCode}).",
-  "UserProfileValues.lost": "The console stopped answering, so the operation may have run or not. Reload the page to see where it stands.",
   "UserProfileValues.moved": "The account changed since this page loaded, so the change was not made. Load the page again to see the account as it is now, then make the change again.",
   "UserProfileValues.reload": "Load the page again"
 }

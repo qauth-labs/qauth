@@ -47,7 +47,10 @@ function realmOrigin(realm: RealmUrlSource): string {
  * can run script, or one the refresh parser would read otherwise (one that
  * starts with a quote, or carries whitespace or a control character).
  */
-export function leavingUrlOf(realm: RealmUrlSource, location: string): string | undefined {
+export function leavingUrlOf(
+  realm: RealmUrlSource,
+  location: string
+): string | undefined {
   const base = realmIssuer(realm);
   let url: URL;
   try {
@@ -62,7 +65,11 @@ export function leavingUrlOf(realm: RealmUrlSource, location: string): string | 
   // The refresh parser reads a URL that starts with a quote up to the next
   // one, and ends nothing else; a serialized URL starts with its scheme and
   // holds no whitespace, but the page never relies on that alone.
-  if (href.startsWith('"') || href.startsWith("'") || Array.from(href).some(isBlankOrControl)) {
+  if (
+    href.startsWith('"') ||
+    href.startsWith("'") ||
+    Array.from(href).some(isBlankOrControl)
+  ) {
     return undefined;
   }
   return href;

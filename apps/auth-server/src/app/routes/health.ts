@@ -3,7 +3,11 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
-import { noStore, probeRateLimitHook, serviceRolesSchema } from '../helpers/probe-routes';
+import {
+  noStore,
+  probeRateLimitHook,
+  serviceRolesSchema,
+} from '../helpers/probe-routes';
 
 /** What `GET /health` answers. */
 const healthResponseSchema = z
@@ -12,7 +16,9 @@ const healthResponseSchema = z
     timestamp: z.iso.datetime().describe('When the process answered.'),
     roles: serviceRolesSchema,
   })
-  .describe('The process answers. Its dependencies are what `GET /ready` checks.');
+  .describe(
+    'The process answers. Its dependencies are what `GET /ready` checks.'
+  );
 
 /**
  * GET /health — liveness (#500).
@@ -47,6 +53,10 @@ export default async function (fastify: FastifyInstance) {
       }),
     },
     async (_request, reply) =>
-      noStore(reply).send({ status: 'ok', timestamp: new Date().toISOString(), roles })
+      noStore(reply).send({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        roles,
+      })
   );
 }

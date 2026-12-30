@@ -1,10 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import * as ts from 'typescript';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
 import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -20,6 +26,10 @@ import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
  * sets the rule, so the block tested here is the one that applies.
  */
 
+/** The TypeScript compiler, a process of its own: it reads `.oxlintrc.json`, which has comments. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 const OXLINT = join(
   dirname(createRequire(__filename).resolve('oxlint/package.json')),
@@ -33,7 +43,11 @@ interface OxlintConfig {
   plugins?: string[];
   jsPlugins?: string[];
   rules?: Record<string, unknown>;
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
 }
 
 interface Diagnostic {
@@ -45,8 +59,11 @@ interface Diagnostic {
 /** `.oxlintrc.json`, which has comments, read the way TypeScript reads a tsconfig. */
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
+  if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
 
@@ -76,8 +93,14 @@ const EXEMPT = [
 
 const FORBIDDEN: readonly (readonly [what: string, code: string])[] = [
   ['a direct fetch', 'export const get = (url: string) => fetch(url);\n'],
-  ['globalThis.fetch', 'export const get = (url: string) => globalThis.fetch(url);\n'],
-  ["globalThis['fetch']", "export const get = (url: string) => globalThis['fetch'](url);\n"],
+  [
+    'globalThis.fetch',
+    'export const get = (url: string) => globalThis.fetch(url);\n',
+  ],
+  [
+    "globalThis['fetch']",
+    "export const get = (url: string) => globalThis['fetch'](url);\n",
+  ],
   ['fetch as a value', 'export const client = fetch;\n'],
   [
     'https.request on a default import',
@@ -87,8 +110,14 @@ const FORBIDDEN: readonly (readonly [what: string, code: string])[] = [
     'http.get on a namespace import',
     "import * as http from 'node:http';\nexport const send = (url: string) => http.get(url);\n",
   ],
-  ['https.request as a value', "import https from 'https';\nexport const send = https.request;\n"],
-  ['a named import of request', "import { request } from 'node:https';\nexport { request };\n"],
+  [
+    'https.request as a value',
+    "import https from 'https';\nexport const send = https.request;\n",
+  ],
+  [
+    'a named import of request',
+    "import { request } from 'node:https';\nexport { request };\n",
+  ],
   [
     'a renamed import of get',
     "import { get as httpGet } from 'node:http';\nexport const send = httpGet;\n",
@@ -97,7 +126,10 @@ const FORBIDDEN: readonly (readonly [what: string, code: string])[] = [
     'https.request on a require',
     "const https = require('node:https');\nexport const send = (url: string) => https.request(url);\n",
   ],
-  ['a destructured require of get', "const { get } = require('http');\nexport const send = get;\n"],
+  [
+    'a destructured require of get',
+    "const { get } = require('http');\nexport const send = get;\n",
+  ],
   [
     'request on a require call',
     "export const send = (url: string) => require('https').request(url);\n",
@@ -121,12 +153,18 @@ const FORBIDDEN: readonly (readonly [what: string, code: string])[] = [
     'createConnection on a require of net',
     "const net = require('net');\nexport const open = () => net.createConnection(443);\n",
   ],
-  ['a net Socket', "import net from 'node:net';\nexport const socket = () => new net.Socket();\n"],
+  [
+    'a net Socket',
+    "import net from 'node:net';\nexport const socket = () => new net.Socket();\n",
+  ],
   [
     'tls.connect on a default import',
     "import tls from 'node:tls';\nexport const open = () => tls.connect(443, 'example.com');\n",
   ],
-  ['a destructured require of tls', "const { connect } = require('tls');\nexport { connect };\n"],
+  [
+    'a destructured require of tls',
+    "const { connect } = require('tls');\nexport { connect };\n",
+  ],
   [
     'a named import from undici',
     "import { request } from 'undici';\nexport const send = (url: string) => request(url);\n",
@@ -135,13 +173,25 @@ const FORBIDDEN: readonly (readonly [what: string, code: string])[] = [
     'a namespace import of undici',
     "import * as undici from 'undici';\nexport const send = (url: string) => undici.fetch(url);\n",
   ],
-  ['a require of undici', "export const send = (url: string) => require('undici').request(url);\n"],
-  ['a dynamic import of undici', "export const load = () => import('undici');\n"],
+  [
+    'a require of undici',
+    "export const send = (url: string) => require('undici').request(url);\n",
+  ],
+  [
+    'a dynamic import of undici',
+    "export const load = () => import('undici');\n",
+  ],
 ];
 
 const ALLOWED: readonly (readonly [what: string, code: string])[] = [
-  ['a parameter named fetch', 'export const run = (fetch: () => Promise<void>) => fetch();\n'],
-  ['a fetch property of another object', 'export const value = { fetch: 1 }.fetch;\n'],
+  [
+    'a parameter named fetch',
+    'export const run = (fetch: () => Promise<void>) => fetch();\n',
+  ],
+  [
+    'a fetch property of another object',
+    'export const value = { fetch: 1 }.fetch;\n',
+  ],
   [
     "node:http's other exports",
     "import { STATUS_CODES } from 'node:http';\nexport { STATUS_CODES };\n",
@@ -154,8 +204,14 @@ const ALLOWED: readonly (readonly [what: string, code: string])[] = [
     'the egress client',
     "export const send = (egress: { request(r: object): Promise<unknown> }) =>\n  egress.request({ method: 'GET' });\n",
   ],
-  ['a re-export of another node:http export', "export { STATUS_CODES } from 'node:http';\n"],
-  ["node:net's address helpers", "import { isIP } from 'node:net';\nexport const ip = isIP;\n"],
+  [
+    'a re-export of another node:http export',
+    "export { STATUS_CODES } from 'node:http';\n",
+  ],
+  [
+    "node:net's address helpers",
+    "import { isIP } from 'node:net';\nexport const ip = isIP;\n",
+  ],
   [
     'a type import from node:net',
     "import type { Socket } from 'node:net';\nexport type Connection = Socket;\n",
@@ -171,7 +227,11 @@ const ALLOWED: readonly (readonly [what: string, code: string])[] = [
 ];
 
 /** The path a sample is linted as: a numbered sibling of `path`. */
-function samplePath(path: string, kind: 'forbidden' | 'allowed', index: number): string {
+function samplePath(
+  path: string,
+  kind: 'forbidden' | 'allowed',
+  index: number
+): string {
   return path.replace(/sample(\.test)?\.ts$/, `sample-${kind}-${index}$1.ts`);
 }
 
@@ -181,7 +241,9 @@ const reportedRules = new Set<string>();
 
 beforeAll(() => {
   const config = workspaceConfig();
-  const [guard] = (config.overrides ?? []).filter((override) => configures(override.rules));
+  const [guard] = (config.overrides ?? []).filter((override) =>
+    configures(override.rules)
+  );
   assert.isDefined(guard);
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-egress-guard-'));
 
@@ -199,8 +261,12 @@ beforeAll(() => {
 
   const samples = new Map<string, string>();
   for (const path of [...SERVER_CODE, ...EXEMPT]) {
-    FORBIDDEN.forEach(([, code], index) => samples.set(samplePath(path, 'forbidden', index), code));
-    ALLOWED.forEach(([, code], index) => samples.set(samplePath(path, 'allowed', index), code));
+    FORBIDDEN.forEach(([, code], index) =>
+      samples.set(samplePath(path, 'forbidden', index), code)
+    );
+    ALLOWED.forEach(([, code], index) =>
+      samples.set(samplePath(path, 'allowed', index), code)
+    );
   }
   for (const [path, code] of samples) {
     mkdirSync(dirname(join(sandbox, path)), { recursive: true });
@@ -234,12 +300,18 @@ afterAll(() => {
 describe('egress lint guard (#481)', () => {
   it('is one block of the workspace configuration, and nothing else sets its rule', () => {
     const config = workspaceConfig();
-    const blocks = (config.overrides ?? []).filter((override) => configures(override.rules));
+    const blocks = (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    );
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
     expect(blocks[0]?.excludeFiles).toEqual(
-      expect.arrayContaining(['libs/server/egress/**', '**/*.test.ts', '**/src/testing/**'])
+      expect.arrayContaining([
+        'libs/server/egress/**',
+        '**/*.test.ts',
+        '**/src/testing/**',
+      ])
     );
   });
 
@@ -249,7 +321,11 @@ describe('egress lint guard (#481)', () => {
 
   it.each(
     SERVER_CODE.flatMap((path) =>
-      FORBIDDEN.map(([what], index) => [path, what, samplePath(path, 'forbidden', index)])
+      FORBIDDEN.map(([what], index) => [
+        path,
+        what,
+        samplePath(path, 'forbidden', index),
+      ])
     )
   )('fails lint in %s for %s', (_path, _what, key) => {
     const found = messagesByPath.get(key) ?? [];
@@ -260,7 +336,11 @@ describe('egress lint guard (#481)', () => {
 
   it.each(
     SERVER_CODE.flatMap((path) =>
-      ALLOWED.map(([what], index) => [path, what, samplePath(path, 'allowed', index)])
+      ALLOWED.map(([what], index) => [
+        path,
+        what,
+        samplePath(path, 'allowed', index),
+      ])
     )
   )('lets %s use %s', (_path, _what, key) => {
     expect(messagesByPath.get(key)).toEqual([]);
@@ -268,7 +348,11 @@ describe('egress lint guard (#481)', () => {
 
   it.each(
     EXEMPT.flatMap((path) =>
-      FORBIDDEN.map(([what], index) => [path, what, samplePath(path, 'forbidden', index)])
+      FORBIDDEN.map(([what], index) => [
+        path,
+        what,
+        samplePath(path, 'forbidden', index),
+      ])
     )
   )('leaves %s alone, even for %s', (_path, _what, key) => {
     expect(messagesByPath.get(key)).toEqual([]);

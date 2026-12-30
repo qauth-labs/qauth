@@ -18,6 +18,7 @@
 #
 # No scenario reaches the failures of the stores (server_error.*), which a replay cannot make fail, nor the two exits
 # whose scenario says `skip`: misdirected_request.realm_deleted and invalid_token.delegated.
+# A flow test on the real server reaches them (apps/auth-server/src/app/client-registration.flow.integration.test.ts).
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-dcr
@@ -49,7 +50,7 @@ vars:
       ON CONFLICT (user_id, oauth_client_id) WHERE revoked_at IS NULL DO NOTHING
     scriptOff: UPDATE oauth_clients SET enabled = false WHERE client_id = 'registration-script'
     scriptOn: UPDATE oauth_clients SET enabled = true WHERE client_id = 'registration-script'
-    scriptShortLived: UPDATE oauth_clients SET access_token_lifespan_seconds = 1 WHERE client_id = 'registration-script'
+    scriptShortLived: UPDATE oauth_clients SET access_token_lifespan_seconds = 3 WHERE client_id = 'registration-script'
     scriptLifespan: >-
       UPDATE oauth_clients SET access_token_lifespan_seconds = NULL WHERE client_id = 'registration-script'
     userOff: UPDATE users SET enabled = false WHERE id = '0199fa20-5e1a-7000-8000-000000000001'
@@ -92,17 +93,6 @@ vars:
       WHERE c.client_id = 'consent-web'
     noOwnedClients: DELETE FROM oauth_clients WHERE client_id LIKE 'registration-owned-%'
 
-  # a node script, with no brace in it, as a brace would start a placeholder; core.token's binding has the same
-  script:
-    # a DPoP proof of a new key, for a POST: <htu>
-    proof: >-
-      const c = require('node:crypto'), o = Object.fromEntries, pair = c.generateKeyPairSync('ec', o([['namedCurve',
-      'P-256']])), part = (v) => Buffer.from(JSON.stringify(o(v))).toString('base64url'), text = part([['typ',
-      'dpop+jwt'], ['alg', 'ES256'], ['jwk', pair.publicKey.export(o([['format', 'jwk']]))]]) + '.' + part([['htm',
-      'POST'], ['htu', process.argv[1]], ['iat', Math.floor(Date.now() / 1000)], ['jti', c.randomUUID()]]);
-      process.stdout.write(text + '.' + c.sign('sha256', Buffer.from(text), o([['key', pair.privateKey],
-      ['dsaEncoding', 'ieee-p1363']])).toString('base64url'))
-
 accounts:
   noPrimary: { email: no-primary@sign-in.example } # its one credential is not its primary one
 
@@ -112,10 +102,9 @@ events:
         method: POST
         url: /oauth/register
         json:
-          client_name: Registration replay client
+          client_name: Registration replay client {walk} # `create` below finds the row by it
           redirect_uris: ['http://127.0.0.1/callback']
           scope: openid profile
-      keep: { clientId: body.client_id }
 
 effects:
   # the row beside the answer: the owner is the token's, the scopes are the realm's to allow, and the secret is a hash
@@ -131,14 +120,14 @@ effects:
         - >-
           SELECT 'owner ' || coalesce(developer_id::text, 'none') || ', scopes ' || scopes::text || ', secret ' ||
           split_part(client_secret_hash, '$', 2) || ', environment ' || environment
-          FROM oauth_clients WHERE client_id = '{clientId}'
+          FROM oauth_clients WHERE name = 'Registration replay client {walk}'
       expect: 'owner {owner}, scopes ["openid", "profile"], secret argon2id, environment production'
 
 states:
   # what flow.yaml says in words, as a value the answer is held to
   registered.public:
     response:
-      body: '/^(?=.*"client_id":"[0-9a-f-]+")(?=.*"client_id_issued_at":[0-9]+)(?=.*"client_name":"Registration replay client")(?=.*"token_endpoint_auth_method":"none")(?=.*"scope":"openid profile")(?!.*client_secret)(?!.*argon2)/'
+      body: '/^(?=.*"client_id":"[0-9a-f-]+")(?=.*"client_id_issued_at":[0-9]+)(?=.*"client_name":"Registration replay client [a-z0-9]+")(?=.*"token_endpoint_auth_method":"none")(?=.*"scope":"openid profile")(?!.*client_secret)(?!.*argon2)/'
   registered.confidential:
     response:
       body: '/^(?=.*"client_id":"[0-9a-f-]+")(?=.*"client_secret":"[0-9a-f]+")(?=.*"client_secret_expires_at":0)(?=.*"token_endpoint_auth_method":"client_secret_basic")(?=.*"scope":"openid profile")(?!.*argon2)/'
@@ -229,9 +218,25 @@ scenarios:
       operatorVerified: false
       clientCount: below
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.narrowCap}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.narrowCap}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.defaultCap}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.defaultCap}',
+          ]
     request:
       json: { scope: 'openid profile email qauth:developer:write' }
     walks: [[REGISTER]]
@@ -264,51 +269,19 @@ scenarios:
       clientCount: below
     as: verified
     vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -326,51 +299,19 @@ scenarios:
       clientCount: below
     as: verified
     vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -389,56 +330,56 @@ scenarios:
       clientCount: below
     as: verified
     vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unconfirmed}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unconfirmed}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.operatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.operatorVerified}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.confirmed}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.notOperatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.confirmed}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.notOperatorVerified}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -457,56 +398,56 @@ scenarios:
       clientCount: below
     as: verified
     vars: { owner: '0199fa20-5e1a-7000-8000-000000000001' }
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.upstream}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.upstream}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.operatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.operatorVerified}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.notOperatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.notOperatorVerified}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -540,8 +481,13 @@ scenarios:
       operatorVerified: false
       clientCount: below
     setup:
-      - request: { method: POST, url: /oauth/register, json: { redirect_uris: [] } }
-        repeat: '{registerRateLimit}'
+      - run:
+          - node
+          - scripts/graph-bindings/spend-limit.mjs
+          - '{issuer}/oauth/register'
+          - '{registerRateLimit}'
+          - application/json
+          - '[]'
     teardown:
       - run:
           - valkey-cli
@@ -677,55 +623,39 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptShortLived}']
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptShortLived}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [sleep, '2']
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:read
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
+      - run: [sleep, '4']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptLifespan}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptLifespan}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -742,61 +672,20 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      # the code a second time: what the grant issued is revoked with it
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+          - --code-twice
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -813,54 +702,20 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
-        keep: { proof: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          headers: { DPoP: '{proof}' }
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:read
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+          - --dpop
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -877,29 +732,27 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: consent-web
-            redirect_uri: https://consent-web.example/callback
-            scope: openid profile
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { code: location.query.code }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://consent-web.example/callback
-            client_id: consent-web
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.consent}',
+          ]
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - '{clients.public.id}'
+          - '{clients.public.redirectUri}'
+          - --scope=openid profile
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -931,50 +784,18 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: openid
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=openid
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -991,54 +812,38 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:read
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptOff}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptOff}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptOn}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -1055,54 +860,38 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userOff}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOff}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userOn}',
+          ]
       - run: [sleep, '2'] # a token of the second after the disabling is refused too, in whole seconds
     request:
       headers: { Authorization: 'Bearer {token}' }
@@ -1120,51 +909,19 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:read
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:read
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -1195,9 +952,25 @@ scenarios:
       operatorVerified: false
       clientCount: below
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registrationOff}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.registrationOff}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registrationOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.registrationOn}',
+          ]
     walks: [[REGISTER]]
 
   codeWithoutItsResponseType:
@@ -1422,7 +1195,11 @@ scenarios:
       operatorVerified: false
       clientCount: below
     request:
-      json: { grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'], response_types: [] }
+      json:
+        {
+          grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+          response_types: [],
+        }
     walks: [[REGISTER]]
 
   logoutUriNotPublic:
@@ -1467,54 +1244,38 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unconfirmed}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unconfirmed}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.confirmed}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.confirmed}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1532,54 +1293,38 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.uncheckedPasskey}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.uncheckedPasskey}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1597,54 +1342,38 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.upstream}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.upstream}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1662,54 +1391,38 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unproved}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unproved}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1727,51 +1440,19 @@ scenarios:
       operatorVerified: false
       clientCount: below
     as: noPrimary
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
       - run:
-          [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
-          ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1789,54 +1470,38 @@ scenarios:
       operatorVerified: false
       clientCount: reached
     as: verified
-    signIn: true
     setup:
-      - request:
-          url: /oauth/authorize
-          query:
-            response_type: code
-            client_id: registration-script
-            redirect_uri: https://registration-script.example/callback
-            scope: qauth:developer:write
-            resource: urn:qauth:aud:developer:v1-rc.1
-            code_challenge: '{pkce.challenge}'
-            code_challenge_method: S256
-        keep: { page: location } # the consent page: a client of the management API always shows it
-      - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", '{page}']
-        keep: { interaction: stdout }
-      - request: { url: '/interaction/v1-rc.0/{interaction}' }
-        keep: { csrf: body.csrf }
-      - request:
-          method: POST
-          url: '/interaction/v1-rc.0/{interaction}/answer'
-          headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-          json:
-            type: 'urn:qauth:ia:consent:v1-rc.0'
-            csrf: '{csrf}'
-            decision: allow
-            remember: false
-        keep: { page: body.location }
+      - run:
+          - node
+          - scripts/graph-bindings/sign-in.mjs
+          - token
+          - '{issuer}'
+          - '{account.email}'
+          - '{password}'
+          - registration-script
+          - https://registration-script.example/callback
+          - --scope=qauth:developer:write
+          - --resource=urn:qauth:aud:developer:v1-rc.1
+        keep: { token: stdout }
       - run:
           [
-            node,
-            --eval,
-            "process.stdout.write(new URL(process.argv[1]).searchParams.get('code'))",
-            '{page}',
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownedClients}',
           ]
-        keep: { code: stdout }
-      - request:
-          method: POST
-          url: /oauth/token
-          form:
-            grant_type: authorization_code
-            code: '{code}'
-            redirect_uri: https://registration-script.example/callback
-            client_id: registration-script
-            code_verifier: '{pkce.verifier}'
-        keep: { token: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownedClients}']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noOwnedClients}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noOwnedClients}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]

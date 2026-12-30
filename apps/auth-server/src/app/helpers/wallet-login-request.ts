@@ -32,7 +32,10 @@ import { sealOid4vpResponseKey } from './oid4vp-response-key';
 import { buildRealmUrl, type RealmUrlSource } from './realm-url';
 import type { RealmRow } from './request-realm';
 import { walletSignInAllowed } from './sign-in-policy';
-import { provisionedVerifierMaterial, verifierSigningMaterial } from './verifier-identity';
+import {
+  provisionedVerifierMaterial,
+  verifierSigningMaterial,
+} from './verifier-identity';
 import { storeWalletRequestObject } from './wallet-login-flow';
 
 /**
@@ -263,7 +266,9 @@ export function resolveWalletLoginCapability(
 
   const vctValues = env.OID4VP_REQUESTED_VCT;
   if (vctValues === undefined || vctValues.length === 0) {
-    fastify.log.debug('wallet login unavailable: OID4VP_REQUESTED_VCT is not configured');
+    fastify.log.debug(
+      'wallet login unavailable: OID4VP_REQUESTED_VCT is not configured'
+    );
     return undefined;
   }
 
@@ -343,7 +348,8 @@ export async function resolveWalletLoginCapabilityIn(
   const capability = resolveWalletLoginCapability(fastify);
   // A deployment that serves no wallet flow reads no policy.
   if (capability === undefined) return undefined;
-  if (!(await walletSignInAllowed(fastify, { realmId: realm.id, clientId }))) return undefined;
+  if (!(await walletSignInAllowed(fastify, { realmId: realm.id, clientId })))
+    return undefined;
   return walletLoginCapabilityInRealm(fastify, capability, realm);
 }
 
@@ -357,7 +363,8 @@ export async function walletLoginCapabilityInRealm(
   capability: WalletLoginCapability | undefined,
   realm: Pick<RealmRow, 'id'>
 ): Promise<WalletLoginCapability | undefined> {
-  if (capability === undefined || !signsRequests(capability.profile)) return capability;
+  if (capability === undefined || !signsRequests(capability.profile))
+    return capability;
 
   const material = capability.signingMaterial;
   // Refused by the capability already when the profile requires signing; a
@@ -373,7 +380,10 @@ export async function walletLoginCapabilityInRealm(
     const named = keys.some(
       (key) =>
         key.status === 'active' &&
-        verifierKeyMatchesLeaf(material, key.publicJwk as Readonly<Record<string, unknown>>)
+        verifierKeyMatchesLeaf(
+          material,
+          key.publicJwk as Readonly<Record<string, unknown>>
+        )
     );
     if (named) return capability;
     fastify.log.debug(
@@ -396,7 +406,10 @@ export async function walletLoginOfferedIn(
   realm: Pick<RealmRow, 'id'>,
   clientId?: string
 ): Promise<boolean> {
-  return (await resolveWalletLoginCapabilityIn(fastify, realm, clientId)) !== undefined;
+  return (
+    (await resolveWalletLoginCapabilityIn(fastify, realm, clientId)) !==
+    undefined
+  );
 }
 
 /**
@@ -451,7 +464,10 @@ export function walletLoginResponseUri(realm: RealmUrlSource): string {
  * @param realm - the realm the Response Endpoint request was resolved to.
  * @param code - a Response Code minted by `generateOid4vpResponseCode`.
  */
-export function buildWalletLoginReturnUri(realm: RealmUrlSource, code: string): string {
+export function buildWalletLoginReturnUri(
+  realm: RealmUrlSource,
+  code: string
+): string {
   return buildRealmUrl(
     realm,
     `${WALLET_LOGIN_RETURN_PATH}?response_code=${encodeURIComponent(code)}`
@@ -469,7 +485,9 @@ export function buildWalletLoginReturnUri(realm: RealmUrlSource, code: string): 
  * {@link resolveWalletLoginCapability} promises never to throw, and the password
  * login page calls it to decide whether to render one extra link.
  */
-function resolveSigningMaterial(fastify: FastifyInstance): VerifierSigningMaterial | undefined {
+function resolveSigningMaterial(
+  fastify: FastifyInstance
+): VerifierSigningMaterial | undefined {
   try {
     return verifierSigningMaterial();
   } catch (error) {
@@ -515,7 +533,11 @@ export async function buildWalletLoginInvocation(
   clientName?: string
 ): Promise<WalletLoginInvocation> {
   const secrets = generateOid4vpRequestSecrets();
-  const encryption = await mintResponseEncryption(fastify, capability.profile, realm.id);
+  const encryption = await mintResponseEncryption(
+    fastify,
+    capability.profile,
+    realm.id
+  );
 
   const request = buildOid4vpAuthorizationRequest({
     profile: capability.profile,
@@ -528,7 +550,9 @@ export async function buildWalletLoginInvocation(
       ? {}
       : { signingMaterial: capability.signingMaterial }),
     ...(clientName === undefined ? {} : { clientName }),
-    ...(encryption === undefined ? {} : { responseEncryptionKey: encryption.publicJwk }),
+    ...(encryption === undefined
+      ? {}
+      : { responseEncryptionKey: encryption.publicJwk }),
   });
 
   const delivery = await deliverRequest(fastify, capability, realm, request);
@@ -545,7 +569,9 @@ export async function buildWalletLoginInvocation(
     stateHash: hashOid4vpState(request.state),
     nonce: request.nonce,
     expiresAt: resolveOid4vpExpiry(),
-    ...(encryption === undefined ? {} : { responseEncryption: encryption.stored }),
+    ...(encryption === undefined
+      ? {}
+      : { responseEncryption: encryption.stored }),
   };
 }
 
@@ -589,12 +615,18 @@ async function mintResponseEncryption(
   profile: VerifierProfile,
   realmId: string
 ): Promise<MintedResponseEncryption | undefined> {
-  if (selectOid4vpResponseMode(profile) !== DIRECT_POST_JWT_RESPONSE_MODE) return undefined;
+  if (selectOid4vpResponseMode(profile) !== DIRECT_POST_JWT_RESPONSE_MODE)
+    return undefined;
 
   const pair = await generateEphemeralEncryptionKeyPair({ extractable: true });
   const publicJwk = await exportEncryptionPublicJwk(pair);
   const privateJwk = await exportEncryptionPrivateJwk(pair);
-  const sealed = await sealOid4vpResponseKey(fastify.signer, realmId, privateJwk, pair.kid);
+  const sealed = await sealOid4vpResponseKey(
+    fastify.signer,
+    realmId,
+    privateJwk,
+    pair.kid
+  );
 
   return {
     publicJwk,
@@ -641,7 +673,10 @@ async function deliverRequest(
 ): Promise<RequestDelivery> {
   if (!isSignedOid4vpRequest(request)) {
     return {
-      invocationUri: encodeOid4vpRequestUri(capability.walletInvocationEndpoint, request),
+      invocationUri: encodeOid4vpRequestUri(
+        capability.walletInvocationEndpoint,
+        request
+      ),
       requestObjectHandle: undefined,
     };
   }
@@ -672,10 +707,17 @@ async function deliverRequest(
   const handle = await storeWalletRequestObject(fastify, requestObject);
 
   return {
-    invocationUri: encodeOid4vpRequestUri(capability.walletInvocationEndpoint, request, {
-      mode: 'request-uri',
-      requestUri: buildRealmUrl(realm, `${OID4VP_REQUEST_OBJECT_PATH_PREFIX}${handle}`),
-    }),
+    invocationUri: encodeOid4vpRequestUri(
+      capability.walletInvocationEndpoint,
+      request,
+      {
+        mode: 'request-uri',
+        requestUri: buildRealmUrl(
+          realm,
+          `${OID4VP_REQUEST_OBJECT_PATH_PREFIX}${handle}`
+        ),
+      }
+    ),
     requestObjectHandle: handle,
   };
 }

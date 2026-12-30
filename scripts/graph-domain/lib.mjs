@@ -42,7 +42,9 @@ function mergedFields(files) {
 /** The secrets among `names` that a string of `value`, at any depth, points at as `<Entity>.<field>`. */
 function pointedAt(value, names) {
   if (typeof value === 'string') {
-    return (value.match(/\b[A-Z]\w*\.\w+/g) ?? []).filter((name) => names.has(name));
+    return (value.match(/\b[A-Z]\w*\.\w+/g) ?? []).filter((name) =>
+      names.has(name)
+    );
   }
   if (typeof value !== 'object' || value === null) return [];
   return Object.values(value).flatMap((child) => pointedAt(child, names));
@@ -63,7 +65,9 @@ export function secretsOf(domain) {
 function parse(domain) {
   return domain
     .map(({ file, text }) => ({ file, text, data: readYaml(text) ?? {} }))
-    .sort((a, b) => Number(GENERATED.test(b.file)) - Number(GENERATED.test(a.file)));
+    .sort(
+      (a, b) => Number(GENERATED.test(b.file)) - Number(GENERATED.test(a.file))
+    );
 }
 
 /**
@@ -98,7 +102,10 @@ export function findingsOf({ domain, graphs }) {
     if (!GENERATED.test(file)) continue;
     for (const [entity, given] of entriesOf(data.entities)) {
       const known = generated.get(entity) ?? [];
-      generated.set(entity, new Set([...known, ...Object.keys(given?.fields ?? {})]));
+      generated.set(
+        entity,
+        new Set([...known, ...Object.keys(given?.fields ?? {})])
+      );
     }
   }
   const actors = Object.assign({}, ...files.map(({ data }) => data.actors));
@@ -109,15 +116,26 @@ export function findingsOf({ domain, graphs }) {
       const path = ['entities', entity];
       const known = generated.get(entity);
       if (known === undefined && given?.required === undefined) {
-        report(source, path, 'overlay-unknown', `no table generates the entity ${entity}`);
+        report(
+          source,
+          path,
+          'overlay-unknown',
+          `no table generates the entity ${entity}`
+        );
       }
       for (const [field, schema] of entriesOf(given?.fields)) {
         const at = [...path, 'fields', field];
         if (known !== undefined && !known.has(field)) {
-          report(source, at, 'overlay-unknown', `no column generates ${entity}.${field}`);
+          report(
+            source,
+            at,
+            'overlay-unknown',
+            `no column generates ${entity}.${field}`
+          );
         }
         // A column's own default, which the code gives, is no value that was written here.
-        if (GENERATED.test(source.file) || !secrets.has(`${entity}.${field}`)) continue;
+        if (GENERATED.test(source.file) || !secrets.has(`${entity}.${field}`))
+          continue;
         for (const key of VALUES.filter((of) => schema?.[of] !== undefined)) {
           const message = `${key} gives a value of the secret ${entity}.${field}`;
           report(source, [...at, key], 'secret-projected', message);
@@ -127,7 +145,12 @@ export function findingsOf({ domain, graphs }) {
         for (const field of Object.keys(example ?? {})) {
           if (!secrets.has(`${entity}.${field}`)) continue;
           const at = [...path, 'examples', index, field];
-          report(source, at, 'secret-projected', `an example gives the secret ${entity}.${field}`);
+          report(
+            source,
+            at,
+            'secret-projected',
+            `an example gives the secret ${entity}.${field}`
+          );
         }
       }
     }
@@ -135,23 +158,39 @@ export function findingsOf({ domain, graphs }) {
       const path = ['policies', index];
       for (const [place, name] of entriesOf(policy.read)) {
         // `Client.clientSecretHash`, or `clientSecretHash` alone.
-        const secret = [...secrets].find((of) => of === name || of.split('.')[1] === name);
+        const secret = [...secrets].find(
+          (of) => of === name || of.split('.')[1] === name
+        );
         if (secret === undefined) continue;
         const at = [...path, 'read', place];
-        report(source, at, 'secret-projected', `a policy lets ${policy.actor} read ${secret}`);
+        report(
+          source,
+          at,
+          'secret-projected',
+          `a policy lets ${policy.actor} read ${secret}`
+        );
       }
       const scopes = actors[policy.actor]?.note?.match(SCOPE);
-      if (actors[policy.actor] !== undefined && !scopes?.includes(policy.needs)) {
+      if (
+        actors[policy.actor] !== undefined &&
+        !scopes?.includes(policy.needs)
+      ) {
         const message = `the actor ${policy.actor} holds no scope ${policy.needs}`;
         report(source, [...path, 'needs'], 'scope-unknown', message);
       }
     }
     for (const [name, action] of entriesOf(data.actions)) {
-      if (action?.route === undefined && action?.serverFn === undefined) continue;
+      if (action?.route === undefined && action?.serverFn === undefined)
+        continue;
       for (const key of ['result', 'refusals']) {
         for (const secret of pointedAt(action[key], secrets)) {
           const at = ['actions', name, key];
-          report(source, at, 'secret-projected', `the answer of ${name} gives ${secret}`);
+          report(
+            source,
+            at,
+            'secret-projected',
+            `the answer of ${name} gives ${secret}`
+          );
         }
       }
     }
@@ -159,7 +198,11 @@ export function findingsOf({ domain, graphs }) {
 
   for (const [name, { field, file, path, schema }] of fields) {
     if (!SENSITIVE_NAME.test(field[0].toUpperCase() + field.slice(1))) continue;
-    if (schema.sensitivity === 'credential' || NOT_SECRET.test(schema.note ?? '')) continue;
+    if (
+      schema.sensitivity === 'credential' ||
+      NOT_SECRET.test(schema.note ?? '')
+    )
+      continue;
     const message = `${name} reads like a secret: it is \`sensitivity: credential\`, or its note says \`not secret: <why>\``;
     report(file, path, 'sensitivity-missing', message);
   }
@@ -170,20 +213,36 @@ export function findingsOf({ domain, graphs }) {
     const data = readYaml(graph.text) ?? {};
     for (const [id, node] of entriesOf(data.nodes)) {
       // A field takes the value that is typed into it; one drawn with a value shows it.
-      const shows = node.type !== 'field' || (node.value ?? { literal: '' }).literal !== '';
+      const shows =
+        node.type !== 'field' || (node.value ?? { literal: '' }).literal !== '';
       if (shows && secrets.has(node.holds)) {
-        report(graph, ['nodes', id, 'holds'], 'secret-projected', `${id} shows ${node.holds}`);
+        report(
+          graph,
+          ['nodes', id, 'holds'],
+          'secret-projected',
+          `${id} shows ${node.holds}`
+        );
       }
       for (const key of ['name', 'text', 'value']) {
         for (const secret of pointedAt(node[key], secrets)) {
-          report(graph, ['nodes', id, key], 'secret-projected', `${id} shows ${secret}`);
+          report(
+            graph,
+            ['nodes', id, key],
+            'secret-projected',
+            `${id} shows ${secret}`
+          );
         }
       }
     }
     for (const [id, state] of entriesOf(data.states)) {
       for (const secret of pointedAt(state?.response, secrets)) {
         const at = ['states', id, 'response'];
-        report(graph, at, 'secret-projected', `the response of ${id} gives ${secret}`);
+        report(
+          graph,
+          at,
+          'secret-projected',
+          `the response of ${id} gives ${secret}`
+        );
       }
     }
   }

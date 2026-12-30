@@ -12,13 +12,15 @@ import { realms } from '../schema/core';
 import { webhookSubscriptions } from '../schema/webhook-subscriptions';
 import { createEventsRepository } from './events.repository';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const isUuid = (value: unknown): value is string =>
   typeof value === 'string' && UUID_PATTERN.test(value);
 
 /** The event of a subscription the sender disabled (`@qauth-labs/shared-events`). */
-const SUBSCRIPTION_DISABLED_EVENT = 'urn:qauth:event:webhook.subscription_disabled:v1-rc.0';
+const SUBSCRIPTION_DISABLED_EVENT =
+  'urn:qauth:event:webhook.subscription_disabled:v1-rc.0';
 
 /** The most failed events in a row a subscription may be allowed (WEBHOOK_DISABLE_AFTER_FAILURES). */
 const DISABLE_AFTER_MAX = 1_000_000;
@@ -30,8 +32,12 @@ const DISABLE_AFTER_MAX = 1_000_000;
  * function writes this one event, of a subscription the same transaction
  * disabled, and no other.
  */
-async function appendSubscriptionDisabled(tx: DbTransaction, row: EventRowToWrite): Promise<void> {
-  const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+async function appendSubscriptionDisabled(
+  tx: DbTransaction,
+  row: EventRowToWrite
+): Promise<void> {
+  const json = (value: unknown) =>
+    value === null ? null : JSON.stringify(value);
   await tx.execute(sql`
     select "events_append_webhook_subscription_disabled"(
       ${row.id}::uuid, ${row.realmId}::uuid, ${row.category}::varchar, ${row.type}::varchar,
@@ -79,7 +85,9 @@ export function createWebhookDestinationsRepository(
         .orderBy(asc(webhookSubscriptions.id));
     },
 
-    async findForDelivery(id): Promise<WebhookSubscriptionForDelivery | undefined> {
+    async findForDelivery(
+      id
+    ): Promise<WebhookSubscriptionForDelivery | undefined> {
       // Refuse an id that is not a UUID before it reaches Postgres (22P02).
       if (!isUuid(id)) return undefined;
       const [row] = await db
@@ -105,7 +113,9 @@ export function createWebhookDestinationsRepository(
         );
       }
       if (!Number.isSafeInteger(delivery.at) || delivery.at < 0) {
-        throw new TypeError('webhookDestinations.recordFinished: at must be epoch milliseconds');
+        throw new TypeError(
+          'webhookDestinations.recordFinished: at must be epoch milliseconds'
+        );
       }
       if (
         !Number.isSafeInteger(delivery.disableAfter) ||
@@ -117,7 +127,10 @@ export function createWebhookDestinationsRepository(
         );
       }
       return db.transaction(async (tx) => {
-        const result = await tx.execute<{ disabled: boolean; failures: number }>(sql`
+        const result = await tx.execute<{
+          disabled: boolean;
+          failures: number;
+        }>(sql`
           select "disabled", "failures"
           from "webhook_subscriptions_record_delivery"(${delivery.realmId}::uuid,
             ${delivery.subscriptionId}::uuid, ${delivery.delivered}::boolean,
@@ -125,7 +138,10 @@ export function createWebhookDestinationsRepository(
         `);
         const [row] = result.rows;
         if (row === undefined) return undefined;
-        const count = { disabled: row.disabled, consecutiveFailures: Number(row.failures) };
+        const count = {
+          disabled: row.disabled,
+          consecutiveFailures: Number(row.failures),
+        };
         if (count.disabled) {
           // In the transaction that disabled it: the event is written exactly
           // when the subscription was.
@@ -135,7 +151,10 @@ export function createWebhookDestinationsRepository(
               type: SUBSCRIPTION_DISABLED_EVENT,
               realm: delivery.realmId,
               actor: { type: 'system' },
-              subject: { type: 'webhook_subscription', id: delivery.subscriptionId },
+              subject: {
+                type: 'webhook_subscription',
+                id: delivery.subscriptionId,
+              },
               data: {
                 reason: 'consecutive_failures',
                 consecutiveFailures: count.consecutiveFailures,

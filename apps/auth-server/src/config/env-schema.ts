@@ -39,8 +39,8 @@ import {
 import { z } from 'zod';
 
 /**
- * The smallest `DB_POOL_MAX` the background jobs allow (#452). A running job
- * holds one pool connection for its advisory lock while its own queries take
+ * The smallest `DB_POOL_MAX` the background jobs allow (#452). The jobs'
+ * advisory locks share one pool connection while their own queries take
  * others, so a pool of one would leave requests waiting until the lock is
  * released. The rule applies to every process, whatever its roles (#495):
  * each role but `admin` holds a job or will, and a pool of one connection
@@ -55,7 +55,8 @@ LOOPBACK.addAddress('::1', 'ipv6');
 
 /** Whether `host`, an address, a name or a URL's bracketed IPv6 host, is loopback or `localhost`. */
 function isLoopbackHost(host: string): boolean {
-  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  const bare =
+    host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
   if (bare.toLowerCase() === 'localhost') return true;
   if (isIPv4(bare)) return LOOPBACK.check(bare, 'ipv4');
   if (isIPv6(bare)) return LOOPBACK.check(bare, 'ipv6');
@@ -216,7 +217,9 @@ export const envSchema = z
     ENABLE_SWAGGER: z.coerce
       .string()
       .optional()
-      .transform((v) => (v === undefined ? undefined : v.toLowerCase() === 'true')),
+      .transform((v) =>
+        v === undefined ? undefined : v.toLowerCase() === 'true'
+      ),
   })
   .superRefine((env, ctx) => {
     // #542 — a next key is published for KEY_PREPUBLISH_DAYS before it signs,
@@ -224,7 +227,11 @@ export const envSchema = z
     // hold the window. Refused on every role, as the windows are one setting
     // of the deployment.
     for (const message of keyRotationProblems(env)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['KEY_ROTATION_PERIOD_DAYS'], message });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['KEY_ROTATION_PERIOD_DAYS'],
+        message,
+      });
     }
     // #543 — a rotation day of seconds is test support: refused on every role
     // unless NODE_ENV is test.
@@ -331,7 +338,10 @@ export const envSchema = z
       // A proof binds the call's method and URL, not its body or its answer:
       // in production the calls travel over TLS. Plain http only to a
       // listener reached from this machine alone, as through an SSH tunnel.
-      if (env.NODE_ENV === 'production' && env.ADMIN_API_BASE_URL !== undefined) {
+      if (
+        env.NODE_ENV === 'production' &&
+        env.ADMIN_API_BASE_URL !== undefined
+      ) {
         const base = new URL(env.ADMIN_API_BASE_URL);
         if (
           base.protocol === 'http:' &&
@@ -370,12 +380,12 @@ export const envSchema = z
       });
     }
 
-    // #452 — the job lock takes a pool connection of its own.
+    // #452 — the job locks take a pool connection of their own.
     if (env.DB_POOL_MAX < JOBS_MIN_DB_POOL_MAX) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['DB_POOL_MAX'],
-        message: `DB_POOL_MAX must be at least ${JOBS_MIN_DB_POOL_MAX}. A background job holds one pool connection for its lock while it runs, so with ${env.DB_POOL_MAX} requests would wait until the job ends.`,
+        message: `DB_POOL_MAX must be at least ${JOBS_MIN_DB_POOL_MAX}. The background jobs hold one pool connection for their locks, so with ${env.DB_POOL_MAX} requests would wait until the jobs end.`,
       });
     }
   });

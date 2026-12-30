@@ -34,9 +34,19 @@ export interface StepFormProps extends FormProps {
  * it in a URL (ADR-019 Decision 6). The auth server answers with a `303` to the
  * next page. A script may enhance the form, but never replaces the post.
  */
-export function StepForm({ interactionId, interaction, children, ...props }: StepFormProps) {
+export function StepForm({
+  interactionId,
+  interaction,
+  children,
+  ...props
+}: StepFormProps) {
   return (
-    <form {...props} method="post" action={answerPath(interactionId)} encType={FORM_ENCODING}>
+    <form
+      {...props}
+      method="post"
+      action={answerPath(interactionId)}
+      encType={FORM_ENCODING}
+    >
       <input type="hidden" name={ANSWER_TYPE_MEMBER} value={interaction.step} />
       <input type="hidden" name={CSRF_MEMBER} value={interaction.csrf} />
       {children}
@@ -55,9 +65,19 @@ export interface CancelFormProps extends FormProps {
  * The form that cancels the interaction (`POST /interaction/v1-rc.0/{id}/cancel`):
  * the same rules as {@link StepForm}, with the CSRF value alone.
  */
-export function CancelForm({ interactionId, interaction, children, ...props }: CancelFormProps) {
+export function CancelForm({
+  interactionId,
+  interaction,
+  children,
+  ...props
+}: CancelFormProps) {
   return (
-    <form {...props} method="post" action={cancelPath(interactionId)} encType={FORM_ENCODING}>
+    <form
+      {...props}
+      method="post"
+      action={cancelPath(interactionId)}
+      encType={FORM_ENCODING}
+    >
       <input type="hidden" name={CSRF_MEMBER} value={interaction.csrf} />
       {children}
     </form>

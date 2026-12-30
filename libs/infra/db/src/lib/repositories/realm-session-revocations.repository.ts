@@ -1,4 +1,15 @@
-import { and, asc, count, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient, DbTransaction } from '../../types';
 import {
@@ -77,9 +88,16 @@ export interface RealmSessionRevocationsRepository {
    * those of the realm not yet ended, created by `createdThrough`, and used
    * since `seenSince` when it names a time.
    */
-  start(input: StartRealmSessionRevocationInput, tx?: DbClient): Promise<RealmSessionRevocation>;
+  start(
+    input: StartRealmSessionRevocationInput,
+    tx?: DbClient
+  ): Promise<RealmSessionRevocation>;
   /** One sign-out of the realm; `undefined` when it holds no such one. */
-  find(realmId: string, id: string, tx?: DbClient): Promise<RealmSessionRevocation | undefined>;
+  find(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<RealmSessionRevocation | undefined>;
   /**
    * Whether a sign-out of the realm may have ended the sign-in an approval
    * was given in: the person signed in by the time the sign-out covers, and
@@ -131,7 +149,10 @@ export interface RealmSessionRevocationsRepository {
    * `idleMs`: at most `limit`, the longest idle first. Each one's
    * `updated_at` moves to now, so another node does not take it too.
    */
-  takeOverIdle(idleMs: number, limit: number): Promise<RealmSessionRevocation[]>;
+  takeOverIdle(
+    idleMs: number,
+    limit: number
+  ): Promise<RealmSessionRevocation[]>;
 }
 
 /** The database's clock, in epoch ms: what the idle check compares. */
@@ -165,7 +186,9 @@ export function createRealmSessionRevocationsRepository(
             eq(sessions.realmId, input.realmId),
             isNull(sessions.revokedAt),
             lte(sessions.createdAt, input.createdThrough),
-            input.seenSince === null ? undefined : gte(sessions.lastSeenAt, input.seenSince)
+            input.seenSince === null
+              ? undefined
+              : gte(sessions.lastSeenAt, input.seenSince)
           )
         );
       const [row] = await invoker
@@ -186,7 +209,8 @@ export function createRealmSessionRevocationsRepository(
           updatedAt: NOW_MS,
         })
         .returning();
-      if (row === undefined) throw new Error('The realm-wide sign-out was not written');
+      if (row === undefined)
+        throw new Error('The realm-wide sign-out was not written');
       return revocationOf(row);
     },
 
@@ -195,7 +219,10 @@ export function createRealmSessionRevocationsRepository(
         .select()
         .from(realmSessionRevocations)
         .where(
-          and(eq(realmSessionRevocations.realmId, realmId), eq(realmSessionRevocations.id, id))
+          and(
+            eq(realmSessionRevocations.realmId, realmId),
+            eq(realmSessionRevocations.id, id)
+          )
         )
         .limit(1);
       return row === undefined ? undefined : revocationOf(row);
@@ -213,7 +240,10 @@ export function createRealmSessionRevocationsRepository(
             // used after it is one it left.
             or(
               isNull(realmSessionRevocations.finishedAt),
-              gte(realmSessionRevocations.finishedAt, approval.usedAt - clockSkewMs)
+              gte(
+                realmSessionRevocations.finishedAt,
+                approval.usedAt - clockSkewMs
+              )
             )
           )
         )
@@ -267,7 +297,10 @@ export function createRealmSessionRevocationsRepository(
             )
           )
         )
-        .orderBy(asc(realmSessionRevocations.updatedAt), asc(realmSessionRevocations.id))
+        .orderBy(
+          asc(realmSessionRevocations.updatedAt),
+          asc(realmSessionRevocations.id)
+        )
         .limit(limit)
         .for('update', { skipLocked: true });
       const rows = await defaultDb

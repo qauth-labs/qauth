@@ -3,7 +3,9 @@ import type { KekProvider } from './kek-provider';
 import { computeKekRef, DEV_KEK_DEFAULT } from './kek-sources';
 
 /** The `kekRef` of the published development KEK. */
-export const DEVELOPMENT_KEK_REF = computeKekRef(Buffer.from(DEV_KEK_DEFAULT, 'base64'));
+export const DEVELOPMENT_KEK_REF = computeKekRef(
+  Buffer.from(DEV_KEK_DEFAULT, 'base64')
+);
 
 /**
  * Whether the provider wraps with the published development KEK. A key that
@@ -11,7 +13,9 @@ export const DEVELOPMENT_KEK_REF = computeKekRef(Buffer.from(DEV_KEK_DEFAULT, 'b
  * key) is never stored under it: wrapped with a published key, it would be as
  * good as plaintext.
  */
-export async function usesDevelopmentKek(provider: KekProvider): Promise<boolean> {
+export async function usesDevelopmentKek(
+  provider: KekProvider
+): Promise<boolean> {
   if (provider.name !== LOCAL_KEK_PROVIDER) return false;
   return (await provider.health()).kekRef === DEVELOPMENT_KEK_REF;
 }

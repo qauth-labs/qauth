@@ -22,14 +22,21 @@ const overlap = (index: number) => ({
 /** The dependencies, listing `batches[i]` on the i-th read. */
 function dependencies(...batches: ReturnType<typeof overlap>[][]) {
   const listEndedSecretOverlaps =
-    vi.fn<WebhookSecretOverlapJobDependencies['subscriptions']['listEndedSecretOverlaps']>();
-  for (const batch of batches) listEndedSecretOverlaps.mockResolvedValueOnce(batch);
+    vi.fn<
+      WebhookSecretOverlapJobDependencies['subscriptions']['listEndedSecretOverlaps']
+    >();
+  for (const batch of batches)
+    listEndedSecretOverlaps.mockResolvedValueOnce(batch);
   listEndedSecretOverlaps.mockResolvedValue([]);
   const endSecretOverlap = vi
-    .fn<WebhookSecretOverlapJobDependencies['subscriptions']['endSecretOverlap']>()
+    .fn<
+      WebhookSecretOverlapJobDependencies['subscriptions']['endSecretOverlap']
+    >()
     .mockResolvedValue(true);
   const endOverlap = vi
-    .fn<NonNullable<WebhookSecretOverlapJobDependencies['secrets']>['endOverlap']>()
+    .fn<
+      NonNullable<WebhookSecretOverlapJobDependencies['secrets']>['endOverlap']
+    >()
     .mockResolvedValue({ retiredKid: 'old' });
   const order: string[] = [];
   endSecretOverlap.mockImplementation(async () => {
@@ -81,9 +88,9 @@ describe('webhook-secret-overlap (#537)', () => {
 
   it('refuses to be built where no signer holds the secrets', () => {
     const { deps } = dependencies();
-    expect(() => createWebhookSecretOverlapJob({ ...deps, secrets: null })).toThrow(
-      'fastify.webhookSecrets'
-    );
+    expect(() =>
+      createWebhookSecretOverlapJob({ ...deps, secrets: null })
+    ).toThrow('fastify.webhookSecrets');
   });
 
   it('clears the row, then switches the keys, in one transaction per subscription', async () => {
@@ -93,16 +100,29 @@ describe('webhook-secret-overlap (#537)', () => {
 
     await createWebhookSecretOverlapJob(fake.deps).run(ctx);
 
-    expect(fake.listEndedSecretOverlaps).toHaveBeenCalledWith(NOW, WEBHOOK_SECRET_OVERLAP_BATCH);
+    expect(fake.listEndedSecretOverlaps).toHaveBeenCalledWith(
+      NOW,
+      WEBHOOK_SECRET_OVERLAP_BATCH
+    );
     expect(fake.deps.transaction).toHaveBeenCalledTimes(2);
     expect(fake.endSecretOverlap.mock.calls).toEqual(
-      due.map((entry) => [entry.realmId, entry.id, entry.previousSecretExpiresAt, TX])
+      due.map((entry) => [
+        entry.realmId,
+        entry.id,
+        entry.previousSecretExpiresAt,
+        TX,
+      ])
     );
     expect(fake.endOverlap.mock.calls).toEqual(
-      due.map((entry) => [{ realmId: entry.realmId, subscriptionId: entry.id, tx: TX }])
+      due.map((entry) => [
+        { realmId: entry.realmId, subscriptionId: entry.id, tx: TX },
+      ])
     );
     expect(fake.order).toEqual(['row', 'keys', 'row', 'keys']);
-    expect(ctx.info).toHaveBeenCalledWith({ ended: 2, failed: 0 }, 'webhook secret overlaps ended');
+    expect(ctx.info).toHaveBeenCalledWith(
+      { ended: 2, failed: 0 },
+      'webhook secret overlaps ended'
+    );
   });
 
   it('leaves the keys of a subscription a rotation moved meanwhile', async () => {
@@ -113,19 +133,24 @@ describe('webhook-secret-overlap (#537)', () => {
     await createWebhookSecretOverlapJob(fake.deps).run(ctx);
 
     expect(fake.endOverlap).not.toHaveBeenCalled();
-    expect(ctx.info).toHaveBeenCalledWith({ ended: 0, failed: 0 }, 'webhook secret overlaps ended');
+    expect(ctx.info).toHaveBeenCalledWith(
+      { ended: 0, failed: 0 },
+      'webhook secret overlaps ended'
+    );
   });
 
   it('logs a subscription that fails, goes on with the others, and does not retry it in the run', async () => {
     const failing = overlap(1);
-    const batch = Array.from({ length: WEBHOOK_SECRET_OVERLAP_BATCH }, (_, index) =>
-      overlap(index + 1)
+    const batch = Array.from(
+      { length: WEBHOOK_SECRET_OVERLAP_BATCH },
+      (_, index) => overlap(index + 1)
     );
     // The first batch is full, so the job reads again; the read lists the
     // failed subscription again, first, and nothing else.
     const fake = dependencies(batch, [failing]);
     fake.endOverlap.mockImplementation(async (input) => {
-      if (input.subscriptionId === failing.id) throw new Error('key store down');
+      if (input.subscriptionId === failing.id)
+        throw new Error('key store down');
       return { retiredKid: 'old' };
     });
     const ctx = context();
@@ -135,7 +160,9 @@ describe('webhook-secret-overlap (#537)', () => {
     expect(fake.listEndedSecretOverlaps).toHaveBeenCalledTimes(2);
     expect(fake.endOverlap).toHaveBeenCalledTimes(WEBHOOK_SECRET_OVERLAP_BATCH);
     expect(ctx.warn).toHaveBeenCalledTimes(1);
-    expect(ctx.warn.mock.calls[0]?.[0]).toMatchObject({ subscriptionId: failing.id });
+    expect(ctx.warn.mock.calls[0]?.[0]).toMatchObject({
+      subscriptionId: failing.id,
+    });
     expect(ctx.info).toHaveBeenCalledWith(
       { ended: WEBHOOK_SECRET_OVERLAP_BATCH - 1, failed: 1 },
       'webhook secret overlaps ended'

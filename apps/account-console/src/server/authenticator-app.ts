@@ -66,7 +66,8 @@ const OTPAUTH_URI_MAX_LENGTH = 1024;
  * The account contract's `TotpEnrollment.otpauthUri` (`[!#-;=?-~]`): printable
  * ASCII but a space, `"`, `<` and `>`, spelled out.
  */
-const OTPAUTH_URI = /^otpauth:\/\/totp\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/;
+const OTPAUTH_URI =
+  /^otpauth:\/\/totp\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -95,7 +96,9 @@ export async function loadAuthenticatorApp(): Promise<ConsoleAuthenticatorApp> {
   }
   const app = authenticatorAppOf(methods);
   if (app === undefined) {
-    throw new Error('the account API answered sign-in methods the console cannot read');
+    throw new Error(
+      'the account API answered sign-in methods the console cannot read'
+    );
   }
   return app;
 }
@@ -118,7 +121,9 @@ function setUpOf(enrollment: unknown): TotpSetUp {
     !OTPAUTH_URI.test(uri) ||
     !isDateTime(expiresAt)
   ) {
-    throw new Error('the account API answered an enrolment the console cannot read');
+    throw new Error(
+      'the account API answered an enrolment the console cannot read'
+    );
   }
   const qr = qrCodePathOf(uri);
   return { secret, ...(qr === undefined ? {} : { qr }), expiresAt };
@@ -157,10 +162,14 @@ export const TOTP_CONFIRM: AccountAction = {
   input: totpConfirmInputOf,
   async run(api, input) {
     const { code } = input as { readonly code: string };
-    const { data } = await api.call('POST', '/totp/enrollment/confirm', { code });
+    const { data } = await api.call('POST', '/totp/enrollment/confirm', {
+      code,
+    });
     const confirmed = totpConfirmedOf(data);
     if (confirmed === undefined) {
-      throw new Error('the account API answered a confirmation the console cannot read');
+      throw new Error(
+        'the account API answered a confirmation the console cannot read'
+      );
     }
     return confirmed;
   },

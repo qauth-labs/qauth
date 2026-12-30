@@ -52,7 +52,9 @@ describe('event retention policy (#536)', () => {
         userEventRetentionDays: EVENT_RETENTION_MAX_DAYS + 1,
         adminEventRetentionDays: EVENT_RETENTION_MAX_DAYS,
       })
-    ).toEqual([`userEventRetentionDays: must be at most ${EVENT_RETENTION_MAX_DAYS} days`]);
+    ).toEqual([
+      `userEventRetentionDays: must be at most ${EVENT_RETENTION_MAX_DAYS} days`,
+    ]);
   });
 
   it('checks only the fields it is given', () => {

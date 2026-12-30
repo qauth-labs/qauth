@@ -50,16 +50,16 @@ export const PQC_JOSE_ALG_POLICY_SPEC = 'RFC 9864' as const;
 
 /**
  * The document whose spelling QAuth's SLH-DSA algorithm name follows:
- * draft-ietf-cose-sphincs-plus `-11` (19 November 2026), "SLH-DSA for JOSE and
+ * draft-ietf-cose-sphincs-plus `-13` (20 December 2026), "SLH-DSA for JOSE and
  * COSE" (#1247, ADR-022, the 2026-12-05 amendment). It registers
  * `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s` for RFC 9964's `AKP` keys, and
  * no fast set. `SLH-DSA-SHA2-128f` is FIPS 205's set in that spelling, which
  * Node.js 26 also writes in a JWK's `alg`. It is **not registered**: it stays
  * a QAuth value until IANA registers it, like the carrier's header names.
  *
- * @see https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/11/
+ * @see https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/13/
  */
-export const PQC_JOSE_SLHDSA_SPEC = 'draft-ietf-cose-sphincs-plus-11' as const;
+export const PQC_JOSE_SLHDSA_SPEC = 'draft-ietf-cose-sphincs-plus-13' as const;
 
 /**
  * The exact member set QAuth emits for a **public** ML-DSA AKP JWK.
@@ -72,7 +72,13 @@ export const PQC_JOSE_SLHDSA_SPEC = 'draft-ietf-cose-sphincs-plus-11' as const;
  * Asserted by the JWKS tests so that adding a member — in particular any
  * private component — is a deliberate, test-breaking change.
  */
-export const PQC_AKP_PUBLIC_JWK_MEMBERS = ['kty', 'pub', 'use', 'alg', 'kid'] as const;
+export const PQC_AKP_PUBLIC_JWK_MEMBERS = [
+  'kty',
+  'pub',
+  'use',
+  'alg',
+  'kid',
+] as const;
 
 /**
  * The versioned QAuth identifier of the detached-parallel hybrid carrier
@@ -97,7 +103,8 @@ export const PQC_AKP_PUBLIC_JWK_MEMBERS = ['kty', 'pub', 'use', 'alg', 'kid'] as
  * 1.0.0 drops the suffix. A standard identifier, once the Internet-Draft that
  * defines the carrier advances, can then sit beside it.
  */
-export const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.1' as const;
+export const PQC_PARALLEL_HYBRID_ID =
+  'urn:qauth:jws:parallel-hybrid:v1-rc.1' as const;
 
 /**
  * The carrier's first version, `v1-rc.0` (#740): one detached post-quantum
@@ -107,7 +114,8 @@ export const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.1' as
  * {@link PQC_HBS_HEADER_MEMBERS} member. When they stop accepting it follows
  * ADR-018's rules for removed behaviour.
  */
-export const PQC_PARALLEL_HYBRID_ID_V1_RC_0 = 'urn:qauth:jws:parallel-hybrid:v1-rc.0' as const;
+export const PQC_PARALLEL_HYBRID_ID_V1_RC_0 =
+  'urn:qauth:jws:parallel-hybrid:v1-rc.0' as const;
 
 /** Every carrier version `verifyHybrid` accepts, oldest first. */
 export const PQC_PARALLEL_HYBRID_IDS = [
@@ -119,9 +127,12 @@ export const PQC_PARALLEL_HYBRID_IDS = [
 export type PqcParallelHybridId = (typeof PQC_PARALLEL_HYBRID_IDS)[number];
 
 /** Whether `value` is a carrier version of {@link PQC_PARALLEL_HYBRID_IDS}. */
-export function isPqcParallelHybridId(value: unknown): value is PqcParallelHybridId {
+export function isPqcParallelHybridId(
+  value: unknown
+): value is PqcParallelHybridId {
   return (
-    typeof value === 'string' && (PQC_PARALLEL_HYBRID_IDS as readonly string[]).includes(value)
+    typeof value === 'string' &&
+    (PQC_PARALLEL_HYBRID_IDS as readonly string[]).includes(value)
   );
 }
 
@@ -182,8 +193,12 @@ export const PQC_HEADER_MEMBERS = [
  * any of {@link PQC_HEADER_MEMBERS}. Read it only from a header a verified
  * signature covers.
  */
-export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): boolean {
-  return PQC_HEADER_MEMBERS.some((member) => protectedHeader[member] !== undefined);
+export function assertsPqc(
+  protectedHeader: Readonly<Record<string, unknown>>
+): boolean {
+  return PQC_HEADER_MEMBERS.some(
+    (member) => protectedHeader[member] !== undefined
+  );
 }
 
 /**
@@ -191,8 +206,12 @@ export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): 
  * whether it carries either of {@link PQC_HBS_HEADER_MEMBERS}. Read it only
  * from a header a verified signature covers.
  */
-export function assertsPqcHbs(protectedHeader: Readonly<Record<string, unknown>>): boolean {
-  return PQC_HBS_HEADER_MEMBERS.some((member) => protectedHeader[member] !== undefined);
+export function assertsPqcHbs(
+  protectedHeader: Readonly<Record<string, unknown>>
+): boolean {
+  return PQC_HBS_HEADER_MEMBERS.some(
+    (member) => protectedHeader[member] !== undefined
+  );
 }
 
 /**
@@ -222,7 +241,8 @@ export const PQC_HBS_SIGNATURE_MEMBER = 'pqc_hbs_signature' as const;
 export const PQC_SIGNATURE_MEMBER_SUFFIX = '_pqc_signature' as const;
 
 /** The member that carries the detached signature of the token in body member `M`. */
-export type PqcSignatureMemberOf<M extends string> = `${M}${typeof PQC_SIGNATURE_MEMBER_SUFFIX}`;
+export type PqcSignatureMemberOf<M extends string> =
+  `${M}${typeof PQC_SIGNATURE_MEMBER_SUFFIX}`;
 
 /**
  * The member of a body that carries the detached signature of the token the
@@ -237,7 +257,9 @@ export type PqcSignatureMemberOf<M extends string> = `${M}${typeof PQC_SIGNATURE
  * Only a JSON or form body carries it. The signature is over 4 KB, so it is
  * never put in a cookie or a URL (ADR-022 §3).
  */
-export function pqcSignatureMemberOf<M extends string>(tokenMember: M): PqcSignatureMemberOf<M> {
+export function pqcSignatureMemberOf<M extends string>(
+  tokenMember: M
+): PqcSignatureMemberOf<M> {
   return `${tokenMember}${PQC_SIGNATURE_MEMBER_SUFFIX}`;
 }
 
@@ -272,7 +294,8 @@ export function pqcHbsSignatureMemberOf<M extends string>(
  * The authorization server metadata member (RFC 8414) that names the
  * reference endpoint of hybrid tokens' detached signatures (ADR-022 §2).
  */
-export const PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER = 'pqc_signature_endpoint' as const;
+export const PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER =
+  'pqc_signature_endpoint' as const;
 
 /**
  * The authorization server metadata member (RFC 8414) that lists the
@@ -321,7 +344,10 @@ export type PqcAlgorithm = (typeof PQC_ALGORITHMS)[number];
 
 /** Whether `value` is a `pqc_alg` of {@link PQC_ALGORITHMS}. */
 export function isPqcAlgorithm(value: unknown): value is PqcAlgorithm {
-  return typeof value === 'string' && (PQC_ALGORITHMS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (PQC_ALGORITHMS as readonly string[]).includes(value)
+  );
 }
 
 /**
@@ -345,5 +371,8 @@ export type PqcHbsAlgorithm = (typeof PQC_HBS_ALGORITHMS)[number];
 
 /** Whether `value` is a `pqc_hbs_alg` of {@link PQC_HBS_ALGORITHMS}. */
 export function isPqcHbsAlgorithm(value: unknown): value is PqcHbsAlgorithm {
-  return typeof value === 'string' && (PQC_HBS_ALGORITHMS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (PQC_HBS_ALGORITHMS as readonly string[]).includes(value)
+  );
 }

@@ -19,17 +19,41 @@ verifyDepsBeforeRun: warn
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # The owner's own package and its six prebuilt platform packages,
-  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.29.0).
-  # 0.29.0 is the first release with `delurio extract`, which writes the domain
-  # graph from the code and runs in CI (#563). Published 2026-12-25T12:56:34Z:
-  # remove after 2027-01-01T12:57Z.
-  - '@delurio/cli@0.29.0'
-  - '@delurio/cli-darwin-arm64@0.29.0'
-  - '@delurio/cli-linux-arm64-gnu@0.29.0'
-  - '@delurio/cli-linux-arm64-musl@0.29.0'
-  - '@delurio/cli-linux-x64-gnu@0.29.0'
-  - '@delurio/cli-linux-x64-musl@0.29.0'
-  - '@delurio/cli-win32-x64-msvc@0.29.0'
+  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.32.0).
+  # 0.32.0 is the first release with `delurio replay --here`, which walks the
+  # flows on the machine that asks (#568); the owner vouched for it on
+  # 2026-12-30. Published 2026-12-30T08:29:05Z: remove after 2027-01-06T08:30Z.
+  - '@delurio/cli@0.32.0'
+  - '@delurio/cli-darwin-arm64@0.32.0'
+  - '@delurio/cli-linux-arm64-gnu@0.32.0'
+  - '@delurio/cli-linux-arm64-musl@0.32.0'
+  - '@delurio/cli-linux-x64-gnu@0.32.0'
+  - '@delurio/cli-linux-x64-musl@0.32.0'
+  - '@delurio/cli-win32-x64-msvc@0.32.0'
+  # Nx, its plugins in use and its prebuilt platform packages, provenance-signed
+  # (nrwl/nx). 24.2 is the first line that runs on TypeScript 7, which lets
+  # TypeScript 6 leave the tree (#1557); the owner vouched for it on 2026-12-29.
+  # The last of them, nx, was published 2026-12-23T20:06:52Z: remove after
+  # 2026-12-30T20:07Z.
+  - '@nx/devkit@24.2.1'
+  - '@nx/esbuild@24.2.1'
+  - '@nx/js@24.2.1'
+  - '@nx/nx-darwin-arm64@24.2.1'
+  - '@nx/nx-darwin-x64@24.2.1'
+  - '@nx/nx-freebsd-x64@24.2.1'
+  - '@nx/nx-linux-arm-gnueabihf@24.2.1'
+  - '@nx/nx-linux-arm64-gnu@24.2.1'
+  - '@nx/nx-linux-arm64-musl@24.2.1'
+  - '@nx/nx-linux-x64-gnu@24.2.1'
+  - '@nx/nx-linux-x64-musl@24.2.1'
+  - '@nx/nx-win32-arm64-msvc@24.2.1'
+  - '@nx/nx-win32-x64-msvc@24.2.1'
+  - '@nx/oxlint@24.2.1'
+  - '@nx/vite@24.2.1'
+  - '@nx/vitest@24.2.1'
+  - '@nx/web@24.2.1'
+  - '@nx/workspace@24.2.1'
+  - 'nx@24.2.1'
 # Refuse a version published with weaker evidence of its origin than an earlier
 # release of the same package had, such as one with no provenance after releases
 # from a trusted publisher: a release made with a stolen npm token looks like
@@ -158,7 +182,7 @@ overrides:
   # transitive dependent that pins the old line; a direct update alone left
   # 4.28.4 / 2.10.38 in the tree beside the new ones. (The smol-toml floor for
   # GHSA-r4xh-jqrq-34v2 is gone: astro 7.4 and @astrojs/internal-helpers 0.13
-  # ask for '^1.9.1' and nx 24.1.1, like 23.3.0, pins the patched 1.9.0.)
+  # ask for '^1.9.1' and nx 24.2.1, like 23.3.0, pins the patched 1.9.0.)
   #   browserslist            GHSA: uncaught crash / prototype write via an
   #                           untrusted browserslist-stats.json custom stats file.
   #                           We ship no such file, so this is a floor, not a fix.
@@ -371,7 +395,7 @@ overrides:
   # WebSocket DoS bugs. Nothing shipped is affected — the auth server uses
   # Node's own fetch and its bundle carries no undici — so these
   # floors are board hygiene:
-  #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.1.1
+  #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.2.1
   #        pins 7.30.1, the floor itself).
   #   8.x  testcontainers (the integration harness; 12.2.3 itself requires
   #        `^8.14.1`, and this floor replaces that range, so it must not sit
@@ -384,9 +408,18 @@ overrides:
   # `undici@7` floors only the 7.x consumer and `undici@8` only the others.
   'undici@7': '>=7.30.1 <8'
   'undici@8': '>=8.14.1 <9'
-  # Dedupe commitlint's loose TS resolution onto the workspace TS, the 6.0 line
-  # of the catalog.
-  typescript: '~6.0.3'
+  # One TypeScript in the tree, the stable 7 (#1557). Without this line the
+  # packages below, whose ranges stop at 6, would bring TypeScript 6 back. None
+  # of them loads its old API in this workspace:
+  # - nx and its plugins: since 24.2 they have code of their own for the 7.1
+  #   API, though their range still says `^5.9.0 || ^6.0.0`. 24.1 did not run
+  #   on 7.
+  # - @napi-rs/cli, as a dependency (`^6.0.3`): to write type definitions,
+  #   which the crypto-native crate turns off, and in its release commands,
+  #   which nothing here runs.
+  # A tool that needs TypeScript 6 is replaced or becomes a question, never a
+  # second copy. Drop the line once these ranges take 7.
+  typescript: '^7.1.2'
 # eslint-plugin-simple-import-sort declares ESLint as a required peer, which pnpm
 # would install. Oxlint runs the plugin, and the plugin never loads ESLint.
 packageExtensions:
@@ -438,7 +471,7 @@ catalog:
   # Nx core and every @nx/* plugin move in lockstep (nx, @nx/vite and @nx/web
   # sit further down): the plugins pin nx and each other EXACTLY, including the
   # ones installed without a catalog entry (@nx/devkit, @nx/workspace), so a
-  # partial bump resolves two Nx lines. 24.1.1 is past every advisory against
+  # partial bump resolves two Nx lines. 24.2.1 is past every advisory against
   # nx (GHSA-w2vw-w76x-qr89, GHSA-w3vv-58gj-gw77, GHSA-hrvq-x7jp-36xv and
   # GHSA-6vc5-vf29-ffr2, the newest patched in 23.2.1) and, like 23.3.0, pins
   # no axios (23.2.1 still pinned axios 1.18.1, open to twelve advisories).
@@ -452,13 +485,13 @@ catalog:
   # and a migration that rewrites nx.json drops every comment in it: apply
   # its change by hand instead. Leave out any ESLint package a migration
   # adds to the root devDependencies (24.1 adds `@eslint/js`).
-  '@nx/esbuild': '24.1.1'
-  '@nx/js': '24.1.1'
-  # Infers the `lint` target that runs Oxlint; marked experimental in 24.1.1.
+  '@nx/esbuild': '24.2.1'
+  '@nx/js': '24.2.1'
+  # Infers the `lint` target that runs Oxlint; marked experimental in 24.2.1.
   # Its `/boundaries-plugin` entry point cannot load here: it needs
   # @nx/eslint-plugin, which `overrides` removes (#1560).
-  '@nx/oxlint': '24.1.1'
-  '@nx/vitest': '24.1.1'
+  '@nx/oxlint': '24.2.1'
+  '@nx/vitest': '24.2.1'
   # Pure-TS FIPS 204 (ML-DSA) signing backend for the PQC roadmap (ADR-005,
   # #243). EXACT pin (pre-1.0 signing-path dependency): security fixes do NOT
   # flow automatically — upgrade only via a deliberate, reviewed bump. 0.7.1 was
@@ -466,8 +499,11 @@ catalog:
   # utils.afunction (unused here); sign/verify keep their shapes, unknown option
   # keys now throw, and the 32-byte seeds in realm_keys expand to byte-identical
   # keys, so stored keys, kids and the JWKS do not change. Signatures cross-verify
-  # between 0.6.1 and 0.7.1 in both directions.
-  '@noble/post-quantum': '0.7.1'
+  # between 0.6.1 and 0.7.1 in both directions. 0.8.0, reviewed on 2026-12-28:
+  # verify() throws on a wrong-length signature where it returned false (both
+  # callers read either as a signature that does not verify), ML-DSA is several
+  # times faster, and the known-answer keys and shared vectors still pass.
+  '@noble/post-quantum': '0.8.0'
   # WebAuthn registration and assertion verification (ADR-017 F2b, #467):
   # CBOR and COSE decoding, the attestation statement formats and the
   # signature checks for ES256, EdDSA and RS256. Used only behind the
@@ -503,7 +539,6 @@ catalog:
   # names it (GHSA advisory database, checked 2026-12-18). Exact, as a parser
   # of untrusted input.
   pngjs: '7.0.0'
-  '@swc-node/register': '~1.12.1'
   '@swc/core': '~1.16.30'
   '@swc/helpers': '~0.5.24'
   # Keep the Start/Router suite in lockstep: react-start 1.170.1 pins exact
@@ -582,10 +617,14 @@ catalog:
   # judges no graph differently. 0.29.0 adds `delurio extract`, which `nx run
   # graphs:domain-drift` runs (#563), and holds the screens to five more rules
   # (`accessible-name-missing`, `dialog-labelled`, `focus-return`,
-  # `destructive-needs-confirm`, `node-never-shown`).
+  # `destructive-needs-confirm`, `node-never-shown`). 0.30.0 warns of a citation
+  # in a graph's own words that names nothing (`citation-unknown`); 0.31.0 adds
+  # `delurio replay --gallery` and the `gallery` of a binding, which
+  # `nx run ui-checks:gallery` uses (#567). 0.32.0 adds `delurio replay --here`,
+  # which CI's replay of the screens uses (#568), and judges no graph differently.
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
-  # 0.12.1, its one other dependency (checked 2026-12-26).
-  '@delurio/cli': '0.29.0'
+  # 0.12.1, its one other dependency (checked 2026-12-30).
+  '@delurio/cli': '0.32.0'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
   # Loaded by Oxlint as a JS plugin (.oxlintrc.json), so import and export order
@@ -594,7 +633,7 @@ catalog:
   eslint-plugin-simple-import-sort: '^14.0.0'
   # Runs the git hooks (lefthook.yml), restaging what a fixer rewrote.
   lefthook: '^2.3.3'
-  nx: '24.1.1'
+  nx: '24.2.1'
   # Oxfmt formats what Prettier formatted (.oxfmtrc.json): JS and TS itself,
   # JSON, YAML, Markdown and CSS through the Prettier printers it bundles, and
   # Tailwind classes with prettier-plugin-tailwindcss's algorithm. EXACT pin:
@@ -606,12 +645,15 @@ catalog:
   oxfmt: '0.81.0'
   # Oxlint runs the lint rules (.oxlintrc.json), through @nx/oxlint's `lint`
   # target. EXACT pin: the JS-plugin API that runs simple-import-sort and
-  # tools/oxlint/qauth-plugin.mjs is outside its semver.
-  oxlint: '1.96.0'
+  # tools/oxlint/qauth-plugin.mjs is outside its semver. At least 1.98.0:
+  # before it, Oxlint reserved some 6 GiB of writable memory per thread, so on
+  # a 16 GB machine Linux refused the compiler process that Nx starts on
+  # TypeScript 7 for the boundaries rule (`spawn ENOMEM`, #1557).
+  oxlint: '1.98.0'
   # Oxlint's type-aware rules (`typeAware` in .oxlintrc.json): a Go program on
   # TypeScript 7 that Oxlint starts by itself, for the rules that read types.
   # Its major and minor are the TypeScript line it is built on. EXACT pin: a
-  # release can change what a rule reports, and oxlint 1.96 asks for 7.0.2008
+  # release can change what a rule reports, and oxlint 1.98 asks for 7.0.2008
   # or later, so a bump is a reviewed change, together with oxlint's.
   oxlint-tsgolint: '7.0.2009'
   supertest: '^7.3.2'
@@ -622,17 +664,10 @@ catalog:
   testcontainers: '^12.2.3'
   tslib: '^2.9.1'
   tsx: '^4.23.15'
-  typescript: '~6.0.3'
-  # TypeScript 7 (the native port) as the `tsgo` command, which the `typecheck`
-  # targets and the ui and resource-guard builds run (`"compiler": "tsgo"` in
-  # nx.json). Nx's option runs this package's binary. The `typescript` 7.x
-  # package ships the same compiler as `tsc` and would replace the 6.0 package
-  # above, which Nx's plugins, the @nx/esbuild type-check, astro check and
-  # scripts/dependency-checks still load as a library. This is the package's final build
-  # (its `latest` tag, 7 Jul 2026, the day before typescript 7.0.2); later TS 7
-  # builds are published only as `typescript`. No advisory names it. EXACT pin:
-  # a dev-tagged build, so a move is a reviewed change.
-  '@typescript/native-preview': '7.0.0-dev.20260707.2'
+  # The compiler (`tsc`, native since 7), and since 7.1 the API that Nx and the
+  # tests that read source code use (`typescript/sync`, `typescript/ast`). The
+  # `overrides` entry above keeps it the only copy.
+  typescript: '^7.1.2'
   # 5.1.0 reads a cached module's source as text (vitest-dev/vitest#11682).
   # 5.0.5 handed Vite a Buffer, which Vite from 8.3.5 cannot map an error's
   # stack through: an error thrown in a global setup or a reporter printed
@@ -702,7 +737,7 @@ catalog:
   # shapes by default; createRedisConnection in libs/infra/cache records what
   # that means for the client QAuth builds and the Lua scripts it runs.
   ioredis: '^6.1.1'
-  jose: '^6.3.0'
+  jose: '^6.3.1'
   # Major bump 9 -> 10 for five advisories, all fixed only on the 10.x line (no
   # 9.x backport): addressparser quadratic DoS (GHSA-prgh-xp8r-p3m5,
   # GHSA-v53p-9fqp-m79j), a quoted local-part that leaks comment text into the
@@ -772,8 +807,8 @@ catalog:
   # copy.
   vite: '8.4.1'
   '@vitejs/plugin-react': '6.3.1'
-  '@nx/vite': '24.1.1'
-  '@nx/web': '24.1.1'
+  '@nx/vite': '24.2.1'
+  '@nx/web': '24.2.1'
   jiti: '^2.7.0'
   tailwindcss: '^4.3.5'
   '@tailwindcss/vite': '^4.3.5'
@@ -868,14 +903,13 @@ catalog:
   # rendered as HTML). 7.3.2 pinned 0.12.0 and 4.0.2, both affected. The site
   # highlights code with Expressive Code, not Prism, and has no images.
   '@astrojs/markdown-remark': '7.3.10'
-  # `astro check` (Task 1 fix round 1, #347) — the real type-checking story
-  # for an Astro project: it type-checks `.astro` and MDX content through
-  # Astro's own language server, which `tsc --emitDeclarationOnly` (the
-  # @nx/js/typescript-inferred default) never does and which trips on
-  # Starlight's `docsSchema()` / Zod v4 combination under declaration-emit
-  # strictness for an unrelated reason. Peer `typescript: ^5.0.0 || ^6.0.0`
-  # matches the workspace's pinned `typescript: ~6.0.3`.
-  '@astrojs/check': '0.9.12'
+  # Lets `tsc` read .astro files: a content mapper (TypeScript 7.1), the
+  # package Astro names in place of `astro check`, which needs TypeScript 6
+  # (#1557). It finds the errors `astro check` found. EXACT pin: Astro calls it
+  # experimental, and a pre-1.0 release can change what it reports. It
+  # reads .astro files with a WebAssembly build of Astro's compiler and has no
+  # install script.
+  '@astrojs/ts-content-mapper': '0.2.1'
   # Task 5 fix round 1 (#351): the docs-site invariants need to compute the
   # SAME heading-anchor slug Astro's own markdown pipeline produces, not an
   # approximation of it. `astro` (via `@astrojs/markdown-remark` /

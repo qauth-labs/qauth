@@ -39,7 +39,8 @@ export function createServerBotChallenge(
 ): BotChallengeProvider {
   const proofOfWork = createProofOfWorkProvider({
     difficulty: async ({ realmId }) =>
-      fastify.policyStore.ofRealm(await realmOf(realmId)).policies.botChallenge.difficulty,
+      fastify.policyStore.ofRealm(await realmOf(realmId)).policies.botChallenge
+        .difficulty,
   });
   if (env.BOT_CHALLENGE_PROVIDER !== 'hosted') return proofOfWork;
   if (!fastify.hasDecorator('egress') || fastify.egress === undefined) {

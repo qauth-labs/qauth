@@ -49,7 +49,8 @@ export function registrationAllowed(
   client: RegisteringClient | null | undefined
 ): boolean {
   if (!realmOffersRegistration(realm)) return false;
-  if (client === null || client === undefined || !isClientUsable(client)) return false;
+  if (client === null || client === undefined || !isClientUsable(client))
+    return false;
   return clientAllowsHostedFlow(client, 'register');
 }
 
@@ -75,7 +76,11 @@ export function registrationSwitchAllowed(
   query: { readonly prompt?: string; readonly max_age?: number }
 ): boolean {
   if (query.max_age !== undefined || query.prompt === 'login') return false;
-  if (client === null || client === undefined || !clientAllowsHostedFlow(client, 'register')) {
+  if (
+    client === null ||
+    client === undefined ||
+    !clientAllowsHostedFlow(client, 'register')
+  ) {
     return false;
   }
   return registrationAllowed(realm(), client);

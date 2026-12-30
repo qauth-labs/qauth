@@ -15,7 +15,10 @@ export const SSF_SUBJECT_SWEEP_JOB_NAME = 'ssf-subject-sweep';
 export const SSF_SUBJECT_SWEEP_INTERVAL_MS = 60 * 60_000;
 
 /** The repository the sweep reads and deletes from. */
-export type SsfSubjectSweepRepositories = Pick<FastifyInstance['repositories'], 'ssfStreams'>;
+export type SsfSubjectSweepRepositories = Pick<
+  FastifyInstance['repositories'],
+  'ssfStreams'
+>;
 
 /**
  * The role whose nodes run the sweep: `api`, which serves the SSF stream
@@ -43,7 +46,9 @@ export const SSF_SUBJECT_SWEEP_ROLE = 'api';
  * commit together, and the subject outlives them by at least the delivery.
  * Repeating the sweep deletes nothing new.
  */
-export function createSsfSubjectSweepJob(repositories: SsfSubjectSweepRepositories): JobDefinition {
+export function createSsfSubjectSweepJob(
+  repositories: SsfSubjectSweepRepositories
+): JobDefinition {
   return defineJob({
     name: SSF_SUBJECT_SWEEP_JOB_NAME,
     role: SSF_SUBJECT_SWEEP_ROLE,

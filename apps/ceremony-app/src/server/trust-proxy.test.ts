@@ -20,17 +20,18 @@ describe('parseCeremonyTrustProxy', () => {
   });
 
   it('refuses true and a hop count', () => {
-    expect(() => parseCeremonyTrustProxy('true')).toThrow(/CEREMONY_TRUST_PROXY=true/);
+    expect(() => parseCeremonyTrustProxy('true')).toThrow(
+      /CEREMONY_TRUST_PROXY=true/
+    );
     expect(() => parseCeremonyTrustProxy('1')).toThrow(/not a hop count/);
   });
 
   it('takes single addresses, in the form srvx compares', () => {
-    expect(parseCeremonyTrustProxy('10.0.4.12, ::1,2001:DB8:0:0::7, ::ffff:192.0.2.5')).toEqual([
-      '10.0.4.12',
-      '::1',
-      '2001:db8::7',
-      '192.0.2.5',
-    ]);
+    expect(
+      parseCeremonyTrustProxy(
+        '10.0.4.12, ::1,2001:DB8:0:0::7, ::ffff:192.0.2.5'
+      )
+    ).toEqual(['10.0.4.12', '::1', '2001:db8::7', '192.0.2.5']);
     expect(parseCeremonyTrustProxy('::ffff:7f00:1')).toEqual(['127.0.0.1']);
   });
 

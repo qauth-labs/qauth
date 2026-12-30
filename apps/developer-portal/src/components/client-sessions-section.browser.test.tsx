@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
-import type { ClientRefreshFamily, ClientSession, OAuthClient } from '../server/auth-server-client';
+import type {
+  ClientRefreshFamily,
+  ClientSession,
+  OAuthClient,
+} from '../server/auth-server-client';
 
 const {
   listClientRefreshFamiliesFn,
@@ -30,8 +34,14 @@ import { ClientSessionsSection } from './client-sessions-section';
 
 let onUnauthenticated: Mock<() => void>;
 
-const ADA = { id: '0190a000-0000-7000-8000-000000000001', displayName: 'Ada Lovelace' };
-const NAMELESS = { id: '0190a000-0000-7000-8000-000000000002', displayName: null };
+const ADA = {
+  id: '0190a000-0000-7000-8000-000000000001',
+  displayName: 'Ada Lovelace',
+};
+const NAMELESS = {
+  id: '0190a000-0000-7000-8000-000000000002',
+  displayName: null,
+};
 
 const ADA_FAMILY: ClientRefreshFamily = {
   familyId: 'family-1',
@@ -101,7 +111,12 @@ function held(
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 async function renderSection() {
-  await render(<ClientSessionsSection client={CLIENT} onUnauthenticated={onUnauthenticated} />);
+  await render(
+    <ClientSessionsSection
+      client={CLIENT}
+      onUnauthenticated={onUnauthenticated}
+    />
+  );
 }
 
 /** The page's whole text: dialogs render in a portal on `document.body`. */
@@ -124,8 +139,12 @@ describe('ClientSessionsSection (#625)', () => {
 
     await expect.element(endAda).toBeInTheDocument();
     await expect.element(revokeAda).toBeInTheDocument();
-    expect(listClientSessionsFn).toHaveBeenCalledWith({ data: { clientId: 'client-uuid' } });
-    expect(listClientRefreshFamiliesFn).toHaveBeenCalledWith({ data: { clientId: 'client-uuid' } });
+    expect(listClientSessionsFn).toHaveBeenCalledWith({
+      data: { clientId: 'client-uuid' },
+    });
+    expect(listClientRefreshFamiliesFn).toHaveBeenCalledWith({
+      data: { clientId: 'client-uuid' },
+    });
     expect(text()).toContain('Ada Lovelace');
     expect(text()).toContain(ADA.id);
     expect(text()).toContain('Unnamed user');
@@ -140,7 +159,9 @@ describe('ClientSessionsSection (#625)', () => {
     await renderSection();
 
     await expect.poll(text).toContain('No one is signed in to this client.');
-    await expect.poll(text).toContain('This client holds no active refresh token.');
+    await expect
+      .poll(text)
+      .toContain('This client holds no active refresh token.');
   });
 
   it('revokes one refresh token only after its confirmation, then reloads', async () => {
@@ -206,7 +227,9 @@ describe('ClientSessionsSection (#625)', () => {
 
     await expect.poll(text).toContain('This is no longer active');
     // What ended meanwhile leaves the list too.
-    await vi.waitFor(() => expect(listClientSessionsFn).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(listClientSessionsFn).toHaveBeenCalledTimes(2)
+    );
     await expect.poll(text).toContain('No one is signed in to this client.');
   });
 
@@ -253,7 +276,9 @@ describe('ClientSessionsSection (#625)', () => {
 
     await expect
       .poll(text)
-      .toContain('The confirmation did not match the client ID. Nothing was revoked.');
+      .toContain(
+        'The confirmation did not match the client ID. Nothing was revoked.'
+      );
     expect(text()).toContain('Revoke all access to this client?');
   });
 
@@ -309,7 +334,9 @@ describe('ClientSessionsSection (#625)', () => {
     held([], []);
     await userEvent.click(revokeAda);
     await userEvent.click(inDialog('Revoke token'));
-    await expect.poll(text).toContain('This client holds no active refresh token.');
+    await expect
+      .poll(text)
+      .toContain('This client holds no active refresh token.');
 
     answer({ ok: true, data: { items: [NAMELESS_FAMILY], nextCursor: null } });
     // The first lets the answer be read, the second lets React render what it set.

@@ -38,7 +38,8 @@ export const roleReferenceSchema = z
   ])
   .meta({
     id: 'AdminRoleReference',
-    description: 'A built-in role by name, or a custom role of the realm by id.',
+    description:
+      'A built-in role by name, or a custom role of the realm by id.',
   });
 
 /**
@@ -61,7 +62,8 @@ const grantTargetShape = {
 const oneTarget = {
   check: (body: { targetRealmId?: string; everyRealm?: true }) =>
     body.targetRealmId === undefined || body.everyRealm === undefined,
-  message: 'name one realm in targetRealmId or every realm with everyRealm, not both',
+  message:
+    'name one realm in targetRealmId or every realm with everyRealm, not both',
 };
 
 const expiresInMinutes = z
@@ -98,15 +100,21 @@ export const credentialsUpdateBodySchema = z
       .array(z.uuid())
       .min(1)
       .max(MAX_REMOVED_CREDENTIALS)
-      .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, {
-        message: 'a credential is named once',
-      })
+      .refine(
+        (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+        {
+          message: 'a credential is named once',
+        }
+      )
       .optional()
       .meta({ description: 'The ids of the credentials to remove.' }),
-    enrolment: z.strictObject({ expiresInMinutes: expiresInMinutes.optional() }).optional().meta({
-      description:
-        'Issue a new one-time enrolment link, which replaces any earlier one, used or not: its person enrols a new passkey through it.',
-    }),
+    enrolment: z
+      .strictObject({ expiresInMinutes: expiresInMinutes.optional() })
+      .optional()
+      .meta({
+        description:
+          'Issue a new one-time enrolment link, which replaces any earlier one, used or not: its person enrols a new passkey through it.',
+      }),
   })
   .refine((body) => body.remove !== undefined || body.enrolment !== undefined, {
     message: 'name a credential to remove, an enrolment, or both',
@@ -121,7 +129,8 @@ export const roleCreateBodySchema = z
         'Lower-case ASCII letters and digits in words joined by single hyphens, starting with a letter; never a built-in role name.',
     }),
     permissions: z.array(z.string().min(1).max(128)).max(200).meta({
-      description: 'Permission ids of the catalog; an unknown or retired one is refused.',
+      description:
+        'Permission ids of the catalog; an unknown or retired one is refused.',
     }),
   })
   .meta({ id: 'AdminRoleCreateRequest' });
@@ -133,7 +142,8 @@ export const rolePatchBodySchema = z
       description: 'Replaces the permissions whole.',
     }),
     disabled: z.boolean().optional().meta({
-      description: 'true disables the role, so its grants give nothing; false enables it again.',
+      description:
+        'true disables the role, so its grants give nothing; false enables it again.',
     }),
   })
   .meta({ id: 'AdminRolePatch' });
@@ -165,12 +175,15 @@ export const serviceAccountCreateBodySchema = z
         'Unique in the operator realm: lower-case ASCII letters and digits in words joined by single hyphens, starting with a letter.',
     }),
     client_id: z.string().min(1).max(255).refine(fitsLine, SHOWN_IN_FULL).meta({
-      description: 'The OAuth client_id its client is registered under, unused in the realm.',
+      description:
+        'The OAuth client_id its client is registered under, unused in the realm.',
     }),
     jwks: z
       .strictObject({ keys: z.array(publicJwkSchema).min(1).max(20) })
       .optional()
-      .meta({ description: 'Its public keys. A key with a private member is refused.' }),
+      .meta({
+        description: 'Its public keys. A key with a private member is refused.',
+      }),
     jwksUri: z
       .url({ protocol: /^https$/ })
       .max(2048)
@@ -181,9 +194,12 @@ export const serviceAccountCreateBodySchema = z
           'An https URL its public keys are fetched from, in place of jwks; at most 1,000 characters, which an approver is shown in full.',
       }),
   })
-  .refine((body) => (body.jwks === undefined) !== (body.jwksUri === undefined), {
-    message: 'give the public keys as jwks or as jwksUri, one of the two',
-  })
+  .refine(
+    (body) => (body.jwks === undefined) !== (body.jwksUri === undefined),
+    {
+      message: 'give the public keys as jwks or as jwksUri, one of the two',
+    }
+  )
   .meta({ id: 'AdminServiceAccountCreateRequest' });
 
 /** One grant of an admin, as the API answers it. */
@@ -195,13 +211,14 @@ export const adminGrantSchema = z
       z.object({
         customRoleId: z.uuid(),
         name: z.string().nullable(),
-        disabled: z.boolean().meta({ description: 'A disabled role gives nothing while it is.' }),
+        disabled: z
+          .boolean()
+          .meta({ description: 'A disabled role gives nothing while it is.' }),
       }),
     ]),
-    targetRealmId: z
-      .uuid()
-      .nullable()
-      .meta({ description: 'The realm it covers; null when it covers every realm.' }),
+    targetRealmId: z.uuid().nullable().meta({
+      description: 'The realm it covers; null when it covers every realm.',
+    }),
     createdAt: isoTime,
   })
   .meta({ id: 'AdminGrant' });
@@ -214,9 +231,9 @@ export const adminAccountSchema = z
     kind: z.enum(['person', 'service_account']),
     enabled: z.boolean(),
     createdAt: isoTime,
-    credentials: z
-      .array(z.object({ id: z.uuid(), type: z.string() }))
-      .meta({ description: 'Its credentials, by id and type; never their data.' }),
+    credentials: z.array(z.object({ id: z.uuid(), type: z.string() })).meta({
+      description: 'Its credentials, by id and type; never their data.',
+    }),
     grants: z
       .array(adminGrantSchema)
       .meta({ description: 'Its grants not revoked, oldest first.' }),
@@ -247,7 +264,10 @@ export const adminCreatedSchema = z
 
 /** The answer of `admins.credentials.update`. */
 export const credentialsUpdatedSchema = z
-  .object({ admin: adminAccountSchema, enrolment: enrolmentLinkSchema.optional() })
+  .object({
+    admin: adminAccountSchema,
+    enrolment: enrolmentLinkSchema.optional(),
+  })
   .meta({ id: 'AdminCredentialsUpdated' });
 
 /** A custom admin role, as the API answers it. */
@@ -269,8 +289,12 @@ export const serviceAccountSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
-    userId: z.uuid().meta({ description: 'Its account, which admin grants are given to.' }),
-    client_id: z.string().meta({ description: 'The OAuth client_id of its client.' }),
+    userId: z
+      .uuid()
+      .meta({ description: 'Its account, which admin grants are given to.' }),
+    client_id: z
+      .string()
+      .meta({ description: 'The OAuth client_id of its client.' }),
     enabled: z.boolean(),
     createdAt: isoTime,
   })
@@ -279,7 +303,9 @@ export const serviceAccountSchema = z
 export type ServiceAccountRepresentation = z.infer<typeof serviceAccountSchema>;
 
 type Repositories = FastifyInstance['repositories'];
-type StoredRole = NonNullable<Awaited<ReturnType<Repositories['adminRoles']['findById']>>>;
+type StoredRole = NonNullable<
+  Awaited<ReturnType<Repositories['adminRoles']['findById']>>
+>;
 type StoredServiceAccount = NonNullable<
   Awaited<ReturnType<Repositories['serviceAccounts']['findById']>>
 >;
@@ -317,7 +343,9 @@ export interface AdminAccountRow {
   readonly createdAt: number;
   readonly enabled: boolean;
   readonly isServiceAccount: boolean;
-  readonly grants: Awaited<ReturnType<Repositories['adminGrants']['listHeldInRealm']>>;
+  readonly grants: Awaited<
+    ReturnType<Repositories['adminGrants']['listHeldInRealm']>
+  >;
 }
 
 /**
@@ -329,7 +357,10 @@ export async function adminAccountRows(
   realmId: string,
   tx: AdminTransaction
 ): Promise<AdminAccountRow[]> {
-  const held = await fastify.repositories.adminGrants.listHeldInRealm(realmId, tx);
+  const held = await fastify.repositories.adminGrants.listHeldInRealm(
+    realmId,
+    tx
+  );
   const byAccount = new Map<string, AdminAccountRow>();
   for (const entry of held) {
     const row = byAccount.get(entry.grant.userId);
@@ -346,7 +377,11 @@ export async function adminAccountRows(
     }
   }
   return [...byAccount.values()].sort((a, b) =>
-    a.createdAt !== b.createdAt ? a.createdAt - b.createdAt : a.id < b.id ? -1 : 1
+    a.createdAt !== b.createdAt
+      ? a.createdAt - b.createdAt
+      : a.id < b.id
+        ? -1
+        : 1
   );
 }
 
@@ -357,11 +392,12 @@ export async function adminAccountOf(
   row: AdminAccountRow,
   tx: AdminTransaction
 ): Promise<AdminAccount> {
-  const credentials = await fastify.repositories.userCredentials.findProofsByUserId(
-    realm.id,
-    row.id,
-    tx
-  );
+  const credentials =
+    await fastify.repositories.userCredentials.findProofsByUserId(
+      realm.id,
+      row.id,
+      tx
+    );
   const kind = row.isServiceAccount ? 'service_account' : 'human';
   const approver = await loadApprover(
     fastify,
@@ -371,7 +407,9 @@ export async function adminAccountOf(
   );
   // A disabled account approves nothing, as the eligibility reader holds.
   const approvesFrom =
-    !row.enabled || approver === undefined ? null : approvesFromOf(approver.record, Date.now());
+    !row.enabled || approver === undefined
+      ? null
+      : approvesFromOf(approver.record, Date.now());
   return {
     id: row.id,
     realmId: realm.id,
@@ -379,7 +417,10 @@ export async function adminAccountOf(
     enabled: row.enabled,
     createdAt: rfc3339(row.createdAt),
     credentials: credentials
-      .map((credential) => ({ id: credential.id, type: credential.providerType }))
+      .map((credential) => ({
+        id: credential.id,
+        type: credential.providerType,
+      }))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     grants: row.grants.map(({ grant, role }) => ({
       id: grant.id,
@@ -409,6 +450,10 @@ export async function adminAccountById(
   tx: AdminTransaction
 ): Promise<AdminAccount | undefined> {
   const rows = await adminAccountRows(fastify, realm.id, tx);
-  const row = rows.find((candidate) => candidate.id === accountId.toLowerCase());
-  return row === undefined ? undefined : adminAccountOf(fastify, realm, row, tx);
+  const row = rows.find(
+    (candidate) => candidate.id === accountId.toLowerCase()
+  );
+  return row === undefined
+    ? undefined
+    : adminAccountOf(fastify, realm, row, tx);
 }

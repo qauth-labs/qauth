@@ -6,7 +6,13 @@
  * unit-tested in `lib.test.ts`.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +42,11 @@ function run(cwd: string, args: readonly string[] = []) {
     encoding: 'utf8',
     env: { ...env, NODE_OPTIONS: '' },
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 const library = {
@@ -64,12 +74,19 @@ function workspace(manifest: object): string {
     // On by default only where the root package.json names an Nx plugin.
     pluginsConfig: { '@nx/js': { analyzeSourceFiles: true } },
   });
-  write('package.json', { name: 'fixture', private: true, workspaces: ['libs/*'] });
+  write('package.json', {
+    name: 'fixture',
+    private: true,
+    workspaces: ['libs/*'],
+  });
   write('libs/a/package.json', { name: '@fixture/a', ...library, ...manifest });
   write('libs/a/src/index.ts', "export { b } from '@fixture/b';\n");
   write('libs/a/src/index.test.ts', "import '@fixture/c';\n");
   for (const name of ['b', 'c']) {
-    write(`libs/${name}/package.json`, { name: `@fixture/${name}`, ...library });
+    write(`libs/${name}/package.json`, {
+      name: `@fixture/${name}`,
+      ...library,
+    });
     write(`libs/${name}/src/index.ts`, `export const ${name} = 1;\n`);
   }
   return dir;
@@ -79,11 +96,15 @@ describe('dependency-checks on a workspace', () => {
   it(
     'passes when every import of shipped source is declared',
     () => {
-      const result = run(workspace({ dependencies: { '@fixture/b': 'workspace:*' } }));
+      const result = run(
+        workspace({ dependencies: { '@fixture/b': 'workspace:*' } })
+      );
 
       expect(result.stderr).toBe('');
       expect(result.status).toBe(EXIT_OK);
-      expect(result.stdout).toContain('dependency-checks: 3 package.json files declare');
+      expect(result.stdout).toContain(
+        'dependency-checks: 3 package.json files declare'
+      );
     },
     TIMEOUT
   );
@@ -92,14 +113,21 @@ describe('dependency-checks on a workspace', () => {
     'fails on an import that is only a devDependency, and names the file',
     () => {
       const result = run(
-        workspace({ devDependencies: { '@fixture/b': 'workspace:*', '@fixture/c': 'workspace:*' } })
+        workspace({
+          devDependencies: {
+            '@fixture/b': 'workspace:*',
+            '@fixture/c': 'workspace:*',
+          },
+        })
       );
 
       expect(result.status).toBe(EXIT_REFUSED);
       expect(result.stderr).toMatch(
         /^::error file=libs\/a\/package\.json::"@fixture\/b" .* only in devDependencies/m
       );
-      expect(result.stderr).toContain('dependency-checks: 1 of 3 package.json files refused');
+      expect(result.stderr).toContain(
+        'dependency-checks: 1 of 3 package.json files refused'
+      );
     },
     TIMEOUT
   );
@@ -108,11 +136,18 @@ describe('dependency-checks on a workspace', () => {
     'fails on a declared package that only a test imports',
     () => {
       const result = run(
-        workspace({ dependencies: { '@fixture/b': 'workspace:*', '@fixture/c': 'workspace:*' } })
+        workspace({
+          dependencies: {
+            '@fixture/b': 'workspace:*',
+            '@fixture/c': 'workspace:*',
+          },
+        })
       );
 
       expect(result.status).toBe(EXIT_REFUSED);
-      expect(result.stderr).toContain('"@fixture/c" is in dependencies but no shipped source');
+      expect(result.stderr).toContain(
+        '"@fixture/c" is in dependencies but no shipped source'
+      );
     },
     TIMEOUT
   );
@@ -120,7 +155,9 @@ describe('dependency-checks on a workspace', () => {
   it(
     'fails on a project whose sources it cannot read',
     () => {
-      const result = run(workspace({ nx: {}, dependencies: { '@fixture/b': 'workspace:*' } }));
+      const result = run(
+        workspace({ nx: {}, dependencies: { '@fixture/b': 'workspace:*' } })
+      );
 
       expect(result.status).toBe(EXIT_REFUSED);
       expect(result.stderr).toContain('"@fixture/a" has no typecheck target');

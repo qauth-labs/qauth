@@ -3,7 +3,9 @@
   "description": "A registration with JavaScript off (#644, #640): the address step, then the code step, where a wrong code brings the step back with its message and \"Send a new code\" brings the same step back with the wait it names, then the new password, where a password the engine refuses as too short, listed or too weak brings the step back with that reason, and a good one sends the browser to the client. The stub Interaction API answers each post with a 303, and the last one with the page that leads on to the client.",
   "steps": [
     { "goto": "/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0" },
-    { "expect": { "heading": "Create your account", "text": "terms of service" } },
+    {
+      "expect": { "heading": "Create your account", "text": "terms of service" }
+    },
     { "fill": { "label": "Email address", "value": "new@example.com" } },
     { "submit": "Continue" },
     {
@@ -62,7 +64,12 @@
         "text": "It is too easy to guess. Add more words or characters."
       }
     },
-    { "fill": { "label": "New password", "value": "correct horse battery staple" } },
+    {
+      "fill": {
+        "label": "New password",
+        "value": "correct horse battery staple"
+      }
+    },
     { "submit": "Create account" },
     { "expect": { "heading": "Signed in to the example client" } }
   ]

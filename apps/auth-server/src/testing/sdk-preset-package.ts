@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -164,7 +172,9 @@ export async function writeSdkPresetPackage(): Promise<WrittenSdkPresetPackage> 
   );
   // The Zod the server itself imports.
   await symlink(
-    await realpath(join(WORKSPACE_ROOT, 'libs/server/federation/node_modules/zod')),
+    await realpath(
+      join(WORKSPACE_ROOT, 'libs/server/federation/node_modules/zod')
+    ),
     join(modules, 'zod'),
     'dir'
   );
@@ -188,13 +198,19 @@ export async function writeSdkPresetPackage(): Promise<WrittenSdkPresetPackage> 
 
   const requirePackage = (name: string): void => {
     if (name === SDK_PRESET_PACKAGE) return;
-    const error = new Error(`Cannot find package '${name}' imported from the test`);
+    const error = new Error(
+      `Cannot find package '${name}' imported from the test`
+    );
     (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
     throw error;
   };
-  const importEntry = () => import(/* @vite-ignore */ url) as Promise<Record<string, unknown>>;
+  const importEntry = () =>
+    import(/* @vite-ignore */ url) as Promise<Record<string, unknown>>;
   const manifest = join(directory, AUTH_METHOD_PLUGIN_MANIFEST_FILE);
-  await writeFile(manifest, JSON.stringify(authMethodPluginManifest(await importEntry())));
+  await writeFile(
+    manifest,
+    JSON.stringify(authMethodPluginManifest(await importEntry()))
+  );
 
   return {
     packageName: SDK_PRESET_PACKAGE,
@@ -212,7 +228,7 @@ export async function writeSdkPresetPackage(): Promise<WrittenSdkPresetPackage> 
 
 /** The bare specifiers `source` imports, in its order. */
 export function importedPackages(source: string): string[] {
-  return [...source.matchAll(/^import\s[^'"]*from\s+['"]([^'"]+)['"];?$/gm)].map(
-    (match) => match[1] ?? ''
-  );
+  return [
+    ...source.matchAll(/^import\s[^'"]*from\s+['"]([^'"]+)['"];?$/gm),
+  ].map((match) => match[1] ?? '');
 }

@@ -5,8 +5,14 @@ import { validatedFixtureCredential } from '../../testing/subject-resolution.fix
 import { readWalletBinding } from '../providers/wallet-credential-data';
 import { createAssertedLookupStrategy } from './asserted-lookup.strategy';
 import { createIssuerScopedClaimStrategy } from './issuer-scoped-claim.strategy';
-import { deriveIssuerScopedSubject, deriveWalletBinding } from './subject-binding';
-import type { SubjectAccountCandidate, SubjectAccountLookup } from './subject-resolution.types';
+import {
+  deriveIssuerScopedSubject,
+  deriveWalletBinding,
+} from './subject-binding';
+import type {
+  SubjectAccountCandidate,
+  SubjectAccountLookup,
+} from './subject-resolution.types';
 import type { SubjectResolutionConfig } from './subject-resolution-strategies';
 import { prepareWalletLink, type WalletLinkContext } from './wallet-link';
 
@@ -81,7 +87,11 @@ function contextOf(
 describe('prepareWalletLink — the session is the authority (ADR-009 §5)', () => {
   it('plans a wallet row for the authenticated account', async () => {
     const credential = await validatedFixtureCredential();
-    const outcome = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toMatchObject({
       kind: 'linkable',
@@ -118,7 +128,11 @@ describe('prepareWalletLink — the session is the authority (ADR-009 §5)', () 
     // mean linking had started resolving an account from attacker-supplied
     // material instead of binding to the session.
     const credential = await validatedFixtureCredential();
-    const outcome = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     expect(outcome.kind).toBe('linkable');
   });
@@ -128,7 +142,11 @@ describe('prepareWalletLink — the session is the authority (ADR-009 §5)', () 
     // column PasswordProvider fills". If it came from the credential, a later
     // password login and a later wallet login would key on different values.
     const credential = await validatedFixtureCredential({
-      claims: { given_name: 'Alice', family_name: 'Doe', birth_date: '1990-01-01' },
+      claims: {
+        given_name: 'Alice',
+        family_name: 'Doe',
+        birth_date: '1990-01-01',
+      },
     });
 
     const outcome = await prepareWalletLink(
@@ -139,24 +157,30 @@ describe('prepareWalletLink — the session is the authority (ADR-009 §5)', () 
 
     // Normalized the same way `PasswordProvider` normalizes it, so the two rows
     // cannot disagree about what "the same account" means.
-    expect(outcome).toMatchObject({ kind: 'linkable', externalSub: OWNER_IDENTIFIER });
+    expect(outcome).toMatchObject({
+      kind: 'linkable',
+      externalSub: OWNER_IDENTIFIER,
+    });
   });
 
   it.each([
     ['blank', '   '],
     ['not a string', null as unknown as string],
     ['over-long', `${'a'.repeat(320)}@example.com`],
-  ] as const)('refuses an unusable account identifier (%s)', async (_label, identifier) => {
-    const credential = await validatedFixtureCredential();
+  ] as const)(
+    'refuses an unusable account identifier (%s)',
+    async (_label, identifier) => {
+      const credential = await validatedFixtureCredential();
 
-    const outcome = await prepareWalletLink(
-      credential,
-      ASSERTED_LOOKUP,
-      contextOf(lookupOf(), { accountIdentifier: identifier as string })
-    );
+      const outcome = await prepareWalletLink(
+        credential,
+        ASSERTED_LOOKUP,
+        contextOf(lookupOf(), { accountIdentifier: identifier as string })
+      );
 
-    expect(outcome).toEqual({ kind: 'rejected' });
-  });
+      expect(outcome).toEqual({ kind: 'rejected' });
+    }
+  );
 });
 
 describe('prepareWalletLink — the binding is what makes the link worth anything', () => {
@@ -164,7 +188,11 @@ describe('prepareWalletLink — the binding is what makes the link worth anythin
     // The acceptance criterion in one test: what linking WRITES is what a later
     // login CHECKS. Anything less makes the link a row that proves nothing.
     const credential = await validatedFixtureCredential();
-    const outcome = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     if (outcome.kind !== 'linkable') {
       expect.fail(`expected a write plan, got ${outcome.kind}`);
@@ -173,21 +201,20 @@ describe('prepareWalletLink — the binding is what makes the link worth anythin
     const stored = readWalletBinding(outcome.credentialData);
     expect(stored).toBe(deriveWalletBinding(credential, BINDING_CLAIMS));
 
-    const login = await createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS }).resolve(
-      credential,
-      {
-        realmId: REALM,
-        assertedIdentifier: outcome.externalSub,
-        lookup: {
-          async byAssertedIdentifier() {
-            return [{ userId: outcome.userId, walletBinding: stored }];
-          },
-          async byWalletSubject() {
-            return [];
-          },
+    const login = await createAssertedLookupStrategy({
+      bindingClaims: BINDING_CLAIMS,
+    }).resolve(credential, {
+      realmId: REALM,
+      assertedIdentifier: outcome.externalSub,
+      lookup: {
+        async byAssertedIdentifier() {
+          return [{ userId: outcome.userId, walletBinding: stored }];
         },
-      }
-    );
+        async byWalletSubject() {
+          return [];
+        },
+      },
+    });
 
     expect(login).toEqual({ kind: 'matched', userId: OWNER });
   });
@@ -197,26 +224,40 @@ describe('prepareWalletLink — the binding is what makes the link worth anythin
     // none of the configured binding claims. Linking it would write a row no
     // later presentation could ever match — so it is refused at link time,
     // where the user can be told, rather than at some future login.
-    const credential = await validatedFixtureCredential({ claims: { nickname: 'ali' } });
+    const credential = await validatedFixtureCredential({
+      claims: { nickname: 'ali' },
+    });
 
-    const outcome = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toEqual({ kind: 'rejected' });
   });
 
   it('records the VALIDATED issuer and the credential type, not the asserted ones', async () => {
     const credential = await validatedFixtureCredential();
-    const outcome = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     if (outcome.kind !== 'linkable') expect.fail('expected a write plan');
 
     expect(outcome.credentialData.issuer).toBe(credential.issuer.identifier);
-    expect(outcome.credentialData.credential_type).toBe(credential.credentialType);
+    expect(outcome.credentialData.credential_type).toBe(
+      credential.credentialType
+    );
     // The write shape is #235's, shared with the enrolment path — a link and a
     // first-time login must produce the same column, or the credential linked
     // today reads as unbound at the next `asserted-lookup` login.
     expect(outcome.credentialData.credential_format).toBe(credential.format);
-    expect(outcome.credentialData.subject_resolution).toBe(ASSERTED_LOOKUP.strategy);
+    expect(outcome.credentialData.subject_resolution).toBe(
+      ASSERTED_LOOKUP.strategy
+    );
   });
 
   it('refuses a credential whose issuer is not a branded ValidatedIssuer', async () => {
@@ -228,16 +269,27 @@ describe('prepareWalletLink — the binding is what makes the link worth anythin
       issuer: { identifier: TEST_ISSUER, keyResolution: 'issuer-metadata' },
     } as unknown as typeof credential;
 
-    const outcome = await prepareWalletLink(forged, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      forged,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toEqual({ kind: 'rejected' });
   });
 
   it('refuses when the credential carries no usable credential type', async () => {
     const credential = await validatedFixtureCredential();
-    const broken = { ...credential, credentialType: '' } as unknown as typeof credential;
+    const broken = {
+      ...credential,
+      credentialType: '',
+    } as unknown as typeof credential;
 
-    const outcome = await prepareWalletLink(broken, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      broken,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toEqual({ kind: 'rejected' });
   });
@@ -271,7 +323,11 @@ describe('#238 AC3 — after linking, either credential resolves to the SAME acc
     // what makes a later wallet login land on the account the password login
     // lands on, and therefore mint a token with the identical `sub`.
     const credential = await validatedFixtureCredential();
-    const plan = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookupOf()));
+    const plan = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookupOf())
+    );
 
     if (plan.kind !== 'linkable') expect.fail('expected a write plan');
 
@@ -343,8 +399,14 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
   };
 
   it('keys external_sub on (validated issuer, claim) under issuer-scoped-claim', async () => {
-    const credential = await validatedFixtureCredential({ claims: SUBJECT_CLAIMS });
-    const outcome = await prepareWalletLink(credential, ISSUER_SCOPED, contextOf(lookupOf()));
+    const credential = await validatedFixtureCredential({
+      claims: SUBJECT_CLAIMS,
+    });
+    const outcome = await prepareWalletLink(
+      credential,
+      ISSUER_SCOPED,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toMatchObject({
       kind: 'linkable',
@@ -356,14 +418,23 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
   it('rejects linking a wallet whose stable subject is bound to a DIFFERENT account', async () => {
     // #238's conditional acceptance criterion, in the one configuration where it
     // is enforceable at all.
-    const credential = await validatedFixtureCredential({ claims: SUBJECT_CLAIMS });
-    const subject = deriveIssuerScopedSubject(credential, SUBJECT_CLAIM) as string;
+    const credential = await validatedFixtureCredential({
+      claims: SUBJECT_CLAIMS,
+    });
+    const subject = deriveIssuerScopedSubject(
+      credential,
+      SUBJECT_CLAIM
+    ) as string;
 
     const outcome = await prepareWalletLink(
       credential,
       ISSUER_SCOPED,
       contextOf(
-        lookupOf({ wallet: { [subject]: [{ userId: 'someone-else', walletBinding: 'wb1:x' }] } })
+        lookupOf({
+          wallet: {
+            [subject]: [{ userId: 'someone-else', walletBinding: 'wb1:x' }],
+          },
+        })
       )
     );
 
@@ -371,13 +442,22 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
   });
 
   it('permits re-linking the same wallet to the SAME account', async () => {
-    const credential = await validatedFixtureCredential({ claims: SUBJECT_CLAIMS });
-    const subject = deriveIssuerScopedSubject(credential, SUBJECT_CLAIM) as string;
+    const credential = await validatedFixtureCredential({
+      claims: SUBJECT_CLAIMS,
+    });
+    const subject = deriveIssuerScopedSubject(
+      credential,
+      SUBJECT_CLAIM
+    ) as string;
 
     const outcome = await prepareWalletLink(
       credential,
       ISSUER_SCOPED,
-      contextOf(lookupOf({ wallet: { [subject]: [{ userId: OWNER, walletBinding: 'wb1:x' }] } }))
+      contextOf(
+        lookupOf({
+          wallet: { [subject]: [{ userId: OWNER, walletBinding: 'wb1:x' }] },
+        })
+      )
     );
 
     expect(outcome).toMatchObject({ kind: 'linkable', userId: OWNER });
@@ -390,10 +470,16 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
     // duplicate detection here would report uniqueness that does not exist.
     const credential = await validatedFixtureCredential();
     const lookup = lookupOf({
-      wallet: { [OWNER_IDENTIFIER]: [{ userId: 'other', walletBinding: null }] },
+      wallet: {
+        [OWNER_IDENTIFIER]: [{ userId: 'other', walletBinding: null }],
+      },
     });
 
-    const outcome = await prepareWalletLink(credential, ASSERTED_LOOKUP, contextOf(lookup));
+    const outcome = await prepareWalletLink(
+      credential,
+      ASSERTED_LOOKUP,
+      contextOf(lookup)
+    );
 
     expect(outcome.kind).toBe('linkable');
     expect(lookup.walletCalls).toEqual([]);
@@ -405,7 +491,11 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
       issuer: 'https://other-issuer.example.com',
     });
 
-    const outcome = await prepareWalletLink(credential, ISSUER_SCOPED, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ISSUER_SCOPED,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toMatchObject({
       kind: 'linkable',
@@ -420,7 +510,11 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
     // depend on a disclosure it cannot compel.
     const credential = await validatedFixtureCredential();
 
-    const outcome = await prepareWalletLink(credential, ISSUER_SCOPED, contextOf(lookupOf()));
+    const outcome = await prepareWalletLink(
+      credential,
+      ISSUER_SCOPED,
+      contextOf(lookupOf())
+    );
 
     expect(outcome).toMatchObject({
       kind: 'linkable',
@@ -432,7 +526,9 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
   it('refuses — never links — when the account store cannot answer the conflict question', async () => {
     // Writing the row anyway would resolve the conflict in the attacker's
     // favour, from a deployment that is merely degraded.
-    const credential = await validatedFixtureCredential({ claims: SUBJECT_CLAIMS });
+    const credential = await validatedFixtureCredential({
+      claims: SUBJECT_CLAIMS,
+    });
     const onLookupError = vi.fn();
 
     const outcome = await prepareWalletLink(
@@ -449,13 +545,22 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
     ['a null candidate', [null as unknown as SubjectAccountCandidate]],
     ['a candidate with no user id', [{ userId: '', walletBinding: null }]],
   ] as const)('refuses when the store returns %s', async (_label, rows) => {
-    const credential = await validatedFixtureCredential({ claims: SUBJECT_CLAIMS });
-    const subject = deriveIssuerScopedSubject(credential, SUBJECT_CLAIM) as string;
+    const credential = await validatedFixtureCredential({
+      claims: SUBJECT_CLAIMS,
+    });
+    const subject = deriveIssuerScopedSubject(
+      credential,
+      SUBJECT_CLAIM
+    ) as string;
 
     const outcome = await prepareWalletLink(
       credential,
       ISSUER_SCOPED,
-      contextOf(lookupOf({ wallet: { [subject]: rows as readonly SubjectAccountCandidate[] } }))
+      contextOf(
+        lookupOf({
+          wallet: { [subject]: rows as readonly SubjectAccountCandidate[] },
+        })
+      )
     );
 
     expect(outcome).toEqual({ kind: 'rejected' });
@@ -464,15 +569,25 @@ describe('prepareWalletLink — conflict detection is strategy-scoped (ADR-009 N
   it('stores a binding the issuer-scoped fallback can still check later', async () => {
     // The fallback's entitlement check has to be as strong as the primary key,
     // because the holder may withhold the subject claim on the very next login.
-    const credential = await validatedFixtureCredential({ claims: SUBJECT_CLAIMS });
-    const outcome = await prepareWalletLink(credential, ISSUER_SCOPED, contextOf(lookupOf()));
+    const credential = await validatedFixtureCredential({
+      claims: SUBJECT_CLAIMS,
+    });
+    const outcome = await prepareWalletLink(
+      credential,
+      ISSUER_SCOPED,
+      contextOf(lookupOf())
+    );
 
     if (outcome.kind !== 'linkable') expect.fail('expected a write plan');
 
     const stored = readWalletBinding(outcome.credentialData) as string;
 
     const withheld = await validatedFixtureCredential({
-      claims: { given_name: 'Alice', family_name: 'Doe', birth_date: '1990-01-01' },
+      claims: {
+        given_name: 'Alice',
+        family_name: 'Doe',
+        birth_date: '1990-01-01',
+      },
     });
     const fallbackLogin = await createIssuerScopedClaimStrategy({
       subjectClaim: SUBJECT_CLAIM,

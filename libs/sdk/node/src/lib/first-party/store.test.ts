@@ -97,7 +97,9 @@ describe('the memory store', () => {
   });
 
   it('refuses a maxEntries that is not a positive integer', () => {
-    expect(() => createMemoryFirstPartyStore({ maxEntries: 0 })).toThrow(RangeError);
+    expect(() => createMemoryFirstPartyStore({ maxEntries: 0 })).toThrow(
+      RangeError
+    );
   });
 });
 
@@ -127,7 +129,10 @@ describe('the Redis store', () => {
   });
 
   it('reads a value that is not JSON as no record', async () => {
-    const store = createRedisFirstPartyStore({ get: async () => '{', eval: async () => null });
+    const store = createRedisFirstPartyStore({
+      get: async () => '{',
+      eval: async () => null,
+    });
     expect(await store.get('k')).toBeUndefined();
     expect(await store.lock('k', 1000)).toBeUndefined();
     expect(await store.replace('k', RECORD, 60)).toBe(false);
@@ -150,16 +155,34 @@ describe('a record read back', () => {
     ['another format', { ...RECORD, format: 'qauth-first-party/1-rc.9' }],
     ['another issuer', { ...RECORD, issuer: 'https://other.example.com' }],
     ['another client', { ...RECORD, clientId: 'client-0002' }],
-    ['a sign-in without its handle', { ...RECORD, signIn: { ...RECORD.signIn, authSession: '' } }],
-    ['a sign-in with an unknown step', { ...RECORD, signIn: { ...RECORD.signIn, step: {} } }],
-    ['a leg without its state', { ...RECORD, webLeg: { ...RECORD.webLeg, state: undefined } }],
-    ['a leg without its verifier', { ...RECORD, webLeg: { ...RECORD.webLeg, codeVerifier: 1 } }],
-    ['tokens without an access token', { ...RECORD, tokens: { tokenType: 'Bearer' } }],
+    [
+      'a sign-in without its handle',
+      { ...RECORD, signIn: { ...RECORD.signIn, authSession: '' } },
+    ],
+    [
+      'a sign-in with an unknown step',
+      { ...RECORD, signIn: { ...RECORD.signIn, step: {} } },
+    ],
+    [
+      'a leg without its state',
+      { ...RECORD, webLeg: { ...RECORD.webLeg, state: undefined } },
+    ],
+    [
+      'a leg without its verifier',
+      { ...RECORD, webLeg: { ...RECORD.webLeg, codeVerifier: 1 } },
+    ],
+    [
+      'tokens without an access token',
+      { ...RECORD, tokens: { tokenType: 'Bearer' } },
+    ],
     [
       'bound tokens without their key',
       { ...RECORD, tokens: { ...RECORD.tokens, tokenType: 'DPoP' } },
     ],
-    ['a key that is not one', { ...RECORD, tokens: { ...RECORD.tokens, dpop: { kty: 'EC' } } }],
+    [
+      'a key that is not one',
+      { ...RECORD, tokens: { ...RECORD.tokens, dpop: { kty: 'EC' } } },
+    ],
   ])('is no record: %s', (_, value) => {
     expect(read(value)).toBeUndefined();
   });

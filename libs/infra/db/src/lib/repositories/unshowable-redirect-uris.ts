@@ -54,7 +54,10 @@ export const REDIRECT_URI_SCAN_PAGE_SIZE = 500;
 
 /** Who can change a client's redirect URIs, from how its row was made. */
 export function redirectUriSource(
-  row: Pick<RedirectUriScanRow, 'metadata' | 'provisionedByOperator' | 'developerId'>
+  row: Pick<
+    RedirectUriScanRow,
+    'metadata' | 'provisionedByOperator' | 'developerId'
+  >
 ): RedirectUriSource {
   const registrationType = row.metadata?.['registrationType'];
   if (registrationType === 'cimd') return 'cimd';
@@ -72,7 +75,9 @@ export function redirectUriSource(
 function listedReason(uri: string): UnshowableRedirectUriReason | undefined {
   const refusal = redirectTargetRefusal(uri);
   if (refusal !== undefined) return refusal;
-  return authorizationResponseParameterIn(uri) === undefined ? undefined : 'response_parameter';
+  return authorizationResponseParameterIn(uri) === undefined
+    ? undefined
+    : 'response_parameter';
 }
 
 /**
@@ -81,7 +86,9 @@ function listedReason(uri: string): UnshowableRedirectUriReason | undefined {
  * value that is not a list of strings (a row written by hand) has no URI the
  * screen could match a request against, so it yields none.
  */
-export function unshowableRedirectUris(redirectUris: unknown): UnshowableRedirectUri[] {
+export function unshowableRedirectUris(
+  redirectUris: unknown
+): UnshowableRedirectUri[] {
   if (!Array.isArray(redirectUris)) return [];
   const found: UnshowableRedirectUri[] = [];
   for (const uri of redirectUris) {

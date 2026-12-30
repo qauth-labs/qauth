@@ -1,4 +1,8 @@
-import { createTestCertificate, type TestCertificate, toPkcs8Pem } from './x509-der';
+import {
+  createTestCertificate,
+  type TestCertificate,
+  toPkcs8Pem,
+} from './x509-der';
 
 /**
  * TEST SUPPORT — an operator-supplied PKI for QAuth's OWN verifier identity
@@ -82,7 +86,9 @@ export interface CreateMockVerifierPkiOptions {
  *
  * @param options - see {@link CreateMockVerifierPkiOptions}.
  */
-export function createMockVerifierPki(options: CreateMockVerifierPkiOptions = {}): MockVerifierPki {
+export function createMockVerifierPki(
+  options: CreateMockVerifierPkiOptions = {}
+): MockVerifierPki {
   const name = options.name ?? 'qauth-verifier.example';
 
   const anchor = createTestCertificate({
@@ -102,8 +108,12 @@ export function createMockVerifierPki(options: CreateMockVerifierPkiOptions = {}
     subject: name,
     issuer: intermediate,
     keyUsage: ['digitalSignature'],
-    ...(options.leafNotBefore === undefined ? {} : { notBefore: options.leafNotBefore }),
-    ...(options.leafNotAfter === undefined ? {} : { notAfter: options.leafNotAfter }),
+    ...(options.leafNotBefore === undefined
+      ? {}
+      : { notBefore: options.leafNotBefore }),
+    ...(options.leafNotAfter === undefined
+      ? {}
+      : { notAfter: options.leafNotAfter }),
   });
 
   return {
@@ -129,7 +139,9 @@ export function createMockVerifierPki(options: CreateMockVerifierPkiOptions = {}
  * configure a chain that does not match the key it also configured — which would
  * make the boot fail for an uninteresting reason.
  */
-export function verifierIdentityEnvironment(pki: MockVerifierPki): Record<string, string> {
+export function verifierIdentityEnvironment(
+  pki: MockVerifierPki
+): Record<string, string> {
   return {
     OID4VP_VERIFIER_CERTIFICATE_CHAIN: pki.certificateChainPem,
     OID4VP_VERIFIER_TRUST_ANCHORS: pki.trustAnchorPem,
@@ -141,6 +153,8 @@ export function verifierIdentityEnvironment(pki: MockVerifierPki): Record<string
  * into the default realm's key store as its `oid4vp_request_signing` key
  * (#546).
  */
-export function verifierKeyVariable(pki: MockVerifierPki): Record<string, string> {
+export function verifierKeyVariable(
+  pki: MockVerifierPki
+): Record<string, string> {
   return { OID4VP_VERIFIER_SIGNING_KEY: pki.signingKeyPem };
 }

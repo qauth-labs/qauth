@@ -26,7 +26,10 @@ import type { FastifyInstance } from 'fastify';
  */
 export function createUnavailableSigner(
   signerUrl: string | undefined,
-  publishedKeys?: Pick<FastifyInstance['signer'], 'getVerificationKeys' | 'getJwks'>
+  publishedKeys?: Pick<
+    FastifyInstance['signer'],
+    'getVerificationKeys' | 'getJwks'
+  >
 ): FastifyInstance['signer'] {
   const refuse = (operation: string) => (): Promise<never> =>
     Promise.reject(
@@ -52,7 +55,9 @@ export function createUnavailableSigner(
         ? refuse('getVerificationKeys')
         : publishedKeys.getVerificationKeys.bind(publishedKeys),
     getJwks:
-      publishedKeys === undefined ? refuse('getJwks') : publishedKeys.getJwks.bind(publishedKeys),
+      publishedKeys === undefined
+        ? refuse('getJwks')
+        : publishedKeys.getJwks.bind(publishedKeys),
     // The upstream assertion keys are named by the provider's key list in
     // `realm_keys`, which only the signer reads.
     getUpstreamJwks: refuse('getUpstreamJwks'),

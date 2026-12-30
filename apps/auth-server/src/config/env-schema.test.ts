@@ -30,14 +30,19 @@ describe('the auth server env schema and the configuration key registry', () => 
   ];
 
   it('registers every key the auth server reads', () => {
-    expect(findRegistryDrift(read, CONFIG_KEY_REGISTRY).unregistered).toEqual([]);
+    expect(findRegistryDrift(read, CONFIG_KEY_REGISTRY).unregistered).toEqual(
+      []
+    );
   });
 
   it("registers this app's own keys as AUTH_SERVER_KEYS, and nothing else there", () => {
     const library = new Set(SERVER_CONFIG_KEYS.map((key) => key.name));
     const own = read.filter((name) => !library.has(name));
 
-    expect(findRegistryDrift(own, AUTH_SERVER_KEYS)).toEqual({ unregistered: [], orphaned: [] });
+    expect(findRegistryDrift(own, AUTH_SERVER_KEYS)).toEqual({
+      unregistered: [],
+      orphaned: [],
+    });
   });
 });
 
@@ -56,7 +61,9 @@ describe('the OTLP exporter variables', () => {
   });
   const issuesOf = (extra: Record<string, string>) => {
     const result = envSchema.safeParse(env(extra));
-    return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+    return result.success
+      ? []
+      : result.error.issues.map((issue) => issue.path.join('.'));
   };
 
   it('leaves them to their owner when the export is off', () => {
@@ -64,7 +71,9 @@ describe('the OTLP exporter variables', () => {
   });
 
   it('refuses a malformed one when the export is on, without its value', () => {
-    expect(issuesOf({ OTEL_EVENTS_ENABLED: 'true' })).toContain('OTEL_EXPORTER_OTLP_HEADERS');
+    expect(issuesOf({ OTEL_EVENTS_ENABLED: 'true' })).toContain(
+      'OTEL_EXPORTER_OTLP_HEADERS'
+    );
     const result = envSchema.safeParse(env({ OTEL_EVENTS_ENABLED: 'true' }));
     expect(JSON.stringify(result.error?.issues)).not.toContain('s3cr3t');
   });
@@ -84,11 +93,14 @@ describe('the bot challenge’s provider', () => {
     BOT_CHALLENGE_HOSTED_NAME: 'turnstile',
     BOT_CHALLENGE_HOSTED_SITE_KEY: '0x4AAAAAAA',
     BOT_CHALLENGE_HOSTED_SECRET: 'the-secret-value',
-    BOT_CHALLENGE_HOSTED_VERIFY_URL: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+    BOT_CHALLENGE_HOSTED_VERIFY_URL:
+      'https://challenges.cloudflare.com/turnstile/v0/siteverify',
   };
   const issuesOf = (extra: Record<string, string>) => {
     const result = envSchema.safeParse(env(extra));
-    return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+    return result.success
+      ? []
+      : result.error.issues.map((issue) => issue.path.join('.'));
   };
 
   it('is the built-in proof of work by default, with no hosted setting', () => {
@@ -103,15 +115,22 @@ describe('the bot challenge’s provider', () => {
   });
 
   it('refuses a hosted provider without one of them, naming it and no value', () => {
-    for (const key of Object.keys(hosted).filter((name) => name !== 'BOT_CHALLENGE_PROVIDER')) {
+    for (const key of Object.keys(hosted).filter(
+      (name) => name !== 'BOT_CHALLENGE_PROVIDER'
+    )) {
       const { [key as keyof typeof hosted]: _, ...rest } = hosted;
       expect(issuesOf(rest), key).toContain(key);
     }
     const result = envSchema.safeParse(
-      env({ ...hosted, BOT_CHALLENGE_HOSTED_VERIFY_URL: 'http://example.com/x' })
+      env({
+        ...hosted,
+        BOT_CHALLENGE_HOSTED_VERIFY_URL: 'http://example.com/x',
+      })
     );
     expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).not.toContain('the-secret-value');
+    expect(JSON.stringify(result.error?.issues)).not.toContain(
+      'the-secret-value'
+    );
   });
 
   it('refuses pow as a hosted provider’s name', () => {
@@ -134,27 +153,43 @@ describe('the admin listener port', () => {
       EMAIL_BASE_URL: 'https://auth.example.com',
       ...extra,
     });
-    return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+    return result.success
+      ? []
+      : result.error.issues.map((issue) => issue.path.join('.'));
   };
 
   it('refuses ADMIN_API_PORT equal to PORT on a process that runs the admin listener', () => {
-    expect(issuesOf({ PORT: '3002', ADMIN_API_ENABLED: 'true' })).toContain('ADMIN_API_PORT');
-    expect(issuesOf({ PORT: '4000', ADMIN_API_PORT: '4000', ADMIN_API_ENABLED: 'true' })).toContain(
+    expect(issuesOf({ PORT: '3002', ADMIN_API_ENABLED: 'true' })).toContain(
       'ADMIN_API_PORT'
     );
+    expect(
+      issuesOf({
+        PORT: '4000',
+        ADMIN_API_PORT: '4000',
+        ADMIN_API_ENABLED: 'true',
+      })
+    ).toContain('ADMIN_API_PORT');
   });
 
   it('accepts it where no admin listener runs: off, as by default, or no admin role', () => {
     expect(issuesOf({ PORT: '3002' })).not.toContain('ADMIN_API_PORT');
-    expect(issuesOf({ PORT: '3002', ADMIN_API_ENABLED: 'false' })).not.toContain('ADMIN_API_PORT');
     expect(
-      issuesOf({ PORT: '3002', ADMIN_API_ENABLED: 'true', SERVICE_ROLES: 'web,api' })
+      issuesOf({ PORT: '3002', ADMIN_API_ENABLED: 'false' })
+    ).not.toContain('ADMIN_API_PORT');
+    expect(
+      issuesOf({
+        PORT: '3002',
+        ADMIN_API_ENABLED: 'true',
+        SERVICE_ROLES: 'web,api',
+      })
     ).not.toContain('ADMIN_API_PORT');
   });
 
   it('accepts the defaults', () => {
     expect(issuesOf({})).not.toContain('ADMIN_API_PORT');
-    expect(issuesOf({ ADMIN_API_ENABLED: 'true' })).not.toContain('ADMIN_API_PORT');
+    expect(issuesOf({ ADMIN_API_ENABLED: 'true' })).not.toContain(
+      'ADMIN_API_PORT'
+    );
   });
 });
 
@@ -190,7 +225,11 @@ describe('the admin listener address, base URL and DPoP', () => {
     'accepts the address %s in production',
     (host) => {
       expect(
-        issueOn('ADMIN_API_HOST', { ...listener, NODE_ENV: 'production', ADMIN_API_HOST: host })
+        issueOn('ADMIN_API_HOST', {
+          ...listener,
+          NODE_ENV: 'production',
+          ADMIN_API_HOST: host,
+        })
       ).toBeUndefined();
     }
   );
@@ -208,7 +247,9 @@ describe('the admin listener address, base URL and DPoP', () => {
         ADMIN_API_BASE_URL: defined(baseUrl),
         ADMIN_API_HOST: defined(host),
       });
-      expect(issue?.message).toContain('must be an https URL in production (#520)');
+      expect(issue?.message).toContain(
+        'must be an https URL in production (#520)'
+      );
     }
     for (const [baseUrl, host] of [
       ['https://admin.auth.example.com', '0.0.0.0'],
@@ -240,15 +281,22 @@ describe('the admin listener address, base URL and DPoP', () => {
   });
 
   it('refuses a process that runs the listener without a base URL, naming the variable and #520', () => {
-    const issue = issueOn('ADMIN_API_BASE_URL', { ...listener, ADMIN_API_BASE_URL: '' });
-    expect(issue?.message).toContain('ADMIN_API_BASE_URL is required where the admin API runs');
+    const issue = issueOn('ADMIN_API_BASE_URL', {
+      ...listener,
+      ADMIN_API_BASE_URL: '',
+    });
+    expect(issue?.message).toContain(
+      'ADMIN_API_BASE_URL is required where the admin API runs'
+    );
     expect(issue?.message).toContain('#520');
   });
 
   it('refuses a process that runs the listener with DPoP off, naming the variable and #520', () => {
     for (const dpop of [{ DPOP_ENABLED: 'false' }, { DPOP_ENABLED: '' }]) {
       const issue = issueOn('DPOP_ENABLED', { ...listener, ...dpop });
-      expect(issue?.message).toContain('DPOP_ENABLED must be true where the admin API runs');
+      expect(issue?.message).toContain(
+        'DPOP_ENABLED must be true where the admin API runs'
+      );
       expect(issue?.message).toContain('#520');
     }
   });
@@ -266,8 +314,10 @@ describe('the admin listener address, base URL and DPoP', () => {
 
   it('refuses a base URL that is not an absolute http or https URL', () => {
     expect(
-      issueOn('ADMIN_API_BASE_URL', { ...listener, ADMIN_API_BASE_URL: 'admin.example.com' })
-        ?.message
+      issueOn('ADMIN_API_BASE_URL', {
+        ...listener,
+        ADMIN_API_BASE_URL: 'admin.example.com',
+      })?.message
     ).toContain('an absolute http or https URL');
   });
 });
@@ -288,16 +338,24 @@ describe('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT', () => {
     const result = envSchema.safeParse(env(extra));
     return result.success
       ? []
-      : result.error.issues.filter((issue) => String(issue.path[0]).startsWith('CEREMONY_APP_'));
+      : result.error.issues.filter((issue) =>
+          String(issue.path[0]).startsWith('CEREMONY_APP_')
+        );
   };
 
   it('boots with neither, as by default, or with both', () => {
     expect(ceremonyIssues({})).toEqual([]);
     expect(
-      ceremonyIssues({ CEREMONY_APP_PEERS: '10.0.4.12', CEREMONY_APP_PEER_RATE_LIMIT: '600' })
+      ceremonyIssues({
+        CEREMONY_APP_PEERS: '10.0.4.12',
+        CEREMONY_APP_PEER_RATE_LIMIT: '600',
+      })
     ).toEqual([]);
     const parsed = envSchema.parse(
-      env({ CEREMONY_APP_PEERS: '10.0.4.12, 10.0.5.0/28', CEREMONY_APP_PEER_RATE_LIMIT: '600' })
+      env({
+        CEREMONY_APP_PEERS: '10.0.4.12, 10.0.5.0/28',
+        CEREMONY_APP_PEER_RATE_LIMIT: '600',
+      })
     );
     expect(parsed.CEREMONY_APP_PEERS).toEqual(['10.0.4.12', '10.0.5.0/28']);
     expect(parsed.CEREMONY_APP_PEER_RATE_LIMIT).toBe(600);
@@ -309,15 +367,22 @@ describe('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT', () => {
       { CEREMONY_APP_PEERS: '10.0.4.12', CEREMONY_APP_PEER_RATE_LIMIT: '' },
     ] as Record<string, string>[]) {
       const issues = ceremonyIssues(extra);
-      expect(issues.map((issue) => issue.path.join('.'))).toEqual(['CEREMONY_APP_PEER_RATE_LIMIT']);
-      expect(issues[0]?.message).toContain('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT');
+      expect(issues.map((issue) => issue.path.join('.'))).toEqual([
+        'CEREMONY_APP_PEER_RATE_LIMIT',
+      ]);
+      expect(issues[0]?.message).toContain(
+        'CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT'
+      );
     }
   });
 
   it('boots with both blank, as a compose file that passes them through unset does', () => {
-    expect(ceremonyIssues({ CEREMONY_APP_PEERS: '', CEREMONY_APP_PEER_RATE_LIMIT: '' })).toEqual(
-      []
-    );
+    expect(
+      ceremonyIssues({
+        CEREMONY_APP_PEERS: '',
+        CEREMONY_APP_PEER_RATE_LIMIT: '',
+      })
+    ).toEqual([]);
   });
 
   it('refuses the cap alone, or with an empty list, with a message that names both settings', () => {
@@ -326,8 +391,12 @@ describe('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT', () => {
       { CEREMONY_APP_PEERS: '', CEREMONY_APP_PEER_RATE_LIMIT: '600' },
     ] as Record<string, string>[]) {
       const issues = ceremonyIssues(extra);
-      expect(issues.map((issue) => issue.path.join('.'))).toEqual(['CEREMONY_APP_PEERS']);
-      expect(issues[0]?.message).toContain('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT');
+      expect(issues.map((issue) => issue.path.join('.'))).toEqual([
+        'CEREMONY_APP_PEERS',
+      ]);
+      expect(issues[0]?.message).toContain(
+        'CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT'
+      );
     }
   });
 });
@@ -344,7 +413,9 @@ describe('first-party login (ADR-017, #646)', () => {
     const result = envSchema.safeParse(env(extra));
     return result.success
       ? []
-      : result.error.issues.filter((issue) => String(issue.path[0]).startsWith('FIRST_PARTY_'));
+      : result.error.issues.filter((issue) =>
+          String(issue.path[0]).startsWith('FIRST_PARTY_')
+        );
   };
 
   it('is off by default, with no backend listed', () => {
@@ -357,7 +428,9 @@ describe('first-party login (ADR-017, #646)', () => {
   it('gives an auth_session 600 seconds by default, and takes 60 to 900 (#647)', () => {
     expect(envSchema.parse(env({})).FIRST_PARTY_AUTH_SESSION_TTL).toBe(600);
     for (const value of ['60', '900']) {
-      expect(envSchema.parse(env({ FIRST_PARTY_AUTH_SESSION_TTL: value }))).toMatchObject({
+      expect(
+        envSchema.parse(env({ FIRST_PARTY_AUTH_SESSION_TTL: value }))
+      ).toMatchObject({
         FIRST_PARTY_AUTH_SESSION_TTL: Number(value),
       });
     }
@@ -375,22 +448,30 @@ describe('first-party login (ADR-017, #646)', () => {
   it.each(['development', 'production', 'test'])(
     'takes FIRST_PARTY_LOGIN_ENABLED=true when NODE_ENV is %s',
     (nodeEnv) => {
-      expect(firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv })).toEqual(
-        []
-      );
       expect(
-        envSchema.parse(env({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv }))
+        firstPartyIssues({
+          FIRST_PARTY_LOGIN_ENABLED: 'true',
+          NODE_ENV: nodeEnv,
+        })
+      ).toEqual([]);
+      expect(
+        envSchema.parse(
+          env({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv })
+        )
       ).toMatchObject({ FIRST_PARTY_LOGIN_ENABLED: true });
     }
   );
 
   it('takes false anywhere, and refuses a value that is not a boolean', () => {
     expect(
-      firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'false', NODE_ENV: 'production' })
+      firstPartyIssues({
+        FIRST_PARTY_LOGIN_ENABLED: 'false',
+        NODE_ENV: 'production',
+      })
     ).toEqual([]);
-    expect(firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'yes', NODE_ENV: 'test' })).not.toEqual(
-      []
-    );
+    expect(
+      firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'yes', NODE_ENV: 'test' })
+    ).not.toEqual([]);
   });
 
   it('boots with the backend peers and their cap together, or both blank', () => {
@@ -400,19 +481,34 @@ describe('first-party login (ADR-017, #646)', () => {
         FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600',
       })
     );
-    expect(parsed.FIRST_PARTY_BACKEND_PEERS).toEqual(['198.51.100.7', '10.0.4.0/28']);
+    expect(parsed.FIRST_PARTY_BACKEND_PEERS).toEqual([
+      '198.51.100.7',
+      '10.0.4.0/28',
+    ]);
     expect(parsed.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT).toBe(600);
     expect(
-      firstPartyIssues({ FIRST_PARTY_BACKEND_PEERS: '', FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '' })
+      firstPartyIssues({
+        FIRST_PARTY_BACKEND_PEERS: '',
+        FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '',
+      })
     ).toEqual([]);
   });
 
   it('refuses one of the two without the other, naming the one to set', () => {
     for (const [extra, missing] of [
-      [{ FIRST_PARTY_BACKEND_PEERS: '198.51.100.7' }, 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'],
-      [{ FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600' }, 'FIRST_PARTY_BACKEND_PEERS'],
       [
-        { FIRST_PARTY_BACKEND_PEERS: '', FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600' },
+        { FIRST_PARTY_BACKEND_PEERS: '198.51.100.7' },
+        'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT',
+      ],
+      [
+        { FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600' },
+        'FIRST_PARTY_BACKEND_PEERS',
+      ],
+      [
+        {
+          FIRST_PARTY_BACKEND_PEERS: '',
+          FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600',
+        },
         'FIRST_PARTY_BACKEND_PEERS',
       ],
     ] as [Record<string, string>, string][]) {
@@ -448,7 +544,10 @@ describe('the key rotation windows (#542)', () => {
     });
 
   it('refuses at boot a period smaller than the pre-publication window', () => {
-    const result = parse({ KEY_ROTATION_PERIOD_DAYS: '5', KEY_PREPUBLISH_DAYS: '7' });
+    const result = parse({
+      KEY_ROTATION_PERIOD_DAYS: '5',
+      KEY_PREPUBLISH_DAYS: '7',
+    });
     expect(result.success).toBe(false);
     const issue = result.error?.issues.find(
       (candidate) => candidate.path.join('.') === 'KEY_ROTATION_PERIOD_DAYS'
@@ -457,27 +556,37 @@ describe('the key rotation windows (#542)', () => {
   });
 
   it('boots with a period as long as the window, or with the defaults', () => {
-    const equal = parse({ KEY_ROTATION_PERIOD_DAYS: '7', KEY_PREPUBLISH_DAYS: '7' });
-    expect(equal.error?.issues.map((issue) => issue.path.join('.')) ?? []).not.toContain(
-      'KEY_ROTATION_PERIOD_DAYS'
-    );
+    const equal = parse({
+      KEY_ROTATION_PERIOD_DAYS: '7',
+      KEY_PREPUBLISH_DAYS: '7',
+    });
+    expect(
+      equal.error?.issues.map((issue) => issue.path.join('.')) ?? []
+    ).not.toContain('KEY_ROTATION_PERIOD_DAYS');
     const defaults = parse({});
     expect(defaults.success).toBe(true);
   });
 
   it('refuses KEY_ROTATION_TEST_DAY_SECONDS unless NODE_ENV is test (#543)', () => {
     for (const nodeEnv of ['production', 'development']) {
-      const result = parse({ NODE_ENV: nodeEnv, KEY_ROTATION_TEST_DAY_SECONDS: '30' });
+      const result = parse({
+        NODE_ENV: nodeEnv,
+        KEY_ROTATION_TEST_DAY_SECONDS: '30',
+      });
       expect(result.success).toBe(false);
       const issue = result.error?.issues.find(
-        (candidate) => candidate.path.join('.') === 'KEY_ROTATION_TEST_DAY_SECONDS'
+        (candidate) =>
+          candidate.path.join('.') === 'KEY_ROTATION_TEST_DAY_SECONDS'
       );
       expect(issue?.message).toContain('refused unless NODE_ENV is test');
     }
-    const test = parse({ NODE_ENV: 'test', KEY_ROTATION_TEST_DAY_SECONDS: '30' });
-    expect(test.error?.issues.map((issue) => issue.path.join('.')) ?? []).not.toContain(
-      'KEY_ROTATION_TEST_DAY_SECONDS'
-    );
+    const test = parse({
+      NODE_ENV: 'test',
+      KEY_ROTATION_TEST_DAY_SECONDS: '30',
+    });
+    expect(
+      test.error?.issues.map((issue) => issue.path.join('.')) ?? []
+    ).not.toContain('KEY_ROTATION_TEST_DAY_SECONDS');
     expect(test.data?.KEY_ROTATION_TEST_DAY_SECONDS).toBe(30);
   });
 

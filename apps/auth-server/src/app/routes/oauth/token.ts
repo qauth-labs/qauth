@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
 import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
-import type { AccessTokenSigningOptions, ActClaim } from '@qauth-labs/fastify-plugin-jwt';
+import type {
+  AccessTokenSigningOptions,
+  ActClaim,
+} from '@qauth-labs/fastify-plugin-jwt';
 import {
   InvalidClientError,
   InvalidDpopProofError,
@@ -24,8 +27,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
-import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
+import {
+  API_FAMILY_AUDIENCES,
+  familyScopeOf,
+} from '../../api-conventions/families';
+import {
+  MIN_RESPONSE_TIME_MS,
+  OAUTH_FORM_BODY_LIMIT_BYTES,
+} from '../../constants';
 import {
   ACCESS_TOKEN_KEY_MISSING_REASON,
   accessTokenAlgorithmOf,
@@ -36,9 +45,15 @@ import {
   RESOURCE_NOT_LISTED_REASON,
   unlistedAlgorithmResources,
 } from '../../helpers/access-token-algorithm';
-import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
+import {
+  accessTokenIssuedAt,
+  accountCredentialRefusal,
+} from '../../helpers/account-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
-import { adminIssuance, type AdminIssuanceRequest } from '../../helpers/admin-issuance';
+import {
+  adminIssuance,
+  type AdminIssuanceRequest,
+} from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import { waivesPkce } from '../../helpers/authorization-code';
@@ -57,7 +72,10 @@ import {
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { clientNameClaim } from '../../helpers/client-display';
 import { isAgentClient, isCimdClient } from '../../helpers/client-resolution';
-import { clientCredentialRefusal, tokenClientRefusal } from '../../helpers/client-validity';
+import {
+  clientCredentialRefusal,
+  tokenClientRefusal,
+} from '../../helpers/client-validity';
 import {
   administrativeConsentStands,
   type ConsentBasis,
@@ -79,7 +97,11 @@ import {
 } from '../../helpers/device-authorization';
 import { DeviceGrantError } from '../../helpers/device-grant-error';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
-import { dpopEventReason, dpopRefusalError, verifyTokenRequestProof } from '../../helpers/dpop';
+import {
+  dpopEventReason,
+  dpopRefusalError,
+  verifyTokenRequestProof,
+} from '../../helpers/dpop';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
 import {
   type EnvironmentPolicy,
@@ -122,7 +144,10 @@ import {
   tokenLifetimesOf,
   withClientTokenLifetimes,
 } from '../../helpers/realm-policy-readers';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../../helpers/realm-rate-limit';
 import { signedOutSinceApproval } from '../../helpers/realm-sign-out';
 import { realmIssuer, tokenRealm } from '../../helpers/realm-url';
 import {
@@ -162,7 +187,10 @@ import {
   oauthErrorCode,
   withEventReason,
 } from '../../helpers/user-events';
-import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
+import {
+  validateWorkloadToken,
+  WorkloadTokenError,
+} from '../../helpers/workload-token';
 import {
   DEVICE_CODE_GRANT_TYPE,
   type IdJagTokenResponse,
@@ -203,7 +231,9 @@ const TOKEN_FAMILY_REVOKED = 'urn:qauth:event:token.family_revoked:v1-rc.0';
  * the handler's master gate refuses it (ADR-011): exactly as an unknown grant
  * type, whatever else the body holds or lacks, with the gate's event.
  */
-async function rejectUnsupportedGrantType(request: FastifyRequest): Promise<void> {
+async function rejectUnsupportedGrantType(
+  request: FastifyRequest
+): Promise<void> {
   const body = request.body;
   const grantType =
     typeof body === 'object' && body !== null
@@ -253,7 +283,9 @@ async function tokenRequestBody(
 ): Promise<TokenRequestBody> {
   const refusal = request.validationError;
   if (refusal === undefined) return request.body as TokenRequestBody;
-  const pkceLess = tokenExchangePkceLessAuthCodeBodySchema.safeParse(request.body);
+  const pkceLess = tokenExchangePkceLessAuthCodeBodySchema.safeParse(
+    request.body
+  );
   if (!pkceLess.success) throw refusal;
   // A read that fails answers as the schema did: the request is refused
   // either way, and a database fault must not change how.
@@ -291,7 +323,9 @@ function isPkceLessChallengeCode(code: {
   readonly issuedVia: string;
   readonly codeChallenge: string | null;
 }): boolean {
-  return code.issuedVia === 'authorization_challenge' && code.codeChallenge === null;
+  return (
+    code.issuedVia === 'authorization_challenge' && code.codeChallenge === null
+  );
 }
 
 /**
@@ -379,13 +413,15 @@ export default async function (fastify: FastifyInstance) {
         // other request keeps the route's cap.
         rateLimit: withFirstPartyBackendPeerCap({
           // Runs before the client is authenticated, so it is the wide limit.
-          max: (request: FastifyRequest) => authenticatedRequestMax(limitOf(request)),
+          max: (request: FastifyRequest) =>
+            authenticatedRequestMax(limitOf(request)),
           timeWindow: env.TOKEN_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
         }),
       },
       onRequest: (request, reply) => unauthenticated.admit(request, reply),
-      onError: (request, _reply, error) => unauthenticated.refused(request, error),
+      onError: (request, _reply, error) =>
+        unauthenticated.refused(request, error),
     },
     async (request, reply) => {
       const startTime = Date.now();
@@ -403,7 +439,10 @@ export default async function (fastify: FastifyInstance) {
           );
         } finally {
           // As every refusal below: the time does not say what was checked.
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.TOKEN
+          );
         }
         throw refusal;
       }
@@ -448,7 +487,9 @@ export default async function (fastify: FastifyInstance) {
         // below, unchanged.
         if (isWorkloadTokenExchange(body, realm)) {
           await unauthenticated.count(request as FastifyRequest, reply);
-          reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
+          reply
+            .header('Cache-Control', 'no-store')
+            .header('Pragma', 'no-cache');
           const responseBody = await handleWorkloadTokenExchange(
             fastify,
             request as FastifyRequest,
@@ -506,9 +547,14 @@ export default async function (fastify: FastifyInstance) {
                 body.grant_type === 'refresh_token' ||
                 body.grant_type === DEVICE_CODE_GRANT_TYPE,
               // Other requests of the address may have been refused meanwhile.
-              beforeUnprovenClient: () => unauthenticated.count(request as FastifyRequest, reply),
+              beforeUnprovenClient: () =>
+                unauthenticated.count(request as FastifyRequest, reply),
               beforeCredentialCheck: (found) =>
-                unauthenticated.beforeCredentialCheck(request as FastifyRequest, reply, found),
+                unauthenticated.beforeCredentialCheck(
+                  request as FastifyRequest,
+                  reply,
+                  found
+                ),
             }
           );
         } catch (err) {
@@ -520,7 +566,11 @@ export default async function (fastify: FastifyInstance) {
           // to the operator's log, the one place it may be read.
           if (err instanceof InvalidClientError && err.errorDescription) {
             fastify.log.warn(
-              { reqId: request.id, grantType: body.grant_type, reason: err.errorDescription },
+              {
+                reqId: request.id,
+                grantType: body.grant_type,
+                reason: err.errorDescription,
+              },
               'token endpoint: client authentication refused'
             );
           }
@@ -541,10 +591,16 @@ export default async function (fastify: FastifyInstance) {
           // how they authenticate, and what a `jwks_uri` fetch found — including
           // the address an internal name resolves to when the SSRF guard blocks
           // it. Every mechanism answers with the bare `invalid_client`.
-          throw err instanceof InvalidClientError ? new InvalidClientError() : err;
+          throw err instanceof InvalidClientError
+            ? new InvalidClientError()
+            : err;
         }
         clientId = client.clientId;
-        await unauthenticated.authenticated(request as FastifyRequest, reply, client);
+        await unauthenticated.authenticated(
+          request as FastifyRequest,
+          reply,
+          client
+        );
 
         // RFC 6749 §5.1: token responses MUST NOT be cached by intermediaries.
         reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
@@ -574,8 +630,14 @@ export default async function (fastify: FastifyInstance) {
           // Which check failed goes to the operator's log and the event, never
           // to the wire: it would help tune a forged proof. A replay store
           // outage refuses every proof, so it is logged as the server's error.
-          fastify.log[err.reason === 'replay-store-unavailable' ? 'error' : 'warn'](
-            { reqId: request.id, grantType: body.grant_type, reason: err.reason },
+          fastify.log[
+            err.reason === 'replay-store-unavailable' ? 'error' : 'warn'
+          ](
+            {
+              reqId: request.id,
+              grantType: body.grant_type,
+              reason: err.reason,
+            },
             'token endpoint: DPoP proof refused'
           );
           await emitUserEvent(
@@ -602,19 +664,30 @@ export default async function (fastify: FastifyInstance) {
         // same row: no query of its own, each capped by the client's own
         // (#632). Every grant below signs and answers with them, so two
         // realms' tokens, and two clients', can live differently long.
-        const tokenLifetimes = withClientTokenLifetimes(tokenLifetimesOf(fastify, realm), client);
+        const tokenLifetimes = withClientTokenLifetimes(
+          tokenLifetimesOf(fastify, realm),
+          client
+        );
 
         // A CIMD client's first token: from here on its row is in use, and the
         // purge of unused clients leaves it. Never the reason a token that was
         // already issued is not handed out.
         const sendTokens = async (
-          responseBody: TokenExchangeResponse | TokenEndpointResponse | IdJagTokenResponse
+          responseBody:
+            | TokenExchangeResponse
+            | TokenEndpointResponse
+            | IdJagTokenResponse
         ) => {
           if (client.unusedSince != null) {
             try {
-              await fastify.repositories.oauthClients.markCimdClientUsed(client.id);
+              await fastify.repositories.oauthClients.markCimdClientUsed(
+                client.id
+              );
             } catch (err) {
-              request.log.error({ err, clientId: client.clientId }, 'client use not recorded');
+              request.log.error(
+                { err, clientId: client.clientId },
+                'client use not recorded'
+              );
             }
           }
           return reply.send(responseBody);
@@ -732,7 +805,10 @@ export default async function (fastify: FastifyInstance) {
           error instanceof DeviceGrantError ||
           error instanceof TooManyRequestsError
         ) {
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.TOKEN
+          );
           throw error;
         }
 
@@ -803,14 +879,18 @@ type HandlerContext<TBody> = {
 function dpopConfirmation(ctx: { dpopThumbprint: string | undefined }): {
   cnf?: { jkt: string };
 } {
-  return ctx.dpopThumbprint === undefined ? {} : { cnf: { jkt: ctx.dpopThumbprint } };
+  return ctx.dpopThumbprint === undefined
+    ? {}
+    : { cnf: { jkt: ctx.dpopThumbprint } };
 }
 
 /**
  * The `token_type` of the response (RFC 9449 §5): `DPoP` for an access token
  * bound to the request's key, `Bearer` otherwise.
  */
-function tokenTypeFor(ctx: { dpopThumbprint: string | undefined }): 'DPoP' | 'Bearer' {
+function tokenTypeFor(ctx: {
+  dpopThumbprint: string | undefined;
+}): 'DPoP' | 'Bearer' {
   return ctx.dpopThumbprint === undefined ? 'Bearer' : 'DPoP';
 }
 
@@ -822,18 +902,29 @@ function tokenTypeFor(ctx: { dpopThumbprint: string | undefined }): 'DPoP' | 'Be
  * `upstream` is the provider whose proof the sign-in took, the
  * `qauth_upstream` claim (#1176). A code from a registration or a reset, and
  * a family it started, hold none of them.
+ *
+ * `authTime` is left out too for a sign-in that rests on an upstream
+ * provider's answer alone which showed no sign-in of that moment: when the
+ * person signed in is then not known. A record that does not say (an older
+ * release wrote it) is read so when it names a provider and no method, as a
+ * session is.
  */
 function recordedSignIn(recorded: {
   readonly authTime?: number | null;
   readonly amr?: readonly string[] | null;
   readonly upstream?: string | null;
+  readonly silentSignIn?: boolean | null;
 }): { authTime?: number; amr?: readonly string[]; upstream?: string } {
   const { authTime, amr, upstream } = recorded;
   if (authTime === null || authTime === undefined) return {};
+  const methods = amr ?? [];
+  const provider = upstream ?? '';
+  const silent =
+    recorded.silentSignIn ?? (provider !== '' && methods.length === 0);
   return {
-    authTime,
-    ...(amr === null || amr === undefined || amr.length === 0 ? {} : { amr: [...amr] }),
-    ...(upstream === null || upstream === undefined || upstream.length === 0 ? {} : { upstream }),
+    ...(silent ? {} : { authTime }),
+    ...(methods.length === 0 ? {} : { amr: [...methods] }),
+    ...(provider === '' ? {} : { upstream: provider }),
   };
 }
 
@@ -852,8 +943,11 @@ function accountSessionClaim(
   sessionId: string | null | undefined
 ): { sid?: string } {
   const audiences = aud === undefined ? [] : [aud].flat();
-  if (audiences.length !== 1 || audiences[0] !== API_FAMILY_AUDIENCES.account) return {};
-  return typeof sessionId === 'string' && sessionId.length > 0 ? { sid: sessionId } : {};
+  if (audiences.length !== 1 || audiences[0] !== API_FAMILY_AUDIENCES.account)
+    return {};
+  return typeof sessionId === 'string' && sessionId.length > 0
+    ? { sid: sessionId }
+    : {};
 }
 
 /** A public client: it authenticates with nothing but its `client_id` (RFC 6749 §2.1). */
@@ -887,9 +981,14 @@ function isAdminToken(issued: {
  */
 function refreshTokenBinding(
   ctx: HandlerContext<unknown>,
-  issued: { readonly scopes: readonly string[]; readonly aud: string | readonly string[] }
+  issued: {
+    readonly scopes: readonly string[];
+    readonly aud: string | readonly string[];
+  }
 ): string | null {
-  return isPublicClient(ctx.client) || isAdminToken(issued) ? (ctx.dpopThumbprint ?? null) : null;
+  return isPublicClient(ctx.client) || isAdminToken(issued)
+    ? (ctx.dpopThumbprint ?? null)
+    : null;
 }
 
 /**
@@ -906,9 +1005,13 @@ function refreshTokenBinding(
 function dpopBindingRefusal(
   ctx: HandlerContext<unknown>,
   boundThumbprint: string | null | undefined
-): { error: 'invalid_grant' | 'invalid_dpop_proof'; reason: string } | undefined {
-  if (boundThumbprint === null || boundThumbprint === undefined) return undefined;
-  if (!ctx.fastify.dpop) return { error: 'invalid_grant', reason: 'dpop_disabled' };
+):
+  | { error: 'invalid_grant' | 'invalid_dpop_proof'; reason: string }
+  | undefined {
+  if (boundThumbprint === null || boundThumbprint === undefined)
+    return undefined;
+  if (!ctx.fastify.dpop)
+    return { error: 'invalid_grant', reason: 'dpop_disabled' };
   if (ctx.dpopThumbprint === undefined) {
     return { error: 'invalid_dpop_proof', reason: 'dpop_missing_proof' };
   }
@@ -978,7 +1081,10 @@ async function emitFamilyRevoked(
   ctx: HandlerContext<{ grant_type: string }>,
   reason: 'code_replay' | 'device_code_replay' | 'refresh_replay',
   userId: string,
-  revocation: { readonly familyId: string | null; readonly revokedCount: number },
+  revocation: {
+    readonly familyId: string | null;
+    readonly revokedCount: number;
+  },
   tx: EventTransaction
 ): Promise<void> {
   if (revocation.familyId === null || revocation.revokedCount < 1) return;
@@ -990,7 +1096,13 @@ async function emitFamilyRevoked(
       refreshFamilyId: revocation.familyId,
       revokedRefreshCount: revocation.revokedCount,
     },
-    { tx, realmId: ctx.realmId, userId, clientId: ctx.client.clientId, actor: 'client' }
+    {
+      tx,
+      realmId: ctx.realmId,
+      userId,
+      clientId: ctx.client.clientId,
+      actor: 'client',
+    }
   );
 }
 
@@ -1070,7 +1182,9 @@ function redirectUriRefusal(
 ): 'redirect_uri_missing' | 'redirect_uri_mismatch' | null {
   const uri = presented === undefined || presented === '' ? null : presented;
   if (code.issuedVia === 'authorization_challenge') {
-    return uri === null || uri === code.challengeRedirectUri ? null : 'redirect_uri_mismatch';
+    return uri === null || uri === code.challengeRedirectUri
+      ? null
+      : 'redirect_uri_mismatch';
   }
   if (uri === null) return 'redirect_uri_missing';
   return uri === code.redirectUri ? null : 'redirect_uri_mismatch';
@@ -1136,18 +1250,27 @@ async function rejectCodeReplay(
 ): Promise<never> {
   const { fastify } = ctx;
   const family = await fastify.db.transaction(async (tx) => {
-    const revoked = await fastify.repositories.refreshTokens.revokeFamilyByAuthorizationCode(
-      authCode.id,
+    const revoked =
+      await fastify.repositories.refreshTokens.revokeFamilyByAuthorizationCode(
+        authCode.id,
+        'code_replay',
+        tx
+      );
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
       'code_replay',
-      tx
+      authCode.userId,
+      {
+        tx,
+        revocation: {
+          ...(revoked.familyId === null
+            ? {}
+            : { refreshFamilyId: revoked.familyId }),
+          revokedRefreshCount: revoked.revokedCount,
+        },
+      }
     );
-    await emitRequestFailed(ctx, 'invalid_grant', 'code_replay', authCode.userId, {
-      tx,
-      revocation: {
-        ...(revoked.familyId === null ? {} : { refreshFamilyId: revoked.familyId }),
-        revokedRefreshCount: revoked.revokedCount,
-      },
-    });
     await emitFamilyRevoked(ctx, 'code_replay', authCode.userId, revoked, tx);
     return revoked.familyId;
   });
@@ -1171,12 +1294,16 @@ async function assertNotNamedLikeAResource(
   aud: string | readonly string[]
 ): Promise<void> {
   const { clientId, audience } = ctx.client;
-  if (![aud].flat().includes(clientId) || audience?.includes(clientId) === true) return;
+  if (![aud].flat().includes(clientId) || audience?.includes(clientId) === true)
+    return;
   const registered = await registeredResourcesOf(ctx.fastify, ctx.realmId, {
     resources: [clientId],
     scopes: [],
   });
-  if (!registered.some((entry) => entry.resource === clientId && isInForce(entry))) return;
+  if (
+    !registered.some((entry) => entry.resource === clientId && isInForce(entry))
+  )
+    return;
   await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_LISTED_REASON);
   throw new InvalidTargetError(RESOURCE_NOT_LISTED_DESCRIPTION);
 }
@@ -1217,8 +1344,15 @@ async function assertReservedAudiencesListed(
       'the admin API audience is issued only to a client that authenticates with private_key_jwt'
     );
   }
-  await emitRequestFailed(ctx, 'invalid_target', 'reserved_audience_not_listed', userId);
-  throw new InvalidTargetError('a QAuth API audience is issued only to a client that lists it');
+  await emitRequestFailed(
+    ctx,
+    'invalid_target',
+    'reserved_audience_not_listed',
+    userId
+  );
+  throw new InvalidTargetError(
+    'a QAuth API audience is issued only to a client that lists it'
+  );
 }
 
 /**
@@ -1275,20 +1409,41 @@ async function accessTokenSigningFor(
         })
       : []);
   if (withheldResources(aud, resources).length > 0) {
-    await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_APPROVED_REASON, userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_target',
+      RESOURCE_NOT_APPROVED_REASON,
+      userId
+    );
     throw new InvalidTargetError(RESOURCE_NOT_APPROVED_DESCRIPTION);
   }
   const choice = accessTokenAlgorithmOf(aud, resources);
   if (choice.kind === 'conflict') {
-    await emitRequestFailed(ctx, 'invalid_target', AUDIENCE_ALGORITHM_CONFLICT_REASON, userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_target',
+      AUDIENCE_ALGORITHM_CONFLICT_REASON,
+      userId
+    );
     throw new InvalidTargetError(AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION);
   }
   if (choice.kind === 'realm') return undefined;
   if (unlistedAlgorithmResources(listed, aud, resources).length > 0) {
-    await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_LISTED_REASON, userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_target',
+      RESOURCE_NOT_LISTED_REASON,
+      userId
+    );
     throw new InvalidTargetError(RESOURCE_NOT_LISTED_DESCRIPTION);
   }
-  if (!(await realmHoldsActiveTokenKey(ctx.fastify, ctx.realmId, choice.algorithm))) {
+  if (
+    !(await realmHoldsActiveTokenKey(
+      ctx.fastify,
+      ctx.realmId,
+      choice.algorithm
+    ))
+  ) {
     throw withEventReason(
       new Error(
         `The realm holds no active ${choice.algorithm} ${isMlDsaAlgorithm(choice.algorithm) ? 'ml_dsa_token_signing' : 'token_signing'} key, which a registered resource asked its access tokens be signed with`
@@ -1303,7 +1458,10 @@ async function accessTokenSigningFor(
  * Every audience a user grant's token may name (`resolveUserGrantAudience`):
  * the resources of the grant, or the client's own audience and its id.
  */
-function userGrantAudiences(client: OAuthClientLike, resources: readonly string[]): string[] {
+function userGrantAudiences(
+  client: OAuthClientLike,
+  resources: readonly string[]
+): string[] {
   return resources.length > 0
     ? [...resources]
     : [...userGrantDefaultAudience(client), client.clientId];
@@ -1368,7 +1526,12 @@ async function issuableScopes(
     dpopBound,
   });
   if (decision.audienceRefused) {
-    await emitRequestFailed(ctx, 'invalid_target', 'admin_audience_without_grant', eventUserId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_target',
+      'admin_audience_without_grant',
+      eventUserId
+    );
     throw new InvalidTargetError(
       'the admin API audience is issued only to an account that holds an admin grant'
     );
@@ -1394,12 +1557,22 @@ async function issuableScopes(
         : 'admin_without_passkey',
       eventUserId
     );
-    const description = adminPasskeyRefusal(namesAdmin, decision.passkeyEnrolled !== false);
-    throw namesAdmin ? new InvalidTargetError(description) : new InvalidScopeError(description);
+    const description = adminPasskeyRefusal(
+      namesAdmin,
+      decision.passkeyEnrolled !== false
+    );
+    throw namesAdmin
+      ? new InvalidTargetError(description)
+      : new InvalidScopeError(description);
   }
   if (decision.proofMissing && (namesAdmin || decision.scopes.length === 0)) {
     if (ctx.fastify.dpop && ctx.dpopThumbprint === undefined) {
-      await emitRequestFailed(ctx, 'invalid_dpop_proof', 'admin_token_without_dpop', eventUserId);
+      await emitRequestFailed(
+        ctx,
+        'invalid_dpop_proof',
+        'admin_token_without_dpop',
+        eventUserId
+      );
       throw new InvalidDpopProofError(
         'a token for the admin API, or with an admin scope, is issued only with a DPoP proof'
       );
@@ -1411,8 +1584,12 @@ async function issuableScopes(
       eventUserId
     );
     throw namesAdmin
-      ? new InvalidTargetError('the admin API audience is issued only in a DPoP-bound token')
-      : new InvalidScopeError('admin scopes are issued only in a DPoP-bound token');
+      ? new InvalidTargetError(
+          'the admin API audience is issued only in a DPoP-bound token'
+        )
+      : new InvalidScopeError(
+          'admin scopes are issued only in a DPoP-bound token'
+        );
   }
   if (decision.scopes.length === 0 && decision.withheld.length > 0) {
     // Named for what was withheld: an admin scope the grants do not give, or
@@ -1422,7 +1599,9 @@ async function issuableScopes(
       ? 'admin_scope_without_grant'
       : 'reserved_scope_not_issued';
     await emitRequestFailed(ctx, 'invalid_scope', reason, eventUserId);
-    throw new InvalidScopeError(`${decision.withheld.join(' ')} not issued to this account`);
+    throw new InvalidScopeError(
+      `${decision.withheld.join(' ')} not issued to this account`
+    );
   }
   return decision.scopes;
 }
@@ -1451,7 +1630,11 @@ async function handleAuthorizationCode(
   const { fastify, request, client, body, policy } = ctx;
 
   if (!client.grantTypes.includes('authorization_code')) {
-    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    await emitRequestFailed(
+      ctx,
+      'unauthorized_client',
+      'grant_type_not_allowed'
+    );
     // RFC 6749 5.2: client authenticated, but not authorized for this grant.
     throw new UnauthorizedClientError();
   }
@@ -1462,17 +1645,23 @@ async function handleAuthorizationCode(
   // is recognised as the replay it is (below) instead of looking like a code
   // that never existed. An unspent code past its expiry is as good as
   // unknown.
-  const authCode = await fastify.repositories.authorizationCodes.findByCodeIncludingUsed(
-    ctx.realmId,
-    body.code
-  );
+  const authCode =
+    await fastify.repositories.authorizationCodes.findByCodeIncludingUsed(
+      ctx.realmId,
+      body.code
+    );
   if (!authCode || (!authCode.used && authCode.expiresAt <= Date.now())) {
     await emitRequestFailed(ctx, 'invalid_grant', 'code_invalid');
     throw new InvalidGrantError('Invalid or expired authorization code');
   }
 
   if (authCode.oauthClientId !== client.id) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'client_mismatch', authCode.userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'client_mismatch',
+      authCode.userId
+    );
     throw new InvalidGrantError('Invalid or expired authorization code');
   }
 
@@ -1481,9 +1670,16 @@ async function handleAuthorizationCode(
   // `invalid_grant` (RFC 6749 §5.2), not a malformed request.
   const redirectRefusal = redirectUriRefusal(authCode, body.redirect_uri);
   if (redirectRefusal !== null) {
-    await emitRequestFailed(ctx, 'invalid_grant', redirectRefusal, authCode.userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      redirectRefusal,
+      authCode.userId
+    );
     throw new InvalidGrantError(
-      redirectRefusal === 'redirect_uri_missing' ? REDIRECT_URI_REQUIRED : UNUSABLE_CODE
+      redirectRefusal === 'redirect_uri_missing'
+        ? REDIRECT_URI_REQUIRED
+        : UNUSABLE_CODE
     );
   }
 
@@ -1519,17 +1715,32 @@ async function handleAuthorizationCode(
     // Downgrade defence first — a verifier with no bound challenge is rejected
     // regardless of environment (the resolver can never relax this floor).
     if (verifier !== undefined && verifier.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_grant', 'pkce_downgrade', authCode.userId);
+      await emitRequestFailed(
+        ctx,
+        'invalid_grant',
+        'pkce_downgrade',
+        authCode.userId
+      );
       throw new InvalidGrantError('Invalid or expired authorization code');
     }
     if (isPkceLessChallengeCode(authCode)) {
       const fields = firstPartyFieldsOf(client);
       if (fields === null || !waivesPkce(fields)) {
-        await emitRequestFailed(ctx, 'invalid_grant', 'pkce_required', authCode.userId);
+        await emitRequestFailed(
+          ctx,
+          'invalid_grant',
+          'pkce_required',
+          authCode.userId
+        );
         throw new InvalidGrantError('Invalid or expired authorization code');
       }
     } else if (policy.pkceRequired) {
-      await emitRequestFailed(ctx, 'invalid_grant', 'pkce_required', authCode.userId);
+      await emitRequestFailed(
+        ctx,
+        'invalid_grant',
+        'pkce_required',
+        authCode.userId
+      );
       throw new InvalidGrantError('Invalid or expired authorization code');
     } else {
       fastify.log.warn(
@@ -1544,9 +1755,15 @@ async function handleAuthorizationCode(
   // this is refused as a wrong verifier would be.
   const pkceValid =
     boundChallenge === null ||
-    (verifier !== undefined && fastify.pkceUtils.verifyCodeChallenge(verifier, boundChallenge));
+    (verifier !== undefined &&
+      fastify.pkceUtils.verifyCodeChallenge(verifier, boundChallenge));
   if (!pkceValid) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'pkce_mismatch', authCode.userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'pkce_mismatch',
+      authCode.userId
+    );
     throw new InvalidGrantError('Invalid or expired authorization code');
   }
 
@@ -1574,14 +1791,27 @@ async function handleAuthorizationCode(
     const extra = requestedResource.filter((r) => !codeResource.includes(r));
     if (extra.length > 0) {
       if (authCode.used) {
-        await emitRequestFailed(ctx, 'invalid_grant', 'resource_outside_binding', authCode.userId);
+        await emitRequestFailed(
+          ctx,
+          'invalid_grant',
+          'resource_outside_binding',
+          authCode.userId
+        );
         throw new InvalidGrantError('Invalid or expired authorization code');
       }
-      await emitRequestFailed(ctx, 'invalid_target', 'resource_outside_binding', authCode.userId);
-      throw new InvalidTargetError('requested resource is outside the authorization-code binding');
+      await emitRequestFailed(
+        ctx,
+        'invalid_target',
+        'resource_outside_binding',
+        authCode.userId
+      );
+      throw new InvalidTargetError(
+        'requested resource is outside the authorization-code binding'
+      );
     }
   }
-  const effectiveResource = requestedResource.length > 0 ? requestedResource : codeResource;
+  const effectiveResource =
+    requestedResource.length > 0 ? requestedResource : codeResource;
 
   // A spent code, presented by its own client with its redirect URI, its PKCE
   // verifier, its DPoP key and a resource inside its binding: a second valid
@@ -1598,7 +1828,10 @@ async function handleAuthorizationCode(
   // disablement's time and outlive the account being enabled again. An
   // earlier start only shortens the family under `sso_max_lifespan`.
   const issuedAt = Date.now();
-  const user = await fastify.repositories.users.findById(ctx.realmId, authCode.userId);
+  const user = await fastify.repositories.users.findById(
+    ctx.realmId,
+    authCode.userId
+  );
   if (!user) {
     // The code names no user any more, so the event has none. Answered as the
     // disabled user below is (RFC 6749 §5.2 `invalid_grant`), so the answer
@@ -1620,7 +1853,9 @@ async function handleAuthorizationCode(
     Math.min(authCode.createdAt, authCode.authTime ?? authCode.createdAt)
   );
   if (accountRefusal !== null) {
-    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
+    await spendGrant(() =>
+      fastify.repositories.authorizationCodes.markUsed(authCode.id)
+    );
     await emitRequestFailed(ctx, 'invalid_grant', accountRefusal, user.id);
     throw new InvalidGrantError(UNUSABLE_CODE);
   }
@@ -1632,7 +1867,9 @@ async function handleAuthorizationCode(
   // minted while its transaction was open.
   const clientRefusal = clientCredentialRefusal(client, authCode.createdAt);
   if (clientRefusal !== null) {
-    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
+    await spendGrant(() =>
+      fastify.repositories.authorizationCodes.markUsed(authCode.id)
+    );
     await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
     throw new InvalidGrantError(UNUSABLE_CODE);
   }
@@ -1649,8 +1886,15 @@ async function handleAuthorizationCode(
   try {
     enforceAgentScopeCap(authCode.scopes, toAgentScopeContext(client));
   } catch (err) {
-    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_exceeds_agent_mode', user.id);
+    await spendGrant(() =>
+      fastify.repositories.authorizationCodes.markUsed(authCode.id)
+    );
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_exceeds_agent_mode',
+      user.id
+    );
     throw err;
   }
 
@@ -1667,7 +1911,12 @@ async function handleAuthorizationCode(
   });
   const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const codeScopes = scopesTheCatalogOpens(
-    withoutUngrantedResourceScopes(authCode.scopes, client, effectiveResource, registered),
+    withoutUngrantedResourceScopes(
+      authCode.scopes,
+      client,
+      effectiveResource,
+      registered
+    ),
     client.clientId,
     catalog
   );
@@ -1676,12 +1925,23 @@ async function handleAuthorizationCode(
   try {
     validateScopes(
       codeScopes.join(' '),
-      scopeCeilingAt(withCatalogCeiling(client, catalog), effectiveResource, registered),
+      scopeCeilingAt(
+        withCatalogCeiling(client, catalog),
+        effectiveResource,
+        registered
+      ),
       toAgentScopeContext(client)
     );
   } catch (err) {
-    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    await spendGrant(() =>
+      fastify.repositories.authorizationCodes.markUsed(authCode.id)
+    );
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_not_allowed_for_client',
+      user.id
+    );
     throw err;
   }
 
@@ -1734,7 +1994,9 @@ async function handleAuthorizationCode(
   let familyBasis: ConsentBasis | null = null;
   if (client.grantTypes.includes('refresh_token')) {
     if (authCode.consentBasis === 'administrative') {
-      if (await administrativeFamilyStarts(ctx, authCode, agentCode, issuedAt)) {
+      if (
+        await administrativeFamilyStarts(ctx, authCode, agentCode, issuedAt)
+      ) {
         familyBasis = 'administrative';
       }
     } else if (authCode.remembered || !agentCode) {
@@ -1743,7 +2005,8 @@ async function handleAuthorizationCode(
         user.id,
         client.id
       );
-      if (consent && consentCovers(consent, codeScopes, effectiveResource)) familyBasis = 'user';
+      if (consent && consentCovers(consent, codeScopes, effectiveResource))
+        familyBasis = 'user';
     }
   }
   const familyCreatedAt = issuedAt;
@@ -1790,13 +2053,22 @@ async function handleAuthorizationCode(
   // mapped to concrete seconds in one place, and at most the admin ceiling for
   // the admin API's audience. Passed both as the signed `exp` override and the
   // response `expires_in` so they always agree.
-  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    aud
+  );
   // Not burned on a refusal, like a `resource` outside the binding: the client
   // may redeem the code again with a `resource` that names no such audience.
   await assertReservedAudiencesListed(ctx, aud, user.id);
   // The algorithm the resources ask for (#1177), not burned on a refusal
   // either: the client may redeem the code for one of them.
-  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
+  const accessTokenSigning = await accessTokenSigningFor(
+    ctx,
+    aud,
+    user.id,
+    registered
+  );
   // The client's ID-token algorithm (#1241), checked here for the same
   // reason: a realm that lost its key refuses before the code is spent.
   const idTokenSigning = codeScopes.includes('openid')
@@ -1813,7 +2085,8 @@ async function handleAuthorizationCode(
     authentication: { amr: authCode.amr },
   });
 
-  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const scopeString =
+    issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
   // BREAKING (#229, ADR-002): ONE trust-ordered resolution shared by the
   // access token AND the ID token, so the two can never disagree about the
@@ -1823,7 +2096,11 @@ async function handleAuthorizationCode(
   // BREAKING (#259, then ANT-2026-2O0T72HY): released only under the `email`
   // scope, in BOTH tokens. The access token is a JWT the client reads in the
   // same response as the ID token, so gating only the ID token gated nothing.
-  const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  const emailClaims = await resolveEmailClaimsForScopes(
+    fastify,
+    user,
+    issuedScopes
+  );
   // BREAKING (#755): `name` is released only under the `profile` scope, in the
   // ID token alone, through the same helper userinfo uses, so the two cannot
   // drift.
@@ -1937,7 +2214,10 @@ async function handleAuthorizationCode(
     : undefined;
   // Both settled before anything is recorded: a failure of either redeems
   // nothing, and no grant names a token that was never issued.
-  const [accessToken, idToken] = await Promise.all([signingAccessToken, signingIdToken]);
+  const [accessToken, idToken] = await Promise.all([
+    signingAccessToken,
+    signingIdToken,
+  ]);
 
   // Spend the code and store the refresh token it buys in ONE transaction, so
   // the grant is never observable in between: code already used, refresh
@@ -1976,9 +2256,10 @@ async function handleAuthorizationCode(
           consentBasis: refresh.consentBasis,
           // The sign-in behind the code, which every rotation copies (#662,
           // #1176).
-          authTime: signIn.authTime ?? null,
+          authTime: authCode.authTime ?? null,
           amr: signIn.amr === undefined ? null : [...signIn.amr],
           upstream: signIn.upstream ?? null,
+          silentSignIn: authCode.silentSignIn ?? null,
           expiresAt: refresh.expiresAt,
           scopes: codeScopes,
           // RFC 8707: carry the resource set onto the refresh token so subsequent
@@ -2006,20 +2287,34 @@ async function handleAuthorizationCode(
         grantType: body.grant_type,
         scopes: issuedScopes,
         audience: audToArray(tokenAud),
-        ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
+        ...(effectiveResource.length > 0
+          ? { resources: effectiveResource }
+          : {}),
         expiresIn: accessTokenExpiresIn,
         ...(refresh ? { refreshFamilyId: refresh.familyId } : {}),
       },
-      { tx, realmId: ctx.realmId, userId: user.id, clientId: client.clientId, actor: 'client' }
+      {
+        tx,
+        realmId: ctx.realmId,
+        userId: user.id,
+        clientId: client.clientId,
+        actor: 'client',
+      }
     );
     return true;
   });
   if (redeemed === undefined) return rejectCodeReplay(ctx, authCode);
 
   // Token issuance metrics (#126).
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'authorization_code' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'authorization_code',
+  });
   if (refresh) {
-    fastify.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'authorization_code' });
+    fastify.metrics.tokensIssued.inc({
+      type: 'refresh',
+      grant_type: 'authorization_code',
+    });
   }
 
   return {
@@ -2078,21 +2373,38 @@ async function rejectDeviceCodeReplay(
 ): Promise<never> {
   const { fastify } = ctx;
   await markDeviceReplay(fastify.redis, found);
-  const familyId = (await readDeviceRedemption(fastify.redis, found))?.refreshFamilyId ?? null;
+  const familyId =
+    (await readDeviceRedemption(fastify.redis, found))?.refreshFamilyId ?? null;
   await fastify.db.transaction(async (tx) => {
     const revokedCount =
       familyId === null
         ? 0
-        : await fastify.repositories.refreshTokens.revokeFamily(familyId, 'device_code_replay', tx);
-    await emitRequestFailed(ctx, 'invalid_grant', 'device_code_replay', userId, {
-      tx,
-      revocation: {
-        ...(familyId === null ? {} : { refreshFamilyId: familyId }),
-        revokedRefreshCount: revokedCount,
-      },
-    });
+        : await fastify.repositories.refreshTokens.revokeFamily(
+            familyId,
+            'device_code_replay',
+            tx
+          );
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'device_code_replay',
+      userId,
+      {
+        tx,
+        revocation: {
+          ...(familyId === null ? {} : { refreshFamilyId: familyId }),
+          revokedRefreshCount: revokedCount,
+        },
+      }
+    );
     if (userId !== null) {
-      await emitFamilyRevoked(ctx, 'device_code_replay', userId, { familyId, revokedCount }, tx);
+      await emitFamilyRevoked(
+        ctx,
+        'device_code_replay',
+        userId,
+        { familyId, revokedCount },
+        tx
+      );
     }
   });
   await revokeGrantAccessTokens(
@@ -2122,13 +2434,21 @@ async function handleDeviceCode(
   const { fastify, client, body } = ctx;
 
   if (!client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE)) {
-    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    await emitRequestFailed(
+      ctx,
+      'unauthorized_client',
+      'grant_type_not_allowed'
+    );
     throw new UnauthorizedClientError();
   }
 
   // Only in the request's realm, and only by its hash: an unknown code, one
   // of another realm and one whose keys have gone answer alike.
-  const found = await findDeviceAuthorization(fastify.redis, ctx.realmId, body.device_code);
+  const found = await findDeviceAuthorization(
+    fastify.redis,
+    ctx.realmId,
+    body.device_code
+  );
   if (found === undefined) {
     await emitRequestFailed(ctx, 'invalid_grant', 'device_code_invalid');
     throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
@@ -2139,20 +2459,35 @@ async function handleDeviceCode(
     throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
   }
 
-  const decision = await readDeviceDecision(fastify.redis, ctx.realmId, found.codeHash);
-  const approval = decision?.kind === 'approved' ? decision.approval : undefined;
+  const decision = await readDeviceDecision(
+    fastify.redis,
+    ctx.realmId,
+    found.codeHash
+  );
+  const approval =
+    decision?.kind === 'approved' ? decision.approval : undefined;
 
   // Redeemed before: a replay, which revokes what the redemption issued, or
   // a code a refusal spent, which issued nothing.
   const redemption = await readDeviceRedemption(fastify.redis, found);
   if (redemption !== undefined) {
-    return refuseRedeemedDeviceCode(ctx, found, redemption, approval?.userId ?? null);
+    return refuseRedeemedDeviceCode(
+      ctx,
+      found,
+      redemption,
+      approval?.userId ?? null
+    );
   }
 
   // RFC 8628 §3.5 `expired_token`: the device starts again. An approval the
   // device did not collect in time expires with the codes.
   if (record.expiresAt <= Date.now()) {
-    await emitRequestFailed(ctx, 'expired_token', 'device_code_expired', approval?.userId ?? null);
+    await emitRequestFailed(
+      ctx,
+      'expired_token',
+      'device_code_expired',
+      approval?.userId ?? null
+    );
     throw new DeviceGrantError('expired_token');
   }
 
@@ -2170,7 +2505,12 @@ async function handleDeviceCode(
     throw new DeviceGrantError('access_denied');
   }
 
-  return issueDeviceCodeTokens(ctx, found, decision.decidedAt, decision.approval);
+  return issueDeviceCodeTokens(
+    ctx,
+    found,
+    decision.decidedAt,
+    decision.approval
+  );
 }
 
 /** The person's access ended after they approved the device: the approval's row is spent. */
@@ -2201,15 +2541,28 @@ async function issueDeviceCodeTokens(
   // RFC 8707 §2: a `resource` in the token request narrows the resources the
   // device authorization request named, never widens them.
   const requestedResource = body.resource ?? [];
-  if (requestedResource.some((resource) => !record.resources.includes(resource))) {
-    await emitRequestFailed(ctx, 'invalid_target', 'resource_outside_binding', approval.userId);
-    throw new InvalidTargetError('requested resource is outside the device authorization binding');
+  if (
+    requestedResource.some((resource) => !record.resources.includes(resource))
+  ) {
+    await emitRequestFailed(
+      ctx,
+      'invalid_target',
+      'resource_outside_binding',
+      approval.userId
+    );
+    throw new InvalidTargetError(
+      'requested resource is outside the device authorization binding'
+    );
   }
-  const effectiveResource = requestedResource.length > 0 ? requestedResource : record.resources;
+  const effectiveResource =
+    requestedResource.length > 0 ? requestedResource : record.resources;
 
   // When the grant is issued, taken before the account is read (#748).
   const issuedAt = Date.now();
-  const user = await fastify.repositories.users.findById(ctx.realmId, approval.userId);
+  const user = await fastify.repositories.users.findById(
+    ctx.realmId,
+    approval.userId
+  );
   if (!user) {
     await burn();
     await emitRequestFailed(ctx, 'invalid_grant', 'user_not_found');
@@ -2239,7 +2592,10 @@ async function issueDeviceCodeTokens(
     signedOutSinceApproval(
       fastify,
       ctx.realmId,
-      { signedInAt: Math.min(decidedAt, approval.authTime ?? decidedAt), usedAt: decidedAt },
+      {
+        signedInAt: Math.min(decidedAt, approval.authTime ?? decidedAt),
+        usedAt: decidedAt,
+      },
       tx
     );
   if (await signedOut()) {
@@ -2252,7 +2608,12 @@ async function issueDeviceCodeTokens(
     enforceAgentScopeCap(record.scopes, toAgentScopeContext(client));
   } catch (err) {
     await burn();
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_exceeds_agent_mode', user.id);
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_exceeds_agent_mode',
+      user.id
+    );
     throw err;
   }
 
@@ -2264,7 +2625,12 @@ async function issueDeviceCodeTokens(
   });
   const catalog = await scopeCatalogOf(fastify, ctx.realmId);
   const grantScopes = scopesTheCatalogOpens(
-    withoutUngrantedResourceScopes(record.scopes, client, effectiveResource, registered),
+    withoutUngrantedResourceScopes(
+      record.scopes,
+      client,
+      effectiveResource,
+      registered
+    ),
     client.clientId,
     catalog
   );
@@ -2272,12 +2638,21 @@ async function issueDeviceCodeTokens(
   try {
     validateScopes(
       grantScopes.join(' '),
-      scopeCeilingAt(withCatalogCeiling(client, catalog), effectiveResource, registered),
+      scopeCeilingAt(
+        withCatalogCeiling(client, catalog),
+        effectiveResource,
+        registered
+      ),
       toAgentScopeContext(client)
     );
   } catch (err) {
     await burn();
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_not_allowed_for_client',
+      user.id
+    );
     throw err;
   }
 
@@ -2288,13 +2663,17 @@ async function issueDeviceCodeTokens(
   // (ADR-020 §3), so the basis is always the user's own consent.
   const agentGrant = approval.agentClient || isAgentClient(client);
   let familyBasis: ConsentBasis | null = null;
-  if (client.grantTypes.includes('refresh_token') && (approval.remembered || !agentGrant)) {
+  if (
+    client.grantTypes.includes('refresh_token') &&
+    (approval.remembered || !agentGrant)
+  ) {
     const consent = await fastify.repositories.oauthConsents.findActive(
       ctx.realmId,
       user.id,
       client.id
     );
-    if (consent && consentCovers(consent, grantScopes, effectiveResource)) familyBasis = 'user';
+    if (consent && consentCovers(consent, grantScopes, effectiveResource))
+      familyBasis = 'user';
   }
   const familyCreatedAt = issuedAt;
   const refresh =
@@ -2320,9 +2699,18 @@ async function issueDeviceCodeTokens(
   const signIn = recordedSignIn(approval);
 
   const aud = resolveUserGrantAudience(client, effectiveResource);
-  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    aud
+  );
   await assertReservedAudiencesListed(ctx, aud, user.id);
-  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
+  const accessTokenSigning = await accessTokenSigningFor(
+    ctx,
+    aud,
+    user.id,
+    registered
+  );
   const idTokenSigning = grantScopes.includes('openid')
     ? await idTokenSigningOf(fastify, ctx.realmId, client)
     : undefined;
@@ -2332,8 +2720,13 @@ async function issueDeviceCodeTokens(
     aud,
     authentication: { amr: approval.amr },
   });
-  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
-  const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  const scopeString =
+    issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const emailClaims = await resolveEmailClaimsForScopes(
+    fastify,
+    user,
+    issuedScopes
+  );
   const profileClaims = await resolveProfileClaimsForScopes(
     fastify,
     requestRealm(request),
@@ -2394,13 +2787,22 @@ async function issueDeviceCodeTokens(
         idTokenSigning
       )
     : undefined;
-  const [accessToken, idToken] = await Promise.all([signingAccessToken, signingIdToken]);
+  const [accessToken, idToken] = await Promise.all([
+    signingAccessToken,
+    signingIdToken,
+  ]);
 
   // Redeemed once (RFC 8628 §3.5): the redemption is recorded before the
   // tokens are, so of two requests only one issues them. A failure after it
   // leaves the device code spent: the device starts again, and nothing was
   // issued.
-  if (!(await redeemDeviceAuthorization(fastify.redis, found, refresh?.familyId ?? null))) {
+  if (
+    !(await redeemDeviceAuthorization(
+      fastify.redis,
+      found,
+      refresh?.familyId ?? null
+    ))
+  ) {
     const redemption = await readDeviceRedemption(fastify.redis, found);
     if (redemption !== undefined) {
       return refuseRedeemedDeviceCode(ctx, found, redemption, user.id);
@@ -2430,9 +2832,10 @@ async function issueDeviceCodeTokens(
           familyCreatedAt: refresh.familyCreatedAt,
           familySessionExpiresAt: refresh.familySessionExpiresAt,
           consentBasis: refresh.consentBasis,
-          authTime: signIn.authTime ?? null,
+          authTime: approval.authTime,
           amr: signIn.amr === undefined ? null : [...signIn.amr],
           upstream: signIn.upstream ?? null,
+          silentSignIn: approval.silentSignIn ?? null,
           expiresAt: refresh.expiresAt,
           scopes: grantScopes,
           resource: effectiveResource,
@@ -2443,7 +2846,8 @@ async function issueDeviceCodeTokens(
       // Read again under the realm's token lock, which the new family holds: a
       // sign-out that committed since the check above is seen here, and one
       // that starts now waits for this family and revokes it.
-      if (await signedOut(tx)) throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+      if (await signedOut(tx))
+        throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
     }
     // Recorded against the device authorization and the family, before the
     // commit, so a second redemption can revoke it.
@@ -2458,21 +2862,39 @@ async function issueDeviceCodeTokens(
         grantType: body.grant_type,
         scopes: issuedScopes,
         audience: audToArray(tokenAud),
-        ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
+        ...(effectiveResource.length > 0
+          ? { resources: effectiveResource }
+          : {}),
         expiresIn: accessTokenExpiresIn,
         ...(refresh ? { refreshFamilyId: refresh.familyId } : {}),
       },
-      { tx, realmId: ctx.realmId, userId: user.id, clientId: client.clientId, actor: 'client' }
+      {
+        tx,
+        realmId: ctx.realmId,
+        userId: user.id,
+        clientId: client.clientId,
+        actor: 'client',
+      }
     );
   });
   try {
     await issuing;
   } catch (err) {
-    await markDeviceRedemptionSpent(fastify.redis, found).catch((markError: unknown) => {
-      request.log.error({ err: markError }, 'device redemption not marked spent');
-    });
+    await markDeviceRedemptionSpent(fastify.redis, found).catch(
+      (markError: unknown) => {
+        request.log.error(
+          { err: markError },
+          'device redemption not marked spent'
+        );
+      }
+    );
     if (err instanceof DeviceApprovalEndedError) {
-      await emitRequestFailed(ctx, 'invalid_grant', 'device_approval_ended', user.id);
+      await emitRequestFailed(
+        ctx,
+        'invalid_grant',
+        'device_approval_ended',
+        user.id
+      );
       throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
     }
     throw err;
@@ -2483,8 +2905,15 @@ async function issueDeviceCodeTokens(
     return rejectDeviceCodeReplay(ctx, found, user.id);
   }
 
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'device_code' });
-  if (refresh) fastify.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'device_code' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'device_code',
+  });
+  if (refresh)
+    fastify.metrics.tokensIssued.inc({
+      type: 'refresh',
+      grant_type: 'device_code',
+    });
 
   return {
     ...tokenMembers('access_token', accessToken),
@@ -2514,15 +2943,23 @@ async function serviceAccountSubject(
   ctx: HandlerContext<TokenExchangeClientCredsBody>
 ): Promise<string | null> {
   const { fastify, client } = ctx;
-  const serviceAccount = await fastify.repositories.serviceAccounts.findByClient(
-    ctx.realmId,
-    client.id
-  );
+  const serviceAccount =
+    await fastify.repositories.serviceAccounts.findByClient(
+      ctx.realmId,
+      client.id
+    );
   if (serviceAccount === undefined) return null;
-  const refused = serviceAccountRefusal(requestRealm(ctx.request), serviceAccount, client);
+  const refused = serviceAccountRefusal(
+    requestRealm(ctx.request),
+    serviceAccount,
+    client
+  );
   const user =
     refused === null
-      ? await fastify.repositories.users.findById(ctx.realmId, serviceAccount.userId)
+      ? await fastify.repositories.users.findById(
+          ctx.realmId,
+          serviceAccount.userId
+        )
       : undefined;
   // The token's `iat` is in whole seconds: the account must be usable from
   // that second on, or the admin API would refuse the token it got (#748).
@@ -2570,7 +3007,11 @@ async function handleClientCredentials(
   const { fastify, request, client, body, policy } = ctx;
 
   if (!client.grantTypes.includes('client_credentials')) {
-    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    await emitRequestFailed(
+      ctx,
+      'unauthorized_client',
+      'grant_type_not_allowed'
+    );
     // RFC 6749 5.2: client authenticated, but not authorized for this grant.
     throw new UnauthorizedClientError();
   }
@@ -2588,12 +3029,23 @@ async function handleClientCredentials(
   //
   // The realm's scope catalog (#702) narrows the allowlist: a scope of the
   // catalog not open to this client is refused, whatever its list holds.
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, ctx.realmId)
+  );
   let grantedScopes: string[];
   try {
-    grantedScopes = validateScopes(body.scope, ceiling.scopes, toAgentScopeContext(client));
+    grantedScopes = validateScopes(
+      body.scope,
+      ceiling.scopes,
+      toAgentScopeContext(client)
+    );
   } catch (err) {
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client');
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_not_allowed_for_client'
+    );
     throw err;
   }
 
@@ -2604,7 +3056,11 @@ async function handleClientCredentials(
   if (grantAllowlist !== null) {
     const outside = grantedScopes.filter((scope) => !grantAllowlist.has(scope));
     if (outside.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_scope', 'scope_not_allowed_for_grant');
+      await emitRequestFailed(
+        ctx,
+        'invalid_scope',
+        'scope_not_allowed_for_grant'
+      );
       throw new InvalidScopeError(
         `${outside.join(' ')} not permitted for this client with the client_credentials grant`
       );
@@ -2616,7 +3072,9 @@ async function handleClientCredentials(
   // practice for client_credentials tokens.
   if (grantedScopes.length === 0) {
     await emitRequestFailed(ctx, 'invalid_scope', 'scope_required');
-    throw new InvalidScopeError('client_credentials grant requires at least one scope');
+    throw new InvalidScopeError(
+      'client_credentials grant requires at least one scope'
+    );
   }
 
   // RFC 8707 §2.2: machine clients MAY include `resource` to scope the
@@ -2629,11 +3087,19 @@ async function handleClientCredentials(
   const requestedResource = body.resource ?? [];
   if (requestedResource.length > 0) {
     const allowedAudience =
-      client.audience && client.audience.length > 0 ? client.audience : [client.clientId];
+      client.audience && client.audience.length > 0
+        ? client.audience
+        : [client.clientId];
     const extra = requestedResource.filter((r) => !allowedAudience.includes(r));
     if (extra.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_target', 'resource_outside_client_audience');
-      throw new InvalidTargetError('requested resource is outside the client audience allowlist');
+      await emitRequestFailed(
+        ctx,
+        'invalid_target',
+        'resource_outside_client_audience'
+      );
+      throw new InvalidTargetError(
+        'requested resource is outside the client audience allowlist'
+      );
     }
   }
 
@@ -2641,15 +3107,26 @@ async function handleClientCredentials(
   await assertNotNamedLikeAResource(ctx, aud);
   // Access-token lifespan under the environment policy (ADR-008 §5, #197);
   // for the admin API's audience, the realm's admin token lifetime.
-  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    aud
+  );
   await assertReservedAudiencesListed(ctx, aud, serviceAccountUserId);
   // The algorithm the resources ask for (#1177).
-  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, serviceAccountUserId);
+  const accessTokenSigning = await accessTokenSigningFor(
+    ctx,
+    aud,
+    serviceAccountUserId
+  );
   // A service account's token is an admin token and nothing else (#522): it
   // names the account, which other resource servers would read as a person.
   if (
     serviceAccountUserId !== null &&
-    !(audToArray(aud).length === 1 && audToArray(aud)[0] === API_FAMILY_AUDIENCES.admin)
+    !(
+      audToArray(aud).length === 1 &&
+      audToArray(aud)[0] === API_FAMILY_AUDIENCES.admin
+    )
   ) {
     await emitRequestFailed(
       ctx,
@@ -2706,7 +3183,9 @@ async function handleClientCredentials(
   // so the event has no subject and its actor is the client. Only an agent
   // client (fail-closed `isAgentClient`) has its effective scope mode
   // recorded; an ordinary machine client records none.
-  const scopeMode = isAgentClient(client) ? highestAgentModeInScopes(issuedScopes) : null;
+  const scopeMode = isAgentClient(client)
+    ? highestAgentModeInScopes(issuedScopes)
+    : null;
   await emitUserEvent(
     request,
     TOKEN_ISSUED,
@@ -2721,14 +3200,19 @@ async function handleClientCredentials(
     {
       realmId: ctx.realmId,
       // A service account's token names its account (#522).
-      ...(serviceAccountUserId === null ? {} : { userId: serviceAccountUserId }),
+      ...(serviceAccountUserId === null
+        ? {}
+        : { userId: serviceAccountUserId }),
       clientId: client.clientId,
       actor: 'client',
     }
   );
 
   // Token issuance metrics (#126). No refresh token on client_credentials.
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'client_credentials' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'client_credentials',
+  });
 
   return {
     ...tokenMembers('access_token', accessToken),
@@ -2755,12 +3239,17 @@ async function handleClientCredentials(
  * strings allows nothing, so a malformed value refuses every scope rather
  * than lifting the narrowing.
  */
-function clientCredentialsScopeAllowlist(client: OAuthClientLike): ReadonlySet<string> | null {
+function clientCredentialsScopeAllowlist(
+  client: OAuthClientLike
+): ReadonlySet<string> | null {
   const list: unknown = client.clientCredentialsScopes;
   if (list === null || list === undefined) {
-    return isCimdClient({ metadata: client.metadata ?? null }) ? new Set<string>() : null;
+    return isCimdClient({ metadata: client.metadata ?? null })
+      ? new Set<string>()
+      : null;
   }
-  return Array.isArray(list) && list.every((scope) => typeof scope === 'string' && scope.length > 0)
+  return Array.isArray(list) &&
+    list.every((scope) => typeof scope === 'string' && scope.length > 0)
     ? new Set<string>(list)
     : new Set<string>();
 }
@@ -2787,15 +3276,25 @@ async function rejectRefreshTokenReplay(
 ): Promise<never> {
   const { fastify } = ctx;
   await fastify.db.transaction(async (tx) => {
-    const revokedRefreshCount = await fastify.repositories.refreshTokens.revokeFamily(
-      storedToken.familyId,
-      'replay_detected',
-      tx
+    const revokedRefreshCount =
+      await fastify.repositories.refreshTokens.revokeFamily(
+        storedToken.familyId,
+        'replay_detected',
+        tx
+      );
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'refresh_replay',
+      storedToken.userId,
+      {
+        tx,
+        revocation: {
+          refreshFamilyId: storedToken.familyId,
+          revokedRefreshCount,
+        },
+      }
     );
-    await emitRequestFailed(ctx, 'invalid_grant', 'refresh_replay', storedToken.userId, {
-      tx,
-      revocation: { refreshFamilyId: storedToken.familyId, revokedRefreshCount },
-    });
     await emitFamilyRevoked(
       ctx,
       'refresh_replay',
@@ -2827,10 +3326,16 @@ function administrativeConsentStandsFor(
 
 /** Whether a session, as its row stands, is live at `now`: not ended, and before its absolute end. */
 function sessionLiveAt(
-  session: { readonly revokedAt: number | null; readonly expiresAt: number } | undefined,
+  session:
+    | { readonly revokedAt: number | null; readonly expiresAt: number }
+    | undefined,
   now: number
 ): boolean {
-  return session !== undefined && session.revokedAt === null && session.expiresAt > now;
+  return (
+    session !== undefined &&
+    session.revokedAt === null &&
+    session.expiresAt > now
+  );
 }
 
 /**
@@ -2859,10 +3364,15 @@ async function administrativeFamilyStarts(
   agentCode: boolean,
   now: number
 ): Promise<boolean> {
-  if (agentCode || !administrativeConsentStandsFor(ctx.client, authCode.scopes)) return false;
+  if (agentCode || !administrativeConsentStandsFor(ctx.client, authCode.scopes))
+    return false;
   const sessionId = authCode.sessionId ?? null;
-  if (sessionId === null || (authCode.sessionExpiresAt ?? null) === null) return false;
-  const session = await ctx.fastify.repositories.sessions.findById(ctx.realmId, sessionId);
+  if (sessionId === null || (authCode.sessionExpiresAt ?? null) === null)
+    return false;
+  const session = await ctx.fastify.repositories.sessions.findById(
+    ctx.realmId,
+    sessionId
+  );
   return sessionLiveAt(session, now);
 }
 
@@ -2883,16 +3393,23 @@ async function administrativeFamilyStarts(
  */
 async function administrativeFamilyLapse(
   ctx: HandlerContext<TokenExchangeRefreshBody>,
-  storedToken: { readonly familyId: string; readonly scopes: readonly string[] },
+  storedToken: {
+    readonly familyId: string;
+    readonly scopes: readonly string[];
+  },
   now: number
 ): Promise<{ readonly reason: string; readonly revoked: string } | null> {
   if (!administrativeConsentStandsFor(ctx.client, storedToken.scopes)) {
-    return { reason: 'administrative_consent_lapsed', revoked: 'administrative_consent_lapsed' };
+    return {
+      reason: 'administrative_consent_lapsed',
+      revoked: 'administrative_consent_lapsed',
+    };
   }
-  const session = await ctx.fastify.repositories.refreshTokens.findFamilySession(
-    ctx.realmId,
-    storedToken.familyId
-  );
+  const session =
+    await ctx.fastify.repositories.refreshTokens.findFamilySession(
+      ctx.realmId,
+      storedToken.familyId
+    );
   if (!sessionLiveAt(session, now)) {
     return { reason: 'refresh_family_session_ended', revoked: 'session_ended' };
   }
@@ -2946,7 +3463,11 @@ async function handleRefreshToken(
   void policy.refreshRotationRequired;
 
   if (!client.grantTypes.includes('refresh_token')) {
-    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    await emitRequestFailed(
+      ctx,
+      'unauthorized_client',
+      'grant_type_not_allowed'
+    );
     throw new UnauthorizedClientError();
   }
 
@@ -2956,10 +3477,11 @@ async function handleRefreshToken(
   // revoked token is detectable; downstream checks enforce liveness. Only a
   // token of the request's realm is found (#489): another realm's token is
   // unknown here, and never reaches the replay logic that revokes a family.
-  const storedToken = await fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked(
-    ctx.realmId,
-    presentedHash
-  );
+  const storedToken =
+    await fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked(
+      ctx.realmId,
+      presentedHash
+    );
 
   if (!storedToken) {
     await emitRequestFailed(ctx, 'invalid_grant', 'refresh_token_unknown');
@@ -2970,7 +3492,12 @@ async function handleRefreshToken(
   // Cross-client replay must never be able to fan out family revocation
   // on another client's tokens.
   if (storedToken.oauthClientId !== client.id) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'client_mismatch', storedToken.userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'client_mismatch',
+      storedToken.userId
+    );
     throw new InvalidGrantError('Invalid or expired refresh token');
   }
 
@@ -2979,7 +3506,12 @@ async function handleRefreshToken(
   // holds a rotated copy but not the key cannot revoke the client's family.
   const refreshBinding = dpopBindingRefusal(ctx, storedToken.cnfJkt);
   if (refreshBinding) {
-    await emitRequestFailed(ctx, refreshBinding.error, refreshBinding.reason, storedToken.userId);
+    await emitRequestFailed(
+      ctx,
+      refreshBinding.error,
+      refreshBinding.reason,
+      storedToken.userId
+    );
     throw refreshBinding.error === 'invalid_grant'
       ? new InvalidGrantError('Invalid or expired refresh token')
       : new InvalidDpopProofError();
@@ -3006,13 +3538,26 @@ async function handleRefreshToken(
     storedToken.consentBasis
   );
   if (refreshFamilyEnded(familyEnd, now)) {
-    await fastify.repositories.refreshTokens.revokeFamily(storedToken.familyId, 'family_expired');
-    await emitRequestFailed(ctx, 'invalid_grant', 'refresh_family_expired', storedToken.userId);
+    await fastify.repositories.refreshTokens.revokeFamily(
+      storedToken.familyId,
+      'family_expired'
+    );
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'refresh_family_expired',
+      storedToken.userId
+    );
     throw new InvalidGrantError('Invalid or expired refresh token');
   }
 
   if (storedToken.expiresAt <= now) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'refresh_token_expired', storedToken.userId);
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'refresh_token_expired',
+      storedToken.userId
+    );
     throw new InvalidGrantError('Invalid or expired refresh token');
   }
 
@@ -3023,7 +3568,10 @@ async function handleRefreshToken(
   // rotation the previous release made after the account was enabled again,
   // or one that read the account as enabled while the disabling transaction
   // was still open, is no newer a grant than the token it replaced.
-  const user = await fastify.repositories.users.findById(ctx.realmId, storedToken.userId);
+  const user = await fastify.repositories.users.findById(
+    ctx.realmId,
+    storedToken.userId
+  );
   if (!user) {
     await emitRequestFailed(ctx, 'invalid_grant', 'user_not_found');
     throw new InvalidGrantError('Invalid or expired refresh token');
@@ -3064,7 +3612,10 @@ async function handleRefreshToken(
   if (storedToken.consentBasis === 'administrative') {
     const lapse = await administrativeFamilyLapse(ctx, storedToken, now);
     if (lapse !== null) {
-      await fastify.repositories.refreshTokens.revokeFamily(storedToken.familyId, lapse.revoked);
+      await fastify.repositories.refreshTokens.revokeFamily(
+        storedToken.familyId,
+        lapse.revoked
+      );
       await emitRequestFailed(ctx, 'invalid_grant', lapse.reason, user.id);
       throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
     }
@@ -3080,12 +3631,20 @@ async function handleRefreshToken(
   if (requestedResource.length > 0) {
     const extra = requestedResource.filter((r) => !storedResource.includes(r));
     if (extra.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_target', 'resource_outside_binding', user.id);
-      throw new InvalidTargetError('requested resource is outside the refresh-token binding');
+      await emitRequestFailed(
+        ctx,
+        'invalid_target',
+        'resource_outside_binding',
+        user.id
+      );
+      throw new InvalidTargetError(
+        'requested resource is outside the refresh-token binding'
+      );
     }
   }
   // Read before the scope ceiling below, which depends on it (#1087).
-  const effectiveResource = requestedResource.length > 0 ? requestedResource : storedResource;
+  const effectiveResource =
+    requestedResource.length > 0 ? requestedResource : storedResource;
 
   // Down-scoping: request narrower scope or keep original set.
   // Upscoping (any scope not in the original set) → invalid_scope.
@@ -3095,12 +3654,21 @@ async function handleRefreshToken(
     // rotated token, so a repeated name would grow the stored list on every
     // refresh. Membership goes through a Set, so the check is linear however
     // long the stored list already is.
-    const requested = [...new Set(body.scope.split(/\s+/).filter((s) => s.length > 0))];
+    const requested = [
+      ...new Set(body.scope.split(/\s+/).filter((s) => s.length > 0)),
+    ];
     const original = new Set(storedToken.scopes);
     const extraneous = requested.filter((s) => !original.has(s));
     if (extraneous.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_scope', 'scope_exceeds_refresh_token', user.id);
-      throw new InvalidScopeError(`${extraneous.join(' ')} not in original refresh token scope`);
+      await emitRequestFailed(
+        ctx,
+        'invalid_scope',
+        'scope_exceeds_refresh_token',
+        user.id
+      );
+      throw new InvalidScopeError(
+        `${extraneous.join(' ')} not in original refresh token scope`
+      );
     }
     grantedScopes = requested;
   } else {
@@ -3135,7 +3703,10 @@ async function handleRefreshToken(
     resources: userGrantAudiences(client, effectiveResource),
     scopes: grantedScopes,
   });
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, ctx.realmId)
+  );
   grantedScopes = withoutUngrantedResourceScopes(
     grantedScopes,
     client,
@@ -3149,7 +3720,12 @@ async function handleRefreshToken(
       toAgentScopeContext(client)
     );
   } catch (err) {
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', user.id);
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_not_allowed_for_client',
+      user.id
+    );
     throw err;
   }
 
@@ -3184,20 +3760,35 @@ async function handleRefreshToken(
   // A QAuth API audience only when a `resource` named it (#509).
   const aud = resolveUserGrantAudience(client, effectiveResource);
   // Access-token lifespan under the environment policy (ADR-008 §5, #197).
-  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    aud
+  );
   await assertReservedAudiencesListed(ctx, aud, user.id);
   // The algorithm the resources ask for (#1177), read again on every
   // refresh: a resource that changed its algorithm since gets the new one,
   // and the presented refresh token stays live when it is refused.
-  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
+  const accessTokenSigning = await accessTokenSigningFor(
+    ctx,
+    aud,
+    user.id,
+    registered
+  );
   // An admin token comes only from a family bound to a DPoP key since its
   // start (#520): a family issued unbound, before admin tokens needed a
   // proof, never turns into one under whatever key the request proves now.
   // The admin audience is refused, as a key change is (a new sign-in), and
   // the admin scopes are withheld. A bound family passed its key check above.
-  const familyBound = storedToken.cnfJkt !== null && storedToken.cnfJkt !== undefined;
+  const familyBound =
+    storedToken.cnfJkt !== null && storedToken.cnfJkt !== undefined;
   if (!familyBound && [aud].flat().includes(API_FAMILY_AUDIENCES.admin)) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'admin_refresh_token_unbound', user.id);
+    await emitRequestFailed(
+      ctx,
+      'invalid_grant',
+      'admin_refresh_token_unbound',
+      user.id
+    );
     throw new InvalidGrantError(
       'a refresh token bound to no DPoP key refreshes no admin token: sign in again'
     );
@@ -3209,7 +3800,12 @@ async function handleRefreshToken(
     ctx,
     // The sign-in that started the family (#623): a refresh asks for no new
     // passkey, and the family ends with the session behind it.
-    { userId: user.id, scopes: grantedScopes, aud, authentication: { amr: storedToken.amr } },
+    {
+      userId: user.id,
+      scopes: grantedScopes,
+      aud,
+      authentication: { amr: storedToken.amr },
+    },
     user.id,
     familyBound
   );
@@ -3222,14 +3818,20 @@ async function handleRefreshToken(
   const familyScopes = familyBound
     ? grantedScopes
     : grantedScopes.filter(
-        (scope) => !isReservedQauthScope(scope) || familyScopeOf(scope) !== undefined
+        (scope) =>
+          !isReservedQauthScope(scope) || familyScopeOf(scope) !== undefined
       );
 
-  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const scopeString =
+    issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
   // BREAKING (#229): trust-ordered resolution; omitted when unverified. Only
   // under the refreshed grant's `email` scope (ANT-2026-2O0T72HY).
-  const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  const emailClaims = await resolveEmailClaimsForScopes(
+    fastify,
+    user,
+    issuedScopes
+  );
   // The realm's token mappers (#703), read again on every refresh, so a
   // changed role, group or attribute reaches the next access token.
   const mapped = await resolveMappedClaims(fastify, {
@@ -3295,6 +3897,7 @@ async function handleRefreshToken(
         authTime: storedToken.authTime ?? null,
         amr: storedToken.amr ?? null,
         upstream: storedToken.upstream ?? null,
+        silentSignIn: storedToken.silentSignIn ?? null,
         previousTokenHash: presentedHash,
         expiresAt: newRefreshTokenExpiresAt,
         scopes: familyScopes,
@@ -3306,13 +3909,17 @@ async function handleRefreshToken(
         // public client's unbound token is bound to the key it proves now,
         // and so is one that now comes with an admin token (#520). Bound
         // here, it holds no admin scope (`familyScopes`).
-        cnfJkt: storedToken.cnfJkt ?? refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
+        cnfJkt:
+          storedToken.cnfJkt ??
+          refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
       },
       tx
     );
     // Recorded against the family before the commit, so a replay of its code
     // or of one of its refresh tokens can revoke it (ADR-017 Decision 10).
-    await recordGrantAccessToken(fastify, signed.token, { refreshFamilyId: storedToken.familyId });
+    await recordGrantAccessToken(fastify, signed.token, {
+      refreshFamilyId: storedToken.familyId,
+    });
     await emitUserEvent(
       request,
       TOKEN_ISSUED,
@@ -3320,11 +3927,19 @@ async function handleRefreshToken(
         grantType: body.grant_type,
         scopes: issuedScopes,
         audience: audToArray(tokenAud),
-        ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
+        ...(effectiveResource.length > 0
+          ? { resources: effectiveResource }
+          : {}),
         expiresIn: accessTokenExpiresIn,
         refreshFamilyId: storedToken.familyId,
       },
-      { tx, realmId: ctx.realmId, userId: user.id, clientId: client.clientId, actor: 'client' }
+      {
+        tx,
+        realmId: ctx.realmId,
+        userId: user.id,
+        clientId: client.clientId,
+        actor: 'client',
+      }
     );
     return signed;
   });
@@ -3334,8 +3949,14 @@ async function handleRefreshToken(
   }
 
   // Token issuance metrics (#126). Refresh-token rotation mints both.
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'refresh_token' });
-  fastify.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'refresh_token' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'refresh_token',
+  });
+  fastify.metrics.tokensIssued.inc({
+    type: 'refresh',
+    grant_type: 'refresh_token',
+  });
 
   return {
     ...tokenMembers('access_token', accessToken),
@@ -3427,7 +4048,11 @@ async function handleTokenExchange(
     throw new UnauthorizedClientError();
   }
   if (!client.grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)) {
-    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    await emitRequestFailed(
+      ctx,
+      'unauthorized_client',
+      'grant_type_not_allowed'
+    );
     throw new UnauthorizedClientError();
   }
 
@@ -3453,10 +4078,15 @@ async function handleTokenExchange(
   //
   // OAuth error codes are the BARE token (RFC 6749 §5.2 / RFC 8693 §2.2.2);
   // human detail goes in `error_description` via InvalidRequestError.
-  const mintingIdJag = env.ID_JAG_ENABLED && body.requested_token_type === TOKEN_TYPE_ID_JAG;
+  const mintingIdJag =
+    env.ID_JAG_ENABLED && body.requested_token_type === TOKEN_TYPE_ID_JAG;
 
   if (body.subject_token_type !== TOKEN_TYPE_ACCESS_TOKEN) {
-    await emitRequestFailed(ctx, 'invalid_request', 'unsupported_subject_token_type');
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'unsupported_subject_token_type'
+    );
     throw new InvalidRequestError('unsupported subject_token_type');
   }
   if (
@@ -3464,16 +4094,29 @@ async function handleTokenExchange(
     body.requested_token_type !== TOKEN_TYPE_ACCESS_TOKEN &&
     !mintingIdJag
   ) {
-    await emitRequestFailed(ctx, 'invalid_request', 'unsupported_requested_token_type');
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'unsupported_requested_token_type'
+    );
     throw new InvalidRequestError('unsupported requested_token_type');
   }
   // RFC 8693 §2.1: actor_token_type is REQUIRED when actor_token is present.
   if (body.actor_token !== undefined && body.actor_token_type === undefined) {
     await emitRequestFailed(ctx, 'invalid_request', 'actor_token_type_missing');
-    throw new InvalidRequestError('actor_token_type is required when actor_token is present');
+    throw new InvalidRequestError(
+      'actor_token_type is required when actor_token is present'
+    );
   }
-  if (body.actor_token !== undefined && body.actor_token_type !== TOKEN_TYPE_ACCESS_TOKEN) {
-    await emitRequestFailed(ctx, 'invalid_request', 'unsupported_actor_token_type');
+  if (
+    body.actor_token !== undefined &&
+    body.actor_token_type !== TOKEN_TYPE_ACCESS_TOKEN
+  ) {
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'unsupported_actor_token_type'
+    );
     throw new InvalidRequestError('unsupported actor_token_type');
   }
 
@@ -3489,7 +4132,9 @@ async function handleTokenExchange(
   // any other failure (a store unreachable) is the server's, not the token's:
   // it propagates and fails the exchange closed.
   const verifyingRealm = tokenRealm(requestRealm(request));
-  let subjectPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>>;
+  let subjectPayload: Awaited<
+    ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>
+  >;
   try {
     subjectPayload = await fastify.jwtUtils.verifyOwnAccessToken(
       verifyingRealm,
@@ -3501,7 +4146,11 @@ async function handleTokenExchange(
     throw new InvalidRequestError('subject_token is not a valid access token');
   }
   if (!subjectPayload.sub) {
-    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_missing_sub');
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_missing_sub'
+    );
     throw inactiveSubjectTokenError();
   }
 
@@ -3520,18 +4169,29 @@ async function handleTokenExchange(
       subjectPayload.clientId !== undefined &&
       subjectPayload.aud !== undefined);
   if (!isAccessToken) {
-    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_not_access_token');
-    throw new InvalidRequestError('subject_token is not a QAuth-issued access token');
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_not_access_token'
+    );
+    throw new InvalidRequestError(
+      'subject_token is not a QAuth-issued access token'
+    );
   }
 
   // If an actor_token is supplied, verify it too (issuer pinned). We do not
   // trust the agent's self-declared identity from an unverified token — the
   // actor identity used in the `act` claim is the authenticated agent's own
   // client_id (below).
-  let actorPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>> | undefined;
+  let actorPayload:
+    | Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>>
+    | undefined;
   if (body.actor_token !== undefined) {
     try {
-      actorPayload = await fastify.jwtUtils.verifyOwnAccessToken(verifyingRealm, body.actor_token);
+      actorPayload = await fastify.jwtUtils.verifyOwnAccessToken(
+        verifyingRealm,
+        body.actor_token
+      );
     } catch (error) {
       if (!isTokenRefusal(error)) throw error;
       await emitRequestFailed(ctx, 'invalid_request', 'actor_token_invalid');
@@ -3564,8 +4224,14 @@ async function handleTokenExchange(
   // the dispatch layer), this closes the unauthorized-delegation gap.
   const subjectAudience = audToArray(subjectPayload.aud);
   if (!subjectAudience.includes(client.clientId)) {
-    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_audience_mismatch');
-    throw new InvalidRequestError('subject_token was not issued for this client');
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_audience_mismatch'
+    );
+    throw new InvalidRequestError(
+      'subject_token was not issued for this client'
+    );
   }
   // A CIMD client's `client_id` is a URL, and so is a resource: any client may
   // have asked for a token for it (`resource`, RFC 8707). That names a resource
@@ -3577,11 +4243,20 @@ async function handleTokenExchange(
     subjectPayload.clientId !== client.clientId
   ) {
     const issuedTo = subjectPayload.clientId
-      ? await fastify.repositories.oauthClients.findByClientId(ctx.realmId, subjectPayload.clientId)
+      ? await fastify.repositories.oauthClients.findByClientId(
+          ctx.realmId,
+          subjectPayload.clientId
+        )
       : undefined;
     if (!issuedTo?.audience?.includes(client.clientId)) {
-      await emitRequestFailed(ctx, 'invalid_request', 'subject_token_audience_requested');
-      throw new InvalidRequestError('subject_token was not issued for this client');
+      await emitRequestFailed(
+        ctx,
+        'invalid_request',
+        'subject_token_audience_requested'
+      );
+      throw new InvalidRequestError(
+        'subject_token was not issued for this client'
+      );
     }
   }
 
@@ -3595,7 +4270,11 @@ async function handleTokenExchange(
   // While DPoP is off the binding cannot be checked, so the token is refused.
   if (subjectPayload.cnf !== undefined) {
     if (!fastify.dpop) {
-      await emitRequestFailed(ctx, 'invalid_request', 'subject_token_dpop_disabled');
+      await emitRequestFailed(
+        ctx,
+        'invalid_request',
+        'subject_token_dpop_disabled'
+      );
       throw new InvalidRequestError('subject_token is bound to a DPoP key');
     }
     if (ctx.dpopThumbprint === undefined) {
@@ -3603,8 +4282,14 @@ async function handleTokenExchange(
       throw new InvalidDpopProofError();
     }
     if (ctx.dpopThumbprint !== subjectPayload.cnf.jkt) {
-      await emitRequestFailed(ctx, 'invalid_request', 'subject_token_key_mismatch');
-      throw new InvalidRequestError('subject_token is bound to another DPoP key');
+      await emitRequestFailed(
+        ctx,
+        'invalid_request',
+        'subject_token_key_mismatch'
+      );
+      throw new InvalidRequestError(
+        'subject_token is bound to another DPoP key'
+      );
     }
   }
 
@@ -3622,12 +4307,18 @@ async function handleTokenExchange(
   // subject token must be newer than the account's last disablement (#748).
   // We bind the delegated token's `sub` to the *current* user record, not
   // blindly to the token's `sub` string.
-  const user = await fastify.repositories.users.findById(ctx.realmId, subjectPayload.sub);
+  const user = await fastify.repositories.users.findById(
+    ctx.realmId,
+    subjectPayload.sub
+  );
   if (!user) {
     await emitRequestFailed(ctx, 'invalid_request', 'user_not_found');
     throw inactiveSubjectTokenError();
   }
-  const accountRefusal = accountCredentialRefusal(user, accessTokenIssuedAt(subjectPayload));
+  const accountRefusal = accountCredentialRefusal(
+    user,
+    accessTokenIssuedAt(subjectPayload)
+  );
   if (accountRefusal !== null) {
     await emitRequestFailed(ctx, 'invalid_request', accountRefusal, user.id);
     throw inactiveSubjectTokenError();
@@ -3643,7 +4334,12 @@ async function handleTokenExchange(
     client
   );
   if (subjectClientRefusal !== null) {
-    await emitRequestFailed(ctx, 'invalid_request', subjectClientRefusal, user.id);
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      subjectClientRefusal,
+      user.id
+    );
     throw inactiveSubjectTokenError();
   }
   if (actorPayload !== undefined) {
@@ -3654,7 +4350,12 @@ async function handleTokenExchange(
       client
     );
     if (actorClientRefusal !== null) {
-      await emitRequestFailed(ctx, 'invalid_request', `actor_${actorClientRefusal}`, user.id);
+      await emitRequestFailed(
+        ctx,
+        'invalid_request',
+        `actor_${actorClientRefusal}`,
+        user.id
+      );
       throw new InvalidRequestError('actor_token is not a valid access token');
     }
   }
@@ -3669,8 +4370,15 @@ async function handleTokenExchange(
     const requested = body.scope.split(/\s+/).filter((s) => s.length > 0);
     const extraneous = requested.filter((s) => !subjectScopes.includes(s));
     if (extraneous.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_scope', 'scope_exceeds_subject_token', user.id);
-      throw new InvalidScopeError(`${extraneous.join(' ')} not in subject_token scope`);
+      await emitRequestFailed(
+        ctx,
+        'invalid_scope',
+        'scope_exceeds_subject_token',
+        user.id
+      );
+      throw new InvalidScopeError(
+        `${extraneous.join(' ')} not in subject_token scope`
+      );
     }
     // Dedupe so a repeated scope cannot bloat the minted claim.
     grantedScopes = [...new Set(requested)];
@@ -3688,7 +4396,12 @@ async function handleTokenExchange(
   try {
     enforceAgentScopeCap(grantedScopes, toAgentScopeContext(client));
   } catch (err) {
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_exceeds_agent_mode', user.id);
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_exceeds_agent_mode',
+      user.id
+    );
     throw err;
   }
 
@@ -3723,7 +4436,8 @@ async function handleTokenExchange(
       subjectAct: subjectPayload.act,
       subjectExp: subjectPayload.exp,
       realmId: ctx.realmId,
-      emitFailure: (error, reason) => emitRequestFailed(ctx, error, reason, user.id),
+      emitFailure: (error, reason) =>
+        emitRequestFailed(ctx, error, reason, user.id),
     });
   }
 
@@ -3732,13 +4446,22 @@ async function handleTokenExchange(
   // by `resource` and/or `audience`. Any value outside the subject token's
   // audience set is rejected (`invalid_target`) — never widen. Deduped to keep
   // the minted claim bounded.
-  const requestedTargets = [...new Set([...(body.resource ?? []), ...(body.audience ?? [])])];
+  const requestedTargets = [
+    ...new Set([...(body.resource ?? []), ...(body.audience ?? [])]),
+  ];
   let effectiveAudience: string[];
   if (requestedTargets.length > 0) {
     const extra = requestedTargets.filter((t) => !subjectAudience.includes(t));
     if (extra.length > 0) {
-      await emitRequestFailed(ctx, 'invalid_target', 'audience_outside_subject_token', user.id);
-      throw new InvalidTargetError('requested resource/audience is outside the subject token');
+      await emitRequestFailed(
+        ctx,
+        'invalid_target',
+        'audience_outside_subject_token',
+        user.id
+      );
+      throw new InvalidTargetError(
+        'requested resource/audience is outside the subject token'
+      );
     }
     effectiveAudience = requestedTargets;
   } else {
@@ -3761,7 +4484,12 @@ async function handleTokenExchange(
   // JWT unboundedly. Reject once the chain would exceed MAX_DELEGATION_DEPTH.
   const depth = actDepth(act);
   if (depth > MAX_DELEGATION_DEPTH) {
-    await emitRequestFailed(ctx, 'invalid_request', 'delegation_too_deep', user.id);
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'delegation_too_deep',
+      user.id
+    );
     throw new InvalidRequestError('delegation chain exceeds the maximum depth');
   }
 
@@ -3796,9 +4524,13 @@ async function handleTokenExchange(
   const unregisteredFamily = (scope: string) =>
     familyScopeOf(scope) !== undefined && !registeredScopes.has(scope);
   const unregistered = grantedScopes.filter(
-    (scope) => unregisteredFamily(scope) || !catalogOpens(scope, client.clientId, catalog)
+    (scope) =>
+      unregisteredFamily(scope) ||
+      !catalogOpens(scope, client.clientId, catalog)
   );
-  const delegable = grantedScopes.filter((scope) => !unregistered.includes(scope));
+  const delegable = grantedScopes.filter(
+    (scope) => !unregistered.includes(scope)
+  );
   if (delegable.length === 0 && unregistered.length > 0) {
     // Named for what was withheld: a reserved family scope, or only scopes
     // the catalog keeps from this client, as the refresh grant names them.
@@ -3806,14 +4538,17 @@ async function handleTokenExchange(
       ? 'reserved_scope_not_issued'
       : 'scope_not_allowed_for_client';
     await emitRequestFailed(ctx, 'invalid_scope', reason, user.id);
-    throw new InvalidScopeError(`${unregistered.join(' ')} not issued to this agent`);
+    throw new InvalidScopeError(
+      `${unregistered.join(' ')} not issued to this agent`
+    );
   }
   const issuedScopes = await issuableScopes(
     ctx,
     { userId: null, namesUser: true, scopes: delegable, aud },
     user.id
   );
-  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const scopeString =
+    issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
   // Clamp lifespan so the delegated token NEVER outlives the subject token's
   // authority (and so it cannot be re-exchanged to extend it indefinitely).
@@ -3823,21 +4558,37 @@ async function handleTokenExchange(
   // #197): a `development` delegated token may match the longer dev TTL, but is
   // still clamped to the subject token's remaining lifetime (a HARD floor — the
   // delegated token can never outlive the authority it was derived from).
-  const configuredLifespan = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  const configuredLifespan = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    aud
+  );
   const subjectRemaining =
     subjectPayload.exp !== undefined
       ? subjectPayload.exp - Math.floor(Date.now() / 1000)
       : configuredLifespan;
-  const accessTokenExpiresIn = Math.max(0, Math.min(configuredLifespan, subjectRemaining));
+  const accessTokenExpiresIn = Math.max(
+    0,
+    Math.min(configuredLifespan, subjectRemaining)
+  );
   if (accessTokenExpiresIn <= 0) {
-    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_expired', user.id);
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_expired',
+      user.id
+    );
     throw new InvalidRequestError('subject_token has expired');
   }
 
   // BREAKING (#229): trust-ordered resolution; omitted when unverified. Only
   // under the delegated (narrowed) scope's `email` (ANT-2026-2O0T72HY): an
   // agent learns the address only when the user's grant included it.
-  const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  const emailClaims = await resolveEmailClaimsForScopes(
+    fastify,
+    user,
+    issuedScopes
+  );
   // The realm's token mappers (#703): the agent's, and those of each scope it
   // is delegated. Their claims only: the delegated token's audience is the
   // one the exchange narrowed to, and no mapper widens it.
@@ -3867,7 +4618,9 @@ async function handleTokenExchange(
       expiresInOverride: accessTokenExpiresIn,
       // The clamp above read the clock before the awaits since; the signer reads
       // it again, so the subject's own `exp` caps the delegated one there too.
-      ...(subjectPayload.exp !== undefined ? { expiresNotAfter: subjectPayload.exp } : {}),
+      ...(subjectPayload.exp !== undefined
+        ? { expiresNotAfter: subjectPayload.exp }
+        : {}),
     },
     accessTokenSigning
   );
@@ -3875,9 +4628,18 @@ async function handleTokenExchange(
   // The delegated token is its subject token's grant's: a replay of the code or
   // the refresh token revokes it too. One that ran since GATE 3a has revoked
   // the subject token, so that is checked again before this one leaves.
-  await recordDelegatedAccessToken(fastify, accessToken.token, subjectPayload.jti);
+  await recordDelegatedAccessToken(
+    fastify,
+    accessToken.token,
+    subjectPayload.jti
+  );
   if (await isJtiRevoked(fastify, subjectPayload.jti)) {
-    await emitRequestFailed(ctx, 'invalid_request', 'subject_token_revoked', user.id);
+    await emitRequestFailed(
+      ctx,
+      'invalid_request',
+      'subject_token_revoked',
+      user.id
+    );
     throw new InvalidRequestError('subject_token has been revoked');
   }
 
@@ -3899,11 +4661,20 @@ async function handleTokenExchange(
       delegationDepth: depth,
       ...(scopeMode === null ? {} : { scopeMode }),
     },
-    { realmId: ctx.realmId, userId: user.id, clientId: client.clientId, actor: 'client', act }
+    {
+      realmId: ctx.realmId,
+      userId: user.id,
+      clientId: client.clientId,
+      actor: 'client',
+      act,
+    }
   );
 
   // Token issuance metrics (#126). Token-exchange mints an access token only.
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'token-exchange' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'token-exchange',
+  });
 
   // RFC 8693 §2.2.1: token-exchange responses MUST include `issued_token_type`.
   return {
@@ -3921,7 +4692,8 @@ async function handleTokenExchange(
  * learn which issuers and subjects the realm trusts, which service accounts
  * exist and are enabled, and whether a `jti` was seen.
  */
-const WORKLOAD_TOKEN_REFUSED = 'the subject_token is not accepted for a workload token exchange';
+const WORKLOAD_TOKEN_REFUSED =
+  'the subject_token is not accepted for a workload token exchange';
 
 /**
  * Whether a token request is a CI workload exchange (#526, ADR-019 Decision 7):
@@ -4005,7 +4777,9 @@ async function handleWorkloadTokenExchange(
   // costs a key lookup.
   if (!fastify.dpop) {
     await refuse('invalid_request', 'workload_dpop_disabled');
-    throw new InvalidRequestError('a workload token exchange needs DPoP, which is off');
+    throw new InvalidRequestError(
+      'a workload token exchange needs DPoP, which is off'
+    );
   }
   let dpopThumbprint: string | undefined;
   try {
@@ -4041,7 +4815,9 @@ async function handleWorkloadTokenExchange(
   }
   if (body.actor_token !== undefined || body.actor_token_type !== undefined) {
     await refuse('invalid_request', 'workload_actor_token');
-    throw new InvalidRequestError('a workload token exchange takes no actor_token');
+    throw new InvalidRequestError(
+      'a workload token exchange takes no actor_token'
+    );
   }
   if (
     body.requested_token_type !== undefined &&
@@ -4055,7 +4831,8 @@ async function handleWorkloadTokenExchange(
 
   // The trusted issuers, from the operator realm's row (#514): a change to
   // them is a security operation of the realm's admins.
-  const entries = fastify.policyStore.ofRealm(realm).policies.admin.workloadIssuers;
+  const entries =
+    fastify.policyStore.ofRealm(realm).policies.admin.workloadIssuers;
   let workload;
   try {
     workload = await validateWorkloadToken(fastify, {
@@ -4083,14 +4860,20 @@ async function handleWorkloadTokenExchange(
   const client =
     serviceAccount === undefined
       ? undefined
-      : await fastify.repositories.oauthClients.findById(realm.id, serviceAccount.clientId);
+      : await fastify.repositories.oauthClients.findById(
+          realm.id,
+          serviceAccount.clientId
+        );
   const refused =
     serviceAccount === undefined
       ? 'unknown'
       : serviceAccountRefusal(realm, serviceAccount, client ?? undefined);
   const user =
     refused === null && serviceAccount !== undefined
-      ? await fastify.repositories.users.findById(realm.id, serviceAccount.userId)
+      ? await fastify.repositories.users.findById(
+          realm.id,
+          serviceAccount.userId
+        )
       : undefined;
   // The token's `iat` is in whole seconds: the account must be usable from
   // that second on, or the admin API would refuse the token it got (#748).
@@ -4102,15 +4885,28 @@ async function handleWorkloadTokenExchange(
       : user.isServiceAccount !== true
         ? 'account_not_marked'
         : null);
-  if (reason !== null || serviceAccount === undefined || client === undefined || client === null) {
+  if (
+    reason !== null ||
+    serviceAccount === undefined ||
+    client === undefined ||
+    client === null
+  ) {
     fastify.log.warn(
       { reqId: request.id, serviceAccount: workload.serviceAccount, reason },
       'token endpoint: workload token maps to a service account that may not act'
     );
-    await refuse('invalid_request', `workload_service_account_${reason ?? 'unknown'}`, {
-      ...(serviceAccount === undefined ? {} : { userId: serviceAccount.userId }),
-      ...(client === undefined || client === null ? {} : { clientId: client.clientId }),
-    });
+    await refuse(
+      'invalid_request',
+      `workload_service_account_${reason ?? 'unknown'}`,
+      {
+        ...(serviceAccount === undefined
+          ? {}
+          : { userId: serviceAccount.userId }),
+        ...(client === undefined || client === null
+          ? {}
+          : { clientId: client.clientId }),
+      }
+    );
     throw new InvalidRequestError(WORKLOAD_TOKEN_REFUSED);
   }
   const userId = serviceAccount.userId;
@@ -4133,22 +4929,39 @@ async function handleWorkloadTokenExchange(
     policy: resolveEnvironmentPolicy(client, realm),
     realmId: realm.id,
     ssoMaxLifespan: realm.ssoMaxLifespan,
-    tokenLifetimes: withClientTokenLifetimes(tokenLifetimesOf(fastify, realm), client),
+    tokenLifetimes: withClientTokenLifetimes(
+      tokenLifetimesOf(fastify, realm),
+      client
+    ),
     dpopThumbprint,
   };
 
   // The client's list under the realm's scope catalog (#702).
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, realm.id)
+  );
   let grantedScopes: string[];
   try {
-    grantedScopes = validateScopes(body.scope, ceiling.scopes, toAgentScopeContext(client));
+    grantedScopes = validateScopes(
+      body.scope,
+      ceiling.scopes,
+      toAgentScopeContext(client)
+    );
   } catch (err) {
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', userId);
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_not_allowed_for_client',
+      userId
+    );
     throw err;
   }
   if (grantedScopes.length === 0) {
     await emitRequestFailed(ctx, 'invalid_scope', 'scope_required', userId);
-    throw new InvalidScopeError('a workload token exchange requires at least one scope');
+    throw new InvalidScopeError(
+      'a workload token exchange requires at least one scope'
+    );
   }
 
   const aud = API_FAMILY_AUDIENCES.admin;
@@ -4166,7 +4979,11 @@ async function handleWorkloadTokenExchange(
   });
   const scopeString = issuedScopes.join(' ');
   // The realm's admin token lifetime (API-08), at most 900 seconds.
-  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, ctx.policy, aud);
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    ctx.policy,
+    aud
+  );
   const accessToken = await issueAccessTokenWithSignature(
     fastify,
     realm,
@@ -4207,7 +5024,10 @@ async function handleWorkloadTokenExchange(
     },
     { realmId: realm.id, userId, clientId: client.clientId, actor: 'client' }
   );
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'token-exchange' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'token-exchange',
+  });
 
   return {
     ...tokenMembers('access_token', accessToken),
@@ -4315,9 +5135,16 @@ async function mintIdJagForExchange(args: {
   // OPERATOR lets THIS agent hold. The assertion is QAuth's word to a foreign
   // authorization server that its policy was evaluated, so it must satisfy both.
   // The realm's scope catalog (#702) narrows the registration as everywhere.
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realmId));
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, realmId)
+  );
   try {
-    validateScopes(grantedScopes.join(' '), ceiling.scopes, toAgentScopeContext(client));
+    validateScopes(
+      grantedScopes.join(' '),
+      ceiling.scopes,
+      toAgentScopeContext(client)
+    );
   } catch (err) {
     await emitFailure(oauthErrorCode(err), 'scope_not_allowed_for_client');
     throw err;
@@ -4327,7 +5154,10 @@ async function mintIdJagForExchange(args: {
 
   const requestedAudience = body.audience ?? [];
   const [targetAuthorizationServer] = requestedAudience;
-  if (targetAuthorizationServer === undefined || requestedAudience.length !== 1) {
+  if (
+    targetAuthorizationServer === undefined ||
+    requestedAudience.length !== 1
+  ) {
     await emitFailure('invalid_request', 'id_jag_requires_one_audience');
     throw new InvalidRequestError(
       'audience is required and must name exactly one authorization server when requesting an ID-JAG'
@@ -4348,9 +5178,14 @@ async function mintIdJagForExchange(args: {
   // The consume side refuses a self-issued assertion too; refusing here keeps the
   // pair from ever forming a loop, and keeps a misconfigured allowlist from
   // handing a client a way around the delegation path's audience narrowing.
-  if (resolveIssuerIdentifier(targetAuthorizationServer) === realmIssuer(requestRealm(request))) {
+  if (
+    resolveIssuerIdentifier(targetAuthorizationServer) ===
+    realmIssuer(requestRealm(request))
+  ) {
     await emitFailure('invalid_target', 'id_jag_audience_is_self');
-    throw new InvalidTargetError('an ID-JAG cannot be minted for this authorization server');
+    throw new InvalidTargetError(
+      'an ID-JAG cannot be minted for this authorization server'
+    );
   }
 
   const outsidePolicy = [targetAuthorizationServer, targetResource].filter(
@@ -4358,7 +5193,9 @@ async function mintIdJagForExchange(args: {
   );
   if (outsidePolicy.length > 0) {
     await emitFailure('invalid_target', 'id_jag_target_not_allowed');
-    throw new InvalidTargetError('requested audience/resource is outside the client policy');
+    throw new InvalidTargetError(
+      'requested audience/resource is outside the client policy'
+    );
   }
 
   // Delegation depth stays bounded on this path too. The assertion carries no
@@ -4366,7 +5203,10 @@ async function mintIdJagForExchange(args: {
   // either ignore or reject it), but the CHAIN still exists — the subject token
   // may already be a delegated token — and an unbounded re-exchange loop must
   // not become reachable just because the issued artefact happens to be smaller.
-  const act: ActClaim = { sub: client.clientId, ...(subjectAct ? { act: subjectAct } : {}) };
+  const act: ActClaim = {
+    sub: client.clientId,
+    ...(subjectAct ? { act: subjectAct } : {}),
+  };
   const depth = actDepth(act);
   if (depth > MAX_DELEGATION_DEPTH) {
     await emitFailure('invalid_request', 'delegation_too_deep');
@@ -4378,7 +5218,9 @@ async function mintIdJagForExchange(args: {
   // crossed into the target's trust domain, so revoking the grant behind the
   // subject token ends it no later than that token would have ended.
   const subjectRemaining =
-    subjectExp !== undefined ? subjectExp - Math.floor(Date.now() / 1000) : undefined;
+    subjectExp !== undefined
+      ? subjectExp - Math.floor(Date.now() / 1000)
+      : undefined;
   if (subjectRemaining !== undefined && subjectRemaining <= 0) {
     await emitFailure('invalid_request', 'subject_token_expired');
     throw new InvalidRequestError('subject_token has expired');
@@ -4409,10 +5251,13 @@ async function mintIdJagForExchange(args: {
       ? 'admin_scope_without_grant'
       : 'reserved_scope_not_issued';
     await emitFailure('invalid_scope', reason);
-    throw new InvalidScopeError(`${issuance.withheld.join(' ')} not issued in an assertion`);
+    throw new InvalidScopeError(
+      `${issuance.withheld.join(' ')} not issued in an assertion`
+    );
   }
   const issuedScopes = issuance.scopes;
-  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const scopeString =
+    issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
   const minted = await mintIdJag(fastify, requestRealm(request), {
     subject: user.id,
@@ -4420,7 +5265,9 @@ async function mintIdJagForExchange(args: {
     resource: targetResource,
     clientId: client.clientId,
     ...(scopeString !== undefined ? { scope: scopeString } : {}),
-    ...(subjectRemaining !== undefined ? { maxLifetimeSeconds: subjectRemaining } : {}),
+    ...(subjectRemaining !== undefined
+      ? { maxLifetimeSeconds: subjectRemaining }
+      : {}),
   });
 
   // The actor is this agent with the delegation chain the assertion was
@@ -4442,10 +5289,19 @@ async function mintIdJagForExchange(args: {
       idJagId: minted.jti,
       ...(scopeMode === null ? {} : { scopeMode }),
     },
-    { realmId, userId: user.id, clientId: client.clientId, actor: 'client', act }
+    {
+      realmId,
+      userId: user.id,
+      clientId: client.clientId,
+      actor: 'client',
+      act,
+    }
   );
 
-  fastify.metrics.tokensIssued.inc({ type: 'id_jag', grant_type: 'token-exchange' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'id_jag',
+    grant_type: 'token-exchange',
+  });
 
   // RFC 8693 §2.2.1 / EMA §4.2: `token_type` MUST be `N_A` because the issued
   // artefact is not usable as a bearer access token, and `issued_token_type`
@@ -4458,7 +5314,9 @@ async function mintIdJagForExchange(args: {
     // §3 and §5, #1235), under the member every token exchange answers with.
     ...tokenMembers('access_token', {
       token: minted.assertion,
-      ...(minted.pqcSignature === undefined ? {} : { pqcSignature: minted.pqcSignature }),
+      ...(minted.pqcSignature === undefined
+        ? {}
+        : { pqcSignature: minted.pqcSignature }),
     }),
     issued_token_type: TOKEN_TYPE_ID_JAG,
     token_type: 'N_A' as const,
@@ -4528,7 +5386,11 @@ async function handleJwtBearer(
   // GATE 1 — grant authorisation (RFC 6749 §5.2). The grant is not registrable
   // through DCR, so this reflects an operator's provisioning decision.
   if (!client.grantTypes.includes(JWT_BEARER_GRANT_TYPE)) {
-    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    await emitRequestFailed(
+      ctx,
+      'unauthorized_client',
+      'grant_type_not_allowed'
+    );
     throw new UnauthorizedClientError();
   }
 
@@ -4543,7 +5405,9 @@ async function handleJwtBearer(
       assertion: body.assertion,
       expectedClientId: client.clientId,
       // The key of the proof verified at dispatch, or none (RFC 9449 §5).
-      ...(ctx.dpopThumbprint === undefined ? {} : { dpopThumbprint: ctx.dpopThumbprint }),
+      ...(ctx.dpopThumbprint === undefined
+        ? {}
+        : { dpopThumbprint: ctx.dpopThumbprint }),
       realm: requestRealm(request).name,
     });
   } catch (err) {
@@ -4553,9 +5417,14 @@ async function handleJwtBearer(
     // already burned turns this endpoint into an oracle for each of those.
     // The event carries the reason as a code; the validator's message, which
     // may name the unverified issuer, goes to the operator's log.
-    const reason = err instanceof IdJagValidationError ? err.reason : 'unexpected';
+    const reason =
+      err instanceof IdJagValidationError ? err.reason : 'unexpected';
     fastify.log.warn(
-      { reqId: request.id, reason, detail: err instanceof Error ? err.message : 'unknown error' },
+      {
+        reqId: request.id,
+        reason,
+        detail: err instanceof Error ? err.message : 'unknown error',
+      },
       'token endpoint: identity assertion refused'
     );
     await emitRequestFailed(ctx, 'invalid_grant', reason);
@@ -4585,7 +5454,10 @@ async function handleJwtBearer(
   // GATE 3a — the same belt-and-braces for the `cnf.jkt` binding GATE 2
   // already enforced (draft §9.8.1.2). With it, the access token below is
   // bound to the proof's key, which is the assertion's (`dpopConfirmation`).
-  if (assertion.cnfJkt !== undefined && assertion.cnfJkt !== ctx.dpopThumbprint) {
+  if (
+    assertion.cnfJkt !== undefined &&
+    assertion.cnfJkt !== ctx.dpopThumbprint
+  ) {
     await emitRequestFailed(ctx, 'invalid_grant', 'dpop_key_mismatch');
     throw new InvalidGrantError('the presented assertion is not acceptable');
   }
@@ -4594,7 +5466,9 @@ async function handleJwtBearer(
   const allowedTargets = idJagTargetAllowlist(client);
   if (!allowedTargets.includes(assertion.resource)) {
     await emitRequestFailed(ctx, 'invalid_target', 'id_jag_target_not_allowed');
-    throw new InvalidTargetError('the assertion resource is outside the client policy');
+    throw new InvalidTargetError(
+      'the assertion resource is outside the client policy'
+    );
   }
 
   // RFC 8707 §2.2: an explicit `resource` parameter may only AGREE with the
@@ -4602,7 +5476,9 @@ async function handleJwtBearer(
   // parameter naming anything else is a mismatch to reject, never a set to merge
   // with or a value that can broaden the audience.
   const requestedResource = body.resource ?? [];
-  const mismatched = requestedResource.filter((value) => value !== assertion.resource);
+  const mismatched = requestedResource.filter(
+    (value) => value !== assertion.resource
+  );
   if (mismatched.length > 0) {
     await emitRequestFailed(ctx, 'invalid_target', 'resource_mismatch');
     throw new InvalidTargetError('requested resource is outside the assertion');
@@ -4618,11 +5494,15 @@ async function handleJwtBearer(
   const assertionScopes = [...assertion.scopes];
   let requestedScopes: string[];
   if (body.scope !== undefined && body.scope.trim().length > 0) {
-    const requested = [...new Set(body.scope.split(/\s+/).filter((s) => s.length > 0))];
+    const requested = [
+      ...new Set(body.scope.split(/\s+/).filter((s) => s.length > 0)),
+    ];
     const extraneous = requested.filter((s) => !assertionScopes.includes(s));
     if (extraneous.length > 0) {
       await emitRequestFailed(ctx, 'invalid_scope', 'scope_exceeds_assertion');
-      throw new InvalidScopeError(`${extraneous.join(' ')} not in assertion scope`);
+      throw new InvalidScopeError(
+        `${extraneous.join(' ')} not in assertion scope`
+      );
     }
     requestedScopes = requested;
   } else {
@@ -4630,7 +5510,10 @@ async function handleJwtBearer(
   }
 
   // The client's list under the realm's scope catalog (#702).
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, ctx.realmId)
+  );
   let grantedScopes: string[];
   try {
     grantedScopes = validateScopes(
@@ -4639,7 +5522,11 @@ async function handleJwtBearer(
       toAgentScopeContext(client)
     );
   } catch (err) {
-    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client');
+    await emitRequestFailed(
+      ctx,
+      oauthErrorCode(err),
+      'scope_not_allowed_for_client'
+    );
     throw err;
   }
 
@@ -4654,11 +5541,12 @@ async function handleJwtBearer(
   // would additionally let a compromised IdP bind itself to an existing local
   // account. Linking an enterprise subject to a QAuth user stays an explicit,
   // out-of-band operator action.
-  const credential = await fastify.repositories.userCredentials.findByRealmProviderSub(
-    realmId,
-    idJagCredentialProviderType(assertion.issuer),
-    assertion.subject
-  );
+  const credential =
+    await fastify.repositories.userCredentials.findByRealmProviderSub(
+      realmId,
+      idJagCredentialProviderType(assertion.issuer),
+      assertion.subject
+    );
   if (!credential) {
     await emitRequestFailed(ctx, 'invalid_grant', 'subject_not_linked');
     throw new InvalidGrantError('the presented assertion is not acceptable');
@@ -4670,9 +5558,15 @@ async function handleJwtBearer(
   // `ID_JAG_CLOCK_SKEW_LEEWAY` ahead of ours: it counts as issued that much
   // earlier, so an assertion issued before the disablement by a clock ahead
   // within that leeway is refused too.
-  const user = await fastify.repositories.users.findById(realmId, credential.userId);
+  const user = await fastify.repositories.users.findById(
+    realmId,
+    credential.userId
+  );
   const accountRefusal = user
-    ? accountCredentialRefusal(user, (assertion.issuedAt - env.ID_JAG_CLOCK_SKEW_LEEWAY) * 1000)
+    ? accountCredentialRefusal(
+        user,
+        (assertion.issuedAt - env.ID_JAG_CLOCK_SKEW_LEEWAY) * 1000
+      )
     : 'user_not_found';
   if (!user || accountRefusal !== null) {
     await emitRequestFailed(
@@ -4706,7 +5600,11 @@ async function handleJwtBearer(
   // whole allowlist. `resolveAudience` collapses the single value to a string
   // `aud`, so the token names exactly one resource server.
   const aud = resolveAudience(client, [assertion.resource]);
-  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  const accessTokenExpiresIn = accessTokenLifespanFor(
+    ctx.tokenLifetimes,
+    policy,
+    aud
+  );
   // The assertion's `jti` is already spent (GATE 2): a refusal here burns it.
   await assertReservedAudiencesListed(ctx, aud, user.id);
   // The algorithm the assertion's resource asks for (#1177). This grant's
@@ -4727,11 +5625,16 @@ async function handleJwtBearer(
     { userId: null, scopes: grantedScopes, aud },
     user.id
   );
-  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const scopeString =
+    issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
 
   // Only under the granted `email` scope (ANT-2026-2O0T72HY), like every other
   // grant: the assertion's scope, narrowed and capped by GATE 5, decides.
-  const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  const emailClaims = await resolveEmailClaimsForScopes(
+    fastify,
+    user,
+    issuedScopes
+  );
   // The realm's token mappers (#703): their claims only. EMA §5.1 restricts
   // the token to the assertion's one resource, so no mapper adds another.
   const mapped = await resolveMappedClaims(fastify, {
@@ -4757,7 +5660,9 @@ async function handleJwtBearer(
     accessTokenSigning
   );
 
-  const scopeMode = isAgentClient(client) ? highestAgentModeInScopes(issuedScopes) : null;
+  const scopeMode = isAgentClient(client)
+    ? highestAgentModeInScopes(issuedScopes)
+    : null;
   await emitUserEvent(
     request,
     TOKEN_ISSUED,
@@ -4776,7 +5681,10 @@ async function handleJwtBearer(
     { realmId, userId: user.id, clientId: client.clientId, actor: 'client' }
   );
 
-  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'jwt-bearer' });
+  fastify.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'jwt-bearer',
+  });
 
   // No refresh token, and no `issued_token_type`: EMA §5.2 is an ordinary
   // RFC 6749 §5.1 access-token response, not an RFC 8693 exchange response.

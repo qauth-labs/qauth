@@ -9,8 +9,9 @@
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - The confirmation is an alert dialog, labelled by its title; it traps the focus and gives it to the field when it
 #   opens.
-# - Not drawn: the shell (flows/admin/server-info/ui.yaml), which offers no realm to pick here; the page's links while a change is sent or stepped up; each of the realm's facts one by one; and the focus as a
-#   review opens, which goes to the region around it, a node with no role or name of its own.
+# - A review takes the focus as it opens: the block around its heading holds it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), which offers no realm to pick here;
+#   the page's links while a change is sent or stepped up; and each of the realm's facts one by one.
 schema: delurio-graph/0
 kind: ui
 id: admin.realm-lifecycle
@@ -26,12 +27,14 @@ samples:
   realm: Acme
   sandbox: Acme sandbox
   issuerHost: auth.acme.example
+  sandboxHost: sandbox.acme.example
   host: auth.acme.internal
   phrase: Acme
   reason: denied
   errorCode: forbidden
 
 focus:
+  reviewing: reviewHeading
   hostAdded: doneNotice
   hostRemoved: doneNotice
   disabled: doneNotice
@@ -59,7 +62,7 @@ nodes:
         realmNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:98
   # The way back to the list.
   backLink:
     type: action
@@ -68,21 +71,30 @@ nodes:
     name: { key: Realm.back }
     text: { key: Realm.back }
     emits: NAVIGATE
-    in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade, realmNotFound]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:76
+    in:
+      [
+        realmShown,
+        confirmingDelete,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        realmNotFound,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:101
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Realm.notFoundHeading }
     in: [realmNotFound]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:84
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:114
   notFoundBody:
     type: text
     component: Text
     text: { key: Realm.notFoundBody }
     in: [realmNotFound]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:115
   realmHeading:
     type: text
     component: Heading
@@ -100,14 +112,24 @@ nodes:
         hostRemoved,
         disabled,
         enabled,
-        sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:307
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:366
+  # The page of the sandbox that was just created is the sandbox's own.
+  sandboxNameHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realm.sandboxName, params: { sandbox: sandbox } }
+    in: [sandboxCreated]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:366
   realmBody:
     type: text
     component: Text
     text:
-      { oneOf: [Realm.liveBody, Realm.sandboxBody, Realm.operatorBody], params: { realm: realm } }
+      {
+        oneOf: [Realm.liveBody, Realm.sandboxBody, Realm.operatorBody],
+        params: { realm: realm },
+      }
     in:
       [
         realmShown,
@@ -122,7 +144,7 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:311
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:370
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -141,7 +163,7 @@ nodes:
           ],
       }
     in: [hostAdded, hostRemoved, disabled, enabled, sandboxCreated]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:521
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:633
   disabledNotice:
     type: alert
     component: Alert
@@ -150,7 +172,7 @@ nodes:
     text: { key: Realm.disabledNotice }
     when: 'not enabled'
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:318
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:377
   # The realm changed since the page loaded: a deletion was refused (412).
   movedNotice:
     type: alert
@@ -160,7 +182,7 @@ nodes:
     text: { key: Realm.moved }
     when: moved
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:321
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:382
   reloadLink:
     type: action
     component: LinkButton
@@ -170,7 +192,7 @@ nodes:
     emits: RELOAD
     when: moved
     in: [realmShown]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:322
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:383
   notDeletedAlert:
     type: alert
     component: Alert
@@ -179,7 +201,7 @@ nodes:
     text: { key: Realm.notDeleted }
     when: notDeleted
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:388
   openConsoleLink:
     type: action
     component: LinkButton
@@ -188,7 +210,7 @@ nodes:
     text: { key: Realm.openConsole }
     emits: OPEN_CONSOLE
     in: [realmShown, confirmingDelete, reviewing, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:345
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:410
 
   # The realm's facts, its issuer host read-only.
   detailsHeading:
@@ -210,11 +232,11 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:352
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:420
   issuerHostValue:
     type: text
     component: Text
-    text: { key: Realm.hostName, params: { host: issuerHost } }
+    text: { key: Realm.issuerHostName, params: { issuerHost: issuerHost } }
     in:
       [
         realmShown,
@@ -227,9 +249,15 @@ nodes:
         hostRemoved,
         disabled,
         enabled,
-        sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:367
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:444
+  # The page of the sandbox that was just created is the sandbox's own.
+  sandboxHostValue:
+    type: text
+    component: Text
+    text: { key: Realm.sandboxHostName, params: { sandboxHost: sandboxHost } }
+    in: [sandboxCreated]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:444
   issuerHostNote:
     type: text
     component: Text
@@ -248,7 +276,7 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:378
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:455
 
   # The endpoint hosts.
   hostsHeading:
@@ -270,7 +298,7 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:383
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:465
   hostsBody:
     type: text
     component: Text
@@ -289,14 +317,14 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:385
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:467
   noHost:
     type: text
     component: Text
     text: { key: Realm.noHost }
     when: 'not hasHost'
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:387
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:469
   removeHostButton:
     type: action
     component: Button
@@ -308,7 +336,7 @@ nodes:
     when: hasHost
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:405
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:490
   addHostHeading:
     type: text
     component: Heading
@@ -328,7 +356,7 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/components/realms.tsx:433
+    source: apps/admin-console/src/components/realms.tsx:462
   hostField:
     type: field
     component: TextField
@@ -338,7 +366,7 @@ nodes:
     emits: TYPE_HOST
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:436
+    source: apps/admin-console/src/components/realms.tsx:465
   hostHelp:
     type: text
     component: Text
@@ -357,7 +385,7 @@ nodes:
         enabled,
         sandboxCreated,
       ]
-    source: apps/admin-console/src/components/realms.tsx:437
+    source: apps/admin-console/src/components/realms.tsx:466
   # Under the field: no host given, or the admin API's reason.
   hostError:
     type: text
@@ -375,7 +403,7 @@ nodes:
       }
     when: hostSaid
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:286
+    source: apps/admin-console/src/components/realms.tsx:311
   addHostButton:
     type: action
     component: Button
@@ -386,7 +414,7 @@ nodes:
     emits: ADD_HOST
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:449
+    source: apps/admin-console/src/components/realms.tsx:478
 
   # The operator realm: none of the sections below.
   operatorNote:
@@ -395,7 +423,7 @@ nodes:
     text: { key: Realm.operatorNote }
     when: "kind == 'operatorRealm'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:425
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:513
 
   # The paired sandbox: the link to the other realm of the pair, or the form that creates it.
   sandboxHeading:
@@ -405,7 +433,7 @@ nodes:
     text: { key: Realm.sandboxHeading }
     when: "kind != 'operatorRealm'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:431
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:522
   openLiveLink:
     type: action
     component: LinkButton
@@ -415,17 +443,17 @@ nodes:
     emits: OPEN_PAIR
     when: "kind == 'sandbox'"
     in: [realmShown, confirmingDelete, reviewing, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:437
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:528
   openSandboxLink:
     type: action
     component: LinkButton
     role: link
-    name: { key: Realm.openSandbox, params: { realm: sandbox } }
-    text: { key: Realm.openSandbox, params: { realm: sandbox } }
+    name: { key: Realm.openSandbox, params: { sandbox: sandbox } }
+    text: { key: Realm.openSandbox, params: { sandbox: sandbox } }
     emits: OPEN_PAIR
     when: "kind == 'pairedLive'"
     in: [realmShown, confirmingDelete, reviewing, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:535
   sandboxFormHeading:
     type: text
     component: Heading
@@ -433,21 +461,21 @@ nodes:
     text: { key: Realm.createSandbox }
     when: "kind == 'live'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:450
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:543
   sandboxBody:
     type: text
     component: Text
     text: { key: Realm.sandboxFormBody, params: { realm: realm } }
     when: "kind == 'live'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:451
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:544
   sandboxPermanent:
     type: text
     component: Text
     text: { key: Realm.beforePermanent }
     when: "kind == 'live'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:359
+    source: apps/admin-console/src/components/realms.tsx:388
   sandboxConflict:
     type: alert
     component: Alert
@@ -456,7 +484,7 @@ nodes:
     text: { key: Realm.sandboxConflict }
     when: "sandboxSaid and entry == 'valid'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:363
+    source: apps/admin-console/src/components/realms.tsx:392
   sandboxNameField:
     type: field
     component: TextField
@@ -467,7 +495,7 @@ nodes:
     when: "kind == 'live'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:365
+    source: apps/admin-console/src/components/realms.tsx:394
   sandboxIssuerField:
     type: field
     component: TextField
@@ -478,7 +506,7 @@ nodes:
     when: "kind == 'live'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:374
+    source: apps/admin-console/src/components/realms.tsx:403
   sandboxError:
     type: text
     component: Text
@@ -499,7 +527,7 @@ nodes:
       }
     when: sandboxSaid
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:286
+    source: apps/admin-console/src/components/realms.tsx:311
   createSandboxButton:
     type: action
     component: Button
@@ -511,7 +539,7 @@ nodes:
     when: "kind == 'live'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realms.tsx:384
+    source: apps/admin-console/src/components/realms.tsx:413
 
   # Disable or enable.
   switchEffect:
@@ -520,7 +548,7 @@ nodes:
     text: { oneOf: [Realm.disableEffect, Realm.enableEffect] }
     when: "kind != 'operatorRealm'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:466
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:564
   disableButton:
     type: action
     component: Button
@@ -532,7 +560,7 @@ nodes:
     when: "kind != 'operatorRealm' and enabled"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:470
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:575
   enableButton:
     type: action
     component: Button
@@ -543,7 +571,7 @@ nodes:
     when: "kind != 'operatorRealm' and not enabled"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:470
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:575
 
   # The deletion.
   deleteHeading:
@@ -553,21 +581,21 @@ nodes:
     text: { key: Realm.deleteHeading }
     when: "kind != 'operatorRealm'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:477
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:587
   deleteBody:
     type: text
     component: Text
     text: { key: Realm.deleteBody }
     when: "kind != 'operatorRealm'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:479
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:589
   sandboxFirst:
     type: text
     component: Text
     text: { key: Realm.sandboxFirst }
     when: "kind == 'pairedLive'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:482
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:592
   staleNotice:
     type: alert
     component: Alert
@@ -576,7 +604,7 @@ nodes:
     text: { key: Realm.stale }
     when: "kind in ['live', 'sandbox'] and version == 'none'"
     in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:488
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:600
   deleteButton:
     type: action
     component: Button
@@ -587,10 +615,24 @@ nodes:
     text: { key: Realm.delete }
     emits: DELETE
     when: "kind in ['live', 'sandbox'] and version == 'held'"
-    in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    disabledIn: [reviewing, saving, steppingUp, notMade]
+    in: [realmShown, confirmingDelete]
     disabledWhen: moved
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:497
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:609
+  # The same button while a review is open: apart from it, as the dialog gives the focus back to the button after Cancel
+  # and Escape, and to the review after a confirm.
+  deleteButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: Realm.delete }
+    text: { key: Realm.delete }
+    emits: DELETE
+    when: "kind in ['live', 'sandbox'] and version == 'held'"
+    in: [reviewing, saving, steppingUp, notMade]
+    disabledIn: [reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:609
 
   # The typed confirmation.
   confirmDialog:
@@ -607,13 +649,13 @@ nodes:
     role: heading
     text: { key: Realm.confirmTitle, params: { realm: realm } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:507
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:619
   confirmBody:
     type: text
     component: Text
     text: { key: Realm.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:513
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:625
   phraseField:
     type: field
     component: TextField
@@ -622,7 +664,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [confirmingDelete]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+    source: libs/ui/src/interactive/confirm-dialog.tsx:110
   cancelButton:
     type: action
     component: Button
@@ -644,7 +686,7 @@ nodes:
     emits: CONFIRM
     in: [confirmingDelete]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+    source: libs/ui/src/interactive/confirm-dialog.tsx:83
 
   # The review of a change, then, for a sandbox and a deletion, the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -665,7 +707,7 @@ nodes:
         params: { realm: realm },
       }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   # What the change does.
   reviewNote:
     type: text
@@ -684,14 +726,14 @@ nodes:
         params: { realm: realm },
       }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:336
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:401
   changesTable:
     type: list
     component: List
     role: table
     name: { key: Realm.changesCaption }
     in: [reviewing, saving, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -702,7 +744,7 @@ nodes:
     emits: SAVE
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backToEditing:
     type: action
     component: Button
@@ -713,16 +755,25 @@ nodes:
     emits: CANCEL
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [Realm.closed, Realm.refusedChange, Realm.signInAgain, Realm.signedOut] }
+    text:
+      {
+        oneOf:
+          [
+            Realm.closed,
+            Realm.refusedChange,
+            Realm.signInAgain,
+            Realm.signedOut,
+          ],
+      }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
   # The deletion's outcome, on the realm list: a success alert that takes the focus.
   deletedNotice:
@@ -732,7 +783,7 @@ nodes:
     tone: success
     text: { key: Realm.doneDeleted }
     in: [deleted]
-    source: apps/admin-console/src/routes/_signed-in/realms.tsx:86
+    source: apps/admin-console/src/routes/_signed-in/realms.tsx:108
   # An admin of another realm.
   notTheirsNote:
     type: status
@@ -741,11 +792,10 @@ nodes:
     tone: info
     text: { key: Realm.operatorOnly }
     in: [operatorRealmOnly]
-    source: apps/admin-console/src/components/realms.tsx:69
+    source: apps/admin-console/src/components/realms.tsx:85
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:

@@ -17,7 +17,11 @@ import {
   resolveCredentialFormatAdapter,
   SD_JWT_VC_FORMAT,
 } from './credential-format';
-import { assertValidDcqlQuery, type DcqlCredentialQuery, type DcqlQuery } from './dcql';
+import {
+  assertValidDcqlQuery,
+  type DcqlCredentialQuery,
+  type DcqlQuery,
+} from './dcql';
 import { parseVpToken } from './direct-post';
 import { validatePresentations } from './presentation-validation';
 import type { ValidatedCredential } from './validated-credential';
@@ -59,11 +63,16 @@ const hypotheticalMdocAdapter: CredentialFormatAdapter = {
   format: MSO_MDOC,
 
   buildCredentialQuery(spec: CredentialRequestSpec): DcqlCredentialQuery {
-    return { id: spec.id, format: MSO_MDOC, meta: { doctype_value: spec.typeValues[0] } };
+    return {
+      id: spec.id,
+      format: MSO_MDOC,
+      meta: { doctype_value: spec.typeValues[0] },
+    };
   },
 
   parsePresentation(queryId: string, value: unknown): PresentedCredential {
-    if (typeof value !== 'string') throw new Error('mdoc Presentations are base64url strings');
+    if (typeof value !== 'string')
+      throw new Error('mdoc Presentations are base64url strings');
     return { queryId, format: MSO_MDOC, presentation: value };
   },
 
@@ -149,7 +158,9 @@ describe('registering a second Credential Format', () => {
       REGISTRY_WITH_MDOC
     );
 
-    expect(parsed).toEqual([{ queryId: 'mdl', format: 'mso_mdoc', presentation: 'omdkb2NUeXBl' }]);
+    expect(parsed).toEqual([
+      { queryId: 'mdl', format: 'mso_mdoc', presentation: 'omdkb2NUeXBl' },
+    ]);
   });
 
   it('needs no change to the validation dispatcher', async () => {
@@ -187,7 +198,11 @@ describe('registering a second Credential Format', () => {
     // Registration is not permission. The profile check runs FIRST, so widening
     // the registry cannot widen what a deployment accepts.
     expect(() =>
-      resolveCredentialFormatAdapter(MSO_MDOC, [SD_JWT_VC_FORMAT], REGISTRY_WITH_MDOC)
+      resolveCredentialFormatAdapter(
+        MSO_MDOC,
+        [SD_JWT_VC_FORMAT],
+        REGISTRY_WITH_MDOC
+      )
     ).toThrow(/not permitted by the active verifier profile/);
   });
 
@@ -198,9 +213,15 @@ describe('registering a second Credential Format', () => {
       const source = readFileSync(path.join(__dirname, module), 'utf8');
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '');
 
-      expect(code, `${module} names a Credential Format`).not.toContain('dc+sd-jwt');
-      expect(code, `${module} names a Credential Format`).not.toContain('mso_mdoc');
-      expect(code, `${module} reaches past the registry`).not.toContain('sdJwtVcAdapter');
+      expect(code, `${module} names a Credential Format`).not.toContain(
+        'dc+sd-jwt'
+      );
+      expect(code, `${module} names a Credential Format`).not.toContain(
+        'mso_mdoc'
+      );
+      expect(code, `${module} reaches past the registry`).not.toContain(
+        'sdJwtVcAdapter'
+      );
     }
   });
 

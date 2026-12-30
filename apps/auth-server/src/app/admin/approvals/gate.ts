@@ -1,6 +1,10 @@
 import type { AdminApproval } from '@qauth-labs/fastify-plugin-db';
 
-import { type CanonicalRequest, opHashOf, sameDigest } from './canonical-request';
+import {
+  type CanonicalRequest,
+  opHashOf,
+  sameDigest,
+} from './canonical-request';
 
 /**
  * THE APPROVAL GATE'S DECISION (ADR-019 Decision 7, issue #512). Pure: the
@@ -49,7 +53,9 @@ export type ApprovalRefusal =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The approval id `QAuth-Approval` names, or `null` when it is not exactly one UUID. */
-export function approvalIdOf(header: string | string[] | undefined): string | null {
+export function approvalIdOf(
+  header: string | string[] | undefined
+): string | null {
   if (typeof header !== 'string') return null;
   const value = header.trim();
   return UUID.test(value) ? value.toLowerCase() : null;
@@ -78,9 +84,12 @@ export function approvalRefusal(
   if (approval === undefined) return 'not-found';
   // A closed approval's nonce is not the one its op_hash was computed with:
   // every call would be a mismatch, so its status is the reason.
-  if (approval.status !== 'pending' && approval.status !== 'approved') return approval.status;
-  if (!sameDigest(opHashOf(request, approval.nonce), approval.opHash)) return 'request-mismatch';
-  if (approval.approvalsRequired < approvalsRequired) return 'requirement-raised';
+  if (approval.status !== 'pending' && approval.status !== 'approved')
+    return approval.status;
+  if (!sameDigest(opHashOf(request, approval.nonce), approval.opHash))
+    return 'request-mismatch';
+  if (approval.approvalsRequired < approvalsRequired)
+    return 'requirement-raised';
   if (now >= approval.expiresAt) return 'expired';
   if (approval.status !== 'approved') return approval.status;
   return null;

@@ -46,30 +46,42 @@ function statementsOf(tag: string): string[] {
 
 describe('migration 0079 (admin enrolments)', () => {
   const statements = statementsOf(MIGRATION_TAG);
-  const table = statements.find((statement) => statement.startsWith('CREATE TABLE')) ?? '';
+  const table =
+    statements.find((statement) => statement.startsWith('CREATE TABLE')) ?? '';
 
   it('is in the journal, after 0078', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0078_service_accounts');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0078_service_accounts'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
 
   it('creates one new table, its foreign keys and its trigger, and rewrites nothing', () => {
     expect(statements[0]).toMatch(/^CREATE TABLE "admin_enrolments" \(/);
-    expect(statements.filter((statement) => statement.startsWith('CREATE TABLE'))).toHaveLength(1);
+    expect(
+      statements.filter((statement) => statement.startsWith('CREATE TABLE'))
+    ).toHaveLength(1);
     for (const statement of statements.slice(1)) {
       expect(statement).toMatch(
         /^(ALTER TABLE "admin_enrolments" ADD CONSTRAINT "admin_enrolments_[a-z_]+" FOREIGN KEY|CREATE FUNCTION "admin_enrolments_use_once"|CREATE TRIGGER "admin_enrolments_use_once")/
@@ -96,7 +108,9 @@ describe('migration 0079 (admin enrolments)', () => {
     );
     expect(
       getTableConfig(adminEnrolments)
-        .foreignKeys.map((fk) => getTableConfig(fk.reference().foreignTable).name)
+        .foreignKeys.map(
+          (fk) => getTableConfig(fk.reference().foreignTable).name
+        )
         .sort()
     ).toEqual(['realms', 'users']);
   });
@@ -125,6 +139,8 @@ describe('migration 0079 (admin enrolments)', () => {
   });
 
   it('grants only `web`, which serves the enrolment step (#621), its read and its redemption', () => {
-    expect(TABLE_GRANTS['admin_enrolments']).toEqual({ web: ['SELECT', 'UPDATE'] });
+    expect(TABLE_GRANTS['admin_enrolments']).toEqual({
+      web: ['SELECT', 'UPDATE'],
+    });
   });
 });

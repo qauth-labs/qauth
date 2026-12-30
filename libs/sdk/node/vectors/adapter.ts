@@ -79,15 +79,20 @@ function fakeFetch(server: FakeServer): FetchLike {
     authorization_endpoint: `${base}/oauth/authorize`,
     token_endpoint: tokenEndpoint,
     jwks_uri: jwksUri,
-    authorization_response_iss_parameter_supported: server.issParameterSupported ?? true,
+    authorization_response_iss_parameter_supported:
+      server.issParameterSupported ?? true,
     code_challenge_methods_supported: ['S256'],
     id_token_signing_alg_values_supported: ['EdDSA'],
   };
   return async (url, init) => {
-    if (url === `${base}/.well-known/openid-configuration`) return Response.json(metadata);
-    if (url === jwksUri && server.jwks !== undefined) return Response.json(server.jwks);
+    if (url === `${base}/.well-known/openid-configuration`)
+      return Response.json(metadata);
+    if (url === jwksUri && server.jwks !== undefined)
+      return Response.json(server.jwks);
     if (url === tokenEndpoint && init?.method === 'POST') {
-      return Response.json(server.token(new URLSearchParams(String(init.body))));
+      return Response.json(
+        server.token(new URLSearchParams(String(init.body)))
+      );
     }
     throw new Error(`the vector server has no ${url}`);
   };
@@ -128,7 +133,8 @@ async function callback(
   params: Readonly<Record<string, string>>
 ) {
   const store = createMemoryPendingLoginStore();
-  if (options.pending !== undefined) await store.set(LOGIN_KEY, options.pending, 600);
+  if (options.pending !== undefined)
+    await store.set(LOGIN_KEY, options.pending, 600);
   const client = createClient({
     issuer: options.server.issuer,
     clientId: options.clientId,
@@ -145,9 +151,12 @@ async function callback(
     fetch: fakeFetch(options.server),
   });
   const url = new URL(REDIRECT_URI);
-  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+  for (const [name, value] of Object.entries(params))
+    url.searchParams.set(name, value);
   return client.login.callback(
-    new Request(url, { headers: { cookie: `${client.login.cookieName}=${LOGIN_KEY}` } })
+    new Request(url, {
+      headers: { cookie: `${client.login.cookieName}=${LOGIN_KEY}` },
+    })
   );
 }
 
@@ -176,13 +185,19 @@ async function pkceS256(input: JsonObject): Promise<JsonObject> {
   };
 }
 
-let signingKey: Promise<{ privateKey: CryptoKey; jwks: JsonObject }> | undefined;
+let signingKey:
+  | Promise<{ privateKey: CryptoKey; jwks: JsonObject }>
+  | undefined;
 
 /** A key of the fake server's own, to sign the ID tokens of client/redirect-response. */
 function serverKey() {
   signingKey ??= (async () => {
     const { privateKey, publicKey } = await generateKeyPair('EdDSA');
-    const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'vector-server-key', alg: 'EdDSA' };
+    const jwk: JWK = {
+      ...(await exportJWK(publicKey)),
+      kid: 'vector-server-key',
+      alg: 'EdDSA',
+    };
     return { privateKey, jwks: { keys: [jwk] } };
   })();
   return signingKey;
@@ -195,12 +210,17 @@ async function redirectResponse(input: JsonObject): Promise<JsonObject> {
   const claims = input['id_token_claims'] as JsonObject | undefined;
   const issuer = input['issuer'] as string;
   const key = await serverKey();
-  const now = claims === undefined ? 1767225600 : (claims['iat'] as number) + 60;
+  const now =
+    claims === undefined ? 1767225600 : (claims['iat'] as number) + 60;
   const idTokenValue =
     claims === undefined
       ? undefined
       : await new SignJWT(claims)
-          .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: 'vector-server-key' })
+          .setProtectedHeader({
+            alg: 'EdDSA',
+            typ: 'JWT',
+            kid: 'vector-server-key',
+          })
           .sign(key.privateKey);
   let redeemed: string | null = null;
   const server: FakeServer = {
@@ -233,7 +253,9 @@ async function redirectResponse(input: JsonObject): Promise<JsonObject> {
                   issuer,
                   clientId: EXAMPLE_CLIENT_ID,
                   state: pending.state,
-                  ...(pending.nonce === undefined ? {} : { nonce: pending.nonce }),
+                  ...(pending.nonce === undefined
+                    ? {}
+                    : { nonce: pending.nonce }),
                 }),
               }),
         },
@@ -252,9 +274,14 @@ async function redirectResponse(input: JsonObject): Promise<JsonObject> {
         case 'code_missing':
           return { accepted: false, error: error.code };
         case 'authorization_error':
-          return { accepted: false, error: 'authorization_error', oauth_error: error.oauthError };
+          return {
+            accepted: false,
+            error: 'authorization_error',
+            oauth_error: error.oauthError,
+          };
         case 'id_token_invalid':
-          if (error.reason === 'nonce') return { accepted: false, error: 'nonce_mismatch' };
+          if (error.reason === 'nonce')
+            return { accepted: false, error: 'nonce_mismatch' };
           throw error;
         default:
           throw error;
@@ -283,7 +310,10 @@ const decodeSegment = (segment: string): JsonObject =>
  * node:crypto rather than jose, which signed it.
  */
 async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
-  const key = input['key'] as { alg: string; jwk?: webcrypto.JsonWebKey & { kid?: string } };
+  const key = input['key'] as {
+    alg: string;
+    jwk?: webcrypto.JsonWebKey & { kid?: string };
+  };
   const issuer = input['issuer'] as string;
   let assertion: string | null = null;
   const server: FakeServer = {
@@ -319,22 +349,29 @@ async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
           { code: 'vector-code', state: 'vector-state', iss: issuer }
         );
       } catch (error) {
-        if (error instanceof ConfigurationError && error.code === 'unsupported_alg') {
+        if (
+          error instanceof ConfigurationError &&
+          error.code === 'unsupported_alg'
+        ) {
           return { error: 'unsupported_alg' };
         }
         throw error;
       }
-      if (assertion === null || key.jwk === undefined) throw new Error('no assertion was sent');
+      if (assertion === null || key.jwk === undefined)
+        throw new Error('no assertion was sent');
       const [header, claims, signature] = (assertion as string).split('.');
       const alg = decodeSegment(header ?? '')['alg'] as string;
       const digest = DIGESTS[alg];
-      if (digest === undefined) throw new Error(`no node:crypto check for ${alg}`);
+      if (digest === undefined)
+        throw new Error(`no node:crypto check for ${alg}`);
       const verifies = verify(
         digest,
         Buffer.from(`${header}.${claims}`),
         {
           key: createPublicKey({ key: key.jwk, format: 'jwk' }),
-          ...(alg.startsWith('ES') ? { dsaEncoding: 'ieee-p1363' as const } : {}),
+          ...(alg.startsWith('ES')
+            ? { dsaEncoding: 'ieee-p1363' as const }
+            : {}),
         },
         Buffer.from(signature ?? '', 'base64url')
       );
@@ -383,7 +420,10 @@ async function idToken(input: JsonObject): Promise<JsonObject> {
       return { valid: true, claims: result.claims };
     } catch (error) {
       // The SDK refuses a configuration that lists none or an HMAC algorithm.
-      if (error instanceof ConfigurationError && error.code === 'unsupported_alg') {
+      if (
+        error instanceof ConfigurationError &&
+        error.code === 'unsupported_alg'
+      ) {
         return { valid: false, reason: 'alg' };
       }
       if (error instanceof LoginError && error.code === 'id_token_invalid') {
@@ -395,7 +435,11 @@ async function idToken(input: JsonObject): Promise<JsonObject> {
 }
 
 /** A client of `server`, authenticated with a secret in the Authorization header. */
-function clientOf(server: FakeServer, clientId: string, algorithms?: readonly string[]) {
+function clientOf(
+  server: FakeServer,
+  clientId: string,
+  algorithms?: readonly string[]
+) {
   return createClient({
     issuer: server.issuer,
     clientId,
@@ -404,7 +448,9 @@ function clientOf(server: FakeServer, clientId: string, algorithms?: readonly st
       method: 'client_secret_basic',
       clientSecret: 'throwaway test client secret',
     },
-    ...(algorithms === undefined ? {} : { idTokenSigningAlgorithms: algorithms }),
+    ...(algorithms === undefined
+      ? {}
+      : { idTokenSigningAlgorithms: algorithms }),
     fetch: fakeFetch(server),
   });
 }
@@ -439,7 +485,9 @@ async function tokenExchangeRequest(input: JsonObject): Promise<JsonObject> {
   const request: TokenExchangeRequest = {
     subjectToken: input['subject_token'] as string,
     subjectTokenType: input['subject_token_type'] as string,
-    ...(optional('actor_token') === undefined ? {} : { actorToken: optional('actor_token') }),
+    ...(optional('actor_token') === undefined
+      ? {}
+      : { actorToken: optional('actor_token') }),
     ...(optional('actor_token_type') === undefined
       ? {}
       : { actorTokenType: optional('actor_token_type') }),
@@ -487,14 +535,22 @@ async function logoutToken(input: JsonObject): Promise<JsonObject> {
         input['client_id'] as string,
         input['algorithms'] as string[]
       );
-      const claims = await client.verifyLogoutToken(input['logout_token'] as string);
+      const claims = await client.verifyLogoutToken(
+        input['logout_token'] as string
+      );
       return { valid: true, claims };
     } catch (error) {
       // The SDK refuses a configuration that lists none or an HMAC algorithm.
-      if (error instanceof ConfigurationError && error.code === 'unsupported_alg') {
+      if (
+        error instanceof ConfigurationError &&
+        error.code === 'unsupported_alg'
+      ) {
         return { valid: false, reason: 'alg' };
       }
-      if (error instanceof LogoutTokenError && error.code === 'logout_token_invalid') {
+      if (
+        error instanceof LogoutTokenError &&
+        error.code === 'logout_token_invalid'
+      ) {
         return { valid: false, reason: error.reason };
       }
       throw error;
@@ -512,8 +568,14 @@ let clientKey: Promise<JWK> | undefined;
 /** A signing key for the client of the first-party families; `client/private-key-jwt` holds the signature. */
 function firstPartyKey(): Promise<JWK> {
   clientKey ??= (async () => {
-    const { privateKey } = await generateKeyPair('ES256', { extractable: true });
-    return { ...(await exportJWK(privateKey)), alg: 'ES256', kid: 'vector-client-key' };
+    const { privateKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
+    return {
+      ...(await exportJWK(privateKey)),
+      alg: 'ES256',
+      kid: 'vector-client-key',
+    };
   })();
   return clientKey;
 }
@@ -545,7 +607,11 @@ async function firstPartyClient(options: {
 }) {
   const { issuer, replies } = options;
   const base = issuer.replace(/\/+$/, '');
-  const requests: { headers: Headers; method: string | undefined; body: URLSearchParams }[] = [];
+  const requests: {
+    headers: Headers;
+    method: string | undefined;
+    body: URLSearchParams;
+  }[] = [];
   let redeemed: string | null = null;
   const memory = createMemoryFirstPartyStore();
   let stored: string | undefined;
@@ -587,20 +653,31 @@ async function firstPartyClient(options: {
       const body = new URLSearchParams(String(init?.body));
       if (url === `${base}/oauth/token`) {
         redeemed = body.get('code');
-        return Response.json({ access_token: 'vector-access-token', token_type: 'Bearer' });
+        return Response.json({
+          access_token: 'vector-access-token',
+          token_type: 'Bearer',
+        });
       }
       if (url !== `${base}/oauth/authorize-challenge`) {
         throw new Error(`the vector server has no ${url}`);
       }
-      requests.push({ headers: new Headers(init?.headers), method: init?.method, body });
+      requests.push({
+        headers: new Headers(init?.headers),
+        method: init?.method,
+        body,
+      });
       const reply = replies.shift();
-      if (reply === undefined) throw new Error('the vector server has no answer left');
+      if (reply === undefined)
+        throw new Error('the vector server has no answer left');
       return typeof reply.body === 'string'
         ? new Response(reply.body, {
             status: reply.status,
             headers: { 'content-type': 'text/html', ...reply.headers },
           })
-        : Response.json(reply.body, { status: reply.status, headers: reply.headers ?? {} });
+        : Response.json(reply.body, {
+            status: reply.status,
+            headers: reply.headers ?? {},
+          });
     },
   });
   return {
@@ -625,7 +702,10 @@ async function endUserIpOf(input: JsonObject): Promise<JsonObject> {
     replies: [{ status: 403, body: { error: 'redirect_to_web', iss: issuer } }],
   });
   try {
-    await client.signIn.start({ sessionKey: 'vector-session', endUser: endUserOf(input) });
+    await client.signIn.start({
+      sessionKey: 'vector-session',
+      endUser: endUserOf(input),
+    });
   } catch (error) {
     if (error instanceof FirstPartyError && error.code === 'invalid_end_user') {
       return { error: error.code };
@@ -633,7 +713,9 @@ async function endUserIpOf(input: JsonObject): Promise<JsonObject> {
     throw error;
   }
   const assertion = requests[0]?.body.get('client_assertion') ?? '';
-  return { ip: decodeSegment(assertion.split('.')[1] ?? '')['qauth_end_user_ip'] };
+  return {
+    ip: decodeSegment(assertion.split('.')[1] ?? '')['qauth_end_user_ip'],
+  };
 }
 
 /** The `answer` action of a case as the SDK takes it. */
@@ -647,15 +729,24 @@ function answerOf(action: JsonObject): StepAnswer {
 }
 
 /** Make the first two 32-byte random values of `body` the ones the base64url `values` encode. */
-async function withRandom<T>(values: readonly string[], body: () => Promise<T>): Promise<T> {
+async function withRandom<T>(
+  values: readonly string[],
+  body: () => Promise<T>
+): Promise<T> {
   const queue = [...values];
   const real = crypto.getRandomValues.bind(crypto);
-  const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
-    const next = array instanceof Uint8Array && array.length === 32 ? queue.shift() : undefined;
-    if (next === undefined) return real(array as Uint8Array<ArrayBuffer>) as typeof array;
-    (array as unknown as Uint8Array).set(Buffer.from(next, 'base64url'));
-    return array;
-  });
+  const random = vi
+    .spyOn(crypto, 'getRandomValues')
+    .mockImplementation((array) => {
+      const next =
+        array instanceof Uint8Array && array.length === 32
+          ? queue.shift()
+          : undefined;
+      if (next === undefined)
+        return real(array as Uint8Array<ArrayBuffer>) as typeof array;
+      (array as unknown as Uint8Array).set(Buffer.from(next, 'base64url'));
+      return array;
+    });
   try {
     return await body();
   } finally {
@@ -683,8 +774,12 @@ async function challengeRequest(input: JsonObject): Promise<JsonObject> {
   };
   const starting = {
     ...common,
-    ...(action['scope'] === undefined ? {} : { scope: action['scope'] as string[] }),
-    ...(action['resource'] === undefined ? {} : { resource: action['resource'] as string }),
+    ...(action['scope'] === undefined
+      ? {}
+      : { scope: action['scope'] as string[] }),
+    ...(action['resource'] === undefined
+      ? {}
+      : { resource: action['resource'] as string }),
   };
   const identifier = action['identifier'] as string;
   const run = async (): Promise<FirstPartyResult> => {
@@ -718,7 +813,9 @@ async function challengeRequest(input: JsonObject): Promise<JsonObject> {
     const fixed = [input['code_verifier'], input['nonce']].filter(
       (value): value is string => value !== undefined
     );
-    const result = await at(input['now'] as number, () => withRandom(fixed, run));
+    const result = await at(input['now'] as number, () =>
+      withRandom(fixed, run)
+    );
     if (
       (result.kind === 'step' && result.step.error === 'invalid_format') ||
       (result.kind === 'failed' && result.reason === 'invalid_input')
@@ -732,15 +829,24 @@ async function challengeRequest(input: JsonObject): Promise<JsonObject> {
     jti.mockRestore();
   }
   const sent = requests.at(-1);
-  if (sent === undefined || requests.length !== (received === undefined ? 1 : 2)) {
+  if (
+    sent === undefined ||
+    requests.length !== (received === undefined ? 1 : 2)
+  ) {
     throw new Error(`${requests.length} requests were sent`);
   }
   const [header, claims] = (sent.body.get('client_assertion') ?? '').split('.');
-  const authentication = ['client_id', 'client_assertion', 'client_assertion_type'];
+  const authentication = [
+    'client_id',
+    'client_assertion',
+    'client_assertion_type',
+  ];
   return {
     method: sent.method,
     content_type: sent.headers.get('content-type'),
-    params: Object.fromEntries([...sent.body].filter(([name]) => !authentication.includes(name))),
+    params: Object.fromEntries(
+      [...sent.body].filter(([name]) => !authentication.includes(name))
+    ),
     assertion: {
       typ: decodeSegment(header ?? '')['typ'],
       claims: decodeSegment(claims ?? ''),
@@ -775,7 +881,10 @@ async function challengeResponse(input: JsonObject): Promise<JsonObject> {
       },
     ],
   });
-  const common = { sessionKey: 'vector-session', endUser: { peerAddress: '203.0.113.7' } };
+  const common = {
+    sessionKey: 'vector-session',
+    endUser: { peerAddress: '203.0.113.7' },
+  };
   let result: FirstPartyResult;
   try {
     result = await client.signIn.start(common);
@@ -791,11 +900,15 @@ async function challengeResponse(input: JsonObject): Promise<JsonObject> {
   } catch (error) {
     if (!(error instanceof FirstPartyError)) throw error;
     if (redeemed() !== null || (await handle()) !== undefined) {
-      throw new Error('a refused answer left something to act on', { cause: error });
+      throw new Error('a refused answer left something to act on', {
+        cause: error,
+      });
     }
     return {
       error: error.code,
-      ...(error.oauthError === undefined ? {} : { oauth_error: error.oauthError }),
+      ...(error.oauthError === undefined
+        ? {}
+        : { oauth_error: error.oauthError }),
     };
   }
   const next = await handle();
@@ -804,7 +917,11 @@ async function challengeResponse(input: JsonObject): Promise<JsonObject> {
     case 'tokens':
       return { outcome: 'code', authorization_code: redeemed(), ...session };
     case 'step':
-      return { outcome: 'step', step: result.step as unknown as JsonObject, ...session };
+      return {
+        outcome: 'step',
+        step: result.step as unknown as JsonObject,
+        ...session,
+      };
     case 'redirect_to_web':
       return { outcome: 'redirect_to_web', ...session };
     case 'failed': {

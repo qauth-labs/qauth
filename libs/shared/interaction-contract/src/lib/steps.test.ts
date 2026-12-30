@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { componentValidator, describeErrors, strictValidator } from '../testing/schema-validator';
-import { INTERACTION_API_VERSION, STEP_URN_SCHEMA_PATTERN, stepUrn } from './identifiers';
+import {
+  componentValidator,
+  describeErrors,
+  strictValidator,
+} from '../testing/schema-validator';
+import {
+  INTERACTION_API_VERSION,
+  STEP_URN_SCHEMA_PATTERN,
+  stepUrn,
+} from './identifiers';
 import {
   exampleAnswer,
   exampleAnswerResult,
@@ -55,7 +63,11 @@ const INTERACTION_ONLY_STEPS = [
 const validator = componentValidator(INTERACTION_OPENAPI);
 
 /** Validate `value` with a compiled schema, and say why when it fails. */
-function expectValid(schema: ReturnType<typeof validator.schema>, value: unknown, at: string) {
+function expectValid(
+  schema: ReturnType<typeof validator.schema>,
+  value: unknown,
+  at: string
+) {
   expect(schema(value), `${at}\n${describeErrors(schema)}`).toBe(true);
 }
 
@@ -73,13 +85,18 @@ function stepFilePart(step: (typeof STEPS)[number], part: string) {
 
 describe('the steps', () => {
   it('are the steps ADR-017 lists, then the steps only the Interaction API serves', () => {
-    expect(STEPS.map((step) => step.name)).toEqual([...ADR_017_STEPS, ...INTERACTION_ONLY_STEPS]);
+    expect(STEPS.map((step) => step.name)).toEqual([
+      ...ADR_017_STEPS,
+      ...INTERACTION_ONLY_STEPS,
+    ]);
   });
 
   it('are served by both transports exactly when ADR-017 lists them', () => {
     for (const step of STEPS) {
       expect(step.transports, step.name).toEqual(
-        ADR_017_STEPS.includes(step.name) ? ['interaction', 'fipa'] : ['interaction']
+        ADR_017_STEPS.includes(step.name)
+          ? ['interaction', 'fipa']
+          : ['interaction']
       );
     }
   });
@@ -162,7 +179,9 @@ describe('the steps', () => {
         expect(defs['error'], step.name).toBeUndefined();
       } else {
         expect(defs['error']?.['enum'], step.name).toEqual(step.errors);
-        expect('x-extensible-enum' in (defs['error'] ?? {}), step.name).toBe(false);
+        expect('x-extensible-enum' in (defs['error'] ?? {}), step.name).toBe(
+          false
+        );
       }
     }
   });
@@ -170,11 +189,15 @@ describe('the steps', () => {
   it('say why a new password is asked for: register, reset or update_required', () => {
     const newPassword = STEPS.find((step) => step.name === 'new_password');
     if (newPassword === undefined) throw new Error('no new_password step');
-    const purpose = (newPassword.params['properties'] as Record<string, JsonSchema>)['purpose'];
+    const purpose = (
+      newPassword.params['properties'] as Record<string, JsonSchema>
+    )['purpose'];
     expect(purpose?.['enum']).toEqual(['register', 'reset', 'update_required']);
     expect(newPassword.params['required']).toContain('purpose');
     // A forced update says why it is due (#645); the member is optional.
-    const cause = (newPassword.params['properties'] as Record<string, JsonSchema>)['cause'];
+    const cause = (
+      newPassword.params['properties'] as Record<string, JsonSchema>
+    )['cause'];
     expect(cause?.['enum']).toEqual(['breached', 'admin', 'user_report']);
     expect(newPassword.params['required']).not.toContain('cause');
   });
@@ -186,10 +209,18 @@ describe('the steps', () => {
     expect(create.answer['required'] ?? []).toEqual([]);
     const answer = stepFilePart(create, 'answer');
     const response = create.example.answer['webauthn_response'];
-    expect(answer({ webauthn_response: response, nickname: 'Work laptop' })).toBe(true);
-    expect(answer({ webauthn_response: response, nickname: 'x'.repeat(65) })).toBe(false);
-    expect(answer({ webauthn_response: response, nickname: ' padded ' })).toBe(false);
-    expect(answer({ webauthn_response: response, nickname: '<b>' })).toBe(false);
+    expect(
+      answer({ webauthn_response: response, nickname: 'Work laptop' })
+    ).toBe(true);
+    expect(
+      answer({ webauthn_response: response, nickname: 'x'.repeat(65) })
+    ).toBe(false);
+    expect(answer({ webauthn_response: response, nickname: ' padded ' })).toBe(
+      false
+    );
+    expect(answer({ webauthn_response: response, nickname: '<b>' })).toBe(
+      false
+    );
     expect(answer({ webauthn_response: response, nickname: '' })).toBe(false);
   });
 
@@ -197,11 +228,17 @@ describe('the steps', () => {
     for (const step of STEPS) {
       expect(step.answer['additionalProperties'], step.name).toBe(false);
       const answer = stepFilePart(step, 'answer');
-      expect(answer({ ...step.example.answer, return_to: 'https://evil.example' }), step.name).toBe(
-        false
-      );
+      expect(
+        answer({ ...step.example.answer, return_to: 'https://evil.example' }),
+        step.name
+      ).toBe(false);
       const request = validator.schema(stepComponentNames(step).answer);
-      expect(request({ ...exampleAnswer(step), redirect_uri: 'https://evil.example' })).toBe(false);
+      expect(
+        request({
+          ...exampleAnswer(step),
+          redirect_uri: 'https://evil.example',
+        })
+      ).toBe(false);
     }
   });
 
@@ -224,10 +261,22 @@ describe('the step examples', () => {
   it.each(STEPS.map((step) => [step.name, step] as const))(
     '%s: each part validates against the step’s own schema file',
     (_name, step) => {
-      expectValid(stepFilePart(step, ''), stepRecordExample(step), 'the whole step');
-      expectValid(stepFilePart(step, 'params'), step.example.step.params, 'params');
+      expectValid(
+        stepFilePart(step, ''),
+        stepRecordExample(step),
+        'the whole step'
+      );
+      expectValid(
+        stepFilePart(step, 'params'),
+        step.example.step.params,
+        'params'
+      );
       expectValid(stepFilePart(step, 'answer'), step.example.answer, 'answer');
-      expectValid(stepFilePart(step, 'personal'), step.example.personal ?? {}, 'personal');
+      expectValid(
+        stepFilePart(step, 'personal'),
+        step.example.personal ?? {},
+        'personal'
+      );
       if (step.example.step.error !== undefined) {
         expect(step.errors).toContain(step.example.step.error);
       }
@@ -240,17 +289,37 @@ describe('the step examples', () => {
   it.each(STEPS.map((step) => [step.name, step] as const))(
     '%s: the request and responses of the example validate against the document',
     (_name, step) => {
-      expectValid(validator.schema('Interaction'), exampleInteraction(step), 'step read');
-      expectValid(validator.schema('AnswerRequest'), exampleAnswer(step), 'answer request');
-      expectValid(validator.schema('AnswerResult'), exampleAnswerResult(step), 'answer result');
-      expectValid(validator.schema('PersonalData'), examplePersonal(step), 'personal data');
+      expectValid(
+        validator.schema('Interaction'),
+        exampleInteraction(step),
+        'step read'
+      );
+      expectValid(
+        validator.schema('AnswerRequest'),
+        exampleAnswer(step),
+        'answer request'
+      );
+      expectValid(
+        validator.schema('AnswerResult'),
+        exampleAnswerResult(step),
+        'answer result'
+      );
+      expectValid(
+        validator.schema('PersonalData'),
+        examplePersonal(step),
+        'personal data'
+      );
     }
   );
 
   it('give every step that has personal data an example of it', () => {
     for (const step of STEPS) {
-      const members = Object.keys((step.personal['properties'] ?? {}) as object);
-      expect(step.example.personal !== undefined, step.name).toBe(members.length > 0);
+      const members = Object.keys(
+        (step.personal['properties'] ?? {}) as object
+      );
+      expect(step.example.personal !== undefined, step.name).toBe(
+        members.length > 0
+      );
     }
   });
 
@@ -269,10 +338,13 @@ describe('the step examples', () => {
     const names = new Set(STEPS.map((step) => step.name));
     for (const step of STEPS) {
       for (const alternative of step.example.alternatives ?? []) {
-        expect(names.has(alternative), `${step.name} → ${alternative}`).toBe(true);
+        expect(names.has(alternative), `${step.name} → ${alternative}`).toBe(
+          true
+        );
         expect(alternative).not.toBe(step.name);
       }
-      if ('step' in step.example.next) expect(names.has(step.example.next.step)).toBe(true);
+      if ('step' in step.example.next)
+        expect(names.has(step.example.next.step)).toBe(true);
     }
   });
 
@@ -282,15 +354,27 @@ describe('the step examples', () => {
     const answer = stepFilePart(password, 'answer');
     expect(answer({})).toBe(false);
     const read = validator.schema('Interaction');
-    expect(read({ ...exampleInteraction(password), csrf: 'short' })).toBe(false);
-    expect(read({ ...exampleInteraction(password), error: 'Not a code' })).toBe(false);
-    expect(read({ ...exampleInteraction(password), step: 'urn:qauth:ia:password:v1' })).toBe(false);
+    expect(read({ ...exampleInteraction(password), csrf: 'short' })).toBe(
+      false
+    );
+    expect(read({ ...exampleInteraction(password), error: 'Not a code' })).toBe(
+      false
+    );
+    expect(
+      read({
+        ...exampleInteraction(password),
+        step: 'urn:qauth:ia:password:v1',
+      })
+    ).toBe(false);
     const emailCode = STEPS.find((step) => step.name === 'email_code');
     if (emailCode === undefined) throw new Error('no email_code step');
     const wrongParams = {
       ...exampleInteraction(emailCode),
       params: {
-        [emailCode.urn]: { ...(emailCode.example.step.params as object), purpose: 'login' },
+        [emailCode.urn]: {
+          ...(emailCode.example.step.params as object),
+          purpose: 'login',
+        },
       },
     };
     expect(read(wrongParams)).toBe(false);

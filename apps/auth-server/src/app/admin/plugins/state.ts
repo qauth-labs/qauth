@@ -38,8 +38,12 @@ export function versionOf(row: RealmAuthMethodPlugin | undefined): number {
  * another package or type wrote (#949), off and holding no secret of the
  * plugin, with why.
  */
-export function stateOf(plugin: DescribedAuthMethodPlugin, row: RealmAuthMethodPlugin | undefined) {
-  const mismatch = row === undefined ? null : authMethodPluginStateMismatch(plugin, row);
+export function stateOf(
+  plugin: DescribedAuthMethodPlugin,
+  row: RealmAuthMethodPlugin | undefined
+) {
+  const mismatch =
+    row === undefined ? null : authMethodPluginStateMismatch(plugin, row);
   return {
     mismatch,
     enabled: mismatch === null && row?.enabled === true,
@@ -50,11 +54,13 @@ export function stateOf(plugin: DescribedAuthMethodPlugin, row: RealmAuthMethodP
 }
 
 /** How the refusal of an enable names a mismatch (#949). */
-const MISMATCH_TEXT: Readonly<Record<AuthMethodPluginStateMismatch, string>> = Object.freeze({
-  package_unrecorded: 'before QAuth recorded which package wrote it',
-  package_changed: 'by another package than the one installed under this name',
-  type_changed: 'by this package under another type',
-});
+const MISMATCH_TEXT: Readonly<Record<AuthMethodPluginStateMismatch, string>> =
+  Object.freeze({
+    package_unrecorded: 'before QAuth recorded which package wrote it',
+    package_changed:
+      'by another package than the one installed under this name',
+    type_changed: 'by this package under another type',
+  });
 
 /**
  * The plaintext of each secret the row holds, but those in `skip`, opened as
@@ -73,7 +79,9 @@ export async function storedSecrets(
   const cipher = authMethodPluginSecretCipher(fastify);
   const plaintexts = new Map<string, string>();
   for (const path of plugin.secretPaths) {
-    const ciphertext = Object.hasOwn(ciphertexts, path) ? ciphertexts[path] : undefined;
+    const ciphertext = Object.hasOwn(ciphertexts, path)
+      ? ciphertexts[path]
+      : undefined;
     if (ciphertext === undefined || skip.has(path)) continue;
     plaintexts.set(path, await cipher.open(realmId, plugin, path, ciphertext));
   }
@@ -91,7 +99,10 @@ export function requireValidConfig(
   config: Readonly<Record<string, unknown>>,
   secrets: ReadonlyMap<string, string>
 ): Record<string, unknown> {
-  const whole = withConfigMembers(withoutConfigMembers(config, plugin.secretPaths), secrets);
+  const whole = withConfigMembers(
+    withoutConfigMembers(config, plugin.secretPaths),
+    secrets
+  );
   const issues = configJsonSchemaIssues(plugin.configSchema, whole);
   if (issues.length > 0) {
     throw new BadRequestError(
@@ -132,7 +143,9 @@ export function assertionClientOf(
   if (client === undefined) return null;
   return {
     clientId: client.clientId,
-    ...(client.assertionIssuer === undefined ? {} : { assertionIssuer: client.assertionIssuer }),
+    ...(client.assertionIssuer === undefined
+      ? {}
+      : { assertionIssuer: client.assertionIssuer }),
     algorithm: client.algorithm,
   };
 }
@@ -186,7 +199,9 @@ export function disabledPluginState(
     enabled: false,
     // A member the plugin now marks secret leaves the plain config; the
     // config of a state another plugin wrote is kept as it is.
-    config: own ? withoutConfigMembers(row.config, plugin.secretPaths) : row.config,
+    config: own
+      ? withoutConfigMembers(row.config, plugin.secretPaths)
+      : row.config,
     secrets: row.secrets,
     binding: authMethodPluginStateBinding(row),
   };

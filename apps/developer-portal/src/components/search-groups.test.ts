@@ -5,7 +5,12 @@ import { searchGroupsOf } from './search-groups';
 
 const ANSWER: SearchAnswer = {
   clients: [
-    { id: 'row-1', client_id: 'reports-3f9a1c', name: 'Reports dashboard', enabled: true },
+    {
+      id: 'row-1',
+      client_id: 'reports-3f9a1c',
+      name: 'Reports dashboard',
+      enabled: true,
+    },
     { id: 'row-2', client_id: 'old-77aa', name: 'Old app', enabled: false },
   ],
   sessions: [
@@ -70,13 +75,22 @@ describe('the groups of a search (#607)', () => {
 
   it('leaves out an empty group', () => {
     expect(
-      searchGroupsOf({ ...ANSWER, clients: [], sessions: [] }).map((group) => group.id)
+      searchGroupsOf({ ...ANSWER, clients: [], sessions: [] }).map(
+        (group) => group.id
+      )
     ).toEqual(['tokens']);
-    expect(searchGroupsOf({ clients: [], sessions: [], tokens: [], clientPages: {} })).toEqual([]);
+    expect(
+      searchGroupsOf({ clients: [], sessions: [], tokens: [], clientPages: {} })
+    ).toEqual([]);
   });
 
   it('sends a row whose client has no known page to the client list', () => {
-    const [group] = searchGroupsOf({ ...ANSWER, clients: [], sessions: [], clientPages: {} });
+    const [group] = searchGroupsOf({
+      ...ANSWER,
+      clients: [],
+      sessions: [],
+      clientPages: {},
+    });
     expect(group?.rows[0]?.href).toBe('/clients');
   });
 

@@ -38,7 +38,10 @@ import { isSecureUrl, issuerOf, withoutTrailingSlashes } from './urls.js';
 export const ADMIN_AUDIENCE = 'urn:qauth:aud:admin:v1-rc.0';
 
 /** The admin API's scopes (ADR-019 Decision 7). */
-export type AdminScope = 'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security';
+export type AdminScope =
+  | 'qauth:admin:read'
+  | 'qauth:admin:write'
+  | 'qauth:admin:security';
 
 export const ADMIN_SCOPES: readonly AdminScope[] = [
   'qauth:admin:read',
@@ -120,7 +123,8 @@ export const CLIENT_ASSERTION_ALGORITHMS: readonly string[] = [
 ];
 
 const CLIENT_ASSERTION_TYP = 'client-authentication+jwt';
-const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+const CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const CLIENT_ASSERTION_LIFETIME_SECONDS = 60;
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const JWT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:jwt';
@@ -149,7 +153,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
 function isCryptoKey(key: unknown): key is CryptoKey {
-  return isObject(key) && 'algorithm' in key && 'type' in key && 'usages' in key;
+  return (
+    isObject(key) && 'algorithm' in key && 'type' in key && 'usages' in key
+  );
 }
 
 function checkScopes(scopes: unknown): readonly AdminScope[] {
@@ -167,27 +173,44 @@ function checkScopes(scopes: unknown): readonly AdminScope[] {
 }
 
 /** The signer of a service account's client assertions, its key checked once. */
-function assertionSigner(auth: PrivateKeyJwtAuth): (issuer: string) => Promise<string> {
+function assertionSigner(
+  auth: PrivateKeyJwtAuth
+): (issuer: string) => Promise<string> {
   if (typeof auth.clientId !== 'string' || auth.clientId === '') {
-    throw new AdminConfigurationError('invalid_config', 'auth.clientId is required');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'auth.clientId is required'
+    );
   }
   const { privateKey } = auth;
   if (!isObject(privateKey)) {
-    throw new AdminConfigurationError('invalid_config', 'auth.privateKey is required');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'auth.privateKey is required'
+    );
   }
   const jwk = isCryptoKey(privateKey) ? undefined : (privateKey as JWK);
   const algorithm = auth.algorithm ?? jwk?.alg;
-  if (algorithm === undefined || !CLIENT_ASSERTION_ALGORITHMS.includes(algorithm)) {
+  if (
+    algorithm === undefined ||
+    !CLIENT_ASSERTION_ALGORITHMS.includes(algorithm)
+  ) {
     throw new AdminConfigurationError(
       'unsupported_alg',
       `a client assertion is signed with one of ${CLIENT_ASSERTION_ALGORITHMS.join(', ')}; never none or an HMAC algorithm`
     );
   }
   if (jwk !== undefined && typeof jwk.d !== 'string') {
-    throw new AdminConfigurationError('invalid_config', 'auth.privateKey has no private part');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'auth.privateKey has no private part'
+    );
   }
   if (isCryptoKey(privateKey) && privateKey.type !== 'private') {
-    throw new AdminConfigurationError('invalid_config', 'auth.privateKey is not a private key');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'auth.privateKey is not a private key'
+    );
   }
   const keyId = auth.keyId ?? jwk?.kid;
   let signingKey: Promise<CryptoKey | Uint8Array> | undefined;
@@ -231,7 +254,10 @@ function assertionSigner(auth: PrivateKeyJwtAuth): (issuer: string) => Promise<s
 /** The form of each token request, made for each attempt. */
 type FormSource = (issuer: string) => Promise<RequestBody>;
 
-function formOf(fields: Record<string, string>, secrets: readonly string[]): RequestBody {
+function formOf(
+  fields: Record<string, string>,
+  secrets: readonly string[]
+): RequestBody {
   return { text: new URLSearchParams(fields).toString(), secrets };
 }
 
@@ -248,7 +274,8 @@ function formSourceOf(
   renewable: () => boolean;
   issued: () => void;
 } {
-  if (!isObject(auth)) throw new AdminConfigurationError('invalid_config', 'auth is required');
+  if (!isObject(auth))
+    throw new AdminConfigurationError('invalid_config', 'auth is required');
   const scope = checkScopes(auth.scopes).join(' ');
   if (auth.method === 'private_key_jwt') {
     const sign = assertionSigner(auth);
@@ -273,7 +300,10 @@ function formSourceOf(
   }
   if (auth.method === 'workload_token') {
     const given = auth.workloadToken;
-    if (typeof given !== 'function' && (typeof given !== 'string' || given === '')) {
+    if (
+      typeof given !== 'function' &&
+      (typeof given !== 'string' || given === '')
+    ) {
       throw new AdminConfigurationError(
         'invalid_config',
         'auth.workloadToken is a token or a function that gets one'
@@ -283,7 +313,10 @@ function formSourceOf(
       auth.clientId !== undefined &&
       (typeof auth.clientId !== 'string' || auth.clientId === '')
     ) {
-      throw new AdminConfigurationError('invalid_config', 'auth.clientId is a string');
+      throw new AdminConfigurationError(
+        'invalid_config',
+        'auth.clientId is a string'
+      );
     }
     let spent = false;
     return {
@@ -300,7 +333,10 @@ function formSourceOf(
             'the admin token is due, and the workload token was exchanged already: give auth.workloadToken as a function that gets a fresh one'
           );
         }
-        const token = typeof given === 'function' ? await workloadTokenOf(given, timeoutMs) : given;
+        const token =
+          typeof given === 'function'
+            ? await workloadTokenOf(given, timeoutMs)
+            : given;
         if (typeof token !== 'string' || token === '') {
           throw new AdminConfigurationError(
             'invalid_config',
@@ -314,7 +350,9 @@ function formSourceOf(
             subject_token_type: JWT_TOKEN_TYPE,
             resource: ADMIN_AUDIENCE,
             scope,
-            ...(auth.clientId === undefined ? {} : { client_id: auth.clientId }),
+            ...(auth.clientId === undefined
+              ? {}
+              : { client_id: auth.clientId }),
           },
           [token]
         );
@@ -387,7 +425,10 @@ async function tokenEndpointOf(
     });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw tokenError('discovery_failed', `the discovery document ${url} could not be fetched`);
+    throw tokenError(
+      'discovery_failed',
+      `the discovery document ${url} could not be fetched`
+    );
   }
   let document: unknown;
   try {
@@ -431,7 +472,10 @@ async function tokenEndpointOf(
 }
 
 /** The token endpoint's answer: a DPoP-bound access token, or the error it gave. */
-async function heldTokenOf(response: Response, secrets: readonly string[]): Promise<HeldToken> {
+async function heldTokenOf(
+  response: Response,
+  secrets: readonly string[]
+): Promise<HeldToken> {
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await response.json();
@@ -441,7 +485,9 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
   }
   if (response.status !== 200) {
     const error =
-      typeof body['error'] === 'string' ? cleanServerText(body['error'], secrets) : undefined;
+      typeof body['error'] === 'string'
+        ? cleanServerText(body['error'], secrets)
+        : undefined;
     const errorDescription =
       typeof body['error_description'] === 'string'
         ? cleanServerText(body['error_description'], secrets)
@@ -462,7 +508,10 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
   const tokenType = body['token_type'];
   const expiresIn = body['expires_in'];
   if (typeof accessToken !== 'string' || accessToken === '') {
-    throw tokenError('invalid_token_response', 'the token endpoint answered no access token');
+    throw tokenError(
+      'invalid_token_response',
+      'the token endpoint answered no access token'
+    );
   }
   if (typeof tokenType !== 'string' || tokenType.toLowerCase() !== 'dpop') {
     // The admin API takes DPoP-bound tokens only; never send one that is not.
@@ -471,7 +520,8 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
       'the token endpoint answered a token that is not bound to the DPoP key'
     );
   }
-  const lifetimeMs = (typeof expiresIn === 'number' && expiresIn > 0 ? expiresIn : 60) * 1000;
+  const lifetimeMs =
+    (typeof expiresIn === 'number' && expiresIn > 0 ? expiresIn : 60) * 1000;
   const now = Date.now();
   return {
     accessToken,
@@ -485,9 +535,15 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
  * what its function answers within the client's time limit. Nothing is
  * cached, so a function that refreshes the token is asked each time.
  */
-function heldTokenSourceOf(auth: AccessTokenAuth, timeoutMs: number): TokenSource {
+function heldTokenSourceOf(
+  auth: AccessTokenAuth,
+  timeoutMs: number
+): TokenSource {
   const given = auth.accessToken;
-  if (typeof given !== 'function' && (typeof given !== 'string' || given === '')) {
+  if (
+    typeof given !== 'function' &&
+    (typeof given !== 'string' || given === '')
+  ) {
     throw new AdminConfigurationError(
       'invalid_config',
       'auth.accessToken is a token or a function that answers one'
@@ -505,7 +561,10 @@ function heldTokenSourceOf(auth: AccessTokenAuth, timeoutMs: number): TokenSourc
             )
           : given;
       if (typeof token !== 'string' || token === '') {
-        throw tokenError('access_token_missing', 'auth.accessToken gave no access token');
+        throw tokenError(
+          'access_token_missing',
+          'auth.accessToken gave no access token'
+        );
       }
       return token;
     },
@@ -514,8 +573,15 @@ function heldTokenSourceOf(auth: AccessTokenAuth, timeoutMs: number): TokenSourc
 }
 
 /** The admin token source of `auth`; throws an {@link AdminConfigurationError} for one that cannot work. */
-export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSource {
-  if (typeof auth === 'object' && auth !== null && auth.method === 'access_token') {
+export function tokenSourceOf(
+  auth: AdminAuth,
+  context: HttpContext
+): TokenSource {
+  if (
+    typeof auth === 'object' &&
+    auth !== null &&
+    auth.method === 'access_token'
+  ) {
     return heldTokenSourceOf(auth, context.timeoutMs);
   }
   const { form, renewable, issued } = formSourceOf(auth, context.timeoutMs);
@@ -524,7 +590,9 @@ export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSourc
   let held: HeldToken | undefined;
   let pending: Promise<HeldToken> | undefined;
 
-  const request = async (signal: AbortSignal | undefined): Promise<HeldToken> => {
+  const request = async (
+    signal: AbortSignal | undefined
+  ): Promise<HeldToken> => {
     endpoint ??= await tokenEndpointOf(context, issuer, signal);
     const { response, secrets } = await sendWithProof(context, {
       method: 'POST',
@@ -544,7 +612,10 @@ export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSourc
   return {
     async current() {
       const now = Date.now();
-      if (held !== undefined && (now < held.renewAt || (!renewable() && now < held.expiresAt))) {
+      if (
+        held !== undefined &&
+        (now < held.renewAt || (!renewable() && now < held.expiresAt))
+      ) {
         return held.accessToken;
       }
       // One request at a time: concurrent calls wait for the same token, so

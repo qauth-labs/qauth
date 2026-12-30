@@ -222,7 +222,10 @@ export class DeliveryAttemptTimeoutError extends Error {
  */
 function isTemporarilyUnavailable(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  const { statusCode, code } = error as { statusCode?: unknown; code?: unknown };
+  const { statusCode, code } = error as {
+    statusCode?: unknown;
+    code?: unknown;
+  };
   return statusCode === 503 && code === 'TEMPORARILY_UNAVAILABLE';
 }
 
@@ -256,8 +259,13 @@ const KIND_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 const ERROR_CLASS_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 const DESTINATION_ID_MAX_LENGTH = 255;
 /** What a type rule's subject filter may read (`DestinationTypeRule.subjectFrom`). */
-const SUBJECT_SOURCES: ReadonlySet<string> = new Set(['subject', 'client', 'none']);
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SUBJECT_SOURCES: ReadonlySet<string> = new Set([
+  'subject',
+  'client',
+  'none',
+]);
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The real clock. Its timers are unref'd: a waiting role never keeps the process alive. */
 const systemClock: DeliveryClock = Object.freeze({
@@ -270,9 +278,16 @@ const systemClock: DeliveryClock = Object.freeze({
   },
 });
 
-function checkInteger(name: string, value: number, min: number, max: number): number {
+function checkInteger(
+  name: string,
+  value: number,
+  min: number,
+  max: number
+): number {
   if (!Number.isSafeInteger(value) || value < min || value > max) {
-    throw new TypeError(`delivery role: ${name} must be a whole number from ${min} to ${max}`);
+    throw new TypeError(
+      `delivery role: ${name} must be a whole number from ${min} to ${max}`
+    );
   }
   return value;
 }
@@ -283,9 +298,14 @@ function checkInteger(name: string, value: number, min: number, max: number): nu
  * @throws {TypeError} when a setting is out of range, or an attempt may run
  *   as long as its lease
  */
-export function resolveDeliverySettings(input: DeliverySettingsInput = {}): DeliverySettings {
+export function resolveDeliverySettings(
+  input: DeliverySettingsInput = {}
+): DeliverySettings {
   const merged = { ...DEFAULT_DELIVERY_SETTINGS, ...input };
-  const retry = checkRetrySchedule({ ...DEFAULT_RETRY_SCHEDULE, ...input.retry });
+  const retry = checkRetrySchedule({
+    ...DEFAULT_RETRY_SCHEDULE,
+    ...input.retry,
+  });
   const settings: DeliverySettings = {
     maxAttempts: checkInteger('maxAttempts', merged.maxAttempts, 1, 100),
     retry,
@@ -296,7 +316,12 @@ export function resolveDeliverySettings(input: DeliverySettingsInput = {}): Deli
       1,
       24 * 60 * 60_000
     ),
-    pollIntervalMs: checkInteger('pollIntervalMs', merged.pollIntervalMs, 1, 60 * 60_000),
+    pollIntervalMs: checkInteger(
+      'pollIntervalMs',
+      merged.pollIntervalMs,
+      1,
+      60 * 60_000
+    ),
     concurrency: checkInteger('concurrency', merged.concurrency, 1, 1000),
     maxInFlightPerDestination: checkInteger(
       'maxInFlightPerDestination',
@@ -304,15 +329,29 @@ export function resolveDeliverySettings(input: DeliverySettingsInput = {}): Deli
       1,
       1000
     ),
-    fanOutPageSize: checkInteger('fanOutPageSize', merged.fanOutPageSize, 1, 1000),
-    shutdownTimeoutMs: checkInteger('shutdownTimeoutMs', merged.shutdownTimeoutMs, 0, 60 * 60_000),
+    fanOutPageSize: checkInteger(
+      'fanOutPageSize',
+      merged.fanOutPageSize,
+      1,
+      1000
+    ),
+    shutdownTimeoutMs: checkInteger(
+      'shutdownTimeoutMs',
+      merged.shutdownTimeoutMs,
+      0,
+      60 * 60_000
+    ),
   };
   // An attempt that outlives its lease could be claimed again while it runs.
   if (settings.attemptTimeoutMs >= settings.leaseMs) {
-    throw new TypeError('delivery role: attemptTimeoutMs must be shorter than leaseMs');
+    throw new TypeError(
+      'delivery role: attemptTimeoutMs must be shorter than leaseMs'
+    );
   }
   if (settings.maxInFlightPerDestination > settings.concurrency) {
-    throw new TypeError('delivery role: maxInFlightPerDestination must be at most concurrency');
+    throw new TypeError(
+      'delivery role: maxInFlightPerDestination must be at most concurrency'
+    );
   }
   return Object.freeze(settings);
 }
@@ -354,12 +393,17 @@ function aborted(signal: AbortSignal): Promise<never> {
       reject(signal.reason);
       return;
     }
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    signal.addEventListener('abort', () => reject(signal.reason), {
+      once: true,
+    });
   });
 }
 
 function statusCodeOf(value: unknown): { statusCode?: number } {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 100 &&
+    value <= 599
     ? { statusCode: value }
     : {};
 }
@@ -428,7 +472,9 @@ class Runner implements DeliveryRole {
         );
       }
       if (routes.has(route.kind)) {
-        throw new TypeError(`delivery role: two routes have the kind "${route.kind}"`);
+        throw new TypeError(
+          `delivery role: two routes have the kind "${route.kind}"`
+        );
       }
       if (
         route.backfillMs !== undefined &&
@@ -446,7 +492,8 @@ class Runner implements DeliveryRole {
     this.kinds = Object.freeze([...routes.keys()]);
     const backfill: Record<string, number> = {};
     for (const route of routes.values()) {
-      if (route.backfillMs !== undefined) backfill[route.kind] = route.backfillMs;
+      if (route.backfillMs !== undefined)
+        backfill[route.kind] = route.backfillMs;
     }
     this.backfillMs = Object.freeze(backfill);
     this.settings = resolveDeliverySettings(options.settings);
@@ -483,10 +530,14 @@ class Runner implements DeliveryRole {
     try {
       more = await this.fanOut();
     } catch (error) {
-      this.log.error({ err: error }, 'event fan-out failed; it runs again at the next cycle');
+      this.log.error(
+        { err: error },
+        'event fan-out failed; it runs again at the next cycle'
+      );
     }
     await this.fill();
-    if (this.state === 'running') this.schedule(more ? 0 : this.settings.pollIntervalMs);
+    if (this.state === 'running')
+      this.schedule(more ? 0 : this.settings.pollIntervalMs);
   }
 
   /** Fan the new events out to every route's destinations. Returns whether a realm has more. */
@@ -516,16 +567,22 @@ class Runner implements DeliveryRole {
       destinations,
       now: this.clock.now(),
       pageSize: this.settings.fanOutPageSize,
-      ...(Object.keys(this.backfillMs).length === 0 ? {} : { backfillMs: this.backfillMs }),
+      ...(Object.keys(this.backfillMs).length === 0
+        ? {}
+        : { backfillMs: this.backfillMs }),
     });
     if (result.deliveries > 0) void this.fill();
     return result.more;
   }
 
   /** A route's destination with its kind, or `undefined` (logged once) when it is malformed. */
-  private checkDestination(kind: string, value: unknown): DeliveryDestination | undefined {
+  private checkDestination(
+    kind: string,
+    value: unknown
+  ): DeliveryDestination | undefined {
     const candidate = (value ?? {}) as Partial<DeliveryDestination>;
-    const { id, realmId, types, categories, subjects, typeRules, eachClient } = candidate;
+    const { id, realmId, types, categories, subjects, typeRules, eachClient } =
+      candidate;
     const listOf = (list: unknown): boolean =>
       Array.isArray(list) && list.every((item) => typeof item === 'string');
     const subjectsOf = (list: unknown): boolean =>
@@ -547,7 +604,9 @@ class Runner implements DeliveryRole {
         return (
           (subjectFrom === undefined || SUBJECT_SOURCES.has(subjectFrom)) &&
           (clientId === undefined ||
-            (typeof clientId === 'string' && clientId.length > 0 && clientId.length <= 255))
+            (typeof clientId === 'string' &&
+              clientId.length > 0 &&
+              clientId.length <= 255))
         );
       });
     if (
@@ -566,7 +625,10 @@ class Runner implements DeliveryRole {
       if (!this.reported.has(key)) {
         this.reported.add(key);
         this.log.warn(
-          { kind, destinationId: typeof id === 'string' ? id.slice(0, 64) : null },
+          {
+            kind,
+            destinationId: typeof id === 'string' ? id.slice(0, 64) : null,
+          },
           'a delivery route listed a malformed destination; it receives nothing'
         );
       }
@@ -580,7 +642,12 @@ class Runner implements DeliveryRole {
       ...(categories === undefined ? {} : { categories: [...categories] }),
       ...(subjects === undefined
         ? {}
-        : { subjects: subjects.map((subject) => ({ type: subject.type, id: subject.id })) }),
+        : {
+            subjects: subjects.map((subject) => ({
+              type: subject.type,
+              id: subject.id,
+            })),
+          }),
       ...(typeRules === undefined
         ? {}
         : {
@@ -588,8 +655,12 @@ class Runner implements DeliveryRole {
               Object.entries(typeRules).map(([type, rule]) => [
                 type,
                 {
-                  ...(rule.subjectFrom === undefined ? {} : { subjectFrom: rule.subjectFrom }),
-                  ...(rule.clientId === undefined ? {} : { clientId: rule.clientId }),
+                  ...(rule.subjectFrom === undefined
+                    ? {}
+                    : { subjectFrom: rule.subjectFrom }),
+                  ...(rule.clientId === undefined
+                    ? {}
+                    : { clientId: rule.clientId }),
                 },
               ])
             ),
@@ -627,7 +698,8 @@ class Runner implements DeliveryRole {
     let count = 0;
     for (const entry of this.inFlight.values()) {
       const own = entry.claim.owner;
-      if (own !== undefined && (owner === undefined || own === owner)) count += 1;
+      if (own !== undefined && (owner === undefined || own === owner))
+        count += 1;
     }
     return count;
   }
@@ -637,16 +709,21 @@ class Runner implements DeliveryRole {
   }
 
   private async claimRound(): Promise<void> {
-    const { concurrency, maxInFlightPerDestination, leaseMs, maxAttempts } = this.settings;
+    const { concurrency, maxInFlightPerDestination, leaseMs, maxAttempts } =
+      this.settings;
     if (this.kinds.length === 0) return;
     for (;;) {
       if (this.state !== 'running') return;
       const free = concurrency - this.inFlight.size;
       if (free <= 0) return;
-      const due = await this.store.dueDestinations(this.kinds, this.clock.now());
+      const due = await this.store.dueDestinations(
+        this.kinds,
+        this.clock.now()
+      );
       const open = due.filter(
         (destination) =>
-          this.inFlightAt(destination.kind, destination.id) < maxInFlightPerDestination
+          this.inFlightAt(destination.kind, destination.id) <
+          maxInFlightPerDestination
       );
       if (open.length === 0) return;
 
@@ -670,7 +747,8 @@ class Runner implements DeliveryRole {
       }
       for (const claim of claims) this.begin(claim);
       // Fewer than asked: what was due is taken, by this node or another.
-      if (claims.length < picks.reduce((sum, pick) => sum + pick.limit, 0)) return;
+      if (claims.length < picks.reduce((sum, pick) => sum + pick.limit, 0))
+        return;
     }
   }
 
@@ -682,7 +760,11 @@ class Runner implements DeliveryRole {
    * there, and a lane's destinations take turns inside it.
    */
   private share(
-    open: ReadonlyArray<{ readonly kind: string; readonly id: string; readonly owner?: string }>,
+    open: ReadonlyArray<{
+      readonly kind: string;
+      readonly id: string;
+      readonly owner?: string;
+    }>,
     free: number
   ): Pick[] {
     const { concurrency, maxInFlightPerDestination } = this.settings;
@@ -695,7 +777,8 @@ class Runner implements DeliveryRole {
 
     const byLane = new Map<string, Pick[]>();
     for (const { kind, id, owner } of open) {
-      const key = owner === undefined ? destinationKey(kind, id) : `owner\u0000${owner}`;
+      const key =
+        owner === undefined ? destinationKey(kind, id) : `owner\u0000${owner}`;
       const lane = byLane.get(key) ?? [];
       lane.push({ kind, id, owner, limit: 0 });
       byLane.set(key, lane);
@@ -721,7 +804,8 @@ class Runner implements DeliveryRole {
     while (remaining > 0 && lanes.length > 0) {
       lanes = lanes.filter((lane) => {
         if (remaining === 0) return false;
-        if (lane.left <= 0 || (lane.owner !== undefined && ownedLeft <= 0)) return false;
+        if (lane.left <= 0 || (lane.owner !== undefined && ownedLeft <= 0))
+          return false;
         for (let tried = 0; tried < lane.picks.length; tried += 1) {
           const pick = lane.picks[lane.next % lane.picks.length] as Pick;
           lane.next += 1;
@@ -772,10 +856,15 @@ class Runner implements DeliveryRole {
 
   private async attempt({ claim, controller }: InFlight): Promise<AttemptEnd> {
     if (claim.event === null) {
-      return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.unreadableEvent, retry: false };
+      return {
+        ok: false,
+        errorClass: DELIVERY_ERROR_CLASSES.unreadableEvent,
+        retry: false,
+      };
     }
     const route = this.routes.get(claim.destinationKind);
-    if (!route) return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.routeError };
+    if (!route)
+      return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.routeError };
     const event: EventEnvelope = claim.event;
     const delivery = deliveryOf(claim);
 
@@ -790,13 +879,17 @@ class Runner implements DeliveryRole {
       // the route does with its signal.
       const result = await Promise.race([
         Promise.resolve().then(() =>
-          route.deliver(delivery, event, { signal: controller.signal, signer: this.signer })
+          route.deliver(delivery, event, {
+            signal: controller.signal,
+            signer: this.signer,
+          })
         ),
         aborted(controller.signal),
       ]);
       return this.outcomeOf(route.kind, result);
     } catch (error) {
-      if (timedOut) return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.timeout };
+      if (timedOut)
+        return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.timeout };
       if (controller.signal.aborted) return 'abandoned';
       if (isTemporarilyUnavailable(error)) {
         // The signer cannot be reached from this process (#495, #497): the
@@ -809,7 +902,12 @@ class Runner implements DeliveryRole {
         return { ok: false, hold: true };
       }
       this.log.warn(
-        { err: error, kind: route.kind, deliveryId: claim.id, attempt: claim.attempt },
+        {
+          err: error,
+          kind: route.kind,
+          deliveryId: claim.id,
+          attempt: claim.attempt,
+        },
         'a delivery route threw; the attempt counts as failed'
       );
       return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.routeError };
@@ -826,7 +924,11 @@ class Runner implements DeliveryRole {
     const fields = { kind, deliveryId: claim.id, attempt: claim.attempt };
     const known = this.signerHolds.get(claim.id);
     if (known === undefined) {
-      this.signerHolds.set(claim.id, { since: now, warnedAt: now, seenAt: now });
+      this.signerHolds.set(claim.id, {
+        since: now,
+        warnedAt: now,
+        seenAt: now,
+      });
       this.log.warn(
         fields,
         'the signer is unavailable; the delivery is held and spends no attempt'
@@ -846,7 +948,8 @@ class Runner implements DeliveryRole {
   /** Forget the holds this node has not seen for a warning interval. */
   private forgetStaleSignerHolds(now: number): void {
     for (const [id, hold] of this.signerHolds) {
-      if (now - hold.seenAt >= SIGNER_HOLD_WARN_INTERVAL_MS) this.signerHolds.delete(id);
+      if (now - hold.seenAt >= SIGNER_HOLD_WARN_INTERVAL_MS)
+        this.signerHolds.delete(id);
     }
   }
 
@@ -854,8 +957,12 @@ class Runner implements DeliveryRole {
     const now = this.clock.now();
     this.forgetStaleSignerHolds(now);
     let oldest = now;
-    for (const hold of this.signerHolds.values()) oldest = Math.min(oldest, hold.since);
-    return { count: this.signerHolds.size, oldestSeconds: Math.max(0, (now - oldest) / 1000) };
+    for (const hold of this.signerHolds.values())
+      oldest = Math.min(oldest, hold.since);
+    return {
+      count: this.signerHolds.size,
+      oldestSeconds: Math.max(0, (now - oldest) / 1000),
+    };
   }
 
   /** What a route returned, as an outcome the store accepts. */
@@ -875,22 +982,32 @@ class Runner implements DeliveryRole {
         ...excerptOf(value.responseExcerpt),
       };
     }
-    if (value?.ok === false && value.hold === true) return { ok: false, hold: true };
+    if (value?.ok === false && value.hold === true)
+      return { ok: false, hold: true };
     if (value?.ok === false) {
       const known =
-        typeof value.errorClass === 'string' && ERROR_CLASS_PATTERN.test(value.errorClass);
+        typeof value.errorClass === 'string' &&
+        ERROR_CLASS_PATTERN.test(value.errorClass);
       if (!known) {
-        this.log.warn({ kind }, 'a delivery route gave an error class that is not a short word');
+        this.log.warn(
+          { kind },
+          'a delivery route gave an error class that is not a short word'
+        );
       }
       return {
         ok: false,
-        errorClass: known ? (value.errorClass as string) : DELIVERY_ERROR_CLASSES.routeError,
+        errorClass: known
+          ? (value.errorClass as string)
+          : DELIVERY_ERROR_CLASSES.routeError,
         ...statusCodeOf(value.statusCode),
         ...excerptOf(value.responseExcerpt),
         retry: value.retry !== false,
       };
     }
-    this.log.warn({ kind }, 'a delivery route returned no outcome; the attempt counts as failed');
+    this.log.warn(
+      { kind },
+      'a delivery route returned no outcome; the attempt counts as failed'
+    );
     return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.routeError };
   }
 
@@ -906,17 +1023,30 @@ class Runner implements DeliveryRole {
     // What the delivery history keeps of an attempt beside its outcome.
     const details = (answer: { readonly responseExcerpt?: string }) => ({
       startedAt,
-      ...(answer.responseExcerpt === undefined ? {} : { responseExcerpt: answer.responseExcerpt }),
+      ...(answer.responseExcerpt === undefined
+        ? {}
+        : { responseExcerpt: answer.responseExcerpt }),
     });
     if (outcome.ok) {
-      record = { result: 'delivered', ...statusCodeOf(outcome.statusCode), ...details(outcome) };
+      record = {
+        result: 'delivered',
+        ...statusCodeOf(outcome.statusCode),
+        ...details(outcome),
+      };
       result = 'delivered';
     } else if ('hold' in outcome) {
-      record = { result: 'hold', nextAttemptAt: now + DELIVERY_HOLD_INTERVAL_MS };
-    } else if (outcome.retry !== false && claim.attempt < this.settings.maxAttempts) {
+      record = {
+        result: 'hold',
+        nextAttemptAt: now + DELIVERY_HOLD_INTERVAL_MS,
+      };
+    } else if (
+      outcome.retry !== false &&
+      claim.attempt < this.settings.maxAttempts
+    ) {
       record = {
         result: 'retry',
-        nextAttemptAt: now + retryDelayMs(claim.attempt, this.settings.retry, this.random),
+        nextAttemptAt:
+          now + retryDelayMs(claim.attempt, this.settings.retry, this.random),
         errorClass: outcome.errorClass,
         ...statusCodeOf(outcome.statusCode),
         ...details(outcome),
@@ -941,7 +1071,8 @@ class Runner implements DeliveryRole {
         'event delivery failed for good'
       );
     }
-    if (result !== undefined) this.metrics?.attempt(claim.destinationKind, result);
+    if (result !== undefined)
+      this.metrics?.attempt(claim.destinationKind, result);
     let held: boolean;
     try {
       held = await this.store.record(claim, record, now);
@@ -980,14 +1111,22 @@ class Runner implements DeliveryRole {
    * recorded it (`DeliveryRoute.finished`). A route that fails to take it is
    * logged; the outcome stays recorded.
    */
-  private async finish(claim: ClaimedDelivery, finish: DeliveryFinish): Promise<void> {
+  private async finish(
+    claim: ClaimedDelivery,
+    finish: DeliveryFinish
+  ): Promise<void> {
     const route = this.routes.get(claim.destinationKind);
     if (route?.finished === undefined) return;
     try {
       await route.finished(deliveryOf(claim), finish);
     } catch (error) {
       this.log.warn(
-        { err: error, kind: route.kind, deliveryId: claim.id, attempt: claim.attempt },
+        {
+          err: error,
+          kind: route.kind,
+          deliveryId: claim.id,
+          attempt: claim.attempt,
+        },
         'a delivery route could not take a finished delivery'
       );
     }
@@ -1039,12 +1178,18 @@ class Runner implements DeliveryRole {
     // Give up on the attempts whose route still runs; one whose outcome is
     // being recorded keeps its lease, since releasing it could undo that
     // outcome.
-    const left = [...this.inFlight.values()].filter((entry) => entry.stage === 'attempting');
+    const left = [...this.inFlight.values()].filter(
+      (entry) => entry.stage === 'attempting'
+    );
     if (!settled && left.length > 0) {
-      for (const entry of left) entry.controller.abort(new DeliveryRoleStoppedError());
+      for (const entry of left)
+        entry.controller.abort(new DeliveryRoleStoppedError());
       // Each wait has the same limit, so a store that no longer answers
       // cannot hold the shutdown: an unreleased lease runs out by itself.
-      await this.settledWithin([this.release(left.map((entry) => entry.claim))], limit);
+      await this.settledWithin(
+        [this.release(left.map((entry) => entry.claim))],
+        limit
+      );
       this.log.warn(
         { deliveries: left.length, shutdownTimeoutMs: limit },
         'event deliveries still running at the shutdown limit were released'

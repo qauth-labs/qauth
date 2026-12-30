@@ -9,10 +9,12 @@ import type {
  * The code entry of the device authorization grant (#660, #661; RFC 8628
  * §3.3): the person types the code their device shows.
  */
-export const DEVICE_CODE_STEP = 'urn:qauth:ia:device_code:v1-rc.0' satisfies StepName;
+export const DEVICE_CODE_STEP =
+  'urn:qauth:ia:device_code:v1-rc.0' satisfies StepName;
 
 /** The confirmation that always follows it, also after `verification_uri_complete`. */
-export const DEVICE_CONFIRM_STEP = 'urn:qauth:ia:device_confirm:v1-rc.0' satisfies StepName;
+export const DEVICE_CONFIRM_STEP =
+  'urn:qauth:ia:device_confirm:v1-rc.0' satisfies StepName;
 
 /** The longest code the answer takes (the contract's `user_code`): room for spaces and dashes. */
 export const USER_CODE_MAX_LENGTH = 32;

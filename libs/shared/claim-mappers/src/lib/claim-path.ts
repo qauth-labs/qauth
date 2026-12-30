@@ -22,7 +22,11 @@ export const MAX_CLAIM_NAME_LENGTH = 128;
 /** The characters of a name: printable ASCII but space, `"`, `<`, `>`, `\` and a backquote. */
 const NAME = /^[\x21\x23-\x3b\x3d\x3f-\x5b\x5d-\x5f\x61-\x7e]+$/;
 
-const PROTOTYPE_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const PROTOTYPE_NAMES: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /** Whether `value` is one name of a {@link ClaimPath}. */
 export function isClaimName(value: unknown): value is string {
@@ -58,7 +62,10 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
 export function readClaimPath(source: unknown, path: ClaimPath): unknown {
   let current: unknown = source;
   for (const name of path) {
-    if (!isJsonObject(current) || !Object.prototype.hasOwnProperty.call(current, name)) {
+    if (
+      !isJsonObject(current) ||
+      !Object.prototype.hasOwnProperty.call(current, name)
+    ) {
       return undefined;
     }
     current = current[name];

@@ -3,7 +3,10 @@ import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
+import {
+  testPolicyStore,
+  testSignInPolicy,
+} from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
   ACCOUNT_SETUP_STEP,
@@ -74,13 +77,19 @@ function fakePasswords() {
       minLength: vi.fn(async () => 12),
       check: vi.fn(async ({ password }: { password: string }) =>
         password === GOOD_PASSWORD
-          ? { kind: 'accepted' as const, password, normalization: 'nfc' as const }
+          ? {
+              kind: 'accepted' as const,
+              password,
+              normalization: 'nfc' as const,
+            }
           : { kind: 'rejected' as const, reasons: ['too_short' as const] }
       ),
       replace: vi.fn(),
       hash: vi.fn(),
     },
-    breachCheck: { check: vi.fn(async () => ({ kind: 'not_listed' as const })) },
+    breachCheck: {
+      check: vi.fn(async () => ({ kind: 'not_listed' as const })),
+    },
   };
 }
 
@@ -110,30 +119,48 @@ function fakeServer(link: LinkShape = {}, passkeySignIn = true) {
     users: {
       findById: vi.fn(
         async () =>
-          ({ id: USER_ID, enabled: true, isServiceAccount: false }) as Record<string, unknown>
+          ({ id: USER_ID, enabled: true, isServiceAccount: false }) as Record<
+            string,
+            unknown
+          >
       ),
       ownContactAddress: vi.fn(async (): Promise<string | null> => ADDRESS),
-      findRedeemableSetupLink: vi.fn(async () => redeemable as typeof redeemable | undefined),
+      findRedeemableSetupLink: vi.fn(
+        async () => redeemable as typeof redeemable | undefined
+      ),
       redeemSetupLink: vi.fn(
         async () =>
-          ({ id: LINK_ID, address: redeemable.address, delivery: redeemable.delivery }) as
-            | Record<string, unknown>
-            | undefined
+          ({
+            id: LINK_ID,
+            address: redeemable.address,
+            delivery: redeemable.delivery,
+          }) as Record<string, unknown> | undefined
       ),
       redeemResetLink: vi.fn(
         async () =>
-          ({ id: LINK_ID, delivery: redeemable.delivery }) as Record<string, unknown> | undefined
+          ({ id: LINK_ID, delivery: redeemable.delivery }) as
+            | Record<string, unknown>
+            | undefined
       ),
     },
     userCredentials: {
       findAllByUserId: vi.fn(async () => [] as Record<string, unknown>[]),
-      findAllByUserIdAndType: vi.fn(async () => [] as Record<string, unknown>[]),
-      findByRealmProviderSub: vi.fn(async () => undefined as Record<string, unknown> | undefined),
-      create: vi.fn(async (input: Record<string, unknown>) => ({ id: CREDENTIAL_ID, ...input })),
+      findAllByUserIdAndType: vi.fn(
+        async () => [] as Record<string, unknown>[]
+      ),
+      findByRealmProviderSub: vi.fn(
+        async () => undefined as Record<string, unknown> | undefined
+      ),
+      create: vi.fn(async (input: Record<string, unknown>) => ({
+        id: CREDENTIAL_ID,
+        ...input,
+      })),
     },
     userAttributes: {
       upsertMany: vi.fn(async () => []),
-      findVerifiedByUserIdAndKey: vi.fn(async () => [] as Record<string, unknown>[]),
+      findVerifiedByUserIdAndKey: vi.fn(
+        async () => [] as Record<string, unknown>[]
+      ),
     },
     events: { emit: vi.fn(async () => 'event-id') },
     adminGrants: {
@@ -146,7 +173,11 @@ function fakeServer(link: LinkShape = {}, passkeySignIn = true) {
     passkeySignIn,
     policyStore: testPolicyStore({}),
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
+        work(TX)
+      ),
+    },
     passwordHasher: { hashPassword: vi.fn(async () => 'argon2-hash') },
     repositories,
   };
@@ -191,7 +222,9 @@ function stateOf(held: Record<string, unknown> = {}) {
 }
 
 /** The event types emitted, in order. */
-function emitted(repositories: ReturnType<typeof fakeServer>['repositories']): string[] {
+function emitted(
+  repositories: ReturnType<typeof fakeServer>['repositories']
+): string[] {
   return repositories.events.emit.mock.calls.map(
     (call) => ((call as unknown[])[1] as { type: string }).type
   );
@@ -199,7 +232,10 @@ function emitted(repositories: ReturnType<typeof fakeServer>['repositories']): s
 
 beforeEach(() => {
   startAccountSetupInteraction.mockReset();
-  startAccountSetupInteraction.mockResolvedValue({ id: 'I'.repeat(43), expiresAt: 0 });
+  startAccountSetupInteraction.mockResolvedValue({
+    id: 'I'.repeat(43),
+    expiresAt: 0,
+  });
 });
 
 describe('opening a set-up link (startAccountSetup)', () => {
@@ -229,9 +265,17 @@ describe('opening a set-up link (startAccountSetup)', () => {
     });
     expect(input.expiresAt).toBe(3_601_000);
     expect(input.step.name).toBe(ACCOUNT_SETUP_STEP);
-    expect(input.step.params['password']).toEqual({ min_length: 12, max_length: 256 });
-    expect(input.step.params['options']).toMatchObject({ challenge: 'challenge-1' });
-    expect(input.personal).toMatchObject({ identifier: ADDRESS, user: { id: HANDLE } });
+    expect(input.step.params['password']).toEqual({
+      min_length: 12,
+      max_length: 256,
+    });
+    expect(input.step.params['options']).toMatchObject({
+      challenge: 'challenge-1',
+    });
+    expect(input.personal).toMatchObject({
+      identifier: ADDRESS,
+      user: { id: HANDLE },
+    });
     // The token is a secret: it never reaches the interaction or a log.
     expect(JSON.stringify(input)).not.toContain(TOKEN);
   });
@@ -239,7 +283,9 @@ describe('opening a set-up link (startAccountSetup)', () => {
   it('offers only a password while passkey sign-in is off', async () => {
     const { fastify, request } = fakeServer({}, false);
 
-    await startAccountSetup(fastify, request, reply, TOKEN, { passwords: fakePasswords() });
+    await startAccountSetup(fastify, request, reply, TOKEN, {
+      passwords: fakePasswords(),
+    });
 
     const input = startAccountSetupInteraction.mock.calls[0]?.[2] as {
       request: Record<string, unknown>;
@@ -250,8 +296,16 @@ describe('opening a set-up link (startAccountSetup)', () => {
   });
 
   it.each([
-    ['a password, while the realm allows no passkey', ['password'], ['password']],
-    ['a passkey, while the realm allows no password', ['passkey', 'upstream'], ['options']],
+    [
+      'a password, while the realm allows no passkey',
+      ['password'],
+      ['password'],
+    ],
+    [
+      'a passkey, while the realm allows no password',
+      ['passkey', 'upstream'],
+      ['options'],
+    ],
   ] as const)('offers only %s (#1504)', async (_, methods, offered) => {
     const { fastify, request } = fakeServer();
     fastify.signInPolicy = testSignInPolicy({ methods });
@@ -304,11 +358,18 @@ describe('opening a set-up link (startAccountSetup)', () => {
       const resets = { resetThroughLink: vi.fn() };
 
       expect(
-        await decideAccountSetup(fastify, request, stateOf(held), answer, answered, {
-          passwords: fakePasswords(),
-          provider: provider as never,
-          resets: resets as never,
-        })
+        await decideAccountSetup(
+          fastify,
+          request,
+          stateOf(held),
+          answer,
+          answered,
+          {
+            passwords: fakePasswords(),
+            provider: provider as never,
+            resets: resets as never,
+          }
+        )
       ).toEqual({ kind: 'finished' });
 
       expect(answered).toHaveBeenCalledExactlyOnceWith({ kind: 'refused' });
@@ -373,23 +434,36 @@ describe('opening a set-up link (startAccountSetup)', () => {
     expect(input.request['userHandle']).toBe(other);
   });
 
-  type Case = readonly [string, (server: ReturnType<typeof fakeServer>) => void, unknown];
+  type Case = readonly [
+    string,
+    (server: ReturnType<typeof fakeServer>) => void,
+    unknown,
+  ];
   const refusals: readonly Case[] = [
     ['no token', () => undefined, undefined],
     [
       'a token no link names',
-      (server) => server.repositories.users.findRedeemableSetupLink.mockResolvedValue(undefined),
+      (server) =>
+        server.repositories.users.findRedeemableSetupLink.mockResolvedValue(
+          undefined
+        ),
       TOKEN,
     ],
     [
       'a deleted account',
-      (server) => server.repositories.users.findById.mockResolvedValue(undefined as never),
+      (server) =>
+        server.repositories.users.findById.mockResolvedValue(
+          undefined as never
+        ),
       TOKEN,
     ],
     [
       'a disabled account',
       (server) =>
-        server.repositories.users.findById.mockResolvedValue({ id: USER_ID, enabled: false }),
+        server.repositories.users.findById.mockResolvedValue({
+          id: USER_ID,
+          enabled: false,
+        }),
       TOKEN,
     ],
     [
@@ -420,19 +494,28 @@ describe('opening a set-up link (startAccountSetup)', () => {
     ],
   ];
 
-  it.each(refusals)('refuses %s alike, starting nothing', async (_label, arrange, token) => {
-    const server = fakeServer();
-    arrange(server);
+  it.each(refusals)(
+    'refuses %s alike, starting nothing',
+    async (_label, arrange, token) => {
+      const server = fakeServer();
+      arrange(server);
 
-    const started = await startAccountSetup(server.fastify, server.request, reply, token, {
-      passwords: fakePasswords(),
-      provider: fakeProvider() as never,
-    });
+      const started = await startAccountSetup(
+        server.fastify,
+        server.request,
+        reply,
+        token,
+        {
+          passwords: fakePasswords(),
+          provider: fakeProvider() as never,
+        }
+      );
 
-    expect(started).toEqual({ kind: 'refused' });
-    expect(startAccountSetupInteraction).not.toHaveBeenCalled();
-    expect(JSON.stringify(server.log.info.mock.calls)).not.toContain(TOKEN);
-  });
+      expect(started).toEqual({ kind: 'refused' });
+      expect(startAccountSetupInteraction).not.toHaveBeenCalled();
+      expect(JSON.stringify(server.log.info.mock.calls)).not.toContain(TOKEN);
+    }
+  );
 
   it('refuses a link with no address while passkey sign-in is off: nothing to offer', async () => {
     const { fastify, request } = fakeServer({ address: null }, false);
@@ -462,7 +545,9 @@ describe('opening a set-up link (startAccountSetup)', () => {
     expect(Object.keys(input.step.params)).toEqual(['options']);
     expect(input.request['address']).toBeUndefined();
     expect(input.personal['identifier']).toBeUndefined();
-    const { user } = (provider.startRegistration.mock.calls[0] as unknown[])[0] as {
+    const { user } = (
+      provider.startRegistration.mock.calls[0] as unknown[]
+    )[0] as {
       user: { name: string; displayName: string };
     };
     expect(user.name).not.toContain('@');
@@ -484,7 +569,9 @@ describe('opening a set-up link (startAccountSetup)', () => {
       personal: Record<string, unknown>;
     };
     expect(input.personal['identifier']).toBe(address);
-    const { user } = (provider.startRegistration.mock.calls[0] as unknown[])[0] as {
+    const { user } = (
+      provider.startRegistration.mock.calls[0] as unknown[]
+    )[0] as {
       user: { name: string };
     };
     expect(user.name).toBe(address.slice(0, 64));
@@ -531,7 +618,9 @@ describe('answering the set-up step (decideAccountSetup)', () => {
   it('stores a password, spends the link with it and proves a mailed address, in one transaction', async () => {
     const server = fakeServer();
 
-    const { decision, results } = await decide(server, { new_password: GOOD_PASSWORD });
+    const { decision, results } = await decide(server, {
+      new_password: GOOD_PASSWORD,
+    });
 
     expect(decision).toEqual({ kind: 'finished' });
     expect(results).toEqual([{ kind: 'set_up', loginHint: ADDRESS }]);
@@ -555,11 +644,21 @@ describe('answering the set-up step (decideAccountSetup)', () => {
     );
     expect(server.repositories.userAttributes.upsertMany).toHaveBeenCalledWith(
       USER_ID,
-      [expect.objectContaining({ attrKey: 'email', attrValue: ADDRESS, verified: true })],
+      [
+        expect.objectContaining({
+          attrKey: 'email',
+          attrValue: ADDRESS,
+          verified: true,
+        }),
+      ],
       TX
     );
-    expect(emitted(server.repositories)).toEqual(['urn:qauth:event:user.account_set_up:v1-rc.0']);
-    const event = (server.repositories.events.emit.mock.calls[0] as unknown[])[1] as {
+    expect(emitted(server.repositories)).toEqual([
+      'urn:qauth:event:user.account_set_up:v1-rc.0',
+    ]);
+    const event = (
+      server.repositories.events.emit.mock.calls[0] as unknown[]
+    )[1] as {
       data: Record<string, unknown>;
     };
     expect(event.data).toEqual({
@@ -574,10 +673,11 @@ describe('answering the set-up step (decideAccountSetup)', () => {
 
     await decide(server, { new_password: GOOD_PASSWORD }, { delivery: 'copy' });
 
-    const [created] = server.repositories.userCredentials.create.mock.calls[0] as [
-      Record<string, unknown>,
-    ];
-    expect(created).toMatchObject({ credentialData: { email_verified: false } });
+    const [created] = server.repositories.userCredentials.create.mock
+      .calls[0] as [Record<string, unknown>];
+    expect(created).toMatchObject({
+      credentialData: { email_verified: false },
+    });
     expect(server.repositories.userAttributes.upsertMany).toHaveBeenCalledWith(
       USER_ID,
       [expect.objectContaining({ verified: false })],
@@ -587,15 +687,21 @@ describe('answering the set-up step (decideAccountSetup)', () => {
 
   it('keeps the proof an address already has through a copied link', async () => {
     const server = fakeServer({ delivery: 'copy' });
-    server.repositories.userAttributes.findVerifiedByUserIdAndKey.mockResolvedValue([
-      { source: 'self_reported', attrKey: 'email', attrValue: ADDRESS, expiresAt: null },
-    ]);
+    server.repositories.userAttributes.findVerifiedByUserIdAndKey.mockResolvedValue(
+      [
+        {
+          source: 'self_reported',
+          attrKey: 'email',
+          attrValue: ADDRESS,
+          expiresAt: null,
+        },
+      ]
+    );
 
     await decide(server, { new_password: GOOD_PASSWORD }, { delivery: 'copy' });
 
-    const [created] = server.repositories.userCredentials.create.mock.calls[0] as [
-      Record<string, unknown>,
-    ];
+    const [created] = server.repositories.userCredentials.create.mock
+      .calls[0] as [Record<string, unknown>];
     expect(created).toMatchObject({ credentialData: { email_verified: true } });
     expect(server.repositories.userAttributes.upsertMany).toHaveBeenCalledWith(
       USER_ID,
@@ -606,30 +712,47 @@ describe('answering the set-up step (decideAccountSetup)', () => {
 
   it("does not take another address's proof, or another source's, through a copied link", async () => {
     const server = fakeServer({ delivery: 'copy' });
-    server.repositories.userAttributes.findVerifiedByUserIdAndKey.mockResolvedValue([
-      { source: 'self_reported', attrKey: 'email', attrValue: 'old@example.com', expiresAt: null },
-      { source: 'upstream:idp', attrKey: 'email', attrValue: ADDRESS, expiresAt: null },
-    ]);
+    server.repositories.userAttributes.findVerifiedByUserIdAndKey.mockResolvedValue(
+      [
+        {
+          source: 'self_reported',
+          attrKey: 'email',
+          attrValue: 'old@example.com',
+          expiresAt: null,
+        },
+        {
+          source: 'upstream:idp',
+          attrKey: 'email',
+          attrValue: ADDRESS,
+          expiresAt: null,
+        },
+      ]
+    );
 
     await decide(server, { new_password: GOOD_PASSWORD }, { delivery: 'copy' });
 
-    const [created] = server.repositories.userCredentials.create.mock.calls[0] as [
-      Record<string, unknown>,
-    ];
-    expect(created).toMatchObject({ credentialData: { email_verified: false } });
+    const [created] = server.repositories.userCredentials.create.mock
+      .calls[0] as [Record<string, unknown>];
+    expect(created).toMatchObject({
+      credentialData: { email_verified: false },
+    });
   });
 
   it('shows the step again with the reasons of a refused password, storing nothing', async () => {
     const server = fakeServer();
 
-    const { decision, results } = await decide(server, { new_password: 'short' });
+    const { decision, results } = await decide(server, {
+      new_password: 'short',
+    });
 
     expect(decision).toMatchObject({
       kind: 'step',
       step: {
         name: ACCOUNT_SETUP_STEP,
         error: 'password_rejected',
-        params: { password: { min_length: 12, max_length: 256, reasons: ['too_short'] } },
+        params: {
+          password: { min_length: 12, max_length: 256, reasons: ['too_short'] },
+        },
       },
     });
     expect(results).toEqual([]);
@@ -641,12 +764,16 @@ describe('answering the set-up step (decideAccountSetup)', () => {
     const server = fakeServer();
     server.repositories.users.redeemSetupLink.mockResolvedValue(undefined);
 
-    const { decision, results } = await decide(server, { new_password: GOOD_PASSWORD });
+    const { decision, results } = await decide(server, {
+      new_password: GOOD_PASSWORD,
+    });
 
     expect(decision).toEqual({ kind: 'finished' });
     expect(results).toEqual([{ kind: 'refused' }]);
     expect(server.repositories.events.emit).not.toHaveBeenCalled();
-    expect(server.repositories.userAttributes.upsertMany).not.toHaveBeenCalled();
+    expect(
+      server.repositories.userAttributes.upsertMany
+    ).not.toHaveBeenCalled();
   });
 
   it("refuses the set-up when the link's address changed meanwhile", async () => {
@@ -668,7 +795,9 @@ describe('answering the set-up step (decideAccountSetup)', () => {
       new UniqueConstraintError('taken')
     );
 
-    const { decision, results } = await decide(server, { new_password: GOOD_PASSWORD });
+    const { decision, results } = await decide(server, {
+      new_password: GOOD_PASSWORD,
+    });
 
     expect(decision).toEqual({ kind: 'finished' });
     expect(results).toEqual([{ kind: 'refused' }]);
@@ -697,7 +826,10 @@ describe('answering the set-up step (decideAccountSetup)', () => {
       'urn:qauth:event:user.account_set_up:v1-rc.0',
     ]);
     // The account is told, as of any passkey added (#693).
-    expect(server.repositories.users.ownContactAddress).toHaveBeenCalledWith(REALM_ID, USER_ID);
+    expect(server.repositories.users.ownContactAddress).toHaveBeenCalledWith(
+      REALM_ID,
+      USER_ID
+    );
     expect(mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: REALM_ID }),
       ADDRESS,
@@ -708,7 +840,9 @@ describe('answering the set-up step (decideAccountSetup)', () => {
   it('shows the step again with a new ceremony for a refused passkey', async () => {
     const server = fakeServer();
     const provider = fakeProvider();
-    provider.finishRegistration.mockRejectedValue(new WebAuthnRejection('user-not-verified'));
+    provider.finishRegistration.mockRejectedValue(
+      new WebAuthnRejection('user-not-verified')
+    );
 
     const { decision, results } = await decide(
       server,
@@ -719,7 +853,10 @@ describe('answering the set-up step (decideAccountSetup)', () => {
 
     expect(decision).toMatchObject({
       kind: 'step',
-      step: { error: 'invalid_credentials', params: { options: { challenge: 'challenge-1' } } },
+      step: {
+        error: 'invalid_credentials',
+        params: { options: { challenge: 'challenge-1' } },
+      },
     });
     expect(results).toEqual([]);
     expect(server.repositories.users.redeemSetupLink).not.toHaveBeenCalled();
@@ -727,28 +864,49 @@ describe('answering the set-up step (decideAccountSetup)', () => {
 
   it('shows a refused answer the step again without a method the realm turned off (#1504)', async () => {
     const passkeyRefused = fakeServer();
-    passkeyRefused.fastify.signInPolicy = testSignInPolicy({ methods: ['passkey'] });
+    passkeyRefused.fastify.signInPolicy = testSignInPolicy({
+      methods: ['passkey'],
+    });
     const provider = fakeProvider();
-    provider.finishRegistration.mockRejectedValue(new WebAuthnRejection('user-not-verified'));
-    const again = await decide(passkeyRefused, { webauthn_response: '{"id":"x"}' }, {}, provider);
-    expect(again.decision).toMatchObject({ kind: 'step', step: { error: 'invalid_credentials' } });
-    expect(Object.keys((again.decision as { step: { params: object } }).step.params)).toEqual([
-      'options',
-    ]);
+    provider.finishRegistration.mockRejectedValue(
+      new WebAuthnRejection('user-not-verified')
+    );
+    const again = await decide(
+      passkeyRefused,
+      { webauthn_response: '{"id":"x"}' },
+      {},
+      provider
+    );
+    expect(again.decision).toMatchObject({
+      kind: 'step',
+      step: { error: 'invalid_credentials' },
+    });
+    expect(
+      Object.keys((again.decision as { step: { params: object } }).step.params)
+    ).toEqual(['options']);
 
     const passwordRefused = fakeServer();
-    passwordRefused.fastify.signInPolicy = testSignInPolicy({ methods: ['password'] });
+    passwordRefused.fastify.signInPolicy = testSignInPolicy({
+      methods: ['password'],
+    });
     const retry = await decide(passwordRefused, { new_password: 'short' });
-    expect(retry.decision).toMatchObject({ kind: 'step', step: { error: 'password_rejected' } });
-    expect(Object.keys((retry.decision as { step: { params: object } }).step.params)).toEqual([
-      'password',
-    ]);
+    expect(retry.decision).toMatchObject({
+      kind: 'step',
+      step: { error: 'password_rejected' },
+    });
+    expect(
+      Object.keys((retry.decision as { step: { params: object } }).step.params)
+    ).toEqual(['password']);
   });
 
   it.each([
     ['nothing', {}, {}],
     ['both', { new_password: GOOD_PASSWORD, webauthn_response: '{}' }, {}],
-    ['a password the step does not offer', { new_password: GOOD_PASSWORD }, { address: undefined }],
+    [
+      'a password the step does not offer',
+      { new_password: GOOD_PASSWORD },
+      { address: undefined },
+    ],
     [
       'a passkey the step does not offer',
       { webauthn_response: '{}' },
@@ -757,9 +915,9 @@ describe('answering the set-up step (decideAccountSetup)', () => {
   ])('refuses an answer that sets %s', async (_label, answer, held) => {
     const server = fakeServer();
 
-    await expect(decide(server, answer as Record<string, string>, held)).rejects.toThrow(
-      /account set-up/
-    );
+    await expect(
+      decide(server, answer as Record<string, string>, held)
+    ).rejects.toThrow(/account set-up/);
     expect(server.repositories.userCredentials.create).not.toHaveBeenCalled();
   });
 });
@@ -791,9 +949,14 @@ describe('a reset link: an account that holds a password', () => {
     credentialData: {},
     newUntil: null,
   };
-  const serverWith = (delivery: 'mail' | 'copy', credentials: Record<string, unknown>[]) => {
+  const serverWith = (
+    delivery: 'mail' | 'copy',
+    credentials: Record<string, unknown>[]
+  ) => {
     const server = fakeServer({ delivery, address: null });
-    server.repositories.userCredentials.findAllByUserId.mockResolvedValue(credentials);
+    server.repositories.userCredentials.findAllByUserId.mockResolvedValue(
+      credentials
+    );
     return server;
   };
   const start = (server: ReturnType<typeof fakeServer>) =>
@@ -811,7 +974,9 @@ describe('a reset link: an account that holds a password', () => {
   /** A reset write that runs the redemption in its transaction, as the engine's does. */
   const fakeResets = (server: ReturnType<typeof fakeServer>) => ({
     resetThroughLink: vi.fn(
-      async (input: { redeem: (credentialId: string, tx: never) => Promise<void> }) => {
+      async (input: {
+        redeem: (credentialId: string, tx: never) => Promise<void>;
+      }) => {
         await input.redeem(CREDENTIAL_ID, TX as never);
         return { kind: 'reset' as const, epoch: 2 };
       }
@@ -831,7 +996,11 @@ describe('a reset link: an account that holds a password', () => {
       {
         ...(stateOf() as object),
         request: held(delivery),
-        step: { name: 'urn:qauth:step:new_password:v1-rc.0', params: {}, alternatives: [] },
+        step: {
+          name: 'urn:qauth:step:new_password:v1-rc.0',
+          params: {},
+          alternatives: [],
+        },
       } as never,
       answer,
       (result) => results.push(result),
@@ -853,7 +1022,11 @@ describe('a reset link: an account that holds a password', () => {
     };
     expect(input.request).toEqual(held('copy'));
     expect(input.step.name).toContain(':new_password:');
-    expect(input.step.params).toEqual({ purpose: 'reset', min_length: 12, max_length: 256 });
+    expect(input.step.params).toEqual({
+      purpose: 'reset',
+      min_length: 12,
+      max_length: 256,
+    });
     expect(input.personal).toEqual({ identifier: RESET_ADDRESS });
     expect(server.repositories.users.redeemResetLink).not.toHaveBeenCalled();
   });
@@ -863,24 +1036,28 @@ describe('a reset link: an account that holds a password', () => {
   });
 
   it('starts a mailed reset when the only other factor is new, as the engine reads it', async () => {
-    expect((await start(serverWith('mail', [password, passkey(NOW + 3_600_000)]))).kind).toBe(
-      'started'
-    );
+    expect(
+      (await start(serverWith('mail', [password, passkey(NOW + 3_600_000)])))
+        .kind
+    ).toBe('started');
   });
 
   it.each([
     ['a passkey', passkey()],
     ['an authenticator app', totp],
-  ])('refuses a mailed reset of an account that holds %s, alike', async (_label, factor) => {
-    const server = serverWith('mail', [password, factor]);
+  ])(
+    'refuses a mailed reset of an account that holds %s, alike',
+    async (_label, factor) => {
+      const server = serverWith('mail', [password, factor]);
 
-    expect(await start(server)).toEqual({ kind: 'refused' });
-    expect(startAccountSetupInteraction).not.toHaveBeenCalled();
-    expect(server.log.info).toHaveBeenCalledWith(
-      { accountSetupRefused: 'stronger_factor' },
-      expect.any(String)
-    );
-  });
+      expect(await start(server)).toEqual({ kind: 'refused' });
+      expect(startAccountSetupInteraction).not.toHaveBeenCalled();
+      expect(server.log.info).toHaveBeenCalledWith(
+        { accountSetupRefused: 'stronger_factor' },
+        expect.any(String)
+      );
+    }
+  );
 
   it.each([
     ['mailed', 'mail'],
@@ -934,7 +1111,12 @@ describe('a reset link: an account that holds a password', () => {
       kind: 'step',
       step: {
         error: 'password_rejected',
-        params: { purpose: 'reset', min_length: 12, max_length: 256, reasons: ['too_short'] },
+        params: {
+          purpose: 'reset',
+          min_length: 12,
+          max_length: 256,
+          reasons: ['too_short'],
+        },
       },
       personal: { identifier: RESET_ADDRESS },
     });
@@ -959,7 +1141,11 @@ describe('a reset link: an account that holds a password', () => {
   it('refuses a mailed reset when the account bound a passkey since the link was opened', async () => {
     const server = serverWith('mail', [password, passkey()]);
 
-    const { results, resets } = await decideReset(server, { new_password: GOOD_PASSWORD }, 'mail');
+    const { results, resets } = await decideReset(
+      server,
+      { new_password: GOOD_PASSWORD },
+      'mail'
+    );
 
     expect(results).toEqual([{ kind: 'refused' }]);
     expect(resets.resetThroughLink).not.toHaveBeenCalled();
@@ -968,8 +1154,8 @@ describe('a reset link: an account that holds a password', () => {
   it('refuses an answer that is not a new password', async () => {
     const server = serverWith('copy', [password]);
 
-    await expect(decideReset(server, { webauthn_response: '{}' }, 'copy')).rejects.toThrow(
-      /new password/
-    );
+    await expect(
+      decideReset(server, { webauthn_response: '{}' }, 'copy')
+    ).rejects.toThrow(/new password/);
   });
 });

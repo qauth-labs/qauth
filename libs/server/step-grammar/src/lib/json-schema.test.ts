@@ -1,7 +1,10 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { stepJsonSchema, stepNamed } from '@qauth-labs/shared-interaction-contract';
+import {
+  stepJsonSchema,
+  stepNamed,
+} from '@qauth-labs/shared-interaction-contract';
 import {
   describeErrors,
   strictValidator,
@@ -9,7 +12,11 @@ import {
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { PUBLISHED_STEP_DIR, readPublishedStepFile, REPO_ROOT } from '../testing/published-files';
+import {
+  PUBLISHED_STEP_DIR,
+  readPublishedStepFile,
+  REPO_ROOT,
+} from '../testing/published-files';
 import { toJsonSchemaPart } from './json-schema';
 import { generatedStepSchemaFile } from './step-files';
 import { grammarStep, STEP_GRAMMAR, STEP_NAMES, type StepName } from './steps';
@@ -28,7 +35,9 @@ function filePart(file: unknown, part: string) {
   const ajv = strictValidator();
   const schema = asJson(file) as { $id: string };
   ajv.addSchema(schema);
-  const validate = ajv.getSchema(part === '' ? schema.$id : `${schema.$id}#/$defs/${part}`);
+  const validate = ajv.getSchema(
+    part === '' ? schema.$id : `${schema.$id}#/$defs/${part}`
+  );
   if (validate === undefined) throw new Error(`no part ${part}`);
   return validate;
 }
@@ -37,9 +46,14 @@ describe('the JSON Schema generated from the Zod schemas', () => {
   // The acceptance criterion: the generated JSON Schema equals the published
   // files. Equal as JSON values: member order carries no meaning in a schema.
   // CI's unit run compares them on every pull request.
-  it.each(STEP_NAMES)('%s: equals the step file the Interaction API contract publishes', (name) => {
-    expect(asJson(generatedStepSchemaFile(name)), MISMATCH).toStrictEqual(published(name));
-  });
+  it.each(STEP_NAMES)(
+    '%s: equals the step file the Interaction API contract publishes',
+    (name) => {
+      expect(asJson(generatedStepSchemaFile(name)), MISMATCH).toStrictEqual(
+        published(name)
+      );
+    }
+  );
 
   it('covers every step file the contract publishes, and no other', () => {
     const files = readdirSync(join(REPO_ROOT, PUBLISHED_STEP_DIR)).sort();
@@ -65,18 +79,28 @@ describe('the JSON Schema generated from the Zod schemas', () => {
 
 describe('the contract’s spelling of Zod’s JSON Schema', () => {
   it('writes a single string or boolean value as a bare const', () => {
-    expect(toJsonSchemaPart(z.literal('public-key'))).toStrictEqual({ const: 'public-key' });
+    expect(toJsonSchemaPart(z.literal('public-key'))).toStrictEqual({
+      const: 'public-key',
+    });
     expect(toJsonSchemaPart(z.literal(true))).toStrictEqual({ const: true });
   });
 
   it('writes integer values as an integer enum, and refuses a fraction', () => {
-    expect(toJsonSchemaPart(z.literal([6, 8]))).toStrictEqual({ type: 'integer', enum: [6, 8] });
-    expect(toJsonSchemaPart(z.literal(6))).toStrictEqual({ type: 'integer', enum: [6] });
+    expect(toJsonSchemaPart(z.literal([6, 8]))).toStrictEqual({
+      type: 'integer',
+      enum: [6, 8],
+    });
+    expect(toJsonSchemaPart(z.literal(6))).toStrictEqual({
+      type: 'integer',
+      enum: [6],
+    });
     expect(() => toJsonSchemaPart(z.literal(1.5))).toThrow(/integer/);
   });
 
   it('writes an open object without additionalProperties, and keeps a closed one closed', () => {
-    expect(toJsonSchemaPart(z.looseObject({}))).toStrictEqual({ type: 'object' });
+    expect(toJsonSchemaPart(z.looseObject({}))).toStrictEqual({
+      type: 'object',
+    });
     expect(toJsonSchemaPart(z.looseObject({ id: z.string() }))).toStrictEqual({
       type: 'object',
       properties: { id: { type: 'string' } },
@@ -109,7 +133,9 @@ describe('the INT-01 examples', () => {
   // validates against the schema generated from the grammar, and passes the
   // Zod schemas themselves, which are what the server runs.
   it.each(STEP_NAMES)('%s: validates against the generated schema', (name) => {
-    const file = asJson(generatedStepSchemaFile(name)) as { examples: unknown[] };
+    const file = asJson(generatedStepSchemaFile(name)) as {
+      examples: unknown[];
+    };
     const { example } = stepNamed(name);
     const parts: [string, unknown][] = [
       ['', file.examples[0]],
@@ -118,10 +144,14 @@ describe('the INT-01 examples', () => {
       ['personal', example.personal ?? {}],
       ['amr', [...grammarStep(name).amr]],
     ];
-    if (example.step.error !== undefined) parts.push(['error', example.step.error]);
+    if (example.step.error !== undefined)
+      parts.push(['error', example.step.error]);
     for (const [part, value] of parts) {
       const validate = filePart(file, part);
-      expect(validate(value), `${part || 'record'}\n${describeErrors(validate)}`).toBe(true);
+      expect(
+        validate(value),
+        `${part || 'record'}\n${describeErrors(validate)}`
+      ).toBe(true);
     }
   });
 
@@ -130,37 +160,58 @@ describe('the INT-01 examples', () => {
     const { example } = stepNamed(name);
     expect(step.params.safeParse(example.step.params).error).toBeUndefined();
     expect(step.answer.safeParse(example.answer).error).toBeUndefined();
-    expect(step.personal.safeParse(example.personal ?? {}).error).toBeUndefined();
-    if (example.step.error !== undefined) expect(step.errors).toContain(example.step.error);
+    expect(
+      step.personal.safeParse(example.personal ?? {}).error
+    ).toBeUndefined();
+    if (example.step.error !== undefined)
+      expect(step.errors).toContain(example.step.error);
   });
 });
 
 describe('the Zod schemas and the published schema', () => {
   /** Whether the Zod schema and the published part agree on `value`, and what they say. */
-  function verdicts(name: StepName, part: 'params' | 'answer' | 'personal', value: unknown) {
+  function verdicts(
+    name: StepName,
+    part: 'params' | 'answer' | 'personal',
+    value: unknown
+  ) {
     const zod = grammarStep(name)[part].safeParse(value).success;
     const json = filePart(published(name), part)(value);
     return { zod, json };
   }
 
-  it.each(STEP_NAMES)('%s: both refuse a member the step does not declare', (name) => {
-    const { example } = stepNamed(name);
-    const parts = {
-      params: example.step.params,
-      answer: example.answer,
-      personal: example.personal ?? {},
-    };
-    for (const [part, value] of Object.entries(parts)) {
-      const withProse = { ...(value as object), message: 'Too many attempts. Try again later.' };
-      expect(verdicts(name, part as 'params', withProse), `${name}.${part}`).toEqual({
-        zod: false,
-        json: false,
-      });
+  it.each(STEP_NAMES)(
+    '%s: both refuse a member the step does not declare',
+    (name) => {
+      const { example } = stepNamed(name);
+      const parts = {
+        params: example.step.params,
+        answer: example.answer,
+        personal: example.personal ?? {},
+      };
+      for (const [part, value] of Object.entries(parts)) {
+        const withProse = {
+          ...(value as object),
+          message: 'Too many attempts. Try again later.',
+        };
+        expect(
+          verdicts(name, part as 'params', withProse),
+          `${name}.${part}`
+        ).toEqual({
+          zod: false,
+          json: false,
+        });
+      }
     }
-  });
+  );
 
   it('agree at the bounds and on the display rule', () => {
-    const cases: [StepName, 'params' | 'answer' | 'personal', unknown, boolean][] = [
+    const cases: [
+      StepName,
+      'params' | 'answer' | 'personal',
+      unknown,
+      boolean,
+    ][] = [
       ['password', 'answer', { password: 'x'.repeat(256) }, true],
       ['password', 'answer', { password: 'x'.repeat(257) }, false],
       ['password', 'answer', { password: '' }, false],
@@ -226,15 +277,30 @@ describe('the Zod schemas and the published schema', () => {
         },
         false,
       ],
-      ['recovery_codes', 'personal', { codes: Array(10).fill('k7qd-2mvw-x4ra-p6tn') }, false],
+      [
+        'recovery_codes',
+        'personal',
+        { codes: Array(10).fill('k7qd-2mvw-x4ra-p6tn') },
+        false,
+      ],
       ['device_confirm', 'personal', {}, true],
       [
         'captcha',
         'params',
-        { provider: 'pow', challenge: 'Qm9vbGVhbi1ub3QtYS1yZWFs', difficulty: 18, name: 'x' },
+        {
+          provider: 'pow',
+          challenge: 'Qm9vbGVhbi1ub3QtYS1yZWFs',
+          difficulty: 18,
+          name: 'x',
+        },
         false,
       ],
-      ['captcha', 'params', { provider: 'hosted', name: 'turnstile', site_key: '0x4AAAA' }, true],
+      [
+        'captcha',
+        'params',
+        { provider: 'hosted', name: 'turnstile', site_key: '0x4AAAA' },
+        true,
+      ],
       // Formats: checked as the published schemas' validator checks them.
       [
         'device_confirm',
@@ -284,7 +350,10 @@ describe('the Zod schemas and the published schema', () => {
         'params',
         {
           scopes: [{ scope: 'openid', sensitive: false, dangerous: false }],
-          resources: ['https://notes.example.com/v1?tenant=a', 'urn:example:notes'],
+          resources: [
+            'https://notes.example.com/v1?tenant=a',
+            'urn:example:notes',
+          ],
           remember_default: false,
         },
         true,
@@ -292,7 +361,10 @@ describe('the Zod schemas and the published schema', () => {
       [
         'totp_setup',
         'personal',
-        { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/a%zz' },
+        {
+          secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+          otpauth_uri: 'otpauth://totp/a%zz',
+        },
         false,
       ],
       // Only a resource indicator refuses a fragment; another URI may carry one.
@@ -301,13 +373,17 @@ describe('the Zod schemas and the published schema', () => {
         'personal',
         {
           secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
-          otpauth_uri: 'otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP#x',
+          otpauth_uri:
+            'otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP#x',
         },
         true,
       ],
     ];
     for (const [name, part, value, valid] of cases) {
-      expect(verdicts(name, part, value), `${name}.${part} ${JSON.stringify(value)}`).toEqual({
+      expect(
+        verdicts(name, part, value),
+        `${name}.${part} ${JSON.stringify(value)}`
+      ).toEqual({
         zod: valid,
         json: valid,
       });
@@ -316,7 +392,9 @@ describe('the Zod schemas and the published schema', () => {
 
   it('differ on purpose: the server parses a WebAuthn response, JSON Schema only annotates it', () => {
     expect(
-      verdicts('webauthn_get', 'answer', { webauthn_response: '{"not":"a credential"}' })
+      verdicts('webauthn_get', 'answer', {
+        webauthn_response: '{"not":"a credential"}',
+      })
     ).toEqual({
       zod: false,
       json: true,
@@ -332,14 +410,18 @@ describe('the Zod schemas and the published schema', () => {
       ['password', 'password'],
       ['new_password', 'new_password'],
     ] as const) {
-      expect(verdicts(name, 'answer', { [member]: emoji.repeat(128) })).toEqual({
-        zod: true,
-        json: true,
-      });
-      expect(verdicts(name, 'answer', { [member]: emoji.repeat(129) })).toEqual({
-        zod: false,
-        json: true,
-      });
+      expect(verdicts(name, 'answer', { [member]: emoji.repeat(128) })).toEqual(
+        {
+          zod: true,
+          json: true,
+        }
+      );
+      expect(verdicts(name, 'answer', { [member]: emoji.repeat(129) })).toEqual(
+        {
+          zod: false,
+          json: true,
+        }
+      );
       expect(verdicts(name, 'answer', { [member]: 'x'.repeat(256) })).toEqual({
         zod: true,
         json: true,

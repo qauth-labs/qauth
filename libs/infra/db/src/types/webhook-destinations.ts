@@ -54,7 +54,9 @@ export interface WebhookDestinationsRepository {
   /** The enabled subscriptions, every realm's. */
   listDestinations(): Promise<WebhookDestination[]>;
   /** One subscription, or `undefined` when it no longer exists. */
-  findForDelivery(id: string): Promise<WebhookSubscriptionForDelivery | undefined>;
+  findForDelivery(
+    id: string
+  ): Promise<WebhookSubscriptionForDelivery | undefined>;
   /**
    * Count one finished delivery: a delivered one starts the run of failures
    * again; a failed one adds to it, and the one that reaches
@@ -62,5 +64,7 @@ export interface WebhookDestinationsRepository {
    * `consecutive_failures` and writes `webhook.subscription_disabled`, in
    * one transaction. `undefined` when the subscription is gone.
    */
-  recordFinished(delivery: WebhookFinishedDelivery): Promise<WebhookDeliveryCount | undefined>;
+  recordFinished(
+    delivery: WebhookFinishedDelivery
+  ): Promise<WebhookDeliveryCount | undefined>;
 }

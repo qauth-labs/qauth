@@ -1,7 +1,11 @@
 import { eventRequest, type JsonObject } from '@qauth-labs/shared-events';
 import type { FastifyRequest } from 'fastify';
 
-import { adminEventActor, adminTransaction, requestAdminCaller } from './pipeline';
+import {
+  adminEventActor,
+  adminTransaction,
+  requestAdminCaller,
+} from './pipeline';
 
 /**
  * THE `admin.change_applied` EVENT OF AN ADMIN CHANGE (ADR-020 §3, #459): the
@@ -59,14 +63,17 @@ export async function emitAdminChangeEvent(
     ip: request.ip,
     userAgent: typeof userAgent === 'string' ? userAgent : undefined,
   });
-  await request.server.repositories.events.emitAdminEvent(adminTransaction(request), {
-    realm: change.realm ?? caller.targetRealm.id,
-    actor: adminEventActor(caller),
-    operation: change.operation,
-    target: { type: change.target.type, id: change.target.id },
-    before: change.before as JsonObject | null,
-    after: change.after as JsonObject | null,
-    approvals: adminEventApprovals(request),
-    ...(requestMember === undefined ? {} : { request: requestMember }),
-  });
+  await request.server.repositories.events.emitAdminEvent(
+    adminTransaction(request),
+    {
+      realm: change.realm ?? caller.targetRealm.id,
+      actor: adminEventActor(caller),
+      operation: change.operation,
+      target: { type: change.target.type, id: change.target.id },
+      before: change.before as JsonObject | null,
+      after: change.after as JsonObject | null,
+      approvals: adminEventApprovals(request),
+      ...(requestMember === undefined ? {} : { request: requestMember }),
+    }
+  );
 }

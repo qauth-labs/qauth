@@ -180,7 +180,11 @@ export class OperationApprovalError extends Error {
   readonly code = 'OPERATION_APPROVAL_REFUSED';
   readonly reason: OperationApprovalRefusal;
 
-  constructor(reason: OperationApprovalRefusal, message: string, options?: { cause?: unknown }) {
+  constructor(
+    reason: OperationApprovalRefusal,
+    message: string,
+    options?: { cause?: unknown }
+  ) {
     super(message, options);
     this.name = 'OperationApprovalError';
     this.reason = reason;
@@ -235,7 +239,10 @@ export function checkedApproval<Tx>(
     throw new OperationApprovalError('missing', missing);
   }
   if (typeof approval !== 'object') {
-    throw new OperationApprovalError('malformed', 'The approval is not an approval');
+    throw new OperationApprovalError(
+      'malformed',
+      'The approval is not an approval'
+    );
   }
   const given = approval as Partial<ApprovedOperation<string, Tx>>;
   const { id, operation: approved, requester, nonce, consume } = given;
@@ -249,20 +256,36 @@ export function checkedApproval<Tx>(
     throw new OperationApprovalError('malformed', 'An approval id is a UUID');
   }
   if (!isSecurityOperationActor(requester)) {
-    throw new OperationApprovalError('malformed', "The approval's requester is not an actor");
+    throw new OperationApprovalError(
+      'malformed',
+      "The approval's requester is not an actor"
+    );
   }
   if (!isOperationNonce(nonce)) {
-    throw new OperationApprovalError('malformed', "The approval's nonce is not one");
+    throw new OperationApprovalError(
+      'malformed',
+      "The approval's nonce is not one"
+    );
   }
   if (typeof consume !== 'function') {
-    throw new OperationApprovalError('malformed', 'The approval cannot be consumed');
+    throw new OperationApprovalError(
+      'malformed',
+      'The approval cannot be consumed'
+    );
   }
   return Object.freeze({
     id: id.toLowerCase(),
     requester: Object.freeze(
       requester.kind === 'break_glass'
-        ? { kind: requester.kind, operatingSystemUser: requester.operatingSystemUser }
-        : { kind: requester.kind, realmId: requester.realmId, accountId: requester.accountId }
+        ? {
+            kind: requester.kind,
+            operatingSystemUser: requester.operatingSystemUser,
+          }
+        : {
+            kind: requester.kind,
+            realmId: requester.realmId,
+            accountId: requester.accountId,
+          }
     ),
     nonce,
     consume: (digest: Buffer, tx: Tx) => consume.call(approval, digest, tx),
@@ -300,9 +323,13 @@ export function newOperationNonce(): string {
 
 /** Whether `value` is an approval nonce: {@link OPERATION_NONCE_BYTES} bytes in canonical base64url. */
 export function isOperationNonce(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value))
+    return false;
   const bytes = Buffer.from(value, 'base64url');
-  return bytes.length === OPERATION_NONCE_BYTES && bytes.toString('base64url') === value;
+  return (
+    bytes.length === OPERATION_NONCE_BYTES &&
+    bytes.toString('base64url') === value
+  );
 }
 
 /** Whether `value` holds no lone surrogate: it survives a round trip through UTF-8. */
@@ -343,7 +370,9 @@ export function isKekRef(value: unknown): value is string {
 }
 
 /** Whether `value` is a {@link SecurityOperationActor}. */
-export function isSecurityOperationActor(value: unknown): value is SecurityOperationActor {
+export function isSecurityOperationActor(
+  value: unknown
+): value is SecurityOperationActor {
   if (typeof value !== 'object' || value === null) return false;
   const actor = value as Record<string, unknown>;
   switch (actor['kind']) {
@@ -360,7 +389,10 @@ export function isSecurityOperationActor(value: unknown): value is SecurityOpera
 /** The actor's own members, and nothing else, with a realm id in lower case. */
 function canonicalActor(actor: SecurityOperationActor): SecurityOperationActor {
   return actor.kind === 'break_glass'
-    ? Object.freeze({ kind: actor.kind, operatingSystemUser: actor.operatingSystemUser })
+    ? Object.freeze({
+        kind: actor.kind,
+        operatingSystemUser: actor.operatingSystemUser,
+      })
     : Object.freeze({
         kind: actor.kind,
         realmId: actor.realmId.toLowerCase(),
@@ -377,18 +409,23 @@ function canonicalActor(actor: SecurityOperationActor): SecurityOperationActor {
  *   the scope id could not be stored, the requester is not an actor, or the
  *   nonce is not one
  */
-export function keyRotationOperation(input: KeyRotationOperationInput): KeyRotationOperationRecord {
+export function keyRotationOperation(
+  input: KeyRotationOperationInput
+): KeyRotationOperationRecord {
   if (!isRealmId(input.realmId)) throw new TypeError('A realm id is a UUID');
   if (typeof input.purpose !== 'string' || !isKeyPurpose(input.purpose)) {
     throw new TypeError('An unknown key purpose');
   }
   const scope = input.scopeId ?? null;
-  if (scope !== null && !isScopeId(scope)) throw new TypeError('A scope id is not well formed');
+  if (scope !== null && !isScopeId(scope))
+    throw new TypeError('A scope id is not well formed');
   if (!isSecurityOperationActor(input.requester)) {
     throw new TypeError('The requester is not a security operation actor');
   }
   if (!isOperationNonce(input.nonce)) {
-    throw new TypeError(`A nonce is ${OPERATION_NONCE_BYTES} bytes in base64url`);
+    throw new TypeError(
+      `A nonce is ${OPERATION_NONCE_BYTES} bytes in base64url`
+    );
   }
   return Object.freeze({
     op: KEY_ROTATE_OPERATION,
@@ -468,7 +505,9 @@ export function keyRetirementOperation(
     throw new TypeError('The requester is not a security operation actor');
   }
   if (!isOperationNonce(input.nonce)) {
-    throw new TypeError(`A nonce is ${OPERATION_NONCE_BYTES} bytes in base64url`);
+    throw new TypeError(
+      `A nonce is ${OPERATION_NONCE_BYTES} bytes in base64url`
+    );
   }
   return Object.freeze({
     op: KEY_RETIRE_OPERATION,
@@ -494,9 +533,13 @@ export type SecurityOperationRecord =
  * @throws TypeError when a KEK reference is not one ({@link isKekRef}), the
  *   two are the same, the requester is not an actor, or the nonce is not one
  */
-export function kekRotationOperation(input: KekRotationOperationInput): KekRotationOperationRecord {
-  if (!isKekRef(input.from)) throw new TypeError('The KEK reference to re-wrap from is not one');
-  if (!isKekRef(input.to)) throw new TypeError('The KEK reference to re-wrap to is not one');
+export function kekRotationOperation(
+  input: KekRotationOperationInput
+): KekRotationOperationRecord {
+  if (!isKekRef(input.from))
+    throw new TypeError('The KEK reference to re-wrap from is not one');
+  if (!isKekRef(input.to))
+    throw new TypeError('The KEK reference to re-wrap to is not one');
   if (input.from === input.to) {
     throw new TypeError('A KEK rotation moves keys to another KEK reference');
   }
@@ -504,7 +547,9 @@ export function kekRotationOperation(input: KekRotationOperationInput): KekRotat
     throw new TypeError('The requester is not a security operation actor');
   }
   if (!isOperationNonce(input.nonce)) {
-    throw new TypeError(`A nonce is ${OPERATION_NONCE_BYTES} bytes in base64url`);
+    throw new TypeError(
+      `A nonce is ${OPERATION_NONCE_BYTES} bytes in base64url`
+    );
   }
   return Object.freeze({
     op: KEK_ROTATE_OPERATION,
@@ -527,10 +572,13 @@ type RecordValue = string | null | { readonly [member: string]: RecordValue };
 function canonicalJson(value: RecordValue): string {
   if (value === null) return 'null';
   if (typeof value === 'string') {
-    if (!isWellFormed(value)) throw new TypeError('A record holds a lone surrogate');
+    if (!isWellFormed(value))
+      throw new TypeError('A record holds a lone surrogate');
     return JSON.stringify(value);
   }
-  const members = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const members = Object.entries(value).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0
+  );
   return `{${members.map(([name, member]) => `${JSON.stringify(name)}:${canonicalJson(member)}`).join(',')}}`;
 }
 
@@ -542,7 +590,9 @@ function canonicalJson(value: RecordValue): string {
  *   builder ({@link keyRotationOperation}, {@link kekRotationOperation},
  *   {@link keyRetirementOperation}) refuses
  */
-export function canonicalOperationBytes(record: SecurityOperationRecord): Buffer {
+export function canonicalOperationBytes(
+  record: SecurityOperationRecord
+): Buffer {
   if (record.op === KEY_RETIRE_OPERATION) {
     const built = keyRetirementOperation({
       realmId: record.realm,

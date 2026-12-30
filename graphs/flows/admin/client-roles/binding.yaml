@@ -1,0 +1,60 @@
+# The Roles tab of a client's page (#701, #1511) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm, whose approval is given as soon
+#   as it is filed (`with=approves`). One that does not is answered by the replay, in the words of the console's step-up
+#   function (`fail`): what the server answers in each case is proved by apps/admin-console/src/clients.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.client-roles
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  role: billing # one of the two roles the machine client holds
+  errorCode: conflict
+  reason: denied
+
+scenarios:
+  machineClient:
+    given:
+      {
+        managed: true,
+        roles: none,
+        name: given,
+        takesRoles: true,
+        holds: some,
+        offer: some,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000006?tab=roles'
+
+states:
+  savingRole:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.notRun:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"conflict"}'
+  # A service account's role is a security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+
+nodes:
+  tabSection: { role: main }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  createButton:
+    role: button
+    name: Review the change
+    nth: 0 # the tab's two forms each have one
+    before:
+      - fill: { role: textbox, name: Role name, value: exporter }
+  assignButton: { role: button, name: Review the change, nth: 1 } # the tab's two forms each have one
+  assignSelect:
+    {
+      role: combobox,
+      name: Role to assign,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

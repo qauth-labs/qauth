@@ -56,10 +56,15 @@ describe('createDatabase logger injection (F-13)', () => {
     // This is what pg-pool does when PostgreSQL closes an idle connection
     // (restart, failover, pg_terminate_backend). Unhandled, it ends the process.
     expect(() =>
-      database?.pool.emit('error', new Error('terminating connection due to administrator command'))
+      database?.pool.emit(
+        'error',
+        new Error('terminating connection due to administrator command')
+      )
     ).not.toThrow();
     expect(logger.error).toHaveBeenCalledWith(
-      expect.stringContaining('terminating connection due to administrator command')
+      expect.stringContaining(
+        'terminating connection due to administrator command'
+      )
     );
   });
 });
@@ -102,7 +107,12 @@ async function startTlsPostgres(
       // The SSL request: length 8, code 80877103.
       socket.once('data', () => {
         socket.write('S');
-        const secure = new TLSSocket(socket, { isServer: true, key, cert, ecdhCurve });
+        const secure = new TLSSocket(socket, {
+          isServer: true,
+          key,
+          cert,
+          ecdhCurve,
+        });
         secure.on('error', () => undefined);
         secure.once('data', () => {
           // AuthenticationOk, then ReadyForQuery (idle).
@@ -111,9 +121,12 @@ async function startTlsPostgres(
         });
       });
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
     const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('no port');
+    if (address === null || typeof address === 'string')
+      throw new Error('no port');
     return {
       port: address.port,
       close: () =>
@@ -139,7 +152,8 @@ async function startStartupRecorder(): Promise<{
       // Length and protocol version, then name and value, each NUL-terminated.
       const parts = message.subarray(8).toString('utf8').split('\0');
       const parameters: Record<string, string> = {};
-      for (let i = 0; parts[i]; i += 2) parameters[parts[i] as string] = parts[i + 1] ?? '';
+      for (let i = 0; parts[i]; i += 2)
+        parameters[parts[i] as string] = parts[i + 1] ?? '';
       startups.push(parameters);
       // AuthenticationOk, then ReadyForQuery (idle).
       socket.write(Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0]));
@@ -148,7 +162,8 @@ async function startStartupRecorder(): Promise<{
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return {
     port: address.port,
     startups,
@@ -197,10 +212,16 @@ describe('createDatabase time limits (#1548)', () => {
   it("sends no limit that is 0 or not given, so the database's own applies", async () => {
     for (const pool of [
       {},
-      { statementTimeoutMillis: 0, lockTimeoutMillis: 0, idleInTransactionSessionTimeoutMillis: 0 },
+      {
+        statementTimeoutMillis: 0,
+        lockTimeoutMillis: 0,
+        idleInTransactionSessionTimeoutMillis: 0,
+      },
     ]) {
       const startup = await startupOf(pool);
-      expect(Object.keys(startup ?? {}).filter((name) => name.endsWith('_timeout'))).toEqual([]);
+      expect(
+        Object.keys(startup ?? {}).filter((name) => name.endsWith('_timeout'))
+      ).toEqual([]);
       expect(startup?.['application_name']).toBe('qauth');
     }
   });
@@ -225,7 +246,10 @@ describe('createDatabase time limits (#1548)', () => {
     // it ends the process.
     database.pool.emit('acquire', client);
     expect(() =>
-      client.emit('error', new Error('terminating connection due to idle-in-transaction timeout'))
+      client.emit(
+        'error',
+        new Error('terminating connection due to idle-in-transaction timeout')
+      )
     ).not.toThrow();
     expect(logger.error).toHaveBeenCalledWith(
       'PostgreSQL: connection lost while in use: ' +
@@ -269,7 +293,9 @@ describe('createDatabase TLS key exchange (#1188)', () => {
         client.release();
 
         expect(
-          vi.mocked(logger[level]).mock.calls.map(([message]) => String(message))
+          vi
+            .mocked(logger[level])
+            .mock.calls.map(([message]) => String(message))
         ).toContainEqual(expect.stringMatching(new RegExp(`^${line}`)));
         await database.close();
         database = undefined;

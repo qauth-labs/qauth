@@ -54,6 +54,15 @@ scope:
       (`edit`) stands for it'
     - 'the review of the change, its diff and its Save, as the design system draws them (flows/admin/settings-change)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/policies
+    - POST /admin/v1-rc.0/realms/{realmId}/policies/preview
+    - GET /admin/v1-rc.0/realms/{realmId}/users
+  admin-console:
+    - /settings/user-profile
+
 context:
   stored:
     values: [known, unknown]
@@ -148,7 +157,17 @@ guards:
 
 effects:
   couldNotTell: { set: { stored: unknown } }
-  openAdd: { set: { form: adding, fieldType: text, draft: refused, kept: false, sample: empty } }
+  openAdd:
+    {
+      set:
+        {
+          form: adding,
+          fieldType: text,
+          draft: refused,
+          kept: false,
+          sample: empty,
+        },
+    }
   openEdit: { set: { form: editingField, kept: false, sample: empty } }
   # a saved field's draft is what the field is, which the rules may no longer take
   readField: { havoc: [fieldType, draft] }
@@ -178,86 +197,104 @@ failures:
     failed: [server_error, network, timeout, undeclared_answer]
   previewing:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     freshSignIn: [insufficient_user_authentication]
     unanswered: [network, timeout]
   saving:
     from: stepUpFunction
     refused:
-      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+      ]
     unanswered: [network, timeout]
 
 # The main story: an admin adds a field, reviews the admin API's preview, and saves it at once.
 main:
   given:
     room: free
+    draft: taken
+    target: unsaved
   events: [OPEN_PAGE, DONE, DONE, ADD, TYPE, KEEP, REVIEW, DONE, SAVE, DONE]
 
 initial: idle
 states:
   idle:
     title: Wait for the user profile page to open
-    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:17
+    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:24
     on:
       OPEN_PAGE:
         target: readingPolicies
         say: "a signed-in admin opens the console's /settings/user-profile"
-        source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:18
+        source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:25
 
   readingPolicies:
     title: Read the realm's policies through the admin API, as the admin
     description: >-
       realms.get on the realm the pages act on, for its policies, userProfile.fields among them: the list of fields as
       saved, or none.
-    source: apps/admin-console/src/server/user-profile.ts:53
+    source: apps/admin-console/src/server/user-profile.ts:55
     invoke: { external: adminApi }
     on:
       DONE:
         target: checkingValues
         say: 'the admin API answers the realm and its policies'
-        source: apps/admin-console/src/server/realm-settings.ts:80
+        source: apps/admin-console/src/server/realm-settings.ts:92
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:155
+        source: apps/admin-console/src/server/administration.ts:166
       FAIL.refused:
         target: user_profile_page.refused
         say: "it refuses the realm with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:157
+        source: apps/admin-console/src/server/administration.ts:168
       FAIL.failed:
         target: user_profile_page.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:158
+        source: apps/admin-console/src/server/administration.ts:169
 
   checkingValues:
     title: Ask which saved fields some account holds a value of
     description: >-
       One users.list of one account for each saved field, filtered by the attribute of the field's name, whatever
       source wrote it: a field with an account in its answer holds values. A realm with no field asks nothing.
-    source: apps/admin-console/src/server/user-profile.ts:61
+    source: apps/admin-console/src/server/user-profile.ts:63
     invoke: { external: adminApi }
     on:
       DONE:
         target: editing
         say: 'the admin API answers each list: the fields that hold values are known'
-        source: apps/admin-console/src/server/user-profile.ts:68
+        source: apps/admin-console/src/server/user-profile.ts:70
       FAIL.refused:
         target: editing
         effect: [couldNotTell]
         say: >-
           it refuses a list with 403 or 404, as for an admin who may not read the accounts: the console cannot tell,
           and the page still opens
-        source: apps/admin-console/src/server/administration.ts:169
+        source: apps/admin-console/src/server/administration.ts:180
       FAIL.failed:
         target: editing
         effect: [couldNotTell]
         say: 'a list fails: the failure is logged, the console cannot tell, and the page still opens'
-        source: apps/admin-console/src/server/user-profile.ts:72
+        source: apps/admin-console/src/server/user-profile.ts:77
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:155
+        source: apps/admin-console/src/server/administration.ts:166
 
   editing:
     title: Show the realm's profile fields, and let the admin change the list
@@ -266,40 +303,40 @@ states:
       Move up, Move down and Remove; Add field under them, disabled when the list is full. A list the schema's rules
       refuse says so under it. Review the change waits until the list changed and the schema takes it; Undo my edits
       waits until it changed.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:385
+    source: apps/admin-console/src/components/user-profile-settings.tsx:422
     on:
       ADD:
         target: fieldForm
         guard: roomLeft
         effect: [openAdd]
         say: 'the admin presses Add field: an empty form for a new text field the person edits'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:466
+        source: apps/admin-console/src/components/user-profile-settings.tsx:516
       EDIT_FIELD:
         target: fieldForm
         effect: [openEdit, readField]
         say: "the admin presses a field's Edit: the form, filled from the field"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:415
+        source: apps/admin-console/src/components/user-profile-settings.tsx:459
       MOVE:
         target: editing
         effect: [change]
         say: 'the admin presses Move up or Move down: the field changes places with its neighbour'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:425
+        source: apps/admin-console/src/components/user-profile-settings.tsx:473
       REMOVE:
         target: choosingRemoval
         effect: [pickField, forget]
         say: "the admin presses a field's Remove"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:447
+        source: apps/admin-console/src/components/user-profile-settings.tsx:497
       REVIEW:
         target: previewing
         guard: reviewable
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/realm-policy.tsx:405
+        source: apps/admin-console/src/components/realm-policy.tsx:452
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: the list shows the saved fields again'
-        source: apps/admin-console/src/components/realm-policy.tsx:414
+        source: apps/admin-console/src/components/realm-policy.tsx:461
 
   fieldForm:
     title: Edit a field in its form
@@ -309,28 +346,28 @@ states:
       schema's rules refuse in the list as it would stand is said under the controls as the admin types; Try a value
       says whether the server would accept a value, or to fix the field first. Add to the list, or Keep the change,
       waits until nothing is refused.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:472
+    source: apps/admin-console/src/components/user-profile-settings.tsx:522
     on:
       TYPE:
         target: fieldForm
         effect: [typeDraft]
         say: "the admin changes one of the field's members"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:534
+        source: apps/admin-console/src/components/user-profile-settings.tsx:591
       TRY:
         target: fieldForm
         effect: [trySample]
         say: 'the admin types a value in Try a value'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:723
+        source: apps/admin-console/src/components/user-profile-settings.tsx:812
       KEEP:
         target: editing
         guard: draftTaken
         effect: [keepDraft, change]
         say: 'the admin presses Add to the list or Keep the change: the field goes on the list, nothing is sent yet'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:682
+        source: apps/admin-console/src/components/user-profile-settings.tsx:767
       CANCEL:
         target: editing
         say: 'the admin presses Cancel: the form closes, and the list is as it was'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:687
+        source: apps/admin-console/src/components/user-profile-settings.tsx:776
 
   choosingRemoval:
     title: Decide whether removing the field asks first
@@ -338,16 +375,16 @@ states:
       A field that is not saved goes at once. A saved field asks first unless the console read, when the page loaded,
       that no account holds a value of it: when some account does, when the console could not tell, and when the field
       was saved after the page loaded.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:374
+    source: apps/admin-console/src/components/user-profile-settings.tsx:411
     always:
       - guard: asksFirst
         target: confirmingRemoval
         say: 'a saved field that holds values, or may: the typed confirmation opens'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:449
+        source: apps/admin-console/src/components/user-profile-settings.tsx:499
       - target: editing
         effect: [removeAtOnce, change]
         say: 'a field not saved, or one no account holds a value of: it leaves the list at once'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:450
+        source: apps/admin-console/src/components/user-profile-settings.tsx:500
 
   confirmingRemoval:
     title: Ask for the field's name, typed
@@ -356,23 +393,23 @@ states:
       name, which says that accounts hold values of it, or that the console could not tell, and that removing it
       hides them from every form but deletes none; and a field for the phrase, the field's name. Remove field stays
       disabled until the field holds it.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:487
+    source: apps/admin-console/src/components/user-profile-settings.tsx:537
     on:
       TYPE:
         target: confirmingRemoval
         effect: [typePhrase]
         say: "the admin types the field's name"
-        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+        source: libs/ui/src/interactive/confirm-dialog.tsx:110
       CONFIRM:
         target: editing
         guard: phraseTyped
         effect: [removeConfirmed, change]
         say: 'the admin presses Remove field with the name typed: the field leaves the list, nothing is sent yet'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:492
+        source: apps/admin-console/src/components/user-profile-settings.tsx:544
       CANCEL:
         target: editing
         say: 'Cancel or Escape close the dialog: the field stays'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:493
+        source: apps/admin-console/src/components/user-profile-settings.tsx:545
 
   previewing:
     title: Ask the step-up function for the change's preview
@@ -380,34 +417,34 @@ states:
       The new list as a merge patch of the realm's policies: the function asks the admin API's
       realms.policies.preview, which changes nothing and answers the diff, the change's class and the policies' ETag.
       While it is on its way, Review shows it is busy and the list waits.
-    source: apps/admin-console/src/components/realm-policy.tsx:277
+    source: apps/admin-console/src/components/realm-policy.tsx:314
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         effect: [answeredWrite]
         say: "the function answers the admin API's preview: a write"
-        source: apps/admin-console/src/components/realm-policy.tsx:309
+        source: apps/admin-console/src/components/realm-policy.tsx:347
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the preview, with its code'
-        source: apps/admin-console/src/components/realm-policy.tsx:293
+        source: apps/admin-console/src/components/realm-policy.tsx:330
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/realm-policy.tsx:285
+        source: apps/admin-console/src/components/realm-policy.tsx:322
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/realm-policy.tsx:281
+        source: apps/admin-console/src/components/realm-policy.tsx:318
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/components/realm-policy.tsx:289
+        source: apps/admin-console/src/components/realm-policy.tsx:326
       FAIL.moved:
         target: previewFailed
         say: 'the preview read a list another admin changed after the page loaded'
-        source: apps/admin-console/src/components/realm-policy.tsx:301
+        source: apps/admin-console/src/components/realm-policy.tsx:338
 
   previewFailed:
     title: Say the preview could not be had
@@ -415,47 +452,47 @@ states:
       An error alert under the list: the refusal with its code, the session that ended, the console that stopped
       answering, or a list another admin changed since the page loaded. Nothing changed, and the list stays as edited, its
       buttons enabled; the alert stays until the next review or Undo my edits.
-    source: apps/admin-console/src/components/realm-policy.tsx:399
+    source: apps/admin-console/src/components/realm-policy.tsx:444
     on:
       ADD:
         target: fieldForm
         guard: roomLeft
         effect: [openAdd]
         say: 'the admin presses Add field'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:466
+        source: apps/admin-console/src/components/user-profile-settings.tsx:516
       EDIT_FIELD:
         target: fieldForm
         effect: [openEdit, readField]
         say: "the admin presses a field's Edit"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:415
+        source: apps/admin-console/src/components/user-profile-settings.tsx:459
       MOVE:
         target: editing
         effect: [change]
         say: 'the admin presses Move up or Move down'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:425
+        source: apps/admin-console/src/components/user-profile-settings.tsx:473
       REMOVE:
         target: choosingRemoval
         effect: [pickField, forget]
         say: "the admin presses a field's Remove"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:447
+        source: apps/admin-console/src/components/user-profile-settings.tsx:497
       REVIEW:
         target: previewing
         guard: reviewable
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/components/realm-policy.tsx:405
+        source: apps/admin-console/src/components/realm-policy.tsx:452
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: the edits and the alert go'
-        source: apps/admin-console/src/components/realm-policy.tsx:354
+        source: apps/admin-console/src/components/realm-policy.tsx:396
 
   reviewing:
     title: Review the change before saving it
     description: >-
       The admin API's own preview under the list: the profile fields, from the saved list to the new one, marked as a
       write; the page says it saves at once. The list, Review and Undo wait while the review is open.
-    source: apps/admin-console/src/components/realm-policy.tsx:421
+    source: apps/admin-console/src/components/realm-policy.tsx:468
     on:
       SAVE:
         target: saving
@@ -466,42 +503,43 @@ states:
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the list stays as edited'
-        source: apps/admin-console/src/components/realm-policy.tsx:426
+        source: apps/admin-console/src/components/realm-policy.tsx:473
 
   saving:
     title: Save the write through the step-up function
     description: >-
       realms.policies.update with the ETag the preview read, a write the function runs at once. Save shows it is busy,
       and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: saved
         say: "the change ran: the function answers the admin API's answer, the policies as saved"
-        source: apps/admin-console/src/components/administration.tsx:132
+        source: apps/admin-console/src/components/administration.tsx:134
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
       FAIL.unanswered:
-        target: notMade
-        say: 'the console stops answering: the change may have run or not'
-        source: apps/admin-console/src/components/administration.tsx:161
+        # The dialog of a security operation has words for this; a write has no dialog, so the page says nothing.
+        target: reviewing
+        say: 'the console stops answering: the change may have run or not, and the review stands as before it was saved'
+        source: apps/admin-console/src/components/administration.tsx:128
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes again'
-        source: libs/ui/src/interactive/diff-before-save.tsx:266
+        source: libs/ui/src/interactive/diff-before-save.tsx:287
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'
-        source: apps/admin-console/src/components/realm-policy.tsx:426
+        source: apps/admin-console/src/components/realm-policy.tsx:473
 
   # The outcome of a change, which takes the focus.
 
@@ -510,7 +548,7 @@ states:
     title: Say the profile fields were saved
     description: >-
       The editor takes the policies the save answered and forgets the edits; the list shows the fields as saved.
-    source: apps/admin-console/src/components/realm-policy.tsx:395
+    source: apps/admin-console/src/components/realm-policy.tsx:437
     response:
       body:
         outcome: 'saved: the list shows the profile fields as saved'
@@ -519,16 +557,19 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/components/realm-policy.tsx:290
+    source: apps/admin-console/src/components/realm-policy.tsx:327
     response:
-      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+      body:
+        {
+          outcome: 'not previewed: the browser goes to the sign-in, and nothing changed',
+        }
 
   # The loader's answers.
 
   user_profile_page.refused:
     type: final
     title: Tell an admin their role does not let them read the realm's settings
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
     response:
       status: 200
       headers:
@@ -539,7 +580,7 @@ states:
   user_profile_page.failed:
     type: final
     title: Say the realm's profile fields could not be read
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
     response:
       status: 200
       headers:
@@ -550,7 +591,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:155
+    source: apps/admin-console/src/server/administration.ts:166
     response:
       status: 307
       headers:
@@ -569,13 +610,13 @@ assertions:
     say: >-
       A saved field some account holds a value of, or one saved after the page loaded, which the console never asked
       about, never leaves the list without the admin typing its name
-    source: apps/admin-console/src/components/user-profile-settings.tsx:374
+    source: apps/admin-console/src/components/user-profile-settings.tsx:411
   - id: field-of-unknown-values-never-removed-unasked
     never: "removed == 'atOnce' and target == 'savedEmpty' and stored == 'unknown'"
     say: >-
       When the console could not tell which fields hold values, no saved field leaves the list without the admin
       typing its name
-    source: apps/admin-console/src/components/user-profile-settings.tsx:371
+    source: apps/admin-console/src/components/user-profile-settings.tsx:408
   - id: removal-confirmed-only-typed
     never: "removed == 'confirmed' and not typed"
     say: "A removal the dialog asks for runs only once the field's name is typed"
@@ -583,12 +624,12 @@ assertions:
   - id: refused-draft-never-listed
     never: "kept and draft == 'refused'"
     say: "A field the schema's rules refuse is never put on the list: Add to the list and Keep the change wait"
-    source: apps/admin-console/src/components/user-profile-settings.tsx:682
+    source: apps/admin-console/src/components/user-profile-settings.tsx:767
   - id: nothing-previewed-unchanged
     never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'none'"
     say: 'A list the admin did not change is never previewed nor saved'
-    source: apps/admin-console/src/components/realm-policy.tsx:274
+    source: apps/admin-console/src/components/realm-policy.tsx:311
   - id: refused-list-never-previewed
     never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'invalid'"
     say: "A list the schema's rules refuse is never sent: Review the change waits"
-    source: apps/admin-console/src/components/realm-policy.tsx:403
+    source: apps/admin-console/src/components/realm-policy.tsx:450

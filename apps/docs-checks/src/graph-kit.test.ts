@@ -19,7 +19,10 @@ import { formatAs, REPO_ROOT } from './workspace';
 
 const KIT = 'graphs/kits/libs-ui';
 /** libs/ui's token file, as it is committed. */
-const SOURCE = readFileSync(join(REPO_ROOT, 'libs/ui/src/tokens/tokens.json'), 'utf8');
+const SOURCE = readFileSync(
+  join(REPO_ROOT, 'libs/ui/src/tokens/tokens.json'),
+  'utf8'
+);
 
 interface Group {
   [key: string]: unknown;
@@ -36,10 +39,13 @@ function darkOf(group: Group): Group {
     if (key.startsWith('$') || !isGroup(child)) continue;
     if (!('$value' in child)) {
       const inner = darkOf(child);
-      if (Object.keys(inner).some((name) => !name.startsWith('$'))) dark[key] = inner;
+      if (Object.keys(inner).some((name) => !name.startsWith('$')))
+        dark[key] = inner;
       continue;
     }
-    const mode = isGroup(child['$extensions']) ? child['$extensions']['mode'] : undefined;
+    const mode = isGroup(child['$extensions'])
+      ? child['$extensions']['mode']
+      : undefined;
     if (isGroup(mode) && 'dark' in mode) dark[key] = { $value: mode['dark'] };
   }
   return dark;
@@ -47,7 +53,10 @@ function darkOf(group: Group): Group {
 
 /** Every folder under `graphs/flows` that draws screens. */
 function uiGraphs(): string[] {
-  return readdirSync(join(REPO_ROOT, 'graphs/flows'), { recursive: true, withFileTypes: true })
+  return readdirSync(join(REPO_ROOT, 'graphs/flows'), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile() && entry.name === 'ui.yaml')
     .map((entry) => entry.parentPath)
     .sort();
@@ -62,7 +71,9 @@ describe('the kit for libs/ui', () => {
   it('has the dark values of libs/ui (regenerate with `pnpm nx test docs-checks -- -u`)', async () => {
     const path = join(REPO_ROOT, KIT, 'dark.json');
     const dark = darkOf(JSON.parse(SOURCE) as Group);
-    await expect(formatAs(path, JSON.stringify(dark, null, 2))).toMatchFileSnapshot(path);
+    await expect(
+      formatAs(path, JSON.stringify(dark, null, 2))
+    ).toMatchFileSnapshot(path);
   });
 
   it('is the kit of every UI graph', () => {
@@ -71,8 +82,12 @@ describe('the kit for libs/ui', () => {
     // Without `kit:` delurio draws its plain components, and neither the check nor the kit check
     // says anything of libs/ui.
     const without = graphs.filter((folder) => {
-      const kit = /^kit: (\S+)$/m.exec(readFileSync(join(folder, 'ui.yaml'), 'utf8'))?.[1];
-      return kit === undefined || relative(REPO_ROOT, join(folder, kit)) !== KIT;
+      const kit = /^kit: (\S+)$/m.exec(
+        readFileSync(join(folder, 'ui.yaml'), 'utf8')
+      )?.[1];
+      return (
+        kit === undefined || relative(REPO_ROOT, join(folder, kit)) !== KIT
+      );
     });
     expect(without.map((folder) => relative(REPO_ROOT, folder))).toEqual([]);
   });

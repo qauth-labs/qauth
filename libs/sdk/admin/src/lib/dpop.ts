@@ -64,7 +64,10 @@ function publicPart(jwk: JWK): JWK {
 }
 
 function checkAlgorithm(algorithm: unknown): DpopAlgorithm {
-  if (typeof algorithm !== 'string' || !DPOP_ALGORITHMS.includes(algorithm as DpopAlgorithm)) {
+  if (
+    typeof algorithm !== 'string' ||
+    !DPOP_ALGORITHMS.includes(algorithm as DpopAlgorithm)
+  ) {
     throw new AdminConfigurationError(
       'unsupported_alg',
       `a DPoP key signs with ${DPOP_ALGORITHMS.join(' or ')}; never none, an HMAC or another algorithm`
@@ -88,9 +91,13 @@ async function keyOf(
 }
 
 /** A new DPoP key pair, its private half not extractable. */
-export async function generateDpopKey(algorithm: DpopAlgorithm = 'ES256'): Promise<DpopKey> {
+export async function generateDpopKey(
+  algorithm: DpopAlgorithm = 'ES256'
+): Promise<DpopKey> {
   const checked = checkAlgorithm(algorithm);
-  const { privateKey, publicKey } = await generateKeyPair(checked, { extractable: false });
+  const { privateKey, publicKey } = await generateKeyPair(checked, {
+    extractable: false,
+  });
   return keyOf(checked, privateKey, publicPart(await exportJWK(publicKey)));
 }
 
@@ -102,9 +109,15 @@ export async function generateDpopKey(algorithm: DpopAlgorithm = 'ES256'): Promi
  *
  * @throws AdminConfigurationError for another algorithm or a key that is not a private key of it
  */
-export async function importDpopKey(privateJwk: JWK, algorithm?: DpopAlgorithm): Promise<DpopKey> {
+export async function importDpopKey(
+  privateJwk: JWK,
+  algorithm?: DpopAlgorithm
+): Promise<DpopKey> {
   if (typeof privateJwk !== 'object' || privateJwk === null) {
-    throw new AdminConfigurationError('invalid_config', 'a DPoP key needs a private JWK');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'a DPoP key needs a private JWK'
+    );
   }
   const checked = checkAlgorithm(algorithm ?? privateJwk.alg);
   const curve = CURVES[checked];
@@ -115,7 +128,10 @@ export async function importDpopKey(privateJwk: JWK, algorithm?: DpopAlgorithm):
     );
   }
   if (typeof privateJwk.d !== 'string') {
-    throw new AdminConfigurationError('invalid_config', 'the DPoP key has no private part');
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'the DPoP key has no private part'
+    );
   }
   const publicJwk = publicPart(privateJwk);
   let privateKey: CryptoKey;
@@ -125,7 +141,9 @@ export async function importDpopKey(privateJwk: JWK, algorithm?: DpopAlgorithm):
       extractable: false,
     })) as CryptoKey;
     // The pair holds together: what the private key signs, the public key verifies.
-    const probe = await new CompactSign(new TextEncoder().encode('qauth-dpop-key-check'))
+    const probe = await new CompactSign(
+      new TextEncoder().encode('qauth-dpop-key-check')
+    )
       .setProtectedHeader({ alg: checked })
       .sign(privateKey);
     await compactVerify(probe, await importJWK(publicJwk, checked));
@@ -155,7 +173,10 @@ export interface DpopProofRequest {
  * key's algorithm and public JWK in the header; a fresh random `jti`, `htm`,
  * `htu`, `iat` now, and `ath` and `nonce` when given, in the claims.
  */
-export async function dpopProof(key: DpopKey, request: DpopProofRequest): Promise<string> {
+export async function dpopProof(
+  key: DpopKey,
+  request: DpopProofRequest
+): Promise<string> {
   const privateKey = privateKeys.get(key);
   if (privateKey === undefined) {
     throw new AdminConfigurationError(
@@ -176,13 +197,20 @@ export async function dpopProof(key: DpopKey, request: DpopProofRequest): Promis
   if (request.accessToken !== undefined) {
     claims['ath'] = base64url.encode(
       new Uint8Array(
-        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.accessToken))
+        await crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(request.accessToken)
+        )
       )
     );
   }
   if (request.nonce !== undefined) claims['nonce'] = request.nonce;
   return new SignJWT(claims)
-    .setProtectedHeader({ typ: 'dpop+jwt', alg: key.algorithm, jwk: { ...key.publicJwk } })
+    .setProtectedHeader({
+      typ: 'dpop+jwt',
+      alg: key.algorithm,
+      jwk: { ...key.publicJwk },
+    })
     .sign(privateKey);
 }
 
@@ -223,5 +251,9 @@ export class DpopNonces {
 
 /** Whether `value` is a DPoP key this package made, whose private half it holds. */
 export function isDpopKey(value: unknown): value is DpopKey {
-  return typeof value === 'object' && value !== null && privateKeys.has(value as DpopKey);
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    privateKeys.has(value as DpopKey)
+  );
 }

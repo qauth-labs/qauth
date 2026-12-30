@@ -18,7 +18,14 @@
  * annotations, and on which files the run did or did not write.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,7 +128,10 @@ function run(options: {
 
   const conformanceDir = join(dir, 'conformance');
   mkdirSync(join(conformanceDir, 'requirements'), { recursive: true });
-  writeFileSync(join(conformanceDir, 'specs.json'), JSON.stringify(options.specs ?? SPECS));
+  writeFileSync(
+    join(conformanceDir, 'specs.json'),
+    JSON.stringify(options.specs ?? SPECS)
+  );
   writeFileSync(
     join(conformanceDir, 'requirements', 'rfc9999.json'),
     JSON.stringify({ specId: 'rfc9999', requirements: options.rows ?? [row()] })
@@ -138,11 +148,20 @@ function run(options: {
   }
 
   const outDir = join(dir, 'out');
-  const args = ['--conformance-dir', conformanceDir, '--out-dir', outDir, '--no-summary'];
+  const args = [
+    '--conformance-dir',
+    conformanceDir,
+    '--out-dir',
+    outDir,
+    '--no-summary',
+  ];
   (options.extraReports ?? []).forEach((body, index) => {
     const path = join(dir, `report-${index + 2}.json`);
     if (body !== null) {
-      writeFileSync(path, typeof body === 'string' ? body : JSON.stringify(body));
+      writeFileSync(
+        path,
+        typeof body === 'string' ? body : JSON.stringify(body)
+      );
     }
     args.push('--vitest-report', path);
   });
@@ -169,7 +188,9 @@ const CITING = 'the fixture server does the fixture thing (RFC 9999 §2)';
 describe('spec-matrix — fail-closed on the Vitest report', () => {
   // Each of these must exit 2 (input error, distinct from a gate failure) AND
   // must not render a matrix, because a rendered matrix is read as evidence.
-  const cases: Array<[string, { reportBody?: unknown; omitReportArg?: boolean }]> = [
+  const cases: Array<
+    [string, { reportBody?: unknown; omitReportArg?: boolean }]
+  > = [
     ['no report file at the given path', { reportBody: null }],
     ['an empty file', { reportBody: '' }],
     ['whitespace only', { reportBody: '   \n  ' }],
@@ -180,17 +201,27 @@ describe('spec-matrix — fail-closed on the Vitest report', () => {
     ['testResults present but empty', { reportBody: { testResults: [] } }],
     [
       'every suite carrying a null assertionResults',
-      { reportBody: { testResults: [{ name: 'a.test.ts', assertionResults: null }] } },
+      {
+        reportBody: {
+          testResults: [{ name: 'a.test.ts', assertionResults: null }],
+        },
+      },
     ],
     [
       'suites present but zero assertions between them',
-      { reportBody: { testResults: [{ name: 'a.test.ts', assertionResults: [] }] } },
+      {
+        reportBody: {
+          testResults: [{ name: 'a.test.ts', assertionResults: [] }],
+        },
+      },
     ],
     [
       'a first assertion with no fullName',
       {
         reportBody: {
-          testResults: [{ name: 'a.test.ts', assertionResults: [{ status: 'passed' }] }],
+          testResults: [
+            { name: 'a.test.ts', assertionResults: [{ status: 'passed' }] },
+          ],
         },
       },
     ],
@@ -198,7 +229,9 @@ describe('spec-matrix — fail-closed on the Vitest report', () => {
       'a first assertion with no status',
       {
         reportBody: {
-          testResults: [{ name: 'a.test.ts', assertionResults: [{ fullName: CITING }] }],
+          testResults: [
+            { name: 'a.test.ts', assertionResults: [{ fullName: CITING }] },
+          ],
         },
       },
     ],
@@ -245,19 +278,31 @@ describe('spec-matrix — several reports (the unit and the wire suite, #450)', 
     ['a file that is not JSON', '{"testResults": ['],
     ['an object with no testResults', {}],
     ['testResults present but empty', { testResults: [] }],
-    ['suites present but zero assertions', { testResults: [{ name: 'w', assertionResults: [] }] }],
+    [
+      'suites present but zero assertions',
+      { testResults: [{ name: 'w', assertionResults: [] }] },
+    ],
   ];
 
-  it.each(broken)('exits 2 and renders nothing when the second report is %s', (_label, body) => {
-    const result = run({ reportBody: report([{ fullName: CITING }]), extraReports: [body] });
+  it.each(broken)(
+    'exits 2 and renders nothing when the second report is %s',
+    (_label, body) => {
+      const result = run({
+        reportBody: report([{ fullName: CITING }]),
+        extraReports: [body],
+      });
 
-    expect(result.status).toBe(EXIT_INPUT);
-    expect(result.rendered).toBe(false);
-    expect(result.stderr).toMatch(/spec-matrix:/);
-  });
+      expect(result.status).toBe(EXIT_INPUT);
+      expect(result.rendered).toBe(false);
+      expect(result.stderr).toMatch(/spec-matrix:/);
+    }
+  );
 
   it('exits 2 when the first report is broken and the second is fine', () => {
-    const result = run({ reportBody: '', extraReports: [report([{ fullName: CITING }])] });
+    const result = run({
+      reportBody: '',
+      extraReports: [report([{ fullName: CITING }])],
+    });
 
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.rendered).toBe(false);
@@ -268,13 +313,20 @@ describe('spec-matrix — several reports (the unit and the wire suite, #450)', 
     const result = run({ reportBody: unit, extraReports: [wire] });
 
     expect(result.status).toBe(EXIT_OK);
-    expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain(CITING);
+    expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain(
+      CITING
+    );
     expect(result.stdout).toContain('2 assertions read from');
-    expect(result.stdout).toMatch(/report\.json \(1\) and .*report-2\.json \(1\)/);
+    expect(result.stdout).toMatch(
+      /report\.json \(1\) and .*report-2\.json \(1\)/
+    );
   });
 
   it('still fails the row when neither report proves it', () => {
-    const result = run({ reportBody: unit, extraReports: [report([{ fullName: 'uncited' }])] });
+    const result = run({
+      reportBody: unit,
+      extraReports: [report([{ fullName: 'uncited' }])],
+    });
 
     expect(result.status).toBe(EXIT_GATE);
     expect(result.stderr).toContain('unproven: rfc9999 §2');
@@ -286,30 +338,48 @@ describe('spec-matrix — several reports (the unit and the wire suite, #450)', 
         {
           name: '/fixture/repo/apps/wire-suite/src/suites/fixture.wire.test.ts',
           assertionResults: [
-            { ancestorTitles: [], title: CITING, fullName: CITING, status: 'passed' },
+            {
+              ancestorTitles: [],
+              title: CITING,
+              fullName: CITING,
+              status: 'passed',
+            },
           ],
         },
       ],
     };
 
-    const result = run({ reportBody: report([{ fullName: CITING }]), extraReports: [wire] });
+    const result = run({
+      reportBody: report([{ fullName: CITING }]),
+      extraReports: [wire],
+    });
 
     expect(result.status).toBe(EXIT_OK);
     const markdown = readFileSync(join(result.outDir, 'matrix.md'), 'utf8');
     expect(markdown).toContain('2 test(s), 1 over the wire, e.g. ');
-    const json = JSON.parse(readFileSync(join(result.outDir, 'matrix.json'), 'utf8'));
-    const proving = json.specs[0].rows[0].provingTests as { file: string; wire: boolean }[];
+    const json = JSON.parse(
+      readFileSync(join(result.outDir, 'matrix.json'), 'utf8')
+    );
+    const proving = json.specs[0].rows[0].provingTests as {
+      file: string;
+      wire: boolean;
+    }[];
     expect(proving.map((test) => test.wire).sort()).toEqual([false, true]);
   });
 
   it('names every report in the rendered matrix', () => {
-    const result = run({ reportBody: unit, extraReports: [report([{ fullName: CITING }])] });
+    const result = run({
+      reportBody: unit,
+      extraReports: [report([{ fullName: CITING }])],
+    });
 
     const markdown = readFileSync(join(result.outDir, 'matrix.md'), 'utf8');
     expect(markdown).toMatch(
       /Vitest reports: `.*report\.json` \(1 assertions\), `.*report-2\.json`/
     );
-    const json = JSON.parse(readFileSync(join(result.outDir, 'matrix.json'), 'utf8'));
+    const json = JSON.parse(
+      readFileSync(join(result.outDir, 'matrix.json'), 'utf8')
+    );
     expect(json.meta.reports).toHaveLength(2);
     expect(json.meta.assertionCount).toBe(2);
   });
@@ -323,7 +393,14 @@ describe('spec-matrix — several reports (the unit and the wire suite, #450)', 
     // `--no-summary` keeps an ambient job-summary path from being written to.
     const proc = spawnSync(
       process.execPath,
-      [SCRIPT, '--vitest-report', path, '--vitest-report', path, '--no-summary'],
+      [
+        SCRIPT,
+        '--vitest-report',
+        path,
+        '--vitest-report',
+        path,
+        '--no-summary',
+      ],
       { encoding: 'utf8' }
     );
 
@@ -344,16 +421,22 @@ describe('spec-matrix — the gate on `covered` rows', () => {
   });
 
   it('exits 1 naming the row file and section when no test cites the row', () => {
-    const result = run({ reportBody: report([{ fullName: 'an unrelated test' }]) });
+    const result = run({
+      reportBody: report([{ fullName: 'an unrelated test' }]),
+    });
 
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toMatch(/::error file=.*requirements\/rfc9999\.json,line=\d+/);
+    expect(result.stderr).toMatch(
+      /::error file=.*requirements\/rfc9999\.json,line=\d+/
+    );
     expect(result.stderr).toContain('unproven: rfc9999 §2');
     expect(result.stderr).toContain('no passing test in the report cites it');
   });
 
   it('exits 1 when the only citing test is skipped — a skipped test proves nothing', () => {
-    const result = run({ reportBody: report([{ fullName: CITING, status: 'skipped' }]) });
+    const result = run({
+      reportBody: report([{ fullName: CITING, status: 'skipped' }]),
+    });
 
     expect(result.status).toBe(EXIT_GATE);
     expect(result.stderr).toContain('its only citing tests did not pass');
@@ -361,7 +444,9 @@ describe('spec-matrix — the gate on `covered` rows', () => {
   });
 
   it('exits 1 when the only citing test failed', () => {
-    const result = run({ reportBody: report([{ fullName: CITING, status: 'failed' }]) });
+    const result = run({
+      reportBody: report([{ fullName: CITING, status: 'failed' }]),
+    });
 
     expect(result.status).toBe(EXIT_GATE);
     expect(result.stderr).toContain('its only citing tests did not pass');
@@ -373,7 +458,9 @@ describe('spec-matrix — the gate on `covered` rows', () => {
     });
     const shallower = run({
       rows: [row({ section: '2.4.1' })],
-      reportBody: report([{ fullName: 'a shallower citation (RFC 9999 §2.4)' }]),
+      reportBody: report([
+        { fullName: 'a shallower citation (RFC 9999 §2.4)' },
+      ]),
     });
 
     expect(deeper.status).toBe(EXIT_OK);
@@ -383,18 +470,23 @@ describe('spec-matrix — the gate on `covered` rows', () => {
   it('reads past a wire test’s operation tag, whose path would otherwise anchor the section (#535)', () => {
     // `/oauth/userinfo` holds `oauth`, a foreign anchor: unblanked, it would
     // take the bare §2 away from RFC 9999 and drop it.
-    const tagged = 'RFC 9999 §1 — the endpoint [POST /oauth/userinfo] answers POST (§2)';
+    const tagged =
+      'RFC 9999 §1 — the endpoint [POST /oauth/userinfo] answers POST (§2)';
     const result = run({ reportBody: report([{ fullName: tagged }]) });
 
     expect(result.status).toBe(EXIT_OK);
-    expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain(tagged);
+    expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain(
+      tagged
+    );
   });
 
   it('keeps a bare FiPA § off a registered spec named before it: FiPA is a foreign anchor (#666)', () => {
     // `oauth-first-party-apps` is registered under `FiPA draft-04` only. A bare
     // `FiPA §2` names no revision: without the anchor it would prove RFC 9999 §2.
     const bare = run({
-      reportBody: report([{ fullName: 'RFC 9999 — the endpoint answers (FiPA §2)' }]),
+      reportBody: report([
+        { fullName: 'RFC 9999 — the endpoint answers (FiPA §2)' },
+      ]),
     });
 
     expect(bare.status).toBe(EXIT_GATE);
@@ -407,11 +499,15 @@ describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {
     // requirement in the same section must not stand in as this row's proof.
     const result = run({
       rows: [row({ evidenceMatch: 'does the fixture thing' })],
-      reportBody: report([{ fullName: 'something else entirely (RFC 9999 §2)' }]),
+      reportBody: report([
+        { fullName: 'something else entirely (RFC 9999 §2)' },
+      ]),
     });
 
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toContain('matches its evidenceMatch `does the fixture thing`');
+    expect(result.stderr).toContain(
+      'matches its evidenceMatch `does the fixture thing`'
+    );
   });
 
   it('exits 0 when a citing test matches both the section and the pattern', () => {
@@ -453,7 +549,13 @@ describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {
 
   it('exits 1 when evidenceMatch is put on a row that is not `covered`', () => {
     const result = run({
-      rows: [row({ status: 'n/a', reason: 'never applied', evidenceMatch: 'anything' })],
+      rows: [
+        row({
+          status: 'n/a',
+          reason: 'never applied',
+          evidenceMatch: 'anything',
+        }),
+      ],
       reportBody: report([{ fullName: CITING }]),
     });
 
@@ -515,7 +617,9 @@ describe('spec-matrix — waived and n/a rows must carry their justification', (
     });
 
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toContain('"decision" is neither an issue reference nor a resolvable');
+    expect(result.stderr).toContain(
+      '"decision" is neither an issue reference nor a resolvable'
+    );
   });
 
   it('exits 1 when an n/a row carries no reason, and 0 when it does', () => {
@@ -538,13 +642,18 @@ describe('spec-matrix — waived and n/a rows must carry their justification', (
 
   it('keeps waived and n/a in separate sections — collapsing them destroys the document', () => {
     const result = run({
-      rows: [row(waived), row({ id: 'fixture-na', status: 'n/a', reason: 'outside the profile' })],
+      rows: [
+        row(waived),
+        row({ id: 'fixture-na', status: 'n/a', reason: 'outside the profile' }),
+      ],
       reportBody: report([{ fullName: 'an unrelated test' }]),
     });
 
     expect(result.status).toBe(EXIT_OK);
     const markdown = readFileSync(join(result.outDir, 'matrix.md'), 'utf8');
-    expect(markdown.indexOf('### Waived')).toBeLessThan(markdown.indexOf('### Not applicable'));
+    expect(markdown.indexOf('### Waived')).toBeLessThan(
+      markdown.indexOf('### Not applicable')
+    );
   });
 
   it('escapes a backslash before a pipe, so a quote cannot split its own row', () => {
@@ -581,7 +690,10 @@ describe('spec-matrix — waived and n/a rows must carry their justification', (
 describe('spec-matrix — the sealed ratchet', () => {
   it('reports an orphan citation without failing while the spec is unsealed', () => {
     const result = run({
-      reportBody: report([{ fullName: CITING }, { fullName: 'an orphan (RFC 9999 §7)' }]),
+      reportBody: report([
+        { fullName: CITING },
+        { fullName: 'an orphan (RFC 9999 §7)' },
+      ]),
     });
 
     expect(result.status).toBe(EXIT_OK);
@@ -594,7 +706,10 @@ describe('spec-matrix — the sealed ratchet', () => {
     const sealed = { ...SPECS, specs: [{ ...SPECS.specs[0], sealed: true }] };
     const result = run({
       specs: sealed,
-      reportBody: report([{ fullName: CITING }, { fullName: 'an orphan (RFC 9999 §7)' }]),
+      reportBody: report([
+        { fullName: CITING },
+        { fullName: 'an orphan (RFC 9999 §7)' },
+      ]),
     });
 
     expect(result.status).toBe(EXIT_GATE);
@@ -614,7 +729,11 @@ describe('spec-matrix — the citation-coverage figures it derives', () => {
 
     expect(result.status).toBe(EXIT_OK);
     expect(result.stdout).toContain('3 assertions read from');
-    expect(result.stdout).toContain('1 of them citing a registered spec across 1 file(s)');
-    expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain('Joinable corpus');
+    expect(result.stdout).toContain(
+      '1 of them citing a registered spec across 1 file(s)'
+    );
+    expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain(
+      'Joinable corpus'
+    );
   });
 });

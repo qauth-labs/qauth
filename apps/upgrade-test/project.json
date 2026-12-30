@@ -17,7 +17,7 @@
         "description": "Write test data through a RUNNING baseline release's HTTP API and save what the verify step needs in the state file (#475, ADR-018 §5). Needs QAUTH_BASE_URL, QAUTH_UPGRADE_DATABASE_URL, QAUTH_UPGRADE_STATE and QAUTH_UPGRADE_ALLOW_WRITES=1. See apps/upgrade-test/README.md."
       }
     },
-    "verify": {
+    "verify-upgrade": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
@@ -26,7 +26,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "After the upgrade, check that the data the populate step wrote still works on the new server: tokens, refresh, consent, API key, password. Same variables as populate."
+        "description": "After the upgrade, check that the data the populate step wrote still works on the new server: tokens, refresh, consent, API key, password. Same variables as populate. Not named `verify`, which is the target of the checks CI runs with `nx affected -t verify` (graphs/project.json): this one needs a running server."
       }
     },
     "smoke": {

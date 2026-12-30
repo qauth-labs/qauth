@@ -21,12 +21,16 @@ interface ResourceGuardInstance {
 }
 
 interface ResourceGuardModule {
-  readonly ResourceGuard: new (config: Record<string, unknown>) => ResourceGuardInstance;
+  readonly ResourceGuard: new (
+    config: Record<string, unknown>
+  ) => ResourceGuardInstance;
 }
 
 /** The guard's package, by its entry point (`exports["."]` of its package.json). */
 async function loadResourceGuard(): Promise<ResourceGuardModule> {
-  const entry = pathToFileURL(resolve(__dirname, '../../../sdk/resource-guard/src/index.ts')).href;
+  const entry = pathToFileURL(
+    resolve(__dirname, '../../../sdk/resource-guard/src/index.ts')
+  ).href;
   return (await import(/* @vite-ignore */ entry)) as ResourceGuardModule;
 }
 
@@ -37,7 +41,11 @@ const CONFIGURATIONS = [
     scopes: ['notes:read', 'notes:write'],
   },
   // A trailing slash on either, and a resource at the origin's root.
-  { resource: 'https://mcp.example.com/', issuer: 'https://auth.example.com/', scopes: ['a:b'] },
+  {
+    resource: 'https://mcp.example.com/',
+    issuer: 'https://auth.example.com/',
+    scopes: ['a:b'],
+  },
   // A deeper path, a port, a repeated scope and one the guard never advertises.
   {
     resource: 'https://mcp.example.com:8443/tools/notes/',
@@ -45,7 +53,11 @@ const CONFIGURATIONS = [
     scopes: ['notes:read', 'offline_access', 'notes:read'],
   },
   // A development realm's loopback resource.
-  { resource: 'http://localhost:8088/mcp', issuer: 'http://localhost:3000', scopes: ['x:y'] },
+  {
+    resource: 'http://localhost:8088/mcp',
+    issuer: 'http://localhost:3000',
+    scopes: ['x:y'],
+  },
   // Only a scope the guard never advertises: no scopes_supported at all.
   {
     resource: 'https://mcp.example.com/mcp',
@@ -80,7 +92,11 @@ describe('the metadata of a resource server (#605)', () => {
     expect(code).toContain(`authorizationServer: '${issuer}',`);
     expect(code).toContain("scopesSupported: ['notes:read', 'notes:write'],");
     expect(code).toContain("app.requireScopes('notes:read')");
-    const { metadata } = protectedResourceMetadata({ resource, issuer, scopes });
+    const { metadata } = protectedResourceMetadata({
+      resource,
+      issuer,
+      scopes,
+    });
     expect(metadata.scopes_supported).toEqual(scopes);
   });
 

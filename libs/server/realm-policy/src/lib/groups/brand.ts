@@ -23,12 +23,16 @@ export const BRAND_STRINGS_MAX_LOCALES = 32;
 /** One sRGB channel of a `#rrggbb` colour, linearised (WCAG 2.2, relative luminance). */
 function linear(hex: string, offset: number): number {
   const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
-  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  return channel <= 0.04045
+    ? channel / 12.92
+    : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
 /** The WCAG 2.2 relative luminance of a `#rrggbb` colour. */
 function luminance(hex: string): number {
-  return 0.2126 * linear(hex, 1) + 0.7152 * linear(hex, 3) + 0.0722 * linear(hex, 5);
+  return (
+    0.2126 * linear(hex, 1) + 0.7152 * linear(hex, 3) + 0.0722 * linear(hex, 5)
+  );
 }
 
 /**
@@ -77,14 +81,18 @@ const colorPair = z
  * Printable ASCII without space, `"`, `<`, `>` and `\`, after `https://`: the
  * Interaction API's `httpsUrl` (`Brand.links`), spelled class by class.
  */
-const HTTPS_URL_PATTERN = /^https:\/\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
+const HTTPS_URL_PATTERN =
+  /^https:\/\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
 
 /** Whether `value` is an `https` URL with a host and no user or password. */
 function isPlainHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return (
-      url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === ''
+      url.protocol === 'https:' &&
+      url.hostname !== '' &&
+      url.username === '' &&
+      url.password === ''
     );
   } catch {
     return false;
@@ -96,21 +104,30 @@ const footerLink = z
   .string()
   .max(2048)
   .regex(HTTPS_URL_PATTERN, { message: 'is an https URL' })
-  .refine(isPlainHttpsUrl, { message: 'is an https URL with a host and no user or password' })
+  .refine(isPlainHttpsUrl, {
+    message: 'is an https URL with a host and no user or password',
+  })
   .nullable();
 
 /** A display string of the brand, as the Interaction API's `displayText` bounds it. */
 const displayText = (maxLength: number) =>
-  z.string().min(1).max(maxLength).regex(new RegExp(DISPLAY_TEXT_PATTERN, 'u'), {
-    message: 'is one line of text with no <, >, control or format character, and no padding',
-  });
+  z
+    .string()
+    .min(1)
+    .max(maxLength)
+    .regex(new RegExp(DISPLAY_TEXT_PATTERN, 'u'), {
+      message:
+        'is one line of text with no <, >, control or format character, and no padding',
+    });
 
 /** A BCP 47 language tag, as the Interaction API carries one. */
 export const POLICY_LOCALE_TAG = z
   .string()
   .min(2)
   .max(LOCALE_TAG_MAX_LENGTH)
-  .regex(new RegExp(LOCALE_TAG_PATTERN), { message: 'is a BCP 47 language tag' });
+  .regex(new RegExp(LOCALE_TAG_PATTERN), {
+    message: 'is a BCP 47 language tag',
+  });
 
 /** The brand's strings for one locale: the Interaction API's `BrandStrings`. */
 const brandStrings = z
@@ -212,7 +229,8 @@ export const BRAND_POLICY_GROUP = {
       secret: false,
       environmentBound: false,
       doc: {
-        summary: 'The https link to the terms of service the sign-in pages show in their footer.',
+        summary:
+          'The https link to the terms of service the sign-in pages show in their footer.',
         link,
       },
     }),
@@ -225,7 +243,8 @@ export const BRAND_POLICY_GROUP = {
       secret: false,
       environmentBound: false,
       doc: {
-        summary: 'The https link to the privacy notice the sign-in pages show in their footer.',
+        summary:
+          'The https link to the privacy notice the sign-in pages show in their footer.',
         link,
       },
     }),
@@ -238,15 +257,18 @@ export const BRAND_POLICY_GROUP = {
       secret: false,
       environmentBound: false,
       doc: {
-        summary: 'The https link to help the sign-in pages show in their footer.',
+        summary:
+          'The https link to help the sign-in pages show in their footer.',
         link,
       },
     }),
   },
   strings: policyField(
-    z.record(POLICY_LOCALE_TAG, brandStrings).refine(atMost(BRAND_STRINGS_MAX_LOCALES), {
-      message: `names at most ${BRAND_STRINGS_MAX_LOCALES} locales`,
-    }),
+    z
+      .record(POLICY_LOCALE_TAG, brandStrings)
+      .refine(atMost(BRAND_STRINGS_MAX_LOCALES), {
+        message: `names at most ${BRAND_STRINGS_MAX_LOCALES} locales`,
+      }),
     {
       seedEnv: null,
       default: {},

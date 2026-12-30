@@ -1,4 +1,7 @@
-import { InvalidClientMetadataError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientMetadataError,
+  InvalidRedirectUriError,
+} from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -12,25 +15,39 @@ const NO_CUSTOM_SCHEMES: readonly string[] = [];
 
 describe('validateRedirectUri', () => {
   it('accepts https URIs', () => {
-    expect(() => validateRedirectUri('https://app.example/cb', NO_CUSTOM_SCHEMES)).not.toThrow();
+    expect(() =>
+      validateRedirectUri('https://app.example/cb', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
   });
 
   it('accepts http only for loopback addresses', () => {
-    expect(() => validateRedirectUri('http://127.0.0.1:8080/cb', NO_CUSTOM_SCHEMES)).not.toThrow();
-    expect(() => validateRedirectUri('http://[::1]:8080/cb', NO_CUSTOM_SCHEMES)).not.toThrow();
-    expect(() => validateRedirectUri('http://localhost:9000/cb', NO_CUSTOM_SCHEMES)).not.toThrow();
+    expect(() =>
+      validateRedirectUri('http://127.0.0.1:8080/cb', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
+    expect(() =>
+      validateRedirectUri('http://[::1]:8080/cb', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
+    expect(() =>
+      validateRedirectUri('http://localhost:9000/cb', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
   });
 
   it('accepts portless loopback redirects (RFC 8252 §7.3 — the port is chosen per request, #414)', () => {
-    expect(() => validateRedirectUri('http://127.0.0.1/callback', NO_CUSTOM_SCHEMES)).not.toThrow();
-    expect(() => validateRedirectUri('http://[::1]/callback', NO_CUSTOM_SCHEMES)).not.toThrow();
-    expect(() => validateRedirectUri('http://localhost/callback', NO_CUSTOM_SCHEMES)).not.toThrow();
+    expect(() =>
+      validateRedirectUri('http://127.0.0.1/callback', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
+    expect(() =>
+      validateRedirectUri('http://[::1]/callback', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
+    expect(() =>
+      validateRedirectUri('http://localhost/callback', NO_CUSTOM_SCHEMES)
+    ).not.toThrow();
   });
 
   it('rejects http for non-loopback hosts', () => {
-    expect(() => validateRedirectUri('http://app.example/cb', NO_CUSTOM_SCHEMES)).toThrow(
-      InvalidRedirectUriError
-    );
+    expect(() =>
+      validateRedirectUri('http://app.example/cb', NO_CUSTOM_SCHEMES)
+    ).toThrow(InvalidRedirectUriError);
   });
 
   it('accepts private-use schemes for native apps (RFC 8252 §7.1)', () => {
@@ -41,7 +58,10 @@ describe('validateRedirectUri', () => {
       validateRedirectUri('com.example.app://oauth/callback', NO_CUSTOM_SCHEMES)
     ).not.toThrow();
     expect(() =>
-      validateRedirectUri('com.googleusercontent.apps.123-abc:/oauth2redirect', NO_CUSTOM_SCHEMES)
+      validateRedirectUri(
+        'com.googleusercontent.apps.123-abc:/oauth2redirect',
+        NO_CUSTOM_SCHEMES
+      )
     ).not.toThrow();
   });
 
@@ -61,7 +81,9 @@ describe('validateRedirectUri', () => {
     'wss://app.example/cb',
     'com..example:/cb',
   ])('refuses the redirect URI %s (scheme not allowed)', (uri) => {
-    expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(InvalidRedirectUriError);
+    expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(
+      InvalidRedirectUriError
+    );
   });
 
   // ADR-019 Decision 6 (#593): the consent screen shows where the code goes,
@@ -74,14 +96,19 @@ describe('validateRedirectUri', () => {
     `https://${'a'.repeat(64)}.example/cb`,
     'https://[2001:db8::1]/cb',
     `com.example.${'a'.repeat(60)}:/cb`,
-  ])('refuses the redirect URI %s (the consent screen cannot show it)', (uri) => {
-    expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(
-      expect.objectContaining({
-        name: InvalidRedirectUriError.name,
-        errorDescription: expect.stringContaining('must name a DNS host of valid labels'),
-      })
-    );
-  });
+  ])(
+    'refuses the redirect URI %s (the consent screen cannot show it)',
+    (uri) => {
+      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(
+        expect.objectContaining({
+          name: InvalidRedirectUriError.name,
+          errorDescription: expect.stringContaining(
+            'must name a DNS host of valid labels'
+          ),
+        })
+      );
+    }
+  );
 
   it('accepts what the consent screen shows: a host, an IPv4 address, a loopback address, an app scheme', () => {
     for (const uri of [
@@ -90,7 +117,10 @@ describe('validateRedirectUri', () => {
       'http://[::1]/cb',
       `com.example.${'a'.repeat(52)}:/cb`,
     ]) {
-      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES), uri).not.toThrow();
+      expect(
+        () => validateRedirectUri(uri, NO_CUSTOM_SCHEMES),
+        uri
+      ).not.toThrow();
     }
   });
 
@@ -98,13 +128,15 @@ describe('validateRedirectUri', () => {
     const cursorCallback = 'cursor://anysphere.cursor-mcp/oauth/callback';
 
     it('refuses a bare scheme by default, with the existing error', () => {
-      expect(() => validateRedirectUri(cursorCallback, NO_CUSTOM_SCHEMES)).toThrow(
-        InvalidRedirectUriError
-      );
+      expect(() =>
+        validateRedirectUri(cursorCallback, NO_CUSTOM_SCHEMES)
+      ).toThrow(InvalidRedirectUriError);
     });
 
     it('accepts a bare scheme the deployment lists', () => {
-      expect(() => validateRedirectUri(cursorCallback, ['cursor'])).not.toThrow();
+      expect(() =>
+        validateRedirectUri(cursorCallback, ['cursor'])
+      ).not.toThrow();
     });
 
     it('still refuses a bare scheme that is not listed', () => {
@@ -114,32 +146,32 @@ describe('validateRedirectUri', () => {
     });
 
     it('still refuses a fragment on a listed scheme', () => {
-      expect(() => validateRedirectUri(`${cursorCallback}#x`, ['cursor'])).toThrow(
-        InvalidRedirectUriError
-      );
+      expect(() =>
+        validateRedirectUri(`${cursorCallback}#x`, ['cursor'])
+      ).toThrow(InvalidRedirectUriError);
     });
 
     it('refuses javascript: even when the list names it', () => {
-      expect(() => validateRedirectUri('javascript:alert(1)', ['javascript'])).toThrow(
-        InvalidRedirectUriError
-      );
+      expect(() =>
+        validateRedirectUri('javascript:alert(1)', ['javascript'])
+      ).toThrow(InvalidRedirectUriError);
     });
 
     it('carries the list through dynamic registration', () => {
       const body = { redirect_uris: [cursorCallback] };
-      expect(() => validateAndNormalize(body, ['openid'], NO_CUSTOM_SCHEMES)).toThrow(
-        InvalidRedirectUriError
-      );
-      expect(validateAndNormalize(body, ['openid'], ['cursor']).redirectUris).toEqual([
-        cursorCallback,
-      ]);
+      expect(() =>
+        validateAndNormalize(body, ['openid'], NO_CUSTOM_SCHEMES)
+      ).toThrow(InvalidRedirectUriError);
+      expect(
+        validateAndNormalize(body, ['openid'], ['cursor']).redirectUris
+      ).toEqual([cursorCallback]);
     });
   });
 
   it('rejects redirect URIs containing a fragment', () => {
-    expect(() => validateRedirectUri('https://app.example/cb#fragment', NO_CUSTOM_SCHEMES)).toThrow(
-      InvalidRedirectUriError
-    );
+    expect(() =>
+      validateRedirectUri('https://app.example/cb#fragment', NO_CUSTOM_SCHEMES)
+    ).toThrow(InvalidRedirectUriError);
   });
 
   // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
@@ -149,7 +181,10 @@ describe('validateRedirectUri', () => {
     ['iss', 'https://app.example/cb?iss=x'],
     ['error', 'https://app.example/cb?error=e'],
     ['error_description', 'https://app.example/cb?tab=1&error_description=d'],
-    ['error_uri', 'https://app.example/cb?error_uri=https%3A%2F%2Fapp.example%2Fhelp'],
+    [
+      'error_uri',
+      'https://app.example/cb?error_uri=https%3A%2F%2Fapp.example%2Fhelp',
+    ],
     ['code', 'http://127.0.0.1:8080/cb?code'],
     ['state', 'com.example.app:/cb?state=a'],
   ])(
@@ -170,7 +205,10 @@ describe('validateRedirectUri', () => {
       'https://app.example/cb?next=%2Fhome&CODE=1',
       'http://127.0.0.1:8080/cb?session=1',
     ]) {
-      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES), uri).not.toThrow();
+      expect(
+        () => validateRedirectUri(uri, NO_CUSTOM_SCHEMES),
+        uri
+      ).not.toThrow();
     }
   });
 
@@ -187,7 +225,9 @@ describe('validateRedirectUri', () => {
       'https://app.example/cb\r\n',
       '\thttps://app.example/cb',
     ]) {
-      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(InvalidRedirectUriError);
+      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(
+        InvalidRedirectUriError
+      );
     }
   });
 
@@ -196,9 +236,9 @@ describe('validateRedirectUri', () => {
     // twenty 2048-character CJK hosts held the event loop for ~0.36 s per
     // anonymous registration. RFC 3986 URIs are ASCII; an IDN host is written
     // in its `xn--` form.
-    const cjkHost = Array.from({ length: 1000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join(
-      ''
-    );
+    const cjkHost = Array.from({ length: 1000 }, (_, i) =>
+      String.fromCodePoint(0x4e00 + i)
+    ).join('');
     const URLConstructor = globalThis.URL;
     const constructed = vi.fn();
     vi.stubGlobal(
@@ -216,7 +256,9 @@ describe('validateRedirectUri', () => {
         'https://bücher.example/cb',
         'https://a.example/c b',
       ]) {
-        expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(InvalidRedirectUriError);
+        expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(
+          InvalidRedirectUriError
+        );
       }
       expect(constructed).not.toHaveBeenCalled();
     } finally {
@@ -234,7 +276,12 @@ describe('validateAndNormalize', () => {
   it('refuses the whole request for one redirect URI whose query carries a response parameter (#929)', () => {
     expect(() =>
       validateAndNormalize(
-        { redirect_uris: ['https://app.example/cb?tab=1', 'https://app.example/cb?state=a'] },
+        {
+          redirect_uris: [
+            'https://app.example/cb?tab=1',
+            'https://app.example/cb?state=a',
+          ],
+        },
         allowedScopes,
         NO_CUSTOM_SCHEMES
       )
@@ -266,7 +313,11 @@ describe('validateAndNormalize', () => {
       'http://[::1]/callback',
       'http://localhost/callback',
     ];
-    const n = validateAndNormalize({ redirect_uris: uris }, allowedScopes, NO_CUSTOM_SCHEMES);
+    const n = validateAndNormalize(
+      { redirect_uris: uris },
+      allowedScopes,
+      NO_CUSTOM_SCHEMES
+    );
     expect(n.redirectUris).toEqual(uris);
   });
 
@@ -331,7 +382,10 @@ describe('validateAndNormalize', () => {
     'QAuth:Admin:Security',
   ])('drops %s and registers the rest', (reserved) => {
     const n = validateAndNormalize(
-      { redirect_uris: ['https://app.example/cb'], scope: `openid ${reserved} profile` },
+      {
+        redirect_uris: ['https://app.example/cb'],
+        scope: `openid ${reserved} profile`,
+      },
       allowedScopes,
       NO_CUSTOM_SCHEMES
     );
@@ -342,7 +396,10 @@ describe('validateAndNormalize', () => {
     // The realm allowlist cannot hold one (CHECK and repository), but the list
     // may come from elsewhere: the namespace is left out regardless.
     const n = validateAndNormalize(
-      { redirect_uris: ['https://app.example/cb'], scope: 'openid qauth:admin:read' },
+      {
+        redirect_uris: ['https://app.example/cb'],
+        scope: 'openid qauth:admin:read',
+      },
       [...allowedScopes, 'qauth:admin:read'],
       NO_CUSTOM_SCHEMES
     );
@@ -430,7 +487,10 @@ describe('validateAndNormalize', () => {
 
 describe('post_logout_redirect_uris (OpenID Connect RP-Initiated Logout 1.0 §3.1, #675)', () => {
   const allowedScopes = ['openid'];
-  const register = (postLogoutRedirectUris?: string[], customSchemes = NO_CUSTOM_SCHEMES) =>
+  const register = (
+    postLogoutRedirectUris?: string[],
+    customSchemes = NO_CUSTOM_SCHEMES
+  ) =>
     validateAndNormalize(
       {
         redirect_uris: ['https://app.example/cb'],
@@ -447,18 +507,24 @@ describe('post_logout_redirect_uris (OpenID Connect RP-Initiated Logout 1.0 §3.
   });
 
   it('registers the URIs a redirect URI may be, verbatim', () => {
-    const uris = ['https://app.example/bye', 'http://127.0.0.1/bye', 'com.example.app:/bye'];
+    const uris = [
+      'https://app.example/bye',
+      'http://127.0.0.1/bye',
+      'com.example.app:/bye',
+    ];
     expect(register(uris).postLogoutRedirectUris).toEqual(uris);
   });
 
   it("registers a URI whose query carries an authorization response parameter: that rule (#929) is the redirect URI's", () => {
-    expect(register(['https://app.example/bye?state=a']).postLogoutRedirectUris).toEqual([
-      'https://app.example/bye?state=a',
-    ]);
+    expect(
+      register(['https://app.example/bye?state=a']).postLogoutRedirectUris
+    ).toEqual(['https://app.example/bye?state=a']);
   });
 
   it('carries the deployment custom schemes through (#774)', () => {
-    expect(register(['myapp:/bye'], ['myapp']).postLogoutRedirectUris).toEqual(['myapp:/bye']);
+    expect(register(['myapp:/bye'], ['myapp']).postLogoutRedirectUris).toEqual([
+      'myapp:/bye',
+    ]);
     expect(() => register(['myapp:/bye'])).toThrow(InvalidClientMetadataError);
   });
 
@@ -469,18 +535,21 @@ describe('post_logout_redirect_uris (OpenID Connect RP-Initiated Logout 1.0 §3.
     ['javascript:', 'javascript:alert(1)'],
     ['a relative reference', '/bye'],
     ['a line break', 'https://app.example/b\nye'],
-  ])('refuses %s as invalid_client_metadata naming the field', (_label, uri) => {
-    let caught: unknown;
-    try {
-      register(['https://app.example/bye', uri]);
-    } catch (err) {
-      caught = err;
+  ])(
+    'refuses %s as invalid_client_metadata naming the field',
+    (_label, uri) => {
+      let caught: unknown;
+      try {
+        register(['https://app.example/bye', uri]);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(InvalidClientMetadataError);
+      expect((caught as InvalidClientMetadataError).errorDescription).toMatch(
+        /^post_logout_redirect_uris: /
+      );
     }
-    expect(caught).toBeInstanceOf(InvalidClientMetadataError);
-    expect((caught as InvalidClientMetadataError).errorDescription).toMatch(
-      /^post_logout_redirect_uris: /
-    );
-  });
+  );
 });
 
 describe('registrationSchemaError and post_logout_redirect_uris (#675)', () => {

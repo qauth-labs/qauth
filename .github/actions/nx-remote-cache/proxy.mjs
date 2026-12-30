@@ -62,7 +62,10 @@ export function safeUpstream(raw) {
     return false;
   }
   if (url.protocol === 'https:') return true;
-  return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  return (
+    url.protocol === 'http:' &&
+    ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  );
 }
 
 /**
@@ -73,7 +76,10 @@ function call(base, token, method, path, body, opts) {
   return new Promise((resolve) => {
     const url = new URL(base.pathname.replace(/\/$/, '') + path, base);
     const lib = url.protocol === 'https:' ? https : http;
-    const headers = { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' };
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/octet-stream',
+    };
     if (body) {
       headers['Content-Type'] = 'application/octet-stream';
       headers['Content-Length'] = String(body.length);
@@ -113,11 +119,13 @@ function call(base, token, method, path, body, opts) {
         chunks.push(chunk);
       });
       res.on('end', () => {
-        if (!res.complete) return done({ status: 0, error: 'connection closed mid-body' });
+        if (!res.complete)
+          return done({ status: 0, error: 'connection closed mid-body' });
         done({ status, body: Buffer.concat(chunks, size) });
       });
       res.on('close', () => {
-        if (!res.complete) done({ status: 0, error: 'connection closed mid-body' });
+        if (!res.complete)
+          done({ status: 0, error: 'connection closed mid-body' });
       });
       res.on('error', (err) => done({ status: 0, error: err.message }));
     });
@@ -154,7 +162,8 @@ export function createProxy({
   onStats = () => undefined,
   ...overrides
 }) {
-  if (!safeUpstream(upstream)) throw new Error('the upstream must be https (or http on loopback)');
+  if (!safeUpstream(upstream))
+    throw new Error('the upstream must be https (or http on loopback)');
   if (!token) throw new Error('no token');
   const opts = { ...DEFAULTS, ...overrides };
   const base = new URL(upstream);
@@ -181,7 +190,10 @@ export function createProxy({
       stats.errors += 1;
       stats.lastError = result.error ?? `HTTP ${result.status}`;
       failuresInARow += 1;
-      if (!stats.gaveUp && (failuresInARow >= opts.maxFailures || result.status === 401)) {
+      if (
+        !stats.gaveUp &&
+        (failuresInARow >= opts.maxFailures || result.status === 401)
+      ) {
         stats.gaveUp = true;
         warn(
           `the cache server failed ${failuresInARow} time(s) in a row (last: ${stats.lastError}); the rest of this run uses the local cache only`
@@ -194,7 +206,9 @@ export function createProxy({
 
   const handle = async (req, res) => {
     const reply = (status, body) => {
-      res.writeHead(status, { 'Content-Type': body ? 'application/octet-stream' : 'text/plain' });
+      res.writeHead(status, {
+        'Content-Type': body ? 'application/octet-stream' : 'text/plain',
+      });
       res.end(body ?? '');
       try {
         onStats(stats);
@@ -209,7 +223,14 @@ export function createProxy({
         if (hash) stats.misses += 1;
         return reply(404);
       }
-      const result = await call(base, token, 'GET', `/v1/cache/${hash}`, null, opts);
+      const result = await call(
+        base,
+        token,
+        'GET',
+        `/v1/cache/${hash}`,
+        null,
+        opts
+      );
       note(result);
       if (result.status === 200) {
         stats.hits += 1;
@@ -230,7 +251,14 @@ export function createProxy({
         stats.refused += 1;
         return reply(403);
       }
-      const result = await call(base, token, 'PUT', `/v1/cache/${hash}`, body, opts);
+      const result = await call(
+        base,
+        token,
+        'PUT',
+        `/v1/cache/${hash}`,
+        body,
+        opts
+      );
       note(result);
       if (result.status === 200) {
         stats.stored += 1;
@@ -257,7 +285,9 @@ export function createProxy({
         res.destroy();
         return;
       }
-      res.writeHead(req.method === 'PUT' ? 403 : 404, { 'Content-Type': 'text/plain' });
+      res.writeHead(req.method === 'PUT' ? 403 : 404, {
+        'Content-Type': 'text/plain',
+      });
       res.end('');
     });
   });
@@ -267,8 +297,14 @@ export function createProxy({
 
 /** Who the token is: {namespace, access}, or {error}. */
 export async function probe(upstream, token, overrides = {}) {
-  if (!safeUpstream(upstream)) return { error: 'the upstream must be https (or http on loopback)' };
-  const opts = { ...DEFAULTS, readDeadlineMs: 10_000, idleMs: 10_000, ...overrides };
+  if (!safeUpstream(upstream))
+    return { error: 'the upstream must be https (or http on loopback)' };
+  const opts = {
+    ...DEFAULTS,
+    readDeadlineMs: 10_000,
+    idleMs: 10_000,
+    ...overrides,
+  };
   const base = new URL(upstream);
   const result = await call(base, token, 'GET', '/v1/stats', null, opts);
   if (result.status !== 200) {
@@ -279,14 +315,20 @@ export async function probe(upstream, token, overrides = {}) {
           : `the cache server answered HTTP ${result.status}`,
     };
   }
-  const notStats = { error: 'the cache server answered something that is not its stats' };
+  const notStats = {
+    error: 'the cache server answered something that is not its stats',
+  };
   let body;
   try {
     body = JSON.parse(result.body.toString('utf8'));
   } catch {
     return notStats;
   }
-  if (typeof body?.namespace !== 'string' || !body.namespace || typeof body?.access !== 'string') {
+  if (
+    typeof body?.namespace !== 'string' ||
+    !body.namespace ||
+    typeof body?.access !== 'string'
+  ) {
     return notStats;
   }
   return { namespace: body.namespace, access: body.access };
@@ -310,8 +352,14 @@ export function summary(stats, ready) {
     : '–';
   const rows = [
     ['Namespace', who],
-    ['Reads', `${reads}: ${stats.hits} hit, ${stats.misses} miss (hit rate ${rate})`],
-    ['Writes', `${stats.stored} stored, ${stats.existing} already there, ${stats.refused} refused`],
+    [
+      'Reads',
+      `${reads}: ${stats.hits} hit, ${stats.misses} miss (hit rate ${rate})`,
+    ],
+    [
+      'Writes',
+      `${stats.stored} stored, ${stats.existing} already there, ${stats.refused} refused`,
+    ],
     [
       'Transferred',
       `${(stats.bytesDown / MB).toFixed(1)} MB down, ${(stats.bytesUp / MB).toFixed(1)} MB up`,
@@ -372,7 +420,9 @@ async function main(argv) {
   const port = Number(flag(args, 'port', '0'));
   const token = process.env.NX_REMOTE_CACHE_TOKEN ?? '';
   if (!upstream || !readyFile || !statsFile) {
-    process.stderr.write('serve needs --upstream, --ready-file and --stats-file\n');
+    process.stderr.write(
+      'serve needs --upstream, --ready-file and --stats-file\n'
+    );
     return 2;
   }
   if (!token) {
@@ -386,7 +436,9 @@ async function main(argv) {
   }
   const warn = (message) => {
     const prefix =
-      process.env.GITHUB_ACTIONS === 'true' ? '::warning title=Nx remote cache::' : 'warning: ';
+      process.env.GITHUB_ACTIONS === 'true'
+        ? '::warning title=Nx remote cache::'
+        : 'warning: ';
     console.log(prefix + message);
   };
   const { server, stats } = createProxy({
@@ -405,7 +457,9 @@ async function main(argv) {
     namespace: who.namespace,
     access: who.access,
   });
-  console.log(`serving ${who.namespace} (${who.access}) on 127.0.0.1:${server.address().port}`);
+  console.log(
+    `serving ${who.namespace} (${who.access}) on 127.0.0.1:${server.address().port}`
+  );
   return new Promise(() => undefined); // until killed
 }
 

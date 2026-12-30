@@ -63,7 +63,11 @@ export interface RealmBrandLogosRepository {
    * The bytes of the realm's logo with that SHA-256, of either scheme, or
    * `undefined`: for a realm with none, and for a digest an upload replaced.
    */
-  findImage(realmId: string, sha256: string, tx?: DbClient): Promise<Buffer | undefined>;
+  findImage(
+    realmId: string,
+    sha256: string,
+    tx?: DbClient
+  ): Promise<Buffer | undefined>;
   /**
    * Store the realm's logo of the scheme and stamp `updated_at`, on the
    * condition `expectedSha256` names:
@@ -95,10 +99,12 @@ export interface RealmBrandLogosRepository {
   ): Promise<RealmBrandLogoSummary | undefined>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse a realm id Postgres would refuse with an error (22P02) before it reaches it. */
-const isRealmId = (realmId: string) => typeof realmId === 'string' && UUID_PATTERN.test(realmId);
+const isRealmId = (realmId: string) =>
+  typeof realmId === 'string' && UUID_PATTERN.test(realmId);
 
 /** The columns of a summary: every column but the image, and the image's length. */
 const SUMMARY = {
@@ -117,9 +123,14 @@ const SUMMARY = {
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createRealmBrandLogosRepository(defaultDb: DbClient): RealmBrandLogosRepository {
+export function createRealmBrandLogosRepository(
+  defaultDb: DbClient
+): RealmBrandLogosRepository {
   const inRealm = (realmId: string, scheme: BrandLogoScheme) =>
-    and(eq(realmBrandLogos.realmId, realmId), eq(realmBrandLogos.scheme, scheme));
+    and(
+      eq(realmBrandLogos.realmId, realmId),
+      eq(realmBrandLogos.scheme, scheme)
+    );
 
   return {
     async listByRealm(realmId, tx) {
@@ -147,7 +158,12 @@ export function createRealmBrandLogosRepository(defaultDb: DbClient): RealmBrand
       const [row] = await (tx ?? defaultDb)
         .select({ image: realmBrandLogos.image })
         .from(realmBrandLogos)
-        .where(and(eq(realmBrandLogos.realmId, realmId), eq(realmBrandLogos.sha256, sha256)))
+        .where(
+          and(
+            eq(realmBrandLogos.realmId, realmId),
+            eq(realmBrandLogos.sha256, sha256)
+          )
+        )
         .limit(1);
       return row?.image;
     },
@@ -178,7 +194,10 @@ export function createRealmBrandLogosRepository(defaultDb: DbClient): RealmBrand
           .update(realmBrandLogos)
           .set(replacement)
           .where(
-            and(inRealm(logo.realmId, logo.scheme), eq(realmBrandLogos.sha256, expectedSha256))
+            and(
+              inRealm(logo.realmId, logo.scheme),
+              eq(realmBrandLogos.sha256, expectedSha256)
+            )
           )
           .returning(SUMMARY);
         return row;

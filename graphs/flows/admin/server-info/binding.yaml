@@ -1,0 +1,64 @@
+# The console's server info page (#677) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A read the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+# - A console that signs admins in to a tenant realm is another deployment:
+#   apps/admin-console/src/server-info.flow.test.ts walks its page.
+# - The admin API's own answers (`CALL`) are no page: apps/auth-server/src/app/admin-server-info.integration.test.ts
+#   walks them.
+schema: delurio-graph/0
+kind: binding
+flow: admin.server-info
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  admin: Ada Operator
+  version: 0.4.0-rc.1
+  name: ADMIN_API_ENABLED
+  description: Serve the admin API on its own listener.
+  enabled: 'true'
+  title: Plugin API
+  feature: plugin-api
+
+scenarios:
+  operator:
+    given:
+      {
+        token: valid,
+        caller: operatorViewer,
+        target: ownRealm,
+        consoleRealm: operatorRealm,
+        realms: several,
+        features: some,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/server-info'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20server-info&status=401&code=unauthorized&to=/server-info'
+  FAIL.forbidden:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20server-info&status=403&code=forbidden&to=/server-info'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20server-info&status=500&to=/server-info'
+
+states:
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+
+nodes:
+  serverInfoPage: { role: main }
+  realmSelect:
+    {
+      role: combobox,
+      name: Realm,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  # The page's navigation is a list too.
+  experimentalList: { role: list, within: { role: main } }
+  switchName: { role: rowheader, hasText: ADMIN_API_ENABLED } # its description is in the header too
+  switchDescription: { text: Serve the admin API on its own listener. }
+  experimentalDescription: { text: Load AuthMethod plugins from npm packages. }

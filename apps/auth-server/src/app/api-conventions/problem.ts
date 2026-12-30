@@ -27,14 +27,16 @@ export const PROBLEM_MEDIA_TYPE = 'application/problem+json';
  * a person who reads one in a log can open it (RFC 9457 §3.1.1). A client never
  * dereferences it, and branches on `code`.
  */
-export const PROBLEM_TYPE_BASE = 'https://docs.qauth.dev/reference/problem-types/#';
+export const PROBLEM_TYPE_BASE =
+  'https://docs.qauth.dev/reference/problem-types/#';
 
 /**
  * A path of the Interaction API (ADR-019 Decision 6, #592): a
  * `/interaction/v<N>` segment pair, or a release candidate of it, anywhere in
  * the path, so a path the router decodes or resolves to one counts too.
  */
-const INTERACTION_API_PATH = /\/interaction\/v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?(?:\/|$)/;
+const INTERACTION_API_PATH =
+  /\/interaction\/v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?(?:\/|$)/;
 
 /** `path` percent-decoded, or as it is when it is not valid percent-encoding. */
 function decodedPath(path: string): string {
@@ -74,13 +76,19 @@ const BARE_CODES: ReadonlySet<string> = new Set([
  * @param urls - the raw request-target and, for a routed request, the route's
  *   own path; a query is ignored
  */
-export function isBareProblem(code: string, ...urls: readonly (string | undefined)[]): boolean {
+export function isBareProblem(
+  code: string,
+  ...urls: readonly (string | undefined)[]
+): boolean {
   if (BARE_CODES.has(code)) return true;
   return urls.some((url) => {
     if (url === undefined) return false;
     const queryAt = url.indexOf('?');
     const path = queryAt === -1 ? url : url.slice(0, queryAt);
-    return INTERACTION_API_PATH.test(path) || INTERACTION_API_PATH.test(decodedPath(path));
+    return (
+      INTERACTION_API_PATH.test(path) ||
+      INTERACTION_API_PATH.test(decodedPath(path))
+    );
   });
 }
 
@@ -140,7 +148,8 @@ export const PROBLEM_CODES = {
     status: 400,
     type: 'invalid-scope',
     title: 'Invalid scope',
-    description: 'A requested scope is unknown, malformed or not allowed (RFC 6749 §5.2).',
+    description:
+      'A requested scope is unknown, malformed or not allowed (RFC 6749 §5.2).',
   },
   invalid_grant: {
     status: 400,
@@ -153,31 +162,36 @@ export const PROBLEM_CODES = {
     status: 400,
     type: 'invalid-target',
     title: 'Invalid target',
-    description: 'A requested `resource` is not one the grant allows (RFC 8707 §2.2).',
+    description:
+      'A requested `resource` is not one the grant allows (RFC 8707 §2.2).',
   },
   unauthorized_client: {
     status: 400,
     type: 'unauthorized-client',
     title: 'Unauthorized client',
-    description: 'The client may not use this grant or this response type (RFC 6749 §5.2).',
+    description:
+      'The client may not use this grant or this response type (RFC 6749 §5.2).',
   },
   unsupported_grant_type: {
     status: 400,
     type: 'unsupported-grant-type',
     title: 'Unsupported grant type',
-    description: 'The server does not support the `grant_type` (RFC 6749 §5.2).',
+    description:
+      'The server does not support the `grant_type` (RFC 6749 §5.2).',
   },
   invalid_client_metadata: {
     status: 400,
     type: 'invalid-client-metadata',
     title: 'Invalid client metadata',
-    description: 'A client metadata value is not valid or not allowed (RFC 7591 §3.2.2).',
+    description:
+      'A client metadata value is not valid or not allowed (RFC 7591 §3.2.2).',
   },
   invalid_redirect_uri: {
     status: 400,
     type: 'invalid-redirect-uri',
     title: 'Invalid redirect URI',
-    description: 'A redirect URI is not valid or not allowed (RFC 7591 §3.2.2).',
+    description:
+      'A redirect URI is not valid or not allowed (RFC 7591 §3.2.2).',
   },
   use_dpop_nonce: {
     status: 400,
@@ -197,7 +211,8 @@ export const PROBLEM_CODES = {
     status: 400,
     type: 'invalid-verification-token',
     title: 'Invalid verification token',
-    description: 'The email verification token in the request is not valid, or has expired.',
+    description:
+      'The email verification token in the request is not valid, or has expired.',
   },
   invalid_csrf_token: {
     status: 400,
@@ -251,7 +266,8 @@ export const PROBLEM_CODES = {
     status: 401,
     type: 'invalid-credentials',
     title: 'Invalid credentials',
-    description: 'The identifier or the credential is wrong. The answer does not say which.',
+    description:
+      'The identifier or the credential is wrong. The answer does not say which.',
   },
   invalid_client: {
     status: 401,
@@ -263,7 +279,8 @@ export const PROBLEM_CODES = {
     status: 401,
     type: 'invalid-dpop-proof',
     title: 'Invalid DPoP proof',
-    description: 'The DPoP proof is missing or not valid for this request (RFC 9449 §7.1).',
+    description:
+      'The DPoP proof is missing or not valid for this request (RFC 9449 §7.1).',
   },
   insufficient_user_authentication: {
     status: 401,
@@ -276,7 +293,8 @@ export const PROBLEM_CODES = {
     status: 403,
     type: 'forbidden',
     title: 'Forbidden',
-    description: 'The caller is authenticated but may not perform the operation.',
+    description:
+      'The caller is authenticated but may not perform the operation.',
   },
   approval_required: {
     status: 403,
@@ -303,7 +321,8 @@ export const PROBLEM_CODES = {
     status: 404,
     type: 'not-found',
     title: 'Not found',
-    description: 'The resource does not exist, or the caller may not know that it exists.',
+    description:
+      'The resource does not exist, or the caller may not know that it exists.',
   },
   method_not_allowed: {
     status: 405,
@@ -315,7 +334,8 @@ export const PROBLEM_CODES = {
     status: 409,
     type: 'conflict',
     title: 'Conflict',
-    description: 'The request conflicts with the current state of the resource.',
+    description:
+      'The request conflicts with the current state of the resource.',
   },
   approval_unavailable: {
     status: 409,
@@ -394,13 +414,15 @@ export const PROBLEM_CODES = {
     status: 408,
     type: 'request-timeout',
     title: 'Request timeout',
-    description: 'The request did not arrive whole within the time the server waits for it.',
+    description:
+      'The request did not arrive whole within the time the server waits for it.',
   },
   precondition_failed: {
     status: 412,
     type: 'precondition-failed',
     title: 'Precondition failed',
-    description: 'The `If-Match` value does not match the current `ETag` of the resource.',
+    description:
+      'The `If-Match` value does not match the current `ETag` of the resource.',
   },
   content_too_large: {
     status: 413,
@@ -412,13 +434,15 @@ export const PROBLEM_CODES = {
     status: 414,
     type: 'uri-too-long',
     title: 'URI too long',
-    description: 'A segment of the request path is longer than the server accepts.',
+    description:
+      'A segment of the request path is longer than the server accepts.',
   },
   unsupported_media_type: {
     status: 415,
     type: 'unsupported-media-type',
     title: 'Unsupported media type',
-    description: 'The media type of the request body is not one the operation accepts.',
+    description:
+      'The media type of the request body is not one the operation accepts.',
   },
   misdirected_request: {
     status: 421,
@@ -536,8 +560,12 @@ export function codeForStatus(status: number): ProblemCode {
  * status, else the code of the status. A framework code (`FST_ERR_*`) or an
  * internal one never reaches the wire.
  */
-export function problemCodeFor(errorCode: unknown, status: number): ProblemCode {
-  const code = typeof errorCode === 'string' ? errorCode.toLowerCase() : errorCode;
+export function problemCodeFor(
+  errorCode: unknown,
+  status: number
+): ProblemCode {
+  const code =
+    typeof errorCode === 'string' ? errorCode.toLowerCase() : errorCode;
   if (isProblemCode(code) && PROBLEM_CODES[code].status === status) return code;
   return codeForStatus(status);
 }
@@ -554,7 +582,10 @@ export const PROBLEM_SCHEMA_REF = `#/components/schemas/${PROBLEM_SCHEMA_ID}`;
  * breach list, as the account API names it (#1107). A later release may add
  * reasons.
  */
-const WEAK_PASSWORD_REASONS = [...PASSWORD_REJECTION_REASONS, 'breached'] as const;
+const WEAK_PASSWORD_REASONS = [
+  ...PASSWORD_REJECTION_REASONS,
+  'breached',
+] as const;
 
 /**
  * One field the request got wrong. `pointer` is an RFC 6901 JSON Pointer into
@@ -605,7 +636,9 @@ export const problemSchema = z
     trace_id: z.string(),
     errors: z.array(problemFieldErrorSchema).optional(),
     reasons: z
-      .array(z.string().meta({ 'x-extensible-enum': [...WEAK_PASSWORD_REASONS] }))
+      .array(
+        z.string().meta({ 'x-extensible-enum': [...WEAK_PASSWORD_REASONS] })
+      )
       .optional()
       .meta({
         description:
@@ -641,7 +674,9 @@ export function statusTitle(status: number): string {
  * `Content-Type: application/problem+json`, and Fastify serializes the body
  * with the schema declared for that status and media type.
  */
-export function problemResponses<const Statuses extends readonly number[]>(...statuses: Statuses) {
+export function problemResponses<const Statuses extends readonly number[]>(
+  ...statuses: Statuses
+) {
   const entries = statuses.map((status) => [
     status,
     {

@@ -15,7 +15,9 @@ import { call, type Endpoint } from './http';
  */
 
 /** The repository's root. */
-export const WORKSPACE_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+export const WORKSPACE_ROOT = fileURLToPath(
+  new URL('../../../../', import.meta.url)
+);
 
 /** The deployment's directory: its Compose file, scripts and proxy site. */
 export const DEPLOY_DIR = join(WORKSPACE_ROOT, 'deploy/reference/distributed');
@@ -68,9 +70,16 @@ export function runCommand(
         killSignal: 'SIGKILL',
       },
       (error, stdout, stderr) => {
-        const failure = error as (NodeJS.ErrnoException & { killed?: boolean }) | null;
+        const failure = error as
+          | (NodeJS.ErrnoException & { killed?: boolean })
+          | null;
         resolve({
-          code: failure === null ? 0 : typeof failure.code === 'number' ? failure.code : 1,
+          code:
+            failure === null
+              ? 0
+              : typeof failure.code === 'number'
+                ? failure.code
+                : 1,
           stdout: String(stdout),
           stderr: String(stderr),
           timedOut: failure?.killed === true,
@@ -125,7 +134,10 @@ export interface DeploymentCertificates {
   /** The stand-in public CA of the realm host's certificate. */
   readonly publicCa: Buffer;
   readonly role: Readonly<
-    Record<'web' | 'api' | 'scraper', { readonly cert: Buffer; readonly key: Buffer }>
+    Record<
+      'web' | 'api' | 'scraper',
+      { readonly cert: Buffer; readonly key: Buffer }
+    >
   >;
 }
 
@@ -164,11 +176,17 @@ export class Deployment {
     const workDir = await mkdtemp(join(tmpdir(), `${settings.project}-`));
     mustSucceed(
       'scripts/make-secrets.sh',
-      await runCommand('bash', [join(DEPLOY_DIR, 'scripts/make-secrets.sh'), workDir])
+      await runCommand('bash', [
+        join(DEPLOY_DIR, 'scripts/make-secrets.sh'),
+        workDir,
+      ])
     );
     mustSucceed(
       'scripts/make-certs.sh',
-      await runCommand('bash', [join(DEPLOY_DIR, 'scripts/make-certs.sh'), join(workDir, 'certs')])
+      await runCommand('bash', [
+        join(DEPLOY_DIR, 'scripts/make-certs.sh'),
+        join(workDir, 'certs'),
+      ])
     );
 
     // The scripts wrote .env with the database passwords; the test adds what
@@ -209,13 +227,25 @@ export class Deployment {
       role: {
         web: { cert: await read('web.crt'), key: await read('web.key') },
         api: { cert: await read('api.crt'), key: await read('api.key') },
-        scraper: { cert: await read('scraper.crt'), key: await read('scraper.key') },
+        scraper: {
+          cert: await read('scraper.crt'),
+          key: await read('scraper.key'),
+        },
       },
     };
 
-    const starting = new Deployment(settings, workDir, envFile, certificates, new Map());
+    const starting = new Deployment(
+      settings,
+      workDir,
+      envFile,
+      certificates,
+      new Map()
+    );
     try {
-      const up = await starting.compose(['up', '--detach', '--quiet-pull'], 15 * 60_000);
+      const up = await starting.compose(
+        ['up', '--detach', '--quiet-pull'],
+        15 * 60_000
+      );
       if (up.code !== 0) {
         const logs = await starting.logs();
         throw new Error(
@@ -227,9 +257,18 @@ export class Deployment {
         ports.set(service, await starting.publishedPort(service, port));
       }
       for (const service of PUBLISHED_INTERNAL) {
-        ports.set(`${service}:internal`, await starting.publishedPort(service, INTERNAL_PORT));
+        ports.set(
+          `${service}:internal`,
+          await starting.publishedPort(service, INTERNAL_PORT)
+        );
       }
-      const deployment = new Deployment(settings, workDir, envFile, certificates, ports);
+      const deployment = new Deployment(
+        settings,
+        workDir,
+        envFile,
+        certificates,
+        ports
+      );
       await deployment.waitFor(
         'the proxy',
         async () => (await deployment.proxyReachable()) === true,
@@ -245,7 +284,10 @@ export class Deployment {
   }
 
   /** Run `docker compose` on this deployment, with the test overlays. */
-  compose(args: readonly string[], timeoutMs = 120_000): Promise<CommandResult> {
+  compose(
+    args: readonly string[],
+    timeoutMs = 120_000
+  ): Promise<CommandResult> {
     return runCommand(
       'docker',
       [
@@ -258,7 +300,10 @@ export class Deployment {
         this.envFile,
         '--file',
         join(DEPLOY_DIR, 'docker-compose.yml'),
-        ...this.settings.overlays.flatMap((overlay) => ['--file', join(PROJECT_DIR, overlay)]),
+        ...this.settings.overlays.flatMap((overlay) => [
+          '--file',
+          join(PROJECT_DIR, overlay),
+        ]),
         ...args,
       ],
       { timeoutMs }
@@ -270,7 +315,9 @@ export class Deployment {
     const result = await this.compose(['port', service, String(port)]);
     const match = /:(\d+)\s*$/.exec(result.stdout.trim());
     if (result.code !== 0 || match?.[1] === undefined) {
-      throw new Error(`No published port for ${service}:${port}: ${result.stderr}${result.stdout}`);
+      throw new Error(
+        `No published port for ${service}:${port}: ${result.stderr}${result.stdout}`
+      );
     }
     return Number(match[1]);
   }
@@ -291,7 +338,10 @@ export class Deployment {
   }
 
   /** The proxy, over https, for `host` (the realm's host by default). */
-  proxy(host: string = REALM_HOST, options: { readonly anyName?: boolean } = {}): Endpoint {
+  proxy(
+    host: string = REALM_HOST,
+    options: { readonly anyName?: boolean } = {}
+  ): Endpoint {
     return {
       name: host === REALM_HOST ? 'the proxy' : `the proxy as ${host}`,
       origin: `https://127.0.0.1:${this.port('proxy')}`,
@@ -309,7 +359,10 @@ export class Deployment {
    * signer's, which the other roles call, or web-1's, which serves its
    * metrics.
    */
-  internal(service: (typeof PUBLISHED_INTERNAL)[number], as: 'web' | 'api' | 'scraper'): Endpoint {
+  internal(
+    service: (typeof PUBLISHED_INTERNAL)[number],
+    as: 'web' | 'api' | 'scraper'
+  ): Endpoint {
     const client = this.certificates.role[as];
     return {
       name: `${service}'s internal listener as ${as}`,
@@ -334,14 +387,21 @@ export class Deployment {
   /** Whether the proxy answers `/health`, without throwing. */
   private async proxyReachable(): Promise<boolean> {
     try {
-      return (await call(this.proxy(), '/health', { timeoutMs: 5_000 })).status === 200;
+      return (
+        (await call(this.proxy(), '/health', { timeoutMs: 5_000 })).status ===
+        200
+      );
     } catch {
       return false;
     }
   }
 
   /** Poll `condition` until it holds, or fail naming `what`. */
-  async waitFor(what: string, condition: () => Promise<boolean>, timeoutMs: number): Promise<void> {
+  async waitFor(
+    what: string,
+    condition: () => Promise<boolean>,
+    timeoutMs: number
+  ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (await condition()) return;
@@ -352,19 +412,35 @@ export class Deployment {
 
   /** The health Docker reports for a service: `healthy`, `starting`, `unhealthy`, or ''. */
   async health(service: string): Promise<string> {
-    const result = await this.compose(['ps', '--all', '--format', '{{.Health}}', service]);
+    const result = await this.compose([
+      'ps',
+      '--all',
+      '--format',
+      '{{.Health}}',
+      service,
+    ]);
     return result.stdout.trim();
   }
 
   /** Stop a service's container. */
   async stop(service: string): Promise<void> {
-    mustSucceed(`docker compose stop ${service}`, await this.compose(['stop', service]));
+    mustSucceed(
+      `docker compose stop ${service}`,
+      await this.compose(['stop', service])
+    );
   }
 
   /** Start a stopped service's container again, and wait until it is healthy. */
   async start(service: string, timeoutMs = 180_000): Promise<void> {
-    mustSucceed(`docker compose start ${service}`, await this.compose(['start', service]));
-    await this.waitFor(service, async () => (await this.health(service)) === 'healthy', timeoutMs);
+    mustSucceed(
+      `docker compose start ${service}`,
+      await this.compose(['start', service])
+    );
+    await this.waitFor(
+      service,
+      async () => (await this.health(service)) === 'healthy',
+      timeoutMs
+    );
   }
 
   /**
@@ -384,7 +460,10 @@ export class Deployment {
         '--rm',
         '--no-deps',
         '--no-TTY',
-        ...Object.entries(environment).flatMap(([name, value]) => ['--env', `${name}=${value}`]),
+        ...Object.entries(environment).flatMap(([name, value]) => [
+          '--env',
+          `${name}=${value}`,
+        ]),
         service,
       ],
       timeoutMs
@@ -425,11 +504,16 @@ export class Deployment {
     const password = /^QAUTH_DB_OWNER_PASSWORD=(.+)$/m.exec(
       await readFile(this.envFile, 'utf8')
     )?.[1];
-    if (password === undefined) throw new Error(`No QAUTH_DB_OWNER_PASSWORD in ${this.envFile}`);
+    if (password === undefined)
+      throw new Error(`No QAUTH_DB_OWNER_PASSWORD in ${this.envFile}`);
     const manifest = '/tmp/distributed-e2e-clients.json';
     mustSucceed(
       'docker compose cp of the seed manifest',
-      await this.compose(['cp', join(PROJECT_DIR, 'seed/clients.json'), `api-1:${manifest}`])
+      await this.compose([
+        'cp',
+        join(PROJECT_DIR, 'seed/clients.json'),
+        `api-1:${manifest}`,
+      ])
     );
     mustSucceed(
       'seed-oauth-clients',
@@ -464,9 +548,17 @@ export class Deployment {
       "socket.on('timeout', () => { console.log('timeout'); process.exit(0); });",
       "socket.on('error', (error) => { console.log(error.code ?? error.message); process.exit(0); });",
     ].join(' ');
-    const result = await this.exec(service, ['node', '-e', script, host, String(port)]);
+    const result = await this.exec(service, [
+      'node',
+      '-e',
+      script,
+      host,
+      String(port),
+    ]);
     if (result.code !== 0) {
-      throw new Error(`The probe in ${service} failed (${result.code}): ${result.stderr.trim()}`);
+      throw new Error(
+        `The probe in ${service} failed (${result.code}): ${result.stderr.trim()}`
+      );
     }
     return result.stdout.trim();
   }
@@ -480,7 +572,9 @@ export class Deployment {
       name,
     ]);
     if (result.code !== 0 || result.stdout.trim() === '') {
-      throw new Error(`${name} does not resolve in ${service}: ${result.stderr.trim()}`);
+      throw new Error(
+        `${name} does not resolve in ${service}: ${result.stderr.trim()}`
+      );
     }
     return result.stdout.trim();
   }
@@ -488,7 +582,14 @@ export class Deployment {
   /** The last lines each service logged, for a failure report. */
   async logs(services: readonly string[] = [], tail = 150): Promise<string> {
     const result = await this.compose(
-      ['logs', '--no-color', '--timestamps', '--tail', String(tail), ...services],
+      [
+        'logs',
+        '--no-color',
+        '--timestamps',
+        '--tail',
+        String(tail),
+        ...services,
+      ],
       60_000
     );
     return `${result.stdout}${result.stderr}`;
@@ -509,7 +610,10 @@ export class Deployment {
       );
       return;
     }
-    await this.compose(['down', '--volumes', '--remove-orphans', '--timeout', '5'], 180_000);
+    await this.compose(
+      ['down', '--volumes', '--remove-orphans', '--timeout', '5'],
+      180_000
+    );
     await rm(this.workDir, { recursive: true, force: true });
   }
 }
@@ -517,6 +621,8 @@ export class Deployment {
 /** Throw with the command's output unless it succeeded. */
 function mustSucceed(what: string, result: CommandResult): void {
   if (result.code !== 0) {
-    throw new Error(`${what} failed (${result.code}):\n${result.stderr}${result.stdout}`);
+    throw new Error(
+      `${what} failed (${result.code}):\n${result.stderr}${result.stdout}`
+    );
   }
 }

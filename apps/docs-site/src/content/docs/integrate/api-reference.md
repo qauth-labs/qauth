@@ -45,7 +45,10 @@ answers with an RFC 9457 problem details document, sent as `application/problem+
   "code": "validation_error",
   "trace_id": "7d1c2e9a-5b8f-4f3e-9c6a-1e2d3f4a5b6c",
   "errors": [
-    { "pointer": "/client_name", "message": "Invalid input: expected string, received undefined" }
+    {
+      "pointer": "/client_name",
+      "message": "Invalid input: expected string, received undefined"
+    }
   ]
 }
 ```
@@ -469,9 +472,10 @@ Sent as a Bearer token, in the header or the form body, it gets `401`
 
 ### `POST /oauth/revoke`
 
-RFC 7009 token revocation. Confidential client authentication required, by
-the method the client registered (`client_secret_basic`, `client_secret_post` or
-`private_key_jwt`, the same as introspection and the token endpoint).
+RFC 7009 token revocation. A confidential client authenticates by
+the method it registered (`client_secret_basic`, `client_secret_post` or
+`private_key_jwt`, the same as introspection and the token endpoint). A public
+client (`none`) sends its `client_id` alone.
 
 **Request** (form-urlencoded): `token` (required), `token_type_hint`
 (`access_token` | `refresh_token`, optional/advisory), plus client credentials
@@ -479,7 +483,8 @@ if not sent via HTTP Basic: `client_id` and `client_secret`, or
 `client_assertion_type` and `client_assertion`.
 
 **`200 OK`**, empty body — **always**, per RFC 7009 §2.2. A refresh token
-revokes its whole rotation family; an access token is denylisted by `jti` for
+revokes its whole rotation family, and the last live one of a native app's
+sign-in ends that sign-in's logout-only session; an access token is denylisted by `jti` for
 its remaining lifetime. A token the caller doesn't own, or an unknown/invalid
 token, is a silent no-op (not an error), so the endpoint cannot be used to
 probe whether a token exists. The only non-`200` outcomes are a client
@@ -1191,7 +1196,13 @@ The representation:
   "id": "018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81",
   "resource": "https://mcp.example.com/mcp",
   "name": "Notes MCP server",
-  "scopes": [{ "scope": "notes:read", "text": { "en": "Read your notes" }, "sensitive": false }],
+  "scopes": [
+    {
+      "scope": "notes:read",
+      "text": { "en": "Read your notes" },
+      "sensitive": false
+    }
+  ],
   "status": "pending",
   "createdAt": "2026-12-19T10:00:00.000Z",
   "updatedAt": "2026-12-19T10:00:00.000Z"

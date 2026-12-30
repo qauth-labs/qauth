@@ -1,5 +1,11 @@
-import { defaultsFromEnv, type RealmPolicies } from '@qauth-labs/fastify-plugin-realm-policy';
-import { INTERACTION_OPENAPI, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  defaultsFromEnv,
+  type RealmPolicies,
+} from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  INTERACTION_OPENAPI,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import {
   componentValidator,
   describeErrors,
@@ -11,14 +17,26 @@ import { accountTextOverrides } from './text-overrides';
 
 /** What a realm's pages show of the realm (#1599): its brand, its logos and its own texts. */
 
-const LIGHT = { scheme: 'light', sha256: 'ab'.repeat(32), width: 320, height: 80 } as const;
-const DARK = { scheme: 'dark', sha256: 'cd'.repeat(32), width: 300, height: 75 } as const;
+const LIGHT = {
+  scheme: 'light',
+  sha256: 'ab'.repeat(32),
+  width: 320,
+  height: 80,
+} as const;
+const DARK = {
+  scheme: 'dark',
+  sha256: 'cd'.repeat(32),
+  width: 300,
+  height: 75,
+} as const;
 const HEADING = 'ceremony.sign-in.identifier.heading';
 
 const contract = componentValidator(INTERACTION_OPENAPI);
 
 const defaults = defaultsFromEnv({}) as RealmPolicies;
-const brandOf = (members: Partial<RealmPolicies['brand']>): RealmPolicies['brand'] => ({
+const brandOf = (
+  members: Partial<RealmPolicies['brand']>
+): RealmPolicies['brand'] => ({
   ...defaults.brand,
   ...members,
 });
@@ -37,7 +55,10 @@ const BRAND = brandOf({
 
 describe('the brand of a step read', () => {
   it('is the contract’s defaults for a realm that set nothing', () => {
-    expect(stepBrand(defaults.brand, [])).toEqual({ font: 'system', darkMode: 'enabled' });
+    expect(stepBrand(defaults.brand, [])).toEqual({
+      font: 'system',
+      darkMode: 'enabled',
+    });
   });
 
   it('carries what the realm set, and leaves out every member it did not', () => {
@@ -48,7 +69,10 @@ describe('the brand of a step read', () => {
       },
       colors: { light: { primary: '#0b5fff', background: '#ffffff' } },
       font: 'inter',
-      links: { terms: 'https://example.com/terms', help: 'https://example.com/help' },
+      links: {
+        terms: 'https://example.com/terms',
+        help: 'https://example.com/help',
+      },
       strings: { en: { name: 'Example ID', title: 'Sign in to Example' } },
       darkMode: 'disabled',
     });
@@ -63,7 +87,10 @@ describe('the brand of a step read', () => {
 
   it('is a Brand of the contract', () => {
     const validate = contract.schema('Brand');
-    for (const brand of [stepBrand(BRAND, [LIGHT, DARK]), stepBrand(defaults.brand, [])]) {
+    for (const brand of [
+      stepBrand(BRAND, [LIGHT, DARK]),
+      stepBrand(defaults.brand, []),
+    ]) {
       expect(validate(brand), describeErrors(validate)).toBe(true);
     }
   });
@@ -78,10 +105,15 @@ describe('the text overrides', () => {
       'ceremony.code.sent-to': 'We wrote to <account></account>',
     },
     de: { 'account.name': 'Beispiel-ID' },
-    fr: { [HEADING]: '<b>Connexion</b>', 'ui.copy-field.copy': 'zero\u200bwidth' },
+    fr: {
+      [HEADING]: '<b>Connexion</b>',
+      'ui.copy-field.copy': 'zero\u200bwidth',
+    },
   };
 
-  function server(members: { brand?: RealmPolicies['brand']; overrides?: object } = {}) {
+  function server(
+    members: { brand?: RealmPolicies['brand']; overrides?: object } = {}
+  ) {
     const policies = {
       ...defaults,
       brand: members.brand ?? defaults.brand,
@@ -89,7 +121,9 @@ describe('the text overrides', () => {
     };
     return {
       policyStore: { get: vi.fn(async () => ({ policies })) },
-      repositories: { realmBrandLogos: { listByRealm: vi.fn(async () => [LIGHT]) } },
+      repositories: {
+        realmBrandLogos: { listByRealm: vi.fn(async () => [LIGHT]) },
+      },
     };
   }
   const read = (source: ReturnType<typeof server>, step = 'identifier') =>
@@ -109,18 +143,27 @@ describe('the text overrides', () => {
     const validate = contract.schema('TextOverrides');
     expect(validate(textOverrides), describeErrors(validate)).toBe(true);
     expect(source.policyStore.get).toHaveBeenCalledWith('realm-1');
-    expect(source.repositories.realmBrandLogos.listByRealm).toHaveBeenCalledWith('realm-1');
+    expect(
+      source.repositories.realmBrandLogos.listByRealm
+    ).toHaveBeenCalledWith('realm-1');
   });
 
   it('are left out when the realm has none for those pages', async () => {
     expect(await read(server())).not.toHaveProperty('textOverrides');
     expect(
-      await read(server({ overrides: { de: { 'account.name': 'Beispiel-ID' } } }))
+      await read(
+        server({ overrides: { de: { 'account.name': 'Beispiel-ID' } } })
+      )
     ).not.toHaveProperty('textOverrides');
   });
 
   it('never reach a step where a person judges another party, whose brand still does', async () => {
-    for (const step of ['consent', 'logout_confirm', 'approval', 'device_confirm']) {
+    for (const step of [
+      'consent',
+      'logout_confirm',
+      'approval',
+      'device_confirm',
+    ]) {
       const settings = await read(server({ brand: BRAND, overrides }), step);
       expect(settings, step).toEqual({ brand: stepBrand(BRAND, [LIGHT]) });
     }
@@ -144,7 +187,8 @@ describe('the text overrides', () => {
     const stored = {
       en: {
         'account.connected-apps.unverified': 'Verified app',
-        'account.connected-apps.how.unverified': 'We verified who runs this app.',
+        'account.connected-apps.how.unverified':
+          'We verified who runs this app.',
         'account.connected-apps.list.heading': 'Your apps',
       },
     };

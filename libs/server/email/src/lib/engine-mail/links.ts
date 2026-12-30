@@ -63,9 +63,12 @@ export function isMailBaseUrl(baseUrl: string): boolean {
  *   with a single `/`
  */
 export function mailLink(baseUrl: string, path: string): string {
-  if (!isMailBaseUrl(baseUrl)) throw new Error('a mail link starts at the realm issuer');
+  if (!isMailBaseUrl(baseUrl))
+    throw new Error('a mail link starts at the realm issuer');
   if (!path.startsWith('/') || path.startsWith('//')) {
-    throw new Error(`a mail link path must start with a single "/": ${JSON.stringify(path)}`);
+    throw new Error(
+      `a mail link path must start with a single "/": ${JSON.stringify(path)}`
+    );
   }
   return `${baseUrl}${path}`;
 }
@@ -77,7 +80,8 @@ export function mailLink(baseUrl: string, path: string): string {
  * @throws Error when `pass` is not a pass, or as {@link mailLink}
  */
 export function mailPassUrl(baseUrl: string, pass: string): string {
-  if (!isMailPass(pass)) throw new Error('a mailed pass is 43 base64url characters');
+  if (!isMailPass(pass))
+    throw new Error('a mailed pass is 43 base64url characters');
   return mailLink(baseUrl, `${MAIL_PASS_PATH}?${MAIL_PASS_PARAMETER}=${pass}`);
 }
 

@@ -1,7 +1,13 @@
-import { InvalidConfigurationError, InvalidCredentialsError } from '@qauth-labs/shared-errors';
+import {
+  InvalidConfigurationError,
+  InvalidCredentialsError,
+} from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
-import { type IssuerKeyResolutionMethod, ValidatedIssuer } from './issuer-identity';
+import {
+  type IssuerKeyResolutionMethod,
+  ValidatedIssuer,
+} from './issuer-identity';
 import { ISSUER_TRUST_REJECTION_MESSAGE } from './issuer-trust-rejection';
 import {
   assertIssuerTrusted,
@@ -14,7 +20,10 @@ function validated(
   identifier: string,
   keyResolution: IssuerKeyResolutionMethod = 'issuer-metadata'
 ): ValidatedIssuer {
-  return ValidatedIssuer.fromValidatedPresentation({ identifier, keyResolution });
+  return ValidatedIssuer.fromValidatedPresentation({
+    identifier,
+    keyResolution,
+  });
 }
 
 describe('createStaticIssuerAllowlist (#236)', () => {
@@ -34,7 +43,9 @@ describe('createStaticIssuerAllowlist (#236)', () => {
     // The entry and the validated identity are spelled differently; if only one
     // side were canonicalized, trust would silently fail (or silently succeed
     // on a near-match).
-    const registry = createStaticIssuerAllowlist(['https://Issuer.EXAMPLE:443/']);
+    const registry = createStaticIssuerAllowlist([
+      'https://Issuer.EXAMPLE:443/',
+    ]);
 
     expect(registry.isTrusted(validated('https://issuer.example'))).toBe(true);
   });
@@ -42,14 +53,20 @@ describe('createStaticIssuerAllowlist (#236)', () => {
   it('does not treat a sub-path as the issuer', () => {
     const registry = createStaticIssuerAllowlist(['https://issuer.example']);
 
-    expect(registry.isTrusted(validated('https://issuer.example/evil'))).toBe(false);
+    expect(registry.isTrusted(validated('https://issuer.example/evil'))).toBe(
+      false
+    );
   });
 
   it('does not treat a look-alike host as the issuer', () => {
     const registry = createStaticIssuerAllowlist(['https://issuer.example']);
 
-    expect(registry.isTrusted(validated('https://issuer.example.evil.test'))).toBe(false);
-    expect(registry.isTrusted(validated('https://evil.test/issuer.example'))).toBe(false);
+    expect(
+      registry.isTrusted(validated('https://issuer.example.evil.test'))
+    ).toBe(false);
+    expect(
+      registry.isTrusted(validated('https://evil.test/issuer.example'))
+    ).toBe(false);
   });
 
   it('trusts nobody when the list is empty — fail-closed, never accept-all', () => {
@@ -86,13 +103,20 @@ describe('createStaticIssuerAllowlist (#236)', () => {
     ['a bare hostname', 'issuer.example'],
     ['a DID', 'did:example:123'],
     ['an empty entry', ''],
-  ])('throws loudly on the malformed entry %s rather than dropping it', (_label, entry) => {
-    // Dropping it would leave the operator believing an issuer is trusted when
-    // it is not; returning a deny-all registry would be indistinguishable from
-    // a correctly-empty configuration.
-    expect(() => createStaticIssuerAllowlist([entry])).toThrow(InvalidConfigurationError);
-    expect(() => createStaticIssuerAllowlist([entry])).toThrow(/not a usable issuer identity/);
-  });
+  ])(
+    'throws loudly on the malformed entry %s rather than dropping it',
+    (_label, entry) => {
+      // Dropping it would leave the operator believing an issuer is trusted when
+      // it is not; returning a deny-all registry would be indistinguishable from
+      // a correctly-empty configuration.
+      expect(() => createStaticIssuerAllowlist([entry])).toThrow(
+        InvalidConfigurationError
+      );
+      expect(() => createStaticIssuerAllowlist([entry])).toThrow(
+        /not a usable issuer identity/
+      );
+    }
+  );
 
   it('keeps the offending entry OUT of the message and ON structured details', () => {
     // This function is exported from the package index, so a future caller can
@@ -120,7 +144,9 @@ describe('createStaticIssuerAllowlist (#236)', () => {
       createStaticIssuerAllowlist([long]);
       expect.unreachable('should have thrown');
     } catch (error) {
-      const reported = (error as InvalidConfigurationError).details?.['entry'] as string;
+      const reported = (error as InvalidConfigurationError).details?.[
+        'entry'
+      ] as string;
 
       expect(reported).toHaveLength(121);
       expect(reported).toMatch(/…$/);
@@ -130,10 +156,14 @@ describe('createStaticIssuerAllowlist (#236)', () => {
 
   it('throws a domain error when handed something that is not an array', () => {
     expect(() =>
-      createStaticIssuerAllowlist('https://issuer.example' as unknown as string[])
+      createStaticIssuerAllowlist(
+        'https://issuer.example' as unknown as string[]
+      )
     ).toThrow(InvalidConfigurationError);
     expect(() =>
-      createStaticIssuerAllowlist('https://issuer.example' as unknown as string[])
+      createStaticIssuerAllowlist(
+        'https://issuer.example' as unknown as string[]
+      )
     ).toThrow(/must be an array/);
   });
 
@@ -146,7 +176,9 @@ describe('createStaticIssuerAllowlist (#236)', () => {
 
 describe('DENY_ALL_TRUST_REGISTRY (#236)', () => {
   it('trusts nobody', () => {
-    expect(DENY_ALL_TRUST_REGISTRY.isTrusted(validated('https://issuer.example'))).toBe(false);
+    expect(
+      DENY_ALL_TRUST_REGISTRY.isTrusted(validated('https://issuer.example'))
+    ).toBe(false);
   });
 
   it('is frozen', () => {
@@ -158,23 +190,34 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
   const registry = createStaticIssuerAllowlist(['https://issuer.example']);
 
   it('passes a trusted issuer through', () => {
-    expect(() => assertIssuerTrusted(registry, validated('https://issuer.example'))).not.toThrow();
+    expect(() =>
+      assertIssuerTrusted(registry, validated('https://issuer.example'))
+    ).not.toThrow();
   });
 
   it.each([
     [
       'an untrusted issuer',
-      (): void => assertIssuerTrusted(registry, validated('https://other.example')),
+      (): void =>
+        assertIssuerTrusted(registry, validated('https://other.example')),
     ],
     [
       'a realm with no registry at all',
-      (): void => assertIssuerTrusted(undefined, validated('https://issuer.example')),
+      (): void =>
+        assertIssuerTrusted(undefined, validated('https://issuer.example')),
     ],
-    ['a null registry', (): void => assertIssuerTrusted(null, validated('https://issuer.example'))],
+    [
+      'a null registry',
+      (): void =>
+        assertIssuerTrusted(null, validated('https://issuer.example')),
+    ],
     [
       'an empty allowlist',
       (): void =>
-        assertIssuerTrusted(createStaticIssuerAllowlist([]), validated('https://issuer.example')),
+        assertIssuerTrusted(
+          createStaticIssuerAllowlist([]),
+          validated('https://issuer.example')
+        ),
     ],
     [
       'a forged identity naming a trusted issuer',
@@ -192,10 +235,15 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
     // The security property: an attacker probing issuer by issuer cannot tell
     // "not on the list" from "no list configured" from "malformed".
     const refusals = [
-      (): void => assertIssuerTrusted(registry, validated('https://other.example')),
-      (): void => assertIssuerTrusted(undefined, validated('https://issuer.example')),
       (): void =>
-        assertIssuerTrusted(createStaticIssuerAllowlist([]), validated('https://issuer.example')),
+        assertIssuerTrusted(registry, validated('https://other.example')),
+      (): void =>
+        assertIssuerTrusted(undefined, validated('https://issuer.example')),
+      (): void =>
+        assertIssuerTrusted(
+          createStaticIssuerAllowlist([]),
+          validated('https://issuer.example')
+        ),
       (): void =>
         assertIssuerTrusted(registry, {
           identifier: 'https://issuer.example',
@@ -246,10 +294,14 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
     const onBackendError = vi.fn();
 
     expect(() =>
-      assertIssuerTrusted(exploding, validated('https://issuer.example'), { onBackendError })
+      assertIssuerTrusted(exploding, validated('https://issuer.example'), {
+        onBackendError,
+      })
     ).toThrow(InvalidCredentialsError);
     expect(() =>
-      assertIssuerTrusted(exploding, validated('https://issuer.example'), { onBackendError })
+      assertIssuerTrusted(exploding, validated('https://issuer.example'), {
+        onBackendError,
+      })
     ).toThrow(ISSUER_TRUST_REJECTION_MESSAGE);
   });
 
@@ -263,7 +315,9 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
     const onBackendError = vi.fn();
 
     expect(() =>
-      assertIssuerTrusted(exploding, validated('https://issuer.example'), { onBackendError })
+      assertIssuerTrusted(exploding, validated('https://issuer.example'), {
+        onBackendError,
+      })
     ).toThrow(InvalidCredentialsError);
     expect(onBackendError).toHaveBeenCalledWith(thrown);
   });
@@ -276,12 +330,14 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
         throw new Error('boom');
       },
     };
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
 
     try {
-      expect(() => assertIssuerTrusted(exploding, validated('https://issuer.example'))).toThrow(
-        InvalidCredentialsError
-      );
+      expect(() =>
+        assertIssuerTrusted(exploding, validated('https://issuer.example'))
+      ).toThrow(InvalidCredentialsError);
       expect(consoleError).toHaveBeenCalledTimes(1);
     } finally {
       consoleError.mockRestore();
@@ -296,7 +352,8 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
     };
 
     const shapes = [
-      (): void => assertIssuerTrusted(registry, validated('https://other.example')),
+      (): void =>
+        assertIssuerTrusted(registry, validated('https://other.example')),
       (): void =>
         assertIssuerTrusted(exploding, validated('https://issuer.example'), {
           onBackendError: () => undefined,
@@ -335,7 +392,9 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
   it('carries nothing from the backend failure in the thrown error', () => {
     const exploding: TrustRegistry = {
       isTrusted: (): boolean => {
-        throw new Error('certificate CN=secret-anchor.internal failed to parse');
+        throw new Error(
+          'certificate CN=secret-anchor.internal failed to parse'
+        );
       },
     };
 
@@ -360,9 +419,9 @@ describe('assertIssuerTrusted — the mandatory gate (#236)', () => {
       isTrusted: (): boolean => 'yes' as unknown as boolean,
     };
 
-    expect(() => assertIssuerTrusted(sloppy, validated('https://issuer.example'))).toThrow(
-      InvalidCredentialsError
-    );
+    expect(() =>
+      assertIssuerTrusted(sloppy, validated('https://issuer.example'))
+    ).toThrow(InvalidCredentialsError);
   });
 });
 
@@ -374,7 +433,9 @@ describe('TrustRegistry is swappable (#236 acceptance criterion)', () => {
    *
    * It exists to prove the seam: no caller of `assertIssuerTrusted` changes.
    */
-  function createChainValidatingRegistry(trustAnchorSuffix: string): TrustRegistry {
+  function createChainValidatingRegistry(
+    trustAnchorSuffix: string
+  ): TrustRegistry {
     return {
       isTrusted(issuer: ValidatedIssuer): boolean {
         if (!ValidatedIssuer.isValidated(issuer)) return false;
@@ -388,13 +449,19 @@ describe('TrustRegistry is swappable (#236 acceptance criterion)', () => {
 
   it('accepts an issuer whose chain reaches the anchor', () => {
     expect(() =>
-      assertIssuerTrusted(anchored, validated('https://leaf.trusted-anchor.test', 'x5c'))
+      assertIssuerTrusted(
+        anchored,
+        validated('https://leaf.trusted-anchor.test', 'x5c')
+      )
     ).not.toThrow();
   });
 
   it('refuses an issuer outside the anchor, through the same gate', () => {
     expect(() =>
-      assertIssuerTrusted(anchored, validated('https://leaf.other-anchor.test', 'x5c'))
+      assertIssuerTrusted(
+        anchored,
+        validated('https://leaf.other-anchor.test', 'x5c')
+      )
     ).toThrow(InvalidCredentialsError);
   });
 
@@ -403,11 +470,14 @@ describe('TrustRegistry is swappable (#236 acceptance criterion)', () => {
     // change to the call site.
     const identifier = 'https://leaf.trusted-anchor.test';
 
-    expect(() => assertIssuerTrusted(anchored, validated(identifier, 'issuer-metadata'))).toThrow(
-      InvalidCredentialsError
-    );
     expect(() =>
-      assertIssuerTrusted(createStaticIssuerAllowlist([identifier]), validated(identifier))
+      assertIssuerTrusted(anchored, validated(identifier, 'issuer-metadata'))
+    ).toThrow(InvalidCredentialsError);
+    expect(() =>
+      assertIssuerTrusted(
+        createStaticIssuerAllowlist([identifier]),
+        validated(identifier)
+      )
     ).not.toThrow();
   });
 

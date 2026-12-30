@@ -2,7 +2,11 @@ import { randomBytes } from 'node:crypto';
 
 import { SessionError } from '@qauth-labs/node';
 
-import { type AccountApi, AccountApiError, type FieldError } from './account-api';
+import {
+  type AccountApi,
+  AccountApiError,
+  type FieldError,
+} from './account-api';
 import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
 
 /**
@@ -108,7 +112,9 @@ export const MAX_ACTION_INPUT_BYTES = 8 * 1024;
 
 /** The size of `input` as JSON, in bytes. */
 function inputBytes(input: unknown): number {
-  return input === undefined ? 0 : Buffer.byteLength(JSON.stringify(input), 'utf8');
+  return input === undefined
+    ? 0
+    : Buffer.byteLength(JSON.stringify(input), 'utf8');
 }
 
 /** The query parameter that names the kept action on the page a sign-in comes back to. */
@@ -157,7 +163,11 @@ export interface AccountAction {
    */
   readonly maxInputBytes?: number;
   /** Do it. What it returns is the page's, as JSON. */
-  readonly run: (api: AccountApi, input: unknown, context: ActionContext) => Promise<unknown>;
+  readonly run: (
+    api: AccountApi,
+    input: unknown,
+    context: ActionContext
+  ) => Promise<unknown>;
   /**
    * Whether, once done, it has ended the console's own refresh token: the
    * runner then renews the sign-in before it answers the result. A function
@@ -199,7 +209,9 @@ export interface AccountAction {
  */
 export class SignInRenewalNeeded extends Error {
   constructor() {
-    super('The action needs an access token issued through the browser session.');
+    super(
+      'The action needs an access token issued through the browser session.'
+    );
     this.name = 'SignInRenewalNeeded';
   }
 }
@@ -215,7 +227,9 @@ export class FreshSignInNeeded extends Error {
   readonly maxAge: number;
 
   constructor(maxAge: number) {
-    super('The action needs a recent sign-in with the account’s strongest factor.');
+    super(
+      'The action needs a recent sign-in with the account’s strongest factor.'
+    );
     this.name = 'FreshSignInNeeded';
     this.maxAge = maxAge;
   }
@@ -356,7 +370,8 @@ const ACTION_NAME = /^[a-z][a-zA-Z0-9]{0,31}(?:\.[a-z][a-zA-Z0-9]{0,31}){0,3}$/;
 
 /** The page's post, checked: `undefined` for anything else. */
 export function actionInputOf(value: unknown): ActionInput | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return undefined;
   const body = value as Record<string, unknown>;
   if (body['action'] === 'resume' || body['action'] === 'cancel') {
     const { action, id, confirmed } = body;
@@ -379,7 +394,9 @@ export function actionInputOf(value: unknown): ActionInput | undefined {
 export function resumePath(
   returnTo: string,
   id: string,
-  parameter: typeof RESUME_PARAMETER | typeof RENEWED_PARAMETER = RESUME_PARAMETER
+  parameter:
+    | typeof RESUME_PARAMETER
+    | typeof RENEWED_PARAMETER = RESUME_PARAMETER
 ): string {
   const url = new URL(returnTo, 'http://console.invalid');
   url.searchParams.delete(RESUME_PARAMETER);
@@ -474,7 +491,8 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   /** Clear what is kept past its time; stop sweeping once nothing is kept. */
   function sweep(): void {
     const at = now();
-    for (const [id, other] of pending) if (other.until <= at) pending.delete(id);
+    for (const [id, other] of pending)
+      if (other.until <= at) pending.delete(id);
     if (pending.size === 0 && sweeper !== undefined) {
       clearInterval(sweeper);
       sweeper = undefined;
@@ -484,8 +502,13 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
   function keep(entry: Pending, id = newId()): string {
     sweep();
     // One person's kept actions are bounded: the oldest of theirs goes first.
-    const theirs = [...pending].filter(([, other]) => other.subject === entry.subject);
-    for (const [old] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
+    const theirs = [...pending].filter(
+      ([, other]) => other.subject === entry.subject
+    );
+    for (const [old] of theirs.slice(
+      0,
+      Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1)
+    )) {
       pending.delete(old);
     }
     pending.set(id, entry);
@@ -516,18 +539,30 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     resumed = false
   ): Promise<ActionResult> {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
-    if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
+    if (action === undefined)
+      return { kind: 'refused', status: 404, code: 'unknown_action' };
     let data: unknown;
     try {
       data = await action.run(api, input, { signIn });
     } catch (error) {
       if (error instanceof SessionError) return { kind: 'signedOut' };
       if (error instanceof ActionRefused) {
-        return { kind: 'refused', status: error.status, code: error.code, name };
+        return {
+          kind: 'refused',
+          status: error.status,
+          code: error.code,
+          name,
+        };
       }
       if (error instanceof SignInRenewalNeeded) {
         // Once: a sign-in that came back without such a token is not tried again.
-        if (resumed) return { kind: 'refused', status: 409, code: 'sign_in_not_renewed', name };
+        if (resumed)
+          return {
+            kind: 'refused',
+            status: 409,
+            code: 'sign_in_not_renewed',
+            name,
+          };
         // Nothing changed: the action waits for the sign-in that renews the token.
         const id = keep({
           kind: 'action',
@@ -545,12 +580,18 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       const challenge =
         error instanceof FreshSignInNeeded
           ? error.maxAge
-          : error instanceof AccountApiError && error.isFreshAuthenticationChallenge
+          : error instanceof AccountApiError &&
+              error.isFreshAuthenticationChallenge
             ? (error.maxAge ?? 0)
             : undefined;
       if (challenge !== undefined && action.refusedOnChallenge === true) {
         // Nothing changed, and nothing is kept: its input would be stale.
-        return { kind: 'refused', status: 401, code: 'insufficient_user_authentication', name };
+        return {
+          kind: 'refused',
+          status: 401,
+          code: 'insufficient_user_authentication',
+          name,
+        };
       }
       if (challenge !== undefined) {
         // Nothing changed: the action waits for the sign-in the API, or the
@@ -565,7 +606,10 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           until: now() + PENDING_LIFETIME_MS,
         });
         const back = encodeURIComponent(resumePath(returnTo, id));
-        return { kind: 'signInAgain', url: `${LOGIN_PATH}?maxAge=${challenge}&returnTo=${back}` };
+        return {
+          kind: 'signInAgain',
+          url: `${LOGIN_PATH}?maxAge=${challenge}&returnTo=${back}`,
+        };
       }
       if (!(error instanceof AccountApiError)) throw error;
       // Any other 401: the token is no longer good, as the pages read it.
@@ -576,11 +620,14 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         code: error.code ?? 'unknown',
         ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
         ...(error.reasons === undefined ? {} : { reasons: error.reasons }),
-        ...(error.fieldErrors === undefined ? {} : { fieldErrors: error.fieldErrors }),
+        ...(error.fieldErrors === undefined
+          ? {}
+          : { fieldErrors: error.fieldErrors }),
         name,
       };
     }
-    if (action.endsSignIn !== undefined) return { kind: 'ended', name, url: action.endsSignIn };
+    if (action.endsSignIn !== undefined)
+      return { kind: 'ended', name, url: action.endsSignIn };
     const done: ActionResult = { kind: 'done', name, data };
     if (action.setUp !== undefined) {
       // Nothing changed yet: the realm's pages add the passkey or the link,
@@ -628,12 +675,19 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     async run(api, owner, input, returnTo, signIn = {}) {
       sweep();
       if (input.action === 'run') {
-        const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
-        if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
-        if (inputBytes(input.input) > (action.maxInputBytes ?? MAX_ACTION_INPUT_BYTES)) {
+        const action = Object.hasOwn(actions, input.name)
+          ? actions[input.name]
+          : undefined;
+        if (action === undefined)
+          return { kind: 'refused', status: 404, code: 'unknown_action' };
+        if (
+          inputBytes(input.input) >
+          (action.maxInputBytes ?? MAX_ACTION_INPUT_BYTES)
+        ) {
           return { kind: 'refused', status: 413, code: 'payload_too_large' };
         }
-        const checked = action.input === undefined ? undefined : action.input(input.input);
+        const checked =
+          action.input === undefined ? undefined : action.input(input.input);
         if (action.input !== undefined && checked === undefined) {
           return { kind: 'refused', status: 400, code: 'bad_request' };
         }
@@ -648,7 +702,8 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         entry.session !== owner.session ||
         entry.until <= now()
       ) {
-        if (entry !== undefined && entry.until <= now()) pending.delete(input.id);
+        if (entry !== undefined && entry.until <= now())
+          pending.delete(input.id);
         return { kind: 'closed' };
       }
       if (input.action === 'cancel') {
@@ -659,8 +714,10 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       }
       // A kept action asks when a challenge kept it, and when the person signed
       // in after it was kept: only the realm's session of before goes on unasked.
+      // A sign-in that does not say when it was may be a new one.
       const signedInSince =
-        signIn.authTime !== undefined && signIn.authTime * 1000 > entry.until - PENDING_LIFETIME_MS;
+        signIn.authTime === undefined ||
+        signIn.authTime * 1000 > entry.until - PENDING_LIFETIME_MS;
       if (
         entry.kind === 'action' &&
         (entry.asks === true || signedInSince) &&
@@ -677,7 +734,15 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       // Once: a second resume of the same id finds nothing.
       pending.delete(input.id);
       if (entry.kind === 'result') return entry.result;
-      return attempt(api, owner, entry.name, entry.input, returnTo, signIn, true);
+      return attempt(
+        api,
+        owner,
+        entry.name,
+        entry.input,
+        returnTo,
+        signIn,
+        true
+      );
     },
 
     moveKept(from, to) {
@@ -691,7 +756,11 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       // most recently left for.
       let latest: string | undefined;
       for (const entry of pending.values()) {
-        if (entry.kind === 'result' && entry.session === session && entry.until > now()) {
+        if (
+          entry.kind === 'result' &&
+          entry.session === session &&
+          entry.until > now()
+        ) {
           latest = entry.setUpReturn ?? latest;
         }
       }

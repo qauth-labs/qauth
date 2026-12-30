@@ -8,7 +8,10 @@ import { discoveryUrl, upstreamOidcConfigSchema } from './config';
 const BASE = {
   issuer: 'https://idp.example.com',
   clientId: 'qauth-client',
-  clientAuthentication: { method: 'client_secret_basic', clientSecret: 'a-secret-value' },
+  clientAuthentication: {
+    method: 'client_secret_basic',
+    clientSecret: 'a-secret-value',
+  },
 };
 
 describe('upstreamOidcConfigSchema', () => {
@@ -35,9 +38,18 @@ describe('upstreamOidcConfigSchema', () => {
     ['an issuer with credentials', { issuer: 'https://u:p@idp.example.com' }],
     ['a relative issuer', { issuer: '/idp' }],
     // Each parses to another host than it reads as, or is written another way.
-    ['a look-alike host in other letters', { issuer: 'https://accounts.g\u043e\u043egle.example' }],
-    ['a full-width dot in the host', { issuer: 'https://idp.example\uff0ecom' }],
-    ['a host behind a backslash', { issuer: 'https://good.example\\@evil.example' }],
+    [
+      'a look-alike host in other letters',
+      { issuer: 'https://accounts.g\u043e\u043egle.example' },
+    ],
+    [
+      'a full-width dot in the host',
+      { issuer: 'https://idp.example\uff0ecom' },
+    ],
+    [
+      'a host behind a backslash',
+      { issuer: 'https://good.example\\@evil.example' },
+    ],
     ['a percent-encoded host', { issuer: 'https://%69dp.example.com' }],
     ['a host in another number base', { issuer: 'https://0x5db8d70e/' }],
     ['a third slash before the host', { issuer: 'https:///idp.example.com' }],
@@ -59,14 +71,19 @@ describe('upstreamOidcConfigSchema', () => {
     ['alg none', { idTokenSigningAlgorithms: ['none'] }],
     ['an HS algorithm', { idTokenSigningAlgorithms: ['HS256'] }],
     ['no algorithm', { idTokenSigningAlgorithms: [] }],
-    ['client authentication none', { clientAuthentication: { method: 'none' } }],
+    [
+      'client authentication none',
+      { clientAuthentication: { method: 'none' } },
+    ],
     [
       'a secret method without a secret',
       { clientAuthentication: { method: 'client_secret_post' } },
     ],
     [
       'a secret on private_key_jwt',
-      { clientAuthentication: { method: 'private_key_jwt', clientSecret: 'x' } },
+      {
+        clientAuthentication: { method: 'private_key_jwt', clientSecret: 'x' },
+      },
     ],
     ['an unknown member', { tokenEndpoint: 'https://idp.example.com/token' }],
     [
@@ -85,7 +102,9 @@ describe('upstreamOidcConfigSchema', () => {
     ],
     ['an unknown response mode', { responseMode: 'fragment' }],
   ])('refuses %s', (_name, overrides) => {
-    expect(upstreamOidcConfigSchema.safeParse({ ...BASE, ...overrides }).success).toBe(false);
+    expect(
+      upstreamOidcConfigSchema.safeParse({ ...BASE, ...overrides }).success
+    ).toBe(false);
   });
 
   it.each([
@@ -96,7 +115,9 @@ describe('upstreamOidcConfigSchema', () => {
     'https://93.184.215.14',
     'https://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/',
   ])('takes the issuer %s as it is written', (issuer) => {
-    expect(upstreamOidcConfigSchema.parse({ ...BASE, issuer }).issuer).toBe(issuer);
+    expect(upstreamOidcConfigSchema.parse({ ...BASE, issuer }).issuer).toBe(
+      issuer
+    );
   });
 
   it('refuses userinfo reads when the endpoints set by hand name no userinfo endpoint', () => {
@@ -105,11 +126,15 @@ describe('upstreamOidcConfigSchema', () => {
       token: 'https://idp.example.com/t',
       jwks: 'https://idp.example.com/j',
     };
-    const result = upstreamOidcConfigSchema.safeParse({ ...BASE, endpoints, fetchUserinfo: true });
+    const result = upstreamOidcConfigSchema.safeParse({
+      ...BASE,
+      endpoints,
+      fetchUserinfo: true,
+    });
     expect(result.success).toBe(false);
-    expect(result.error?.issues.map((issue) => [issue.path.join('.'), issue.code])).toEqual([
-      ['endpoints.userinfo', 'custom'],
-    ]);
+    expect(
+      result.error?.issues.map((issue) => [issue.path.join('.'), issue.code])
+    ).toEqual([['endpoints.userinfo', 'custom']]);
     // With a userinfo endpoint, without userinfo reads, or with discovery, it parses.
     for (const config of [
       {

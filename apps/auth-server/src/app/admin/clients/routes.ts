@@ -1,14 +1,21 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { CLIENT_SIGN_IN_POLICY_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import {
   FIRST_PARTY_FLOWS,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
   idTokenSignedResponseAlgSchema,
 } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -44,7 +51,10 @@ import { ENVIRONMENTS } from '../../helpers/environment-policy';
 import { AGENT_MODES } from '../../helpers/scope-modes';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
-import { addClientSecretRequestSchema, clientSecretSchema } from '../../schemas/client-secrets';
+import {
+  addClientSecretRequestSchema,
+  clientSecretSchema,
+} from '../../schemas/client-secrets';
 import {
   clientAccessRevocationSchema,
   clientRefreshFamilySchema,
@@ -52,7 +62,7 @@ import {
 } from '../../schemas/client-sessions';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
-import { requestApprovalRequirement } from '../approvals/two-admin';
+import { operationApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
 import { pathIdSchema } from '../path-id';
 import {
@@ -166,7 +176,10 @@ const CLIENT_SESSIONS_REVOKE_ALL_PATH = `${CLIENT_SESSIONS_PATH}/revoke-all`;
 const CLIENT_LIST = 'admin.clients';
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
+const clientParams = z.object({
+  realmId: pathIdSchema,
+  clientId: pathIdSchema,
+});
 
 const listQuery = pageQuerySchema.extend({
   q: z.string().min(1).max(255).optional().meta({
@@ -180,12 +193,18 @@ const scopeToken = z
   .string()
   .min(1)
   .max(255)
-  .regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'a scope is printable ASCII with no space, " or \\');
+  .regex(
+    /^[\x21\x23-\x5b\x5d-\x7e]+$/,
+    'a scope is printable ASCII with no space, " or \\'
+  );
 
 const uri = z.string().min(1).max(CLIENT_URI_MAX_LENGTH);
 const uriList = z.array(uri).max(CLIENT_LIST_MAX);
 const scopeList = z.array(scopeToken).max(CLIENT_LIST_MAX);
-const flows = z.array(z.enum(FIRST_PARTY_FLOWS)).min(1).max(FIRST_PARTY_FLOWS.length);
+const flows = z
+  .array(z.enum(FIRST_PARTY_FLOWS))
+  .min(1)
+  .max(FIRST_PARTY_FLOWS.length);
 
 /**
  * A public JWK: a key with a private member is refused here, before an
@@ -193,10 +212,14 @@ const flows = z.array(z.enum(FIRST_PARTY_FLOWS)).min(1).max(FIRST_PARTY_FLOWS.le
  */
 const publicJwk = z
   .record(z.string(), z.unknown())
-  .refine((key) => !Object.keys(key).some((member) => PRIVATE_JWK_MEMBERS.has(member)), {
-    message:
-      'a key holds a private member (d, p, q, dp, dq, qi, oth or k): send the public key only',
-  });
+  .refine(
+    (key) =>
+      !Object.keys(key).some((member) => PRIVATE_JWK_MEMBERS.has(member)),
+    {
+      message:
+        'a key holds a private member (d, p, q, dp, dq, qi, oth or k): send the public key only',
+    }
+  );
 
 /**
  * A client's own sign-in policy (#1511) in a body: each member may be left
@@ -206,7 +229,10 @@ const signInPolicyPatch = z.strictObject({
   methods: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.methods.optional(),
   mfa: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.mfa.optional(),
   passkeyFirst: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.passkeyFirst.optional(),
-  stepUp: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp.partial().nullable().optional(),
+  stepUp: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp
+    .partial()
+    .nullable()
+    .optional(),
 });
 
 /**
@@ -223,8 +249,13 @@ const VALUE_SCHEMAS = {
   backchannelLogoutSessionRequired: z.boolean(),
   scopes: scopeList,
   clientCredentialsScopes: scopeList,
-  grantTypes: z.array(z.enum(CLIENT_GRANT_TYPES)).min(1).max(CLIENT_GRANT_TYPES.length),
-  responseTypes: z.array(z.enum(CLIENT_RESPONSE_TYPES)).max(CLIENT_RESPONSE_TYPES.length),
+  grantTypes: z
+    .array(z.enum(CLIENT_GRANT_TYPES))
+    .min(1)
+    .max(CLIENT_GRANT_TYPES.length),
+  responseTypes: z
+    .array(z.enum(CLIENT_RESPONSE_TYPES))
+    .max(CLIENT_RESPONSE_TYPES.length),
   tokenEndpointAuthMethod: z.enum(CLIENT_AUTH_METHODS),
   jwks: z.strictObject({ keys: z.array(publicJwk).min(1).max(20) }),
   jwksUri: uri,
@@ -241,9 +272,18 @@ const VALUE_SCHEMAS = {
     pkceRequired: z.boolean().optional(),
   }),
   firstPartyReason: z.string().min(1).max(FIRST_PARTY_REASON_MAX_LENGTH),
-  accessTokenLifespanSeconds: z.int().min(1).max(CLIENT_ACCESS_TOKEN_LIFESPAN_MAX),
-  refreshTokenLifespanSeconds: z.int().min(1).max(CLIENT_REFRESH_TOKEN_LIFESPAN_MAX),
-  introspectionRateLimit: z.int().min(1).max(CLIENT_INTROSPECTION_RATE_LIMIT_MAX),
+  accessTokenLifespanSeconds: z
+    .int()
+    .min(1)
+    .max(CLIENT_ACCESS_TOKEN_LIFESPAN_MAX),
+  refreshTokenLifespanSeconds: z
+    .int()
+    .min(1)
+    .max(CLIENT_REFRESH_TOKEN_LIFESPAN_MAX),
+  introspectionRateLimit: z
+    .int()
+    .min(1)
+    .max(CLIENT_INTROSPECTION_RATE_LIMIT_MAX),
   idTokenSignedResponseAlg: idTokenSignedResponseAlgSchema,
   signInPolicy: signInPolicyPatch,
 } satisfies Record<PatchableClientField, z.ZodType>;
@@ -295,7 +335,8 @@ export function clientCreateBodySchema(): z.ZodType {
   return z
     .strictObject(shape)
     .superRefine((body, context) => {
-      for (const problem of clientCreateLines(body, CREATE_HEADER_LINES).problems) {
+      for (const problem of clientCreateLines(body, CREATE_HEADER_LINES)
+        .problems) {
         context.addIssue({
           code: 'custom',
           message: problem.message,
@@ -328,19 +369,22 @@ const registeredClientSchema = adminClientSchema
   })
   .meta({ id: 'AdminRegisteredClient' });
 
-const clientPageSchema = pageSchema(adminClientSchema).meta({ id: 'AdminClientPage' });
+const clientPageSchema = pageSchema(adminClientSchema).meta({
+  id: 'AdminClientPage',
+});
 
 /** The answer of `clients.secrets.create`: the secret and, this once, its value. */
 const adminAddedClientSecretSchema = clientSecretSchema
   .extend({
-    clientSecret: z
-      .string()
-      .meta({ description: 'The new secret. In this answer once, and never again.' }),
+    clientSecret: z.string().meta({
+      description: 'The new secret. In this answer once, and never again.',
+    }),
   })
   .meta({ id: 'AdminAddedClientSecret' });
 
 /** The `ETag` of a client. */
-const etagOf = (client: AdminClient): string => `"${adminClientVersion(client)}"`;
+const etagOf = (client: AdminClient): string =>
+  `"${adminClientVersion(client)}"`;
 
 /** A client's representation as its audit diff stores it: what its version covers. */
 function audited(client: AdminClient): Record<string, unknown> {
@@ -354,11 +398,12 @@ async function lockedClient(
   realmId: string,
   clientId: string
 ): Promise<OAuthClientRecord> {
-  const row = await request.server.repositories.oauthClients.findByIdForAdminUpdate(
-    realmId,
-    clientId,
-    adminTransaction(request)
-  );
+  const row =
+    await request.server.repositories.oauthClients.findByIdForAdminUpdate(
+      realmId,
+      clientId,
+      adminTransaction(request)
+    );
   if (row === undefined) throw new NotFoundError('OAuthClient', clientId);
   return row;
 }
@@ -375,7 +420,9 @@ async function classifiedClient(
 ): Promise<{ readonly row: OAuthClientRecord; readonly state: AdminClient }> {
   const row = await lockedClient(request, realmId, clientId);
   const state = adminClientOf(row);
-  if (adminClientVersion(state) !== requestClassification(request).stateVersion) {
+  if (
+    adminClientVersion(state) !== requestClassification(request).stateVersion
+  ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
   return { row, state };
@@ -443,7 +490,8 @@ function clientEventOptions(
 
 /** The flows, PKCE and DPoP members a `native_backend` client's event carries. */
 function policyMembersOf(client: AdminClient) {
-  return client.firstPartyProfile === 'native_backend' && client.firstPartyPolicy !== null
+  return client.firstPartyProfile === 'native_backend' &&
+    client.firstPartyPolicy !== null
     ? {
         flows: [...client.firstPartyPolicy.flows],
         pkceRequired: client.firstPartyPolicy.pkceRequired,
@@ -470,7 +518,8 @@ async function recordTrustChanges(
   const firstPartyChanged =
     before.firstPartyProfile !== after.firstPartyProfile ||
     before.firstPartyReason !== after.firstPartyReason ||
-    JSON.stringify(before.firstPartyPolicy) !== JSON.stringify(after.firstPartyPolicy) ||
+    JSON.stringify(before.firstPartyPolicy) !==
+      JSON.stringify(after.firstPartyPolicy) ||
     (after.firstPartyProfile === 'native_backend' &&
       before.dpopBoundAccessTokens !== after.dpopBoundAccessTokens);
   if (firstPartyChanged) {
@@ -522,8 +571,13 @@ function requireWithin(
   const exceeds =
     (needed.class === 'security' && classification.class !== 'security') ||
     needed.effects.some((effect) => !classification.effects.includes(effect)) ||
-    needed.permissions.some((permission) => !classification.permissions.includes(permission));
-  if (exceeds) throw new PreconditionFailedError({ operation: CLIENT_OPERATION_IDS.update });
+    needed.permissions.some(
+      (permission) => !classification.permissions.includes(permission)
+    );
+  if (exceeds)
+    throw new PreconditionFailedError({
+      operation: CLIENT_OPERATION_IDS.update,
+    });
 }
 
 /**
@@ -577,7 +631,10 @@ function newClientTemplate(): AdminClient {
 }
 
 /** The client operations, by their key in {@link CLIENT_OPERATION_IDS}. */
-type ClientOperations = Record<keyof typeof CLIENT_OPERATION_IDS, AdminOperation>;
+type ClientOperations = Record<
+  keyof typeof CLIENT_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The client operations in the pipeline's registry, or `undefined` when it
@@ -587,7 +644,9 @@ type ClientOperations = Record<keyof typeof CLIENT_OPERATION_IDS, AdminOperation
  *
  * @throws {Error} when it holds some and not the others
  */
-function clientOperations(fastify: FastifyInstance): ClientOperations | undefined {
+function clientOperations(
+  fastify: FastifyInstance
+): ClientOperations | undefined {
   const entries = Object.entries(CLIENT_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -596,7 +655,10 @@ function clientOperations(fastify: FastifyInstance): ClientOperations | undefine
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some client operations; it lacks ${missing
-        .map(([key]) => CLIENT_OPERATION_IDS[key as keyof typeof CLIENT_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            CLIENT_OPERATION_IDS[key as keyof typeof CLIENT_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -642,7 +704,10 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           list: CLIENT_LIST,
           limit,
           cursor,
-          position: (row: OAuthClientRecord) => ({ at: row.createdAt, id: row.id }),
+          position: (row: OAuthClientRecord) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: adminClientOf,
         },
         (keyset) =>
@@ -710,9 +775,18 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       // A client with no authorization_code grant takes no response type.
       const withDefaults = Object.hasOwn(body, 'responseTypes')
         ? body
-        : { ...body, responseTypes: grantTypes.includes('authorization_code') ? ['code'] : [] };
+        : {
+            ...body,
+            responseTypes: grantTypes.includes('authorization_code')
+              ? ['code']
+              : [],
+          };
       const applied = applyClientPatch(newClientTemplate(), withDefaults);
-      assertClientSettings(applied, await clientCheckContext(request, realm), true);
+      assertClientSettings(
+        applied,
+        await clientCheckContext(request, realm),
+        true
+      );
       const settings = applied.client;
 
       // A secret for a client that authenticates with one, answered once; a
@@ -722,7 +796,8 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         settings.tokenEndpointAuthMethod === 'client_secret_basic' ||
         settings.tokenEndpointAuthMethod === 'client_secret_post';
       const secret = randomBytes(32).toString('hex');
-      const clientSecretHash = await request.server.passwordHasher.hashPassword(secret);
+      const clientSecretHash =
+        await request.server.passwordHasher.hashPassword(secret);
 
       const row = await request.server.repositories.oauthClients.createByAdmin(
         {
@@ -752,7 +827,13 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         },
         options
       );
-      await recordTrustChanges(request, realm.id, row.id, newClientTemplate(), client);
+      await recordTrustChanges(
+        request,
+        realm.id,
+        row.id,
+        newClientTemplate(),
+        client
+      );
       recordAdminChange(request, {
         change: { before: null, after: audited(client) },
         annotations: {},
@@ -760,7 +841,10 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       reply
         .code(201)
         .header('etag', etagOf(client))
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/clients/${row.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/clients/${row.id}`
+        )
         .header('cache-control', 'no-store');
       return usesSecret ? { ...client, clientSecret: secret } : client;
     }
@@ -802,9 +886,17 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       // Only the operations of service accounts manage theirs (#522).
       await refuseServiceAccountClient(request, realmId, row.id);
       const applied = applyClientPatch(state, request.body);
-      assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
+      assertClientSettings(
+        applied,
+        await clientCheckContext(request, caller.targetRealm)
+      );
       requireWithin(
-        { method: 'PATCH', params: request.params, query: {}, body: request.body },
+        {
+          method: 'PATCH',
+          params: request.params,
+          query: {},
+          body: request.body,
+        },
         state,
         classification
       );
@@ -813,12 +905,13 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const changed = changedClientFields(state, applied.client);
       let after = state;
       if (changed.length > 0) {
-        const updated = await request.server.repositories.oauthClients.updateByAdmin(
-          realmId,
-          row.id,
-          changedColumns(state, applied.client),
-          adminTransaction(request)
-        );
+        const updated =
+          await request.server.repositories.oauthClients.updateByAdmin(
+            realmId,
+            row.id,
+            changedColumns(state, applied.client),
+            adminTransaction(request)
+          );
         after = adminClientOf(updated);
         await recordTrustChanges(request, realmId, row.id, state, after);
         await emitUserEvent(
@@ -860,14 +953,27 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const caller = requestAdminCaller(request);
       const realmId = caller.targetRealm.id;
       const tx = adminTransaction(request);
-      const state = await readClientState(request.server, realmId, request.params.clientId, tx);
+      const state = await readClientState(
+        request.server,
+        realmId,
+        request.params.clientId,
+        tx
+      );
       refuseDocumentClient(state);
       await refuseServiceAccountClient(request, realmId, state.id);
       const applied = applyClientPatch(state, request.body);
-      assertClientSettings(applied, await clientCheckContext(request, caller.targetRealm));
+      assertClientSettings(
+        applied,
+        await clientCheckContext(request, caller.targetRealm)
+      );
       // Refused as the save is: an approver could not be shown it whole.
       assertShownInFull(
-        { method: 'PATCH', params: request.params, query: {}, body: request.body },
+        {
+          method: 'PATCH',
+          params: request.params,
+          query: {},
+          body: request.body,
+        },
         state,
         applied
       );
@@ -881,11 +987,18 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const approval =
         preview.classification.class === 'security'
           ? {
-              twoAdmin: requestApprovalRequirement(request.server, {
-                operation: operations.update,
-                realm: caller.targetRealm,
-                body: request.body,
-              }).twoAdmin,
+              twoAdmin: (
+                await operationApprovalRequirement(
+                  request.server,
+                  {
+                    operation: operations.update,
+                    realm: caller.targetRealm,
+                    body: request.body,
+                    effects: preview.classification.effects,
+                  },
+                  tx
+                )
+              ).twoAdmin,
               eligibleApprovers: await eligibleApproverCount(request.server, {
                 targetRealm: caller.targetRealm,
                 requester: callerAccount(caller),
@@ -922,7 +1035,9 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: emptyBody('AdminClientDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The client is deleted.' }) },
+        response: {
+          204: z.null().meta({ description: 'The client is deleted.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -986,12 +1101,17 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       let after = state;
       if (state.suspended || switchOn) {
         const tx = adminTransaction(request);
-        const updated = await request.server.repositories.oauthClients.updateByAdmin(
-          realmId,
-          row.id,
-          { suspended: false, suspendedAt: null, ...(switchOn ? { enabled: true } : {}) },
-          tx
-        );
+        const updated =
+          await request.server.repositories.oauthClients.updateByAdmin(
+            realmId,
+            row.id,
+            {
+              suspended: false,
+              suspendedAt: null,
+              ...(switchOn ? { enabled: true } : {}),
+            },
+            tx
+          );
         after = adminClientOf(updated);
         if (state.suspended) {
           // A suspended client obtains nothing, so whatever of it is still
@@ -999,7 +1119,10 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           // or one made before #893 did not end: it ends now, so lifting the
           // suspension brings none of it back. Codes first, and before the
           // event, as clients.disable does.
-          await request.server.repositories.authorizationCodes.invalidateForClient(row.id, tx);
+          await request.server.repositories.authorizationCodes.invalidateForClient(
+            row.id,
+            tx
+          );
           await request.server.repositories.refreshTokens.revokeAllForClient(
             row.id,
             SUSPENDED_CLIENT_REVOKE_REASON,
@@ -1050,18 +1173,22 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       let after = state;
       if (!state.suspended) {
         const tx = adminTransaction(request);
-        const updated = await request.server.repositories.oauthClients.updateByAdmin(
-          realmId,
-          row.id,
-          { suspended: true, suspendedAt: Date.now() },
-          tx
-        );
+        const updated =
+          await request.server.repositories.oauthClients.updateByAdmin(
+            realmId,
+            row.id,
+            { suspended: true, suspendedAt: Date.now() },
+            tx
+          );
         after = adminClientOf(updated);
         // What the client holds ends with the suspension (#893), as the
         // operator tool ends it: codes first, so none redeemed meanwhile
         // opens a family the revocation misses. The row was read FOR NO KEY
         // UPDATE, so the client's token lock cannot deadlock against it.
-        await request.server.repositories.authorizationCodes.invalidateForClient(row.id, tx);
+        await request.server.repositories.authorizationCodes.invalidateForClient(
+          row.id,
+          tx
+        );
         await request.server.repositories.refreshTokens.revokeAllForClient(
           row.id,
           SUSPENDED_CLIENT_REVOKE_REASON,
@@ -1069,7 +1196,11 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         );
         // A service account's client (#522): its admin tokens end with the
         // suspension, so lifting it brings none of them back.
-        await request.server.repositories.serviceAccounts.endTokensOfClient(realmId, row.id, tx);
+        await request.server.repositories.serviceAccounts.endTokensOfClient(
+          realmId,
+          row.id,
+          tx
+        );
         await emitUserEvent(
           request,
           'urn:qauth:event:client.suspended:v1-rc.0',
@@ -1112,14 +1243,22 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const client = await readClientState(request.server, realmId, request.params.clientId, tx);
+      const client = await readClientState(
+        request.server,
+        realmId,
+        request.params.clientId,
+        tx
+      );
       const page = await readPage(
         {
           // Bound to the client: a cursor of another client's list is refused.
           list: `${CLIENT_LIST}.${client.id}.secrets`,
           limit: request.query.limit,
           cursor: request.query.cursor,
-          position: (row: ClientSecretRow) => ({ at: row.createdAt, id: row.id }),
+          position: (row: ClientSecretRow) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: toClientSecretRepresentation,
         },
         (keyset) =>
@@ -1184,7 +1323,10 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         annotations: {},
       } as AdminChange);
       // The value is carried once: MUST NOT be cached.
-      reply.code(201).header('cache-control', 'no-store').header('pragma', 'no-cache');
+      reply
+        .code(201)
+        .header('cache-control', 'no-store')
+        .header('pragma', 'no-cache');
       return { ...secret, clientSecret: generated.plaintext };
     }
   );
@@ -1203,7 +1345,9 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         params: secretParams,
         headers: ifMatchHeadersSchema,
         body: emptyBody('AdminClientSecretDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The secret is retired.' }) },
+        response: {
+          204: z.null().meta({ description: 'The secret is retired.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -1227,7 +1371,10 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         clientEventOptions(request, realmId, adminClientOf(row))
       );
       recordAdminChange(request, {
-        change: { before: { ...toClientSecretRepresentation(retired) }, after: null },
+        change: {
+          before: { ...toClientSecretRepresentation(retired) },
+          after: null,
+        },
         annotations: {},
       } as AdminChange);
       reply.code(204);
@@ -1235,10 +1382,16 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     }
   );
   /** The client of the request's realm and path, as the admin caller acts on it (#625). */
-  const sessionsTarget = (request: FastifyRequest, clientId: string): ClientSessionsTarget => ({
+  const sessionsTarget = (
+    request: FastifyRequest,
+    clientId: string
+  ): ClientSessionsTarget => ({
     realmId: requestAdminCaller(request).targetRealm.id,
     clientId,
-    caller: { kind: 'admin', actor: adminEventActor(requestAdminCaller(request)) },
+    caller: {
+      kind: 'admin',
+      actor: adminEventActor(requestAdminCaller(request)),
+    },
     tx: adminTransaction(request),
   });
   const familyParams = clientParams.extend({ familyId: pathIdSchema });
@@ -1264,7 +1417,11 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const page = await pageClientRefreshFamilies(
         request.server,
         sessionsTarget(request, request.params.clientId),
-        { list: CLIENT_LIST, limit: request.query.limit, cursor: request.query.cursor }
+        {
+          list: CLIENT_LIST,
+          limit: request.query.limit,
+          cursor: request.query.cursor,
+        }
       );
       reply.header('cache-control', 'no-store');
       return page;
@@ -1284,7 +1441,9 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         'x-qauth-errors': [400, 401, 403, 404],
         params: familyParams,
         body: emptyBody('AdminClientRefreshFamilyDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The family is revoked.' }) },
+        response: {
+          204: z.null().meta({ description: 'The family is revoked.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -1323,7 +1482,11 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const page = await pageClientSessions(
         request.server,
         sessionsTarget(request, request.params.clientId),
-        { list: CLIENT_LIST, limit: request.query.limit, cursor: request.query.cursor }
+        {
+          list: CLIENT_LIST,
+          limit: request.query.limit,
+          cursor: request.query.cursor,
+        }
       );
       reply.header('cache-control', 'no-store');
       return page;
@@ -1344,7 +1507,9 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         params: sessionParams,
         body: emptyBody('AdminClientSessionDeleteRequest'),
         response: {
-          204: z.null().meta({ description: "The client's part of the session ended." }),
+          204: z
+            .null()
+            .meta({ description: "The client's part of the session ended." }),
         },
       },
     },
@@ -1356,7 +1521,10 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.sessionId
       );
       recordAdminChange(request, {
-        change: { before: { sessionId: request.params.sessionId }, after: null },
+        change: {
+          before: { sessionId: request.params.sessionId },
+          after: null,
+        },
         annotations: {},
       } as AdminChange);
       reply.code(204);

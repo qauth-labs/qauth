@@ -12,8 +12,14 @@ import {
 } from '@qauth-labs/server-federation';
 
 import { upstreamAssertionClientOf } from './assertion-client';
-import { type UpstreamOidcClientConfig, upstreamOidcClientConfigSchema } from './config';
-import { upstreamOidcClientMethod, type UpstreamOidcTransaction } from './upstream-oidc-method';
+import {
+  type UpstreamOidcClientConfig,
+  upstreamOidcClientConfigSchema,
+} from './config';
+import {
+  upstreamOidcClientMethod,
+  type UpstreamOidcTransaction,
+} from './upstream-oidc-method';
 
 export type { UpstreamOidcPresetOptions };
 export { MAX_UPSTREAM_OIDC_PRESET_ORIGINS } from '@qauth-labs/server-federation';
@@ -107,12 +113,17 @@ function originOf(value: string): string | undefined {
  * The URLs of a provider config the preset's origins must hold: its issuer,
  * its issuer template (with a tenant id in place) and its endpoints.
  */
-function providerUrls(config: UpstreamOidcClientConfig): [name: string, url: string][] {
+function providerUrls(
+  config: UpstreamOidcClientConfig
+): [name: string, url: string][] {
   const urls: [string, string][] = [['issuer', config.issuer]];
   if (config.tenantIssuer !== undefined) {
     urls.push([
       'tenantIssuer.template',
-      config.tenantIssuer.template.replace(UPSTREAM_TENANT_PLACEHOLDER, 'tenant'),
+      config.tenantIssuer.template.replace(
+        UPSTREAM_TENANT_PLACEHOLDER,
+        'tenant'
+      ),
     ]);
   }
   for (const [name, url] of Object.entries(config.endpoints ?? {})) {
@@ -175,9 +186,14 @@ export function createUpstreamOidcPresetMethod<TConfig>(
 ): AuthMethod<TConfig, UpstreamOidcTransaction> {
   // The SDK's static checks, the ones the plugin loader runs on a package's
   // preset: one implementation for the loader, the test kit and this.
-  const problems = upstreamOidcPresetProblems({ ...options, contract: AUTH_METHOD_CONTRACT });
+  const problems = upstreamOidcPresetProblems({
+    ...options,
+    contract: AUTH_METHOD_CONTRACT,
+  });
   if (problems.length > 0) {
-    throw new TypeError(`The preset cannot be built:\n- ${problems.join('\n- ')}`);
+    throw new TypeError(
+      `The preset cannot be built:\n- ${problems.join('\n- ')}`
+    );
   }
   const { id, type, display, configSchema } = options;
   const origins: ReadonlySet<string> = new Set(options.origins);
@@ -189,7 +205,9 @@ export function createUpstreamOidcPresetMethod<TConfig>(
   const presetSecretPaths = (): readonly string[] => {
     if (secretPaths === undefined) {
       try {
-        secretPaths = Object.freeze(authMethodSecretPaths({ type, configSchema }));
+        secretPaths = Object.freeze(
+          authMethodSecretPaths({ type, configSchema })
+        );
       } catch {
         secretPaths = Object.freeze([]);
       }
@@ -200,7 +218,9 @@ export function createUpstreamOidcPresetMethod<TConfig>(
   /** The provider config of a parsed preset config, or the problems with it. */
   const resolve = (
     config: TConfig
-  ): { readonly config: UpstreamOidcClientConfig } | { readonly problems: readonly string[] } => {
+  ):
+    | { readonly config: UpstreamOidcClientConfig }
+    | { readonly problems: readonly string[] } => {
     let input: unknown;
     try {
       input = options.upstreamConfig(config);
@@ -218,7 +238,10 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     }
     const problems = providerUrls(parsed.data)
       .filter(([, url]) => !origins.has(originOf(url) ?? ''))
-      .map(([name]) => `the provider config names its ${name} off the preset's origins`);
+      .map(
+        ([name]) =>
+          `the provider config names its ${name} off the preset's origins`
+      );
     const authentication = parsed.data.clientAuthentication;
     if (
       'clientSecret' in authentication &&
@@ -234,7 +257,10 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     // scope), would go out and be logged in the clear.
     const secretValues = presetSecretPaths()
       .map((path) => configMemberAt(config, path))
-      .filter((value): value is string => typeof value === 'string' && value.length > 0);
+      .filter(
+        (value): value is string =>
+          typeof value === 'string' && value.length > 0
+      );
     for (const [name, value] of providerStrings(parsed.data)) {
       if (secretValues.some((secret) => value.includes(secret))) {
         problems.push(
@@ -267,18 +293,23 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     configSchema: configSchema.superRefine((config, context) => {
       const resolved = resolve(config);
       if ('problems' in resolved) {
-        for (const message of resolved.problems) context.addIssue({ code: 'custom', message });
+        for (const message of resolved.problems)
+          context.addIssue({ code: 'custom', message });
       }
     }),
     // Discovered endpoints too: the document is the provider's, but a path
     // of its origin an admin's config points the issuer at may serve one.
     endpointOrigins: origins,
-    ...(options.responseMembers === undefined ? {} : { responseMembers: options.responseMembers }),
+    ...(options.responseMembers === undefined
+      ? {}
+      : { responseMembers: options.responseMembers }),
     // Bound: the client calls it apart from the preset, whose members it may read.
     ...(options.identityClaims === undefined
       ? {}
       : { identityClaims: options.identityClaims.bind(options) }),
-    ...(options.loginPrompt === undefined ? {} : { loginPrompt: options.loginPrompt }),
+    ...(options.loginPrompt === undefined
+      ? {}
+      : { loginPrompt: options.loginPrompt }),
     ...(options.attributes === undefined
       ? {}
       : { attributes: Object.freeze([...options.attributes]) }),
@@ -287,7 +318,9 @@ export function createUpstreamOidcPresetMethod<TConfig>(
       if ('problems' in resolved) {
         // The host parsed the config with the schema above, which runs the
         // same checks: reaching this is a preset whose mapping is not pure.
-        throw new Error(`The preset ${type} made a provider config that fails its checks`);
+        throw new Error(
+          `The preset ${type} made a provider config that fails its checks`
+        );
       }
       return resolved.config;
     },
@@ -296,6 +329,10 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     ...method,
     ...(options.secretDestinationMembers === undefined
       ? {}
-      : { secretDestinationMembers: Object.freeze([...options.secretDestinationMembers]) }),
+      : {
+          secretDestinationMembers: Object.freeze([
+            ...options.secretDestinationMembers,
+          ]),
+        }),
   });
 }

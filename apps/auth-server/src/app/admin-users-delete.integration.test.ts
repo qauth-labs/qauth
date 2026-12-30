@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -61,7 +64,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const SECURITY_SCOPES = 'qauth:admin:read qauth:admin:security';
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 const SESSION_REVOKED = 'urn:qauth:event:user.session_revoked:v1-rc.0';
 const USER_DELETED = 'urn:qauth:event:user.deleted:v1-rc.0';
 const REDIRECT_URI = 'https://notes.example/callback';
@@ -83,7 +87,10 @@ afterAll(async () => {
 
 interface AuditRow {
   outcome: string;
-  masked_diff: { before: Record<string, unknown> | null; after: unknown } | null;
+  masked_diff: {
+    before: Record<string, unknown> | null;
+    after: unknown;
+  } | null;
 }
 
 interface EventRow {
@@ -111,7 +118,12 @@ describe('users.delete (#681, real containers)', () => {
     // The admin listener holds the same mail sender as the app.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realmId,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       sent.push({ to, mail });
       return original(realmId, to, mail, context);
     };
@@ -129,7 +141,8 @@ describe('users.delete (#681, real containers)', () => {
     await resetE2eState(booted.app);
     sent.length = 0;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -153,7 +166,11 @@ describe('users.delete (#681, real containers)', () => {
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -168,7 +185,10 @@ describe('users.delete (#681, real containers)', () => {
   ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -182,7 +202,11 @@ describe('users.delete (#681, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   const accountPath = (realmId: string, userId: string) =>
@@ -200,7 +224,9 @@ describe('users.delete (#681, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -217,7 +243,11 @@ describe('users.delete (#681, real containers)', () => {
     });
 
   /** File an approval for the deletion of `userId` and approve it with the test factor. */
-  async function fileAndApprove(realmId: string, userId: string, requester: Admin) {
+  async function fileAndApprove(
+    realmId: string,
+    userId: string,
+    requester: Admin
+  ) {
     const filed = await send(
       'POST',
       `/admin/v1-rc.0/realms/${realmId}/approvals`,
@@ -238,7 +268,11 @@ describe('users.delete (#681, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -284,7 +318,10 @@ describe('users.delete (#681, real containers)', () => {
     return rows[0]?.count ?? 0;
   }
 
-  async function eventsOf(realmId: string, types: readonly string[]): Promise<EventRow[]> {
+  async function eventsOf(
+    realmId: string,
+    types: readonly string[]
+  ): Promise<EventRow[]> {
     const { rows } = await app().dbPool.query<EventRow>(
       `SELECT type, category, actor_type, actor_id, subject_id, client_id, data
          FROM events WHERE realm_id = $1 AND type = ANY($2) ORDER BY seq`,
@@ -316,12 +353,17 @@ describe('users.delete (#681, real containers)', () => {
       grantTypes: ['authorization_code'],
       enabled: true,
       requirePkce: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     return clientId;
   }
 
   /** Where an authorization request from the browser that holds `cookie` goes. */
-  async function authorize(clientId: string, cookie: string): Promise<LightMyRequestResponse> {
+  async function authorize(
+    clientId: string,
+    cookie: string
+  ): Promise<LightMyRequestResponse> {
     const pkce = pkcePair();
     const response = await app().inject({
       method: 'GET',
@@ -354,7 +396,12 @@ describe('users.delete (#681, real containers)', () => {
     // The session signs the browser in: only the new app's consent is asked for.
     const signedIn = await authorize(notes, cookie);
     expect(
-      (await readInteractionStep(app(), interactionIdOf(signedIn, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app(),
+          interactionIdOf(signedIn, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('consent'));
     const {
       rows: [browser],
@@ -370,8 +417,14 @@ describe('users.delete (#681, real containers)', () => {
        VALUES ($1, $2, $3, $4, 'registration') RETURNING id::text AS id`,
       [realm.id, userId, Date.now(), Date.now() + 3_600_000]
     );
-    const withUriA = await relyingParty(realm.id, 'https://rp-a.example/logout');
-    const withUriB = await relyingParty(realm.id, 'https://rp-b.example/logout');
+    const withUriA = await relyingParty(
+      realm.id,
+      'https://rp-a.example/logout'
+    );
+    const withUriB = await relyingParty(
+      realm.id,
+      'https://rp-b.example/logout'
+    );
     const withoutUri = await relyingParty(realm.id, null);
     await served(defined(browser).id, [withUriA, withUriB, withoutUri]);
     await served(defined(signUp).id, [withUriA]);
@@ -391,16 +444,24 @@ describe('users.delete (#681, real containers)', () => {
       [userId]
     );
     const liveSessions = live.map((row) => row.id).sort();
-    expect(liveSessions).toEqual(expect.arrayContaining([defined(browser).id, defined(signUp).id]));
+    expect(liveSessions).toEqual(
+      expect.arrayContaining([defined(browser).id, defined(signUp).id])
+    );
 
     // Without its approval, a person's call changes nothing.
     const unapproved = await remove(realm.id, userId, requester);
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
     // Without If-Match it does not run either.
-    const unconditional = await send('DELETE', accountPath(realm.id, userId), requester.token);
+    const unconditional = await send(
+      'DELETE',
+      accountPath(realm.id, userId),
+      requester.token
+    );
     expect(unconditional.statusCode).toBe(428);
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeDefined();
 
     const approvalId = await fileAndApprove(realm.id, userId, requester);
     // The approver was shown the account, its password credential with its
@@ -426,13 +487,22 @@ describe('users.delete (#681, real containers)', () => {
     });
     expect(shown.body).not.toContain(email);
 
-    const done = await remove(realm.id, userId, requester, { 'qauth-approval': approvalId });
+    const done = await remove(realm.id, userId, requester, {
+      'qauth-approval': approvalId,
+    });
     expect(done.statusCode, done.body).toBe(204);
     expect(done.body).toBe('');
 
     // The account and what hung off it are gone.
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeUndefined();
-    for (const table of ['user_credentials', 'sessions', 'oauth_consents', 'refresh_tokens']) {
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeUndefined();
+    for (const table of [
+      'user_credentials',
+      'sessions',
+      'oauth_consents',
+      'refresh_tokens',
+    ]) {
       expect(await countOf(table, userId), table).toBe(0);
     }
     const { rows: registry } = await app().dbPool.query(
@@ -445,7 +515,11 @@ describe('users.delete (#681, real containers)', () => {
     // the client without one.
     const notices = await eventsOf(realm.id, [CLIENT_SESSION_ENDED]);
     expect(
-      notices.map((event) => `${String(event.data['sid'])} ${String(event.client_id)}`).sort()
+      notices
+        .map(
+          (event) => `${String(event.data['sid'])} ${String(event.client_id)}`
+        )
+        .sort()
     ).toEqual(
       [
         `${defined(browser).id} ${withUriA.clientId}`,
@@ -454,19 +528,27 @@ describe('users.delete (#681, real containers)', () => {
       ].sort()
     );
     for (const notice of notices) {
-      expect(notice).toMatchObject({ subject_id: userId, data: { reason: 'admin' } });
+      expect(notice).toMatchObject({
+        subject_id: userId,
+        data: { reason: 'admin' },
+      });
     }
 
     // The admin events: each ended session, then the deletion, the admin as
     // their actor.
-    const adminEvents = await eventsOf(realm.id, [SESSION_REVOKED, USER_DELETED]);
+    const adminEvents = await eventsOf(realm.id, [
+      SESSION_REVOKED,
+      USER_DELETED,
+    ]);
     expect(
       adminEvents
         .filter((event) => event.type === SESSION_REVOKED)
         .map((event) => String(event.data['sid']))
         .sort()
     ).toEqual(liveSessions);
-    expect(adminEvents.filter((event) => event.type === USER_DELETED)).toHaveLength(1);
+    expect(
+      adminEvents.filter((event) => event.type === USER_DELETED)
+    ).toHaveLength(1);
     expect(adminEvents.at(-1)?.type).toBe(USER_DELETED);
     for (const event of adminEvents) {
       expect(event).toMatchObject({
@@ -475,29 +557,44 @@ describe('users.delete (#681, real containers)', () => {
         actor_id: requester.userId,
         subject_id: userId,
       });
-      if (event.type === SESSION_REVOKED) expect(event.data['reason']).toBe('account_deleted');
+      if (event.type === SESSION_REVOKED)
+        expect(event.data['reason']).toBe('account_deleted');
     }
 
-    const audited = (await auditRows(realm.id)).filter((row) => row.outcome === 'succeeded');
+    const audited = (await auditRows(realm.id)).filter(
+      (row) => row.outcome === 'succeeded'
+    );
     expect(audited).toHaveLength(1);
     expect(audited[0]?.masked_diff?.before).toMatchObject({
       userId,
       enabled: true,
       endedSessions: liveSessions.length,
     });
-    expect(JSON.stringify(defined(audited[0]).masked_diff)).not.toContain(email);
+    expect(JSON.stringify(defined(audited[0]).masked_diff)).not.toContain(
+      email
+    );
 
     // The person is told once the deletion stands (#693).
     await expect
-      .poll(() => sent.filter(({ mail }) => mail.template === 'account_deleted'), {
-        timeout: 5_000,
-      })
-      .toEqual([{ to: email, mail: { template: 'account_deleted', by: 'admin' } }]);
+      .poll(
+        () => sent.filter(({ mail }) => mail.template === 'account_deleted'),
+        {
+          timeout: 5_000,
+        }
+      )
+      .toEqual([
+        { to: email, mail: { template: 'account_deleted', by: 'admin' } },
+      ]);
 
     // The browser that held the session signs in again at the next request.
     const signedOut = await authorize(notes, cookie);
     expect(
-      (await readInteractionStep(app(), interactionIdOf(signedOut, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app(),
+          interactionIdOf(signedOut, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('identifier'));
   });
 
@@ -505,7 +602,10 @@ describe('users.delete (#681, real containers)', () => {
     const realm = await defaultRealm();
     const requester = await adminWith('security-admin', SECURITY_SCOPES);
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     const unaddressed = async () =>
       Number(
@@ -514,11 +614,18 @@ describe('users.delete (#681, real containers)', () => {
         )?.[1] ?? 0
       );
     const before = await unaddressed();
-    expect((await approvedDelete(realm.id, userId, requester)).statusCode).toBe(204);
+    expect((await approvedDelete(realm.id, userId, requester)).statusCode).toBe(
+      204
+    );
     // The account had no contact address: no mail goes, and it is counted.
     await expect.poll(unaddressed, { timeout: 5_000 }).toBe(before + 1);
-    const eventsAfterFirst = await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED]);
-    expect(eventsAfterFirst.filter((event) => event.type === USER_DELETED)).toHaveLength(1);
+    const eventsAfterFirst = await eventsOf(realm.id, [
+      USER_DELETED,
+      SESSION_REVOKED,
+    ]);
+    expect(
+      eventsAfterFirst.filter((event) => event.type === USER_DELETED)
+    ).toHaveLength(1);
 
     // The same id again: the approver is shown that nothing is deleted, and
     // the call answers as the first did.
@@ -528,31 +635,50 @@ describe('users.delete (#681, real containers)', () => {
       `/admin/v1-rc.0/realms/${realm.id}/approvals/${againApproval}`,
       requester.token
     );
-    expect(JSON.stringify(shown.json())).toContain('The realm holds no account with this id');
-    const again = await remove(realm.id, userId, requester, { 'qauth-approval': againApproval });
+    expect(JSON.stringify(shown.json())).toContain(
+      'The realm holds no account with this id'
+    );
+    const again = await remove(realm.id, userId, requester, {
+      'qauth-approval': againApproval,
+    });
     expect(again.statusCode, again.body).toBe(204);
     expect(again.body).toBe('');
 
     // Another realm's account, by its id, and an id no realm holds.
     const elsewhereRealm = await otherRealm();
     const elsewhere = (
-      await app().repositories.users.create({ realmId: elsewhereRealm }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: elsewhereRealm },
+        testPrimaryCredential()
+      )
     ).id;
     const cross = await approvedDelete(realm.id, elsewhere, requester);
     expect(cross.statusCode, cross.body).toBe(204);
     expect(cross.body).toBe('');
-    expect(await app().repositories.users.findById(elsewhereRealm, elsewhere)).toBeDefined();
+    expect(
+      await app().repositories.users.findById(elsewhereRealm, elsewhere)
+    ).toBeDefined();
     expect(await countOf('user_credentials', elsewhere)).toBe(1);
     const unknown = await approvedDelete(realm.id, randomUUID(), requester);
     expect(unknown.statusCode, unknown.body).toBe(204);
     expect(sent).toEqual([]);
 
     // No event about any of them; each call has its audit row, with no change.
-    expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED])).toEqual(eventsAfterFirst);
-    expect(await eventsOf(elsewhereRealm, [USER_DELETED, SESSION_REVOKED])).toEqual([]);
-    const succeeded = (await auditRows(realm.id)).filter((row) => row.outcome === 'succeeded');
+    expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED])).toEqual(
+      eventsAfterFirst
+    );
+    expect(
+      await eventsOf(elsewhereRealm, [USER_DELETED, SESSION_REVOKED])
+    ).toEqual([]);
+    const succeeded = (await auditRows(realm.id)).filter(
+      (row) => row.outcome === 'succeeded'
+    );
     expect(succeeded).toHaveLength(4);
-    expect(succeeded.slice(1).map((row) => row.masked_diff)).toEqual([null, null, null]);
+    expect(succeeded.slice(1).map((row) => row.masked_diff)).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("refuses a service account's account and an admin's with 409, before anything is filed", async () => {
@@ -569,7 +695,11 @@ describe('users.delete (#681, real containers)', () => {
 
     // A service account's account, another admin's, and the caller's own,
     // which is an admin's too.
-    for (const userId of [serviceAccount.userId, otherAdmin.userId, requester.userId]) {
+    for (const userId of [
+      serviceAccount.userId,
+      otherAdmin.userId,
+      requester.userId,
+    ]) {
       const filed = await send(
         'POST',
         `/admin/v1-rc.0/realms/${realm.id}/approvals`,
@@ -580,7 +710,9 @@ describe('users.delete (#681, real containers)', () => {
       const run = await remove(realm.id, userId, requester);
       expect(run.statusCode, run.body).toBe(409);
       expect(run.json()).toMatchObject({ code: 'conflict' });
-      expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+      expect(
+        await app().repositories.users.findById(realm.id, userId)
+      ).toBeDefined();
     }
     expect(await eventsOf(realm.id, [USER_DELETED])).toEqual([]);
   });
@@ -588,12 +720,20 @@ describe('users.delete (#681, real containers)', () => {
   it('is out of reach of a write scope, and of an admin without users.delete', async () => {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
-    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const byEditor = await remove(realm.id, userId, editor);
     expect(byEditor.statusCode).toBe(403);
     expect(byEditor.json()).toMatchObject({ code: 'forbidden' });
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeDefined();
   });
 });

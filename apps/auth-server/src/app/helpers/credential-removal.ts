@@ -8,10 +8,14 @@ import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isNewCredential, passkeyAuthenticatorOf } from './new-factors';
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { signInMethodAllowed } from './sign-in-policy';
 import { signsInNow, type UpstreamLinkServer } from './upstream-links';
-import { emitUserEvent, type EventTransaction, type UserEventOptions } from './user-events';
+import {
+  emitUserEvent,
+  type EventTransaction,
+  type UserEventOptions,
+} from './user-events';
 
 /**
  * THE REMOVAL OF A CREDENTIAL FROM AN ACCOUNT, whoever removes it (#1108,
@@ -136,7 +140,9 @@ export type RemovalOutcome =
   | { readonly kind: 'second_factor_required' };
 
 /** Whether a credential is a second factor: a passkey or an authenticator app. */
-export function isSecondFactor(credential: { readonly providerType: string }): boolean {
+export function isSecondFactor(credential: {
+  readonly providerType: string;
+}): boolean {
   return (
     credential.providerType === WEBAUTHN_PROVIDER_TYPE ||
     credential.providerType === TOTP_PROVIDER_TYPE
@@ -148,14 +154,22 @@ export function isLinkedAccount(credential: {
   readonly providerType: string;
   readonly upstream: boolean;
 }): boolean {
-  return credential.upstream || credential.providerType === WALLET_PROVIDER_TYPE;
+  return (
+    credential.upstream || credential.providerType === WALLET_PROVIDER_TYPE
+  );
 }
 
 /** Whether `credential` is the one `target` names. */
-export function isRemovalTarget(credential: RemovableCredential, target: RemovalTarget): boolean {
+export function isRemovalTarget(
+  credential: RemovableCredential,
+  target: RemovalTarget
+): boolean {
   switch (target.type) {
     case 'passkey':
-      return credential.id === target.id && credential.providerType === WEBAUTHN_PROVIDER_TYPE;
+      return (
+        credential.id === target.id &&
+        credential.providerType === WEBAUTHN_PROVIDER_TYPE
+      );
     case 'totp':
       return credential.providerType === TOTP_PROVIDER_TYPE;
     case 'upstream':
@@ -172,7 +186,9 @@ export function isRemovalTarget(credential: RemovableCredential, target: Removal
 }
 
 /** A transaction of `fastify.db`. */
-type Transaction = Parameters<Parameters<FastifyInstance['db']['transaction']>[0]>[0];
+type Transaction = Parameters<
+  Parameters<FastifyInstance['db']['transaction']>[0]
+>[0];
 
 /**
  * The owner's own store of the account's credentials (`credential-removal`):
@@ -186,18 +202,22 @@ export function ownerCredentialStore(
 ): CredentialRemovalStore {
   const { realmId, userId } = account;
   return {
-    lock: () => fastify.repositories.userCredentials.lockUser(realmId, userId, tx),
+    lock: () =>
+      fastify.repositories.userCredentials.lockUser(realmId, userId, tx),
     async held() {
-      const rows = (await fastify.repositories.userCredentials.findAllByUserId(userId, tx)).filter(
-        (row) => row.realmId === realmId
-      );
+      const rows = (
+        await fastify.repositories.userCredentials.findAllByUserId(userId, tx)
+      ).filter((row) => row.realmId === realmId);
       return rows.map((row): RemovableCredential => ({
         id: row.id,
         providerType: row.providerType,
         disabledAt: row.disabledAt ?? null,
         newUntil: row.newUntil ?? null,
         upstream: isUpstreamCredentialData(row.credentialData),
-        passkey: row.providerType === WEBAUTHN_PROVIDER_TYPE ? row.credentialData : null,
+        passkey:
+          row.providerType === WEBAUTHN_PROVIDER_TYPE
+            ? row.credentialData
+            : null,
       }));
     },
     async remove(credentialId) {
@@ -243,12 +263,16 @@ export async function removeAccountCredential(
   const { realmId, userId } = account;
   if (!(await store.lock())) return { kind: 'not_found' };
   const held = await store.held();
-  const credential = held.find((candidate) => isRemovalTarget(candidate, target));
+  const credential = held.find((candidate) =>
+    isRemovalTarget(candidate, target)
+  );
   if (credential === undefined) return { kind: 'not_found' };
   // What the account keeps that still signs in: a marked credential is
   // none, nor one of a method the realm turned off (#1504), nor the identity
   // of a provider switched off.
-  const others = held.filter((candidate) => candidate.id !== credential.id && isLive(candidate));
+  const others = held.filter(
+    (candidate) => candidate.id !== credential.id && isLive(candidate)
+  );
   // An authenticator app is no way in on its own: removing one never leaves
   // the account fewer ways to sign in than it has.
   if (
@@ -264,8 +288,10 @@ export async function removeAccountCredential(
     // may go itself, as no sign-in can use it.
     const passkeys = await signInMethodAllowed(fastify, realmId, 'passkey', tx);
     const usable = (candidate: RemovableCredential) =>
-      isSecondFactor(candidate) && (passkeys || candidate.providerType !== WEBAUTHN_PROVIDER_TYPE);
-    if (usable(credential) && !others.some(usable)) return { kind: 'second_factor_required' };
+      isSecondFactor(candidate) &&
+      (passkeys || candidate.providerType !== WEBAUTHN_PROVIDER_TYPE);
+    if (usable(credential) && !others.some(usable))
+      return { kind: 'second_factor_required' };
   }
   const whileNew = isNewCredential(credential, now);
   if (!(await store.remove(credential.id))) {
@@ -300,7 +326,8 @@ export async function removeAccountCredential(
       request,
       'urn:qauth:event:user.credential_removed:v1-rc.0',
       {
-        type: credential.providerType === TOTP_PROVIDER_TYPE ? 'totp' : 'passkey',
+        type:
+          credential.providerType === TOTP_PROVIDER_TYPE ? 'totp' : 'passkey',
         credentialId: credential.id,
         ...(credential.providerType === TOTP_PROVIDER_TYPE
           ? { authenticator: 'app' as const }
@@ -318,7 +345,7 @@ export async function removeAccountCredential(
 /**
  * After a new credential's removal committed (#1064): every sign-in in
  * progress of the account ends at its next round (the password change's
- * cutoff, `recordPasswordChange`), so none that proved the credential or took
+ * cutoff, `endSignInsInProgress`), so none that proved the credential or took
  * a code of the deleted recovery set binds a factor after it; then the
  * sessions that name the credential are read again, for one a sign-in stored
  * since the removal read them, `endLiveSession` ends each live one, and the
@@ -335,7 +362,7 @@ export async function endWhatTheRemovalOpened(
   const { realmId, userId } = account;
   const sessions = new Map(opened.map((session) => [session.id, session]));
   try {
-    await recordPasswordChange(fastify, realmId, userId, Date.now());
+    await endSignInsInProgress(fastify, realmId, userId);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId },
@@ -343,7 +370,12 @@ export async function endWhatTheRemovalOpened(
     );
   }
   try {
-    for (const session of await sessionsNaming(fastify, account, credentialId, Date.now())) {
+    for (const session of await sessionsNaming(
+      fastify,
+      account,
+      credentialId,
+      Date.now()
+    )) {
       if (!sessions.has(session.id)) sessions.set(session.id, session);
     }
   } catch (error) {
@@ -352,7 +384,9 @@ export async function endWhatTheRemovalOpened(
       'a new credential was removed, but the sessions it opened could not be read again'
     );
   }
-  for (const { id } of [...sessions.values()].filter((session) => session.live)) {
+  for (const { id } of [...sessions.values()].filter(
+    (session) => session.live
+  )) {
     try {
       await endLiveSession(id);
     } catch (error) {

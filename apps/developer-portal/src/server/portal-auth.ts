@@ -17,7 +17,11 @@ import {
 
 import { flowTestRuns } from './flow-test-runs';
 import { withForwardedFor } from './forwarded-for';
-import { type PortalSettings, rawPortalSettings, readPortalSettings } from './settings';
+import {
+  type PortalSettings,
+  rawPortalSettings,
+  readPortalSettings,
+} from './settings';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 
 /**
@@ -121,7 +125,8 @@ export type Logger = (
 
 /** The portal's log: one line on stderr per event. */
 export const portalLogger: Logger = (level, message, fields = {}) => {
-  const detail = Object.keys(fields).length === 0 ? '' : ` ${JSON.stringify(fields)}`;
+  const detail =
+    Object.keys(fields).length === 0 ? '' : ` ${JSON.stringify(fields)}`;
   console[level](`[developer-portal] ${message}${detail}`);
 };
 
@@ -227,7 +232,11 @@ function seeOther(location: string, cookies: readonly string[] = []): Response {
 }
 
 /** A short plain-text answer with no caching. */
-function plain(status: number, text: string, headers: Record<string, string> = {}): Response {
+function plain(
+  status: number,
+  text: string,
+  headers: Record<string, string> = {}
+): Response {
   return new Response(text, {
     status,
     headers: {
@@ -244,7 +253,11 @@ function plainFields(
 ): Record<string, string | number | boolean> {
   const kept: Record<string, string | number | boolean> = {};
   for (const [name, value] of Object.entries(fields ?? {})) {
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
       kept[name] = value;
     }
   }
@@ -262,7 +275,10 @@ function srvxAddress(request: Request): string | undefined {
  * same-origin`, or, from a browser that sends no `Sec-Fetch-Site`, an
  * `Origin` that is the portal's. A post with neither is refused.
  */
-export function isOwnOriginPost(request: Request, publicOrigin: string): boolean {
+export function isOwnOriginPost(
+  request: Request,
+  publicOrigin: string
+): boolean {
   const site = request.headers.get('sec-fetch-site');
   if (site !== null) return site === 'same-origin';
   return request.headers.get('origin') === publicOrigin;
@@ -273,7 +289,9 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
   const { settings } = options;
   const log = options.log ?? portalLogger;
   const secure = new URL(settings.publicOrigin).protocol === 'https:';
-  const cookieName = secure ? SESSION_COOKIE_NAME : DEVELOPMENT_SESSION_COOKIE_NAME;
+  const cookieName = secure
+    ? SESSION_COOKIE_NAME
+    : DEVELOPMENT_SESSION_COOKIE_NAME;
   const signInLimit = options.signInLimit ?? createSignInLimit();
   const callbackLimit = options.callbackLimit ?? createSignInLimit();
   const clientAddress = options.clientAddress ?? srvxAddress;
@@ -286,7 +304,10 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
     clientId: settings.clientId,
     redirectUri: callbackUrl,
     scopes: PORTAL_SCOPES,
-    clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
+    clientAuthentication: {
+      method: 'private_key_jwt',
+      privateKey: settings.clientKey,
+    },
     cookie: { secure },
     discoveryCacheSeconds: DISCOVERY_CACHE_SECONDS,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
@@ -298,16 +319,22 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
     cookie: { name: cookieName, secure },
     ttlSeconds: SESSION_TTL_SECONDS,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-    logger: { warn: (message, fields) => log('warn', message, plainFields(fields)) },
+    logger: {
+      warn: (message, fields) => log('warn', message, plainFields(fields)),
+    },
   });
 
   /** The redirect to the realm that starts a sign-in, or with `prompt: 'create'` a sign-up. */
-  async function start(request: Request, options: { prompt?: 'create' } = {}): Promise<Response> {
+  async function start(
+    request: Request,
+    options: { prompt?: 'create' } = {}
+  ): Promise<Response> {
     // Each start keeps a pending login, of which the SDK's store holds a
     // bounded number: a browser may start only so many, sign-ups included.
     const decision = signInLimit(clientAddress(request));
     if (!decision.allowed) {
-      if (decision.firstRefusal) log('warn', 'a browser started too many sign-ins');
+      if (decision.firstRefusal)
+        log('warn', 'a browser started too many sign-ins');
       return plain(429, 'Too many sign-ins started. Try again in a minute.', {
         'retry-after': String(decision.retryAfterSeconds),
       });
@@ -323,7 +350,10 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       return response;
     } catch (error) {
       if (!(error instanceof LoginError)) throw error;
-      log('warn', 'a sign-in could not start', { code: error.code, status: error.status });
+      log('warn', 'a sign-in could not start', {
+        code: error.code,
+        status: error.status,
+      });
       return seeOther(FAILED_SIGN_IN_PATH);
     }
   }
@@ -357,7 +387,8 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
     login: (request) => start(request),
 
     async signUp(request) {
-      if ((await sessions.get(request)) !== undefined) return seeOther(DEFAULT_RETURN_TO);
+      if ((await sessions.get(request)) !== undefined)
+        return seeOther(DEFAULT_RETURN_TO);
       // The realm decides again at its authorization endpoint; this spares a
       // browser with an old link an error it could do nothing about.
       if (!(await signUpOffered())) return seeOther(SIGNED_OUT_PATH);
@@ -371,7 +402,8 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       // only as many as it may start sign-ins.
       const decision = callbackLimit(clientAddress(request));
       if (!decision.allowed) {
-        if (decision.firstRefusal) log('warn', 'a browser finished too many sign-ins');
+        if (decision.firstRefusal)
+          log('warn', 'a browser finished too many sign-ins');
         return plain(429, 'Too many sign-ins. Try again in a minute.', {
           'retry-after': String(decision.retryAfterSeconds),
         });
@@ -383,7 +415,10 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
         if (!(error instanceof LoginError)) throw error;
         // The code, the state and the tokens stay out of the log: the code
         // names why, and the error carries none of them.
-        log('warn', 'a sign-in was refused', { code: error.code, status: error.status });
+        log('warn', 'a sign-in was refused', {
+          code: error.code,
+          status: error.status,
+        });
         return seeOther(FAILED_SIGN_IN_PATH, [client.login.clearCookie()]);
       }
       // A sign-in the browser makes while signed in replaces its session: the
@@ -392,8 +427,11 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       const previous = await sessions.get(request).catch(() => undefined);
       if (previous !== undefined) {
         options.onSessionEnd?.(previous.id);
-        const ended = await sessions.logout(previous).catch(() => ({ revoked: false }));
-        if (!ended.revoked) log('warn', 'a replaced session could not revoke its refresh token');
+        const ended = await sessions
+          .logout(previous)
+          .catch(() => ({ revoked: false }));
+        if (!ended.revoked)
+          log('warn', 'a replaced session could not revoke its refresh token');
       }
       let created;
       try {
@@ -424,12 +462,16 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
         const url = await client
           .endSessionUrl({ postLogoutRedirectUri: signedOutUrl })
           .catch(() => undefined);
-        if (url === undefined) log('warn', "a sign-out could not reach the realm's end-session");
+        if (url === undefined)
+          log('warn', "a sign-out could not reach the realm's end-session");
         return seeOther(url ?? SIGNED_OUT_PATH, [sessions.clearCookie()]);
       }
       options.onSessionEnd?.(session.id);
-      const result = await sessions.logout(session, { postLogoutRedirectUri: signedOutUrl });
-      if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token');
+      const result = await sessions.logout(session, {
+        postLogoutRedirectUri: signedOutUrl,
+      });
+      if (!result.revoked)
+        log('warn', 'a sign-out could not revoke its refresh token');
       // The end-session URL carries the ID token as `id_token_hint`: it goes
       // to the browser in `Location` alone, as the realm's end-session
       // endpoint needs it, and never in a body.
@@ -485,7 +527,8 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       if (methods !== undefined && !methods.includes('private_key_jwt')) {
         return {
           status: 'refused',
-          reason: 'the realm does not take private_key_jwt client authentication',
+          reason:
+            'the realm does not take private_key_jwt client authentication',
         };
       }
       // A revocation of a token that does not exist answers 200 (RFC 7009
@@ -538,10 +581,14 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       code_challenge_method: 'S256',
       prompt: 'none',
     };
-    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    for (const [name, value] of Object.entries(params))
+      url.searchParams.set(name, value);
     let answer: Response;
     try {
-      answer = await send(url.href, { redirect: 'manual', headers: { accept: 'text/html' } });
+      answer = await send(url.href, {
+        redirect: 'manual',
+        headers: { accept: 'text/html' },
+      });
     } catch {
       return {
         status: 'unavailable',
@@ -556,19 +603,24 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       };
     }
     const location =
-      answer.status >= 300 && answer.status < 400 ? answer.headers.get('location') : null;
+      answer.status >= 300 && answer.status < 400
+        ? answer.headers.get('location')
+        : null;
     const back = location === null ? undefined : new URL(location, endpoint);
     const onCallback =
       back !== undefined &&
       `${back.origin}${back.pathname}` === callbackUrl &&
       back.searchParams.get('state') === state;
     const error = onCallback ? back.searchParams.get('error') : null;
-    if (error !== null && PROBE_ACCEPTED_ERRORS.includes(error)) return { status: 'ok' };
+    if (error !== null && PROBE_ACCEPTED_ERRORS.includes(error))
+      return { status: 'ok' };
     return {
       status: 'refused',
       reason:
         `the realm refused a sign-in request of "${settings.clientId}" for ${callbackUrl}` +
-        (onCallback ? ` with ${error ?? 'no error'}` : ` (it answered ${answer.status})`) +
+        (onCallback
+          ? ` with ${error ?? 'no error'}`
+          : ` (it answered ${answer.status})`) +
         ': the row does not list that redirect URI, does not take the authorization code grant, ' +
         'or is not a client a browser signs in to. Provision it with the migration runner ' +
         `(SYSTEM_CLIENT_REDIRECT_URI=${callbackUrl}), or set PORTAL_URL to the origin it lists`,
@@ -589,7 +641,9 @@ let configured: { readonly auth: PortalAuth | undefined } | undefined;
  */
 export function portalAuth(): PortalAuth | undefined {
   if (configured === undefined) {
-    const settings = readPortalSettings(rawPortalSettings(), (path) => readFileSync(path, 'utf8'));
+    const settings = readPortalSettings(rawPortalSettings(), (path) =>
+      readFileSync(path, 'utf8')
+    );
     configured = {
       auth:
         settings === undefined

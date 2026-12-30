@@ -1,0 +1,98 @@
+# The admin console's signed-out page (#677) and the way through a sign-in and a sign-out, bound to their graph for
+# delurio's browser replay (#568). What runs is graphs/bindings/admin-console.binding.yaml's; the fake realm signs its
+# admin in at once, so the browser stops at no page of the realm.
+#
+# - What the console's server refuses, a page another site opened, and what the console does when the realm, the admin API
+#   or its session store fails, no walk of a browser can cause: apps/admin-console/src/sign-in.flow.test.ts walks it.
+# - Someone with no session signs out from a page they opened while they had one: `stale=true` opens such a page.
+schema: delurio-graph/0
+kind: binding
+flow: admin.console-sign-in
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+scenarios:
+  signsIn:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        callback: answered,
+        session: none,
+        realm: operatorRealm,
+        origin: own,
+        csrf: valid,
+        failedQuery: false,
+        arrival: direct,
+      }
+    vars: { address: /signed-out, signOutAt: '/__checks/person?stale=true' }
+    signIn: false
+    open: '{adminConsole}/__checks/person?signIn=false&to=/signed-out'
+  signInFailed:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        callback: answered,
+        session: none,
+        realm: operatorRealm,
+        origin: own,
+        csrf: valid,
+        failedQuery: true,
+        arrival: direct,
+      }
+    vars:
+      {
+        address: /signed-out?failed=true,
+        signOutAt: '/__checks/person?stale=true',
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?signIn=false&to=/signed-out'
+  signedIn:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        callback: answered,
+        session: live,
+        realm: operatorRealm,
+        origin: own,
+        csrf: valid,
+        failedQuery: false,
+        arrival: direct,
+      }
+    vars: { address: /, signOutAt: / }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/signed-out' # signed in, on the page that starts a sign-in
+
+events:
+  OPEN_PAGE:
+    - goto: '{adminConsole}{address}'
+  OPEN_SIGNED_OUT:
+    - goto: '{adminConsole}{address}'
+  SIGN_IN:
+    - click: { role: button, name: Sign in }
+  # The fake realm answers the sign-in at once: where the walk did not start one, it does here.
+  CALLBACK:
+    - click: { role: button, name: Sign in }
+      optional: true
+  SIGN_OUT:
+    - goto: '{adminConsole}{signOutAt}'
+    - click: { role: button, name: Sign out }
+
+states:
+  signed_in:
+    url: '{adminConsole}/'
+  sign_in_required.no_session:
+    url: '{adminConsole}/signed-out'
+  signed_out.no_session:
+    url: '{adminConsole}/signed-out'
+  signed_out.end_session:
+    url: '{adminConsole}/signed-out'
+
+nodes:
+  signedOutPage: { role: main }
+  consoleName: { css: header, hasText: Admin console } # the page says the words elsewhere

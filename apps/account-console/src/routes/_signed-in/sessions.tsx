@@ -8,7 +8,10 @@ import {
   STATE_PREVIEW,
 } from '../../components/section-route';
 import { type EndOutcome, SessionsPage } from '../../components/sessions';
-import { SESSIONS_PREVIEWS, type SessionsPreview } from '../../components/sessions-data';
+import {
+  SESSIONS_PREVIEWS,
+  type SessionsPreview,
+} from '../../components/sessions-data';
 import { loadSessions } from '../../server/sessions';
 import { useConsoleView } from '../_signed-in';
 
@@ -18,13 +21,20 @@ import { useConsoleView } from '../_signed-in';
  * (`only-this`), and the outcome of ending another one, shown with nothing
  * sent: ended (`ended`), and ended already (`already-ended`).
  */
-type SessionsState = 'loading' | 'error' | 'ended' | 'already-ended' | SessionsPreview;
+type SessionsState =
+  | 'loading'
+  | 'error'
+  | 'ended'
+  | 'already-ended'
+  | SessionsPreview;
 
 const isSessionsPreview = (value: unknown): value is SessionsPreview =>
   typeof value === 'string' && Object.hasOwn(SESSIONS_PREVIEWS, value);
 
 /** The section's search: `state` in the checks' build alone, nothing in any other. */
-function sessionsSearch(search: Record<string, unknown>): { state?: SessionsState } {
+function sessionsSearch(search: Record<string, unknown>): {
+  state?: SessionsState;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
   return state === 'loading' ||
@@ -38,10 +48,18 @@ function sessionsSearch(search: Record<string, unknown>): { state?: SessionsStat
 
 /** The outcomes `?state=ended` and `?state=already-ended` show, beside this browser's session. */
 const END_PREVIEWS: Readonly<Record<'ended' | 'already-ended', EndOutcome>> = {
-  ended: { device: 'Safari on iPhone', result: { kind: 'done', name: 'sessions.end', data: null } },
+  ended: {
+    device: 'Safari on iPhone',
+    result: { kind: 'done', name: 'sessions.end', data: null },
+  },
   'already-ended': {
     device: 'Safari on iPhone',
-    result: { kind: 'refused', status: 404, code: 'not_found', name: 'sessions.end' },
+    result: {
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'sessions.end',
+    },
   },
 };
 
@@ -82,13 +100,19 @@ function SessionsRoute() {
   const loaded = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <SectionPending section="sessions" />;
-  if (STATE_PREVIEW && state === 'error') return <SectionFailed section="sessions" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <SectionPending section="sessions" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <SectionFailed section="sessions" />;
   const preview =
     STATE_PREVIEW && (state === 'ended' || state === 'already-ended')
       ? END_PREVIEWS[state]
       : undefined;
   return (
-    <SessionsPage sessions={loaded} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <SessionsPage
+      sessions={loaded}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

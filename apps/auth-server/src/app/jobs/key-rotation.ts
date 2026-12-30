@@ -8,7 +8,10 @@ import {
   type ScheduledKeyRotation,
 } from '@qauth-labs/fastify-plugin-signer';
 import { MAX_ACCESS_TOKEN_LIFESPAN_SECONDS } from '@qauth-labs/server-config';
-import type { ROTATING_KEY_ALGORITHMS, ROTATING_KEY_PURPOSES } from '@qauth-labs/shared-events';
+import type {
+  ROTATING_KEY_ALGORITHMS,
+  ROTATING_KEY_PURPOSES,
+} from '@qauth-labs/shared-events';
 import type { FastifyInstance } from 'fastify';
 
 import { defineJob, type JobDefinition } from './job-runner';
@@ -31,7 +34,10 @@ export const KEY_ROTATION_INTERVAL_MS = 60 * 60_000;
  */
 export function keyRotationIntervalMs(dayMs: number | undefined): number {
   if (dayMs === undefined) return KEY_ROTATION_INTERVAL_MS;
-  return Math.min(KEY_ROTATION_INTERVAL_MS, Math.max(1_000, Math.floor(dayMs / 4)));
+  return Math.min(
+    KEY_ROTATION_INTERVAL_MS,
+    Math.max(1_000, Math.floor(dayMs / 4))
+  );
 }
 
 /**
@@ -56,10 +62,13 @@ export const KEY_ROTATION_REPOSITORIES = ['events', 'realms'] as const;
  * signing key stays published at least this long after the switch, however
  * the lifetimes were set when it signed.
  */
-export const LONGEST_TOKEN_LIFETIME_MS = MAX_ACCESS_TOKEN_LIFESPAN_SECONDS * 1000;
+export const LONGEST_TOKEN_LIFETIME_MS =
+  MAX_ACCESS_TOKEN_LIFESPAN_SECONDS * 1000;
 
 /** The transaction an event is emitted in, as the events repository takes it. */
-type EventTransaction = Parameters<FastifyInstance['repositories']['events']['emit']>[0];
+type EventTransaction = Parameters<
+  FastifyInstance['repositories']['events']['emit']
+>[0];
 
 /** What the job uses. */
 export interface KeyRotationJobDependencies {
@@ -88,11 +97,15 @@ function isoTime(epochMs: number): string {
 function eventKeys(list: readonly RotatedKey[]) {
   // The rotating algorithms are the events' (a test holds the lists equal);
   // the event store checks each value again.
-  return list.map((key) => ({ keyId: key.kid, algorithm: key.algorithm as RotatingKeyAlgorithm }));
+  return list.map((key) => ({
+    keyId: key.kid,
+    algorithm: key.algorithm as RotatingKeyAlgorithm,
+  }));
 }
 
 /** The event a created `next` key records, by the job or by an admin's `keys.rotate` (#1510). */
-export const KEY_NEXT_CREATED_EVENT = 'urn:qauth:event:key.next_created:v1-rc.0' as const;
+export const KEY_NEXT_CREATED_EVENT =
+  'urn:qauth:event:key.next_created:v1-rc.0' as const;
 
 /** What the `key.next_created` event of a step says. */
 export function nextCreatedData(
@@ -126,7 +139,9 @@ function rotatedEvent(step: KeysRotatedStep) {
       activated: eventKeys(step.activated),
       retired: eventKeys(step.retired),
       activatesAt: isoTime(step.switchAt),
-      ...(step.retainedUntil === null ? {} : { retainedUntil: isoTime(step.retainedUntil) }),
+      ...(step.retainedUntil === null
+        ? {}
+        : { retainedUntil: isoTime(step.retainedUntil) }),
     },
   };
 }
@@ -199,7 +214,9 @@ export async function keyLifetimeOf(
  * @throws Error when this process does not hold the scheduled rotation
  *   (`fastify.keyRotation`), that is, when it loads no signer
  */
-export function createKeyRotationJob(deps: KeyRotationJobDependencies): JobDefinition {
+export function createKeyRotationJob(
+  deps: KeyRotationJobDependencies
+): JobDefinition {
   const { rotation } = deps;
   if (rotation === undefined || rotation === null) {
     throw new Error(
@@ -216,7 +233,8 @@ export function createKeyRotationJob(deps: KeyRotationJobDependencies): JobDefin
         signal,
         lifetimeOf: (realmId, purpose) => keyLifetimeOf(deps, realmId, purpose),
         // The key store runs every step inside a transaction of its own.
-        onStep: (step, tx) => recordStep(deps.events, step, tx as EventTransaction),
+        onStep: (step, tx) =>
+          recordStep(deps.events, step, tx as EventTransaction),
       });
       for (const step of report.steps) {
         log.info(
@@ -234,12 +252,20 @@ export function createKeyRotationJob(deps: KeyRotationJobDependencies): JobDefin
       }
       for (const failure of report.failures) {
         log.error(
-          { realmId: failure.realmId, purpose: failure.purpose, err: failure.error },
+          {
+            realmId: failure.realmId,
+            purpose: failure.purpose,
+            err: failure.error,
+          },
           'key rotation step failed; the keys were left as they were'
         );
       }
       log.info(
-        { realms: report.realms, steps: report.steps.length, failures: report.failures.length },
+        {
+          realms: report.realms,
+          steps: report.steps.length,
+          failures: report.failures.length,
+        },
         'key rotation run finished'
       );
       if (report.failures.length > 0) {

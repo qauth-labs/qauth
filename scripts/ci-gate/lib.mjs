@@ -18,9 +18,27 @@
 /**
  * The jobs that may be skipped, because another job of the gate decides
  * whether the skip was right: `ui-checks` passes over a skipped
- * `ui-checks-project` only when no UI project is affected.
+ * `ui-checks-project` only when no UI project is affected, and over a skipped
+ * `ui-checks-replay` only when the project `ui-checks` is not.
  */
-export const MAY_SKIP = Object.freeze(['ui-checks-project']);
+export const MAY_SKIP = Object.freeze([
+  'ui-checks-project',
+  'ui-checks-replay',
+]);
+
+/**
+ * The job that says whether the protocol flows are replayed, and its output.
+ * `graphs-coverage` has nothing to check when they are not, and is skipped, as
+ * is `flow-tests`, whose reports it alone reads. Only
+ * the string `false` of a plan that succeeded makes that skip right, on a pull
+ * request alone: a push to `main` always replays.
+ */
+export const REPLAY_PLAN_JOB = 'ui-checks-plan';
+export const PROTOCOL_REPLAY_OUTPUT = 'protocol-replay';
+export const SKIPPED_WITHOUT_REPLAY = Object.freeze([
+  'flow-tests',
+  'graphs-coverage',
+]);
 
 /**
  * The jobs that run on a pull request only, so a push to `main` skips them. On
@@ -40,11 +58,14 @@ export const DOCS_ONLY_OUTPUT = 'docs-only';
  * {@link CHANGES_JOB} succeeded and said so.
  */
 export const SKIPPED_FOR_DOCS = Object.freeze([
+  'coverage-shard',
   'coverage',
   'stable-surface',
   'docker-smoke',
   'wire-suite',
   'conformance-matrix',
+  'flow-tests',
+  'graphs-coverage',
   'portal-smoke',
   'ceremony-smoke',
   'proxy-headers',
@@ -108,7 +129,8 @@ export function jobsOf(text) {
     if (/^\s*(?:#.*)?$/.test(line) || /^ {3}/.test(line)) continue;
     if (/^\S/.test(line)) break;
     const key = JOB_KEY.exec(line);
-    if (key === null) throw new Error(`cannot read a job from the line "${line}"`);
+    if (key === null)
+      throw new Error(`cannot read a job from the line "${line}"`);
     jobs.push(key[1]);
   }
   if (jobs.length === 0) throw new Error('the workflow has no job');
@@ -122,7 +144,10 @@ export function jobsOf(text) {
  * @returns {boolean}
  */
 export function isProse(path) {
-  return PROSE.some((pattern) => pattern.test(path)) && !CHECKED_WITH_CODE.includes(path);
+  return (
+    PROSE.some((pattern) => pattern.test(path)) &&
+    !CHECKED_WITH_CODE.includes(path)
+  );
 }
 
 const RAW_ENTRY = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])\d*$/;
@@ -151,10 +176,13 @@ export function notProse(raw) {
     if (entry === null || path === '')
       throw new Error('the difference holds a line of another form');
     const [, before, after, status] = entry;
-    const edited = status === 'M' && before === REGULAR_FILE && after === REGULAR_FILE;
-    const added = status === 'A' && before === NO_FILE && after === REGULAR_FILE;
+    const edited =
+      status === 'M' && before === REGULAR_FILE && after === REGULAR_FILE;
+    const added =
+      status === 'A' && before === NO_FILE && after === REGULAR_FILE;
     if (!isProse(path)) reasons.push(`${path} is not on the list of prose`);
-    else if (!edited && !added) reasons.push(`${path} is not a plain edit or a new file`);
+    else if (!edited && !added)
+      reasons.push(`${path} is not a plain edit or a new file`);
   }
   return reasons;
 }
@@ -172,14 +200,26 @@ export function jobProblems(needs, jobs, gate, event) {
   if (!jobs.includes(gate)) return [`the workflow has no job \`${gate}\``];
   const problems = jobs
     .filter((job) => job !== gate && !Object.hasOwn(needs, job))
-    .map((job) => `\`${job}\` is not in the \`needs\` of \`${gate}\`: add it there`);
-  const changes = Object.hasOwn(needs, CHANGES_JOB) ? needs[CHANGES_JOB] : undefined;
+    .map(
+      (job) => `\`${job}\` is not in the \`needs\` of \`${gate}\`: add it there`
+    );
+  const changes = Object.hasOwn(needs, CHANGES_JOB)
+    ? needs[CHANGES_JOB]
+    : undefined;
   const docsOnly =
     event === 'pull_request' &&
     changes?.result === 'success' &&
     changes.outputs?.[DOCS_ONLY_OUTPUT] === 'true';
+  const plan = Object.hasOwn(needs, REPLAY_PLAN_JOB)
+    ? needs[REPLAY_PLAN_JOB]
+    : undefined;
+  const noReplay =
+    event === 'pull_request' &&
+    plan?.result === 'success' &&
+    plan.outputs?.[PROTOCOL_REPLAY_OUTPUT] === 'false';
   const maySkip = [
     ...MAY_SKIP,
+    ...(noReplay ? SKIPPED_WITHOUT_REPLAY : []),
     ...(event === 'pull_request' ? [] : PULL_REQUEST_ONLY),
     ...(docsOnly ? SKIPPED_FOR_DOCS : []),
   ];
@@ -205,13 +245,15 @@ export function jobProblems(needs, jobs, gate, event) {
  */
 export function otherWorkflows(runs, ownRunId) {
   const own = runs.find((run) => run.id === ownRunId);
-  if (own === undefined) throw new Error('the list of runs does not hold this run');
+  if (own === undefined)
+    throw new Error('the list of runs does not hold this run');
   /** @type {Map<number, (typeof runs)[number]>} */
   const latest = new Map();
   for (const run of runs) {
     if (run.workflow_id === own.workflow_id) continue;
     const known = latest.get(run.workflow_id);
-    if (known === undefined || run.run_number > known.run_number) latest.set(run.workflow_id, run);
+    if (known === undefined || run.run_number > known.run_number)
+      latest.set(run.workflow_id, run);
   }
   const standing = { pending: [], failed: [], passed: [] };
   for (const { path, status, conclusion } of latest.values()) {
@@ -249,7 +291,10 @@ export async function waitForOtherWorkflows({
   for (;;) {
     let waitingFor;
     try {
-      const { pending, failed, passed } = otherWorkflows(await list(), ownRunId);
+      const { pending, failed, passed } = otherWorkflows(
+        await list(),
+        ownRunId
+      );
       if (failed.length > 0) return failed;
       if (pending.length === 0) {
         for (const path of passed) log(`${path} passed`);
@@ -259,7 +304,8 @@ export async function waitForOtherWorkflows({
     } catch (error) {
       waitingFor = `the runs of this commit (${error.message})`;
     }
-    if (now() + intervalMs > deadline) return [`gave up waiting for ${waitingFor}`];
+    if (now() + intervalMs > deadline)
+      return [`gave up waiting for ${waitingFor}`];
     log(`waiting for ${waitingFor}`);
     await sleep(intervalMs);
   }
@@ -281,7 +327,10 @@ const PULL_REQUEST_EVENTS = new Set(['pull_request', 'dynamic']);
  *   its branch, when it closed, and the run that asks
  * @returns {number[]} the ids of the runs to end
  */
-export function runsToCancel(runs, { branches, repository, closedAt, ownRunId }) {
+export function runsToCancel(
+  runs,
+  { branches, repository, closedAt, ownRunId }
+) {
   const closed = Date.parse(closedAt);
   if (Number.isNaN(closed)) throw new Error(`"${closedAt}" is no time`);
   return runs

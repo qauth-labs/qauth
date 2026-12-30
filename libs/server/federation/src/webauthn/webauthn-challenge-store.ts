@@ -31,7 +31,11 @@ export interface WebAuthnChallengeStore {
    * lock the user out for the ceremony timeout. Replacing costs nothing: an
    * answer to the replaced challenge is refused (`challenge-mismatch`).
    */
-  begin(transactionId: string, state: WebAuthnCeremonyState, ttlMs: number): Promise<void>;
+  begin(
+    transactionId: string,
+    state: WebAuthnCeremonyState,
+    ttlMs: number
+  ): Promise<void>;
 
   /**
    * Remove the transaction's ceremony state and return it, in one atomic step.
@@ -48,7 +52,9 @@ export interface WebAuthnChallengeStore {
 export const webauthnCeremonyStateSchema = z
   .object({
     ceremony: z.enum(['registration', 'authentication']),
-    purpose: z.enum(WEBAUTHN_PURPOSES as [WebAuthnPurpose, ...WebAuthnPurpose[]]),
+    purpose: z.enum(
+      WEBAUTHN_PURPOSES as [WebAuthnPurpose, ...WebAuthnPurpose[]]
+    ),
     /** The challenge, base64url. */
     challenge: z.string().min(1),
     /** The RP ID the ceremony runs under. */

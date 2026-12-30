@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 
-import { ERROR_PAGE_CODES, STEPS } from '@qauth-labs/shared-interaction-contract';
+import {
+  ERROR_PAGE_CODES,
+  STEPS,
+} from '@qauth-labs/shared-interaction-contract';
 import { translatorFor } from '@qauth-labs/ui/i18n';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -75,7 +78,10 @@ interface Shown {
  * other a page another site opened once its count is spent.
  * `routes/pages.test.ts` renders both.
  */
-const NOT_IN_GALLERY: readonly CeremonyErrorKind[] = ['qauth-cookie', 'other-site'];
+const NOT_IN_GALLERY: readonly CeremonyErrorKind[] = [
+  'qauth-cookie',
+  'other-site',
+];
 
 const realFetch = globalThis.fetch;
 const stub = createInteractionStub();
@@ -101,9 +107,13 @@ beforeAll(async () => {
   const file = JSON.parse(
     readFileSync(new URL('../../ui-checks/pages.json', import.meta.url), 'utf8')
   ) as { apps: { project: string; pages: RegisteredPage[] }[] };
-  const pages = file.apps.find((app) => app.project === 'ceremony-app')?.pages ?? [];
+  const pages =
+    file.apps.find((app) => app.project === 'ceremony-app')?.pages ?? [];
   for (const page of pages) {
-    for (const state of [{ name: 'default', path: page.path }, ...(page.states ?? [])]) {
+    for (const state of [
+      { name: 'default', path: page.path },
+      ...(page.states ?? []),
+    ]) {
       let read: Shown['read'];
       const app = createTestApp(async (request) => {
         const answer = await realFetch(
@@ -137,17 +147,24 @@ afterAll(() => {
 
 describe('the state gallery', () => {
   it('shows every step that has a screen, in its own state and with each of its errors', () => {
-    const wanted = STEPS.filter((step) => SCREENS.has(step.urn)).flatMap((step) => [
-      step.urn,
-      ...step.errors.map((error) => `${step.urn} ${error}`),
-    ]);
+    const wanted = STEPS.filter((step) => SCREENS.has(step.urn)).flatMap(
+      (step) => [
+        step.urn,
+        ...step.errors.map((error) => `${step.urn} ${error}`),
+      ]
+    );
     const shown = new Set(
       gallery
         .filter(({ kind }) => kind === undefined)
         .flatMap(({ read }) =>
           read === undefined
             ? []
-            : [read.step, ...(read.error === undefined ? [] : [`${read.step} ${read.error}`])]
+            : [
+                read.step,
+                ...(read.error === undefined
+                  ? []
+                  : [`${read.step} ${read.error}`]),
+              ]
         )
     );
     expect(wanted.length).toBeGreaterThan(0);
@@ -157,21 +174,31 @@ describe('the state gallery', () => {
   it('shows the error of a step whose read carries one, with its trace id', () => {
     const silent = gallery
       .filter(({ read }) => read?.error !== undefined)
-      .filter(({ html }) => !html.includes('role="alert"') || !/trace id/i.test(html));
+      .filter(
+        ({ html }) => !html.includes('role="alert"') || !/trace id/i.test(html)
+      );
     expect(silent.map(({ id }) => id)).toEqual([]);
   });
 
   it('shows every error page', () => {
     const shown = new Set(gallery.map(({ kind }) => kind));
-    expect(CEREMONY_ERROR_KINDS.filter((kind) => !shown.has(kind))).toEqual(NOT_IN_GALLERY);
+    expect(CEREMONY_ERROR_KINDS.filter((kind) => !shown.has(kind))).toEqual(
+      NOT_IN_GALLERY
+    );
   });
 
   it('shows the error page for every code the contract has, none as the general page', () => {
-    const query = (path: string) => new URL(path, 'http://gallery.test').searchParams;
+    const query = (path: string) =>
+      new URL(path, 'http://gallery.test').searchParams;
     const codes = gallery
-      .filter(({ path, kind }) => path.startsWith('/ui/error?') && kind !== 'nothing-to-continue')
+      .filter(
+        ({ path, kind }) =>
+          path.startsWith('/ui/error?') && kind !== 'nothing-to-continue'
+      )
       .map(({ path }) => query(path).get('code'));
-    expect(Object.keys(ERROR_PAGE_CODES).filter((code) => !codes.includes(code))).toEqual([]);
+    expect(
+      Object.keys(ERROR_PAGE_CODES).filter((code) => !codes.includes(code))
+    ).toEqual([]);
   });
 
   it('answers each page with the status it is registered with', () => {

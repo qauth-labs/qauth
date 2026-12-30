@@ -20,11 +20,16 @@ export async function developerToken(user: WireUser): Promise<string> {
     scope: 'openid qauth:developer:read qauth:developer:write',
     resource: DEVELOPER_AUDIENCE,
   });
-  const response = await new Browser().authorize(request.url, request.redirectUri, {
-    credentials: user,
-  });
+  const response = await new Browser().authorize(
+    request.url,
+    request.redirectUri,
+    {
+      credentials: user,
+    }
+  );
   const code = response.params.get('code');
-  if (!code) throw new Error(`the authorization returned no code: ${response.url.href}`);
+  if (!code)
+    throw new Error(`the authorization returned no code: ${response.url.href}`);
   const tokens = await readTokenResponse(
     await call('POST /oauth/token', {
       form: {

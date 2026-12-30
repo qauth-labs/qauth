@@ -1,8 +1,25 @@
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  type JSONWebKeySet,
+  jwtVerify,
+} from 'jose';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -74,20 +91,26 @@ describe('tokens are signed and verified per realm (#491)', () => {
   });
 
   /** The variables of a deployment from before the key store, plus `extra`. */
-  function variables(extra: Record<string, string> = {}): Record<string, string> {
+  function variables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     return { ...baseEnvironment(infra, jwt), ...extra };
   }
 
   /** What a deployment sets with no key variable at all. */
-  function noKeyVariables(extra: Record<string, string> = {}): Record<string, string> {
+  function noKeyVariables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     const environment = variables(extra);
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     return environment;
   }
 
-  async function boot(environment: Record<string, string>): Promise<FastifyInstance> {
+  async function boot(
+    environment: Record<string, string>
+  ): Promise<FastifyInstance> {
     const server = await bootAuthServer(environment);
     booted.push(server);
     return server.app;
@@ -106,7 +129,10 @@ describe('tokens are signed and verified per realm (#491)', () => {
     return realm.id;
   }
 
-  async function storedTokenKeys(app: FastifyInstance, id: string): Promise<StoredTokenKey[]> {
+  async function storedTokenKeys(
+    app: FastifyInstance,
+    id: string
+  ): Promise<StoredTokenKey[]> {
     const { rows } = await app.dbPool.query<StoredTokenKey>(
       `SELECT kid, algorithm, status FROM realm_keys
         WHERE realm_id = $1 AND purpose = 'token_signing' ORDER BY algorithm, kid`,
@@ -115,7 +141,11 @@ describe('tokens are signed and verified per realm (#491)', () => {
     return rows;
   }
 
-  async function activeKid(app: FastifyInstance, id: string, algorithm: string): Promise<string> {
+  async function activeKid(
+    app: FastifyInstance,
+    id: string,
+    algorithm: string
+  ): Promise<string> {
     const key = (await storedTokenKeys(app, id)).find(
       (row) => row.algorithm === algorithm && row.status === 'active'
     );
@@ -128,7 +158,11 @@ describe('tokens are signed and verified per realm (#491)', () => {
    * key leads: its RS256 key leads a set of its own (#1235), with partners of
    * the same algorithms.
    */
-  async function setKid(app: FastifyInstance, id: string, algorithm: string): Promise<string> {
+  async function setKid(
+    app: FastifyInstance,
+    id: string,
+    algorithm: string
+  ): Promise<string> {
     const { rows } = await app.dbPool.query<{ kid: string }>(
       `SELECT partner.kid FROM realm_keys partner
          JOIN realm_keys lead ON lead.pair_id = partner.pair_id
@@ -138,12 +172,15 @@ describe('tokens are signed and verified per realm (#491)', () => {
           AND partner.status = 'active' AND partner.algorithm = $2`,
       [id, algorithm]
     );
-    if (rows.length !== 1) throw new Error(`no single ${algorithm} key in the ES384 set`);
+    if (rows.length !== 1)
+      throw new Error(`no single ${algorithm} key in the ES384 set`);
     return defined(rows[0]).kid;
   }
 
   /** The default realm and `beta` on HOST_B, each with its keys and a machine client. */
-  async function twoRealms(app: FastifyInstance): Promise<{ a: string; b: string }> {
+  async function twoRealms(
+    app: FastifyInstance
+  ): Promise<{ a: string; b: string }> {
     await resetE2eState(app);
     const a = await realmId(app, E2E_REALM_NAME);
     const { realm } = await app.repositories.realms.createWithPrimaryHost(
@@ -167,7 +204,10 @@ describe('tokens are signed and verified per realm (#491)', () => {
     return { a, b: realm.id };
   }
 
-  function machineToken(app: FastifyInstance, host: string): Promise<LightMyRequestResponse> {
+  function machineToken(
+    app: FastifyInstance,
+    host: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -181,13 +221,19 @@ describe('tokens are signed and verified per realm (#491)', () => {
     });
   }
 
-  async function accessToken(app: FastifyInstance, host: string): Promise<string> {
+  async function accessToken(
+    app: FastifyInstance,
+    host: string
+  ): Promise<string> {
     const response = await machineToken(app, host);
     expect(response.statusCode, response.body).toBe(200);
     return response.json<{ access_token: string }>().access_token;
   }
 
-  async function jwksAt(app: FastifyInstance, host: string): Promise<JSONWebKeySet> {
+  async function jwksAt(
+    app: FastifyInstance,
+    host: string
+  ): Promise<JSONWebKeySet> {
     const response = await app.inject({
       method: 'GET',
       url: '/.well-known/jwks.json',
@@ -238,8 +284,12 @@ describe('tokens are signed and verified per realm (#491)', () => {
 
     const jwksA = createLocalJWKSet(await jwksAt(app, HOST_A));
     const jwksB = createLocalJWKSet(await jwksAt(app, HOST_B));
-    await expect(jwtVerify(tokenA, jwksA, { issuer: ISSUER_A })).resolves.toBeDefined();
-    await expect(jwtVerify(tokenB, jwksB, { issuer: ISSUER_B })).resolves.toBeDefined();
+    await expect(
+      jwtVerify(tokenA, jwksA, { issuer: ISSUER_A })
+    ).resolves.toBeDefined();
+    await expect(
+      jwtVerify(tokenB, jwksB, { issuer: ISSUER_B })
+    ).resolves.toBeDefined();
     await expect(jwtVerify(tokenA, jwksB)).rejects.toMatchObject({
       code: 'ERR_JWKS_NO_MATCHING_KEY',
     });
@@ -250,8 +300,12 @@ describe('tokens are signed and verified per realm (#491)', () => {
     // The server's own verification is per realm too: each realm's
     // introspection knows its own token, and not the other realm's, though the
     // same client_id asks in both.
-    expect(await introspect(app, HOST_A, tokenA)).toMatchObject({ active: true });
-    expect(await introspect(app, HOST_B, tokenB)).toMatchObject({ active: true });
+    expect(await introspect(app, HOST_A, tokenA)).toMatchObject({
+      active: true,
+    });
+    expect(await introspect(app, HOST_B, tokenB)).toMatchObject({
+      active: true,
+    });
     expect(await introspect(app, HOST_B, tokenA)).toEqual({ active: false });
     expect(await introspect(app, HOST_A, tokenB)).toEqual({ active: false });
   });
@@ -263,8 +317,14 @@ describe('tokens are signed and verified per realm (#491)', () => {
     // The default realm imported JWT_PRIVATE_KEY and no RS256 key: EdDSA ID
     // tokens. `beta` is fresh, so it got an RS256 key too: RS256 ID tokens,
     // and its access tokens are signed with its P-384 key.
-    const idTokenA = await app.jwtUtils.signIdToken({ id: a }, { sub: 'user-a', audience: 'rp' });
-    const idTokenB = await app.jwtUtils.signIdToken({ id: b }, { sub: 'user-b', audience: 'rp' });
+    const idTokenA = await app.jwtUtils.signIdToken(
+      { id: a },
+      { sub: 'user-a', audience: 'rp' }
+    );
+    const idTokenB = await app.jwtUtils.signIdToken(
+      { id: b },
+      { sub: 'user-b', audience: 'rp' }
+    );
     expect(decodeProtectedHeader(idTokenA)).toEqual({
       alg: 'EdDSA',
       kid: await activeKid(app, a, 'EdDSA'),
@@ -301,8 +361,14 @@ describe('tokens are signed and verified per realm (#491)', () => {
     const { b } = await twoRealms(app);
     const realm = { id: b };
     // The first signatures read the keys and unwrap them.
-    await app.jwtUtils.signAccessToken(realm, { sub: 'warm-up', clientId: CLIENT_ID });
-    await app.jwtUtils.signIdToken(realm, { sub: 'warm-up', audience: CLIENT_ID });
+    await app.jwtUtils.signAccessToken(realm, {
+      sub: 'warm-up',
+      clientId: CLIENT_ID,
+    });
+    await app.jwtUtils.signIdToken(realm, {
+      sub: 'warm-up',
+      audience: CLIENT_ID,
+    });
 
     // Every key the signer reads comes from `realms`, `realm_keys` or
     // `realm_public_keys`. Other queries (the job runner's, the delivery
@@ -311,18 +377,29 @@ describe('tokens are signed and verified per realm (#491)', () => {
     const keyReads = () =>
       query.mock.calls.filter(([config]) =>
         /realm_keys|realm_public_keys|"realms"/.test(
-          typeof config === 'string' ? config : ((config as { text?: string }).text ?? '')
+          typeof config === 'string'
+            ? config
+            : ((config as { text?: string }).text ?? '')
         )
       );
-    const token = await app.jwtUtils.signAccessToken(realm, { sub: 'user-1', clientId: CLIENT_ID });
-    await app.jwtUtils.signIdToken(realm, { sub: 'user-1', audience: CLIENT_ID });
+    const token = await app.jwtUtils.signAccessToken(realm, {
+      sub: 'user-1',
+      clientId: CLIENT_ID,
+    });
+    await app.jwtUtils.signIdToken(realm, {
+      sub: 'user-1',
+      audience: CLIENT_ID,
+    });
     await app.jwtUtils.verifyAccessToken({ id: b, issuer: ISSUER_B }, token);
     expect(keyReads()).toEqual([]);
 
     // The control: a realm the signer has not read yet costs key reads, so
     // the filter above sees them.
     const a = await realmId(app, E2E_REALM_NAME);
-    await app.jwtUtils.signAccessToken({ id: a }, { sub: 'user-1', clientId: CLIENT_ID });
+    await app.jwtUtils.signAccessToken(
+      { id: a },
+      { sub: 'user-1', clientId: CLIENT_ID }
+    );
     expect(keyReads().length).toBeGreaterThan(0);
   });
 
@@ -348,9 +425,9 @@ describe('tokens are signed and verified per realm (#491)', () => {
 
     // The next boot sets no key variable at all.
     const environment = noKeyVariables();
-    expect(Object.keys(environment).filter((name) => name.startsWith('JWT_'))).toEqual([
-      'JWT_ISSUER',
-    ]);
+    expect(
+      Object.keys(environment).filter((name) => name.startsWith('JWT_'))
+    ).toEqual(['JWT_ISSUER']);
     const second = await boot(environment);
     const after = await accessToken(second, HOST_A);
     expect(decodeProtectedHeader(after)['kid']).toBe(importedKid);
@@ -367,7 +444,10 @@ describe('tokens are signed and verified per realm (#491)', () => {
     delete environment['JWT_PUBLIC_KEY'];
     const app = await boot(environment);
     const a = await realmId(app, E2E_REALM_NAME);
-    const token = await app.jwtUtils.signAccessToken({ id: a }, { sub: 'user-1', clientId: 'c' });
+    const token = await app.jwtUtils.signAccessToken(
+      { id: a },
+      { sub: 'user-1', clientId: 'c' }
+    );
     await expect(
       app.jwtUtils.verifyAccessToken({ id: a, issuer: ISSUER_A }, token)
     ).resolves.toMatchObject({ sub: 'user-1' });
@@ -377,10 +457,17 @@ describe('tokens are signed and verified per realm (#491)', () => {
     await emptyDatabase();
     const app = await boot(noKeyVariables());
     const a = await realmId(app, E2E_REALM_NAME);
-    expect((await storedTokenKeys(app, a)).map((key) => key.algorithm)).toEqual(['ES384', 'RS256']);
-    const token = await app.jwtUtils.signAccessToken({ id: a }, { sub: 'user-1', clientId: 'c' });
+    expect((await storedTokenKeys(app, a)).map((key) => key.algorithm)).toEqual(
+      ['ES384', 'RS256']
+    );
+    const token = await app.jwtUtils.signAccessToken(
+      { id: a },
+      { sub: 'user-1', clientId: 'c' }
+    );
     await expect(
-      jwtVerify(token, createLocalJWKSet(await jwksAt(app, HOST_A)), { issuer: ISSUER_A })
+      jwtVerify(token, createLocalJWKSet(await jwksAt(app, HOST_A)), {
+        issuer: ISSUER_A,
+      })
     ).resolves.toBeDefined();
   });
 
@@ -410,9 +497,13 @@ describe('tokens are signed and verified per realm (#491)', () => {
         pqc_hbs_kid: await setKid(app, a, 'SLH-DSA-SHA2-128f'),
       });
       await expect(
-        app.jwtUtils.verifyHybridAccessToken({ id: a, issuer: ISSUER_A }, hybrid, {
-          requirePqc: true,
-        })
+        app.jwtUtils.verifyHybridAccessToken(
+          { id: a, issuer: ISSUER_A },
+          hybrid,
+          {
+            requirePqc: true,
+          }
+        )
       ).resolves.toMatchObject({ sub: 'user-1' });
     });
 

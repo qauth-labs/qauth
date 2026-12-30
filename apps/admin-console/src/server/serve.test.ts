@@ -32,21 +32,31 @@ beforeAll(async () => {
   mkdirSync(join(dir, 'assets'));
   writeFileSync(join(dir, 'assets', 'app-T3sTHa5h.css'), STYLESHEET);
   writeFileSync(join(dir, 'assets', 'index-T3sTHa5h.js'), SCRIPT);
-  const hashedAssets = staticMiddleware({ dir, maxAge: 31_536_000, immutable: true });
+  const hashedAssets = staticMiddleware({
+    dir,
+    maxAge: 31_536_000,
+    immutable: true,
+  });
   server = serve({
     port: 0,
     hostname: '127.0.0.1',
     silent: true,
     gracefulShutdown: false,
     fetch: createConsoleHandler({
-      render: () => new Response('<p>page</p>', { headers: { 'content-type': 'text/html' } }),
+      render: () =>
+        new Response('<p>page</p>', {
+          headers: { 'content-type': 'text/html' },
+        }),
       assets: (request, next) => hashedAssets(request, next),
       log: () => undefined,
       newNonce: () => NONCE,
     }),
   });
   await server.ready();
-  const address = server.node?.server?.address() as AddressInfo | null | undefined;
+  const address = server.node?.server?.address() as
+    | AddressInfo
+    | null
+    | undefined;
   if (!address) throw new Error('the server is not listening');
   port = address.port;
 });
@@ -66,18 +76,21 @@ function get(
   body: string;
 }> {
   return new Promise((resolve, reject) => {
-    const req = httpRequest({ host: '127.0.0.1', port, path, headers }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (chunk: Buffer) => chunks.push(chunk));
-      res.on('end', () =>
-        resolve({
-          status: res.statusCode ?? 0,
-          headers: res.headers,
-          body: Buffer.concat(chunks).toString('utf8'),
-        })
-      );
-      res.on('error', reject);
-    });
+    const req = httpRequest(
+      { host: '127.0.0.1', port, path, headers },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString('utf8'),
+          })
+        );
+        res.on('error', reject);
+      }
+    );
     req.on('error', reject);
     req.end();
   });
@@ -89,14 +102,20 @@ describe('a file of the client build, served by srvx', () => {
     ['index-T3sTHa5h.js', SCRIPT],
   ] as const) {
     it(`${file}: whole, immutable, with the security headers, and the server still answers`, async () => {
-      for (const headers of [{}, { 'accept-encoding': 'gzip' }] as Record<string, string>[]) {
+      for (const headers of [{}, { 'accept-encoding': 'gzip' }] as Record<
+        string,
+        string
+      >[]) {
         const response = await get(`/assets/${file}`, headers);
         expect(response.status).toBe(200);
-        expect(response.headers['cache-control']).toBe('max-age=31536000, immutable');
+        expect(response.headers['cache-control']).toBe(
+          'max-age=31536000, immutable'
+        );
         for (const [name, value] of Object.entries(securityHeaders(NONCE))) {
           expect(response.headers[name], name).toBe(value);
         }
-        if (headers['accept-encoding'] === undefined) expect(response.body).toBe(content);
+        if (headers['accept-encoding'] === undefined)
+          expect(response.body).toBe(content);
         // Let a failure of the stream after the answer surface before the next request.
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect((await get('/health')).status).toBe(200);

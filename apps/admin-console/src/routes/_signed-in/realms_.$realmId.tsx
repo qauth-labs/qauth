@@ -1,4 +1,12 @@
-import { Alert, Button, buttonVariants, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  buttonVariants,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,7 +24,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   HostForm,
   NO_REALM,
@@ -33,7 +45,11 @@ import {
 } from '../../components/realms';
 import { usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadRealm, type RealmsDone, type RealmView } from '../../server/realms';
+import {
+  loadRealm,
+  type RealmsDone,
+  type RealmView,
+} from '../../server/realms';
 import { useConsoleView } from '../_signed-in';
 
 const realm = createServerOnlyFn(loadRealm);
@@ -60,7 +76,16 @@ export const Route = createFileRoute('/_signed-in/realms_/$realmId')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.realms.realm.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.realms.realm.title')
+          ),
+        },
+      ],
+    };
   },
   component: RealmPage,
 });
@@ -73,12 +98,17 @@ function RealmPage() {
     <ConsoleShell view={view} current="realms" ownRealm>
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/realms')}>{t('admin.realms.back')}</Link>
+          <Link href={usersHref(view, '/realms')}>
+            {t('admin.realms.back')}
+          </Link>
         </p>
         {data.kind === 'shown' ? (
           <RealmScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="realm-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="realm-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="realm-heading"
               heading={t('admin.realms.not-found.heading')}
@@ -86,14 +116,20 @@ function RealmPage() {
             />
           </section>
         ) : (
-          <section aria-labelledby="realm-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="realm-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="realm-heading">
               {t('admin.realms.realm.title')}
             </Heading>
             {data.kind === 'operator-only' ? (
               <RealmsOperatorOnly />
             ) : (
-              <ListFailureNotice failure={data} refused={t('admin.realms.realm.refused')} />
+              <ListFailureNotice
+                failure={data}
+                refused={t('admin.realms.realm.refused')}
+              />
             )}
           </section>
         )}
@@ -117,12 +153,21 @@ interface RealmReview {
   readonly sandbox?: RealmDraft;
 }
 
-function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view: ConsoleView }) {
+function RealmScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownRealm;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const stateName = useRealmStateName();
   const newRealmFields = useNewRealmFields();
-  const sandboxRefusal = useRealmRefusal(view, t('admin.realms.sandbox.conflict'));
+  const sandboxRefusal = useRealmRefusal(
+    view,
+    t('admin.realms.sandbox.conflict')
+  );
   const hostRefusal = useHostRefusal();
   const { realm: held, etag, live, sandbox } = data;
   const [review, setReview] = useState<RealmReview | null>(null);
@@ -146,9 +191,11 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
   }, [review]);
   const busy = review !== null;
   const path = { realmId: held.id };
-  const primary = held.hosts.find((entry) => entry.kind === 'primary')?.host ?? null;
+  const primary =
+    held.hosts.find((entry) => entry.kind === 'primary')?.host ?? null;
   const endpoints = held.hosts.filter((entry) => entry.kind === 'endpoint');
-  const after = (done: RealmsDone) => () => usersHref(view, realmPath(held.id), { done });
+  const after = (done: RealmsDone) => () =>
+    usersHref(view, realmPath(held.id), { done });
 
   const open = (next: RealmReview) => {
     setNotDeleted(false);
@@ -189,15 +236,20 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
       note: t('admin.realms.host.add-effect'),
       next: after('host-added'),
       host,
-      change: describedChange('realms.hosts.add', { path, body: { host } }, data.security, [
-        {
-          path: 'host',
-          label: t('admin.realms.field.endpoint-host'),
-          before: null,
-          after: host,
-          direction: 'loosening',
-        },
-      ]),
+      change: describedChange(
+        'realms.hosts.add',
+        { path, body: { host } },
+        data.security,
+        [
+          {
+            path: 'host',
+            label: t('admin.realms.field.endpoint-host'),
+            before: null,
+            after: host,
+            direction: 'loosening',
+          },
+        ]
+      ),
     });
 
   const reviewRemoveHost = (host: string) =>
@@ -205,15 +257,20 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
       heading: t('admin.realms.host.remove-review', { realm: held.name }),
       note: t('admin.realms.host.remove-effect'),
       next: after('host-removed'),
-      change: describedChange('realms.hosts.remove', { path: { ...path, host } }, data.security, [
-        {
-          path: 'host',
-          label: t('admin.realms.field.endpoint-host'),
-          before: host,
-          after: null,
-          direction: 'tightening',
-        },
-      ]),
+      change: describedChange(
+        'realms.hosts.remove',
+        { path: { ...path, host } },
+        data.security,
+        [
+          {
+            path: 'host',
+            label: t('admin.realms.field.endpoint-host'),
+            before: host,
+            after: null,
+            direction: 'tightening',
+          },
+        ]
+      ),
     });
 
   const reviewSandbox = (draft: RealmDraft) =>
@@ -249,7 +306,9 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
       heading: held.enabled
         ? t('admin.realms.disable.review', { realm: held.name })
         : t('admin.realms.enable.review', { realm: held.name }),
-      note: held.enabled ? t('admin.realms.disable.effect') : t('admin.realms.enable.effect'),
+      note: held.enabled
+        ? t('admin.realms.disable.effect')
+        : t('admin.realms.enable.effect'),
       next: after(held.enabled ? 'disabled' : 'enabled'),
       change: describedChange(
         held.enabled ? 'realms.disable' : 'realms.enable',
@@ -315,14 +374,20 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
           }
         />
         {data.done === null ? null : <RealmDoneNotice done={data.done} />}
-        {held.enabled ? null : <Alert variant="warning">{t('admin.realms.realm.disabled')}</Alert>}
+        {held.enabled ? null : (
+          <Alert variant="warning">{t('admin.realms.realm.disabled')}</Alert>
+        )}
         {moved ? (
           <Alert variant="warning">
             {t('admin.realms.moved')}{' '}
-            <a href={usersHref(view, realmPath(held.id))}>{t('admin.users.moved-action')}</a>
+            <a href={usersHref(view, realmPath(held.id))}>
+              {t('admin.users.moved-action')}
+            </a>
           </Alert>
         ) : null}
-        {notDeleted ? <Alert variant="error">{t('admin.realms.delete.conflict')}</Alert> : null}
+        {notDeleted ? (
+          <Alert variant="error">{t('admin.realms.delete.conflict')}</Alert>
+        ) : null}
         {review === null ? null : (
           <div ref={reviewRef} tabIndex={-1} className="outline-none">
             <ChangeReview
@@ -347,15 +412,27 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
         </div>
       </div>
 
-      <section aria-labelledby="realm-details-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="realm-details-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="realm-details-heading">
           {t('admin.realms.details')}
         </Heading>
         <KeyValueList
           aria-labelledby="realm-details-heading"
           items={[
-            { key: 'id', label: t('admin.realms.field.id'), value: held.id, mono: true },
-            { key: 'state', label: t('admin.realms.field.state'), value: stateName(held.enabled) },
+            {
+              key: 'id',
+              label: t('admin.realms.field.id'),
+              value: held.id,
+              mono: true,
+            },
+            {
+              key: 'state',
+              label: t('admin.realms.field.state'),
+              value: stateName(held.enabled),
+            },
             {
               key: 'issuer',
               label: t('admin.realms.field.issuer'),
@@ -375,10 +452,15 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
             },
           ]}
         />
-        <Text className="text-muted-foreground text-sm">{t('admin.realms.issuer-host.note')}</Text>
+        <Text className="text-muted-foreground text-sm">
+          {t('admin.realms.issuer-host.note')}
+        </Text>
       </section>
 
-      <section aria-labelledby="realm-hosts-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="realm-hosts-heading"
+        className="flex flex-col gap-4"
+      >
         <Heading level={2} id="realm-hosts-heading">
           {t('admin.realms.hosts.heading')}
         </Heading>
@@ -386,7 +468,10 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
         {endpoints.length === 0 ? (
           <Text data-empty>{t('admin.realms.hosts.none')}</Text>
         ) : (
-          <ul aria-labelledby="realm-hosts-heading" className="flex max-w-2xl flex-col gap-2">
+          <ul
+            aria-labelledby="realm-hosts-heading"
+            className="flex max-w-2xl flex-col gap-2"
+          >
             {endpoints.map(({ host }) => (
               <li
                 key={host}
@@ -418,7 +503,10 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
       </section>
 
       {held.operator ? (
-        <section aria-labelledby="realm-operator-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="realm-operator-heading"
+          className="flex flex-col gap-3"
+        >
           <Heading level={2} id="realm-operator-heading">
             {t('admin.realms.operator.heading')}
           </Heading>
@@ -426,7 +514,10 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
         </section>
       ) : (
         <>
-          <section aria-labelledby="realm-sandbox-heading" className="flex flex-col gap-4">
+          <section
+            aria-labelledby="realm-sandbox-heading"
+            className="flex flex-col gap-4"
+          >
             <Heading level={2} id="realm-sandbox-heading">
               {t('admin.realms.sandbox.heading')}
             </Heading>
@@ -441,7 +532,9 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
               <Text data-paired={sandbox.id}>
                 {t('admin.realms.sandbox.has-one')}{' '}
                 <Link href={usersHref(view, realmPath(sandbox.id))}>
-                  {t('admin.realms.sandbox.open-sandbox', { realm: sandbox.name })}
+                  {t('admin.realms.sandbox.open-sandbox', {
+                    realm: sandbox.name,
+                  })}
                 </Link>
               </Text>
             ) : (
@@ -458,21 +551,38 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
             )}
           </section>
 
-          <section aria-labelledby="realm-state-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="realm-state-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={2} id="realm-state-heading">
-              {held.enabled ? t('admin.realms.disable.heading') : t('admin.realms.enable.heading')}
+              {held.enabled
+                ? t('admin.realms.disable.heading')
+                : t('admin.realms.enable.heading')}
             </Heading>
             <Text>
-              {held.enabled ? t('admin.realms.disable.effect') : t('admin.realms.enable.effect')}
+              {held.enabled
+                ? t('admin.realms.disable.effect')
+                : t('admin.realms.enable.effect')}
             </Text>
             <div>
-              <Button type="button" variant="outline" disabled={busy} onClick={reviewSwitch}>
-                {held.enabled ? t('admin.realms.disable.open') : t('admin.realms.enable.open')}
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={reviewSwitch}
+              >
+                {held.enabled
+                  ? t('admin.realms.disable.open')
+                  : t('admin.realms.enable.open')}
               </Button>
             </div>
           </section>
 
-          <section aria-labelledby="realm-delete-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="realm-delete-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={2} id="realm-delete-heading">
               {t('admin.realms.delete.heading')}
             </Heading>
@@ -481,7 +591,9 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
               <Text>
                 {t('admin.realms.delete.sandbox-first')}{' '}
                 <Link href={usersHref(view, realmPath(sandbox.id))}>
-                  {t('admin.realms.sandbox.open-sandbox', { realm: sandbox.name })}
+                  {t('admin.realms.sandbox.open-sandbox', {
+                    realm: sandbox.name,
+                  })}
                 </Link>
               </Text>
             ) : etag === null ? (
@@ -518,17 +630,25 @@ function RealmScreen({ data, view }: { readonly data: ShownRealm; readonly view:
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function RealmDoneNotice({ done }: { readonly done: Exclude<RealmsDone, 'deleted'> }) {
+function RealmDoneNotice({
+  done,
+}: {
+  readonly done: Exclude<RealmsDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'created':
       return <ChangeOutcome>{t('admin.realms.done.created')}</ChangeOutcome>;
     case 'sandbox-created':
-      return <ChangeOutcome>{t('admin.realms.done.sandbox-created')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.realms.done.sandbox-created')}</ChangeOutcome>
+      );
     case 'host-added':
       return <ChangeOutcome>{t('admin.realms.done.host-added')}</ChangeOutcome>;
     case 'host-removed':
-      return <ChangeOutcome>{t('admin.realms.done.host-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.realms.done.host-removed')}</ChangeOutcome>
+      );
     case 'disabled':
       return <ChangeOutcome>{t('admin.realms.done.disabled')}</ChangeOutcome>;
     case 'enabled':

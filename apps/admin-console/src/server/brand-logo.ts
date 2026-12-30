@@ -50,8 +50,14 @@ export async function loadBrandLogos(): Promise<BrandLogosView> {
   const view = await loadConsoleView();
   const { admin } = await requireSignedIn();
   try {
-    const answer = await admin.realms.brand.logos.list({ path: { realmId: view.selected.id } });
-    return { kind: 'shown', light: answer.data.light ?? null, dark: answer.data.dark ?? null };
+    const answer = await admin.realms.brand.logos.list({
+      path: { realmId: view.selected.id },
+    });
+    return {
+      kind: 'shown',
+      light: answer.data.light ?? null,
+      dark: answer.data.dark ?? null,
+    };
   } catch (error) {
     return failureOf(error, 'the console could not read the brand logos');
   }

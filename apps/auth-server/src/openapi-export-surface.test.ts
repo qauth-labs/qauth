@@ -10,9 +10,9 @@ describe('experimentalSurfaceProblem', () => {
   });
 
   it('refuses a default surface that turns an item on', () => {
-    expect(experimentalSurfaceProblem('default', ['oid4vp-1.0-base'], BUILT)).toBe(
-      'the default surface turns experimental items on: oid4vp-1.0-base'
-    );
+    expect(
+      experimentalSurfaceProblem('default', ['oid4vp-1.0-base'], BUILT)
+    ).toBe('the default surface turns experimental items on: oid4vp-1.0-base');
   });
 
   it('accepts a maximal surface that turns every built item on', () => {
@@ -23,7 +23,9 @@ describe('experimentalSurfaceProblem', () => {
     expect(experimentalSurfaceProblem('maximal', [], BUILT)).toBe(
       'the maximal surface leaves experimental items off: oid4vp-1.0-base, sample-feature'
     );
-    expect(experimentalSurfaceProblem('maximal', ['sample-feature'], BUILT)).toBe(
+    expect(
+      experimentalSurfaceProblem('maximal', ['sample-feature'], BUILT)
+    ).toBe(
       'the maximal surface leaves experimental items off: oid4vp-1.0-base'
     );
   });

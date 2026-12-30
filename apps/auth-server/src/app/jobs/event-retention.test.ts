@@ -17,8 +17,19 @@ const FALLBACK = { userEventRetentionDays: 90, adminEventRetentionDays: 365 };
 
 type Batch = Awaited<ReturnType<EventRetentionStore['deleteBatch']>>;
 
-function done(deleted: number, more = false, extra: Partial<Batch> = {}): Batch {
-  return { status: 'done', deleted, more, anchor: null, chainBreak: null, ...extra } as Batch;
+function done(
+  deleted: number,
+  more = false,
+  extra: Partial<Batch> = {}
+): Batch {
+  return {
+    status: 'done',
+    deleted,
+    more,
+    anchor: null,
+    chainBreak: null,
+    ...extra,
+  } as Batch;
 }
 
 function store(batches: Batch[], realms = [REALM_A]) {
@@ -33,13 +44,20 @@ function store(batches: Batch[], realms = [REALM_A]) {
       }))
     ),
     offeredThrough: vi.fn(async (realmId: string) => `position-of-${realmId}`),
-    deleteBatch: vi.fn<EventRetentionStore['deleteBatch']>(async () => queue.shift() ?? done(0)),
+    deleteBatch: vi.fn<EventRetentionStore['deleteBatch']>(
+      async () => queue.shift() ?? done(0)
+    ),
   };
 }
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  return { signal, now: () => NOW, log: log as unknown as FastifyBaseLogger, ...log };
+  return {
+    signal,
+    now: () => NOW,
+    log: log as unknown as FastifyBaseLogger,
+    ...log,
+  };
 }
 
 function job(
@@ -72,8 +90,13 @@ describe('event-retention (#536)', () => {
     await job(retention, [], deleted).run(ctx);
 
     expect(retention.realms).toHaveBeenCalledWith(FALLBACK);
-    expect(retention.offeredThrough).toHaveBeenCalledWith(REALM_A, { kinds: [], destinations: [] });
-    expect(retention.deleteBatch.mock.calls.map(([request]) => request)).toEqual([
+    expect(retention.offeredThrough).toHaveBeenCalledWith(REALM_A, {
+      kinds: [],
+      destinations: [],
+    });
+    expect(
+      retention.deleteBatch.mock.calls.map(([request]) => request)
+    ).toEqual([
       ...[1, 2].map(() => ({
         realmId: REALM_A,
         category: 'user',
@@ -119,7 +142,10 @@ describe('event-retention (#536)', () => {
       {
         kind: 'odd',
         destinations: async () => [
-          { id: 7, realmId: REALM_A } as unknown as { id: string; realmId: string },
+          { id: 7, realmId: REALM_A } as unknown as {
+            id: string;
+            realmId: string;
+          },
         ],
       },
     ];
@@ -138,7 +164,12 @@ describe('event-retention (#536)', () => {
     const retention = store([]);
     const definition = createEventRetentionJob({
       retention: retention as unknown as EventRetentionStore,
-      routes: [{ kind: 'webhook', destinations: async () => [{ id: 'a', realmId: REALM_A }] }],
+      routes: [
+        {
+          kind: 'webhook',
+          destinations: async () => [{ id: 'a', realmId: REALM_A }],
+        },
+      ],
       // `webhook` has a route here, so it stays served whatever the list says.
       unservedKinds: ['ssf', 'webhook'],
       fallback: FALLBACK,
@@ -158,11 +189,9 @@ describe('event-retention (#536)', () => {
 
     await job(retention).run(ctx);
 
-    expect(retention.deleteBatch.mock.calls.map(([request]) => request.realmId)).toEqual([
-      REALM_A,
-      REALM_B,
-      REALM_B,
-    ]);
+    expect(
+      retention.deleteBatch.mock.calls.map(([request]) => request.realmId)
+    ).toEqual([REALM_A, REALM_B, REALM_B]);
     expect(ctx.info).toHaveBeenCalledWith(
       { deleted: { user: 1, admin: 0 }, realms: 2, busyRealms: 1 },
       'event retention ran'
@@ -183,9 +212,9 @@ describe('event-retention (#536)', () => {
 
     await job(retention).run(ctx);
 
-    expect(retention.deleteBatch.mock.calls.map(([request]) => request.before)).toEqual([
-      0, 0, 0, 0,
-    ]);
+    expect(
+      retention.deleteBatch.mock.calls.map(([request]) => request.before)
+    ).toEqual([0, 0, 0, 0]);
     expect(ctx.info).toHaveBeenCalledWith(
       { deleted: { user: 0, admin: 0 }, realms: 2, busyRealms: 0 },
       'event retention ran'
@@ -204,7 +233,12 @@ describe('event-retention (#536)', () => {
     await job(retention).run(ctx);
 
     expect(ctx.error).toHaveBeenCalledWith(
-      { realm: REALM_A, eventId: 'event-id', seq: '42', reason: 'hash_mismatch' },
+      {
+        realm: REALM_A,
+        eventId: 'event-id',
+        seq: '42',
+        reason: 'hash_mismatch',
+      },
       'the admin event chain breaks at its oldest event; retention keeps it and every later admin event'
     );
   });
@@ -217,7 +251,9 @@ describe('event-retention (#536)', () => {
       return done(2, true);
     });
 
-    await expect(job(retention).run(context(controller.signal))).rejects.toThrow('stop');
+    await expect(
+      job(retention).run(context(controller.signal))
+    ).rejects.toThrow('stop');
     expect(retention.deleteBatch).toHaveBeenCalledOnce();
   });
 });

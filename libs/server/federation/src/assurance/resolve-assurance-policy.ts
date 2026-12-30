@@ -69,7 +69,9 @@ export interface ConfiguredIssuerAssurance {
 }
 
 /** Issuer identifier → what credentials from it are worth. */
-export type ConfiguredIssuerAssuranceMap = Readonly<Record<string, ConfiguredIssuerAssurance>>;
+export type ConfiguredIssuerAssuranceMap = Readonly<
+  Record<string, ConfiguredIssuerAssurance>
+>;
 
 /**
  * Minimal structural view of a realm for {@link resolveAssurancePolicy}.
@@ -102,11 +104,15 @@ export interface AssurancePolicyRealmLike {
  */
 export interface AssurancePolicyEnvLike {
   /** `OID4VP_ISSUER_ASSURANCE`: realm name → issuer → assurance statement. */
-  OID4VP_ISSUER_ASSURANCE?: Readonly<Record<string, ConfiguredIssuerAssuranceMap>> | null;
+  OID4VP_ISSUER_ASSURANCE?: Readonly<
+    Record<string, ConfiguredIssuerAssuranceMap>
+  > | null;
 }
 
 /** Levels an operator may configure. `'low'` is not one of them — it is the default. */
-function parseConfiguredLevel(value: unknown): AcrBearingAssuranceLevel | undefined {
+function parseConfiguredLevel(
+  value: unknown
+): AcrBearingAssuranceLevel | undefined {
   if (value !== 'substantial' && value !== 'high') return undefined;
   return value;
 }
@@ -173,7 +179,10 @@ function parseKeyStorageRequirement(
   if (!isAttackPotentialResistance(rawFloor)) return undefined;
   const requiresKeyStorageAttackPotential: AttackPotentialResistance = rawFloor;
 
-  return Object.freeze({ requiresKeyStorage, requiresKeyStorageAttackPotential });
+  return Object.freeze({
+    requiresKeyStorage,
+    requiresKeyStorageAttackPotential,
+  });
 }
 
 /**
@@ -192,15 +201,25 @@ function parseKeyStorageRequirement(
  * than "none of it".
  */
 function toPolicy(candidate: unknown): AssurancePolicy {
-  if (candidate === null || typeof candidate !== 'object' || Array.isArray(candidate)) {
+  if (
+    candidate === null ||
+    typeof candidate !== 'object' ||
+    Array.isArray(candidate)
+  ) {
     return LOW_ONLY_ASSURANCE_POLICY;
   }
 
   const entries: IssuerAssuranceEntry[] = [];
-  for (const [rawIssuer, rawStatement] of Object.entries(candidate as Record<string, unknown>)) {
+  for (const [rawIssuer, rawStatement] of Object.entries(
+    candidate as Record<string, unknown>
+  )) {
     const issuer = canonicalizeIssuerIdentifier(rawIssuer);
     if (issuer === undefined) return LOW_ONLY_ASSURANCE_POLICY;
-    if (rawStatement === null || typeof rawStatement !== 'object' || Array.isArray(rawStatement)) {
+    if (
+      rawStatement === null ||
+      typeof rawStatement !== 'object' ||
+      Array.isArray(rawStatement)
+    ) {
       return LOW_ONLY_ASSURANCE_POLICY;
     }
 
@@ -248,7 +267,8 @@ function lookupEnvAssurance(
   realmName: string
 ): unknown {
   const map = env?.OID4VP_ISSUER_ASSURANCE;
-  if (map === null || map === undefined || typeof map !== 'object') return undefined;
+  if (map === null || map === undefined || typeof map !== 'object')
+    return undefined;
   if (!Object.hasOwn(map, realmName)) return undefined;
   return (map as Record<string, unknown>)[realmName];
 }

@@ -69,7 +69,10 @@ import type { CredentialProvider } from './credential-provider.js';
  * @typeParam TTransaction - what `start()` asks the engine to keep
  * @experimental
  */
-export interface AuthMethod<TConfig = unknown, TTransaction = unknown> extends CredentialProvider {
+export interface AuthMethod<
+  TConfig = unknown,
+  TTransaction = unknown,
+> extends CredentialProvider {
   /**
    * The contract version the method is written against:
    * `qauth-auth-method/1-rc.1`. Its presence is what makes a registered
@@ -259,9 +262,13 @@ export interface AuthMethodSigner {
    * provider (RFC 7523): `iss` and `sub` are the client id the realm's config
    * names, `aud` is `audience`.
    */
-  signClientAssertion(request: AuthMethodClientAssertionRequest): Promise<string>;
+  signClientAssertion(
+    request: AuthMethodClientAssertionRequest
+  ): Promise<string>;
   /** The public keys of those assertions, for the provider to register or fetch. */
-  getUpstreamJwks(): Promise<{ readonly keys: readonly Readonly<Record<string, unknown>>[] }>;
+  getUpstreamJwks(): Promise<{
+    readonly keys: readonly Readonly<Record<string, unknown>>[];
+  }>;
 }
 
 /**
@@ -424,7 +431,9 @@ export interface AuthMethodBounceRoute extends AuthMethodRouteBase {
  *
  * @experimental
  */
-export type AuthMethodParameters = Readonly<Record<string, string | readonly string[]>>;
+export type AuthMethodParameters = Readonly<
+  Record<string, string | readonly string[]>
+>;
 
 /**
  * A request to one of a method's routes, as the method sees it: its
@@ -444,7 +453,9 @@ export interface AuthMethodRouteRequest {
  *
  * @experimental
  */
-export interface AuthMethodCallbackRequest<TTransaction = unknown> extends AuthMethodRouteRequest {
+export interface AuthMethodCallbackRequest<
+  TTransaction = unknown,
+> extends AuthMethodRouteRequest {
   /**
    * The transaction `start()` returned for this method, which the request's
    * flow cookie names, taken: a second request never sees it again. Always

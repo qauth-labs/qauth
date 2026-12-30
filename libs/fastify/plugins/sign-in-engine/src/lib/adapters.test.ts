@@ -1,6 +1,9 @@
 import { createHmac, hkdfSync } from 'node:crypto';
 
-import { createSignInEngine, type SignInAuditRecord } from '@qauth-labs/server-sign-in-engine';
+import {
+  createSignInEngine,
+  type SignInAuditRecord,
+} from '@qauth-labs/server-sign-in-engine';
 import {
   FakeDirectory,
   fakeIdentifierDigest,
@@ -23,7 +26,10 @@ import {
   createRepositoryAddressVerifier,
 } from './address-verifier';
 import { signInAuditEvent, WRONG_TOTP_CODE } from './audit-events';
-import { type BreachCheckResult, createRealmBreachCheck } from './breached-passwords';
+import {
+  type BreachCheckResult,
+  createRealmBreachCheck,
+} from './breached-passwords';
 import { signInEnginePlugin } from './fastify-plugin-sign-in-engine';
 import {
   createCookieSecretEmailCodeDigest,
@@ -57,7 +63,11 @@ function stubStores(
           claimedAt?: number | null;
         }
       | undefined;
-    passkeys: { realmId: string; disabledAt?: number | null; newUntil?: number | null }[];
+    passkeys: {
+      realmId: string;
+      disabledAt?: number | null;
+      newUntil?: number | null;
+    }[];
     upstreams: Record<string, unknown>[];
     grants: unknown[];
     disabledAt: number | null;
@@ -81,7 +91,11 @@ function stubStores(
           claimedAt?: number | null;
         }
       | undefined,
-    passkeys: [] as { realmId: string; disabledAt?: number | null; newUntil?: number | null }[],
+    passkeys: [] as {
+      realmId: string;
+      disabledAt?: number | null;
+      newUntil?: number | null;
+    }[],
     upstreams: [] as Record<string, unknown>[],
     grants: [] as unknown[],
     disabledAt: null as number | null,
@@ -167,7 +181,9 @@ function stubStores(
   return { repos, calls };
 }
 
-const log = () => ({ error: vi.fn<(details: Record<string, unknown>, message: string) => void>() });
+const log = () => ({
+  error: vi.fn<(details: Record<string, unknown>, message: string) => void>(),
+});
 
 describe('the repository account directory', () => {
   it('names no account when the identifier has no password credential in the realm', async () => {
@@ -178,7 +194,10 @@ describe('the repository account directory', () => {
   });
 
   it('reads only the credential and the user before the password is checked', async () => {
-    const { repos, calls } = stubStores({ passkeys: [{ realmId: REALM }], grants: [{}] });
+    const { repos, calls } = stubStores({
+      passkeys: [{ realmId: REALM }],
+      grants: [{}],
+    });
     const directory = createRepositoryAccountDirectory(repos, log());
     expect(await directory.findByIdentifier(REALM, IDENTIFIER)).toEqual({
       userId: USER,
@@ -188,7 +207,10 @@ describe('the repository account directory', () => {
       unclaimed: false,
       password: { disabled: false, hash: 'hash' },
     });
-    expect(calls).toEqual([`credential:${REALM}:password:${IDENTIFIER}`, `user:${REALM}:${USER}`]);
+    expect(calls).toEqual([
+      `credential:${REALM}:password:${IDENTIFIER}`,
+      `user:${REALM}:${USER}`,
+    ]);
   });
 
   it('reads every factor and the admin grants of the user a factor proved', async () => {
@@ -214,27 +236,51 @@ describe('the repository account directory', () => {
     });
     const { repos: none } = stubStores({ user: undefined });
     expect(
-      await createRepositoryAccountDirectory(none, log()).findByUserId(REALM, USER)
+      await createRepositoryAccountDirectory(none, log()).findByUserId(
+        REALM,
+        USER
+      )
     ).toBeNull();
   });
 
   it('names each passkey, with the end of its window while it has one (#1064)', async () => {
     const { repos } = stubStores({
-      passkeys: [{ realmId: REALM, newUntil: 1_800_000_000_000 }, { realmId: REALM }],
+      passkeys: [
+        { realmId: REALM, newUntil: 1_800_000_000_000 },
+        { realmId: REALM },
+      ],
     });
-    const account = await createRepositoryAccountDirectory(repos, log()).findByUserId(REALM, USER);
-    expect(account?.factors.filter((factor) => factor.type === 'passkey')).toEqual([
-      { type: 'passkey', disabled: false, credentialId: 'passkey-0', newUntil: 1_800_000_000_000 },
+    const account = await createRepositoryAccountDirectory(
+      repos,
+      log()
+    ).findByUserId(REALM, USER);
+    expect(
+      account?.factors.filter((factor) => factor.type === 'passkey')
+    ).toEqual([
+      {
+        type: 'passkey',
+        disabled: false,
+        credentialId: 'passkey-0',
+        newUntil: 1_800_000_000_000,
+      },
       { type: 'passkey', disabled: false, credentialId: 'passkey-1' },
     ]);
   });
 
   it('reads the pending required actions of the proved account (#635)', async () => {
     const { repos, calls } = stubStores({
-      actions: ['update_password', 'setup_mfa', 'no_such_action', 'update_password'],
+      actions: [
+        'update_password',
+        'setup_mfa',
+        'no_such_action',
+        'update_password',
+      ],
     });
     const errors = log();
-    const account = await createRepositoryAccountDirectory(repos, errors).findByUserId(REALM, USER);
+    const account = await createRepositoryAccountDirectory(
+      repos,
+      errors
+    ).findByUserId(REALM, USER);
     expect(account?.requiredActions).toEqual(['update_password', 'setup_mfa']);
     expect(calls).toContain(`actions:${REALM}:${USER}`);
     // An action the engine does not know is reported, never a reason to drop the others.
@@ -244,8 +290,13 @@ describe('the repository account directory', () => {
     );
     // None is read before a factor proved the account.
     const before = stubStores({ actions: ['update_password'] });
-    await createRepositoryAccountDirectory(before.repos, log()).findByIdentifier(REALM, IDENTIFIER);
-    expect(before.calls.some((call) => call.startsWith('actions:'))).toBe(false);
+    await createRepositoryAccountDirectory(
+      before.repos,
+      log()
+    ).findByIdentifier(REALM, IDENTIFIER);
+    expect(before.calls.some((call) => call.startsWith('actions:'))).toBe(
+      false
+    );
   });
 
   it('names who asked for the password update, from its first row (#645)', async () => {
@@ -254,33 +305,50 @@ describe('the repository account directory', () => {
         stubStores({ actions, actionSources }).repos,
         log()
       ).findByUserId(REALM, USER);
-    expect((await read(['update_password'], ['user_report']))?.updatePasswordSource).toBe(
-      'user_report'
-    );
     expect(
-      (await read(['setup_mfa', 'update_password'], ['user_report', 'admin']))?.updatePasswordSource
+      (await read(['update_password'], ['user_report']))?.updatePasswordSource
+    ).toBe('user_report');
+    expect(
+      (await read(['setup_mfa', 'update_password'], ['user_report', 'admin']))
+        ?.updatePasswordSource
     ).toBe('admin');
     // A source the engine does not know names none; the action still counts.
     const unknown = await read(['update_password'], ['someone_else']);
     expect(unknown?.requiredActions).toEqual(['update_password']);
     expect(unknown).not.toHaveProperty('updatePasswordSource');
     // No update asked for: no source.
-    expect(await read(['setup_mfa'], ['admin'])).not.toHaveProperty('updatePasswordSource');
+    expect(await read(['setup_mfa'], ['admin'])).not.toHaveProperty(
+      'updatePasswordSource'
+    );
   });
 
   it('reads the proved account as unverified while its password credential is (#638)', async () => {
-    const unverified = stubStores({ credential: { password_hash: 'hash', email_verified: false } });
+    const unverified = stubStores({
+      credential: { password_hash: 'hash', email_verified: false },
+    });
     expect(
-      await createRepositoryAccountDirectory(unverified.repos, log()).findByUserId(REALM, USER)
+      await createRepositoryAccountDirectory(
+        unverified.repos,
+        log()
+      ).findByUserId(REALM, USER)
     ).toMatchObject({ verified: false });
     const unreadable = stubStores({ credential: { password_hash: 42 } });
     expect(
-      await createRepositoryAccountDirectory(unreadable.repos, log()).findByUserId(REALM, USER)
+      await createRepositoryAccountDirectory(
+        unreadable.repos,
+        log()
+      ).findByUserId(REALM, USER)
     ).toMatchObject({ verified: false });
     // A passkey-only account has no address to prove.
-    const passkeyOnly = stubStores({ credential: undefined, passkeys: [{ realmId: REALM }] });
+    const passkeyOnly = stubStores({
+      credential: undefined,
+      passkeys: [{ realmId: REALM }],
+    });
     expect(
-      await createRepositoryAccountDirectory(passkeyOnly.repos, log()).findByUserId(REALM, USER)
+      await createRepositoryAccountDirectory(
+        passkeyOnly.repos,
+        log()
+      ).findByUserId(REALM, USER)
     ).toMatchObject({ verified: true });
   });
 
@@ -289,7 +357,10 @@ describe('the repository account directory', () => {
       credential: { password_hash: 'hash', email_verified: false },
       user: { id: USER, enabled: true, operatorVerifiedAt: 1_800_000_000_000 },
     });
-    const directory = createRepositoryAccountDirectory(operatorVerified.repos, log());
+    const directory = createRepositoryAccountDirectory(
+      operatorVerified.repos,
+      log()
+    );
     // The gate reads `verified`; a reset reads `addressProved`.
     expect(await directory.findByIdentifier(REALM, IDENTIFIER)).toMatchObject({
       verified: true,
@@ -303,10 +374,10 @@ describe('the repository account directory', () => {
 
   it('reads an account its password created, neither its address nor itself verified, as unclaimed (#641)', async () => {
     const read = async (overrides: Parameters<typeof stubStores>[0]) =>
-      createRepositoryAccountDirectory(stubStores(overrides).repos, log()).findByIdentifier(
-        REALM,
-        IDENTIFIER
-      );
+      createRepositoryAccountDirectory(
+        stubStores(overrides).repos,
+        log()
+      ).findByIdentifier(REALM, IDENTIFIER);
     const unproved = { password_hash: 'hash', email_verified: false };
     expect(await read({ credential: unproved })).toMatchObject({
       verified: false,
@@ -318,7 +389,11 @@ describe('the repository account directory', () => {
     expect(
       await read({
         credential: unproved,
-        user: { id: USER, enabled: true, operatorVerifiedAt: 1_800_000_000_000 },
+        user: {
+          id: USER,
+          enabled: true,
+          operatorVerifiedAt: 1_800_000_000_000,
+        },
       })
     ).toMatchObject({ unclaimed: false });
     // An address proved before an admin changed it: a reset does not reach it,
@@ -328,7 +403,11 @@ describe('the repository account directory', () => {
         credential: unproved,
         user: { id: USER, enabled: true, claimedAt: 1_800_000_000_000 },
       })
-    ).toMatchObject({ verified: false, addressProved: false, unclaimed: false });
+    ).toMatchObject({
+      verified: false,
+      addressProved: false,
+      unclaimed: false,
+    });
     expect(await read({ credential: unproved, primary: false })).toMatchObject({
       verified: false,
       unclaimed: false,
@@ -345,9 +424,15 @@ describe('the repository account directory', () => {
         log()
       ).findByUserId(REALM, USER);
     expect(
-      await read({ kind: 'upstream', iss: 'https://idp.example', verified: true })
+      await read({
+        kind: 'upstream',
+        iss: 'https://idp.example',
+        verified: true,
+      })
     ).toMatchObject({ verified: true, factors: [] });
-    expect(await read({ kind: 'upstream', verified: false })).toMatchObject({ verified: false });
+    expect(await read({ kind: 'upstream', verified: false })).toMatchObject({
+      verified: false,
+    });
     // Malformed: not verified.
     expect(await read({ kind: 'upstream' })).toMatchObject({ verified: false });
   });
@@ -358,42 +443,62 @@ describe('the repository account directory', () => {
       user: { id: USER, enabled: false },
     });
     expect(
-      await createRepositoryAccountDirectory(repos, log()).findByIdentifier(REALM, IDENTIFIER)
+      await createRepositoryAccountDirectory(repos, log()).findByIdentifier(
+        REALM,
+        IDENTIFIER
+      )
     ).toMatchObject({ enabled: false, verified: false });
   });
 
   it("carries the credential's normalisation marker to the password step (#634)", async () => {
     const { repos } = stubStores({
-      credential: { password_hash: 'hash', email_verified: true, password_normalization: 'nfc' },
+      credential: {
+        password_hash: 'hash',
+        email_verified: true,
+        password_normalization: 'nfc',
+      },
     });
     expect(
-      await createRepositoryAccountDirectory(repos, log()).findByIdentifier(REALM, IDENTIFIER)
-    ).toMatchObject({ password: { disabled: false, hash: 'hash', normalization: 'nfc' } });
+      await createRepositoryAccountDirectory(repos, log()).findByIdentifier(
+        REALM,
+        IDENTIFIER
+      )
+    ).toMatchObject({
+      password: { disabled: false, hash: 'hash', normalization: 'nfc' },
+    });
 
     // A credential from before the marker has none.
     const { repos: legacy } = stubStores({});
-    const account = await createRepositoryAccountDirectory(legacy, log()).findByIdentifier(
-      REALM,
-      IDENTIFIER
-    );
+    const account = await createRepositoryAccountDirectory(
+      legacy,
+      log()
+    ).findByIdentifier(REALM, IDENTIFIER);
     expect(account?.password).not.toHaveProperty('normalization');
   });
 
   it('gives an unreadable credential no hash, and logs it without its data', async () => {
     const { repos } = stubStores({ credential: { password_hash: 42 } });
     const logger = log();
-    const account = await createRepositoryAccountDirectory(repos, logger).findByIdentifier(
-      REALM,
-      IDENTIFIER
+    const account = await createRepositoryAccountDirectory(
+      repos,
+      logger
+    ).findByIdentifier(REALM, IDENTIFIER);
+    expect(account).toMatchObject({
+      verified: false,
+      password: { disabled: false, hash: null },
+    });
+    expect(logger.error).toHaveBeenCalledWith(
+      { credentialId: 'cred-1' },
+      expect.any(String)
     );
-    expect(account).toMatchObject({ verified: false, password: { disabled: false, hash: null } });
-    expect(logger.error).toHaveBeenCalledWith({ credentialId: 'cred-1' }, expect.any(String));
   });
 
   it('ignores a disabled mark while the hard action is unarmed, and says so', async () => {
     const { repos } = stubStores({ disabledAt: 1_793_491_200_000 });
     const armed = vi.fn(async () => false);
-    const directory = createRepositoryAccountDirectory(repos, log(), { hardActionArmed: armed });
+    const directory = createRepositoryAccountDirectory(repos, log(), {
+      hardActionArmed: armed,
+    });
     expect(await directory.findByIdentifier(REALM, IDENTIFIER)).toMatchObject({
       password: { disabled: false, hash: 'hash', ignoredMark: true },
     });
@@ -403,14 +508,21 @@ describe('the repository account directory', () => {
     });
     // With no arming at all, never armed.
     expect(
-      await createRepositoryAccountDirectory(repos, log()).findByIdentifier(REALM, IDENTIFIER)
+      await createRepositoryAccountDirectory(repos, log()).findByIdentifier(
+        REALM,
+        IDENTIFIER
+      )
     ).toMatchObject({ password: { disabled: false, ignoredMark: true } });
   });
 
   it('honours a passkey’s mark whatever the arming: its assertions are refused (#651)', async () => {
-    const { repos } = stubStores({ passkeys: [{ realmId: REALM, disabledAt: 1 }] });
+    const { repos } = stubStores({
+      passkeys: [{ realmId: REALM, disabledAt: 1 }],
+    });
     const armed = vi.fn(async () => false);
-    const directory = createRepositoryAccountDirectory(repos, log(), { hardActionArmed: armed });
+    const directory = createRepositoryAccountDirectory(repos, log(), {
+      hardActionArmed: armed,
+    });
     expect(await directory.findByUserId(REALM, USER)).toMatchObject({
       factors: [
         { type: 'password', disabled: false },
@@ -422,8 +534,14 @@ describe('the repository account directory', () => {
   });
 
   it('names no identifier for an account with no password credential (#651)', async () => {
-    const { repos } = stubStores({ credential: undefined, passkeys: [{ realmId: REALM }] });
-    const account = await createRepositoryAccountDirectory(repos, log()).findByUserId(REALM, USER);
+    const { repos } = stubStores({
+      credential: undefined,
+      passkeys: [{ realmId: REALM }],
+    });
+    const account = await createRepositoryAccountDirectory(
+      repos,
+      log()
+    ).findByUserId(REALM, USER);
     expect(account).not.toHaveProperty('identifier');
   });
 
@@ -457,10 +575,9 @@ describe('the repository account directory', () => {
     expect(armed).not.toHaveBeenCalled();
     const { repos: marked } = stubStores({ disabledAt: 1 });
     await expect(
-      createRepositoryAccountDirectory(marked, log(), { hardActionArmed: armed }).findByIdentifier(
-        REALM,
-        IDENTIFIER
-      )
+      createRepositoryAccountDirectory(marked, log(), {
+        hardActionArmed: armed,
+      }).findByIdentifier(REALM, IDENTIFIER)
     ).rejects.toThrow('settings unreadable');
   });
 
@@ -468,9 +585,15 @@ describe('the repository account directory', () => {
     const { repos } = stubStores({ user: undefined });
     const logger = log();
     expect(
-      await createRepositoryAccountDirectory(repos, logger).findByIdentifier(REALM, IDENTIFIER)
+      await createRepositoryAccountDirectory(repos, logger).findByIdentifier(
+        REALM,
+        IDENTIFIER
+      )
     ).toBeNull();
-    expect(logger.error).toHaveBeenCalledWith({ credentialId: 'cred-1' }, expect.any(String));
+    expect(logger.error).toHaveBeenCalledWith(
+      { credentialId: 'cred-1' },
+      expect.any(String)
+    );
   });
 });
 
@@ -478,7 +601,9 @@ describe('the Argon2id password verifier', () => {
   function hasher() {
     return {
       hashPassword: vi.fn(async (password: string) => `hash:${password}`),
-      verifyPassword: vi.fn(async (hash: string, plain: string) => hash === `hash:${plain}`),
+      verifyPassword: vi.fn(
+        async (hash: string, plain: string) => hash === `hash:${plain}`
+      ),
     };
   }
 
@@ -507,15 +632,21 @@ describe('the Argon2id password verifier', () => {
     const argon = hasher();
     const verifier = createArgon2PasswordVerifier(argon, log());
     await verifier.verify('hash:right', 'right');
-    expect(argon.verifyPassword).toHaveBeenLastCalledWith('hash:right', 'right', {
-      queue: 'sign_in',
-    });
+    expect(argon.verifyPassword).toHaveBeenLastCalledWith(
+      'hash:right',
+      'right',
+      {
+        queue: 'sign_in',
+      }
+    );
     const full = Object.assign(new Error('The Argon2 queue is full'), {
       name: 'Argon2QueueFullError',
     });
     argon.verifyPassword.mockRejectedValue(full);
     const busy = { name: 'PasswordCheckBusyError', cause: full };
-    await expect(verifier.verify('hash:right', 'right')).rejects.toMatchObject(busy);
+    await expect(verifier.verify('hash:right', 'right')).rejects.toMatchObject(
+      busy
+    );
     await expect(verifier.verifyDecoy('guess')).rejects.toMatchObject(busy);
     // Any other failure stays what it is.
     const broken = new Error('argon2 failed');
@@ -557,7 +688,9 @@ describe('the Argon2id password verifier', () => {
     const argon = hasher();
     argon.verifyPassword.mockRejectedValue(new Error('thread pool gone'));
     const verifier = createArgon2PasswordVerifier(argon, log());
-    await expect(verifier.verify('hash:x', 'x')).rejects.toThrow('thread pool gone');
+    await expect(verifier.verify('hash:x', 'x')).rejects.toThrow(
+      'thread pool gone'
+    );
     await expect(verifier.verifyDecoy('x')).rejects.toThrow('thread pool gone');
   });
 });
@@ -569,7 +702,10 @@ describe('the identifier HMAC', () => {
     return {
       getCookieSecrets: vi.fn(async () => ({
         current: { kid: 'cookie-1', secret: Buffer.from(secret) },
-        previous: { kid: 'cookie-0', secret: Buffer.from('the retired cookie secret') },
+        previous: {
+          kid: 'cookie-0',
+          secret: Buffer.from('the retired cookie secret'),
+        },
       })),
     };
   }
@@ -578,40 +714,64 @@ describe('the identifier HMAC', () => {
     const source = signer();
     const digest = createCookieSecretIdentifierDigest(source);
     const value = await digest({ realmId: REALM, identifier: IDENTIFIER });
-    const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), IDENTIFIER_HMAC_LABEL, 32));
+    const key = Buffer.from(
+      hkdfSync('sha256', secret, Buffer.alloc(0), IDENTIFIER_HMAC_LABEL, 32)
+    );
     expect(value).toBe(
-      createHmac('sha256', key).update(`${REALM}\u0000${IDENTIFIER}`).digest('base64url')
+      createHmac('sha256', key)
+        .update(`${REALM}\u0000${IDENTIFIER}`)
+        .digest('base64url')
     );
     expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(source.getCookieSecrets).toHaveBeenCalledWith('web', REALM);
     // Both secrets the signer handed over are wiped once used.
     const handed = await defined(source.getCookieSecrets.mock.results[0]).value;
-    expect(handed.current.secret.every((byte: number) => byte === 0)).toBe(true);
-    expect(handed.previous.secret.every((byte: number) => byte === 0)).toBe(true);
+    expect(handed.current.secret.every((byte: number) => byte === 0)).toBe(
+      true
+    );
+    expect(handed.previous.secret.every((byte: number) => byte === 0)).toBe(
+      true
+    );
   });
 
   it('is neither a cookie signature under the same secret nor the same in two realms', async () => {
     const digest = createCookieSecretIdentifierDigest(signer());
     const value = await digest({ realmId: REALM, identifier: IDENTIFIER });
-    expect(value).not.toBe(createHmac('sha256', secret).update(IDENTIFIER).digest('base64url'));
-    // The key is not the cookie signature of the label under the same secret.
-    const signedLabel = createHmac('sha256', secret).update(IDENTIFIER_HMAC_LABEL).digest();
     expect(value).not.toBe(
-      createHmac('sha256', signedLabel).update(`${REALM}\u0000${IDENTIFIER}`).digest('base64url')
+      createHmac('sha256', secret).update(IDENTIFIER).digest('base64url')
     );
-    expect(await digest({ realmId: OTHER_REALM, identifier: IDENTIFIER })).not.toBe(value);
-    expect(await digest({ realmId: REALM, identifier: 'bob@example.com' })).not.toBe(value);
+    // The key is not the cookie signature of the label under the same secret.
+    const signedLabel = createHmac('sha256', secret)
+      .update(IDENTIFIER_HMAC_LABEL)
+      .digest();
+    expect(value).not.toBe(
+      createHmac('sha256', signedLabel)
+        .update(`${REALM}\u0000${IDENTIFIER}`)
+        .digest('base64url')
+    );
+    expect(
+      await digest({ realmId: OTHER_REALM, identifier: IDENTIFIER })
+    ).not.toBe(value);
+    expect(
+      await digest({ realmId: REALM, identifier: 'bob@example.com' })
+    ).not.toBe(value);
   });
 
   it('derives the end-user IP key under a label of its own, as the signer’s local caller', async () => {
     const source = signer();
-    const ipDigest = createCookieSecretIdentifierDigest(source, 'local', END_USER_IP_HMAC_LABEL);
+    const ipDigest = createCookieSecretIdentifierDigest(
+      source,
+      'local',
+      END_USER_IP_HMAC_LABEL
+    );
     const value = await ipDigest({ realmId: REALM, identifier: '203.0.113.7' });
     const key = Buffer.from(
       hkdfSync('sha256', secret, Buffer.alloc(0), END_USER_IP_HMAC_LABEL, 32)
     );
     expect(value).toBe(
-      createHmac('sha256', key).update(`${REALM}\u0000203.0.113.7`).digest('base64url')
+      createHmac('sha256', key)
+        .update(`${REALM}\u0000203.0.113.7`)
+        .digest('base64url')
     );
     expect(source.getCookieSecrets).toHaveBeenCalledWith('local', REALM);
     expect(value).not.toBe(
@@ -636,7 +796,9 @@ describe('the digests over a derived key (#497)', () => {
     return {
       handed,
       derivedKey: vi.fn(async (_realmId: string, label: string) => {
-        const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), label, 32));
+        const key = Buffer.from(
+          hkdfSync('sha256', secret, Buffer.alloc(0), label, 32)
+        );
         handed.push(key);
         return key;
       }),
@@ -672,7 +834,10 @@ describe('the digests over a derived key (#497)', () => {
     expect(await createDerivedKeyEmailCodeDigest(source)(code)).toBe(
       await createCookieSecretEmailCodeDigest(cookieSource())(code)
     );
-    expect(source.derivedKey).toHaveBeenCalledWith(REALM, EMAIL_CODE_HMAC_LABEL);
+    expect(source.derivedKey).toHaveBeenCalledWith(
+      REALM,
+      EMAIL_CODE_HMAC_LABEL
+    );
   });
 });
 
@@ -688,8 +853,14 @@ describe('the email-code HMAC (#638)', () => {
   it('is HMAC-SHA-256 under a key of its own label, over realm, salt and code', async () => {
     const source = signer();
     const digest = createCookieSecretEmailCodeDigest(source);
-    const value = await digest({ realmId: REALM, salt: 's'.repeat(22), code: '012345' });
-    const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), EMAIL_CODE_HMAC_LABEL, 32));
+    const value = await digest({
+      realmId: REALM,
+      salt: 's'.repeat(22),
+      code: '012345',
+    });
+    const key = Buffer.from(
+      hkdfSync('sha256', secret, Buffer.alloc(0), EMAIL_CODE_HMAC_LABEL, 32)
+    );
     expect(value).toBe(
       createHmac('sha256', key)
         .update(`${REALM}\u0000${'s'.repeat(22)}\u0000012345`)
@@ -698,14 +869,24 @@ describe('the email-code HMAC (#638)', () => {
     expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(source.getCookieSecrets).toHaveBeenCalledWith('web', REALM);
     const handed = await defined(source.getCookieSecrets.mock.results[0]).value;
-    expect(handed.current.secret.every((byte: number) => byte === 0)).toBe(true);
+    expect(handed.current.secret.every((byte: number) => byte === 0)).toBe(
+      true
+    );
     // Another salt, another code or another realm is another digest.
     const again = createCookieSecretEmailCodeDigest(signer());
-    expect(await again({ realmId: REALM, salt: 't'.repeat(22), code: '012345' })).not.toBe(value);
-    expect(await again({ realmId: REALM, salt: 's'.repeat(22), code: '012346' })).not.toBe(value);
-    expect(await again({ realmId: OTHER_REALM, salt: 's'.repeat(22), code: '012345' })).not.toBe(
-      value
-    );
+    expect(
+      await again({ realmId: REALM, salt: 't'.repeat(22), code: '012345' })
+    ).not.toBe(value);
+    expect(
+      await again({ realmId: REALM, salt: 's'.repeat(22), code: '012346' })
+    ).not.toBe(value);
+    expect(
+      await again({
+        realmId: OTHER_REALM,
+        salt: 's'.repeat(22),
+        code: '012345',
+      })
+    ).not.toBe(value);
   });
 });
 
@@ -724,13 +905,27 @@ describe('the repository address verifier (#638)', () => {
     }> = {}
   ) {
     const state = {
-      credential: { id: 'cred-1', userId: USER } as { id: string; userId: string } | undefined,
-      user: { id: USER, enabled: true } as { id: string; enabled: boolean } | undefined,
+      credential: { id: 'cred-1', userId: USER } as
+        | { id: string; userId: string }
+        | undefined,
+      user: { id: USER, enabled: true } as
+        | { id: string; enabled: boolean }
+        | undefined,
       attribute: { verified: true } as unknown,
       upstreams: [
-        { id: 'up-1', realmId: REALM, credentialData: { kind: 'upstream', verified: false } },
-      ] as readonly { id: string; realmId: string; credentialData: Record<string, unknown> }[],
-      attributes: [{ attrKey: 'email', attrValue: 'Alice@Example.com' }] as readonly {
+        {
+          id: 'up-1',
+          realmId: REALM,
+          credentialData: { kind: 'upstream', verified: false },
+        },
+      ] as readonly {
+        id: string;
+        realmId: string;
+        credentialData: Record<string, unknown>;
+      }[],
+      attributes: [
+        { attrKey: 'email', attrValue: 'Alice@Example.com' },
+      ] as readonly {
         attrKey: string;
         attrValue: string;
       }[],
@@ -739,8 +934,15 @@ describe('the repository address verifier (#638)', () => {
     const calls: string[] = [];
     const repos: AddressVerifierRepositories<string> = {
       userCredentials: {
-        findByRealmProviderSub: async (realmId, providerType, externalSub, tx) => {
-          calls.push(`credential:${realmId}:${providerType}:${externalSub}:${tx}`);
+        findByRealmProviderSub: async (
+          realmId,
+          providerType,
+          externalSub,
+          tx
+        ) => {
+          calls.push(
+            `credential:${realmId}:${providerType}:${externalSub}:${tx}`
+          );
           return state.credential;
         },
         setEmailVerified: async (id, tx) => {
@@ -751,7 +953,9 @@ describe('the repository address verifier (#638)', () => {
           return state.upstreams;
         },
         updateCredentialData: async (id, credentialData, tx) => {
-          calls.push(`updateCredentialData:${id}:${JSON.stringify(credentialData)}:${tx}`);
+          calls.push(
+            `updateCredentialData:${id}:${JSON.stringify(credentialData)}:${tx}`
+          );
         },
       },
       users: {
@@ -766,16 +970,21 @@ describe('the repository address verifier (#638)', () => {
           return state.attributes;
         },
         setVerified: async (userId, source, attrKey, verified, tx) => {
-          calls.push(`attribute:${userId}:${source}:${attrKey}:${verified}:${tx}`);
+          calls.push(
+            `attribute:${userId}:${source}:${attrKey}:${verified}:${tx}`
+          );
           return state.attribute;
         },
         setProved: async (userId, source, attrKey, proof, tx) => {
-          calls.push(`proved:${userId}:${source}:${attrKey}:${JSON.stringify(proof)}:${tx}`);
+          calls.push(
+            `proved:${userId}:${source}:${attrKey}:${JSON.stringify(proof)}:${tx}`
+          );
           return state.attribute;
         },
       },
     };
-    const transaction = async <T>(work: (tx: string) => Promise<T>) => work('tx-1');
+    const transaction = async <T>(work: (tx: string) => Promise<T>) =>
+      work('tx-1');
     const warn = vi.fn();
     return {
       verifier: createRepositoryAddressVerifier(repos, transaction, { warn }),
@@ -799,20 +1008,30 @@ describe('the repository address verifier (#638)', () => {
 
   it("writes nothing for another user's address, an unknown one, or a disabled user", async () => {
     for (const [overrides, reason] of [
-      [{ credential: { id: 'cred-2', userId: 'someone-else' } }, 'subject_mismatch'],
+      [
+        { credential: { id: 'cred-2', userId: 'someone-else' } },
+        'subject_mismatch',
+      ],
       [{ credential: undefined }, 'subject_mismatch'],
       [{ user: undefined }, 'subject_mismatch'],
       [{ user: { id: USER, enabled: false } }, 'account_disabled'],
     ] as const) {
       const { verifier, calls } = stubWrites(overrides);
-      expect(await verifier.markVerified(input)).toEqual({ kind: 'refused', reason });
-      expect(calls.filter((call) => !/^(credential|user):/.test(call))).toEqual([]);
+      expect(await verifier.markVerified(input)).toEqual({
+        kind: 'refused',
+        reason,
+      });
+      expect(calls.filter((call) => !/^(credential|user):/.test(call))).toEqual(
+        []
+      );
     }
   });
 
   it("marks an upstream provider's credential and its email attribute verified (#639)", async () => {
     const { verifier, calls } = stubWrites();
-    expect(await verifier.markVerified({ ...input, upstream: 'oidc_corp' })).toEqual({
+    expect(
+      await verifier.markVerified({ ...input, upstream: 'oidc_corp' })
+    ).toEqual({
       kind: 'verified',
     });
     expect(calls).toEqual([
@@ -827,7 +1046,9 @@ describe('the repository address verifier (#638)', () => {
   it("writes nothing for an upstream account whose address is not the provider's, or in another realm (#639)", async () => {
     for (const [overrides, reason] of [
       [
-        { attributes: [{ attrKey: 'email', attrValue: 'mallory@example.com' }] },
+        {
+          attributes: [{ attrKey: 'email', attrValue: 'mallory@example.com' }],
+        },
         'subject_mismatch',
       ],
       [{ attributes: [] }, 'subject_mismatch'],
@@ -846,11 +1067,15 @@ describe('the repository address verifier (#638)', () => {
       [{ user: { id: USER, enabled: false } }, 'account_disabled'],
     ] as const) {
       const { verifier, calls } = stubWrites(overrides);
-      expect(await verifier.markVerified({ ...input, upstream: 'oidc_corp' })).toEqual({
+      expect(
+        await verifier.markVerified({ ...input, upstream: 'oidc_corp' })
+      ).toEqual({
         kind: 'refused',
         reason,
       });
-      expect(calls.filter((call) => /^(updateCredentialData|attribute):/.test(call))).toEqual([]);
+      expect(
+        calls.filter((call) => /^(updateCredentialData|attribute):/.test(call))
+      ).toEqual([]);
     }
   });
 
@@ -878,7 +1103,10 @@ describe('the realm breach check (#635)', () => {
           return results[next++] ?? { kind: 'off' };
         },
       },
-      settingOf: async (realmId) => ({ source: 'k_anonymity', name: `name-of-${realmId}` }),
+      settingOf: async (realmId) => ({
+        source: 'k_anonymity',
+        name: `name-of-${realmId}`,
+      }),
     });
     const verdicts = [];
     for (let index = 0; index < results.length; index += 1) {
@@ -890,7 +1118,11 @@ describe('the realm breach check (#635)', () => {
       { kind: 'not_listed' },
       { kind: 'failed', failure: 'lookup_blocked' },
     ]);
-    expect(calls[0]).toEqual({ source: 'k_anonymity', password: 'pw', realm: `name-of-${REALM}` });
+    expect(calls[0]).toEqual({
+      source: 'k_anonymity',
+      password: 'pw',
+      realm: `name-of-${REALM}`,
+    });
   });
 
   it('throws when the realm cannot be read, which the engine counts as a failed check', async () => {
@@ -900,7 +1132,9 @@ describe('the realm breach check (#635)', () => {
         throw new Error('no such realm');
       },
     });
-    await expect(check.check({ realmId: REALM, password: 'pw' })).rejects.toThrow('no such realm');
+    await expect(
+      check.check({ realmId: REALM, password: 'pw' })
+    ).rejects.toThrow('no such realm');
   });
 });
 
@@ -908,34 +1142,64 @@ describe('the repository password updates (#635)', () => {
   function stubUpdates(
     overrides: Partial<{
       credential:
-        | { id: string; userId: string; credentialData: Record<string, unknown> }
+        | {
+            id: string;
+            userId: string;
+            credentialData: Record<string, unknown>;
+          }
         | undefined;
       user: { id: string; enabled: boolean } | undefined;
+      signInStands: () => Promise<boolean>;
     }> = {}
   ) {
     const state = {
       credential: {
         id: 'cred-1',
         userId: USER,
-        credentialData: { password_hash: 'old-hash', email_verified: true, extra: 'kept' },
-      } as { id: string; userId: string; credentialData: Record<string, unknown> } | undefined,
-      user: { id: USER, enabled: true } as { id: string; enabled: boolean } | undefined,
+        credentialData: { password_hash: 'old-hash', email_verified: true },
+      } as
+        | {
+            id: string;
+            userId: string;
+            credentialData: Record<string, unknown>;
+          }
+        | undefined,
+      user: { id: USER, enabled: true } as
+        | { id: string; enabled: boolean }
+        | undefined,
       ...overrides,
     };
     const calls: string[] = [];
     const written: Record<string, unknown>[] = [];
     const repos: PasswordUpdateRepositories<string> = {
       userCredentials: {
-        findByRealmProviderSub: async (realmId, providerType, externalSub, tx) => {
-          calls.push(`credential:${realmId}:${providerType}:${externalSub}:${tx}`);
+        findByRealmProviderSub: async (
+          realmId,
+          providerType,
+          externalSub,
+          tx
+        ) => {
+          calls.push(
+            `credential:${realmId}:${providerType}:${externalSub}:${tx}`
+          );
           return state.credential;
         },
-        updateCredentialData: async (id, data, tx) => {
-          calls.push(`update:${id}:${tx}`);
+        updatePassword: async (
+          realmId,
+          id,
+          data,
+          tx,
+          { expectedPasswordHash }
+        ) => {
+          calls.push(`update:${realmId}:${id}:${tx}`);
+          if (
+            state.credential?.credentialData['password_hash'] !==
+            expectedPasswordHash
+          ) {
+            return undefined;
+          }
           written.push(data);
-        },
-        clearDisabledAt: async (realmId, providerType, externalSub, tx) => {
-          calls.push(`clear:${realmId}:${providerType}:${externalSub}:${tx}`);
+          return { id };
         },
       },
       users: {
@@ -960,9 +1224,11 @@ describe('the repository password updates (#635)', () => {
       return outcome;
     };
     const hash = vi.fn(async (password: string) => `hash(${password})`);
-    const recorded = vi.fn(async ({ userId, clientId }: ReplacedPassword, tx: string) => {
-      calls.push(`recorded:${userId}:${clientId}:${tx}`);
-    });
+    const recorded = vi.fn(
+      async ({ userId, clientId }: ReplacedPassword, tx: string) => {
+        calls.push(`recorded:${userId}:${clientId}:${tx}`);
+      }
+    );
     const committed = vi.fn(async ({ userId }: ReplacedPassword) => {
       calls.push(`committed:${userId}`);
       return { endedBefore: 1_000 };
@@ -972,13 +1238,21 @@ describe('the repository password updates (#635)', () => {
       transaction,
       {
         minLength: async () => 15,
-        check: async ({ password }) => ({ kind: 'accepted', password, normalization: 'nfc' }),
+        check: async ({ password }) => ({
+          kind: 'accepted',
+          password,
+          normalization: 'nfc',
+        }),
         hash,
         verify: async (stored, password) => stored === `hash(${password})`,
       },
-      { recorded, committed }
+      {
+        signInStands: overrides.signInStands ?? (async () => true),
+        recorded,
+        committed,
+      }
     );
-    return { updates, calls, written, hash, recorded, committed };
+    return { updates, calls, written, hash, recorded, committed, state };
   }
   const input = {
     realmId: REALM,
@@ -992,13 +1266,16 @@ describe('the repository password updates (#635)', () => {
 
   it('writes the new hash, clears the mark and the required action and records it, in one transaction, then tells of it', async () => {
     const { updates, calls, written, hash } = stubUpdates();
-    expect(await updates.replace(input)).toEqual({ kind: 'replaced', endedBefore: 1_000 });
+    expect(await updates.replace(input)).toEqual({
+      kind: 'replaced',
+      endedBefore: 1_000,
+    });
     expect(hash).toHaveBeenCalledWith(input.password);
     expect(calls).toEqual([
+      `credential:${REALM}:password:${IDENTIFIER}:undefined`,
       `credential:${REALM}:password:${IDENTIFIER}:tx-1`,
       `user:${REALM}:${USER}:tx-1`,
-      'update:cred-1:tx-1',
-      `clear:${REALM}:password:${IDENTIFIER}:tx-1`,
+      `update:${REALM}:cred-1:tx-1`,
       `remove:${REALM}:${USER}:update_password:tx-1`,
       `link:${REALM}:${USER}:tx-1`,
       `recorded:${USER}:native-app:tx-1`,
@@ -1012,15 +1289,50 @@ describe('the repository password updates (#635)', () => {
         password_normalization: 'nfc',
         // When the password was set (#1107).
         password_set_at: expect.any(Number),
-        extra: 'kept',
       },
     ]);
+  });
+
+  it('refuses, writing nothing, when the password changed while the new one was hashed', async () => {
+    const { updates, written, hash, state, committed } = stubUpdates();
+    hash.mockImplementationOnce(async (password) => {
+      state.credential = {
+        id: 'cred-1',
+        userId: USER,
+        credentialData: { password_hash: 'another-hash', email_verified: true },
+      };
+      return `hash(${password})`;
+    });
+    expect(await updates.replace(input)).toEqual({
+      kind: 'refused',
+      reason: 'reset_since',
+    });
+    expect(written).toEqual([]);
+    expect(committed).not.toHaveBeenCalled();
+  });
+
+  it('refuses, before any hashing, a sign-in that a change ended', async () => {
+    const { updates, written, hash } = stubUpdates({
+      signInStands: async () => false,
+    });
+    expect(await updates.replace(input)).toEqual({
+      kind: 'refused',
+      reason: 'reset_since',
+    });
+    expect(hash).not.toHaveBeenCalled();
+    expect(written).toEqual([]);
   });
 
   it("writes nothing for another user's credential, none, or a disabled user", async () => {
     for (const [overrides, reason] of [
       [
-        { credential: { id: 'cred-2', userId: 'someone-else', credentialData: {} } },
+        {
+          credential: {
+            id: 'cred-2',
+            userId: 'someone-else',
+            credentialData: {},
+          },
+        },
         'subject_mismatch',
       ],
       [{ credential: undefined }, 'subject_mismatch'],
@@ -1030,19 +1342,32 @@ describe('the repository password updates (#635)', () => {
       const { updates, written, calls } = stubUpdates(overrides);
       expect(await updates.replace(input)).toEqual({ kind: 'refused', reason });
       expect(written).toEqual([]);
-      expect(calls.filter((call) => !/^(credential|user):|^commit$/.test(call))).toEqual([]);
+      expect(
+        calls.filter((call) => !/^(credential|user):|^commit$/.test(call))
+      ).toEqual([]);
     }
   });
 
   it("knows the password a credential holds, and never another user's", async () => {
-    const credentialData = { password_hash: 'hash(held)', email_verified: true };
-    const own = stubUpdates({ credential: { id: 'cred-1', userId: USER, credentialData } });
-    expect(await own.updates.isCurrent({ ...input, password: 'held' })).toBe(true);
-    expect(await own.updates.isCurrent({ ...input, password: 'other' })).toBe(false);
+    const credentialData = {
+      password_hash: 'hash(held)',
+      email_verified: true,
+    };
+    const own = stubUpdates({
+      credential: { id: 'cred-1', userId: USER, credentialData },
+    });
+    expect(await own.updates.isCurrent({ ...input, password: 'held' })).toBe(
+      true
+    );
+    expect(await own.updates.isCurrent({ ...input, password: 'other' })).toBe(
+      false
+    );
     const foreign = stubUpdates({
       credential: { id: 'cred-2', userId: 'someone-else', credentialData },
     });
-    expect(await foreign.updates.isCurrent({ ...input, password: 'held' })).toBe(false);
+    expect(
+      await foreign.updates.isCurrent({ ...input, password: 'held' })
+    ).toBe(false);
   });
 
   it('tells of nothing when the change could not be recorded', async () => {
@@ -1054,16 +1379,28 @@ describe('the repository password updates (#635)', () => {
 
   it('throws, writing nothing, for a credential whose data cannot be read', async () => {
     const { updates, written } = stubUpdates({
-      credential: { id: 'cred-1', userId: USER, credentialData: { password_hash: 42 } },
+      credential: {
+        id: 'cred-1',
+        userId: USER,
+        credentialData: { password_hash: 42 },
+      },
     });
-    await expect(updates.replace(input)).rejects.toThrow(/malformed credential_data/);
+    await expect(updates.replace(input)).rejects.toThrow(
+      /malformed credential_data/
+    );
     expect(written).toEqual([]);
   });
 
   it('reads the policy through the given reader', async () => {
     const { updates } = stubUpdates();
     expect(await updates.minLength(REALM)).toBe(15);
-    expect(await updates.check({ realmId: REALM, identifier: IDENTIFIER, password: 'x' })).toEqual({
+    expect(
+      await updates.check({
+        realmId: REALM,
+        identifier: IDENTIFIER,
+        password: 'x',
+      })
+    ).toEqual({
       kind: 'accepted',
       password: 'x',
       normalization: 'nfc',
@@ -1078,21 +1415,86 @@ describe('audit events', () => {
     const records: SignInAuditRecord[] = [
       { outcome: 'passed', step: 'identifier', identifierHmac: HMAC },
       { outcome: 'passed', step: 'password', userId: USER },
-      { outcome: 'refused', step: 'password', reason: 'invalid_credentials', identifierHmac: HMAC },
-      { outcome: 'refused', step: 'password', reason: 'account_disabled', identifierHmac: HMAC },
-      { outcome: 'refused', step: 'password', reason: 'account_not_verified', userId: USER },
-      { outcome: 'refused', step: 'password', reason: 'locked_out', identifierHmac: HMAC },
-      { outcome: 'ended', step: 'identifier', reason: 'subject_mismatch', identifierHmac: HMAC },
-      { outcome: 'ended', step: 'password', reason: 'subject_mismatch', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'password',
+        reason: 'invalid_credentials',
+        identifierHmac: HMAC,
+      },
+      {
+        outcome: 'refused',
+        step: 'password',
+        reason: 'account_disabled',
+        identifierHmac: HMAC,
+      },
+      {
+        outcome: 'refused',
+        step: 'password',
+        reason: 'account_not_verified',
+        userId: USER,
+      },
+      {
+        outcome: 'refused',
+        step: 'password',
+        reason: 'locked_out',
+        identifierHmac: HMAC,
+      },
+      {
+        outcome: 'ended',
+        step: 'identifier',
+        reason: 'subject_mismatch',
+        identifierHmac: HMAC,
+      },
+      {
+        outcome: 'ended',
+        step: 'password',
+        reason: 'subject_mismatch',
+        userId: USER,
+      },
       { outcome: 'passed', step: 'email_code', userId: USER },
-      { outcome: 'refused', step: 'email_code', reason: 'invalid_code', userId: USER },
-      { outcome: 'refused', step: 'email_code', reason: 'code_expired', userId: USER },
-      { outcome: 'refused', step: 'email_code', reason: 'locked_out', userId: USER },
-      { outcome: 'refused', step: 'email_code', reason: 'send_capped', userId: USER },
-      { outcome: 'ended', step: 'email_code', reason: 'code_burned', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'invalid_code',
+        userId: USER,
+      },
+      {
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'code_expired',
+        userId: USER,
+      },
+      {
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'locked_out',
+        userId: USER,
+      },
+      {
+        outcome: 'refused',
+        step: 'email_code',
+        reason: 'send_capped',
+        userId: USER,
+      },
+      {
+        outcome: 'ended',
+        step: 'email_code',
+        reason: 'code_burned',
+        userId: USER,
+      },
       { outcome: 'passed', step: 'new_password', userId: USER },
-      { outcome: 'refused', step: 'new_password', reason: 'password_rejected', userId: USER },
-      { outcome: 'refused', step: 'new_password', reason: 'password_breached', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'new_password',
+        reason: 'password_rejected',
+        userId: USER,
+      },
+      {
+        outcome: 'refused',
+        step: 'new_password',
+        reason: 'password_breached',
+        userId: USER,
+      },
       {
         outcome: 'unchecked',
         step: 'password',
@@ -1112,7 +1514,10 @@ describe('audit events', () => {
       const event = signInAuditEvent(record);
       const definition = getEventType(event.type);
       expect(definition, event.type).toBeDefined();
-      expect(definition?.data.safeParse(event.data).success, JSON.stringify(record)).toBe(true);
+      expect(
+        definition?.data.safeParse(event.data).success,
+        JSON.stringify(record)
+      ).toBe(true);
       expect(event.userId).toBe(record.userId ?? null);
     }
     expect(signInAuditEvent(defined(records[0]))).toEqual({
@@ -1122,7 +1527,11 @@ describe('audit events', () => {
     });
     expect(signInAuditEvent(defined(records[4]))).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'account_not_verified', step: STEP_URNS.password },
+      data: {
+        method: 'password',
+        reason: 'account_not_verified',
+        step: STEP_URNS.password,
+      },
       userId: USER,
     });
     // A breach-list check that could not be made (#635).
@@ -1133,13 +1542,21 @@ describe('audit events', () => {
     });
     expect(signInAuditEvent(defined(records[15]))).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'password_rejected', step: STEP_URNS.new_password },
+      data: {
+        method: 'password',
+        reason: 'password_rejected',
+        step: STEP_URNS.new_password,
+      },
       userId: USER,
     });
   });
 
   it('maps the bot challenge’s records: a pass, and a refusal as captcha_failed (#643)', () => {
-    const passed = signInAuditEvent({ outcome: 'passed', step: 'captcha', identifierHmac: HMAC });
+    const passed = signInAuditEvent({
+      outcome: 'passed',
+      step: 'captcha',
+      identifierHmac: HMAC,
+    });
     const refused = signInAuditEvent({
       outcome: 'refused',
       step: 'captcha',
@@ -1162,14 +1579,20 @@ describe('audit events', () => {
       userId: null,
     });
     for (const event of [passed, refused]) {
-      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(
+        true
+      );
     }
   });
 
   it('maps the switches between a sign-in and a registration as the password flows’ (#1079)', () => {
     for (const step of ['register', 'sign_in'] as const) {
       const passed = signInAuditEvent({ outcome: 'passed', step });
-      const refused = signInAuditEvent({ outcome: 'refused', step, reason: 'invalid_answer' });
+      const refused = signInAuditEvent({
+        outcome: 'refused',
+        step,
+        reason: 'invalid_answer',
+      });
       expect(passed).toEqual({
         type: 'urn:qauth:event:user.sign_in_step_passed:v1-rc.0',
         data: { step: STEP_URNS[step] },
@@ -1177,11 +1600,17 @@ describe('audit events', () => {
       });
       expect(refused).toEqual({
         type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-        data: { method: 'password', reason: 'invalid_answer', step: STEP_URNS[step] },
+        data: {
+          method: 'password',
+          reason: 'invalid_answer',
+          step: STEP_URNS[step],
+        },
         userId: null,
       });
       for (const event of [passed, refused]) {
-        expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+        expect(
+          getEventType(event.type)?.data.safeParse(event.data).success
+        ).toBe(true);
       }
     }
   });
@@ -1193,10 +1622,18 @@ describe('audit events', () => {
       reason: 'invalid_credentials',
       userId: USER,
     });
-    const passed = signInAuditEvent({ outcome: 'passed', step: 'recovery_codes', userId: USER });
+    const passed = signInAuditEvent({
+      outcome: 'passed',
+      step: 'recovery_codes',
+      userId: USER,
+    });
     expect(refused).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'invalid_credentials', step: STEP_URNS.recovery_code },
+      data: {
+        method: 'password',
+        reason: 'invalid_credentials',
+        step: STEP_URNS.recovery_code,
+      },
       userId: USER,
     });
     expect(passed).toEqual({
@@ -1205,12 +1642,18 @@ describe('audit events', () => {
       userId: USER,
     });
     for (const event of [passed, refused]) {
-      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(
+        true
+      );
     }
   });
 
   it('maps the profile details’ records: an answer, and a refused value (#1506)', () => {
-    const passed = signInAuditEvent({ outcome: 'passed', step: 'profile', userId: USER });
+    const passed = signInAuditEvent({
+      outcome: 'passed',
+      step: 'profile',
+      userId: USER,
+    });
     const refused = signInAuditEvent({
       outcome: 'refused',
       step: 'profile',
@@ -1224,11 +1667,17 @@ describe('audit events', () => {
     });
     expect(refused).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'password', reason: 'profile_rejected', step: STEP_URNS.profile },
+      data: {
+        method: 'password',
+        reason: 'profile_rejected',
+        step: STEP_URNS.profile,
+      },
       userId: USER,
     });
     for (const event of [passed, refused]) {
-      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(
+        true
+      );
     }
   });
 
@@ -1259,7 +1708,9 @@ describe('audit events', () => {
     expect(totp.data).toMatchObject(WRONG_TOTP_CODE);
     expect(password.data).not.toMatchObject(WRONG_TOTP_CODE);
     for (const event of [totp, password]) {
-      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(
+        true
+      );
     }
   });
 
@@ -1275,10 +1726,18 @@ describe('audit events', () => {
       reason: 'invalid_credentials',
       userId: USER,
     });
-    const bound = signInAuditEvent({ outcome: 'passed', step: 'webauthn_create', userId: USER });
+    const bound = signInAuditEvent({
+      outcome: 'passed',
+      step: 'webauthn_create',
+      userId: USER,
+    });
     expect(assertion).toEqual({
       type: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
-      data: { method: 'passkey', reason: 'invalid_credentials', step: STEP_URNS.webauthn_get },
+      data: {
+        method: 'passkey',
+        reason: 'invalid_credentials',
+        step: STEP_URNS.webauthn_get,
+      },
       userId: null,
     });
     expect(enrolment.data).toEqual({
@@ -1292,7 +1751,9 @@ describe('audit events', () => {
       userId: USER,
     });
     for (const event of [assertion, enrolment, bound]) {
-      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(true);
+      expect(getEventType(event.type)?.data.safeParse(event.data).success).toBe(
+        true
+      );
     }
   });
 
@@ -1313,7 +1774,10 @@ describe('audit events', () => {
       accounts: new FakeDirectory(
         new Map([
           [IDENTIFIER, passwordAccount(USER, 'right password')],
-          ['carol@example.com', passwordAccount(USER, 'right password', { enabled: false })],
+          [
+            'carol@example.com',
+            passwordAccount(USER, 'right password', { enabled: false }),
+          ],
         ])
       ),
       passwords: new FakePasswords(),
@@ -1328,7 +1792,11 @@ describe('audit events', () => {
       loginHint,
       audit: async (record: SignInAuditRecord) => void records.push(record),
     });
-    for (const identifier of [IDENTIFIER, 'carol@example.com', 'nobody@example.com']) {
+    for (const identifier of [
+      IDENTIFIER,
+      'carol@example.com',
+      'nobody@example.com',
+    ]) {
       for (const password of ['right password', 'wrong password']) {
         await engine.advance(
           null,
@@ -1355,7 +1823,9 @@ describe('the plugin', () => {
   it('decorates the server with one engine built from its options', async () => {
     const app = Fastify();
     await app.register(signInEnginePlugin, {
-      accounts: new FakeDirectory(new Map([[IDENTIFIER, passwordAccount(USER, 'pw')]])),
+      accounts: new FakeDirectory(
+        new Map([[IDENTIFIER, passwordAccount(USER, 'pw')]])
+      ),
       passwords: new FakePasswords(),
       policy: new FakePolicy(),
       identifierDigest: fakeIdentifierDigest,
@@ -1365,15 +1835,27 @@ describe('the plugin', () => {
     await app.ready();
     const result = await app.signInEngine.advance(
       null,
-      { step: STEP_URNS.password, fields: { password: 'pw', login_hint: IDENTIFIER } },
-      { realm: { id: REALM }, client: { id: 'client' }, audit: async () => undefined }
+      {
+        step: STEP_URNS.password,
+        fields: { password: 'pw', login_hint: IDENTIFIER },
+      },
+      {
+        realm: { id: REALM },
+        client: { id: 'client' },
+        audit: async () => undefined,
+      }
     );
-    expect(result).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     await app.close();
   });
 
   const dependencies = () => ({
-    accounts: new FakeDirectory(new Map([[IDENTIFIER, passwordAccount(USER, 'pw')]])),
+    accounts: new FakeDirectory(
+      new Map([[IDENTIFIER, passwordAccount(USER, 'pw')]])
+    ),
     passwords: new FakePasswords(),
     policy: new FakePolicy(),
     identifierDigest: fakeIdentifierDigest,
@@ -1387,10 +1869,14 @@ describe('the plugin', () => {
   };
   const limits = {
     round: async () => ({ kind: 'continue' as const }),
-    reserve: async () => ({ kind: 'reserved' as const, settle: async () => undefined }),
+    reserve: async () => ({
+      kind: 'reserved' as const,
+      settle: async () => undefined,
+    }),
   };
   const passwordHardAction = {
     ceilingReached: async () => undefined,
+    ceilingWhileDisabled: async () => undefined,
     clearIgnoredMark: async () => undefined,
   };
 
@@ -1398,7 +1884,10 @@ describe('the plugin', () => {
     const app = Fastify();
     await expect(
       (async () => {
-        await app.register(signInEnginePlugin, { ...dependencies(), production: true });
+        await app.register(signInEnginePlugin, {
+          ...dependencies(),
+          production: true,
+        });
         await app.ready();
       })()
     ).rejects.toThrow(/ladder hook/);

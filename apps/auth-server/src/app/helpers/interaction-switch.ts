@@ -65,10 +65,11 @@ export type InteractionSwitchSignal = 'identifier' | 'add_account';
 export const ADD_ACCOUNT_STEP = stepUrn('add_account');
 
 /** The step name of each signal. */
-const SIGNAL_STEPS: Readonly<Record<InteractionSwitchSignal, string>> = Object.freeze({
-  identifier: IDENTIFIER_STEP,
-  add_account: ADD_ACCOUNT_STEP,
-});
+const SIGNAL_STEPS: Readonly<Record<InteractionSwitchSignal, string>> =
+  Object.freeze({
+    identifier: IDENTIFIER_STEP,
+    add_account: ADD_ACCOUNT_STEP,
+  });
 
 /** The most alternatives a step lists (the contract; `interactionStepSchema`). */
 const MAX_ALTERNATIVES = 15;
@@ -98,7 +99,9 @@ const NO_SWITCH_STEPS: readonly string[] = Object.freeze([
 ]);
 
 /** The signal an answer's `type` names, if it names one. */
-export function switchSignalOf(type: unknown): InteractionSwitchSignal | undefined {
+export function switchSignalOf(
+  type: unknown
+): InteractionSwitchSignal | undefined {
   if (type === IDENTIFIER_STEP) return 'identifier';
   if (type === ADD_ACCOUNT_STEP) return 'add_account';
   return undefined;
@@ -133,10 +136,16 @@ export function asksForSignInAgain(input: {
 }
 
 /** The switch signals the rules offer beside `record`'s step, in their order. */
-export function switchSignalsOf(record: InteractionRecord): InteractionSwitchSignal[] {
+export function switchSignalsOf(
+  record: InteractionRecord
+): InteractionSwitchSignal[] {
   if (record.purpose !== 'authorization') return [];
   const { request, step, signInTransaction: signIn } = record;
-  if (record.upstreamLink !== undefined || asksForSetUp(request) || request.prompt === 'create') {
+  if (
+    record.upstreamLink !== undefined ||
+    asksForSetUp(request) ||
+    request.prompt === 'create'
+  ) {
     return [];
   }
   if (NO_SWITCH_STEPS.includes(step.name)) return [];
@@ -152,12 +161,17 @@ export function switchSignalsOf(record: InteractionRecord): InteractionSwitchSig
   // a first factor that is any identifier the person gave, known or not.
   const showsAccount =
     record.transaction.userId !== undefined ||
-    (signIn !== null && (signIn.identifier !== undefined || signIn.subject !== undefined));
+    (signIn !== null &&
+      (signIn.identifier !== undefined || signIn.subject !== undefined));
   if (step.name !== IDENTIFIER_STEP && showsAccount) signals.push('identifier');
   // A sign-in asked for again: beside each of its steps, and beside a step
   // after it in the interaction.
   if (
-    asksForSignInAgain({ request, carried: record.carriedSession !== undefined, linking: false })
+    asksForSignInAgain({
+      request,
+      carried: record.carriedSession !== undefined,
+      linking: false,
+    })
   ) {
     signals.push('add_account');
   }
@@ -170,14 +184,19 @@ export function switchSignalsOf(record: InteractionRecord): InteractionSwitchSig
  * no more than the contract's fifteen. The step itself when there is nothing
  * to add.
  */
-export function withSwitchAlternatives(record: InteractionRecord): InteractionStep {
+export function withSwitchAlternatives(
+  record: InteractionRecord
+): InteractionStep {
   const { step } = record;
   const added = switchSignalsOf(record)
     .map((signal) => SIGNAL_STEPS[signal])
     .filter((name) => name !== step.name && !step.alternatives.includes(name));
   const room = MAX_ALTERNATIVES - step.alternatives.length;
   if (added.length === 0 || room <= 0) return step;
-  return { ...step, alternatives: [...step.alternatives, ...added.slice(0, room)] };
+  return {
+    ...step,
+    alternatives: [...step.alternatives, ...added.slice(0, room)],
+  };
 }
 
 /**
@@ -187,11 +206,14 @@ export function withSwitchAlternatives(record: InteractionRecord): InteractionSt
  * other step is an ordinary answer: to the identifier step itself, or to the
  * one a passkey-first round offers beside the passkey (#651).
  */
-export function offeredSwitchSignals(record: InteractionRecord): InteractionSwitchSignal[] {
+export function offeredSwitchSignals(
+  record: InteractionRecord
+): InteractionSwitchSignal[] {
   if (record.purpose !== 'authorization') return [];
   const listed = (signal: InteractionSwitchSignal) =>
     record.step.alternatives.includes(SIGNAL_STEPS[signal]);
-  if (record.step.name === SELECT_ACCOUNT_STEP) return listed('identifier') ? ['identifier'] : [];
+  if (record.step.name === SELECT_ACCOUNT_STEP)
+    return listed('identifier') ? ['identifier'] : [];
   return switchSignalsOf(record).filter(listed);
 }
 
@@ -204,13 +226,23 @@ export function offeredSwitchSignals(record: InteractionRecord): InteractionSwit
  * @throws InvalidAnswerError for any other member, or a `login_hint` that is
  *   no string
  */
-export function checkSwitchAnswer(fields: unknown, via: InteractionSwitchSignal): void {
+export function checkSwitchAnswer(
+  fields: unknown,
+  via: InteractionSwitchSignal
+): void {
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) {
     throw new InvalidAnswerError('a switch is an object');
   }
   for (const [name, value] of Object.entries(fields)) {
     if (name === 'type' || name === 'csrf') continue;
-    if (via === 'identifier' && name === 'login_hint' && typeof value === 'string') continue;
-    throw new InvalidAnswerError('a switch carries its type and its CSRF value');
+    if (
+      via === 'identifier' &&
+      name === 'login_hint' &&
+      typeof value === 'string'
+    )
+      continue;
+    throw new InvalidAnswerError(
+      'a switch carries its type and its CSRF value'
+    );
   }
 }

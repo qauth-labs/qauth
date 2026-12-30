@@ -1,7 +1,11 @@
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
 import { renderToString } from 'react-dom/server';
 
-import { CeremonyError, type CeremonyErrorKind, errorTitle } from '../components/ceremony-error';
+import {
+  CeremonyError,
+  type CeremonyErrorKind,
+  errorTitle,
+} from '../components/ceremony-error';
 import { COPY_SCRIPT_URL, THEME_SCRIPT_URL } from '../enhance/scripts';
 import { STYLESHEET_URL } from '../styles/stylesheet';
 

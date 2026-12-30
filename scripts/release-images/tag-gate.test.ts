@@ -13,7 +13,10 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_JOBS, jobCondition, neededJobs } from './lib.mjs';
 
 const read = (name: string) =>
-  readFileSync(join(import.meta.dirname, '../../.github/workflows', name), 'utf8');
+  readFileSync(
+    join(import.meta.dirname, '../../.github/workflows', name),
+    'utf8'
+  );
 const release = read('release-images.yml');
 const imageScan = read('image-scan.yml');
 
@@ -30,7 +33,13 @@ interface Run {
 
 function evaluate(
   condition: string,
-  { enabled = '', results = {}, publish = 'true', cancelled = false, event = 'push' }: Run
+  {
+    enabled = '',
+    results = {},
+    publish = 'true',
+    cancelled = false,
+    event = 'push',
+  }: Run
 ): boolean {
   expect(condition).not.toBe('');
   // Only what the tag job waits for: a job that is not in its `needs` has no
@@ -38,7 +47,10 @@ function evaluate(
   const needs = Object.fromEntries(
     neededJobs(release, 'tag').map((job) => [
       job,
-      { result: results[job] ?? 'success', outputs: job === 'plan' ? { publish } : {} },
+      {
+        result: results[job] ?? 'success',
+        outputs: job === 'plan' ? { publish } : {},
+      },
     ])
   );
   return Boolean(
@@ -64,9 +76,12 @@ describe('the tag job', () => {
     expect(tags({ enabled: 'true' })).toBe(true);
   });
 
-  it.each(notSuccess)('sets no tag when the scan is on and its result is %s', (scan) => {
-    expect(tags({ enabled: 'true', results: { scan } })).toBe(false);
-  });
+  it.each(notSuccess)(
+    'sets no tag when the scan is on and its result is %s',
+    (scan) => {
+      expect(tags({ enabled: 'true', results: { scan } })).toBe(false);
+    }
+  );
 
   it.each(['failure', 'cancelled'] as const)(
     'sets no tag after a scan with the result %s, even if it was switched off since',
@@ -76,8 +91,8 @@ describe('the tag job', () => {
   );
 
   it.each(
-    ['plan', 'publish', ...CHECK_JOBS.filter((job) => job !== 'scan')].flatMap((job) =>
-      notSuccess.map((result) => ({ job, result }))
+    ['plan', 'publish', ...CHECK_JOBS.filter((job) => job !== 'scan')].flatMap(
+      (job) => notSuccess.map((result) => ({ job, result }))
     )
   )('sets no tag when the result of $job is $result', ({ job, result }) => {
     expect(tags({ results: { scan: 'skipped', [job]: result } })).toBe(false);
@@ -85,7 +100,9 @@ describe('the tag job', () => {
   });
 
   it('sets no tag on a dry run or a cancelled one', () => {
-    expect(tags({ publish: 'false', results: { scan: 'skipped' } })).toBe(false);
+    expect(tags({ publish: 'false', results: { scan: 'skipped' } })).toBe(
+      false
+    );
     expect(tags({ cancelled: true, results: { scan: 'skipped' } })).toBe(false);
   });
 
@@ -115,7 +132,8 @@ describe('the image scan', () => {
       expect(plans({ event })).toBe(false);
       expect(plans({ event, enabled: 'true' })).toBe(true);
     }
-    for (const event of ['push', 'pull_request']) expect(plans({ event })).toBe(true);
+    for (const event of ['push', 'pull_request'])
+      expect(plans({ event })).toBe(true);
   });
 
   it('names its environment only in the job that waits for the plan', () => {

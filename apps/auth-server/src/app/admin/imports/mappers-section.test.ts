@@ -13,7 +13,11 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { describe, expect, it } from 'vitest';
 
 import { exportRealmFile } from '../exports/realm-file';
-import { applyPlan, type ApplyPlanDependencies, type ImportTransaction } from './apply';
+import {
+  applyPlan,
+  type ApplyPlanDependencies,
+  type ImportTransaction,
+} from './apply';
 import { ImportApplyError, PlanChangedError } from './errors';
 import { MAPPERS_SECTION } from './mappers-section';
 import { type ImportPlan, planImport } from './plan';
@@ -30,9 +34,16 @@ import { realmFileMapperOf } from './state';
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const TX = { transaction: true } as unknown as ImportTransaction;
-const ACTOR = { type: 'user', id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa' } as const;
+const ACTOR = {
+  type: 'user',
+  id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa',
+} as const;
 
-const ROLES = { type: 'role' as const, claim: ['roles'], tokens: ['access_token' as const] };
+const ROLES = {
+  type: 'role' as const,
+  claim: ['roles'],
+  tokens: ['access_token' as const],
+};
 const TIER = {
   type: 'constant' as const,
   claim: ['tier'],
@@ -85,19 +96,24 @@ function stateOf(overrides: Partial<ImportState> = {}): ImportState {
   };
 }
 
-const planOf = (state: ImportState, raw: Record<string, unknown>, prune = false) =>
-  planImport(state, parseRealmFile({ realm: 'acme', ...raw }), { prune });
+const planOf = (
+  state: ImportState,
+  raw: Record<string, unknown>,
+  prune = false
+) => planImport(state, parseRealmFile({ realm: 'acme', ...raw }), { prune });
 
 const summary = (plan: ImportPlan) =>
-  plan.changes.map(({ section, key, path, op, class: cls, permissions, direction }) => [
-    section,
-    key,
-    path,
-    op,
-    cls,
-    permissions,
-    direction,
-  ]);
+  plan.changes.map(
+    ({ section, key, path, op, class: cls, permissions, direction }) => [
+      section,
+      key,
+      path,
+      op,
+      cls,
+      permissions,
+      direction,
+    ]
+  );
 
 /** The issues of a plan the import refuses. */
 function refusal(run: () => unknown) {
@@ -122,7 +138,11 @@ describe('the mappers section (#704)', () => {
       state,
       {
         mappers: [
-          { client_id: 'notes-web', name: 'Roles', definition: { ...ROLES, client: 'notes-web' } },
+          {
+            client_id: 'notes-web',
+            name: 'Roles',
+            definition: { ...ROLES, client: 'notes-web' },
+          },
           { scope: 'notes:read', name: 'Tier', definition: TIER },
         ],
       },
@@ -157,12 +177,17 @@ describe('the mappers section (#704)', () => {
         'loosening',
       ],
     ]);
-    for (const change of plan.changes) expect(change.effects).toEqual(['token-content']);
+    for (const change of plan.changes)
+      expect(change.effects).toEqual(['token-content']);
     expect(plan.class).toBe('security');
     expect(plan.approvalRequired).toBe(true);
     expect(plan.permissions).toEqual(['mappers.security']);
     // A created mapper is shown whole: its attachment, name and definition.
-    expect(plan.changes[2]?.after).toEqual({ scope: 'notes:read', name: 'Tier', definition: TIER });
+    expect(plan.changes[2]?.after).toEqual({
+      scope: 'notes:read',
+      name: 'Tier',
+      definition: TIER,
+    });
     expect(plan.changes[0]?.before).toEqual(ROLES);
     expect(plan.changes[0]?.after).toEqual({ ...ROLES, client: 'notes-web' });
   });
@@ -192,7 +217,11 @@ describe('the mappers section (#704)', () => {
         {
           client_id: 'notes-web',
           name: 'Roles',
-          definition: { tokens: ['id_token', 'access_token'], type: 'role', claim: ['roles'] },
+          definition: {
+            tokens: ['id_token', 'access_token'],
+            type: 'role',
+            claim: ['roles'],
+          },
         } as unknown as RealmFileMapper,
       ],
     });
@@ -202,7 +231,11 @@ describe('the mappers section (#704)', () => {
           {
             client_id: 'notes-web',
             name: 'Roles',
-            definition: { type: 'role', claim: ['roles'], tokens: ['access_token', 'id_token'] },
+            definition: {
+              type: 'role',
+              claim: ['roles'],
+              tokens: ['access_token', 'id_token'],
+            },
           },
         ],
       }).changes
@@ -234,7 +267,9 @@ describe('the mappers section (#704)', () => {
       ],
     });
     expect(
-      plan.changes.filter(({ section }) => section === 'mappers').map(({ key }) => key)
+      plan.changes
+        .filter(({ section }) => section === 'mappers')
+        .map(({ key }) => key)
     ).toEqual(['client:notes-cli/Roles', 'scope:notes:write/Tier']);
   });
 
@@ -243,34 +278,51 @@ describe('the mappers section (#704)', () => {
     const entry = (attachment: Record<string, string>) => ({
       mappers: [{ ...attachment, name: 'Roles', definition: ROLES }],
     });
-    expect(refusal(() => planOf(state, entry({ client_id: 'nobody' })))).toEqual([
+    expect(
+      refusal(() => planOf(state, entry({ client_id: 'nobody' })))
+    ).toEqual([
       {
         pointer: '/mappers/0/client_id',
-        message: 'names no client of the realm, and the file creates none of this client_id',
+        message:
+          'names no client of the realm, and the file creates none of this client_id',
       },
     ]);
-    expect(refusal(() => planOf(state, entry({ client_id: 'dev-app' })))).toEqual([
+    expect(
+      refusal(() => planOf(state, entry({ client_id: 'dev-app' })))
+    ).toEqual([
       expect.objectContaining({
         pointer: '/mappers/0/client_id',
         message: expect.stringContaining('a client a developer owns'),
       }),
     ]);
-    expect(refusal(() => planOf(state, entry({ scope: 'notes:none' })))).toEqual([
+    expect(
+      refusal(() => planOf(state, entry({ scope: 'notes:none' })))
+    ).toEqual([
       {
         pointer: '/mappers/0/scope',
-        message: 'names no scope of the catalog, and the file adds none of this value',
+        message:
+          'names no scope of the catalog, and the file adds none of this value',
       },
     ]);
     expect(
-      refusal(() => planOf(state, { clients: [], ...entry({ client_id: 'notes-web' }) }, true))
+      refusal(() =>
+        planOf(
+          state,
+          { clients: [], ...entry({ client_id: 'notes-web' }) },
+          true
+        )
+      )
     ).toEqual([
       expect.objectContaining({
         pointer: '/mappers/0/client_id',
-        message: 'names a client the import deletes, which takes its mappers with it',
+        message:
+          'names a client the import deletes, which takes its mappers with it',
       }),
     ]);
     expect(
-      refusal(() => planOf(state, { scopes: [], ...entry({ scope: 'notes:read' }) }, true))
+      refusal(() =>
+        planOf(state, { scopes: [], ...entry({ scope: 'notes:read' }) }, true)
+      )
     ).toEqual([
       expect.objectContaining({
         pointer: '/mappers/0/scope',
@@ -287,7 +339,9 @@ describe('the mappers section (#704)', () => {
       ],
     });
     const plan = planOf(state, { clients: [], scopes: [], mappers: [] }, true);
-    expect(plan.changes.filter(({ section }) => section === 'mappers')).toEqual([]);
+    expect(plan.changes.filter(({ section }) => section === 'mappers')).toEqual(
+      []
+    );
     expect(plan.changes.map(({ section, op }) => [section, op])).toEqual([
       ['clients', 'delete'],
       ['scopes', 'delete'],
@@ -312,21 +366,33 @@ describe('the mappers section (#704)', () => {
     expect(refusal(() => planOf(stateOf(), file()))).toEqual(unregistered);
     // Registered by the same file, approved: planned with it.
     expect(
-      planOf(stateOf(), file({ resources: [resource(API)] })).changes.map(({ section }) => section)
+      planOf(stateOf(), file({ resources: [resource(API)] })).changes.map(
+        ({ section }) => section
+      )
     ).toEqual(['resources', 'mappers']);
     // Registered by the file but pending: refused.
     expect(
       refusal(() =>
-        planOf(stateOf(), file({ resources: [{ ...resource(API), status: 'pending' }] }))
+        planOf(
+          stateOf(),
+          file({ resources: [{ ...resource(API), status: 'pending' }] })
+        )
       )
     ).toEqual(unregistered);
     // Approved now, a developer's or the operator's, and kept: planned.
     const approved = stateOf({ approvedResources: new Set([API]) });
     expect(planOf(approved, file()).changes).toHaveLength(1);
-    const operators = stateOf({ resources: [resource(API)], approvedResources: new Set([API]) });
-    expect(planOf(operators, file({ resources: [resource(API)] }), true).changes).toHaveLength(1);
+    const operators = stateOf({
+      resources: [resource(API)],
+      approvedResources: new Set([API]),
+    });
+    expect(
+      planOf(operators, file({ resources: [resource(API)] }), true).changes
+    ).toHaveLength(1);
     // Removed by a pruning import: refused.
-    expect(refusal(() => planOf(operators, file({ resources: [] }), true))).toEqual(unregistered);
+    expect(
+      refusal(() => planOf(operators, file({ resources: [] }), true))
+    ).toEqual(unregistered);
   });
 
   it('holds a client or a scope to the limit, counting the mappers the import keeps', () => {
@@ -336,7 +402,9 @@ describe('the mappers section (#704)', () => {
         name: `${prefix} ${index}`,
         definition: { ...ROLES, claim: [`${prefix.toLowerCase()}_${index}`] },
       }));
-    const held = stateOf({ mappers: many(MAX_TOKEN_MAPPERS_PER_ATTACHMENT, 'Kept') });
+    const held = stateOf({
+      mappers: many(MAX_TOKEN_MAPPERS_PER_ATTACHMENT, 'Kept'),
+    });
     expect(refusal(() => planOf(held, { mappers: many(1, 'New') }))).toEqual([
       {
         pointer: '/mappers/0',
@@ -344,9 +412,9 @@ describe('the mappers section (#704)', () => {
       },
     ]);
     // A pruning import that replaces them all stays within it.
-    expect(planOf(held, { mappers: many(1, 'New') }, true).changes).toHaveLength(
-      MAX_TOKEN_MAPPERS_PER_ATTACHMENT + 1
-    );
+    expect(
+      planOf(held, { mappers: many(1, 'New') }, true).changes
+    ).toHaveLength(MAX_TOKEN_MAPPERS_PER_ATTACHMENT + 1);
   });
 
   it('exports every mapper the state holds, and the export plans no change', () => {
@@ -376,7 +444,8 @@ interface FakeMapper {
 }
 
 let ids = 0;
-const nextId = () => `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
+const nextId = () =>
+  `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
 
 /** An in-memory realm of clients, scopes and mappers, which the apply writes. */
 class FakeRealm {
@@ -385,13 +454,22 @@ class FakeRealm {
   readonly mappers = new Map<string, FakeMapper>();
   readonly writes: string[] = [];
 
-  add(attachment: { client_id: string } | { scope: string }, name: string, definition: unknown) {
+  add(
+    attachment: { client_id: string } | { scope: string },
+    name: string,
+    definition: unknown
+  ) {
     const id = nextId();
     this.mappers.set(id, {
       id,
       oauthClientId:
-        'client_id' in attachment ? (this.clients.get(attachment.client_id) ?? null) : null,
-      realmScopeId: 'scope' in attachment ? (this.scopes.get(attachment.scope) ?? null) : null,
+        'client_id' in attachment
+          ? (this.clients.get(attachment.client_id) ?? null)
+          : null,
+      realmScopeId:
+        'scope' in attachment
+          ? (this.scopes.get(attachment.scope) ?? null)
+          : null,
       name,
       definition,
       version: 1,
@@ -400,19 +478,28 @@ class FakeRealm {
   }
 
   state(): ImportState {
-    const clientIds = new Map([...this.clients].map(([clientId, id]) => [id, clientId]));
-    const scopeIds = new Map([...this.scopes].map(([value, id]) => [id, value]));
+    const clientIds = new Map(
+      [...this.clients].map(([clientId, id]) => [id, clientId])
+    );
+    const scopeIds = new Map(
+      [...this.scopes].map(([value, id]) => [id, value])
+    );
     return stateOf({
       mappers: [...this.mappers.values()].map((row) =>
         row.oauthClientId === null
-          ? realmFileMapperOf(row, { scope: scopeIds.get(row.realmScopeId ?? '') ?? '' })
-          : realmFileMapperOf(row, { client_id: clientIds.get(row.oauthClientId) ?? '' })
+          ? realmFileMapperOf(row, {
+              scope: scopeIds.get(row.realmScopeId ?? '') ?? '',
+            })
+          : realmFileMapperOf(row, {
+              client_id: clientIds.get(row.oauthClientId) ?? '',
+            })
       ),
     });
   }
 
   dependencies(): ApplyPlanDependencies {
-    const check = (realmId: string, tx: unknown) => expect([realmId, tx]).toEqual([REALM, TX]);
+    const check = (realmId: string, tx: unknown) =>
+      expect([realmId, tx]).toEqual([REALM, TX]);
     type Attachment = { oauthClientId?: string; realmScopeId?: string };
     const of = (attachment: Attachment) => (row: FakeMapper) =>
       attachment.oauthClientId !== undefined
@@ -421,7 +508,11 @@ class FakeRealm {
     return {
       repositories: {
         oauthClients: {
-          findByClientId: async (realmId: string, clientId: string, tx: unknown) => {
+          findByClientId: async (
+            realmId: string,
+            clientId: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const id = this.clients.get(clientId);
             return id === undefined ? undefined : { id, clientId };
@@ -435,7 +526,11 @@ class FakeRealm {
           },
         },
         tokenMappers: {
-          listByAttachment: async (realmId: string, attachment: Attachment, tx: unknown) => {
+          listByAttachment: async (
+            realmId: string,
+            attachment: Attachment,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             return [...this.mappers.values()].filter(of(attachment));
           },
@@ -456,7 +551,12 @@ class FakeRealm {
             const checked = checkTokenMapper(settings.definition, {
               registeredResources: new Set(),
             });
-            if (!checked.ok) return { ok: false, reason: 'invalid', problems: checked.problems };
+            if (!checked.ok)
+              return {
+                ok: false,
+                reason: 'invalid',
+                problems: checked.problems,
+              };
             const id = nextId();
             const row: FakeMapper = {
               id,
@@ -486,7 +586,12 @@ class FakeRealm {
             this.writes.push(`update ${row.name}`);
             return { ok: true, mapper: row };
           },
-          delete: async (realmId: string, id: string, version: number, tx: unknown) => {
+          delete: async (
+            realmId: string,
+            id: string,
+            version: number,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const row = this.mappers.get(id);
             if (row === undefined || row.version !== version) return false;
@@ -514,8 +619,16 @@ describe('applying the mappers (#704)', () => {
     realm.add({ client_id: 'notes-web' }, 'Roles', ROLES);
     realm.add({ scope: 'notes:read' }, 'Old', TIER);
     const mappers = [
-      { scope: 'notes:read', name: 'Tier', definition: { ...TIER, value: { plan: 'gold' } } },
-      { client_id: 'notes-web', name: 'Roles', definition: { ...ROLES, tokens: ['id_token'] } },
+      {
+        scope: 'notes:read',
+        name: 'Tier',
+        definition: { ...TIER, value: { plan: 'gold' } },
+      },
+      {
+        client_id: 'notes-web',
+        name: 'Roles',
+        definition: { ...ROLES, tokens: ['id_token'] },
+      },
     ];
     await realm.apply(planOf(realm.state(), { mappers }, true));
     expect(realm.writes).toEqual(['delete Old', 'update Roles', 'create Tier']);
@@ -525,13 +638,19 @@ describe('applying the mappers (#704)', () => {
   it('takes a mapper in place of one removed on a client at its limit', async () => {
     const realm = new FakeRealm();
     for (let index = 0; index < MAX_TOKEN_MAPPERS_PER_ATTACHMENT; index++) {
-      realm.add({ client_id: 'notes-web' }, `Kept ${index}`, { ...ROLES, claim: [`k${index}`] });
+      realm.add({ client_id: 'notes-web' }, `Kept ${index}`, {
+        ...ROLES,
+        claim: [`k${index}`],
+      });
     }
-    const mappers = Array.from({ length: MAX_TOKEN_MAPPERS_PER_ATTACHMENT }, (_, index) => ({
-      client_id: 'notes-web',
-      name: index === 0 ? 'Replacement' : `Kept ${index}`,
-      definition: { ...ROLES, claim: [`k${index}`] },
-    }));
+    const mappers = Array.from(
+      { length: MAX_TOKEN_MAPPERS_PER_ATTACHMENT },
+      (_, index) => ({
+        client_id: 'notes-web',
+        name: index === 0 ? 'Replacement' : `Kept ${index}`,
+        definition: { ...ROLES, claim: [`k${index}`] },
+      })
+    );
     await realm.apply(planOf(realm.state(), { mappers }, true));
     expect(realm.writes).toEqual(['delete Kept 0', 'create Replacement']);
   });
@@ -542,14 +661,26 @@ describe('applying the mappers (#704)', () => {
     const plan = planOf(realm.state(), {
       mappers: [{ client_id: 'notes-web', name: 'Roles', definition: TIER }],
     });
-    (realm.mappers.get(id) as FakeMapper).definition = { ...ROLES, claim: ['moved'] };
+    (realm.mappers.get(id) as FakeMapper).definition = {
+      ...ROLES,
+      claim: ['moved'],
+    };
     await expect(realm.apply(plan)).rejects.toBeInstanceOf(PlanChangedError);
 
     const forged: ImportPlan = {
       ...plan,
-      changes: [{ ...defined(plan.changes[0]), path: 'name', before: 'Roles', after: 'Other' }],
+      changes: [
+        {
+          ...defined(plan.changes[0]),
+          path: 'name',
+          before: 'Roles',
+          after: 'Other',
+        },
+      ],
     };
-    await expect(new FakeRealm().apply(forged)).rejects.toBeInstanceOf(ImportApplyError);
+    await expect(new FakeRealm().apply(forged)).rejects.toBeInstanceOf(
+      ImportApplyError
+    );
     const elsewhere: ImportPlan = {
       ...plan,
       changes: [
@@ -562,7 +693,9 @@ describe('applying the mappers (#704)', () => {
         },
       ],
     };
-    await expect(new FakeRealm().apply(elsewhere)).rejects.toBeInstanceOf(ImportApplyError);
+    await expect(new FakeRealm().apply(elsewhere)).rejects.toBeInstanceOf(
+      ImportApplyError
+    );
     expect(realm.writes).toEqual([]);
   });
 

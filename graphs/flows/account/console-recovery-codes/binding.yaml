@@ -1,0 +1,71 @@
+# The recovery codes page (apps/account-console/src/components/recovery-codes.tsx, #687) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/recovery-codes.test.ts.
+# - A new sign-in would take the browser off the page as it says so. Its address here is `#`, which keeps the page.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-recovery-codes
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+
+scenarios:
+  fewLeft:
+    given: { secondFactor: true, left: few }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=codes&to=/security/recovery-codes'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  OPEN_REGENERATE:
+    - click: { role: button, name: Make new codes }
+  LEAVE:
+    - reload: true
+
+states:
+  regenerating:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.conflict:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"conflict","name":"recoveryCodes.regenerate"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"recoveryCodes.regenerate"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"recoveryCodes.regenerate"}'
+
+nodes:
+  recoveryCodesPage: { role: main }
+  confirmRegenerate: # the page's own button has the same name
+    { role: button, name: Make new codes, within: { role: alertdialog } }
+  savedStatus: { css: '[data-recovery-codes-saved]' } # the block that takes the focus holds the message
+  # Two are left before the new set, and ten after it.
+  remaining:
+    { text: '/^(2|10) left$/', within: { css: '[data-recovery-status]' } } # the lead says a number too
+  # The day the set was made, which is today for the new one.
+  issued: { css: '[data-recovery-status] time' } # today for the new one, which no sample can say
+  recoveryCode:
+    text: '/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/'
+    within: { css: '[data-codes]' } # ten codes nobody can foresee, so the first of the list
+    nth: 0

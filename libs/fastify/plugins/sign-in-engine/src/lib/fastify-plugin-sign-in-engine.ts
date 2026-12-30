@@ -49,8 +49,13 @@ export const SIGN_IN_ENGINE_PLUGIN_NAME = packageJson.name;
  * @throws Error in production when `hooks.ladder`, `hooks.limits` or `passwordHardAction` is
  *   absent, or when `registrations` is set without `hooks.limits.reserveRegistrationStart`
  */
-export function createCheckedSignInEngine(options: SignInEnginePluginOptions): SignInEngine {
-  const { production = process.env['NODE_ENV'] === 'production', ...dependencies } = options;
+export function createCheckedSignInEngine(
+  options: SignInEnginePluginOptions
+): SignInEngine {
+  const {
+    production = process.env['NODE_ENV'] === 'production',
+    ...dependencies
+  } = options;
   if (production && dependencies.hooks?.ladder === undefined) {
     throw new Error(
       'sign-in engine: a production server needs a ladder hook (#615); without one a ' +

@@ -42,7 +42,11 @@ export interface FixtureNetwork {
   close(): Promise<void>;
 }
 
-export type FixtureHandler = (req: IncomingMessage, body: Buffer, res: ServerResponse) => void;
+export type FixtureHandler = (
+  req: IncomingMessage,
+  body: Buffer,
+  res: ServerResponse
+) => void;
 
 export interface FixtureServer {
   readonly address: string;
@@ -82,15 +86,23 @@ export async function createFixtureNetwork(): Promise<FixtureNetwork> {
     lookups.push(hostname);
     const entry = dns.get(hostname);
     if (entry === undefined) {
-      throw Object.assign(new Error(`queryA ENOTFOUND ${hostname}`), { code: 'ENOTFOUND' });
+      throw Object.assign(new Error(`queryA ENOTFOUND ${hostname}`), {
+        code: 'ENOTFOUND',
+      });
     }
     const addresses = typeof entry === 'function' ? entry() : entry;
-    return addresses.map((address): LookupAddress => ({ address, family: isIP(address) }));
+    return addresses.map((address): LookupAddress => ({
+      address,
+      family: isIP(address),
+    }));
   };
 
   const dial: Dial = (_hostname, addresses) => {
     dialled.push(addresses.map(({ address }) => address));
-    return connect(ports.get(addresses[0]?.address ?? '') ?? CLOSED_PORT, '127.0.0.1');
+    return connect(
+      ports.get(addresses[0]?.address ?? '') ?? CLOSED_PORT,
+      '127.0.0.1'
+    );
   };
   // In this process, not in a fetch process: the fixture dialler cannot cross
   // to one. `process-pool.test.ts` runs exchanges in real fetch processes.
@@ -99,28 +111,41 @@ export async function createFixtureNetwork(): Promise<FixtureNetwork> {
     exchange: (job, signal) => exchange(job, dial, signal),
   };
 
-  const serve = async (address: string, handler: FixtureHandler): Promise<FixtureServer> => {
-    const fixture: FixtureServer = { address, requests: [], connections: 0, handler };
-    const server = createServer({ key: leaf.keyPem, cert: leaf.pem }, (req, res) => {
-      const chunks: Buffer[] = [];
-      req.on('data', (chunk: Buffer) => chunks.push(chunk));
-      req.on('end', () => {
-        const body = Buffer.concat(chunks);
-        fixture.requests.push({
-          method: req.method ?? '',
-          url: req.url ?? '',
-          headers: req.headers,
-          body,
+  const serve = async (
+    address: string,
+    handler: FixtureHandler
+  ): Promise<FixtureServer> => {
+    const fixture: FixtureServer = {
+      address,
+      requests: [],
+      connections: 0,
+      handler,
+    };
+    const server = createServer(
+      { key: leaf.keyPem, cert: leaf.pem },
+      (req, res) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          const body = Buffer.concat(chunks);
+          fixture.requests.push({
+            method: req.method ?? '',
+            url: req.url ?? '',
+            headers: req.headers,
+            body,
+          });
+          fixture.handler(req, body, res);
         });
-        fixture.handler(req, body, res);
-      });
-    });
+      }
+    );
     server.on('connection', (socket: Socket) => {
       fixture.connections += 1;
       sockets.add(socket);
       socket.on('close', () => sockets.delete(socket));
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
     ports.set(address, (server.address() as AddressInfo).port);
     servers.push(server);
     return fixture;
@@ -130,7 +155,10 @@ export async function createFixtureNetwork(): Promise<FixtureNetwork> {
     setDefaultCACertificates(trustedBefore);
     for (const socket of sockets) socket.destroy();
     await Promise.all(
-      servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve())))
+      servers.map(
+        (server) =>
+          new Promise<void>((resolve) => server.close(() => resolve()))
+      )
     );
   };
 

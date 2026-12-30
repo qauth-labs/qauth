@@ -29,7 +29,10 @@ import {
  */
 
 /** The members of the answer envelope, beside a step's own answer members. */
-export const INTERACTION_ANSWER_ENVELOPE = Object.freeze(['type', 'csrf'] as const);
+export const INTERACTION_ANSWER_ENVELOPE = Object.freeze([
+  'type',
+  'csrf',
+] as const);
 
 /** The step URN of `webauthn_create`: the one answer allowed a 64 KiB body (ADR-017 Decision 7). */
 export const WEBAUTHN_CREATE_STEP_URN: string = STEP_URNS.webauthn_create;
@@ -42,7 +45,9 @@ export interface StoredStep {
   readonly name: string;
   readonly params: Readonly<Record<string, unknown>>;
   readonly alternatives: readonly string[];
-  readonly alternativeParams?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly alternativeParams?: Readonly<
+    Record<string, Readonly<Record<string, unknown>>>
+  >;
   readonly error?: string;
 }
 
@@ -55,17 +60,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** The engine's offer as the record keeps it. */
 export function storedStepOf(offer: StepOffer): StoredStep {
-  const alternativeParams: Record<string, Readonly<Record<string, unknown>>> = {};
+  const alternativeParams: Record<
+    string,
+    Readonly<Record<string, unknown>>
+  > = {};
   for (const alternative of offer.alternatives) {
     const params = alternative.params as Readonly<Record<string, unknown>>;
-    if (Object.keys(params).length > 0) alternativeParams[STEP_URNS[alternative.step]] = params;
+    if (Object.keys(params).length > 0)
+      alternativeParams[STEP_URNS[alternative.step]] = params;
   }
   const { current } = offer;
   return {
     name: STEP_URNS[current.step],
     params: current.params as Readonly<Record<string, unknown>>,
-    alternatives: offer.alternatives.map((alternative) => STEP_URNS[alternative.step]),
-    ...(Object.keys(alternativeParams).length === 0 ? {} : { alternativeParams }),
+    alternatives: offer.alternatives.map(
+      (alternative) => STEP_URNS[alternative.step]
+    ),
+    ...(Object.keys(alternativeParams).length === 0
+      ? {}
+      : { alternativeParams }),
     ...(current.error === undefined ? {} : { error: current.error }),
   };
 }
@@ -80,7 +93,8 @@ export function storedStepOf(offer: StepOffer): StoredStep {
 export function offerOfStoredStep(stored: StoredStep): StepOffer {
   const nameOf = (urn: string) => {
     const name = stepNameOfUrn(urn);
-    if (name === undefined) throw new Error('a stored step names no step of the grammar');
+    if (name === undefined)
+      throw new Error('a stored step names no step of the grammar');
     return name;
   };
   return {
@@ -125,16 +139,24 @@ export function readInteractionAnswer(
   body: unknown,
   encoding: AnswerEncoding
 ): ReadAnswer {
-  if (!isRecord(body)) throw new StepAnswerError('invalid_answer', 'the body is not an object');
+  if (!isRecord(body))
+    throw new StepAnswerError('invalid_answer', 'the body is not an object');
   const type = body['type'];
-  if (typeof type !== 'string') throw new StepAnswerError('invalid_answer', 'type');
+  if (typeof type !== 'string')
+    throw new StepAnswerError('invalid_answer', 'type');
   const name = stepNameOfUrn(type);
-  if (name === undefined) throw new StepAnswerError('not_offered', 'the answered step');
+  if (name === undefined)
+    throw new StepAnswerError('not_offered', 'the answered step');
   const envelope: readonly string[] = INTERACTION_ANSWER_ENVELOPE;
   for (const key of Object.keys(body)) {
     if (!envelope.includes(key) && !declaresAnswerMember(name, key, encoding)) {
       throw new StepAnswerError('invalid_answer', 'an undeclared member');
     }
   }
-  return INTERACTION_MAPPER.readAnswer(offerOfStoredStep(lastOffer), type, body, encoding);
+  return INTERACTION_MAPPER.readAnswer(
+    offerOfStoredStep(lastOffer),
+    type,
+    body,
+    encoding
+  );
 }

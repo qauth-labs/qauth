@@ -39,8 +39,13 @@ interface CatalogSchema {
 describe('the admin permission catalog surface (#507)', () => {
   it('is what the registry renders (regenerate with `pnpm exec nx run auth-server:admin-permissions-export`)', () => {
     const path = join(REPO_ROOT, ADMIN_PERMISSIONS_SURFACE_PATH);
-    expect(existsSync(path), `${ADMIN_PERMISSIONS_SURFACE_PATH} is missing`).toBe(true);
-    expect(readFileSync(path, 'utf8')).toBe(adminPermissionsSurfaceText(PERMISSION_REGISTRY));
+    expect(
+      existsSync(path),
+      `${ADMIN_PERMISSIONS_SURFACE_PATH} is missing`
+    ).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe(
+      adminPermissionsSurfaceText(PERMISSION_REGISTRY)
+    );
   });
 
   it('names every permission, retired ones included, as a required property with its one class', () => {
@@ -54,15 +59,23 @@ describe('the admin permission catalog surface (#507)', () => {
         retiredIn: 'v0.3.0',
       }),
     ]);
-    const schema = renderAdminPermissionsSurface(registry) as unknown as CatalogSchema;
-    expect(schema.required).toEqual(registry.all.map((permission) => permission.id));
+    const schema = renderAdminPermissionsSurface(
+      registry
+    ) as unknown as CatalogSchema;
+    expect(schema.required).toEqual(
+      registry.all.map((permission) => permission.id)
+    );
     for (const permission of registry.all) {
       const entry = defined(schema.properties[permission.id]);
       expect(entry.required).toEqual(['class']);
       expect(entry.properties.class.enum).toEqual([permission.class]);
     }
-    expect(schema.properties['widgets.list']?.properties.retiredIn?.enum).toEqual(['v0.3.0']);
-    expect(defined(schema.properties['realms.read']).properties.retiredIn).toBeUndefined();
+    expect(
+      schema.properties['widgets.list']?.properties.retiredIn?.enum
+    ).toEqual(['v0.3.0']);
+    expect(
+      defined(schema.properties['realms.read']).properties.retiredIn
+    ).toBeUndefined();
   });
 
   it('is registered with the stable-surface check as a stable output schema', () => {
@@ -74,7 +87,8 @@ describe('the admin permission catalog surface (#507)', () => {
         name: 'admin-permissions',
         format: 'json-schema',
         role: 'output',
-        generator: 'pnpm exec nx run auth-server:admin-permissions-export --skip-nx-cache',
+        generator:
+          'pnpm exec nx run auth-server:admin-permissions-export --skip-nx-cache',
         path: ADMIN_PERMISSIONS_SURFACE_PATH,
         stability: 'stable',
       })

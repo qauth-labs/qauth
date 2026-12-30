@@ -1,7 +1,15 @@
-import { collectDefaultMetrics, Counter, Gauge, Registry } from '@prometheus-io/client';
+import {
+  collectDefaultMetrics,
+  Counter,
+  Gauge,
+  Registry,
+} from '@prometheus-io/client';
 import { isPostQuantumTlsGroup } from '@qauth-labs/core-crypto';
 import { hasRepository } from '@qauth-labs/fastify-plugin-db';
-import { mlDsaBackendReport, mlDsaSignatureCount } from '@qauth-labs/fastify-plugin-signer';
+import {
+  mlDsaBackendReport,
+  mlDsaSignatureCount,
+} from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
 
@@ -198,7 +206,10 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
     // database plugin, registered before this one in the app, is present, and
     // only on a process whose roles read the event store (#495: `delivery`).
     // A failed read reports NaN, not a stale or a reassuring value.
-    if (fastify.hasDecorator('repositories') && hasRepository(fastify.repositories, 'events')) {
+    if (
+      fastify.hasDecorator('repositories') &&
+      hasRepository(fastify.repositories, 'events')
+    ) {
       new Gauge({
         name: 'qauth_events_oldest_unread_age_seconds',
         help: 'Seconds the oldest committed event has been held back from readers by an older open transaction; 0 when none is.',
@@ -207,7 +218,10 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
           try {
             this.set(await fastify.repositories.events.oldestUnreadEventAge());
           } catch (error) {
-            fastify.log.warn({ err: error }, 'Could not read the event store lag for /metrics');
+            fastify.log.warn(
+              { err: error },
+              'Could not read the event store lag for /metrics'
+            );
             this.set(Number.NaN);
           }
         },
@@ -231,14 +245,21 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
         registers: [registry],
         async collect() {
           try {
-            const oldest = await fastify.repositories.eventRetention.oldestEventTimes();
+            const oldest =
+              await fastify.repositories.eventRetention.oldestEventTimes();
             const now = Date.now();
             for (const category of ['user', 'admin'] as const) {
               const time = oldest[category];
-              this.set({ category }, time === null ? 0 : Math.max(0, now - time) / 1000);
+              this.set(
+                { category },
+                time === null ? 0 : Math.max(0, now - time) / 1000
+              );
             }
           } catch (error) {
-            fastify.log.warn({ err: error }, 'Could not read the oldest event ages for /metrics');
+            fastify.log.warn(
+              { err: error },
+              'Could not read the oldest event ages for /metrics'
+            );
             for (const category of ['user', 'admin'] as const) {
               this.set({ category }, Number.NaN);
             }
@@ -261,10 +282,16 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
         registers: [registry],
         collect() {
           this.reset();
-          for (const [purpose, byGroup] of Object.entries(fastify.egress.keyExchanges())) {
+          for (const [purpose, byGroup] of Object.entries(
+            fastify.egress.keyExchanges()
+          )) {
             for (const [group, count] of Object.entries(byGroup)) {
               this.inc(
-                { purpose, group, post_quantum: String(isPostQuantumTlsGroup(group)) },
+                {
+                  purpose,
+                  group,
+                  post_quantum: String(isPostQuantumTlsGroup(group)),
+                },
                 count
               );
             }
@@ -289,7 +316,11 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
           const report = mlDsaBackendReport();
           if (report === undefined) return;
           this.set(
-            { backend: report.backend, integrity: report.integrity, signs: String(report.signs) },
+            {
+              backend: report.backend,
+              integrity: report.integrity,
+              signs: String(report.signs),
+            },
             1
           );
         },

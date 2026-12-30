@@ -23,9 +23,13 @@ export const NONCE_PLACEHOLDER = "'nonce-<per-answer>'";
  * The deployment keys that change a header, by header name. Every other header
  * is fixed in code.
  */
-export const SECURITY_HEADER_KEYS: Readonly<Record<string, readonly string[]>> = {
-  'strict-transport-security': ['SECURITY_HSTS_ENABLED', 'SECURITY_HSTS_MAX_AGE'],
-};
+export const SECURITY_HEADER_KEYS: Readonly<Record<string, readonly string[]>> =
+  {
+    'strict-transport-security': [
+      'SECURITY_HSTS_ENABLED',
+      'SECURITY_HSTS_MAX_AGE',
+    ],
+  };
 
 /** Headers of an answer that are not security headers: the transport's own. */
 const NOT_SECURITY_HEADERS = new Set([
@@ -52,7 +56,9 @@ export interface SecurityHeadersMetadata {
  * the transport's own, each nonce replaced by {@link NONCE_PLACEHOLDER}.
  */
 export function securityHeadersMetadata(
-  headers: Readonly<Record<string, string | number | readonly string[] | undefined>>
+  headers: Readonly<
+    Record<string, string | number | readonly string[] | undefined>
+  >
 ): SecurityHeadersMetadata {
   return {
     description:
@@ -60,14 +66,15 @@ export function securityHeadersMetadata(
     headers: Object.entries(headers)
       .filter(
         (entry): entry is [string, string | number | readonly string[]] =>
-          entry[1] !== undefined && !NOT_SECURITY_HEADERS.has(entry[0].toLowerCase())
+          entry[1] !== undefined &&
+          !NOT_SECURITY_HEADERS.has(entry[0].toLowerCase())
       )
       .map(([name, value]) => ({
         name: name.toLowerCase(),
-        value: (Array.isArray(value) ? value.join(', ') : String(value)).replace(
-          /'nonce-[A-Za-z0-9+/=_-]+'/g,
-          NONCE_PLACEHOLDER
-        ),
+        value: (Array.isArray(value)
+          ? value.join(', ')
+          : String(value)
+        ).replace(/'nonce-[A-Za-z0-9+/=_-]+'/g, NONCE_PLACEHOLDER),
         deploymentKeys: [...(SECURITY_HEADER_KEYS[name.toLowerCase()] ?? [])],
       }))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),

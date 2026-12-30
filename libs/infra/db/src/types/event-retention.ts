@@ -101,7 +101,10 @@ export interface EventRetentionRepository {
    *
    * @throws {TypeError} on a realm id that is not a UUID
    */
-  offeredThrough(realmId: string, served?: OfferedDestinations): Promise<EventPosition>;
+  offeredThrough(
+    realmId: string,
+    served?: OfferedDestinations
+  ): Promise<EventPosition>;
 
   /**
    * Delete one batch of a realm's oldest rows of one category that are older
@@ -109,7 +112,9 @@ export interface EventRetentionRepository {
    *
    * @throws {TypeError} on a malformed request, or a position of another realm
    */
-  deleteBatch(request: EventRetentionBatchRequest): Promise<EventRetentionBatch>;
+  deleteBatch(
+    request: EventRetentionBatchRequest
+  ): Promise<EventRetentionBatch>;
 
   /** When each category's oldest event was written, over every realm. */
   oldestEventTimes(): Promise<OldestEventTimes>;

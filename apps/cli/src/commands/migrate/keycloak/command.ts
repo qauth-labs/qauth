@@ -59,7 +59,8 @@ function paddingLengthOf(values: FlagValues): number {
   return length;
 }
 
-const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? 'error';
+const codeOf = (error: unknown): string =>
+  (error as NodeJS.ErrnoException).code ?? 'error';
 
 /** A file to write. */
 interface OutputFile {
@@ -74,11 +75,16 @@ interface OutputFile {
  * that is there already is never replaced: the operator may have edited
  * `realm.json`, and an older report may have gone to an app's owner.
  */
-async function writeFiles(directory: string, files: readonly OutputFile[]): Promise<void> {
+async function writeFiles(
+  directory: string,
+  files: readonly OutputFile[]
+): Promise<void> {
   try {
     await mkdir(directory, { recursive: true });
   } catch (error) {
-    throw new CliError(`${printable(directory)} could not be made (${codeOf(error)}).`);
+    throw new CliError(
+      `${printable(directory)} could not be made (${codeOf(error)}).`
+    );
   }
   const written: string[] = [];
   for (const { name, content, mode } of files) {
@@ -104,19 +110,28 @@ async function writeFiles(directory: string, files: readonly OutputFile[]): Prom
 }
 
 /** The report in a few lines, for the terminal. */
-function summaryText({ report, users, people }: Conversion, directory: string): string {
+function summaryText(
+  { report, users, people }: Conversion,
+  directory: string
+): string {
   const converted = report.clients.filter((client) => client.converted).length;
   const statuses = Object.keys(STATUSES) as Status[];
   const width = Math.max(...statuses.map((status) => status.length));
   return [
     `Converted the realm ${printable(report.source.realm)} into ${printable(directory)}: realm.json, ${users.length === 0 ? '' : `${USERS_FILE}, `}report.json, report.md.`,
     ...(report.source.export === 'partial'
-      ? ['The export is a partial one: it holds no users, and its secrets are masked.']
+      ? [
+          'The export is a partial one: it holds no users, and its secrets are masked.',
+        ]
       : []),
     `Clients in realm.json: ${converted} of ${report.clients.length}.`,
-    ...(people === 0 ? [] : [`People in ${USERS_FILE}: ${users.length} of ${people}.`]),
+    ...(people === 0
+      ? []
+      : [`People in ${USERS_FILE}: ${users.length} of ${people}.`]),
     '',
-    ...statuses.map((status) => `  ${status.padEnd(width)}  ${report.summary[status]}`),
+    ...statuses.map(
+      (status) => `  ${status.padEnd(width)}  ${report.summary[status]}`
+    ),
     '',
     'Read report.md first. Then see what an import would change: qauth realm diff --realm <id> --file realm.json',
     ...(users.length === 0
@@ -130,7 +145,8 @@ function summaryText({ report, users, people }: Conversion, directory: string): 
 
 export const keycloakCommand: Command = {
   name: 'keycloak',
-  summary: "Convert a Keycloak realm's export into a realm file, a users file and a report.",
+  summary:
+    "Convert a Keycloak realm's export into a realm file, a users file and a report.",
   usage: [
     'Usage: qauth migrate keycloak <export> --realm <name> --out <dir> [--new-ids]',
     '                              [--keycloak-max-padding-length <n>] [--strict]',
@@ -171,7 +187,9 @@ export const keycloakCommand: Command = {
   ].join('\n'),
 
   async run(args, runtime) {
-    const { values, positionals } = parseCommandLine(args, FLAGS, ['the Keycloak export']);
+    const { values, positionals } = parseCommandLine(args, FLAGS, [
+      'the Keycloak export',
+    ]);
     const realm = requiredFlag(values, 'realm', "the realm's name in Keycloak");
     const out = requiredFlag(values, 'out', 'the directory to write to');
     const options = {
@@ -192,7 +210,9 @@ export const keycloakCommand: Command = {
         : [
             {
               name: USERS_FILE,
-              content: users.map((user) => `${JSON.stringify(user)}\n`).join(''),
+              content: users
+                .map((user) => `${JSON.stringify(user)}\n`)
+                .join(''),
               mode: 0o600,
             },
           ]),
@@ -200,6 +220,8 @@ export const keycloakCommand: Command = {
       { name: 'report.md', content: renderReportMarkdown(report) },
     ]);
     runtime.stdout(summaryText(conversion, out));
-    return switchFlag(values, 'strict') && isIncomplete(report) ? EXIT.incomplete : EXIT.ok;
+    return switchFlag(values, 'strict') && isIncomplete(report)
+      ? EXIT.incomplete
+      : EXIT.ok;
   },
 };

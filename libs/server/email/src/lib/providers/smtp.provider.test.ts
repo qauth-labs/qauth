@@ -31,9 +31,12 @@ function connectionOf({ connection }: SmtpProviderConfig) {
 describe('SmtpEmailProvider', () => {
   let config: SmtpProviderConfig;
   let mockSendMail: ReturnType<typeof vi.fn>;
-  let lookup: ReturnType<typeof vi.fn<(hostname: string) => Promise<{ address: string }[]>>>;
+  let lookup: ReturnType<
+    typeof vi.fn<(hostname: string) => Promise<{ address: string }[]>>
+  >;
   const createTransport = () =>
-    (nodemailer as unknown as { createTransport: ReturnType<typeof vi.fn> }).createTransport;
+    (nodemailer as unknown as { createTransport: ReturnType<typeof vi.fn> })
+      .createTransport;
   /** The options of the transport the provider built last. */
   const transportOptions = () => {
     const transport: unknown = createTransport().mock.lastCall?.[0];
@@ -41,12 +44,16 @@ describe('SmtpEmailProvider', () => {
     return (transport as SmtpConnectionTransport).options;
   };
 
-  const message: EmailOptions = { to: 'user@example.com', subject: 'Hi', text: 'Body' };
+  const message: EmailOptions = {
+    to: 'user@example.com',
+    subject: 'Hi',
+    text: 'Body',
+  };
 
   beforeEach(() => {
-    lookup = vi.fn<(hostname: string) => Promise<{ address: string }[]>>(async () => [
-      { address: PUBLIC_ADDRESS },
-    ]);
+    lookup = vi.fn<(hostname: string) => Promise<{ address: string }[]>>(
+      async () => [{ address: PUBLIC_ADDRESS }]
+    );
     config = {
       host: 'smtp.example.com',
       port: 587,
@@ -99,10 +106,16 @@ describe('SmtpEmailProvider', () => {
       ...config,
       connection: { ...connectionOf(config), allowPlaintext: true },
     }).sendEmail(message);
-    expect(transportOptions()).toEqual(expect.objectContaining({ requireTLS: false }));
+    expect(transportOptions()).toEqual(
+      expect.objectContaining({ requireTLS: false })
+    );
 
     // Implicit TLS needs no STARTTLS.
-    await new SmtpEmailProvider({ ...config, secure: true, port: 465 }).sendEmail(message);
+    await new SmtpEmailProvider({
+      ...config,
+      secure: true,
+      port: 465,
+    }).sendEmail(message);
     expect(transportOptions()).toEqual(
       expect.objectContaining({ secure: true, requireTLS: false })
     );
@@ -126,23 +139,31 @@ describe('SmtpEmailProvider', () => {
     ['a link-local address', '169.254.10.10'],
     ['a unique-local address', 'fd12:3456::25'],
     ['a cloud metadata address', '169.254.169.254'],
-  ])('refuses a name that resolves only to %s, before it connects', async (_kind, address) => {
-    lookup.mockResolvedValue([{ address }]);
+  ])(
+    'refuses a name that resolves only to %s, before it connects',
+    async (_kind, address) => {
+      lookup.mockResolvedValue([{ address }]);
 
-    const result = await new SmtpEmailProvider(config).sendEmail(message);
+      const result = await new SmtpEmailProvider(config).sendEmail(message);
 
-    expect(result.success).toBe(false);
-    expect(result.error).toContain('resolves to no public address');
-    expect(result.error).not.toContain('password123');
-    expect(createTransport()).not.toHaveBeenCalled();
-  });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('resolves to no public address');
+      expect(result.error).not.toContain('password123');
+      expect(createTransport()).not.toHaveBeenCalled();
+    }
+  );
 
   it('dials the public address of a name that resolves to a private one too', async () => {
-    lookup.mockResolvedValue([{ address: '10.0.0.25' }, { address: PUBLIC_ADDRESS }]);
+    lookup.mockResolvedValue([
+      { address: '10.0.0.25' },
+      { address: PUBLIC_ADDRESS },
+    ]);
 
     await new SmtpEmailProvider(config).sendEmail(message);
 
-    expect(transportOptions()).toEqual(expect.objectContaining({ host: PUBLIC_ADDRESS }));
+    expect(transportOptions()).toEqual(
+      expect.objectContaining({ host: PUBLIC_ADDRESS })
+    );
   });
 
   it("reaches a private address of a host on the operator's list, never a metadata one", async () => {
@@ -155,14 +176,24 @@ describe('SmtpEmailProvider', () => {
       },
     };
     lookup.mockResolvedValue([{ address: '10.0.0.25' }]);
-    expect((await new SmtpEmailProvider(allowed).sendEmail(message)).success).toBe(true);
+    expect(
+      (await new SmtpEmailProvider(allowed).sendEmail(message)).success
+    ).toBe(true);
     expect(transportOptions()).toEqual(
-      expect.objectContaining({ host: '10.0.0.25', servername: 'relay.internal' })
+      expect.objectContaining({
+        host: '10.0.0.25',
+        servername: 'relay.internal',
+      })
     );
 
     // A listed IP literal is dialled as it is, with no TLS server name.
     expect(
-      (await new SmtpEmailProvider({ ...allowed, host: '127.0.0.1' }).sendEmail(message)).success
+      (
+        await new SmtpEmailProvider({
+          ...allowed,
+          host: '127.0.0.1',
+        }).sendEmail(message)
+      ).success
     ).toBe(true);
     expect(transportOptions()).toEqual(
       expect.objectContaining({
@@ -176,23 +207,30 @@ describe('SmtpEmailProvider', () => {
 
     createTransport().mockClear();
     lookup.mockResolvedValue([{ address: '169.254.169.254' }]);
-    expect((await new SmtpEmailProvider(allowed).sendEmail(message)).success).toBe(false);
+    expect(
+      (await new SmtpEmailProvider(allowed).sendEmail(message)).success
+    ).toBe(false);
     expect(createTransport()).not.toHaveBeenCalled();
   });
 
   it('refuses localhost unless the operator lists it', async () => {
     const local = { ...config, host: 'localhost' };
-    expect((await new SmtpEmailProvider(local).sendEmail(message)).error).toContain(
-      'The SMTP host localhost is refused'
-    );
+    expect(
+      (await new SmtpEmailProvider(local).sendEmail(message)).error
+    ).toContain('The SMTP host localhost is refused');
     expect(lookup).not.toHaveBeenCalled();
 
     lookup.mockResolvedValue([{ address: '127.0.0.1' }]);
     const listed = {
       ...local,
-      connection: { ...connectionOf(config), allowedHosts: new Set(['localhost']) },
+      connection: {
+        ...connectionOf(config),
+        allowedHosts: new Set(['localhost']),
+      },
     };
-    expect((await new SmtpEmailProvider(listed).sendEmail(message)).success).toBe(true);
+    expect(
+      (await new SmtpEmailProvider(listed).sendEmail(message)).success
+    ).toBe(true);
   });
 
   describe('sendEmail', () => {
@@ -232,7 +270,12 @@ describe('SmtpEmailProvider', () => {
         subject: 'Test Subject',
         html: '<img src="cid:logo@qauth.mail">',
         inlineImages: [
-          { contentId: 'logo@qauth.mail', filename: 'logo.png', contentType: 'image/png', content },
+          {
+            contentId: 'logo@qauth.mail',
+            filename: 'logo.png',
+            contentType: 'image/png',
+            content,
+          },
         ],
       });
 
@@ -365,7 +408,9 @@ describe('SmtpEmailProvider', () => {
       const result = await provider.sendEmail(emailOptions);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Either html or text content must be provided');
+      expect(result.error).toContain(
+        'Either html or text content must be provided'
+      );
     });
   });
 });

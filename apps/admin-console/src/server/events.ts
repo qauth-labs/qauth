@@ -65,7 +65,9 @@ export type EventFilterName =
  * the IP address, the type and the days; admin events by the admin who acted,
  * the target, the type and the days.
  */
-export const EVENT_FILTERS: Readonly<Record<EventCategory, readonly EventFilterName[]>> = {
+export const EVENT_FILTERS: Readonly<
+  Record<EventCategory, readonly EventFilterName[]>
+> = {
   user: ['user', 'client', 'ip', 'type', 'from', 'to'],
   admin: ['actor', 'target', 'type', 'from', 'to'],
 };
@@ -183,12 +185,15 @@ export type EventsView =
 type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
 
 /** The query `events.list` takes. */
-export type EventListQuery = NonNullable<Parameters<Admin['events']['list']>[0]['query']>;
+export type EventListQuery = NonNullable<
+  Parameters<Admin['events']['list']>[0]['query']
+>;
 
 /** The filters of an `events.list` query: all of it but the page. */
 export type EventFilterQuery = Omit<EventListQuery, 'limit' | 'cursor'>;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** An event type, as the registry names it (`EVENT_TYPE_PATTERN` of the event contract). */
 export const EVENT_TYPE_PATTERN =
@@ -208,7 +213,9 @@ const MASKED = '***';
 
 /** A cursor as the admin API takes one, or `undefined`. */
 export function cursorOf(value: string | null | undefined): string | undefined {
-  return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
+  return value !== null &&
+    value !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(value)
     ? value
     : undefined;
 }
@@ -296,10 +303,14 @@ function dayAfter(day: string): string {
  * admin may paste one in upper case. The actor and the target may name a
  * client, whose id keeps its case, so they are sent as typed.
  */
-const userIdOf = (value: string) => (UUID_PATTERN.test(value) ? value.toLowerCase() : value);
+const userIdOf = (value: string) =>
+  UUID_PATTERN.test(value) ? value.toLowerCase() : value;
 
 /** The query `events.list` takes for a viewer's valid `filters`. */
-export function eventQueryOf(category: EventCategory, filters: EventFilters): EventFilterQuery {
+export function eventQueryOf(
+  category: EventCategory,
+  filters: EventFilters
+): EventFilterQuery {
   return {
     category,
     ...(filters.user === undefined ? {} : { subject: userIdOf(filters.user) }),
@@ -330,12 +341,16 @@ export function eventQueryOf(category: EventCategory, filters: EventFilters): Ev
  * event reads all {@link EVENT_READS_MAX} calls.
  */
 export async function readEventPage(
-  list: (
-    query: EventListQuery
-  ) => Promise<{ readonly items: readonly AdminSchemas.AdminEvent[]; readonly nextCursor: string }>,
+  list: (query: EventListQuery) => Promise<{
+    readonly items: readonly AdminSchemas.AdminEvent[];
+    readonly nextCursor: string;
+  }>,
   query: EventFilterQuery,
   cursor: string | undefined
-): Promise<{ readonly events: AdminSchemas.AdminEvent[]; readonly nextCursor: string | null }> {
+): Promise<{
+  readonly events: AdminSchemas.AdminEvent[];
+  readonly nextCursor: string | null;
+}> {
   const events: AdminSchemas.AdminEvent[] = [];
   let at = cursor;
   for (let read = 0; read < EVENT_READS_MAX; read += 1) {
@@ -349,7 +364,8 @@ export async function readEventPage(
     at = page.nextCursor;
     if (events.length >= EVENTS_PAGE_SIZE) return { events, nextCursor: at };
     if (!moved) return { events, nextCursor: null };
-    if (page.items.length === 0 && events.length > 0) return { events, nextCursor: at };
+    if (page.items.length === 0 && events.length > 0)
+      return { events, nextCursor: at };
   }
   return { events, nextCursor: at ?? null };
 }
@@ -384,8 +400,12 @@ function diffOf(data: Record<string, unknown>): ShownChange[] | null {
     return [
       {
         path,
-        before: Object.hasOwn(change, 'before') ? shownValue(change['before']) : null,
-        after: Object.hasOwn(change, 'after') ? shownValue(change['after']) : null,
+        before: Object.hasOwn(change, 'before')
+          ? shownValue(change['before'])
+          : null,
+        after: Object.hasOwn(change, 'after')
+          ? shownValue(change['after'])
+          : null,
       },
     ];
   });
@@ -415,7 +435,9 @@ function approvalsOf(
 }
 
 /** What the page shows of an event the admin API answered; `null` for one it cannot show. */
-export function shownEventOf(event: AdminSchemas.AdminEvent): ShownEvent | null {
+export function shownEventOf(
+  event: AdminSchemas.AdminEvent
+): ShownEvent | null {
   const id = textMember(event['id']);
   const type = textMember(event['type']);
   const time = textMember(event['time']);
@@ -478,7 +500,8 @@ export async function eventTypesOf(
   } catch (error) {
     // Signed out: the page's own catch sends the admin to the signed-out page.
     if (isSignedOut(error)) throw error;
-    if (!isRealmRefused(error)) logged(error, 'the console could not read the event types');
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read the event types');
     return null;
   }
 }
@@ -494,7 +517,8 @@ async function retentionOf(
     return answer.data[category];
   } catch (error) {
     if (isSignedOut(error)) throw error;
-    if (!isRealmRefused(error)) logged(error, 'the console could not read the event retention');
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read the event retention');
     return null;
   }
 }
@@ -526,10 +550,12 @@ export async function loadEvents(category: EventCategory): Promise<EventsView> {
   const eventId = params.get('event');
   try {
     const readPage = async () => {
-      if (invalid.length > 0) return { events: [], nextCursor: null, cursorLost: null };
+      if (invalid.length > 0)
+        return { events: [], nextCursor: null, cursorLost: null };
       try {
         const read = await readEventPage(
-          async (query) => (await admin.events.list({ path: { realmId }, query })).data,
+          async (query) =>
+            (await admin.events.list({ path: { realmId }, query })).data,
           eventQueryOf(category, filters),
           cursor
         );
@@ -549,8 +575,14 @@ export async function loadEvents(category: EventCategory): Promise<EventsView> {
       const shown = shownEventOf(event);
       return shown === null ? [] : [shown];
     });
-    const wanted = eventId !== null && UUID_PATTERN.test(eventId) ? eventId.toLowerCase() : null;
-    const selected = wanted === null ? null : (events.find((event) => event.id === wanted) ?? null);
+    const wanted =
+      eventId !== null && UUID_PATTERN.test(eventId)
+        ? eventId.toLowerCase()
+        : null;
+    const selected =
+      wanted === null
+        ? null
+        : (events.find((event) => event.id === wanted) ?? null);
     return {
       kind: 'shown',
       realm: view.selected,
@@ -568,6 +600,9 @@ export async function loadEvents(category: EventCategory): Promise<EventsView> {
     };
   } catch (error) {
     if (isRedirect(error)) throw error;
-    return failureOf(error, `the console could not read the ${category} events`);
+    return failureOf(
+      error,
+      `the console could not read the ${category} events`
+    );
   }
 }

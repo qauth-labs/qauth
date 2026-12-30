@@ -31,7 +31,11 @@ import { WALLET_STEP } from '../wallet/steps';
  * account (ADR-017 Decision 4), so `unknown_identity` also stands for an
  * identity whose account cannot sign in through the provider.
  */
-export function UpstreamScreen({ interactionId, interaction, brand }: ScreenProps) {
+export function UpstreamScreen({
+  interactionId,
+  interaction,
+  brand,
+}: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives, error } = interaction;
   const provider = interaction.params[UPSTREAM_STEP]?.error_provider?.name;
@@ -43,9 +47,17 @@ export function UpstreamScreen({ interactionId, interaction, brand }: ScreenProp
         {...(brand === undefined ? {} : { brand })}
       />
       <SignInNotice notice={interaction.notice} held />
-      <StepError id="upstream-error" interaction={interaction} {...errorCopy(t, error, provider)} />
+      <StepError
+        id="upstream-error"
+        interaction={interaction}
+        {...errorCopy(t, error, provider)}
+      />
       {offers(alternatives, WALLET_STEP) ? (
-        <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+        <SignInSlot
+          name="wallet"
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       ) : null}
       {offers(alternatives, IDENTIFIER_STEP) ? (
         <AddressForm
@@ -54,7 +66,11 @@ export function UpstreamScreen({ interactionId, interaction, brand }: ScreenProp
           step={IDENTIFIER_STEP}
         />
       ) : null}
-      <SignInSlot name="upstream" interactionId={interactionId} interaction={interaction} />
+      <SignInSlot
+        name="upstream"
+        interactionId={interactionId}
+        interaction={interaction}
+      />
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
       <SignInPaths interactionId={interactionId} interaction={interaction} />
     </div>

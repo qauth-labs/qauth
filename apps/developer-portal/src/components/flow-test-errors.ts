@@ -74,7 +74,8 @@ const CONSOLE: Readonly<Record<ConsoleFailure, FlowTestExplanation>> = {
     hint: 'Give the client the authorization_code grant type and the code response type on its page.',
   },
   client_disabled: {
-    title: 'The client is turned off or suspended, so the realm issues it no token.',
+    title:
+      'The client is turned off or suspended, so the realm issues it no token.',
     hint: 'Turn the client on from its page. A suspended client is turned back on by the realm’s administrators.',
   },
   client_authentication_unsupported: {
@@ -86,7 +87,8 @@ const CONSOLE: Readonly<Record<ConsoleFailure, FlowTestExplanation>> = {
     hint: 'Pick scopes from the client’s list, or add the scope to the client first.',
   },
   realm_mismatch: {
-    title: 'The realm the portal signs you in to is not the realm its developer API serves.',
+    title:
+      'The realm the portal signs you in to is not the realm its developer API serves.',
     hint: 'An operator sets PORTAL_ISSUER and AUTH_SERVER_URL to the same realm. Until then the console runs nothing.',
   },
   state_mismatch: {
@@ -109,7 +111,8 @@ const CONSOLE: Readonly<Record<ConsoleFailure, FlowTestExplanation>> = {
     hint: 'Start a new run. If it happens again, the realm’s administrators can look at its logs.',
   },
   no_run: {
-    title: 'No run was waiting: the run ended, expired or belongs to another session.',
+    title:
+      'No run was waiting: the run ended, expired or belongs to another session.',
     hint: 'Start a new run. A run lasts ten minutes from its start.',
   },
   token_unreachable: {
@@ -117,7 +120,8 @@ const CONSOLE: Readonly<Record<ConsoleFailure, FlowTestExplanation>> = {
     hint: 'Try again in a moment. The code was sent once and is now used: start a new run.',
   },
   token_unreadable: {
-    title: 'The realm’s token endpoint answered something that is not a token response.',
+    title:
+      'The realm’s token endpoint answered something that is not a token response.',
     hint: 'Start a new run. If it happens again, the realm’s administrators can look at its logs.',
   },
   realm_unavailable: {
@@ -161,7 +165,8 @@ const AUTHORIZATION: Readonly<Record<string, FlowTestExplanation>> = {
     hint: 'Start again in a moment.',
   },
   login_required: {
-    title: 'The realm needs someone to sign in, and the request asked it to show no page.',
+    title:
+      'The realm needs someone to sign in, and the request asked it to show no page.',
     hint: 'Start again: the console does not send prompt=none, so the realm shows its sign-in page.',
   },
   consent_required: {
@@ -169,7 +174,8 @@ const AUTHORIZATION: Readonly<Record<string, FlowTestExplanation>> = {
     hint: 'Start again and approve the consent screen.',
   },
   interaction_required: {
-    title: 'The realm needs the person signing in to do something it could not ask for.',
+    title:
+      'The realm needs the person signing in to do something it could not ask for.',
     hint: 'Start again and finish every step the realm shows.',
   },
   account_selection_required: {

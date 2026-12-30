@@ -34,7 +34,10 @@ function bindingError(name: string, code: number): Error {
 
 describe('a failed PKCS#11 call', () => {
   it('keeps the function and the return value, never the binding message', () => {
-    const error = pkcs11CallError('C_Login', bindingError('CKR_PIN_INCORRECT', 0xa0));
+    const error = pkcs11CallError(
+      'C_Login',
+      bindingError('CKR_PIN_INCORRECT', 0xa0)
+    );
 
     expect(error).toBeInstanceOf(Pkcs11CallError);
     expect(error.message).toBe('C_Login returned CKR_PIN_INCORRECT');
@@ -45,12 +48,18 @@ describe('a failed PKCS#11 call', () => {
   it('names a return value it does not know by its hex', () => {
     expect(ckrName(0x80000001)).toBe('CKR 0x80000001');
     expect(
-      pkcs11CallError('C_Decrypt', bindingError('CKR_VENDOR_DEFINED', 0x80000001)).message
+      pkcs11CallError(
+        'C_Decrypt',
+        bindingError('CKR_VENDOR_DEFINED', 0x80000001)
+      ).message
     ).toBe('C_Decrypt returned CKR 0x80000001');
   });
 
   it('keeps only the first line of another failure, cut short', () => {
-    const error = pkcs11CallError('load', new Error(`${'x'.repeat(300)}\nsecond line`));
+    const error = pkcs11CallError(
+      'load',
+      new Error(`${'x'.repeat(300)}\nsecond line`)
+    );
 
     expect(error.returnValue).toBeUndefined();
     expect(error.message).toBe(`load failed: ${'x'.repeat(200)}`);
@@ -59,7 +68,9 @@ describe('a failed PKCS#11 call', () => {
   it('keeps a failure that is already one', () => {
     const error = new Pkcs11CallError('C_Encrypt', CKR.CKR_DEVICE_ERROR);
     expect(pkcs11CallError('C_Decrypt', error)).toBe(error);
-    expect(returned(error, CKR.CKR_GENERAL_ERROR, CKR.CKR_DEVICE_ERROR)).toBe(true);
+    expect(returned(error, CKR.CKR_GENERAL_ERROR, CKR.CKR_DEVICE_ERROR)).toBe(
+      true
+    );
     expect(returned(new Error('x'), CKR.CKR_DEVICE_ERROR)).toBe(false);
   });
 });
@@ -78,7 +89,9 @@ describe('the mapping onto key-custody errors', () => {
     ['CKR_PIN_INCORRECT', false],
     ['CKR_GENERAL_ERROR', false],
   ] as const)('%s drops the session: %s', (name, lost) => {
-    expect(isSessionLost(new Pkcs11CallError('C_Decrypt', CKR[name]))).toBe(lost);
+    expect(isSessionLost(new Pkcs11CallError('C_Decrypt', CKR[name]))).toBe(
+      lost
+    );
   });
 
   it.each([
@@ -95,7 +108,9 @@ describe('the mapping onto key-custody errors', () => {
   ] as const)('%s is access denied', (name) => {
     const error = toKeyCustodyError(new Pkcs11CallError('C_Login', CKR[name]));
     expect(error).toBeInstanceOf(KekAccessDeniedError);
-    expect(mayBeRefusedCiphertext(new Pkcs11CallError('C_Decrypt', CKR[name]))).toBe(false);
+    expect(
+      mayBeRefusedCiphertext(new Pkcs11CallError('C_Decrypt', CKR[name]))
+    ).toBe(false);
   });
 
   it.each([
@@ -108,9 +123,9 @@ describe('the mapping onto key-custody errors', () => {
     'CKR_GENERAL_ERROR',
     'CKR_FUNCTION_FAILED',
   ] as const)('%s is unavailable', (name) => {
-    expect(toKeyCustodyError(new Pkcs11CallError('C_Encrypt', CKR[name]))).toBeInstanceOf(
-      KekUnavailableError
-    );
+    expect(
+      toKeyCustodyError(new Pkcs11CallError('C_Encrypt', CKR[name]))
+    ).toBeInstanceOf(KekUnavailableError);
   });
 
   it.each([
@@ -121,24 +136,39 @@ describe('the mapping onto key-custody errors', () => {
     'CKR_WRAPPED_KEY_INVALID',
     'CKR_WRAPPED_KEY_LEN_RANGE',
     'CKR_DATA_LEN_RANGE',
-  ] as const)('a decryption that returns %s may be a refused ciphertext', (name) => {
-    expect(mayBeRefusedCiphertext(new Pkcs11CallError('C_Decrypt', CKR[name]))).toBe(true);
-  });
+  ] as const)(
+    'a decryption that returns %s may be a refused ciphertext',
+    (name) => {
+      expect(
+        mayBeRefusedCiphertext(new Pkcs11CallError('C_Decrypt', CKR[name]))
+      ).toBe(true);
+    }
+  );
 
   it.each([
     'CKR_DEVICE_ERROR',
     'CKR_SESSION_CLOSED',
     'CKR_DEVICE_MEMORY',
     'CKR_OPERATION_ACTIVE',
-  ] as const)('a decryption that returns %s is an outage, not a refused ciphertext', (name) => {
-    expect(mayBeRefusedCiphertext(new Pkcs11CallError('C_Decrypt', CKR[name]))).toBe(false);
-  });
+  ] as const)(
+    'a decryption that returns %s is an outage, not a refused ciphertext',
+    (name) => {
+      expect(
+        mayBeRefusedCiphertext(new Pkcs11CallError('C_Decrypt', CKR[name]))
+      ).toBe(false);
+    }
+  );
 
   it('maps a library that does not load, a refused key and a refused setting to access denied', () => {
     for (const error of [
       new Pkcs11CallError('load', undefined, 'cannot open shared object file'),
-      new Pkcs11KeyRefusedError('The token holds no secret key labelled qauth-kek.'),
-      new InvalidConfigurationError('The file KEK_PKCS11_PIN_PATH names is empty.', {}),
+      new Pkcs11KeyRefusedError(
+        'The token holds no secret key labelled qauth-kek.'
+      ),
+      new InvalidConfigurationError(
+        'The file KEK_PKCS11_PIN_PATH names is empty.',
+        {}
+      ),
       new Pkcs11LoginHeldError(
         new Pkcs11CallError('C_Login', CKR.CKR_PIN_INCORRECT),
         'KEK_PKCS11_PIN_PATH'
@@ -159,9 +189,14 @@ describe('the mapping onto key-custody errors', () => {
     ['CKR_PIN_LOCKED', true],
     ['CKR_USER_PIN_NOT_INITIALIZED', false],
     ['CKR_DEVICE_ERROR', false],
-  ] as const)('a login that returns %s is a refused PIN: %s', (name, refused) => {
-    expect(isPinRefused(new Pkcs11CallError('C_Login', CKR[name]))).toBe(refused);
-  });
+  ] as const)(
+    'a login that returns %s is a refused PIN: %s',
+    (name, refused) => {
+      expect(isPinRefused(new Pkcs11CallError('C_Login', CKR[name]))).toBe(
+        refused
+      );
+    }
+  );
 
   it('says why no login is tried, naming the refusal and not the PIN', () => {
     const held = new Pkcs11LoginHeldError(
@@ -174,7 +209,9 @@ describe('the mapping onto key-custody errors', () => {
   });
 
   it('keeps a key-custody error, and maps anything else to unavailable', () => {
-    const refused = new KeyDecryptionError({ detail: 'malformed wrapped data key' });
+    const refused = new KeyDecryptionError({
+      detail: 'malformed wrapped data key',
+    });
     expect(toKeyCustodyError(refused)).toBe(refused);
     const other = toKeyCustodyError(new TypeError('boom'));
     expect(isKeyCustodyError(other, 'KEK_UNAVAILABLE')).toBe(true);

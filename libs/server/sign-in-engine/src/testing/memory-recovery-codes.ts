@@ -1,6 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import type { RecoveryCodeAccount, RecoveryCodes, RecoveryCodeSet } from '../lib/ports';
+import type {
+  RecoveryCodeAccount,
+  RecoveryCodes,
+  RecoveryCodeSet,
+} from '../lib/ports';
 import {
   createRecoveryCodeService,
   type RecoveryCodeHasher,
@@ -54,7 +58,8 @@ export function createMemoryRecoveryCodeStore(): MemoryRecoveryCodeStore & {
       return {
         issued: set.length > 0,
         unused: set.filter((row) => row.usedAt === null).length,
-        confirmed: set.length > 0 && set.every((row) => row.confirmedAt !== null),
+        confirmed:
+          set.length > 0 && set.every((row) => row.confirmedAt !== null),
       };
     },
     async confirm({
@@ -87,8 +92,12 @@ export function createMemoryRecoveryCodeStore(): MemoryRecoveryCodeStore & {
       keepConfirmed: boolean;
     }) {
       const held = of({ realmId, userId });
-      if (keepConfirmed && held.some((row) => row.confirmedAt !== null)) return null;
-      if (lookupDigests !== undefined && lookupDigests.length !== hashes.length) {
+      if (keepConfirmed && held.some((row) => row.confirmedAt !== null))
+        return null;
+      if (
+        lookupDigests !== undefined &&
+        lookupDigests.length !== hashes.length
+      ) {
         throw new Error('a lookup digest for each hash');
       }
       for (const row of held) rows.splice(rows.indexOf(row), 1);
@@ -109,11 +118,20 @@ export function createMemoryRecoveryCodeStore(): MemoryRecoveryCodeStore & {
       }
       return setId;
     },
-    async findByLookupDigest({ realmId, digest }: { realmId: string; digest: string }) {
+    async findByLookupDigest({
+      realmId,
+      digest,
+    }: {
+      realmId: string;
+      digest: string;
+    }) {
       const owners = new Set(
         rows
           .filter(
-            (row) => row.realmId === realmId && row.usedAt === null && row.lookupDigest === digest
+            (row) =>
+              row.realmId === realmId &&
+              row.usedAt === null &&
+              row.lookupDigest === digest
           )
           .map((row) => row.userId)
       );
@@ -127,7 +145,9 @@ export function createMemoryRecoveryCodeStore(): MemoryRecoveryCodeStore & {
       at,
       clientId,
     }: RecoveryCodeAccount & { id: string; at: number; clientId: string }) {
-      const row = of({ realmId, userId }).find((candidate) => candidate.id === id);
+      const row = of({ realmId, userId }).find(
+        (candidate) => candidate.id === id
+      );
       if (store.loseNextRace) {
         store.loseNextRace = false;
         if (row !== undefined) row.usedAt = at;
@@ -163,7 +183,10 @@ export function createCountingHasher(): RecoveryCodeHasher & {
       if (salt === undefined || stored === undefined) return false;
       const presented = Buffer.from(digest(salt, code));
       const expected = Buffer.from(stored);
-      return presented.length === expected.length && timingSafeEqual(presented, expected);
+      return (
+        presented.length === expected.length &&
+        timingSafeEqual(presented, expected)
+      );
     },
   };
   return hasher;
@@ -221,7 +244,9 @@ export function createMemoryRecoveryCodes(
     hasher,
     usedNotices,
     ceilingNotices,
-    ...(service.findAccount === undefined ? {} : { findAccount: service.findAccount }),
+    ...(service.findAccount === undefined
+      ? {}
+      : { findAccount: service.findAccount }),
     status: service.status,
     issue: service.issue,
     replace: service.replace,

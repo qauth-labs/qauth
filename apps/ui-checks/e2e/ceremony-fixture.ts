@@ -12,7 +12,11 @@
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
@@ -22,7 +26,8 @@ import { UI_CHECKS_ROOT } from '../src/registry.js';
 const DIR = join(UI_CHECKS_ROOT, 'fixtures/ceremony');
 
 /** The fixture's interaction id: 32 bytes, base64url, as the contract's ids are. */
-export const FIXTURE_INTERACTION = 'Zml4dHVyZS1wYXNzd29yZC1zdGVwLW9mLTMyLWJ5dGU';
+export const FIXTURE_INTERACTION =
+  'Zml4dHVyZS1wYXNzd29yZC1zdGVwLW9mLTMyLWJ5dGU';
 
 /** The one password the stub takes (fixtures/flows/password.json types it). */
 export const FIXTURE_PASSWORD = 'correct horse battery staple';
@@ -39,7 +44,11 @@ const TYPES: Record<string, string> = {
 };
 
 /** How the stub answered each post: the outcome, or why it refused the answer. */
-export type Answer = 'wrong-password' | 'signed-in' | 'failed' | `refused: ${string}`;
+export type Answer =
+  | 'wrong-password'
+  | 'signed-in'
+  | 'failed'
+  | `refused: ${string}`;
 
 export interface CeremonyFixture {
   /** `http://127.0.0.1:<port>`: the fixture's realm origin. */
@@ -64,8 +73,16 @@ const UNAVAILABLE =
 
 const csrfValue = () => randomBytes(32).toString('base64url');
 
-function send(response: ServerResponse, status: number, type: string, body: string): void {
-  response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
+function send(
+  response: ServerResponse,
+  status: number,
+  type: string,
+  body: string
+): void {
+  response.writeHead(status, {
+    'content-type': type,
+    'cache-control': 'no-store',
+  });
   response.end(body);
 }
 
@@ -107,7 +124,8 @@ export async function startCeremonyFixture(
       return send(response, 500, 'text/html; charset=utf-8', UNAVAILABLE);
     }
     if (
-      request.headers['content-type']?.split(';')[0]?.trim() !== 'application/x-www-form-urlencoded'
+      request.headers['content-type']?.split(';')[0]?.trim() !==
+      'application/x-www-form-urlencoded'
     ) {
       return refuse(415, 'not a URL-encoded form post');
     }
@@ -115,10 +133,14 @@ export async function startCeremonyFixture(
       return refuse(403, 'not from the realm origin');
     }
     const fields = new URLSearchParams(await bodyOf(request));
-    if (fields.getAll(csrf.name).length !== 1 || fields.get(csrf.name) !== step.csrf) {
+    if (
+      fields.getAll(csrf.name).length !== 1 ||
+      fields.get(csrf.name) !== step.csrf
+    ) {
       return refuse(403, "not the step's CSRF value");
     }
-    if (fields.get('type') !== PASSWORD_STEP) return refuse(400, 'not an answer to this step');
+    if (fields.get('type') !== PASSWORD_STEP)
+      return refuse(400, 'not an answer to this step');
     // A CSRF value answers one step view once.
     step.csrf = csrfValue();
     const right = fields.get('password') === FIXTURE_PASSWORD;
@@ -133,9 +155,12 @@ export async function startCeremonyFixture(
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
     const path = new URL(request.url ?? '/', 'http://fixture.invalid').pathname;
-    if (request.method === 'POST' && path === ANSWER) return answer(request, response);
-    if (request.method !== 'GET') return send(response, 405, 'text/plain', 'Method not allowed\n');
-    if (path === STEP_PAGE) return send(response, 200, 'text/html; charset=utf-8', passwordPage());
+    if (request.method === 'POST' && path === ANSWER)
+      return answer(request, response);
+    if (request.method !== 'GET')
+      return send(response, 405, 'text/plain', 'Method not allowed\n');
+    if (path === STEP_PAGE)
+      return send(response, 200, 'text/html; charset=utf-8', passwordPage());
     if (path === '/ui/leaves') {
       // A page that sends the browser to another origin before it shows anything: this server
       // under another name, so the browser gets there without leaving the machine.
@@ -144,7 +169,11 @@ export async function startCeremonyFixture(
       return response.end();
     }
     const page = /^\/ui\/([a-z][a-z-]*)$/.exec(path)?.[1];
-    if (page !== undefined && page !== 'password' && existsSync(join(DIR, `${page}.html`))) {
+    if (
+      page !== undefined &&
+      page !== 'password' &&
+      existsSync(join(DIR, `${page}.html`))
+    ) {
       return send(
         response,
         200,
@@ -152,17 +181,28 @@ export async function startCeremonyFixture(
         readFileSync(join(DIR, `${page}.html`), 'utf8')
       );
     }
-    const [, file, extension] = /^\/ui\/assets\/([A-Za-z0-9-]+(\.css|\.js))$/.exec(path) ?? [];
+    const [, file, extension] =
+      /^\/ui\/assets\/([A-Za-z0-9-]+(\.css|\.js))$/.exec(path) ?? [];
     const type = extension === undefined ? undefined : TYPES[extension];
-    if (file !== undefined && type !== undefined && existsSync(join(DIR, 'assets', file))) {
-      return send(response, 200, type, readFileSync(join(DIR, 'assets', file), 'utf8'));
+    if (
+      file !== undefined &&
+      type !== undefined &&
+      existsSync(join(DIR, 'assets', file))
+    ) {
+      return send(
+        response,
+        200,
+        type,
+        readFileSync(join(DIR, 'assets', file), 'utf8')
+      );
     }
     send(response, 404, 'text/plain', 'Not found\n');
   };
 
   const server = createServer((request, response) => {
     handle(request, response).catch(() => {
-      if (!response.headersSent) send(response, 500, 'text/plain', 'The fixture failed\n');
+      if (!response.headersSent)
+        send(response, 500, 'text/plain', 'The fixture failed\n');
       else response.destroy();
     });
   });

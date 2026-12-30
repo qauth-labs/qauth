@@ -54,7 +54,9 @@ export function requiredFactorOf(
 }
 
 /** The `amr` value a credential of `providerType` proves at a sign-in: `pop` or `otp`, else none. */
-export function factorOfProvider(providerType: string): AccountFactor | undefined {
+export function factorOfProvider(
+  providerType: string
+): AccountFactor | undefined {
   if (providerType === WEBAUTHN_PROVIDER_TYPE) return 'pop';
   if (providerType === TOTP_PROVIDER_TYPE) return 'otp';
   return undefined;
@@ -127,13 +129,20 @@ export async function sessionProvesStrongestFactor(
   if (
     factor === 'pwd' &&
     !credentials.some(
-      (held) => held.realmId === realmId && held.providerType === PASSWORD_PROVIDER_TYPE
+      (held) =>
+        held.realmId === realmId && held.providerType === PASSWORD_PROVIDER_TYPE
     )
   ) {
     return true;
   }
   return (
     row.amr.includes(factor) &&
-    !provedOnlyThroughNew(factor, row.newCredentialIds ?? [], credentials, realmId, now)
+    !provedOnlyThroughNew(
+      factor,
+      row.newCredentialIds ?? [],
+      credentials,
+      realmId,
+      now
+    )
   );
 }

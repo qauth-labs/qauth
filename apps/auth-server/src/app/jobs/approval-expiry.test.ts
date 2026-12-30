@@ -21,7 +21,12 @@ function repositories(...batches: number[]) {
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn() };
-  return { signal, now: () => NOW, log: log as unknown as FastifyBaseLogger, info: log.info };
+  return {
+    signal,
+    now: () => NOW,
+    log: log as unknown as FastifyBaseLogger,
+    info: log.info,
+  };
 }
 
 const job = (repos: ReturnType<typeof repositories>) =>
@@ -61,7 +66,9 @@ describe('approval-expiry (#901)', () => {
     const controller = new AbortController();
     controller.abort(new Error('shutdown'));
 
-    await expect(job(repos).run(context(controller.signal))).rejects.toThrow('shutdown');
+    await expect(job(repos).run(context(controller.signal))).rejects.toThrow(
+      'shutdown'
+    );
 
     expect(repos.adminApprovals.expireLapsed).not.toHaveBeenCalled();
   });

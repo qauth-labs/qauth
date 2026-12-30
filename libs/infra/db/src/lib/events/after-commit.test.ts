@@ -24,16 +24,24 @@ function createRecordingDb(
   const statements: string[] = [];
   const client = {
     query: (config: { text?: string } | string) => {
-      const text = (typeof config === 'string' ? config : (config.text ?? '')).trim().toLowerCase();
+      const text = (typeof config === 'string' ? config : (config.text ?? ''))
+        .trim()
+        .toLowerCase();
       statements.push(text);
       if (failOn !== undefined && text.startsWith(failOn)) {
         return Promise.reject(new Error(`${failOn} failed`));
       }
-      const command = text === 'commit' ? commitTag : defined(text.split(' ')[0]).toUpperCase();
+      const command =
+        text === 'commit'
+          ? commitTag
+          : defined(text.split(' ')[0]).toUpperCase();
       return Promise.resolve({ rows: [], rowCount: 0, fields: [], command });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as Database, statements };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as Database,
+    statements,
+  };
 }
 
 /** Thrown inside a transaction to roll it back on purpose. */
@@ -46,10 +54,14 @@ describe('afterCommit', () => {
     const seen: Array<{ name: string; statements: string[] }> = [];
 
     const result = await db.transaction(async (tx) => {
-      expect(afterCommit(tx, () => seen.push({ name: 'first', statements: [...statements] }))).toBe(
-        true
+      expect(
+        afterCommit(tx, () =>
+          seen.push({ name: 'first', statements: [...statements] })
+        )
+      ).toBe(true);
+      afterCommit(tx, () =>
+        seen.push({ name: 'second', statements: [...statements] })
       );
-      afterCommit(tx, () => seen.push({ name: 'second', statements: [...statements] }));
       expect(seen).toEqual([]);
       return 'done';
     });

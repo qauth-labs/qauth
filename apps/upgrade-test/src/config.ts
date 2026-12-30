@@ -54,7 +54,9 @@ function required(env: Environment, name: string): string {
  *
  * @throws {UpgradeConfigError} when the confirmation is missing or a value is invalid
  */
-export function readUpgradeConfig(env: Environment = process.env): UpgradeConfig {
+export function readUpgradeConfig(
+  env: Environment = process.env
+): UpgradeConfig {
   if (env[ALLOW_WRITES_VARIABLE] !== '1') {
     throw new UpgradeConfigError(
       'The test creates users and clients on the server it targets and writes to its database. ' +
@@ -67,26 +69,46 @@ export function readUpgradeConfig(env: Environment = process.env): UpgradeConfig
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new UpgradeConfigError(`QAUTH_BASE_URL is not an absolute URL: ${baseUrl}`);
+    throw new UpgradeConfigError(
+      `QAUTH_BASE_URL is not an absolute URL: ${baseUrl}`
+    );
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new UpgradeConfigError(`QAUTH_BASE_URL must use http or https: ${baseUrl}`);
+    throw new UpgradeConfigError(
+      `QAUTH_BASE_URL must use http or https: ${baseUrl}`
+    );
   }
-  if (url.search !== '' || url.hash !== '' || baseUrl.includes('?') || baseUrl.includes('#')) {
-    throw new UpgradeConfigError(`QAUTH_BASE_URL must have no query and no fragment: ${baseUrl}`);
+  if (
+    url.search !== '' ||
+    url.hash !== '' ||
+    baseUrl.includes('?') ||
+    baseUrl.includes('#')
+  ) {
+    throw new UpgradeConfigError(
+      `QAUTH_BASE_URL must have no query and no fragment: ${baseUrl}`
+    );
   }
 
   const databaseUrl = required(env, 'QAUTH_UPGRADE_DATABASE_URL');
   if (!/^postgres(ql)?:\/\//.test(databaseUrl)) {
-    throw new UpgradeConfigError('QAUTH_UPGRADE_DATABASE_URL must be a postgresql:// URL.');
+    throw new UpgradeConfigError(
+      'QAUTH_UPGRADE_DATABASE_URL must be a postgresql:// URL.'
+    );
   }
 
   const mailUrl = required(env, 'QAUTH_UPGRADE_MAIL_URL');
   if (!/^https?:\/\//.test(mailUrl)) {
-    throw new UpgradeConfigError('QAUTH_UPGRADE_MAIL_URL must be an http(s) URL.');
+    throw new UpgradeConfigError(
+      'QAUTH_UPGRADE_MAIL_URL must be an http(s) URL.'
+    );
   }
 
-  return { baseUrl, databaseUrl, statePath: required(env, 'QAUTH_UPGRADE_STATE'), mailUrl };
+  return {
+    baseUrl,
+    databaseUrl,
+    statePath: required(env, 'QAUTH_UPGRADE_STATE'),
+    mailUrl,
+  };
 }
 
 let cached: UpgradeConfig | undefined;

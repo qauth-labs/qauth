@@ -21,7 +21,8 @@ export const INSPECTED_TOKEN_MAX_LENGTH = 16_384;
 export function searchQueryOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const query = value.trim();
-  if (query.length === 0 || query.length > SEARCH_QUERY_MAX_LENGTH) return undefined;
+  if (query.length === 0 || query.length > SEARCH_QUERY_MAX_LENGTH)
+    return undefined;
   return looksLikeToken(query) ? undefined : query;
 }
 
@@ -29,5 +30,7 @@ export function searchQueryOf(value: unknown): string | undefined {
 export function tokenOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const token = value.trim();
-  return token.length > 0 && token.length <= INSPECTED_TOKEN_MAX_LENGTH ? token : undefined;
+  return token.length > 0 && token.length <= INSPECTED_TOKEN_MAX_LENGTH
+    ? token
+    : undefined;
 }

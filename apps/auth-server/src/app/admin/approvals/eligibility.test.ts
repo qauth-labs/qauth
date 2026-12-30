@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { approverJudge, eligibleApproverCount, eligibleApprovers } from './eligibility';
+import {
+  approverJudge,
+  eligibleApproverCount,
+  eligibleApprovers,
+} from './eligibility';
 import type { ApprovalFactor } from './factor';
 import { loadApprover } from './two-admin';
 
@@ -57,13 +61,16 @@ function liveGrant(fixture: GrantFixture) {
     grant: {
       id: `00000000-0000-4000-8000-0000000000${String(grantSeq).padStart(2, '0')}`,
       userId: fixture.userId,
-      builtInRole: fixture.role ? null : (fixture.builtInRole ?? 'security-admin'),
+      builtInRole: fixture.role
+        ? null
+        : (fixture.builtInRole ?? 'security-admin'),
       roleId,
       targetRealmId: fixture.target,
       createdAt: fixture.createdAt ?? OLD,
       createdBy: null,
       revokedAt: null,
-      lastSecurityChangeAt: fixture.lastSecurityChangeAt ?? fixture.createdAt ?? OLD,
+      lastSecurityChangeAt:
+        fixture.lastSecurityChangeAt ?? fixture.createdAt ?? OLD,
     },
     role: fixture.role
       ? {
@@ -99,33 +106,43 @@ function serverWith(
     ...realm,
   }));
   const live = grants.map(liveGrant);
-  const listLiveOnTarget = vi.fn(async (realmId: string, target: string | null, tx: unknown) => {
-    expect(tx).toBe(TX);
-    // The rule the repository applies (#489): a grant on the realm from the
-    // realm itself, a grant on every realm from its holder's realm.
-    return live.filter((entry) =>
-      target === null
-        ? entry.grant.targetRealmId === null && entry.account.realmId === realmId
-        : entry.grant.targetRealmId === target &&
-          (realmId === target || entry.account.realmId === realmId)
-    );
-  });
-  const listByUser = vi.fn(async (realmId: string, userId: string, tx: unknown) => {
-    expect(tx).toBe(TX);
-    return live
-      .filter((entry) => entry.account.realmId === realmId && entry.grant.userId === userId)
-      .map((entry) => entry.grant);
-  });
+  const listLiveOnTarget = vi.fn(
+    async (realmId: string, target: string | null, tx: unknown) => {
+      expect(tx).toBe(TX);
+      // The rule the repository applies (#489): a grant on the realm from the
+      // realm itself, a grant on every realm from its holder's realm.
+      return live.filter((entry) =>
+        target === null
+          ? entry.grant.targetRealmId === null &&
+            entry.account.realmId === realmId
+          : entry.grant.targetRealmId === target &&
+            (realmId === target || entry.account.realmId === realmId)
+      );
+    }
+  );
+  const listByUser = vi.fn(
+    async (realmId: string, userId: string, tx: unknown) => {
+      expect(tx).toBe(TX);
+      return live
+        .filter(
+          (entry) =>
+            entry.account.realmId === realmId && entry.grant.userId === userId
+        )
+        .map((entry) => entry.grant);
+    }
+  );
   const fastify = {
     repositories: {
       adminGrants: { listLiveOnTarget, listByUser },
       serviceAccounts: {
-        findByUser: vi.fn(async (realmId: string, userId: string, tx: unknown) => {
-          expect(tx).toBe(TX);
-          return realmId === OPERATOR && serviceAccountUsers.includes(userId)
-            ? { id: `sa-${userId}`, realmId, userId, enabled: true }
-            : undefined;
-        }),
+        findByUser: vi.fn(
+          async (realmId: string, userId: string, tx: unknown) => {
+            expect(tx).toBe(TX);
+            return realmId === OPERATOR && serviceAccountUsers.includes(userId)
+              ? { id: `sa-${userId}`, realmId, userId, enabled: true }
+              : undefined;
+          }
+        ),
       },
       realms: {
         findOperator: vi.fn(async (tx: unknown) => {
@@ -148,7 +165,11 @@ const REALMS: RealmFixture[] = [
   { id: OTHER, isOperator: false },
 ];
 
-const requester = { realmId: OPERATOR, accountId: 'requester', kind: 'human' as const };
+const requester = {
+  realmId: OPERATOR,
+  accountId: 'requester',
+  kind: 'human' as const,
+};
 
 const count = (
   fastify: FastifyInstance,
@@ -182,7 +203,9 @@ describe('eligibleApproverCount (#589)', () => {
       },
     ]);
     expect(await count(fastify)).toBe(4);
-    expect(listLiveOnTarget.mock.calls.map(([realmId, target]) => [realmId, target])).toEqual([
+    expect(
+      listLiveOnTarget.mock.calls.map(([realmId, target]) => [realmId, target])
+    ).toEqual([
       [TENANT, TENANT],
       [OPERATOR, null],
     ]);
@@ -192,9 +215,24 @@ describe('eligibleApproverCount (#589)', () => {
     const { fastify } = serverWith(REALMS, [
       { userId: 'requester', accountRealmId: OPERATOR, target: TENANT },
       { userId: 'requester', accountRealmId: OPERATOR, target: null },
-      { userId: 'viewer', accountRealmId: TENANT, target: TENANT, builtInRole: 'viewer' },
-      { userId: 'editor', accountRealmId: OPERATOR, target: TENANT, builtInRole: 'editor' },
-      { userId: 'unknown-role', accountRealmId: TENANT, target: TENANT, builtInRole: 'owner' },
+      {
+        userId: 'viewer',
+        accountRealmId: TENANT,
+        target: TENANT,
+        builtInRole: 'viewer',
+      },
+      {
+        userId: 'editor',
+        accountRealmId: OPERATOR,
+        target: TENANT,
+        builtInRole: 'editor',
+      },
+      {
+        userId: 'unknown-role',
+        accountRealmId: TENANT,
+        target: TENANT,
+        builtInRole: 'owner',
+      },
       {
         userId: 'reader',
         accountRealmId: TENANT,
@@ -226,7 +264,12 @@ describe('eligibleApproverCount (#589)', () => {
   // same: it never counts.
   it('never counts an account marked a service account, its binding gone', async () => {
     const { fastify } = serverWith(REALMS, [
-      { userId: 'unbound-robot', accountRealmId: OPERATOR, target: TENANT, isServiceAccount: true },
+      {
+        userId: 'unbound-robot',
+        accountRealmId: OPERATOR,
+        target: TENANT,
+        isServiceAccount: true,
+      },
       { userId: 'person', accountRealmId: OPERATOR, target: TENANT },
     ]);
     expect(await count(fastify)).toBe(1);
@@ -240,14 +283,27 @@ describe('eligibleApproverCount (#589)', () => {
         { id: OTHER, isOperator: false },
       ],
       [
-        { userId: 'of-disabled-realm', accountRealmId: OPERATOR, target: TENANT },
-        { userId: 'of-realm-without-issuer', accountRealmId: TENANT, target: TENANT },
+        {
+          userId: 'of-disabled-realm',
+          accountRealmId: OPERATOR,
+          target: TENANT,
+        },
+        {
+          userId: 'of-realm-without-issuer',
+          accountRealmId: TENANT,
+          target: TENANT,
+        },
       ]
     );
     expect(await count(fastify)).toBe(0);
 
     const { fastify: disabled } = serverWith(REALMS, [
-      { userId: 'disabled', accountRealmId: TENANT, target: TENANT, enabled: false },
+      {
+        userId: 'disabled',
+        accountRealmId: TENANT,
+        target: TENANT,
+        enabled: false,
+      },
       // Disabled once, a day ago, and enabled again since (#748).
       {
         userId: 'enabled-again',
@@ -272,11 +328,17 @@ describe('eligibleApproverCount (#589)', () => {
   it('counts no grant on every realm for a caller of another realm than the operator realm', async () => {
     const { fastify, listLiveOnTarget } = serverWith(REALMS, [
       { userId: 'local-admin', accountRealmId: TENANT, target: TENANT },
-      { userId: 'operator-on-tenant', accountRealmId: OPERATOR, target: TENANT },
+      {
+        userId: 'operator-on-tenant',
+        accountRealmId: OPERATOR,
+        target: TENANT,
+      },
       { userId: 'global-admin', accountRealmId: OPERATOR, target: null },
     ]);
     expect(await count(fastify, TENANT, false, { isOperator: false })).toBe(2);
-    expect(listLiveOnTarget.mock.calls.map(([realmId, target]) => [realmId, target])).toEqual([
+    expect(
+      listLiveOnTarget.mock.calls.map(([realmId, target]) => [realmId, target])
+    ).toEqual([
       [TENANT, TENANT],
       [OPERATOR, null],
     ]);
@@ -297,7 +359,11 @@ describe('eligibleApproverCount (#589)', () => {
   it('counts only operator-realm admins for an operation only an operator-realm admin requests', async () => {
     const { fastify } = serverWith(REALMS, [
       { userId: 'local-admin', accountRealmId: TENANT, target: TENANT },
-      { userId: 'operator-on-tenant', accountRealmId: OPERATOR, target: TENANT },
+      {
+        userId: 'operator-on-tenant',
+        accountRealmId: OPERATOR,
+        target: TENANT,
+      },
       { userId: 'global-admin', accountRealmId: OPERATOR, target: null },
     ]);
     const approversOf = (operationId: string) =>
@@ -309,18 +375,34 @@ describe('eligibleApproverCount (#589)', () => {
         tx: TX as never,
         now: NOW,
       });
-    expect(await approversOf('realms.delete')).toEqual({ visible: 2, total: 2 });
-    expect(await approversOf('realms.sandbox.create')).toEqual({ visible: 2, total: 2 });
+    expect(await approversOf('realms.delete')).toEqual({
+      visible: 2,
+      total: 2,
+    });
+    expect(await approversOf('realms.sandbox.create')).toEqual({
+      visible: 2,
+      total: 2,
+    });
     expect(await approversOf('users.delete')).toEqual({ visible: 3, total: 3 });
   });
 
   // The engine reads an approver the same way when it is given an approval.
   it("gives a realm-local admin's grant no approval right for such an operation", async () => {
-    const local = liveGrant({ userId: 'local-admin', accountRealmId: TENANT, target: TENANT });
+    const local = liveGrant({
+      userId: 'local-admin',
+      accountRealmId: TENANT,
+      target: TENANT,
+    });
     const fastify = {
       repositories: {
-        realms: { findById: vi.fn(async (id: string) => REALMS.find((realm) => realm.id === id)) },
-        users: { findById: vi.fn(async () => ({ id: 'local-admin', createdAt: OLD })) },
+        realms: {
+          findById: vi.fn(async (id: string) =>
+            REALMS.find((realm) => realm.id === id)
+          ),
+        },
+        users: {
+          findById: vi.fn(async () => ({ id: 'local-admin', createdAt: OLD })),
+        },
         adminGrants: {
           listByUser: vi.fn(async () => [local.grant]),
           listLive: vi.fn(async () => [local]),
@@ -357,7 +439,12 @@ describe('eligibleApproverCount (#589)', () => {
         target: TENANT,
         accountCreatedAt: NOW - 7 * DAY,
       },
-      { userId: 'granted-yesterday', accountRealmId: TENANT, target: TENANT, createdAt: NOW - DAY },
+      {
+        userId: 'granted-yesterday',
+        accountRealmId: TENANT,
+        target: TENANT,
+        createdAt: NOW - DAY,
+      },
       // An old grant, and a second role granted yesterday.
       { userId: 'regranted', accountRealmId: TENANT, target: TENANT },
       {
@@ -392,7 +479,11 @@ describe('eligibleApproverCount (#589)', () => {
 // approvals, rule 4 against every passkey the deployment's factor holds.
 describe('approverJudge (#1321)', () => {
   const TARGET = { id: TENANT, isOperator: false };
-  const approverAccount = { realmId: TENANT, accountId: 'local-admin', kind: 'human' as const };
+  const approverAccount = {
+    realmId: TENANT,
+    accountId: 'local-admin',
+    kind: 'human' as const,
+  };
   const earlier = {
     approverRealmId: OPERATOR,
     approverId: 'first',
@@ -403,34 +494,53 @@ describe('approverJudge (#1321)', () => {
 
   /** A server where `local-admin` holds an old security-admin grant on the tenant. */
   function server() {
-    const local = liveGrant({ userId: 'local-admin', accountRealmId: TENANT, target: TENANT });
+    const local = liveGrant({
+      userId: 'local-admin',
+      accountRealmId: TENANT,
+      target: TENANT,
+    });
     const repositories = {
-      realms: { findById: vi.fn(async (id: string) => REALMS.find((realm) => realm.id === id)) },
-      users: { findById: vi.fn(async () => ({ id: 'local-admin', createdAt: OLD })) },
+      realms: {
+        findById: vi.fn(async (id: string) =>
+          REALMS.find((realm) => realm.id === id)
+        ),
+      },
+      users: {
+        findById: vi.fn(async () => ({ id: 'local-admin', createdAt: OLD })),
+      },
       adminGrants: {
         listByUser: vi.fn(async () => [local.grant]),
         listLive: vi.fn(async () => [local]),
       },
     };
-    return { fastify: { repositories } as unknown as FastifyInstance, repositories };
+    return {
+      fastify: { repositories } as unknown as FastifyInstance,
+      repositories,
+    };
   }
 
   /** A factor holding `credentials` for the approver; `registered` maps a credential to the accounts it is registered to. */
-  function factorWith(credentials: string[], registered: Record<string, string[]> = {}) {
+  function factorWith(
+    credentials: string[],
+    registered: Record<string, string[]> = {}
+  ) {
     const credentialsOf = vi.fn(async () => credentials);
     const factor = {
       name: 'test',
       createChallenge: vi.fn(),
       verify: vi.fn(),
-      isRegisteredTo: vi.fn(async (credentialId: string, account: { accountId: string }) =>
-        (registered[credentialId] ?? []).includes(account.accountId)
+      isRegisteredTo: vi.fn(
+        async (credentialId: string, account: { accountId: string }) =>
+          (registered[credentialId] ?? []).includes(account.accountId)
       ),
       credentialsOf,
     } as unknown as ApprovalFactor;
     return { factor, credentialsOf };
   }
 
-  const approval = (overrides: { createdAt?: number; approvals?: (typeof earlier)[] } = {}) => ({
+  const approval = (
+    overrides: { createdAt?: number; approvals?: (typeof earlier)[] } = {}
+  ) => ({
     realmId: TENANT,
     requesterKind: 'human' as const,
     requesterRealmId: OPERATOR,
@@ -441,51 +551,72 @@ describe('approverJudge (#1321)', () => {
   });
 
   const judged = (factor: ApprovalFactor | null, fastify = server().fastify) =>
-    approverJudge(fastify, { approver: approverAccount, targetRealm: TARGET, factor });
+    approverJudge(fastify, {
+      approver: approverAccount,
+      targetRealm: TARGET,
+      factor,
+    });
 
   it('refuses every approver without a factor, after rules 1 to 3', async () => {
     // No approval page takes an approval without a factor.
     expect(await judged(null).refusal(approval(), NOW)).toBe('no-factor');
     // No grant made before a request made long ago.
-    expect(await judged(null).refusal(approval({ createdAt: OLD - DAY }), NOW)).toBe(
-      'no-approval-right'
-    );
+    expect(
+      await judged(null).refusal(approval({ createdAt: OLD - DAY }), NOW)
+    ).toBe('no-approval-right');
   });
 
   it('refuses an approver its factor holds no passkey of, after rules 1 to 3', async () => {
     const { factor } = factorWith([]);
     expect(await judged(factor).refusal(approval(), NOW)).toBe('no-credential');
-    expect(await judged(factor).refusal(approval({ createdAt: OLD - DAY }), NOW)).toBe(
-      'no-approval-right'
-    );
+    expect(
+      await judged(factor).refusal(approval({ createdAt: OLD - DAY }), NOW)
+    ).toBe('no-approval-right');
   });
 
   it('picks the passkey rule 4 lets approve, and names the refusal when none may', async () => {
-    const registered = { 'requester-key': ['requester'], 'first-key-too': ['first'] };
-    const clean = factorWith(['requester-key', 'first-key-too', 'own-key'], registered).factor;
-    expect(await judged(clean).refusal(approval({ approvals: [earlier] }), NOW)).toBeNull();
+    const registered = {
+      'requester-key': ['requester'],
+      'first-key-too': ['first'],
+    };
+    const clean = factorWith(
+      ['requester-key', 'first-key-too', 'own-key'],
+      registered
+    ).factor;
+    expect(
+      await judged(clean).refusal(approval({ approvals: [earlier] }), NOW)
+    ).toBeNull();
     // One registered to the requester and one shared: shared is the refusal.
-    const mixed = factorWith(['requester-key', 'first-key-too'], registered).factor;
-    expect(await judged(mixed).refusal(approval({ approvals: [earlier] }), NOW)).toBe(
-      'approver-credential'
-    );
+    const mixed = factorWith(
+      ['requester-key', 'first-key-too'],
+      registered
+    ).factor;
+    expect(
+      await judged(mixed).refusal(approval({ approvals: [earlier] }), NOW)
+    ).toBe('approver-credential');
     // The credential an earlier approval was given with is shared too.
     const reused = factorWith(['first-key'], registered).factor;
-    expect(await judged(reused).refusal(approval({ approvals: [earlier] }), NOW)).toBe(
-      'approver-credential'
-    );
+    expect(
+      await judged(reused).refusal(approval({ approvals: [earlier] }), NOW)
+    ).toBe('approver-credential');
     const requesters = factorWith(['requester-key'], registered).factor;
-    expect(await judged(requesters).refusal(approval(), NOW)).toBe('requester-credential');
+    expect(await judged(requesters).refusal(approval(), NOW)).toBe(
+      'requester-credential'
+    );
   });
 
   it('reads the approver once per operation and its passkeys once', async () => {
     const { fastify, repositories } = server();
     const { factor, credentialsOf } = factorWith(['own-key']);
     const judge = judged(factor, fastify);
-    for (let i = 0; i < 3; i += 1) expect(await judge.refusal(approval(), NOW)).toBeNull();
+    for (let i = 0; i < 3; i += 1)
+      expect(await judge.refusal(approval(), NOW)).toBeNull();
     expect(repositories.adminGrants.listLive).toHaveBeenCalledTimes(1);
     expect(credentialsOf).toHaveBeenCalledTimes(1);
-    expect(credentialsOf).toHaveBeenCalledWith({ realmId: TENANT, accountId: 'local-admin' }, {});
+    expect(credentialsOf).toHaveBeenCalledWith(
+      { realmId: TENANT, accountId: 'local-admin' },
+      {}
+    );
   });
 
   it("reads the approver's passkeys in the caller's transaction (#623)", async () => {

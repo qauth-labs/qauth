@@ -78,7 +78,8 @@ function configurationNames(
   }
   for (const [name, schema] of Object.entries(schemas)) {
     if (!name.endsWith('EnvSchema')) continue;
-    for (const field of Object.keys(envSchemaShape(schema as z.ZodType))) names.add(field);
+    for (const field of Object.keys(envSchemaShape(schema as z.ZodType)))
+      names.add(field);
   }
   for (const field of envSchemaFields) names.add(field);
   return [...names];
@@ -112,35 +113,50 @@ describe('admin events are always on', () => {
 
   it('allows only names the registry or a schema holds', () => {
     const names = configurationNames();
-    expect(Object.keys(ALLOWED).filter((name) => !names.includes(name))).toEqual([]);
+    expect(
+      Object.keys(ALLOWED).filter((name) => !names.includes(name))
+    ).toEqual([]);
   });
 
   it('scans the whole registry', () => {
     const names = configurationNames();
-    expect(names).toEqual(expect.arrayContaining(CONFIG_KEY_REGISTRY.map((key) => key.name)));
+    expect(names).toEqual(
+      expect.arrayContaining(CONFIG_KEY_REGISTRY.map((key) => key.name))
+    );
     expect(names.length).toBeGreaterThan(100);
   });
 
   // The acceptance criterion of #827: a switch named without a switch word
   // fails the test as soon as it enters the registry.
-  it.each(['ADMIN_EVENTS', 'EMIT_ADMIN_EVENTS', 'AUDIT_LOG', 'EVENT_STORE_MODE', 'EVENTS_SINK'])(
+  it.each([
+    'ADMIN_EVENTS',
+    'EMIT_ADMIN_EVENTS',
+    'AUDIT_LOG',
+    'EVENT_STORE_MODE',
+    'EVENTS_SINK',
+  ])(
     'fails when %s is added to the registry without an allow-list entry',
     (name) => {
       const registry = [...CONFIG_KEY_REGISTRY, keyNamed(name)];
-      expect(findEventNames(configurationNames(registry), ALLOWED)).toEqual([name]);
+      expect(findEventNames(configurationNames(registry), ALLOWED)).toEqual([
+        name,
+      ]);
     }
   );
 
   it('fails on an event word in an old name, a seeded realm policy or an env schema field', () => {
     const registry = [
       ...CONFIG_KEY_REGISTRY,
-      keyNamed('ADMIN_CHANGES', { aliases: [{ name: 'ADMIN_AUDIT', deprecatedSince: '0.2.0' }] }),
-      keyNamed('REALM_CHANGES', { role: 'realm-seed', seeds: 'admin.emitEvents' }),
+      keyNamed('ADMIN_CHANGES', {
+        aliases: [{ name: 'ADMIN_AUDIT', deprecatedSince: '0.2.0' }],
+      }),
+      keyNamed('REALM_CHANGES', {
+        role: 'realm-seed',
+        seeds: 'admin.emitEvents',
+      }),
     ];
-    expect(findEventNames(configurationNames(registry, ['eventSink']), ALLOWED)).toEqual([
-      'ADMIN_AUDIT',
-      'emitEvents',
-      'eventSink',
-    ]);
+    expect(
+      findEventNames(configurationNames(registry, ['eventSink']), ALLOWED)
+    ).toEqual(['ADMIN_AUDIT', 'emitEvents', 'eventSink']);
   });
 });

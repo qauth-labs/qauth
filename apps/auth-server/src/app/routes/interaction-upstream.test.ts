@@ -1,6 +1,12 @@
-import { stepUrn, upstreamStartPath } from '@qauth-labs/shared-interaction-contract';
+import {
+  stepUrn,
+  upstreamStartPath,
+} from '@qauth-labs/shared-interaction-contract';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
@@ -17,7 +23,11 @@ vi.mock('../../config/env', () => ({
 const { advance, answerInteraction, find, start } = vi.hoisted(() => ({
   advance:
     vi.fn<
-      (transaction: unknown, answer: unknown, context: Record<string, unknown>) => Promise<unknown>
+      (
+        transaction: unknown,
+        answer: unknown,
+        context: Record<string, unknown>
+      ) => Promise<unknown>
     >(),
   answerInteraction:
     vi.fn<
@@ -32,7 +42,9 @@ const { advance, answerInteraction, find, start } = vi.hoisted(() => ({
   start: vi.fn<() => Promise<unknown>>(),
 }));
 
-vi.mock('../helpers/user-events', () => ({ emitUserEvent: vi.fn(async () => undefined) }));
+vi.mock('../helpers/user-events', () => ({
+  emitUserEvent: vi.fn(async () => undefined),
+}));
 // The store, the engine and the realm's providers have suites of their own:
 // here only what the route hands them and answers with. The provider's start,
 // what it leaves pending and the pages are the real ones.
@@ -44,7 +56,9 @@ vi.mock('../helpers/interaction', async (importOriginal) => ({
 vi.mock('../helpers/interaction-engines', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../helpers/interaction-engines')>()),
   createInteractionEngines: () => ({ of: () => ({ advance }) }),
-  decisionOf: (_reply: unknown, round: { readonly kind: string }) => ({ kind: round.kind }),
+  decisionOf: (_reply: unknown, round: { readonly kind: string }) => ({
+    kind: round.kind,
+  }),
 }));
 vi.mock('../helpers/upstream-providers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../helpers/upstream-providers')>()),
@@ -54,7 +68,10 @@ vi.mock('../helpers/upstream-providers', async (importOriginal) => ({
 import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { fixturePluginMethod } from '../../testing/auth-method-plugins';
-import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
+import {
+  testPolicyStore,
+  testSignInPolicy,
+} from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { emitUserEvent } from '../helpers/user-events';
@@ -116,17 +133,23 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     // The engine starts the provider the round is routed to, as the real one does.
     advance.mockReset();
     advance.mockImplementation(async (_transaction, _answer, context) => {
-      const startUpstream = context['startUpstream'] as (entry: unknown) => Promise<{
+      const startUpstream = context['startUpstream'] as (
+        entry: unknown
+      ) => Promise<{
         readonly kind: string;
       }>;
       const started = await startUpstream(context['upstreamRoute']);
-      return started.kind === 'started' ? { kind: 'upstream' } : { kind: 'step' };
+      return started.kind === 'started'
+        ? { kind: 'upstream' }
+        : { kind: 'step' };
     });
     answerInteraction.mockReset();
-    answerInteraction.mockImplementation(async (_request, _reply, _answer, decide) => {
-      await decide(state);
-      return { kind: 'step' };
-    });
+    answerInteraction.mockImplementation(
+      async (_request, _reply, _answer, decide) => {
+        await decide(state);
+        return { kind: 'step' };
+      }
+    );
 
     app = Fastify({ logger: false, genReqId: () => 'req-639' });
     app.setValidatorCompiler(validatorCompiler);
@@ -136,7 +159,12 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     app.decorate('redis', { set: redisSet } as never);
     // The client, which decides whether the sign-in must be a new one.
     app.decorate('repositories', {
-      oauthClients: { findByClientId: async () => ({ scopes: [], environment: 'development' }) },
+      oauthClients: {
+        findByClientId: async () => ({
+          scopes: [],
+          environment: 'development',
+        }),
+      },
     } as never);
     app.decorateReply('cspNonce', null as never);
     app.addHook('onRequest', async (_request, reply) => {
@@ -155,7 +183,10 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     app.inject({ method: 'GET', url: upstreamStartPath(type, interaction) });
 
   /** The one error page, and the refusal recorded with `reason`, once. */
-  function expectRefused(response: Awaited<ReturnType<typeof open>>, reason: string): void {
+  function expectRefused(
+    response: Awaited<ReturnType<typeof open>>,
+    reason: string
+  ): void {
     expect(response.statusCode).toBe(400);
     expect(response.headers['content-type']).toContain('text/html');
     expect(response.headers['cache-control']).toBe('no-store');
@@ -191,7 +222,9 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     );
     // The waiting page: on to the provider, with the ceremony page as the way back.
     const redirect = PROVIDER_URL.replace(/&/g, '&amp;');
-    expect(response.body).toContain(`<meta http-equiv="refresh" content="0;url=${redirect}" />`);
+    expect(response.body).toContain(
+      `<meta http-equiv="refresh" content="0;url=${redirect}" />`
+    );
     expect(response.body).toContain('Continue to Example Corp');
     expect(response.body).toContain(`href="${CEREMONY_PAGE}"`);
     expect(vi.mocked(emitUserEvent)).not.toHaveBeenCalled();
@@ -227,7 +260,10 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
   });
 
   it('refuses a provider while the realm does not allow upstream sign-in (#1504)', async () => {
-    Object.assign(signInPolicy, testSignInPolicy({ methods: ['password', 'passkey'] }));
+    Object.assign(
+      signInPolicy,
+      testSignInPolicy({ methods: ['password', 'passkey'] })
+    );
 
     expectRefused(await open(), 'upstream_unavailable');
     expect(answerInteraction).not.toHaveBeenCalled();
@@ -262,7 +298,10 @@ describe('GET /interaction/v1-rc.0/upstream/:type/start (#639, #709)', () => {
     }
     expect(start).not.toHaveBeenCalled();
 
-    state = { ...state, upstreamLink: { state: 'requested', provider: 'oidc_corp' } };
+    state = {
+      ...state,
+      upstreamLink: { state: 'requested', provider: 'oidc_corp' },
+    };
     expect((await open()).statusCode).toBe(200);
     expect(start).toHaveBeenCalledOnce();
   });

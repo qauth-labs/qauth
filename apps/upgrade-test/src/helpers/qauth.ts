@@ -4,7 +4,11 @@ import { expect } from 'vitest';
 
 import { serverPath } from '../config';
 import { CookieJar, formBody, parseForms } from './browser';
-import { answerInteraction, type InteractionAccount, interactionIdOf } from './interaction';
+import {
+  answerInteraction,
+  type InteractionAccount,
+  interactionIdOf,
+} from './interaction';
 import { waitForSignUpCode, waitForVerificationToken } from './mail';
 import { createPkcePair, type PkcePair } from './pkce';
 
@@ -80,9 +84,10 @@ async function readJson(
   expected: readonly number[]
 ): Promise<Record<string, unknown>> {
   const text = await response.text();
-  expect(expected, `${label} answered ${response.status}: ${excerpt(text)}`).toContain(
-    response.status
-  );
+  expect(
+    expected,
+    `${label} answered ${response.status}: ${excerpt(text)}`
+  ).toContain(response.status);
   if (text === '') return {};
   let body: unknown;
   try {
@@ -99,13 +104,22 @@ async function readJson(
   return body as Record<string, unknown>;
 }
 
-function stringField(label: string, body: Record<string, unknown>, name: string): string {
+function stringField(
+  label: string,
+  body: Record<string, unknown>,
+  name: string
+): string {
   const value = body[name];
-  expect(typeof value, `${label}: "${name}" in ${JSON.stringify(body)}`).toBe('string');
+  expect(typeof value, `${label}: "${name}" in ${JSON.stringify(body)}`).toBe(
+    'string'
+  );
   return value as string;
 }
 
-function optionalString(body: Record<string, unknown>, name: string): string | undefined {
+function optionalString(
+  body: Record<string, unknown>,
+  name: string
+): string | undefined {
   const value = body[name];
   return typeof value === 'string' ? value : undefined;
 }
@@ -114,19 +128,23 @@ function optionalString(body: Record<string, unknown>, name: string): string | u
 export function jwtClaims(token: string): Record<string, unknown> {
   const parts = token.split('.');
   expect(parts.length, 'a JWT has three parts').toBe(3);
-  return JSON.parse(Buffer.from(parts[1] ?? '', 'base64url').toString('utf8')) as Record<
-    string,
-    unknown
-  >;
+  return JSON.parse(
+    Buffer.from(parts[1] ?? '', 'base64url').toString('utf8')
+  ) as Record<string, unknown>;
 }
 
 function basicAuthorization(clientId: string, clientSecret: string): string {
   // RFC 6749 §2.3.1: each part is form-urlencoded before it is joined.
-  const encode = (value: string) => encodeURIComponent(value).replace(/%20/g, '+');
+  const encode = (value: string) =>
+    encodeURIComponent(value).replace(/%20/g, '+');
   return `Basic ${Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`).toString('base64')}`;
 }
 
-function postJson(baseUrl: string, path: string, body: unknown): Promise<Response> {
+function postJson(
+  baseUrl: string,
+  path: string,
+  body: unknown
+): Promise<Response> {
   return fetch(serverPath(baseUrl, path), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -141,7 +159,13 @@ function postJson(baseUrl: string, path: string, body: unknown): Promise<Respons
 async function cliAuthorization(
   options: Pick<
     AuthorizeOptions,
-    'baseUrl' | 'email' | 'password' | 'scope' | 'resource' | 'prompt' | 'mailedCode'
+    | 'baseUrl'
+    | 'email'
+    | 'password'
+    | 'scope'
+    | 'resource'
+    | 'prompt'
+    | 'mailedCode'
   >
 ): Promise<{ readonly code: string; readonly verifier: string }> {
   const pkce = createPkcePair();
@@ -170,7 +194,10 @@ export async function createAccount(
   email: string,
   password: string
 ): Promise<void> {
-  const response = await postJson(baseUrl, '/auth/register', { email, password });
+  const response = await postJson(baseUrl, '/auth/register', {
+    email,
+    password,
+  });
   if (response.status === 404) {
     await response.body?.cancel();
     await cliAuthorization({
@@ -213,11 +240,17 @@ export async function passwordLogin(
       scope: 'openid qauth:developer:read qauth:developer:write',
     });
   } else {
-    const body = await readJson(`POST /auth/login as ${email}`, response, [200]);
+    const body = await readJson(
+      `POST /auth/login as ${email}`,
+      response,
+      [200]
+    );
     accessToken = stringField('POST /auth/login', body, 'access_token');
   }
   const sub = jwtClaims(accessToken)['sub'];
-  expect(typeof sub, 'the developer token carries the user id as sub').toBe('string');
+  expect(typeof sub, 'the developer token carries the user id as sub').toBe(
+    'string'
+  );
   return { accessToken, userId: sub as string };
 }
 
@@ -228,7 +261,12 @@ async function cliToken(
   password: string,
   api: { readonly resource: string; readonly scope: string }
 ): Promise<string> {
-  const { code, verifier } = await cliAuthorization({ baseUrl, email, password, ...api });
+  const { code, verifier } = await cliAuthorization({
+    baseUrl,
+    email,
+    password,
+    ...api,
+  });
   const label = `POST /oauth/token (${CLI_CLIENT.clientId}) as ${email}`;
   const exchanged = await fetch(serverPath(baseUrl, '/oauth/token'), {
     method: 'POST',
@@ -257,7 +295,10 @@ export async function createClient(
 ): Promise<CreatedClient> {
   const response = await fetch(serverPath(baseUrl, '/api/clients'), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${managementToken}` },
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${managementToken}`,
+    },
     body: JSON.stringify({
       name: client.name,
       redirectUris: [client.redirectUri],
@@ -306,7 +347,9 @@ export interface AuthorizeOptions extends InteractionAccount {
  * the page with a password field, and allowed on the page with a
  * `decision=allow` button.
  */
-export async function authorizeInBrowser(options: AuthorizeOptions): Promise<AuthorizationResult> {
+export async function authorizeInBrowser(
+  options: AuthorizeOptions
+): Promise<AuthorizationResult> {
   const jar = new CookieJar();
   const query = new URLSearchParams({
     response_type: 'code',
@@ -336,7 +379,9 @@ export async function authorizeInBrowser(options: AuthorizeOptions): Promise<Aut
       headers: {
         accept: 'text/html',
         ...(jar.header() ? { cookie: jar.header() } : {}),
-        ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+        ...(body
+          ? { 'content-type': 'application/x-www-form-urlencoded' }
+          : {}),
       },
       body,
     });
@@ -347,10 +392,16 @@ export async function authorizeInBrowser(options: AuthorizeOptions): Promise<Aut
       expect(location, `${label} redirected without a Location`).toBeTruthy();
       let next = new URL(location as string, url);
       // Signing in and consenting may be two interactions, one after the other.
-      while (next.origin === new URL(url).origin && interactionIdOf(next) !== undefined) {
+      while (
+        next.origin === new URL(url).origin &&
+        interactionIdOf(next) !== undefined
+      ) {
         const outcome = await answerInteraction(jar, next, options);
         trail.push(`interaction (${outcome.steps.join(', ')})`);
-        expect(trail.length, `the server keeps asking: ${trail.join(' → ')}`).toBeLessThan(15);
+        expect(
+          trail.length,
+          `the server keeps asking: ${trail.join(' → ')}`
+        ).toBeLessThan(15);
         consented ||= outcome.steps.includes('consent');
         next = outcome.location;
       }
@@ -360,9 +411,10 @@ export async function authorizeInBrowser(options: AuthorizeOptions): Promise<Aut
           error,
           `the server sent the client error=${error} (${next.searchParams.get('error_description')}) after ${trail.join(' → ')}`
         ).toBeNull();
-        expect(next.searchParams.get('state'), 'the redirect returns the state').toBe(
-          options.state
-        );
+        expect(
+          next.searchParams.get('state'),
+          'the redirect returns the state'
+        ).toBe(options.state);
         const code = next.searchParams.get('code');
         expect(code, `the redirect carries a code: ${next.href}`).toBeTruthy();
         return { code: code as string, consented };
@@ -374,20 +426,31 @@ export async function authorizeInBrowser(options: AuthorizeOptions): Promise<Aut
     }
 
     const text = await response.text();
-    expect(response.status, `${label} after ${trail.join(' → ')}: ${excerpt(text)}`).toBe(200);
+    expect(
+      response.status,
+      `${label} after ${trail.join(' → ')}: ${excerpt(text)}`
+    ).toBe(200);
     const forms = parseForms(text).filter((form) => form.method === 'post');
-    const login = forms.find((form) => form.inputs.some((input) => input.type === 'password'));
+    const login = forms.find((form) =>
+      form.inputs.some((input) => input.type === 'password')
+    );
     const consent = forms.find((form) =>
-      form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
+      form.buttons.some(
+        (button) => button.name === 'decision' && button.value === 'allow'
+      )
     );
     if (login) {
       // A second sign-in page means the first password was refused. Submitting
       // it again would only count towards the account's lockout.
-      expect(signedIn, `the sign-in was refused after ${trail.join(' → ')}: ${excerpt(text)}`).toBe(
-        false
-      );
+      expect(
+        signedIn,
+        `the sign-in was refused after ${trail.join(' → ')}: ${excerpt(text)}`
+      ).toBe(false);
       signedIn = true;
-      body = formBody(login, { email: options.email, password: options.password });
+      body = formBody(login, {
+        email: options.email,
+        password: options.password,
+      });
       url = new URL(login.action || url, url).href;
     } else if (consent) {
       body = formBody(consent, {}, { name: 'decision', value: 'allow' });
@@ -400,7 +463,9 @@ export async function authorizeInBrowser(options: AuthorizeOptions): Promise<Aut
     }
     method = 'POST';
   }
-  throw new Error(`The authorization flow did not reach the client: ${trail.join(' → ')}`);
+  throw new Error(
+    `The authorization flow did not reach the client: ${trail.join(' → ')}`
+  );
 }
 
 function tokenRequest(
@@ -504,10 +569,18 @@ export async function userinfo(
   baseUrl: string,
   accessToken: string
 ): Promise<Record<string, unknown>> {
-  const discovery = await fetch(serverPath(baseUrl, '/.well-known/openid-configuration'));
-  const metadata = await readJson('GET /.well-known/openid-configuration', discovery, [200]);
+  const discovery = await fetch(
+    serverPath(baseUrl, '/.well-known/openid-configuration')
+  );
+  const metadata = await readJson(
+    'GET /.well-known/openid-configuration',
+    discovery,
+    [200]
+  );
   const endpoint = stringField('discovery', metadata, 'userinfo_endpoint');
-  const response = await fetch(endpoint, { headers: { authorization: `Bearer ${accessToken}` } });
+  const response = await fetch(endpoint, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
   return readJson(`GET ${new URL(endpoint).pathname}`, response, [200]);
 }
 
@@ -524,15 +597,21 @@ export async function listConsents(
     /** The person's developer API token. */
     readonly accessToken: string;
   }
-): Promise<ReadonlyArray<{ readonly clientId: string; readonly scopes: readonly string[] }>> {
+): Promise<
+  ReadonlyArray<{
+    readonly clientId: string;
+    readonly scopes: readonly string[];
+  }>
+> {
   const old = await fetch(serverPath(baseUrl, '/api/consents'), {
     headers: { authorization: `Bearer ${person.accessToken}` },
   });
   if (old.status !== 404) {
     const body = await readJson('GET /api/consents', old, [200]);
-    expect(Array.isArray(body['consents']), `GET /api/consents: ${JSON.stringify(body)}`).toBe(
-      true
-    );
+    expect(
+      Array.isArray(body['consents']),
+      `GET /api/consents: ${JSON.stringify(body)}`
+    ).toBe(true);
     return body['consents'] as { clientId: string; scopes: string[] }[];
   }
   await old.body?.cancel();
@@ -545,11 +624,16 @@ export async function listConsents(
     headers: { authorization: `Bearer ${accountToken}` },
   });
   const body = await readJson(`GET ${path}`, response, [200]);
-  expect(Array.isArray(body['items']), `GET ${path}: ${JSON.stringify(body)}`).toBe(true);
-  return (body['items'] as { client_id: string; scopes: string[] }[]).map((item) => ({
-    clientId: item.client_id,
-    scopes: item.scopes,
-  }));
+  expect(
+    Array.isArray(body['items']),
+    `GET ${path}: ${JSON.stringify(body)}`
+  ).toBe(true);
+  return (body['items'] as { client_id: string; scopes: string[] }[]).map(
+    (item) => ({
+      clientId: item.client_id,
+      scopes: item.scopes,
+    })
+  );
 }
 
 /** `POST /api/clients/:id/api-keys`: a static API key for a development client. */
@@ -560,11 +644,17 @@ export async function createApiKey(
   name: string
 ): Promise<CreatedApiKey> {
   const label = `POST /api/clients/${clientRowId}/api-keys`;
-  const response = await fetch(serverPath(baseUrl, `/api/clients/${clientRowId}/api-keys`), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${managementToken}` },
-    body: JSON.stringify({ name }),
-  });
+  const response = await fetch(
+    serverPath(baseUrl, `/api/clients/${clientRowId}/api-keys`),
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${managementToken}`,
+      },
+      body: JSON.stringify({ name }),
+    }
+  );
   const body = await readJson(label, response, [201]);
   return {
     id: stringField(label, body, 'id'),
@@ -581,10 +671,16 @@ export async function listApiKeys(
   clientRowId: string
 ): Promise<ReadonlyArray<Record<string, unknown>>> {
   const label = `GET /api/clients/${clientRowId}/api-keys`;
-  const response = await fetch(serverPath(baseUrl, `/api/clients/${clientRowId}/api-keys`), {
-    headers: { authorization: `Bearer ${managementToken}` },
-  });
+  const response = await fetch(
+    serverPath(baseUrl, `/api/clients/${clientRowId}/api-keys`),
+    {
+      headers: { authorization: `Bearer ${managementToken}` },
+    }
+  );
   const body = await readJson(label, response, [200]);
-  expect(Array.isArray(body['apiKeys']), `${label}: ${JSON.stringify(body)}`).toBe(true);
+  expect(
+    Array.isArray(body['apiKeys']),
+    `${label}: ${JSON.stringify(body)}`
+  ).toBe(true);
   return body['apiKeys'] as Record<string, unknown>[];
 }

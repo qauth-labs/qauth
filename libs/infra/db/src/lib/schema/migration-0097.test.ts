@@ -57,15 +57,21 @@ function statementsOf(tag: string): string[] {
 }
 
 /** The schema's index `name` on `sessions`: its columns and its predicate as SQL. */
-function sessionsIndex(name: string): { columns: string[]; where: string | undefined } {
+function sessionsIndex(name: string): {
+  columns: string[];
+  where: string | undefined;
+} {
   const index = getTableConfig(sessions).indexes.find(
     (candidate) => candidate.config.name === name
   );
   if (index === undefined) throw new Error(`no index ${name}`);
   const where = index.config.where;
   return {
-    columns: index.config.columns.map((column) => ('name' in column ? (column.name ?? '') : '')),
-    where: where === undefined ? undefined : new PgDialect().sqlToQuery(where).sql,
+    columns: index.config.columns.map((column) =>
+      'name' in column ? (column.name ?? '') : ''
+    ),
+    where:
+      where === undefined ? undefined : new PgDialect().sqlToQuery(where).sql,
   };
 }
 
@@ -73,9 +79,13 @@ describe('migration 0097 (account_disabled, the sweep and purge indexes)', () =>
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0096', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0096_admin_administration_functions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0096_admin_administration_functions'
+    );
   });
 
   it('widens the reason CHECK first, NOT VALID, then builds the two partial indexes, and writes no row', () => {
@@ -93,10 +103,13 @@ describe('migration 0097 (account_disabled, the sweep and purge indexes)', () =>
   });
 
   it('keeps every reason a release before this one writes, and adds account_disabled last', () => {
-    expect(SESSION_REVOKED_REASONS).toEqual([...OLD_REASONS, 'account_disabled']);
-    expect(getTableConfig(sessions).checks.map((check) => check.name)).toContain(
-      'sessions_revoked_reason_valid'
-    );
+    expect(SESSION_REVOKED_REASONS).toEqual([
+      ...OLD_REASONS,
+      'account_disabled',
+    ]);
+    expect(
+      getTableConfig(sessions).checks.map((check) => check.name)
+    ).toContain('sessions_revoked_reason_valid');
   });
 
   it('declares the indexes the migration builds', () => {
@@ -113,9 +126,15 @@ describe('migration 0097 (account_disabled, the sweep and purge indexes)', () =>
   it('is listed as the one exception for its dropped constraint', () => {
     const { exceptions } = JSON.parse(
       readFileSync(path.join(DRIZZLE_DIR, 'policy-exceptions.json'), 'utf8')
-    ) as { exceptions: { migration: string; statement: string; issue: string }[] };
+    ) as {
+      exceptions: { migration: string; statement: string; issue: string }[];
+    };
     expect(
-      exceptions.filter((exception) => exception.migration === `${MIGRATION_TAG}.sql`)
-    ).toEqual([expect.objectContaining({ statement: 'drop-constraint', issue: '#913' })]);
+      exceptions.filter(
+        (exception) => exception.migration === `${MIGRATION_TAG}.sql`
+      )
+    ).toEqual([
+      expect.objectContaining({ statement: 'drop-constraint', issue: '#913' }),
+    ]);
   });
 });

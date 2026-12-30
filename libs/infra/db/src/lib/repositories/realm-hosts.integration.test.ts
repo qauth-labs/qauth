@@ -9,17 +9,31 @@
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { InvalidRealmHostError } from '@qauth-labs/shared-validation';
 import { eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realmHosts, realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
-import { createRealmsRepository, type RealmsRepository } from './realms.repository';
+import {
+  createRealmsRepository,
+  type RealmsRepository,
+} from './realms.repository';
 
 describe('realm hosts and issuers integration (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
@@ -83,9 +97,19 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     } catch (error) {
       let current: unknown = error;
       while (current && typeof current === 'object') {
-        const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
-        if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
-          return { code: candidate.code, constraint: candidate.constraint as string | undefined };
+        const candidate = current as {
+          code?: unknown;
+          constraint?: unknown;
+          cause?: unknown;
+        };
+        if (
+          typeof candidate.code === 'string' &&
+          /^[0-9A-Z]{5}$/.test(candidate.code)
+        ) {
+          return {
+            code: candidate.code,
+            constraint: candidate.constraint as string | undefined,
+          };
         }
         current = candidate.cause;
       }
@@ -94,7 +118,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     throw new Error('expected the statement to fail');
   }
 
-  async function hostsOf(realmId: string): Promise<{ host: string; kind: string }[]> {
+  async function hostsOf(
+    realmId: string
+  ): Promise<{ host: string; kind: string }[]> {
     const { rows } = await pool().query(
       `SELECT host, kind FROM realm_hosts WHERE realm_id = $1 ORDER BY host`,
       [realmId]
@@ -106,13 +132,19 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     it('refuses the same primary host in two realms, in any spelling', async () => {
       await realmOn('auth.example.com');
 
-      for (const spelling of ['auth.example.com', 'AUTH.Example.com', 'auth.example.com.']) {
+      for (const spelling of [
+        'auth.example.com',
+        'AUTH.Example.com',
+        'auth.example.com.',
+      ]) {
         const second = repo.createWithPrimaryHost(
           { name: unique('second'), issuer: `https://${spelling}:8443` },
           `${spelling}:8443`
         );
         await expect(second).rejects.toBeInstanceOf(UniqueConstraintError);
-        await expect(second).rejects.toMatchObject({ constraint: 'realm_hosts_pkey' });
+        await expect(second).rejects.toMatchObject({
+          constraint: 'realm_hosts_pkey',
+        });
       }
     });
 
@@ -123,7 +155,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       // Another issuer string, so the realm row itself goes in and only the
       // host insert fails.
       await expect(
-        repo.createWithPrimaryHost({ name, issuer: 'https://AUTH.example.com' }, 'auth.example.com')
+        repo.createWithPrimaryHost(
+          { name, issuer: 'https://AUTH.example.com' },
+          'auth.example.com'
+        )
       ).rejects.toMatchObject({ constraint: 'realm_hosts_pkey' });
       expect(await repo.findByName(name)).toBeUndefined();
     });
@@ -134,7 +169,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
 
       const endpoint = repo.addEndpointHost(other, 'Auth.Example.com:3000');
       await expect(endpoint).rejects.toBeInstanceOf(UniqueConstraintError);
-      await expect(endpoint).rejects.toMatchObject({ constraint: 'realm_hosts_pkey' });
+      await expect(endpoint).rejects.toMatchObject({
+        constraint: 'realm_hosts_pkey',
+      });
     });
 
     it("refuses one realm's endpoint host as another realm's primary host", async () => {
@@ -154,12 +191,12 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const second = await realmOn('b.example.com');
       await repo.addEndpointHost(first, 'auth-server');
 
-      await expect(repo.addEndpointHost(second, 'AUTH-SERVER')).rejects.toBeInstanceOf(
-        UniqueConstraintError
-      );
-      await expect(repo.addEndpointHost(first, 'auth-server:3000')).rejects.toBeInstanceOf(
-        UniqueConstraintError
-      );
+      await expect(
+        repo.addEndpointHost(second, 'AUTH-SERVER')
+      ).rejects.toBeInstanceOf(UniqueConstraintError);
+      await expect(
+        repo.addEndpointHost(first, 'auth-server:3000')
+      ).rejects.toBeInstanceOf(UniqueConstraintError);
     });
   });
 
@@ -174,7 +211,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
             ['second.example.com', realmId]
           )
         )
-      ).resolves.toEqual({ code: '23505', constraint: 'idx_realm_hosts_one_primary' });
+      ).resolves.toEqual({
+        code: '23505',
+        constraint: 'idx_realm_hosts_one_primary',
+      });
     });
 
     it('refuses to promote an endpoint host of a realm that has a primary host', async () => {
@@ -182,15 +222,26 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       await repo.addEndpointHost(realmId, 'auth-server');
 
       await expect(
-        pgError(pool().query(`UPDATE realm_hosts SET kind = 'primary' WHERE host = 'auth-server'`))
-      ).resolves.toEqual({ code: '23505', constraint: 'idx_realm_hosts_one_primary' });
+        pgError(
+          pool().query(
+            `UPDATE realm_hosts SET kind = 'primary' WHERE host = 'auth-server'`
+          )
+        )
+      ).resolves.toEqual({
+        code: '23505',
+        constraint: 'idx_realm_hosts_one_primary',
+      });
     });
 
     it('lets a realm without a primary host take one, once', async () => {
       const realmId = await bareRealm();
 
-      await db().insert(realmHosts).values({ host: 'late.example.com', realmId, kind: 'primary' });
-      expect(await hostsOf(realmId)).toEqual([{ host: 'late.example.com', kind: 'primary' }]);
+      await db()
+        .insert(realmHosts)
+        .values({ host: 'late.example.com', realmId, kind: 'primary' });
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'late.example.com', kind: 'primary' },
+      ]);
 
       await expect(
         pgError(
@@ -199,7 +250,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
             [realmId]
           )
         )
-      ).resolves.toEqual({ code: '23505', constraint: 'idx_realm_hosts_one_primary' });
+      ).resolves.toEqual({
+        code: '23505',
+        constraint: 'idx_realm_hosts_one_primary',
+      });
     });
   });
 
@@ -207,7 +261,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     it('refuses to change its host, its realm or its kind', async () => {
       const realmId = await realmOn('auth.example.com');
       const other = await bareRealm();
-      const permanent = { code: '23514', constraint: 'realm_hosts_primary_permanent' };
+      const permanent = {
+        code: '23514',
+        constraint: 'realm_hosts_primary_permanent',
+      };
 
       await expect(
         pgError(
@@ -218,27 +275,41 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       ).resolves.toEqual(permanent);
       await expect(
         pgError(
-          pool().query(`UPDATE realm_hosts SET realm_id = $1 WHERE host = 'auth.example.com'`, [
-            other,
-          ])
+          pool().query(
+            `UPDATE realm_hosts SET realm_id = $1 WHERE host = 'auth.example.com'`,
+            [other]
+          )
         )
       ).resolves.toEqual(permanent);
       await expect(
         pgError(
-          pool().query(`UPDATE realm_hosts SET kind = 'endpoint' WHERE host = 'auth.example.com'`)
+          pool().query(
+            `UPDATE realm_hosts SET kind = 'endpoint' WHERE host = 'auth.example.com'`
+          )
         )
       ).resolves.toEqual(permanent);
 
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
     });
 
     it('refuses to delete it while the realm exists', async () => {
       const realmId = await realmOn('auth.example.com');
 
       await expect(
-        pgError(pool().query(`DELETE FROM realm_hosts WHERE host = 'auth.example.com'`))
-      ).resolves.toEqual({ code: '23514', constraint: 'realm_hosts_primary_permanent' });
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+        pgError(
+          pool().query(
+            `DELETE FROM realm_hosts WHERE host = 'auth.example.com'`
+          )
+        )
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'realm_hosts_primary_permanent',
+      });
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
     });
 
     it('allows an UPDATE that changes none of its identity', async () => {
@@ -247,7 +318,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       await pool().query(
         `UPDATE realm_hosts SET host = host, created_at = 1 WHERE host = 'auth.example.com'`
       );
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
     });
 
     it('goes with its realm when the realm is deleted', async () => {
@@ -257,7 +330,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       expect(await repo.delete(realmId)).toBe(true);
       expect(await hostsOf(realmId)).toEqual([]);
       // The host is free again once its realm is gone.
-      await expect(realmOn('auth.example.com')).resolves.toEqual(expect.any(String));
+      await expect(realmOn('auth.example.com')).resolves.toEqual(
+        expect.any(String)
+      );
     });
 
     it('lets endpoint hosts change and go', async () => {
@@ -265,12 +340,18 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const other = await realmOn('other.example.com');
       await repo.addEndpointHost(realmId, 'auth-server');
 
-      await pool().query(`UPDATE realm_hosts SET realm_id = $1 WHERE host = 'auth-server'`, [
-        other,
-      ]);
-      expect(await hostsOf(other)).toContainEqual({ host: 'auth-server', kind: 'endpoint' });
+      await pool().query(
+        `UPDATE realm_hosts SET realm_id = $1 WHERE host = 'auth-server'`,
+        [other]
+      );
+      expect(await hostsOf(other)).toContainEqual({
+        host: 'auth-server',
+        kind: 'endpoint',
+      });
       await pool().query(`DELETE FROM realm_hosts WHERE host = 'auth-server'`);
-      expect(await hostsOf(other)).toEqual([{ host: 'other.example.com', kind: 'primary' }]);
+      expect(await hostsOf(other)).toEqual([
+        { host: 'other.example.com', kind: 'primary' },
+      ]);
     });
   });
 
@@ -278,23 +359,37 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     it('can be set once from NULL', async () => {
       const realmId = await bareRealm();
 
-      const updated = await repo.update(realmId, { issuer: 'https://auth.example.com' });
+      const updated = await repo.update(realmId, {
+        issuer: 'https://auth.example.com',
+      });
       expect(updated.issuer).toBe('https://auth.example.com');
     });
 
     it('refuses any change once set, to another value or back to NULL', async () => {
       const realmId = await realmOn('auth.example.com');
-      const permanent = { code: '23514', constraint: 'realms_issuer_permanent' };
+      const permanent = {
+        code: '23514',
+        constraint: 'realms_issuer_permanent',
+      };
 
       await expect(
         pgError(repo.update(realmId, { issuer: 'https://other.example.com' }))
       ).resolves.toEqual(permanent);
-      await expect(pgError(repo.update(realmId, { issuer: null }))).resolves.toEqual(permanent);
       await expect(
-        pgError(pool().query(`UPDATE realms SET issuer = issuer || '/x' WHERE id = $1`, [realmId]))
+        pgError(repo.update(realmId, { issuer: null }))
+      ).resolves.toEqual(permanent);
+      await expect(
+        pgError(
+          pool().query(
+            `UPDATE realms SET issuer = issuer || '/x' WHERE id = $1`,
+            [realmId]
+          )
+        )
       ).resolves.toEqual(permanent);
 
-      expect((await repo.findById(realmId))?.issuer).toBe('https://auth.example.com');
+      expect((await repo.findById(realmId))?.issuer).toBe(
+        'https://auth.example.com'
+      );
     });
 
     it('allows every other update of the realm, and writing the same issuer again', async () => {
@@ -305,28 +400,36 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         enabled: false,
         issuer: 'https://auth.example.com',
       });
-      expect(renamed).toMatchObject({ enabled: false, issuer: 'https://auth.example.com' });
+      expect(renamed).toMatchObject({
+        enabled: false,
+        issuer: 'https://auth.example.com',
+      });
     });
 
     it('is unique across realms', async () => {
       await realmOn('auth.example.com');
       const bare = await bareRealm();
 
-      await expect(repo.update(bare, { issuer: 'https://auth.example.com' })).rejects.toMatchObject(
-        { constraint: 'realms_issuer_unique' }
-      );
+      await expect(
+        repo.update(bare, { issuer: 'https://auth.example.com' })
+      ).rejects.toMatchObject({ constraint: 'realms_issuer_unique' });
     });
 
     it('refuses an empty issuer and one with a trailing slash', async () => {
       const realmId = await bareRealm();
 
-      await expect(pgError(repo.update(realmId, { issuer: '' }))).resolves.toEqual({
+      await expect(
+        pgError(repo.update(realmId, { issuer: '' }))
+      ).resolves.toEqual({
         code: '23514',
         constraint: 'realms_issuer_not_empty',
       });
       await expect(
         pgError(repo.update(realmId, { issuer: 'https://auth.example.com/' }))
-      ).resolves.toEqual({ code: '23514', constraint: 'realms_issuer_no_trailing_slash' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'realms_issuer_no_trailing_slash',
+      });
     });
 
     it('refuses plain http off localhost, and white space, control characters or a backslash', async () => {
@@ -341,14 +444,18 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         ['https://auth.example.com\\auth', 'realms_issuer_no_space_or_control'],
       ];
       for (const [issuer, constraint] of cases) {
-        await expect(pgError(repo.update(realmId, { issuer }))).resolves.toEqual({
+        await expect(
+          pgError(repo.update(realmId, { issuer }))
+        ).resolves.toEqual({
           code: '23514',
           constraint,
         });
       }
 
       const dev = `http://${unique('dev')}.localhost:3000`;
-      await expect(repo.update(realmId, { issuer: dev })).resolves.toMatchObject({ issuer: dev });
+      await expect(
+        repo.update(realmId, { issuer: dev })
+      ).resolves.toMatchObject({ issuer: dev });
     });
   });
 
@@ -360,10 +467,19 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
 
       const promoted = repo.setOperator(second, true);
       await expect(promoted).rejects.toBeInstanceOf(UniqueConstraintError);
-      await expect(promoted).rejects.toMatchObject({ constraint: 'idx_realms_one_operator' });
+      await expect(promoted).rejects.toMatchObject({
+        constraint: 'idx_realms_one_operator',
+      });
       await expect(
-        pgError(pool().query(`INSERT INTO realms (name, is_operator) VALUES ('third', true)`))
-      ).resolves.toEqual({ code: '23505', constraint: 'idx_realms_one_operator' });
+        pgError(
+          pool().query(
+            `INSERT INTO realms (name, is_operator) VALUES ('third', true)`
+          )
+        )
+      ).resolves.toEqual({
+        code: '23505',
+        constraint: 'idx_realms_one_operator',
+      });
     });
 
     it('allows any number of non-operator realms, and moving the flag', async () => {
@@ -376,7 +492,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         await repo.setOperator(first, false, tx);
         await repo.setOperator(second, true, tx);
       });
-      const { rows } = await pool().query(`SELECT id FROM realms WHERE is_operator`);
+      const { rows } = await pool().query(
+        `SELECT id FROM realms WHERE is_operator`
+      );
       expect(rows).toEqual([{ id: second }]);
     });
 
@@ -406,7 +524,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
               [host, realmId]
             )
           )
-        ).resolves.toEqual({ code: '23514', constraint: 'realm_hosts_host_normalised' });
+        ).resolves.toEqual({
+          code: '23514',
+          constraint: 'realm_hosts_host_normalised',
+        });
       }
     });
 
@@ -420,7 +541,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
               [host, realmId]
             )
           )
-        ).resolves.toEqual({ code: '23514', constraint: 'realm_hosts_primary_not_ip_literal' });
+        ).resolves.toEqual({
+          code: '23514',
+          constraint: 'realm_hosts_primary_not_ip_literal',
+        });
         await pool().query(
           `INSERT INTO realm_hosts (host, realm_id, kind) VALUES ($1, $2, 'endpoint')`,
           [host, realmId]
@@ -447,7 +571,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     it('createWithPrimaryHost refuses an IP literal before it writes anything', async () => {
       const name = unique('ip');
       await expect(
-        repo.createWithPrimaryHost({ name, issuer: 'https://192.0.2.10' }, '192.0.2.10')
+        repo.createWithPrimaryHost(
+          { name, issuer: 'https://192.0.2.10' },
+          '192.0.2.10'
+        )
       ).rejects.toMatchObject({ reason: 'ip_literal' });
       expect(await repo.findByName(name)).toBeUndefined();
     });
@@ -464,7 +591,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       ];
       for (const issuer of cases) {
         await expect(
-          repo.createWithPrimaryHost({ name: unique('bad'), issuer }, 'auth.example.com')
+          repo.createWithPrimaryHost(
+            { name: unique('bad'), issuer },
+            'auth.example.com'
+          )
         ).rejects.toBeInstanceOf(BadRequestError);
       }
       // A port or a path on the issuer is fine: only its host must match.
@@ -498,7 +628,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       // Development: plain http on localhost or a name under it.
       const host = `${unique('dev')}.localhost`;
       await expect(
-        repo.createWithPrimaryHost({ name: unique('dev'), issuer: `http://${host}:3000` }, host)
+        repo.createWithPrimaryHost(
+          { name: unique('dev'), issuer: `http://${host}:3000` },
+          host
+        )
       ).resolves.toMatchObject({ host: { host } });
     });
 
@@ -523,7 +656,11 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       await repo.addEndpointHost(realmId, 'auth-server');
       await repo.addEndpointHost(realmId, '[::1]');
 
-      for (const spelling of ['auth.example.com', 'AUTH.Example.com:8443', 'auth.example.com.']) {
+      for (const spelling of [
+        'auth.example.com',
+        'AUTH.Example.com:8443',
+        'auth.example.com.',
+      ]) {
         await expect(repo.findByHost(spelling)).resolves.toMatchObject({
           realm: { id: realmId, issuer: 'https://auth.example.com' },
           host: { host: 'auth.example.com', kind: 'primary' },
@@ -541,9 +678,13 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     it('findByHost returns nothing for an unknown host or a value that is not a host', async () => {
       await realmOn('auth.example.com');
 
-      await expect(repo.findByHost('unknown.example.com')).resolves.toBeUndefined();
+      await expect(
+        repo.findByHost('unknown.example.com')
+      ).resolves.toBeUndefined();
       await expect(repo.findByHost('*.example.com')).resolves.toBeUndefined();
-      await expect(repo.findByHost('auth.example.com/x')).resolves.toBeUndefined();
+      await expect(
+        repo.findByHost('auth.example.com/x')
+      ).resolves.toBeUndefined();
       await expect(repo.findByHost('')).resolves.toBeUndefined();
     });
 
@@ -559,13 +700,15 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
     it('addEndpointHost accepts an IP literal and refuses a wildcard', async () => {
       const realmId = await realmOn('auth.example.com');
 
-      await expect(repo.addEndpointHost(realmId, '10.0.0.5:3000')).resolves.toMatchObject({
+      await expect(
+        repo.addEndpointHost(realmId, '10.0.0.5:3000')
+      ).resolves.toMatchObject({
         host: '10.0.0.5',
         kind: 'endpoint',
       });
-      await expect(repo.addEndpointHost(realmId, '*.internal')).rejects.toBeInstanceOf(
-        InvalidRealmHostError
-      );
+      await expect(
+        repo.addEndpointHost(realmId, '*.internal')
+      ).rejects.toBeInstanceOf(InvalidRealmHostError);
     });
 
     it('removeEndpointHost removes an endpoint host of that realm only', async () => {
@@ -573,16 +716,26 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const other = await realmOn('other.example.com');
       await repo.addEndpointHost(realmId, 'auth-server');
 
-      await expect(repo.removeEndpointHost(other, 'auth-server')).resolves.toBe(false);
-      await expect(repo.removeEndpointHost(realmId, 'AUTH-SERVER:3000')).resolves.toBe(true);
-      await expect(repo.removeEndpointHost(realmId, 'auth-server')).resolves.toBe(false);
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      await expect(repo.removeEndpointHost(other, 'auth-server')).resolves.toBe(
+        false
+      );
+      await expect(
+        repo.removeEndpointHost(realmId, 'AUTH-SERVER:3000')
+      ).resolves.toBe(true);
+      await expect(
+        repo.removeEndpointHost(realmId, 'auth-server')
+      ).resolves.toBe(false);
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
     });
 
     it('removeEndpointHost never removes a primary host', async () => {
       const realmId = await realmOn('auth.example.com');
 
-      await expect(repo.removeEndpointHost(realmId, 'auth.example.com')).resolves.toBe(false);
+      await expect(
+        repo.removeEndpointHost(realmId, 'auth.example.com')
+      ).resolves.toBe(false);
       await expect(repo.removeEndpointHost(realmId, '*')).resolves.toBe(false);
       const [row] = await db()
         .select()
@@ -593,7 +746,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
 
     it('create still makes a realm with no issuer and no host, as before', async () => {
       const realmId = await bareRealm();
-      const [row] = await db().select().from(realms).where(eq(realms.id, realmId));
+      const [row] = await db()
+        .select()
+        .from(realms)
+        .where(eq(realms.id, realmId));
       expect(row).toMatchObject({ issuer: null, isOperator: false });
       expect(await hostsOf(realmId)).toEqual([]);
     });
@@ -602,12 +758,18 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const realmId = await bareRealm();
 
       await expect(
-        repo.assignIssuer(realmId, 'https://Auth.Example.com:8443/qauth', 'Auth.Example.com:8443')
+        repo.assignIssuer(
+          realmId,
+          'https://Auth.Example.com:8443/qauth',
+          'Auth.Example.com:8443'
+        )
       ).resolves.toMatchObject({
         realm: { id: realmId, issuer: 'https://Auth.Example.com:8443/qauth' },
         host: { host: 'auth.example.com', kind: 'primary', realmId },
       });
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
     });
 
     it('assignIssuer writes nothing the second time with the same values', async () => {
@@ -624,7 +786,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         'auth.example.com'
       );
       expect(second).toEqual(first);
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
     });
 
     it('assignIssuer adds the primary host a realm with that issuer still lacks', async () => {
@@ -632,17 +796,29 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       await repo.update(realmId, { issuer: 'https://auth.example.com' });
 
       await expect(
-        repo.assignIssuer(realmId, 'https://auth.example.com', 'auth.example.com')
-      ).resolves.toMatchObject({ host: { host: 'auth.example.com', kind: 'primary' } });
+        repo.assignIssuer(
+          realmId,
+          'https://auth.example.com',
+          'auth.example.com'
+        )
+      ).resolves.toMatchObject({
+        host: { host: 'auth.example.com', kind: 'primary' },
+      });
     });
 
     it('assignIssuer refuses a different issuer or primary host, and writes nothing', async () => {
       const realmId = await realmOn('auth.example.com');
 
       await expect(
-        repo.assignIssuer(realmId, 'https://other.example.com', 'other.example.com')
+        repo.assignIssuer(
+          realmId,
+          'https://other.example.com',
+          'other.example.com'
+        )
       ).rejects.toThrow('Realm already has a different issuer');
-      expect(await hostsOf(realmId)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      expect(await hostsOf(realmId)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
 
       const bare = await bareRealm();
       await pool().query(
@@ -650,7 +826,11 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         ['first.example.com', bare]
       );
       await expect(
-        repo.assignIssuer(bare, 'https://second.example.com', 'second.example.com')
+        repo.assignIssuer(
+          bare,
+          'https://second.example.com',
+          'second.example.com'
+        )
       ).rejects.toThrow('Realm already has a different primary host');
       expect((await repo.findById(bare))?.issuer).toBeNull();
     });
@@ -665,7 +845,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         'auth.example.com'
       );
       await expect(takenHost).rejects.toBeInstanceOf(UniqueConstraintError);
-      await expect(takenHost).rejects.toMatchObject({ constraint: 'realm_hosts_pkey' });
+      await expect(takenHost).rejects.toMatchObject({
+        constraint: 'realm_hosts_pkey',
+      });
       expect((await repo.findById(realmId))?.issuer).toBeNull();
       expect(await hostsOf(realmId)).toEqual([]);
     });
@@ -674,7 +856,11 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const realmId = await bareRealm();
 
       await expect(
-        repo.assignIssuer(realmId, 'https://auth.example.com', 'other.example.com')
+        repo.assignIssuer(
+          realmId,
+          'https://auth.example.com',
+          'other.example.com'
+        )
       ).rejects.toBeInstanceOf(BadRequestError);
       await expect(
         repo.assignIssuer(realmId, 'https://127.0.0.1', '127.0.0.1')
@@ -693,7 +879,10 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       await expect(repo.findOperator()).resolves.toBeUndefined();
 
       await repo.setOperator(realmId, true);
-      await expect(repo.findOperator()).resolves.toMatchObject({ id: realmId, isOperator: true });
+      await expect(repo.findOperator()).resolves.toMatchObject({
+        id: realmId,
+        isOperator: true,
+      });
     });
 
     it('findByIssuer finds the realm by its exact issuer, or nothing (#510)', async () => {
@@ -701,7 +890,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       const realmId = await realmOn(host);
       await bareRealm();
 
-      await expect(repo.findByIssuer(`https://${host}`)).resolves.toMatchObject({ id: realmId });
+      await expect(repo.findByIssuer(`https://${host}`)).resolves.toMatchObject(
+        { id: realmId }
+      );
       for (const other of [
         `https://${host}/`,
         `https://${host.toUpperCase()}`,
@@ -741,7 +932,12 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       releaseFirst();
       await Promise.all([first, second]);
 
-      expect(order).toEqual(['first locked', 'released', 'first ends', 'second locked']);
+      expect(order).toEqual([
+        'first locked',
+        'released',
+        'first ends',
+        'second locked',
+      ]);
     });
   });
 
@@ -753,7 +949,9 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       await repo.addEndpointHost(realmId, 'alpha.internal');
       await repo.addEndpointHost(other, 'beta.internal');
 
-      expect((await repo.listHosts(realmId)).map(({ host, kind }) => [host, kind])).toEqual([
+      expect(
+        (await repo.listHosts(realmId)).map(({ host, kind }) => [host, kind])
+      ).toEqual([
         ['auth.example.com', 'primary'],
         ['alpha.internal', 'endpoint'],
         ['zeta.internal', 'endpoint'],
@@ -763,14 +961,19 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
 
     it('pages through every realm newest first, without a row twice or a row left out', async () => {
       const ids: string[] = [];
-      for (const host of ['a.example.com', 'b.example.com', 'c.example.com', 'd.example.com']) {
+      for (const host of [
+        'a.example.com',
+        'b.example.com',
+        'c.example.com',
+        'd.example.com',
+      ]) {
         ids.push(await realmOn(host));
       }
       // Two realms created in the same millisecond are ordered by id.
-      await pool().query(`UPDATE realms SET created_at = $1 WHERE id = ANY($2)`, [
-        Date.UTC(2026, 11, 1),
-        [ids[1], ids[2]],
-      ]);
+      await pool().query(
+        `UPDATE realms SET created_at = $1 WHERE id = ANY($2)`,
+        [Date.UTC(2026, 11, 1), [ids[1], ids[2]]]
+      );
       const all = await repo.pageAll({ limit: 100 });
       expect(all).toHaveLength(ids.length);
       for (let index = 1; index < all.length; index += 1) {
@@ -778,14 +981,18 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         const current = defined(all[index]);
         const before =
           previous.createdAt > current.createdAt ||
-          (previous.createdAt === current.createdAt && previous.id > current.id);
+          (previous.createdAt === current.createdAt &&
+            previous.id > current.id);
         expect(before, `${previous.id} before ${current.id}`).toBe(true);
       }
 
       const seen: string[] = [];
       let after: { at: number; id: string } | undefined;
       for (;;) {
-        const page = await repo.pageAll({ limit: 1, ...(after === undefined ? {} : { after }) });
+        const page = await repo.pageAll({
+          limit: 1,
+          ...(after === undefined ? {} : { after }),
+        });
         if (page.length === 0) break;
         const last = defined(page[page.length - 1]);
         seen.push(...page.map((realm) => realm.id));
@@ -795,13 +1002,20 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
 
       // Only the realms a caller may read: the same order, the same keyset.
       const only = [defined(ids[0]), defined(ids[2]), defined(ids[3])];
-      const named = (await repo.pageAll({ limit: 100 }, { only })).map((realm) => realm.id);
-      expect(named).toEqual(all.map((realm) => realm.id).filter((id) => only.includes(id)));
+      const named = (await repo.pageAll({ limit: 100 }, { only })).map(
+        (realm) => realm.id
+      );
+      expect(named).toEqual(
+        all.map((realm) => realm.id).filter((id) => only.includes(id))
+      );
       const [first] = await repo.pageAll({ limit: 1 }, { only });
       assert.isDefined(first);
       expect(
         (
-          await repo.pageAll({ limit: 100, after: { at: first.createdAt, id: first.id } }, { only })
+          await repo.pageAll(
+            { limit: 100, after: { at: first.createdAt, id: first.id } },
+            { only }
+          )
         ).map((realm) => realm.id)
       ).toEqual(named.slice(1));
       expect(await repo.pageAll({ limit: 100 }, { only: [] })).toEqual([]);

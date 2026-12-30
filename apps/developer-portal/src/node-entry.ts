@@ -27,7 +27,11 @@ import serverEntry from 'virtual:tanstack-start-server-entry';
 
 import { portalConfig } from './server/config';
 import { createPortalHandler, MAX_REQUEST_BODY_BYTES } from './server/handler';
-import { type PortalAuth, portalAuth, portalLogger } from './server/portal-auth';
+import {
+  type PortalAuth,
+  portalAuth,
+  portalLogger,
+} from './server/portal-auth';
 import { refuseRemovedPortalSettings } from './server/settings';
 import { awaitClientRow } from './server/startup-check';
 import { parsePortalTrustProxy } from './server/trust-proxy';
@@ -47,7 +51,9 @@ try {
   trustProxy = parsePortalTrustProxy(process.env['PORTAL_TRUST_PROXY']);
   auth = portalAuth();
 } catch (error) {
-  console.error(`[developer-portal] ${error instanceof Error ? error.message : String(error)}`);
+  console.error(
+    `[developer-portal] ${error instanceof Error ? error.message : String(error)}`
+  );
   process.exit(1);
 }
 
@@ -68,7 +74,8 @@ if (auth === undefined) {
 }
 
 // The sign-in and sign-out forms go on to the realm (`server/headers.ts`).
-const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
+const realmOrigin =
+  auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
 
 serve({
   trustProxy,

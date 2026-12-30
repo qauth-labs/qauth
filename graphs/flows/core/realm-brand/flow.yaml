@@ -36,6 +36,12 @@ scope:
     - "the pages that read no interaction, such as an expired request's, which show QAuth's own brand and texts"
     - 'a background colour and a font other than the system one, which the read carries and the reference app does not apply'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   step:
     values: [open, fixed]
@@ -71,36 +77,36 @@ initial: idle
 states:
   idle:
     title: Wait for a step's page to be loaded
-    source: apps/ceremony-app/src/server/pages.ts:171
+    source: apps/ceremony-app/src/server/pages.ts:203
     on:
       LOAD_PAGE:
         target: readingSettings
         say: "a browser loads the page of a step, and the ceremony app's server reads the step"
-        source: apps/ceremony-app/src/server/pages.ts:171
+        source: apps/ceremony-app/src/server/pages.ts:203
 
   readingSettings:
     title: Read the realm's brand, its logos and its texts for the step read
     description: >-
       The realm's policies and its stored logos, read from the database for every step read and never from a cache, so
       what an admin saves is on the next page. A member the realm did not set is left out of the read's brand.
-    source: apps/auth-server/src/app/helpers/realm-brand.ts:119
+    source: apps/auth-server/src/app/helpers/realm-brand.ts:133
     invoke: { external: realmStore }
     on:
       DONE:
         target: carryingTexts
         say: "the realm's settings are read"
-        source: apps/auth-server/src/app/helpers/realm-brand.ts:124
+        source: apps/auth-server/src/app/helpers/realm-brand.ts:139
       FAIL.server:
         target: server_error.settings_read
         say: 'the database fails, or the realm has no policies to read'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:525
+        source: apps/auth-server/src/app/plugins/error-handler.ts:587
 
   carryingTexts:
     title: Carry the realm's texts the step and the contract take
     description: >-
       Only the messages of the sign-in pages and of the components they share, and only a text the contract's display
       rule takes; the page shows QAuth's own message in place of any other.
-    source: apps/auth-server/src/app/helpers/realm-brand.ts:125
+    source: apps/auth-server/src/app/helpers/realm-brand.ts:140
     always:
       - guard: fixedStep
         target: page.qauth_text
@@ -109,30 +115,30 @@ states:
       - guard: carried
         target: formattingText
         say: "the read carries the text, and the page is in the text's language"
-        source: apps/ceremony-app/src/server/pages.ts:190
+        source: apps/ceremony-app/src/server/pages.ts:225
       - target: page.qauth_text
         say: "the realm has no text for the message in the page's language, or one the display rule refuses"
-        source: apps/auth-server/src/app/helpers/text-overrides.ts:51
+        source: apps/auth-server/src/app/helpers/text-overrides.ts:55
 
   formattingText:
     title: Format the realm's text as the message it replaces
     description: >-
       The text is read as the message is: with the message's own values, and with no tag but the message's own. Any
       other tag is taken out first.
-    source: libs/ui/src/i18n/resolve-messages.ts:141
+    source: libs/ui/src/i18n/resolve-messages.ts:159
     always:
       - guard: formats
         target: page.realm_text
         say: 'the page formats it'
-        source: libs/ui/src/i18n/resolve-messages.ts:142
+        source: libs/ui/src/i18n/resolve-messages.ts:160
       - target: page.qauth_text
         say: "it is no message, or it needs a value the message has none of: the catalog's own is formatted instead"
-        source: libs/ui/src/i18n/translator.ts:156
+        source: libs/ui/src/i18n/translator.ts:190
 
   page.realm_text:
     type: final
     title: Show the page with the realm's brand and the realm's words for the message
-    source: apps/ceremony-app/src/routes/__root.tsx:109
+    source: apps/ceremony-app/src/routes/__root.tsx:128
     response:
       status: 200
       headers:
@@ -143,7 +149,7 @@ states:
   page.qauth_text:
     type: final
     title: Show the page with the realm's brand and QAuth's words for the message
-    source: apps/ceremony-app/src/routes/__root.tsx:109
+    source: apps/ceremony-app/src/routes/__root.tsx:128
     response:
       status: 200
       headers:
@@ -154,7 +160,7 @@ states:
   server_error.settings_read:
     type: final
     title: Fail the step read on a store error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:525
+    source: apps/auth-server/src/app/plugins/error-handler.ts:587
     response:
       status: 500
       headers:
@@ -169,4 +175,4 @@ assertions:
   - id: only-a-text-that-formats-is-shown
     never: "state == 'page.realm_text' and text != 'fits'"
     say: "A text the page cannot format never shows: QAuth's own message does"
-    source: libs/ui/src/i18n/translator.ts:156
+    source: libs/ui/src/i18n/translator.ts:190

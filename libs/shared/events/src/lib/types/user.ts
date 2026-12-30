@@ -161,7 +161,9 @@ export const userNewDeviceSeen = defineEventType({
   since: 'v0.4.0',
   subject: 'user',
   data: z.strictObject({
-    sid: recordId('The browser session the sign-in started: the `sid` its ID tokens carry.'),
+    sid: recordId(
+      'The browser session the sign-in started: the `sid` its ID tokens carry.'
+    ),
     authenticatedAt: z.iso
       .datetime()
       .describe(
@@ -222,7 +224,9 @@ export const userClientSessionEnded = defineEventType({
   since: FIRST_RELEASE,
   subject: 'user',
   data: z.strictObject({
-    sid: recordId('The session that ended: the `sid` its ID tokens and the logout token carry.'),
+    sid: recordId(
+      'The session that ended: the `sid` its ID tokens and the logout token carry.'
+    ),
     reason: reason(),
   }),
   security: true,
@@ -266,7 +270,8 @@ export const userRegistrationFailed = defineEventType({
   version: 1,
   rc: 0,
   title: 'Registration refused',
-  description: 'An account could not be created, for example because the address is in use.',
+  description:
+    'An account could not be created, for example because the address is in use.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -380,7 +385,9 @@ export const userCredentialDisabled = defineEventType({
     type: extensibleEnum(DISABLED_CREDENTIAL_TYPES).describe(
       '`password`: the account’s password. `totp`: its authenticator app (TOTP). The set may grow in a minor release.'
     ),
-    credentialId: recordId('The id of the account credential that was disabled.'),
+    credentialId: recordId(
+      'The id of the account credential that was disabled.'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -482,7 +489,9 @@ export const userSessionRevoked = defineEventType({
   since: 'v0.2.4',
   subject: 'user',
   data: z.strictObject({
-    sid: recordId('The session that ended: the `sid` its ID tokens carry (#549).'),
+    sid: recordId(
+      'The session that ended: the `sid` its ID tokens carry (#549).'
+    ),
     reason: extensibleEnum(SESSION_REVOCATION_REASONS).describe(
       '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). `realm_signed_out`: an admin signed the whole realm out, or everyone who used it since a time (#1510). The set may grow in a minor release.'
     ),
@@ -597,7 +606,9 @@ const upstreamProviderType = () =>
     .min(1)
     .max(63)
     .regex(/^[a-z][a-z0-9_]{0,62}$/)
-    .describe('The upstream identity provider, by its type, such as `oidc_corp`.');
+    .describe(
+      'The upstream identity provider, by its type, such as `oidc_corp`.'
+    );
 
 export const userUpstreamLinked = defineEventType({
   name: 'user.upstream_linked',
@@ -612,7 +623,9 @@ export const userUpstreamLinked = defineEventType({
   subject: 'user',
   data: z.strictObject({
     provider: upstreamProviderType(),
-    credentialId: recordId('The id of the account credential the identity was linked as.'),
+    credentialId: recordId(
+      'The id of the account credential the identity was linked as.'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -633,7 +646,9 @@ export const userUpstreamUnlinked = defineEventType({
   subject: 'user',
   data: z.strictObject({
     provider: upstreamProviderType(),
-    credentialId: recordId('The id of the account credential that was removed.'),
+    credentialId: recordId(
+      'The id of the account credential that was removed.'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -681,7 +696,11 @@ const ownCredentialType = () =>
  * The kinds of authenticator a credential of {@link OWN_CREDENTIAL_TYPES} is
  * (#1064), so CAEP `credential-change` can name its `credential_type`.
  */
-export const CREDENTIAL_AUTHENTICATORS = ['platform', 'roaming', 'app'] as const;
+export const CREDENTIAL_AUTHENTICATORS = [
+  'platform',
+  'roaming',
+  'app',
+] as const;
 
 const credentialAuthenticator = () =>
   extensibleEnum(CREDENTIAL_AUTHENTICATORS)
@@ -743,7 +762,11 @@ export const userCredentialAdded = defineEventType({
   ssf: {
     event: CAEP_CREDENTIAL_CHANGE,
     members: {
-      credential_type: { data: 'authenticator', map: CAEP_CREDENTIAL_TYPES, whenPresent: true },
+      credential_type: {
+        data: 'authenticator',
+        map: CAEP_CREDENTIAL_TYPES,
+        whenPresent: true,
+      },
       change_type: { value: 'create' },
     },
   },
@@ -763,7 +786,9 @@ export const userCredentialRemoved = defineEventType({
   subject: 'user',
   data: z.strictObject({
     type: ownCredentialType(),
-    credentialId: recordId('The id of the account credential that was removed.'),
+    credentialId: recordId(
+      'The id of the account credential that was removed.'
+    ),
     authenticator: credentialAuthenticator(),
     whileNew: z
       .literal(true)
@@ -776,7 +801,11 @@ export const userCredentialRemoved = defineEventType({
   ssf: {
     event: CAEP_CREDENTIAL_CHANGE,
     members: {
-      credential_type: { data: 'authenticator', map: CAEP_CREDENTIAL_TYPES, whenPresent: true },
+      credential_type: {
+        data: 'authenticator',
+        map: CAEP_CREDENTIAL_TYPES,
+        whenPresent: true,
+      },
       change_type: { value: 'delete' },
     },
   },
@@ -953,7 +982,9 @@ export const userWalletUnlinked = defineEventType({
   since: 'v0.3.0',
   subject: 'user',
   data: z.strictObject({
-    credentialId: recordId('The id of the account credential that was removed.'),
+    credentialId: recordId(
+      'The id of the account credential that was removed.'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -988,7 +1019,9 @@ export const userIdJagSubjectLinked = defineEventType({
   subject: 'user',
   data: z.strictObject({
     issuer: idJagIssuer(),
-    credentialId: recordId('The id of the account credential the subject was linked as.'),
+    credentialId: recordId(
+      'The id of the account credential the subject was linked as.'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -1009,7 +1042,9 @@ export const userIdJagSubjectUnlinked = defineEventType({
   subject: 'user',
   data: z.strictObject({
     issuer: idJagIssuer(),
-    credentialId: recordId('The id of the account credential that was removed.'),
+    credentialId: recordId(
+      'The id of the account credential that was removed.'
+    ),
   }),
   security: true,
   ssf: 'none',
@@ -1079,7 +1114,10 @@ export const userAgentOwnershipRefused = defineEventType({
  * shared-validation, which the stored form of `users.operator_verified_by`
  * reads.
  */
-export const ACCOUNT_VERIFICATION_METHODS = ['operator', 'operator_cli'] as const;
+export const ACCOUNT_VERIFICATION_METHODS = [
+  'operator',
+  'operator_cli',
+] as const;
 
 /**
  * An operator verified an account (ADR-015 Decision 8, amended 2026-11-08;
@@ -1157,7 +1195,11 @@ const PASSWORD_HASH_FORMATS = [
 ] as const;
 
 /** The ones an import alone takes over: every format but QAuth's own. */
-const IMPORTED_HASH_FORMATS = ['pbkdf2-sha1', 'pbkdf2-sha256', 'pbkdf2-sha512'] as const;
+const IMPORTED_HASH_FORMATS = [
+  'pbkdf2-sha1',
+  'pbkdf2-sha256',
+  'pbkdf2-sha512',
+] as const;
 
 /**
  * A sign-in replaced a stored password hash weaker than the server's own

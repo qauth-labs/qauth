@@ -14,7 +14,9 @@ describe('PreconditionRequiredError', () => {
   });
 
   it('keeps the context on details, out of the fixed message', () => {
-    const err = new PreconditionRequiredError({ operation: 'realms.policies.update' });
+    const err = new PreconditionRequiredError({
+      operation: 'realms.policies.update',
+    });
 
     expect(err.message).toBe(
       'The request must name the version of the resource it changes, in If-Match'

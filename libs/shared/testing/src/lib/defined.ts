@@ -6,6 +6,7 @@
  * Inside `expect(...)`, `?.` is enough when the matcher fails on `undefined`.
  */
 export function defined<T>(value: T | undefined): T {
-  if (value === undefined) throw new Error('The test expected a value here and got undefined');
+  if (value === undefined)
+    throw new Error('The test expected a value here and got undefined');
   return value;
 }

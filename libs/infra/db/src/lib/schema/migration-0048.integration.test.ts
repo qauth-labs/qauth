@@ -91,21 +91,27 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
   async function seedUser(realmId: string): Promise<string> {
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realmId,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
     return defined(user).id;
   }
 
   /** A client as the previous release writes one: it does not name the new columns. */
-  async function insertClientAsPreviousRelease(realmId: string, clientId: string): Promise<string> {
+  async function insertClientAsPreviousRelease(
+    realmId: string,
+    clientId: string
+  ): Promise<string> {
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -149,7 +155,11 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
   }
 
   /** Expect `write` to be refused by the named CHECK. */
-  async function expectRefusedBy(write: Promise<unknown>, constraint: string, label: string) {
+  async function expectRefusedBy(
+    write: Promise<unknown>,
+    constraint: string,
+    label: string
+  ) {
     const error = await write.then(
       () => undefined,
       (caught: PgError) => caught
@@ -202,22 +212,40 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
         ORDER BY column_name`
     );
     expect(columns).toEqual([
-      { column_name: 'first_party_policy', is_nullable: 'YES', column_default: null },
-      { column_name: 'first_party_profile', is_nullable: 'YES', column_default: null },
-      { column_name: 'first_party_reason', is_nullable: 'YES', column_default: null },
+      {
+        column_name: 'first_party_policy',
+        is_nullable: 'YES',
+        column_default: null,
+      },
+      {
+        column_name: 'first_party_profile',
+        is_nullable: 'YES',
+        column_default: null,
+      },
+      {
+        column_name: 'first_party_reason',
+        is_nullable: 'YES',
+        column_default: null,
+      },
     ]);
 
     // The rolling leg: old code inserts and updates without the columns,
     // including a dynamic registration, which every CHECK lets through.
     const realmId = await seedRealm();
     const id = await insertClientAsPreviousRelease(realmId, 'notes');
-    await db().query(`UPDATE oauth_clients SET name = 'Notes 2' WHERE id = $1`, [id]);
+    await db().query(
+      `UPDATE oauth_clients SET name = 'Notes 2' WHERE id = $1`,
+      [id]
+    );
     await db().query(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, dynamic_registered_at, metadata)
        VALUES ($1, 'dcr', 'hash', 'DCR', '["https://dcr.example.com/cb"]', 1, '{"registrationType":"dynamic"}')`,
       [realmId]
     );
-    const { rows } = await db().query<{ client_id: string; first_party_profile: null }>(
+    const { rows } = await db().query<{
+      client_id: string;
+      first_party_profile: null;
+    }>(
       `SELECT client_id, first_party_profile FROM oauth_clients ORDER BY client_id`
     );
     expect(rows).toEqual([
@@ -240,7 +268,10 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
       first_party_reason: 'Our own notes app',
     });
 
-    const { rows } = await db().query<{ client_id: string; first_party_profile: string }>(
+    const { rows } = await db().query<{
+      client_id: string;
+      first_party_profile: string;
+    }>(
       `SELECT client_id, first_party_profile FROM oauth_clients ORDER BY client_id`
     );
     expect(rows).toEqual([
@@ -255,8 +286,14 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     const developerId = await seedUser(realmId);
 
     const cases: Array<[string, Record<string, unknown>]> = [
-      ['dynamic registration time', { dynamic_registered_at: 1_790_000_000_000 }],
-      ['dynamic registration marker', { metadata: '{"registrationType":"dynamic"}' }],
+      [
+        'dynamic registration time',
+        { dynamic_registered_at: 1_790_000_000_000 },
+      ],
+      [
+        'dynamic registration marker',
+        { metadata: '{"registrationType":"dynamic"}' },
+      ],
       ['CIMD client', { metadata: '{"registrationType":"cimd"}' }],
       ['agent', { is_agent: true }],
       ['developer-owned client', { developer_id: developerId }],
@@ -302,7 +339,10 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     ];
     for (const [label, set, params] of updates) {
       await expectRefusedBy(
-        db().query(`UPDATE oauth_clients SET ${set} WHERE client_id = 'portal'`, params),
+        db().query(
+          `UPDATE oauth_clients SET ${set} WHERE client_id = 'portal'`,
+          params
+        ),
         'oauth_clients_first_party_operator_only',
         label
       );
@@ -313,20 +353,29 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     await migrate();
     const realmId = await seedRealm();
 
-    for (const method of ['client_secret_basic', 'client_secret_post', 'none']) {
+    for (const method of [
+      'client_secret_basic',
+      'client_secret_post',
+      'none',
+    ]) {
       for (const profile of [
         { first_party_profile: 'web_redirect' },
         { first_party_profile: 'native_backend', first_party_policy: POLICY },
       ]) {
         await expectRefusedBy(
-          insertClient(realmId, `c-${method}`, { token_endpoint_auth_method: method, ...profile }),
+          insertClient(realmId, `c-${method}`, {
+            token_endpoint_auth_method: method,
+            ...profile,
+          }),
           'oauth_clients_first_party_private_key_jwt',
           `${method}, ${profile.first_party_profile}`
         );
       }
     }
 
-    await insertClient(realmId, 'portal', { first_party_profile: 'web_redirect' });
+    await insertClient(realmId, 'portal', {
+      first_party_profile: 'web_redirect',
+    });
     await expectRefusedBy(
       db().query(
         `UPDATE oauth_clients SET token_endpoint_auth_method = 'client_secret_basic' WHERE client_id = 'portal'`
@@ -341,7 +390,9 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     const realmId = await seedRealm();
 
     await expectRefusedBy(
-      insertClient(realmId, 'native-no-policy', { first_party_profile: 'native_backend' }),
+      insertClient(realmId, 'native-no-policy', {
+        first_party_profile: 'native_backend',
+      }),
       'oauth_clients_first_party_policy_native',
       'native_backend without a policy'
     );
@@ -364,12 +415,16 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
       first_party_policy: POLICY,
     });
     await expectRefusedBy(
-      db().query(`UPDATE oauth_clients SET first_party_policy = NULL WHERE client_id = 'native'`),
+      db().query(
+        `UPDATE oauth_clients SET first_party_policy = NULL WHERE client_id = 'native'`
+      ),
       'oauth_clients_first_party_policy_native',
       'dropping the policy and keeping the profile'
     );
     await expectRefusedBy(
-      db().query(`UPDATE oauth_clients SET first_party_profile = NULL WHERE client_id = 'native'`),
+      db().query(
+        `UPDATE oauth_clients SET first_party_profile = NULL WHERE client_id = 'native'`
+      ),
       'oauth_clients_first_party_policy_native',
       'dropping the profile and keeping the policy'
     );
@@ -388,14 +443,20 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
         'a profile with no reason',
         { first_party_profile: 'web_redirect', first_party_reason: null },
       ],
-      ['a blank reason', { first_party_profile: 'web_redirect', first_party_reason: '  \t ' }],
+      [
+        'a blank reason',
+        { first_party_profile: 'web_redirect', first_party_reason: '  \t ' },
+      ],
       [
         'a reason of line breaks',
         { first_party_profile: 'web_redirect', first_party_reason: '\n\r\n' },
       ],
       [
         'a reason over 1000 characters',
-        { first_party_profile: 'web_redirect', first_party_reason: 'x'.repeat(1001) },
+        {
+          first_party_profile: 'web_redirect',
+          first_party_reason: 'x'.repeat(1001),
+        },
       ],
       ['a reason with no profile', { first_party_reason: 'Ours.' }],
     ];
@@ -412,7 +473,9 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
       first_party_reason: 'x'.repeat(1000),
     });
     await expectRefusedBy(
-      db().query(`UPDATE oauth_clients SET first_party_profile = NULL WHERE client_id = 'portal'`),
+      db().query(
+        `UPDATE oauth_clients SET first_party_profile = NULL WHERE client_id = 'portal'`
+      ),
       'oauth_clients_first_party_reason',
       'removing the profile and keeping its reason'
     );
@@ -438,7 +501,11 @@ describe('migration 0048 — oauth_clients first-party profile (seed-then-migrat
     await migrate();
     const realmId = await seedRealm();
 
-    for (const grants of ['["refresh_token"]', '["client_credentials"]', '[]']) {
+    for (const grants of [
+      '["refresh_token"]',
+      '["client_credentials"]',
+      '[]',
+    ]) {
       await expectRefusedBy(
         insertClient(realmId, `native-${grants}`, {
           first_party_profile: 'native_backend',

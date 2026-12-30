@@ -319,7 +319,10 @@ as the last step of the build:
 // build-manifest.ts, run once the package is compiled
 import { writeFileSync } from 'node:fs';
 
-import { AUTH_METHOD_PLUGIN_MANIFEST_FILE, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
+import {
+  AUTH_METHOD_PLUGIN_MANIFEST_FILE,
+  authMethodPluginManifest,
+} from '@qauth-labs/plugin-sdk';
 
 import * as plugin from './index.js';
 
@@ -643,7 +646,10 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
   upstreamConfig: (config) => ({
     issuer: 'https://idp.example.com',
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: config.clientSecret,
+    },
   }),
 });
 ```
@@ -712,8 +718,10 @@ it('meets the AuthMethod contract', async () => {
   await checkAuthMethod(myMethod, {
     config: { clientId: 'kit-client', clientSecret: 'kit-secret' },
     egress: (request) => fakeProvider.answer(request),
-    callback: (authorizationRequest) => fakeProvider.signIn(authorizationRequest),
-    declined: (authorizationRequest) => fakeProvider.decline(authorizationRequest),
+    callback: (authorizationRequest) =>
+      fakeProvider.signIn(authorizationRequest),
+    declined: (authorizationRequest) =>
+      fakeProvider.decline(authorizationRequest),
   });
 });
 ```
@@ -787,7 +795,11 @@ npm install @qauth-labs/plugin-sdk@0.4.0 zod
 ([above](#packaging-a-plugin)):
 
 ```ts
-import { AUTH_METHOD_CONTRACT, type AuthMethod, UPSTREAM_STEP_URN } from '@qauth-labs/plugin-sdk';
+import {
+  AUTH_METHOD_CONTRACT,
+  type AuthMethod,
+  UPSTREAM_STEP_URN,
+} from '@qauth-labs/plugin-sdk';
 import { z } from 'zod';
 
 const configSchema = z.object({
@@ -795,7 +807,10 @@ const configSchema = z.object({
   clientSecret: z.string().min(1).meta({ writeOnly: true }),
 });
 
-export const authMethod: AuthMethod<z.output<typeof configSchema>, CorpSsoTransaction> = {
+export const authMethod: AuthMethod<
+  z.output<typeof configSchema>,
+  CorpSsoTransaction
+> = {
   contract: AUTH_METHOD_CONTRACT,
   type: 'corp_sso',
   id: 'corp-sso',
@@ -836,7 +851,9 @@ the method's schema is built with the server's Zod ([secret members](#packaging-
 {
   "name": "@example/qauth-plugin-corp-sso",
   "type": "module",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  },
   "files": ["dist", "qauth-plugin.json"],
   "scripts": { "build": "tsc -p tsconfig.json && node dist/build-manifest.js" },
   "dependencies": { "@qauth-labs/plugin-sdk": "0.4.0" },

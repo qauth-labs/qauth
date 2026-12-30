@@ -178,7 +178,9 @@ export function createStaticIssuerKeyResolver(
     keysByIssuer.set(identifier, Object.freeze([...entry.jwks]));
   }
 
-  return async (request: IssuerKeyResolutionRequest): Promise<ResolvedIssuerKey | undefined> => {
+  return async (
+    request: IssuerKeyResolutionRequest
+  ): Promise<ResolvedIssuerKey | undefined> => {
     const identifier = canonicalizeIssuerIdentifier(request.issuer);
     if (identifier === undefined) return undefined;
 

@@ -87,7 +87,8 @@ export const ATTACK_POTENTIAL_RESISTANCE_ORDER: readonly AttackPotentialResistan
  * silently re-pointing every policy default at a brand-new grade would stop
  * every already-granting deployment from granting.
  */
-export const HIGHEST_ATTACK_POTENTIAL_RESISTANCE: AttackPotentialResistance = 'iso_18045_high';
+export const HIGHEST_ATTACK_POTENTIAL_RESISTANCE: AttackPotentialResistance =
+  'iso_18045_high';
 
 /**
  * Narrow an untrusted value to an {@link AttackPotentialResistance}.
@@ -100,7 +101,9 @@ export const HIGHEST_ATTACK_POTENTIAL_RESISTANCE: AttackPotentialResistance = 'i
  * @param value - anything.
  * @returns whether `value` is a level this verifier understands.
  */
-export function isAttackPotentialResistance(value: unknown): value is AttackPotentialResistance {
+export function isAttackPotentialResistance(
+  value: unknown
+): value is AttackPotentialResistance {
   return (
     typeof value === 'string' &&
     (ATTACK_POTENTIAL_RESISTANCE_ORDER as readonly string[]).includes(value)
@@ -116,7 +119,9 @@ export function isAttackPotentialResistance(value: unknown): value is AttackPote
  * on an unknown level should get a type error, not a comparison that quietly
  * treats "we have no idea" as "the weakest level we know".
  */
-export function rankAttackPotentialResistance(value: unknown): number | undefined {
+export function rankAttackPotentialResistance(
+  value: unknown
+): number | undefined {
   if (!isAttackPotentialResistance(value)) return undefined;
   return ATTACK_POTENTIAL_RESISTANCE_ORDER.indexOf(value) + 1;
 }
@@ -134,7 +139,10 @@ export function rankAttackPotentialResistance(value: unknown): number | undefine
  * @param minimum - the floor the active profile requires.
  * @returns whether the floor is met.
  */
-export function meetsAttackPotential(actual: unknown, minimum: unknown): boolean {
+export function meetsAttackPotential(
+  actual: unknown,
+  minimum: unknown
+): boolean {
   const actualRank = rankAttackPotentialResistance(actual);
   const minimumRank = rankAttackPotentialResistance(minimum);
 
@@ -161,7 +169,9 @@ export function meetsAttackPotential(actual: unknown, minimum: unknown): boolean
  * @returns the established level, or `undefined` when the claim is absent,
  * empty, not an array, or carries anything unrecognised.
  */
-export function reduceAttackPotentialClaim(values: unknown): AttackPotentialResistance | undefined {
+export function reduceAttackPotentialClaim(
+  values: unknown
+): AttackPotentialResistance | undefined {
   if (!Array.isArray(values) || values.length === 0) return undefined;
 
   let weakest: AttackPotentialResistance | undefined;

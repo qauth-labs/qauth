@@ -28,7 +28,8 @@ export interface VaultClock {
 /** The process clock: monotonic time (`performance.now()`), and Node's timers. */
 export const SYSTEM_CLOCK: VaultClock = Object.freeze({
   now: () => performance.now(),
-  setTimeout: (callback: () => void, delayMs: number): unknown => setTimeout(callback, delayMs),
+  setTimeout: (callback: () => void, delayMs: number): unknown =>
+    setTimeout(callback, delayMs),
   clearTimeout: (timer: unknown) => clearTimeout(timer as NodeJS.Timeout),
 });
 
@@ -103,12 +104,18 @@ export interface VaultClientOptions {
 }
 
 function retryableTransportError(error: unknown, idempotent: boolean): boolean {
-  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
-  return code !== undefined && (idempotent ? RETRYABLE_CODES : UNSENT_CODES).has(code);
+  const code =
+    error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  return (
+    code !== undefined &&
+    (idempotent ? RETRYABLE_CODES : UNSENT_CODES).has(code)
+  );
 }
 
 function retryableAnswer(status: number, idempotent: boolean): boolean {
-  return idempotent ? isRetryableStatus(status) : status === 429 || status === 503;
+  return idempotent
+    ? isRetryableStatus(status)
+    : status === 429 || status === 503;
 }
 
 /** The Vault client over `transport`. */
@@ -126,16 +133,22 @@ export function createVaultClient(options: VaultClientOptions): VaultClient {
   }
 
   return Object.freeze({
-    async send(operation: VaultOperation, call: VaultCall): Promise<VaultHttpResponse> {
+    async send(
+      operation: VaultOperation,
+      call: VaultCall
+    ): Promise<VaultHttpResponse> {
       const headers: Record<string, string> = { 'X-Vault-Request': 'true' };
       if (call.token !== undefined) headers['X-Vault-Token'] = call.token;
-      if (options.namespace !== undefined) headers['X-Vault-Namespace'] = options.namespace;
+      if (options.namespace !== undefined)
+        headers['X-Vault-Namespace'] = options.namespace;
       const request = {
         method: call.method,
         path: `/v1/${call.path}`,
         headers,
         ...(call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
-        ...(call.maxResponseBytes !== undefined ? { maxResponseBytes: call.maxResponseBytes } : {}),
+        ...(call.maxResponseBytes !== undefined
+          ? { maxResponseBytes: call.maxResponseBytes }
+          : {}),
       };
 
       const idempotent = !NOT_IDEMPOTENT.has(operation);
@@ -144,18 +157,28 @@ export function createVaultClient(options: VaultClientOptions): VaultClient {
         try {
           response = await options.transport(request);
         } catch (error) {
-          if (attempt < VAULT_MAX_ATTEMPTS && retryableTransportError(error, idempotent)) {
+          if (
+            attempt < VAULT_MAX_ATTEMPTS &&
+            retryableTransportError(error, idempotent)
+          ) {
             await backoff(attempt);
             continue;
           }
           throw new VaultTransportError(operation, error);
         }
         if (response.status === 200 || response.status === 204) return response;
-        if (attempt < VAULT_MAX_ATTEMPTS && retryableAnswer(response.status, idempotent)) {
+        if (
+          attempt < VAULT_MAX_ATTEMPTS &&
+          retryableAnswer(response.status, idempotent)
+        ) {
           await backoff(attempt);
           continue;
         }
-        throw new VaultHttpError(operation, response.status, vaultErrorsOf(response.body));
+        throw new VaultHttpError(
+          operation,
+          response.status,
+          vaultErrorsOf(response.body)
+        );
       }
     },
   });

@@ -13,7 +13,9 @@
  * }
  * ```
  */
-export function extractJWTFromHeader(authHeader: string | undefined): string | null {
+export function extractJWTFromHeader(
+  authHeader: string | undefined
+): string | null {
   if (!authHeader) return null;
 
   const parts = authHeader.split(' ');

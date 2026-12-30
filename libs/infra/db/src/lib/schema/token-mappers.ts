@@ -60,8 +60,12 @@ export const tokenMappers = pgTable(
     definition: jsonb('definition').$type<Record<string, unknown>>().notNull(),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // Attached to a client or to a scope, never both, never neither.

@@ -1,0 +1,16 @@
+# QAuth's UI apps on the effect stub (apps/ui-checks/effect-stub, #566), for the flows whose server steps it answers: the
+# apps of apps.binding.yaml, and what the stub answers with.
+#
+# How such a step is walked is the flow's own binding to say, at the state that invokes it (graphs/README.md, "A step the
+# server takes"): `call` names the request the page makes, which delurio holds until it has checked the screen and then
+# lets go, and `fail` how that request fails on a walk that needs it to. The stub is not told to hold it as well: delurio
+# asks for the answer before it goes on, so each would wait for the other.
+schema: delurio-graph/0
+kind: binding
+extends: apps.binding.yaml
+root: ../..
+
+# What the effect stub answers with: { examples: { <entity>: <its first example> } }. The stub writes the file as it
+# starts, so a binding can name a value a page shows, as {stub.examples.Consent.appName}. The path is from `root`.
+data:
+  stub: { json: dist/ui-checks/replay/effect-stub.json }

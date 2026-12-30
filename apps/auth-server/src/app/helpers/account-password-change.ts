@@ -8,12 +8,19 @@ import {
   type PasswordAttempt,
   SignInStoreUnavailableError,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { normalizePassword, type PasswordRejectionReason } from '@qauth-labs/shared-validation';
+import {
+  normalizePassword,
+  type PasswordRejectionReason,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import type { EngineMailer } from './engine-mail';
-import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
+import {
+  endAfterPasswordChange,
+  endCodesAndFamiliesOf,
+} from './password-change-endings';
 import { requestRealm } from './request-realm';
 import { emitUserEvent } from './user-events';
 
@@ -97,19 +104,28 @@ export async function changePassword(
   fastify: FastifyInstance,
   request: FastifyRequest,
   changer: PasswordChanger,
-  input: { readonly current: string; readonly next: string; readonly mailer: EngineMailer }
+  input: {
+    readonly current: string;
+    readonly next: string;
+    readonly mailer: EngineMailer;
+  }
 ): Promise<PasswordChangeResult> {
   const realm = requestRealm(request);
   const { userId } = changer;
   const clientId = changer.clientId ?? null;
-  const credential = await fastify.repositories.userCredentials.findByUserIdAndType(
-    userId,
-    PASSWORD_PROVIDER_TYPE
+  const credential =
+    await fastify.repositories.userCredentials.findByUserIdAndType(
+      userId,
+      PASSWORD_PROVIDER_TYPE
+    );
+  if (credential === undefined || credential.realmId !== realm.id)
+    return { kind: 'no_password' };
+  const stored = passwordCredentialDataSchema.safeParse(
+    credential.credentialData
   );
-  if (credential === undefined || credential.realmId !== realm.id) return { kind: 'no_password' };
-  const stored = passwordCredentialDataSchema.safeParse(credential.credentialData);
   // Never the data itself: it holds the hash.
-  if (!stored.success) throw new Error('malformed credential_data on a password credential');
+  if (!stored.success)
+    throw new Error('malformed credential_data on a password credential');
 
   // The attempt counts with no end-user address: the request comes from the
   // caller's backend, whose address the ladder must neither exempt nor record
@@ -122,14 +138,18 @@ export async function changePassword(
     });
   } catch (error) {
     if (!(error instanceof SignInStoreUnavailableError)) throw error;
-    fastify.log.error({ err: error, port: error.port }, 'sign-in failure ladder unavailable');
+    fastify.log.error(
+      { err: error, port: error.port },
+      'sign-in failure ladder unavailable'
+    );
     return { kind: 'unavailable' };
   }
   if (attempt.kind === 'wait')
     return { kind: 'wait', retryAfterSeconds: attempt.retryAfterSeconds };
-  const marked = credential.disabledAt !== null && credential.disabledAt !== undefined;
+  const marked =
+    credential.disabledAt !== null && credential.disabledAt !== undefined;
   if (marked && (await fastify.passwordAttempts.hardActionArmed(realm.id))) {
-    await attempt.failed(async () => null);
+    await attempt.failed(async () => ({ userId, passwordHash: null }));
     return { kind: 'wrong_password' };
   }
   const valid = await fastify.passwordHasher.verifyPassword(
@@ -137,30 +157,48 @@ export async function changePassword(
     presentedPasswordFor(stored.data, input.current)
   );
   if (!valid) {
-    await attempt.failed(async () => ({ userId }));
+    await attempt.failed(async () => ({
+      userId,
+      passwordHash: stored.data.password_hash,
+    }));
     return { kind: 'wrong_password' };
   }
   await attempt.succeeded({ userId, ignoredMark: marked });
 
   const policies = accountPoliciesOf(fastify, realm);
   const checked = fastify.passwordValidators
-    .forPolicy({ minLength: policies.passwordMinLength, minScore: policies.passwordMinScore })
+    .forPolicy({
+      minLength: policies.passwordMinLength,
+      minScore: policies.passwordMinScore,
+    })
     .check(input.next, {
       email: credential.externalSub,
       serviceName: policies.serviceName,
       realmName: realm.name,
     });
   if (!checked.valid) {
-    return { kind: 'rejected', messages: [...checked.feedback], reasons: [...checked.reasons] };
+    return {
+      kind: 'rejected',
+      messages: [...checked.feedback],
+      reasons: [...checked.reasons],
+    };
   }
   // The current password again changes nothing, so it clears no required
   // update. It was verified above, so the two are compared as text.
   if (checked.password === normalizePassword(input.current)) {
-    return { kind: 'rejected', messages: [SAME_PASSWORD_MESSAGE], reasons: ['blocklisted'] };
+    return {
+      kind: 'rejected',
+      messages: [SAME_PASSWORD_MESSAGE],
+      reasons: ['blocklisted'],
+    };
   }
   const breach = await fastify.breachedPasswords.check(realm, checked.password);
   if (breach.kind === 'listed') {
-    return { kind: 'rejected', messages: [BREACHED_PASSWORD_MESSAGE], reasons: ['breached'] };
+    return {
+      kind: 'rejected',
+      messages: [BREACHED_PASSWORD_MESSAGE],
+      reasons: ['breached'],
+    };
   }
   if (breach.kind === 'failed') {
     await emitUserEvent(
@@ -171,20 +209,32 @@ export async function changePassword(
     );
   }
 
-  const passwordHash = await fastify.passwordHasher.hashPassword(checked.password);
+  const passwordHash = await fastify.passwordHasher.hashPassword(
+    checked.password
+  );
   const written = await fastify.db.transaction(async (tx): Promise<boolean> => {
     // Over the hash the current password was checked against only: a reset
     // that committed since replaced it, and its password stays.
     const updated = await fastify.repositories.userCredentials.updatePassword(
       realm.id,
       credential.id,
-      buildPasswordCredentialData(passwordHash, stored.data.email_verified, checked.normalization),
+      buildPasswordCredentialData(
+        passwordHash,
+        stored.data.email_verified,
+        checked.normalization
+      ),
       tx,
       { expectedPasswordHash: stored.data.password_hash }
     );
     if (updated === undefined) return false;
-    if (updated.userId !== userId) throw new Error('the password credential changed hands');
-    await fastify.repositories.userRequiredActions.remove(realm.id, userId, 'update_password', tx);
+    if (updated.userId !== userId)
+      throw new Error('the password credential changed hands');
+    await fastify.repositories.userRequiredActions.remove(
+      realm.id,
+      userId,
+      'update_password',
+      tx
+    );
     await fastify.repositories.users.endSetupLink(realm.id, userId, tx);
     await endCodesAndFamiliesOf(fastify, userId, tx);
     await emitUserEvent(
@@ -193,11 +243,20 @@ export async function changePassword(
       {},
       { tx, realmId: realm.id, userId, clientId, actor: 'user' }
     );
+    // Before the commit too: a sign-in's forced update reads the new password
+    // only with the cutoff that ends it.
+    await endSignInsInProgress(fastify, realm.id, userId);
     return true;
   });
   if (!written) return { kind: 'wrong_password' };
 
-  await endAfterPasswordChange(fastify, { realmId: realm.id, userId }, changer.sid);
-  input.mailer.sendUncounted(realm, credential.externalSub, { template: 'password_changed' });
+  await endAfterPasswordChange(
+    fastify,
+    { realmId: realm.id, userId },
+    changer.sid
+  );
+  input.mailer.sendUncounted(realm, credential.externalSub, {
+    template: 'password_changed',
+  });
   return { kind: 'changed' };
 }

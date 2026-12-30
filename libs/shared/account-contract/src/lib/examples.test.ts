@@ -1,6 +1,9 @@
 import { assert, describe, expect, it } from 'vitest';
 
-import { componentValidator, describeErrors } from '../testing/schema-validator';
+import {
+  componentValidator,
+  describeErrors,
+} from '../testing/schema-validator';
 import { ACCOUNT_OPENAPI, problemExample } from './openapi';
 import { ACCOUNT_OPERATIONS } from './operations';
 import { ACCOUNT_PROBLEM_CODES, type AccountProblemCodeName } from './problems';
@@ -12,9 +15,13 @@ import { ACCOUNT_PROBLEM_CODES, type AccountProblemCodeName } from './problems';
  */
 
 const document = ACCOUNT_OPENAPI as Record<string, unknown>;
-const paths = document['paths'] as Record<string, Record<string, OperationObject>>;
-const examples = (document['components'] as { examples: Record<string, { value: unknown }> })
-  .examples;
+const paths = document['paths'] as Record<
+  string,
+  Record<string, OperationObject>
+>;
+const examples = (
+  document['components'] as { examples: Record<string, { value: unknown }> }
+).examples;
 const validator = componentValidator(document);
 
 interface MediaObject {
@@ -35,7 +42,10 @@ interface OperationObject {
   requestBody?: { required: boolean; content: Record<string, MediaObject> };
   responses: Record<
     string,
-    { content?: Record<string, MediaObject>; 'x-qauth-problem-codes'?: string[] }
+    {
+      content?: Record<string, MediaObject>;
+      'x-qauth-problem-codes'?: string[];
+    }
   >;
 }
 
@@ -46,7 +56,11 @@ const operations = Object.entries(paths).flatMap(([path, item]) =>
   }))
 );
 
-function check(schema: Record<string, unknown>, value: unknown, at: string): void {
+function check(
+  schema: Record<string, unknown>,
+  value: unknown,
+  at: string
+): void {
   const validate = validator.compile(schema);
   expect(validate(value), `${at}: ${describeErrors(validate)}`).toBe(true);
 }
@@ -61,14 +75,22 @@ describe('the examples', () => {
     (at, operation) => {
       for (const parameter of operation.parameters ?? []) {
         if (parameter.required) {
-          expect(parameter.example, `${at} ${parameter.name} has an example`).toBeDefined();
+          expect(
+            parameter.example,
+            `${at} ${parameter.name} has an example`
+          ).toBeDefined();
         }
         if (parameter.example !== undefined) {
           check(parameter.schema, parameter.example, `${at} ${parameter.name}`);
         }
       }
-      for (const [mediaType, media] of Object.entries(operation.requestBody?.content ?? {})) {
-        expect(media.example, `${at} ${mediaType} has an example`).toBeDefined();
+      for (const [mediaType, media] of Object.entries(
+        operation.requestBody?.content ?? {}
+      )) {
+        expect(
+          media.example,
+          `${at} ${mediaType} has an example`
+        ).toBeDefined();
         check(media.schema, media.example, `${at} ${mediaType}`);
       }
     }
@@ -101,9 +123,13 @@ describe('the examples', () => {
         const codes = response['x-qauth-problem-codes'] ?? [];
         expect(codes.length, `${at} ${status}`).toBeGreaterThan(0);
         const media = response.content?.['application/problem+json'];
-        expect(Object.keys(media?.examples ?? {}), `${at} ${status}`).toEqual(codes);
+        expect(Object.keys(media?.examples ?? {}), `${at} ${status}`).toEqual(
+          codes
+        );
         for (const code of codes) {
-          expect(media?.examples?.[code]?.$ref).toBe(`#/components/examples/${code}`);
+          expect(media?.examples?.[code]?.$ref).toBe(
+            `#/components/examples/${code}`
+          );
           expect(
             ACCOUNT_PROBLEM_CODES[code as AccountProblemCodeName].status,
             `${at}: ${code}`
@@ -128,8 +154,13 @@ describe('the examples', () => {
     expect(validate({ id: 'not-a-uuid', nickname: '<b>x</b>' })).toBe(false);
     const problem = validator.schema('Problem');
     expect(
-      problem({ ...problemExample('insufficient_user_authentication'), max_age: undefined })
+      problem({
+        ...problemExample('insufficient_user_authentication'),
+        max_age: undefined,
+      })
     ).toBe(false);
-    expect(problem({ ...problemExample('not_found'), detail: 'Not here.' })).toBe(false);
+    expect(
+      problem({ ...problemExample('not_found'), detail: 'Not here.' })
+    ).toBe(false);
   });
 });

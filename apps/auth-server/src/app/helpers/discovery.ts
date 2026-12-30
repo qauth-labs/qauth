@@ -14,7 +14,10 @@ import {
   PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
   PQC_VERSIONS_METADATA_MEMBER,
 } from '@qauth-labs/core-crypto';
-import type { BuiltServerItemId, ExperimentalItem } from '@qauth-labs/shared-stability';
+import type {
+  BuiltServerItemId,
+  ExperimentalItem,
+} from '@qauth-labs/shared-stability';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 
 import {
@@ -159,13 +162,20 @@ export interface DiscoveryMetadataInput {
 }
 
 /** What discovery reads of an experimental item: its id and the members it adds. */
-export type ExperimentalDiscoveryItem = Pick<ExperimentalItem, 'id' | 'discoveryMembers'>;
+export type ExperimentalDiscoveryItem = Pick<
+  ExperimentalItem,
+  'id' | 'discoveryMembers'
+>;
 
 /** The members one experimental item adds, from the issuer identifier. */
-export type ExperimentalMembersOf = (issuer: string) => Readonly<Record<string, unknown>>;
+export type ExperimentalMembersOf = (
+  issuer: string
+) => Readonly<Record<string, unknown>>;
 
 /** What the members of each experimental item hold, by item id. */
-export type ExperimentalMemberValues = Readonly<Record<string, ExperimentalMembersOf | undefined>>;
+export type ExperimentalMemberValues = Readonly<
+  Record<string, ExperimentalMembersOf | undefined>
+>;
 
 /**
  * What each built server item of the experimental-feature registry
@@ -234,7 +244,9 @@ export const BASE_PROMPT_VALUES_SUPPORTED: readonly string[] = Object.freeze([
  * Default `id_token_signing_alg_values_supported`. EdDSA is always available;
  * RS256 is added by the route only when an RS256 key is configured (#309).
  */
-export const DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES: readonly string[] = ['EdDSA'] as const;
+export const DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES: readonly string[] = [
+  'EdDSA',
+] as const;
 
 /**
  * OAuth 2.0 Authorization Server Metadata (RFC 8414).
@@ -301,10 +313,13 @@ export function buildAuthorizationServerMetadata(
     // and the accepted set cannot drift. Asymmetric algorithms only — `none`
     // is impossible and `HS*` belongs to `client_secret_jwt`, which QAuth does
     // not implement.
-    token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED],
+    token_endpoint_auth_signing_alg_values_supported: [
+      ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+    ],
     // The introspection and revocation endpoints authenticate a client as the
-    // token endpoint does (#626, ADR-017 Decision 11): the same three
-    // methods, `none` aside, which neither endpoint accepts. RFC 8414 §2
+    // token endpoint does (#626, ADR-017 Decision 11), with the same three
+    // methods. The revocation endpoint takes `none` too: a public client
+    // revokes its own tokens. Introspection does not. RFC 8414 §2
     // requires each endpoint's signing-algorithm member once `private_key_jwt`
     // is listed for it; both come from the verifier's own list, like the
     // token endpoint's.
@@ -320,6 +335,7 @@ export function buildAuthorizationServerMetadata(
       'client_secret_basic',
       'client_secret_post',
       'private_key_jwt',
+      'none',
     ],
     revocation_endpoint_auth_signing_alg_values_supported: [
       ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
@@ -329,16 +345,17 @@ export function buildAuthorizationServerMetadata(
     // discovers them from here would only ask for what it can never be
     // granted. Any scope in the reserved `qauth:` namespace is dropped,
     // whatever list the caller passes.
-    scopes_supported: Array.from(input.scopesSupported ?? DEFAULT_SCOPES_SUPPORTED).filter(
-      (scope) => !isReservedQauthScope(scope)
-    ),
+    scopes_supported: Array.from(
+      input.scopesSupported ?? DEFAULT_SCOPES_SUPPORTED
+    ).filter((scope) => !isReservedQauthScope(scope)),
     // Public subject identifiers — no pairwise salts today.
     subject_types_supported: ['public'],
     // #309: reflects the keys actually configured/published. `['EdDSA']` by
     // default; `['RS256','EdDSA']` when an RS256 key is present (RS256 is the
     // default ID-token signature then). MUST match the JWKS.
     id_token_signing_alg_values_supported: Array.from(
-      input.idTokenSigningAlgValuesSupported ?? DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES
+      input.idTokenSigningAlgValuesSupported ??
+        DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES
     ),
     // RFC 8707 §3: advertise Resource Indicator support. Clients that want
     // audience-scoped tokens can rely on this metadata flag.
@@ -391,7 +408,11 @@ export function buildAuthorizationServerMetadata(
     // set cannot drift. With DPoP off no `DPoP` header is read, so the member
     // is absent and the document is the one served before DPoP.
     ...(input.dpopSigningAlgValuesSupported !== undefined
-      ? { dpop_signing_alg_values_supported: [...input.dpopSigningAlgValuesSupported] }
+      ? {
+          dpop_signing_alg_values_supported: [
+            ...input.dpopSigningAlgValuesSupported,
+          ],
+        }
       : {}),
     // Both named only while hybrid signing is on: with it off the server signs
     // no hybrid token.
@@ -431,7 +452,9 @@ export function buildAuthorizationServerMetadata(
  * of OIDC-specific fields. Reuses the same base to avoid drift between
  * the two endpoints.
  */
-export function buildOpenIdConfiguration(input: DiscoveryMetadataInput): Record<string, unknown> {
+export function buildOpenIdConfiguration(
+  input: DiscoveryMetadataInput
+): Record<string, unknown> {
   const asMetadata = buildAuthorizationServerMetadata(input);
 
   return {
@@ -443,7 +466,10 @@ export function buildOpenIdConfiguration(input: DiscoveryMetadataInput): Record<
     // POSTed to each client with a `backchannel_logout_uri`, as a logout token
     // that carries `sid` (the `sid` ID tokens carry, #549) and `sub`.
     ...(input.backchannelLogoutSupported === true
-      ? { backchannel_logout_supported: true, backchannel_logout_session_supported: true }
+      ? {
+          backchannel_logout_supported: true,
+          backchannel_logout_session_supported: true,
+        }
       : {}),
     // OpenID Connect Prompt Create 1.0 §4.2 (#640): the `prompt` values the
     // authorization endpoint accepts. `create` only while the realm offers

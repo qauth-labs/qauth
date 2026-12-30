@@ -42,11 +42,14 @@ export async function markClientDevelopment(
       [clientRowId]
     );
     if (updated.rowCount !== 1) {
-      throw new Error(`No oauth_clients row ${clientRowId} to mark development.`);
+      throw new Error(
+        `No oauth_clients row ${clientRowId} to mark development.`
+      );
     }
-    await client.query(`UPDATE realms SET max_environment_laxity = 'development' WHERE id = $1`, [
-      updated.rows[0].realm_id,
-    ]);
+    await client.query(
+      `UPDATE realms SET max_environment_laxity = 'development' WHERE id = $1`,
+      [updated.rows[0].realm_id]
+    );
   });
 }
 
@@ -64,7 +67,10 @@ export interface StoredApiKey {
  *
  * @returns the row's state, or null when no row has the prefix
  */
-export async function storedApiKey(databaseUrl: string, key: string): Promise<StoredApiKey | null> {
+export async function storedApiKey(
+  databaseUrl: string,
+  key: string
+): Promise<StoredApiKey | null> {
   const prefix = /^(qauth_[0-9a-f]{16})_[0-9a-f]+$/.exec(key)?.[1];
   if (!prefix) {
     throw new Error('The API key is not of the form qauth_<16 hex>_<secret>.');

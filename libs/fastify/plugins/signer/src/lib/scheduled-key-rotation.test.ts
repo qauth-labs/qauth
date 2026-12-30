@@ -36,8 +36,13 @@ describe('the canonical record of a manual rotation', () => {
     },
   ];
 
-  it.each(inputs)('is the RFC 8785 form the admin audit canonicalizer writes (%#)', (input) => {
-    const record = keyRotationOperation(input);
-    expect(canonicalOperationBytes(record).toString('utf8')).toBe(canonicalizeJson(record));
-  });
+  it.each(inputs)(
+    'is the RFC 8785 form the admin audit canonicalizer writes (%#)',
+    (input) => {
+      const record = keyRotationOperation(input);
+      expect(canonicalOperationBytes(record).toString('utf8')).toBe(
+        canonicalizeJson(record)
+      );
+    }
+  );
 });

@@ -114,7 +114,8 @@ export interface GalleryEntry {
 }
 
 /** The focus state cannot be the browser's own in two panels at once; see gallery.css. */
-const FOCUS_NOTE = 'The focus cells draw the focus ring from the gallery stylesheet.';
+const FOCUS_NOTE =
+  'The focus cells draw the focus ring from the gallery stylesheet.';
 
 function Row({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-3">{children}</div>;
@@ -192,7 +193,10 @@ function AppShellSample({
             <ul>
               {sections.map((section, index) => (
                 <li key={section}>
-                  <a href="#app-shell" aria-current={index === 1 ? 'page' : undefined}>
+                  <a
+                    href="#app-shell"
+                    aria-current={index === 1 ? 'page' : undefined}
+                  >
                     {section}
                   </a>
                 </li>
@@ -202,7 +206,9 @@ function AppShellSample({
         }
         footer={<Link href="#app-shell">Terms</Link>}
       >
-        <Heading level={1}>{signedOut ? 'You are signed out' : sections[1]}</Heading>
+        <Heading level={1}>
+          {signedOut ? 'You are signed out' : sections[1]}
+        </Heading>
         <Text>
           {signedOut
             ? 'No navigation and no header actions: only the content.'
@@ -252,7 +258,11 @@ function overlayState(
   label: string,
   overlay: (close: () => void) => ReactNode
 ): GalleryState {
-  return { name, overlay, render: () => <OpenOnClick label={label}>{overlay}</OpenOnClick> };
+  return {
+    name,
+    overlay,
+    render: () => <OpenOnClick label={label}>{overlay}</OpenOnClick>,
+  };
 }
 
 /** The palette's sample results: accounts and clients, as a console's search gives them. */
@@ -261,14 +271,31 @@ const PALETTE_GROUPS: CommandPaletteGroup[] = [
     id: 'users',
     label: 'Accounts',
     results: [
-      { id: 'u1', label: 'Ada Lovelace', description: 'ada@example.com', href: '#users/u1' },
-      { id: 'u2', label: 'Adam Smith', description: 'adam@example.com', href: '#users/u2' },
+      {
+        id: 'u1',
+        label: 'Ada Lovelace',
+        description: 'ada@example.com',
+        href: '#users/u1',
+      },
+      {
+        id: 'u2',
+        label: 'Adam Smith',
+        description: 'adam@example.com',
+        href: '#users/u2',
+      },
     ],
   },
   {
     id: 'clients',
     label: 'Clients',
-    results: [{ id: 'c1', label: 'Ada billing', description: 'app-7d1f0c', href: '#clients/c1' }],
+    results: [
+      {
+        id: 'c1',
+        label: 'Ada billing',
+        description: 'app-7d1f0c',
+        href: '#clients/c1',
+      },
+    ],
   },
 ];
 
@@ -280,7 +307,9 @@ function paletteState(
   name: string,
   label: string,
   query: string,
-  search: (query: string) => Promise<readonly CommandPaletteGroup[]> = async () => PALETTE_GROUPS
+  search: (
+    query: string
+  ) => Promise<readonly CommandPaletteGroup[]> = async () => PALETTE_GROUPS
 ): GalleryState {
   return overlayState(name, label, (close) => (
     <CommandPalette
@@ -300,7 +329,12 @@ function paletteState(
 
 const SAMPLE_INSPECTION: TokenInspection = {
   tokenType: 'access_token',
-  key: { kid: 'realm-key-2026-12', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+  key: {
+    kid: 'realm-key-2026-12',
+    algorithm: 'ES384',
+    purpose: 'token_signing',
+    state: 'active',
+  },
   subject: '0193f2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b',
   client_id: 'app-7d1f0c',
   audience: ['https://api.example.com'],
@@ -349,8 +383,18 @@ function ContrastTable() {
       rule.on.map((bgPath) => {
         const bg = byPath.get(bgPath);
         const ratio = (mode: 'light' | 'dark') =>
-          bg ? contrastRatio(oklchToRgb(fg[mode]), oklchToRgb(bg[mode])).toFixed(2) : '?';
-        return { key: `${fg.path} ${bgPath}`, fg, bgPath, min: rule.min, ratio };
+          bg
+            ? contrastRatio(oklchToRgb(fg[mode]), oklchToRgb(bg[mode])).toFixed(
+                2
+              )
+            : '?';
+        return {
+          key: `${fg.path} ${bgPath}`,
+          fg,
+          bgPath,
+          min: rule.min,
+          ratio,
+        };
       })
     )
   );
@@ -407,8 +451,9 @@ function BrandSample() {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <Text size="sm">
-        Fonts: <code>{Object.keys(BRAND_FONTS).join(', ')}</code>. <code>parseHex</code> reads{' '}
-        <code>#1d4ed8</code> as <code>{JSON.stringify(parseHex('#1d4ed8'))}</code>.
+        Fonts: <code>{Object.keys(BRAND_FONTS).join(', ')}</code>.{' '}
+        <code>parseHex</code> reads <code>#1d4ed8</code> as{' '}
+        <code>{JSON.stringify(parseHex('#1d4ed8'))}</code>.
       </Text>
       <Text size="sm">A refused brand lists every problem at once:</Text>
       <ul className="list-disc ps-5">
@@ -418,7 +463,11 @@ function BrandSample() {
       </ul>
       <Text size="sm">
         The first lines of{' '}
-        <code>applyBrand(&#123; primary: &apos;#1d4ed8&apos;, darkMode: false &#125;)</code>:
+        <code>
+          applyBrand(&#123; primary: &apos;#1d4ed8&apos;, darkMode: false
+          &#125;)
+        </code>
+        :
       </Text>
       <pre className="bg-muted p-3 text-xs break-all whitespace-pre-wrap">
         {css.split('\n').slice(0, 12).join('\n')}
@@ -542,7 +591,12 @@ function DataTableSample({
       rowKey={(user) => user.id}
       sort={{ column: 'email', direction: 'ascending' }}
       sortHref={({ column, direction }) => `?sort=${column}&order=${direction}`}
-      filter={{ label: 'Filter by email', name: 'q', value: filter, keep: { sort: 'email' } }}
+      filter={{
+        label: 'Filter by email',
+        name: 'q',
+        value: filter,
+        keep: { sort: 'email' },
+      }}
       pages={{ previous: '?cursor=cHJldg', next: '?cursor=bmV4dA' }}
       state={state}
       error={{
@@ -660,14 +714,16 @@ function DiffBeforeSaveSample({
         error={
           failed
             ? {
-                message: 'The realm changed since the preview: review it again.',
+                message:
+                  'The realm changed since the preview: review it again.',
                 traceId: '00f067aa0ba902b7',
               }
             : undefined
         }
         stepUp={{
           state: stepUp,
-          onStart: () => setStepUp({ kind: 'waiting', approvalUrl: '#diff-before-save' }),
+          onStart: () =>
+            setStepUp({ kind: 'waiting', approvalUrl: '#diff-before-save' }),
           onClose: () => setStepUp({ kind: 'ready' }),
         }}
       />
@@ -675,8 +731,14 @@ function DiffBeforeSaveSample({
   );
 }
 
-const RECOMMENDED: StepUpApproval = { twoAdmin: 'recommended', eligibleApprovers: 2 };
-const MANDATORY: StepUpApproval = { twoAdmin: 'mandatory', eligibleApprovers: 2 };
+const RECOMMENDED: StepUpApproval = {
+  twoAdmin: 'recommended',
+  eligibleApprovers: 2,
+};
+const MANDATORY: StepUpApproval = {
+  twoAdmin: 'mandatory',
+  eligibleApprovers: 2,
+};
 
 function stepUpState(
   name: string,
@@ -685,8 +747,15 @@ function stepUpState(
   state: StepUpState
 ): GalleryState {
   return overlayState(name, label, (close) => (
-    <StepUpDialog approval={approval} state={state} onStart={() => undefined} onClose={close}>
-      <Text size="sm">Minimum password length: from 15 to 10, which loosens it.</Text>
+    <StepUpDialog
+      approval={approval}
+      state={state}
+      onStart={() => undefined}
+      onClose={close}
+    >
+      <Text size="sm">
+        Minimum password length: from 15 to 10, which loosens it.
+      </Text>
     </StepUpDialog>
   ));
 }
@@ -714,15 +783,26 @@ const WIZARD_LINKS = {
 };
 
 function noCreate() {
-  return Promise.resolve({ ok: false as const, message: 'The gallery creates no client.' });
+  return Promise.resolve({
+    ok: false as const,
+    message: 'The gallery creates no client.',
+  });
 }
 
-function wizardDetails(type: AppType, host: AppHost, change: Partial<AppDetails>) {
+function wizardDetails(
+  type: AppType,
+  host: AppHost,
+  change: Partial<AppDetails>
+) {
   return { ...detailsFor(type, host), name: 'Notes', ...change };
 }
 
 /** A plan the gallery shows: the answer's defaults with sample details. */
-function samplePlan(type: AppType, host: AppHost, change: Partial<AppDetails>): ClientPlan {
+function samplePlan(
+  type: AppType,
+  host: AppHost,
+  change: Partial<AppDetails>
+): ClientPlan {
   const plan = planOf(type, wizardDetails(type, host, change), host);
   if (plan === undefined) throw new Error(`${type} makes no client`);
   return plan;
@@ -751,7 +831,9 @@ function DetailsSample({
   change: Partial<AppDetails>;
   problems?: Parameters<typeof AppDetailsStep>[0]['problems'];
 }) {
-  const [details, setDetails] = useState(() => wizardDetails(type, host, change));
+  const [details, setDetails] = useState(() =>
+    wizardDetails(type, host, change)
+  );
   return (
     <AppDetailsStep
       type={type}
@@ -793,7 +875,9 @@ function confirmState(
       onCancel={close}
       {...props}
     >
-      <p>Its users, clients, keys and events are deleted. This cannot be undone.</p>
+      <p>
+        Its users, clients, keys and events are deleted. This cannot be undone.
+      </p>
     </ConfirmDialog>
   ));
 }
@@ -805,15 +889,21 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'Alert',
     entry: 'static',
     exports: ['Alert'],
-    notes: 'An alert is not focusable and has no disabled, invalid or loading state.',
-    states: (['info', 'success', 'warning', 'error'] as const).map((variant) => ({
-      name: variant,
-      render: () => (
-        <Alert variant={variant} title={`${variant.charAt(0).toUpperCase()}${variant.slice(1)}`}>
-          <p>The message says what happened and what to do.</p>
-        </Alert>
-      ),
-    })),
+    notes:
+      'An alert is not focusable and has no disabled, invalid or loading state.',
+    states: (['info', 'success', 'warning', 'error'] as const).map(
+      (variant) => ({
+        name: variant,
+        render: () => (
+          <Alert
+            variant={variant}
+            title={`${variant.charAt(0).toUpperCase()}${variant.slice(1)}`}
+          >
+            <p>The message says what happened and what to do.</p>
+          </Alert>
+        ),
+      })
+    ),
   },
   {
     id: 'app-shell',
@@ -823,8 +913,14 @@ export const REGISTRY: readonly GalleryEntry[] = [
     notes:
       'The page around a console: it has no focus, disabled, invalid or loading state. Tab from a panel’s top reaches its skip link, which shows while it has focus.',
     states: [
-      { name: 'phone-first', render: () => <AppShellSample layout="phone-first" /> },
-      { name: 'desktop-first', render: () => <AppShellSample layout="desktop-first" /> },
+      {
+        name: 'phone-first',
+        render: () => <AppShellSample layout="phone-first" />,
+      },
+      {
+        name: 'desktop-first',
+        render: () => <AppShellSample layout="desktop-first" />,
+      },
       {
         name: 'signed-out',
         render: () => <AppShellSample layout="desktop-first" signedOut />,
@@ -858,7 +954,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
             <Button size="sm">Small</Button>
             <Button>Default</Button>
             <Button size="lg">Large</Button>
-            <a href="#button" className={buttonVariants({ variant: 'outline' })}>
+            <a
+              href="#button"
+              className={buttonVariants({ variant: 'outline' })}
+            >
               A link styled as a button
             </a>
           </Row>
@@ -901,8 +1000,15 @@ export const REGISTRY: readonly GalleryEntry[] = [
     id: 'card',
     title: 'Card',
     entry: 'static',
-    exports: ['Card', 'CardContent', 'CardDescription', 'CardHeader', 'CardTitle'],
-    notes: 'A card is a surface: it has no focus, disabled, invalid or loading state.',
+    exports: [
+      'Card',
+      'CardContent',
+      'CardDescription',
+      'CardHeader',
+      'CardTitle',
+    ],
+    notes:
+      'A card is a surface: it has no focus, disabled, invalid or loading state.',
     states: [
       {
         name: 'default',
@@ -910,7 +1016,9 @@ export const REGISTRY: readonly GalleryEntry[] = [
           <Card className="max-w-sm">
             <CardHeader>
               <CardTitle>Register an application</CardTitle>
-              <CardDescription>Create OAuth client credentials.</CardDescription>
+              <CardDescription>
+                Create OAuth client credentials.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Text size="sm">The card&apos;s content.</Text>
@@ -927,7 +1035,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
     exports: ['CopyField'],
     notes: `A copy field has no disabled, invalid or loading state. ${FOCUS_NOTE}`,
     states: [
-      { name: 'default', render: () => <CopyField label="Client ID" value="app-7d1f0c" /> },
+      {
+        name: 'default',
+        render: () => <CopyField label="Client ID" value="app-7d1f0c" />,
+      },
       {
         name: 'focus',
         render: () => <CopyField label="Client secret" value="qs_9b2e4c1d7a" />,
@@ -939,7 +1050,8 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'ErrorPage',
     entry: 'static',
     exports: ['ErrorPage'],
-    notes: 'An error page renders text only: it has no focus, disabled, invalid or loading state.',
+    notes:
+      'An error page renders text only: it has no focus, disabled, invalid or loading state.',
     states: [
       {
         name: 'default',
@@ -974,7 +1086,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
     notes: 'Focus and disabled belong to the control inside it; see Input.',
     states: [
       { name: 'default', render: () => <FormFieldSample /> },
-      { name: 'invalid', render: () => <FormFieldSample error="Enter a full email address." /> },
+      {
+        name: 'invalid',
+        render: () => <FormFieldSample error="Enter a full email address." />,
+      },
     ],
   },
   {
@@ -1006,9 +1121,15 @@ export const REGISTRY: readonly GalleryEntry[] = [
     notes: `An input has no loading state. ${FOCUS_NOTE}`,
     states: [
       { name: 'default', render: () => <InputSample /> },
-      { name: 'focus', render: () => <InputSample defaultValue="ada@example.com" /> },
+      {
+        name: 'focus',
+        render: () => <InputSample defaultValue="ada@example.com" />,
+      },
       { name: 'disabled', render: () => <InputSample disabled /> },
-      { name: 'invalid', render: () => <InputSample aria-invalid="true" defaultValue="ada@" /> },
+      {
+        name: 'invalid',
+        render: () => <InputSample aria-invalid="true" defaultValue="ada@" />,
+      },
     ],
   },
   {
@@ -1034,7 +1155,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
           </Text>
         ),
       },
-      { name: 'focus', render: () => <Link href="#link">Forgot your password?</Link> },
+      {
+        name: 'focus',
+        render: () => <Link href="#link">Forgot your password?</Link>,
+      },
     ],
   },
   {
@@ -1042,7 +1166,8 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'PageShell',
     entry: 'static',
     exports: ['PageShell'],
-    notes: 'The page around a screen: it has no focus, disabled, invalid or loading state.',
+    notes:
+      'The page around a screen: it has no focus, disabled, invalid or loading state.',
     states: [
       {
         name: 'default',
@@ -1136,7 +1261,8 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'Brand settings',
     entry: 'static',
     exports: ['applyBrand', 'BrandError', 'BRAND_FONTS'],
-    notes: 'A function, not a component: the page shows what it returns and what it refuses.',
+    notes:
+      'A function, not a component: the page shows what it returns and what it refuses.',
     states: [{ name: 'default', render: () => <BrandSample /> }],
   },
 
@@ -1149,10 +1275,22 @@ export const REGISTRY: readonly GalleryEntry[] = [
       'Sorting, filtering and paging are links and a GET form, so a state is a page address: there is no disabled or invalid state, and the focus ring is the browser’s own on each link.',
     states: [
       { name: 'default', render: () => <DataTableSample /> },
-      { name: 'filtered', render: () => <DataTableSample rows={USERS.slice(0, 1)} filter="ada" /> },
-      { name: 'empty', render: () => <DataTableSample rows={[]} filter="nobody" /> },
-      { name: 'loading', render: () => <DataTableSample rows={[]} state="loading" /> },
-      { name: 'failed', render: () => <DataTableSample rows={[]} state="failed" /> },
+      {
+        name: 'filtered',
+        render: () => <DataTableSample rows={USERS.slice(0, 1)} filter="ada" />,
+      },
+      {
+        name: 'empty',
+        render: () => <DataTableSample rows={[]} filter="nobody" />,
+      },
+      {
+        name: 'loading',
+        render: () => <DataTableSample rows={[]} state="loading" />,
+      },
+      {
+        name: 'failed',
+        render: () => <DataTableSample rows={[]} state="failed" />,
+      },
     ],
   },
   {
@@ -1168,7 +1306,12 @@ export const REGISTRY: readonly GalleryEntry[] = [
           <KeyValueList
             aria-label="Client"
             items={[
-              { key: 'id', label: 'Client ID', value: 'app-7d1f0c', mono: true },
+              {
+                key: 'id',
+                label: 'Client ID',
+                value: 'app-7d1f0c',
+                mono: true,
+              },
               { key: 'type', label: 'Type', value: 'Web app with a backend' },
               {
                 key: 'issuer',
@@ -1186,9 +1329,24 @@ export const REGISTRY: readonly GalleryEntry[] = [
           <KeyValueList
             aria-label="Mail transport"
             items={[
-              { key: 'host', label: 'SMTP server', value: 'smtp.example.com', mono: true },
-              { key: 'password', label: 'SMTP password', value: 'set', secret: true },
-              { key: 'key', label: 'Resend API key', value: 'not set', secret: true },
+              {
+                key: 'host',
+                label: 'SMTP server',
+                value: 'smtp.example.com',
+                mono: true,
+              },
+              {
+                key: 'password',
+                label: 'SMTP password',
+                value: 'set',
+                secret: true,
+              },
+              {
+                key: 'key',
+                label: 'Resend API key',
+                value: 'not set',
+                secret: true,
+              },
             ]}
           />
         ),
@@ -1200,13 +1358,15 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'SecretValue',
     entry: 'static',
     exports: ['SecretValue', 'isSecretSet'],
-    notes: 'Text: no focus, disabled, invalid or loading state. It never shows a value.',
+    notes:
+      'Text: no focus, disabled, invalid or loading state. It never shows a value.',
     states: [
       {
         name: 'set',
         render: () => (
           <Text size="sm">
-            SMTP password: <SecretValue value="set" /> (isSecretSet: {String(isSecretSet('set'))})
+            SMTP password: <SecretValue value="set" /> (isSecretSet:{' '}
+            {String(isSecretSet('set'))})
           </Text>
         ),
       },
@@ -1229,18 +1389,33 @@ export const REGISTRY: readonly GalleryEntry[] = [
     notes: `Loading belongs to the screen, and focus to the control. ${FOCUS_NOTE}`,
     states: [
       { name: 'default', render: () => <SettingRowSample value={15} /> },
-      { name: 'not the default', render: () => <SettingRowSample value={10} /> },
+      {
+        name: 'not the default',
+        render: () => <SettingRowSample value={10} />,
+      },
       {
         name: 'secret',
         render: () => (
-          <SettingRowSample setting={SMTP_PASSWORD} label="SMTP password" value="set" />
+          <SettingRowSample
+            setting={SMTP_PASSWORD}
+            label="SMTP password"
+            value="set"
+          />
         ),
       },
       { name: 'focus', render: () => <SettingRowSample value={12} /> },
-      { name: 'disabled', render: () => <SettingRowSample value={15} disabled /> },
+      {
+        name: 'disabled',
+        render: () => <SettingRowSample value={15} disabled />,
+      },
       {
         name: 'invalid',
-        render: () => <SettingRowSample value={4} error="A minimum length must be 8 or more." />,
+        render: () => (
+          <SettingRowSample
+            value={4}
+            error="A minimum length must be 8 or more."
+          />
+        ),
       },
     ],
   },
@@ -1258,13 +1433,20 @@ export const REGISTRY: readonly GalleryEntry[] = [
         render: () => (
           <div className="flex flex-col gap-3">
             <Checkbox name="remember">Remember this device</Checkbox>
-            <Checkbox name="news" defaultChecked description="Once a month at most.">
+            <Checkbox
+              name="news"
+              defaultChecked
+              description="Once a month at most."
+            >
               Send me product news
             </Checkbox>
           </div>
         ),
       },
-      { name: 'focus', render: () => <Checkbox defaultChecked>Remember this device</Checkbox> },
+      {
+        name: 'focus',
+        render: () => <Checkbox defaultChecked>Remember this device</Checkbox>,
+      },
       {
         name: 'disabled',
         render: () => (
@@ -1304,7 +1486,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
           </div>
         ),
       },
-      { name: 'focus', render: () => <Switch defaultChecked>Email me at each sign-in</Switch> },
+      {
+        name: 'focus',
+        render: () => <Switch defaultChecked>Email me at each sign-in</Switch>,
+      },
       {
         name: 'disabled',
         render: () => (
@@ -1318,7 +1503,11 @@ export const REGISTRY: readonly GalleryEntry[] = [
       },
       {
         name: 'invalid',
-        render: () => <Switch error="Your realm requires this setting.">Require a passkey</Switch>,
+        render: () => (
+          <Switch error="Your realm requires this setting.">
+            Require a passkey
+          </Switch>
+        ),
       },
     ],
   },
@@ -1333,7 +1522,11 @@ export const REGISTRY: readonly GalleryEntry[] = [
         name: 'default',
         render: () => (
           <div className="flex max-w-sm flex-col gap-4">
-            <Select label="Language" options={LANGUAGES} placeholder="Choose a language" />
+            <Select
+              label="Language"
+              options={LANGUAGES}
+              placeholder="Choose a language"
+            />
             <Select
               label="Language"
               options={LANGUAGES}
@@ -1355,7 +1548,12 @@ export const REGISTRY: readonly GalleryEntry[] = [
         name: 'disabled',
         render: () => (
           <div className="max-w-sm">
-            <Select label="Language" options={LANGUAGES} defaultValue="en" disabled />
+            <Select
+              label="Language"
+              options={LANGUAGES}
+              defaultValue="en"
+              disabled
+            />
           </div>
         ),
       },
@@ -1363,7 +1561,11 @@ export const REGISTRY: readonly GalleryEntry[] = [
         name: 'invalid',
         render: () => (
           <div className="max-w-sm">
-            <Select label="Language" options={LANGUAGES} error="Choose a language." />
+            <Select
+              label="Language"
+              options={LANGUAGES}
+              error="Choose a language."
+            />
           </div>
         ),
       },
@@ -1409,7 +1611,9 @@ export const REGISTRY: readonly GalleryEntry[] = [
             </>
           }
         >
-          <p>This cannot be undone. Escape cancels; the backdrop does nothing.</p>
+          <p>
+            This cannot be undone. Escape cancels; the backdrop does nothing.
+          </p>
         </Dialog>
       )),
       overlayState('not dismissible', 'Open, busy', (close) => (
@@ -1423,7 +1627,9 @@ export const REGISTRY: readonly GalleryEntry[] = [
             </Button>
           }
         >
-          <p>Neither Escape nor the backdrop closes it while the action runs.</p>
+          <p>
+            Neither Escape nor the backdrop closes it while the action runs.
+          </p>
           <Button variant="outline" onClick={close}>
             Close the example
           </Button>
@@ -1448,7 +1654,11 @@ export const REGISTRY: readonly GalleryEntry[] = [
         />
       )),
       overlayState('public client', 'Show a public client', (close) => (
-        <SecretReveal title="Client created" clientId="app-7d1f0c" onDone={close} />
+        <SecretReveal
+          title="Client created"
+          clientId="app-7d1f0c"
+          onDone={close}
+        />
       )),
     ],
   },
@@ -1465,9 +1675,21 @@ export const REGISTRY: readonly GalleryEntry[] = [
           <Tabs
             label="Client"
             tabs={[
-              { id: 'settings', label: 'Settings', content: <Text>The client’s settings.</Text> },
-              { id: 'secrets', label: 'Secrets', content: <Text>Its secrets.</Text> },
-              { id: 'sessions', label: 'Sessions', content: <Text>Its sessions.</Text> },
+              {
+                id: 'settings',
+                label: 'Settings',
+                content: <Text>The client’s settings.</Text>,
+              },
+              {
+                id: 'secrets',
+                label: 'Secrets',
+                content: <Text>Its secrets.</Text>,
+              },
+              {
+                id: 'sessions',
+                label: 'Sessions',
+                content: <Text>Its sessions.</Text>,
+              },
             ]}
           />
         ),
@@ -1479,8 +1701,16 @@ export const REGISTRY: readonly GalleryEntry[] = [
             label="Realm"
             defaultSelected="hosts"
             tabs={[
-              { id: 'policies', label: 'Policies', content: <Text>The realm’s policies.</Text> },
-              { id: 'hosts', label: 'Hosts', content: <Text>The realm’s hosts.</Text> },
+              {
+                id: 'policies',
+                label: 'Policies',
+                content: <Text>The realm’s policies.</Text>,
+              },
+              {
+                id: 'hosts',
+                label: 'Hosts',
+                content: <Text>The realm’s hosts.</Text>,
+              },
             ]}
           />
         ),
@@ -1491,7 +1721,11 @@ export const REGISTRY: readonly GalleryEntry[] = [
           <Tabs
             label="Client with a disabled tab"
             tabs={[
-              { id: 'settings', label: 'Settings', content: <Text>The client’s settings.</Text> },
+              {
+                id: 'settings',
+                label: 'Settings',
+                content: <Text>The client’s settings.</Text>,
+              },
               {
                 id: 'secrets',
                 label: 'Secrets',
@@ -1511,15 +1745,30 @@ export const REGISTRY: readonly GalleryEntry[] = [
     exports: ['DiffBeforeSave', 'needsStepUp'],
     notes: `Save opens the step-up dialog for a security change (needsStepUp: ${String(needsStepUp(LOOSENING))} for the loosening sample, ${String(needsStepUp(TIGHTENING))} for the tightening one); its states are on the StepUpDialog page. It has no invalid state, and its focus belongs to its buttons.`,
     states: [
-      { name: 'write', render: () => <DiffBeforeSaveSample value={TIGHTENING} /> },
-      { name: 'security', render: () => <DiffBeforeSaveSample value={LOOSENING} /> },
-      { name: 'with a secret', render: () => <DiffBeforeSaveSample value={WITH_SECRET} /> },
+      {
+        name: 'write',
+        render: () => <DiffBeforeSaveSample value={TIGHTENING} />,
+      },
+      {
+        name: 'security',
+        render: () => <DiffBeforeSaveSample value={LOOSENING} />,
+      },
+      {
+        name: 'with a secret',
+        render: () => <DiffBeforeSaveSample value={WITH_SECRET} />,
+      },
       {
         name: 'nothing changed',
         render: () => <DiffBeforeSaveSample value={preview([])} />,
       },
-      { name: 'loading', render: () => <DiffBeforeSaveSample value={TIGHTENING} saving /> },
-      { name: 'failed', render: () => <DiffBeforeSaveSample value={TIGHTENING} failed /> },
+      {
+        name: 'loading',
+        render: () => <DiffBeforeSaveSample value={TIGHTENING} saving />,
+      },
+      {
+        name: 'failed',
+        render: () => <DiffBeforeSaveSample value={TIGHTENING} failed />,
+      },
     ],
   },
   {
@@ -1530,7 +1779,9 @@ export const REGISTRY: readonly GalleryEntry[] = [
     notes: `Each state has a page of its own that shows it open, in light or dark (the links under it). The note takes at most ${STEP_UP_NOTE_MAX_LENGTH} characters. Focus, disabled and invalid belong to the controls inside it.`,
     states: [
       stepUpState('ready', 'Open, ready', RECOMMENDED, { kind: 'ready' }),
-      stepUpState('mandatory', 'Open, second admin mandatory', MANDATORY, { kind: 'ready' }),
+      stepUpState('mandatory', 'Open, second admin mandatory', MANDATORY, {
+        kind: 'ready',
+      }),
       stepUpState(
         'single admin',
         'Open, no other admin',
@@ -1542,10 +1793,15 @@ export const REGISTRY: readonly GalleryEntry[] = [
         kind: 'waiting',
         approvalUrl: '#step-up-dialog',
       }),
-      stepUpState('waiting for a second admin', 'Open, waiting for a second admin', MANDATORY, {
-        kind: 'waiting',
-        approvalUrl: '#step-up-dialog',
-      }),
+      stepUpState(
+        'waiting for a second admin',
+        'Open, waiting for a second admin',
+        MANDATORY,
+        {
+          kind: 'waiting',
+          approvalUrl: '#step-up-dialog',
+        }
+      ),
       stepUpState('failed', 'Open, failed', RECOMMENDED, {
         kind: 'failed',
         message: 'The approval was declined.',
@@ -1568,7 +1824,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
       confirmState('ready', 'Open a typed confirmation', {}),
       confirmState('pending', 'Open, deleting', { pending: true }),
       confirmState('failed', 'Open, failed', {
-        error: { message: 'The realm still has live sessions.', traceId: '00f067aa0ba902b7' },
+        error: {
+          message: 'The realm still has live sessions.',
+          traceId: '00f067aa0ba902b7',
+        },
       }),
     ],
   },
@@ -1592,7 +1851,12 @@ export const REGISTRY: readonly GalleryEntry[] = [
       },
       paletteState('open', 'Open the palette', ''),
       paletteState('results', 'Open with results', 'ada'),
-      paletteState('searching', 'Open, searching', 'ada', () => new Promise(() => undefined)),
+      paletteState(
+        'searching',
+        'Open, searching',
+        'ada',
+        () => new Promise(() => undefined)
+      ),
       paletteState('no results', 'Open with no results', 'zzz', async () => []),
       paletteState('failed', 'Open, failed', 'ada', async () => {
         throw new Error('The search failed.');
@@ -1608,7 +1872,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
     notes:
       'The paste box and its answer. The token is sent once and forgotten: the answer never shows it. Focus belongs to the field and the button; the button is disabled while an inspection runs; a token another realm issued gets one sentence and nothing more.',
     states: [
-      { name: 'empty', render: () => <TokenInspector inspect={inspectSample} /> },
+      {
+        name: 'empty',
+        render: () => <TokenInspector inspect={inspectSample} />,
+      },
       {
         name: 'inspected',
         render: () => (
@@ -1617,7 +1884,8 @@ export const REGISTRY: readonly GalleryEntry[] = [
             defaultAnswer={{ kind: 'inspected', inspection: SAMPLE_INSPECTION }}
             renderAuthorityTree={() => (
               <Text size="sm">
-                The Authority Tree beta shows the token's place in its tree here.
+                The Authority Tree beta shows the token's place in its tree
+                here.
               </Text>
             )}
           />
@@ -1630,18 +1898,29 @@ export const REGISTRY: readonly GalleryEntry[] = [
       {
         name: 'not issued',
         render: () => (
-          <TokenInspector inspect={inspectSample} defaultAnswer={{ kind: 'not-issued' }} />
+          <TokenInspector
+            inspect={inspectSample}
+            defaultAnswer={{ kind: 'not-issued' }}
+          />
         ),
       },
       {
         name: 'limited',
         render: () => (
-          <TokenInspector inspect={inspectSample} defaultAnswer={{ kind: 'limited' }} />
+          <TokenInspector
+            inspect={inspectSample}
+            defaultAnswer={{ kind: 'limited' }}
+          />
         ),
       },
       {
         name: 'failed',
-        render: () => <TokenInspector inspect={inspectSample} defaultAnswer={{ kind: 'failed' }} />,
+        render: () => (
+          <TokenInspector
+            inspect={inspectSample}
+            defaultAnswer={{ kind: 'failed' }}
+          />
+        ),
       },
     ],
   },
@@ -1680,7 +1959,13 @@ export const REGISTRY: readonly GalleryEntry[] = [
     states: [
       {
         name: 'default',
-        render: () => <AddAppWizard host={PORTAL_HOST} create={noCreate} links={WIZARD_LINKS} />,
+        render: () => (
+          <AddAppWizard
+            host={PORTAL_HOST}
+            create={noCreate}
+            links={WIZARD_LINKS}
+          />
+        ),
       },
       { name: 'invalid', render: () => <TypeStepSample missing /> },
       {
@@ -1709,7 +1994,10 @@ export const REGISTRY: readonly GalleryEntry[] = [
           <DetailsSample
             type="web"
             host={PORTAL_HOST}
-            change={{ name: '', redirectUris: 'http://localhost:3000/callback' }}
+            change={{
+              name: '',
+              redirectUris: 'http://localhost:3000/callback',
+            }}
             problems={detailsProblems(
               'web',
               wizardDetails('web', PORTAL_HOST, {
@@ -1724,12 +2012,17 @@ export const REGISTRY: readonly GalleryEntry[] = [
       {
         name: 'steps',
         render: () => (
-          <WizardSteps current="review" steps={['type', 'details', 'review', 'created']} />
+          <WizardSteps
+            current="review"
+            steps={['type', 'details', 'review', 'created']}
+          />
         ),
       },
       {
         name: 'MCP server',
-        render: () => <ResourceServerStep links={{}} onBack={() => undefined} />,
+        render: () => (
+          <ResourceServerStep links={{}} onBack={() => undefined} />
+        ),
       },
     ],
   },
@@ -1744,13 +2037,22 @@ export const REGISTRY: readonly GalleryEntry[] = [
       {
         name: 'default',
         render: () => (
-          <AppReviewStep plan={AGENT_PLAN} onBack={() => undefined} onCreate={() => undefined} />
+          <AppReviewStep
+            plan={AGENT_PLAN}
+            onBack={() => undefined}
+            onCreate={() => undefined}
+          />
         ),
       },
       {
         name: 'loading',
         render: () => (
-          <AppReviewStep plan={SPA_PLAN} busy onBack={() => undefined} onCreate={() => undefined} />
+          <AppReviewStep
+            plan={SPA_PLAN}
+            busy
+            onBack={() => undefined}
+            onCreate={() => undefined}
+          />
         ),
       },
       {

@@ -23,18 +23,26 @@ const VECTORS_PATH = 'test-vectors/interaction/proof-of-work.json';
 
 interface ProofOfWorkVector {
   readonly id: string;
-  readonly input: { challenge: string; difficulty: number; captcha_token: string };
+  readonly input: {
+    challenge: string;
+    difficulty: number;
+    captcha_token: string;
+  };
   readonly expected: { accepted: boolean; smallest_solution: boolean };
 }
 
-const vectorFile = JSON.parse(readFileSync(join(REPO_ROOT, VECTORS_PATH), 'utf8')) as {
+const vectorFile = JSON.parse(
+  readFileSync(join(REPO_ROOT, VECTORS_PATH), 'utf8')
+) as {
   schema: string;
   id: string;
   cases: ProofOfWorkVector[];
 };
 
 /** The cases whose token a solver that tries 0, 1, 2 and so on returns. */
-const smallestSolutions = vectorFile.cases.filter((vector) => vector.expected.smallest_solution);
+const smallestSolutions = vectorFile.cases.filter(
+  (vector) => vector.expected.smallest_solution
+);
 
 function vectorCase(id: string): ProofOfWorkVector {
   const found = vectorFile.cases.find((vector) => vector.id === id);
@@ -59,7 +67,11 @@ const zeroBits = (input: string) => {
 };
 
 const paramsOf = ({ input }: ProofOfWorkVector) =>
-  ({ provider: 'pow', challenge: input.challenge, difficulty: input.difficulty }) as const;
+  ({
+    provider: 'pow',
+    challenge: input.challenge,
+    difficulty: input.difficulty,
+  }) as const;
 
 describe('the proof-of-work solver', () => {
   it('reads the shared vectors of the proof of work', () => {
@@ -75,9 +87,9 @@ describe('the proof-of-work solver', () => {
     async (_id, vector) => {
       const solved = await solveProofOfWork(paramsOf(vector));
       expect(solved).toBe(vector.input.captcha_token);
-      expect(zeroBits(`${vector.input.challenge}:${solved}`)).toBeGreaterThanOrEqual(
-        vector.input.difficulty
-      );
+      expect(
+        zeroBits(`${vector.input.challenge}:${solved}`)
+      ).toBeGreaterThanOrEqual(vector.input.difficulty);
     },
     30_000
   );
@@ -91,26 +103,34 @@ describe('the proof-of-work solver', () => {
       { provider: 'pow', challenge, difficulty: 33 },
       { provider: 'pow', challenge, difficulty: 1.5 },
     ]) {
-      await expect(solveProofOfWork(params as never)).rejects.toThrow(RangeError);
+      await expect(solveProofOfWork(params as never)).rejects.toThrow(
+        RangeError
+      );
     }
   });
 
   it('gives up past its attempts, and stops when told to', async () => {
     const params = { ...paramsOf(EASY), difficulty: 32 };
-    await expect(solveProofOfWork(params, { maxAttempts: 300 })).rejects.toThrow(RangeError);
+    await expect(
+      solveProofOfWork(params, { maxAttempts: 300 })
+    ).rejects.toThrow(RangeError);
     const controller = new AbortController();
     controller.abort(new Error('left the page'));
-    await expect(solveProofOfWork(params, { signal: controller.signal })).rejects.toThrow(
-      'left the page'
-    );
+    await expect(
+      solveProofOfWork(params, { signal: controller.signal })
+    ).rejects.toThrow('left the page');
   });
 
   it('hashes with the Web Crypto it is given, and nothing else', async () => {
     const digest = vi.fn((algorithm: AlgorithmIdentifier, data: BufferSource) =>
       globalThis.crypto.subtle.digest(algorithm, data)
     );
-    const solved = await solveProofOfWork(paramsOf(EASY), { subtle: { digest } });
+    const solved = await solveProofOfWork(paramsOf(EASY), {
+      subtle: { digest },
+    });
     expect(solved).toBe(EASY.input.captcha_token);
-    expect(digest.mock.calls.every(([algorithm]) => algorithm === 'SHA-256')).toBe(true);
+    expect(
+      digest.mock.calls.every(([algorithm]) => algorithm === 'SHA-256')
+    ).toBe(true);
   });
 });

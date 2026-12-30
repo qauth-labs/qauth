@@ -50,9 +50,13 @@ const SEALING = column('response_encryption_sealing_kid');
 
 describe('migration 0053 (oid4vp_request_states.response_encryption_sealing_kid)', () => {
   it('is in the journal, after 0052', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0052_user_credentials_disabled_at');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0052_user_credentials_disabled_at'
+    );
   });
 
   it('adds one nullable column and widens the completeness CHECK, with no backfill', () => {
@@ -65,6 +69,8 @@ describe('migration 0053 (oid4vp_request_states.response_encryption_sealing_kid)
   });
 
   it('keeps the marker vocabulary as it was', () => {
-    expect(statementsOf(MIGRATION_TAG).join('\n')).not.toContain('key_protection_valid');
+    expect(statementsOf(MIGRATION_TAG).join('\n')).not.toContain(
+      'key_protection_valid'
+    );
   });
 });

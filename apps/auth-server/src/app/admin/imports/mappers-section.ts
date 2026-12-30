@@ -74,7 +74,8 @@ import {
  */
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /**
  * A registry that holds every resource: the canonical form of a stored
@@ -93,7 +94,9 @@ const ANY_RESOURCE: ReadonlySet<string> = new (class extends Set<string> {
  * fail today's check, and then compares unequal to any file's.
  */
 export function canonicalDefinition(definition: unknown): unknown {
-  const check = checkTokenMapper(definition, { registeredResources: ANY_RESOURCE });
+  const check = checkTokenMapper(definition, {
+    registeredResources: ANY_RESOURCE,
+  });
   return check.ok ? check.mapper : structuredClone(definition);
 }
 
@@ -106,20 +109,28 @@ export function storedMapperOf(entry: RealmFileMapper): RealmFileMapper {
     ...(entry.client_id === undefined ? {} : { client_id: entry.client_id }),
     ...(entry.scope === undefined ? {} : { scope: entry.scope }),
     name: entry.name,
-    definition: canonicalDefinition(entry.definition) as RealmFileMapper['definition'],
+    definition: canonicalDefinition(
+      entry.definition
+    ) as RealmFileMapper['definition'],
   };
 }
 
 /** What a mapper is attached to, as a key of the counts and a sentence names it. */
 const attachmentOf = (entry: RealmFileMapper): string =>
-  entry.client_id === undefined ? `the scope ${entry.scope}` : `the client ${entry.client_id}`;
+  entry.client_id === undefined
+    ? `the scope ${entry.scope}`
+    : `the client ${entry.client_id}`;
 
 /**
  * The scopes of the catalog a pruning import removes: those the realm holds
  * and the file's `scopes` section leaves out, never a system scope. None
  * when the import does not prune or the file has no `scopes` section.
  */
-export function scopesDeletedBy(state: ImportState, file: RealmFile, prune: boolean): Set<string> {
+export function scopesDeletedBy(
+  state: ImportState,
+  file: RealmFile,
+  prune: boolean
+): Set<string> {
   if (!prune || file.scopes === undefined) return new Set();
   const listed = new Set(file.scopes.map((entry) => entry.scope));
   return new Set(
@@ -130,7 +141,11 @@ export function scopesDeletedBy(state: ImportState, file: RealmFile, prune: bool
 }
 
 /** The scopes of the catalog once the import's scopes are applied. */
-export function scopesAfter(state: ImportState, file: RealmFile, prune: boolean): Set<string> {
+export function scopesAfter(
+  state: ImportState,
+  file: RealmFile,
+  prune: boolean
+): Set<string> {
   const scopes = new Set([
     ...state.scopes.map((entry) => entry.scope),
     ...(file.scopes ?? []).map((entry) => entry.scope),
@@ -160,14 +175,18 @@ export function approvedResourcesAfter(
     }
   }
   for (const entry of file.resources) {
-    if ((entry.status ?? 'approved') === 'approved') approved.add(entry.resource);
+    if ((entry.status ?? 'approved') === 'approved')
+      approved.add(entry.resource);
     else approved.delete(entry.resource);
   }
   return approved;
 }
 
 /** A pointer into the file's `mappers` entry `index`. */
-const pointerOf = (index: number, ...path: readonly (string | number)[]): string =>
+const pointerOf = (
+  index: number,
+  ...path: readonly (string | number)[]
+): string =>
   [`/mappers/${index}`, ...path.map((part) => `/${String(part)}`)].join('');
 
 /** Why the client of a file's mapper is refused, or `undefined` when the realm will hold it. */
@@ -191,7 +210,10 @@ function clientProblem(
 }
 
 /** A problem of the mapper language as the plan says it, at the entry's member. */
-function definitionIssue(index: number, problem: TokenMapperProblem): ImportPlanIssue {
+function definitionIssue(
+  index: number,
+  problem: TokenMapperProblem
+): ImportPlanIssue {
   return {
     pointer: pointerOf(index, 'definition', ...problem.path),
     message:
@@ -228,7 +250,10 @@ function mapperIssues(
         unmanaged: state.unmanagedClients,
       });
       if (problem !== undefined)
-        issues.push({ pointer: pointerOf(index, 'client_id'), message: problem });
+        issues.push({
+          pointer: pointerOf(index, 'client_id'),
+          message: problem,
+        });
     } else if (entry.scope !== undefined && !scopes.has(entry.scope)) {
       issues.push({
         pointer: pointerOf(index, 'scope'),
@@ -238,7 +263,10 @@ function mapperIssues(
       });
     }
     const check = checkTokenMapper(entry.definition, { registeredResources });
-    if (!check.ok) issues.push(...check.problems.map((problem) => definitionIssue(index, problem)));
+    if (!check.ok)
+      issues.push(
+        ...check.problems.map((problem) => definitionIssue(index, problem))
+      );
   });
 
   // How many each client and scope holds once the file is applied: the
@@ -253,7 +281,8 @@ function mapperIssues(
     counts.set(attachmentOf(entry), { count: held.count + 1, last: index });
   });
   for (const [attachment, { count, last }] of counts) {
-    if (count <= MAX_TOKEN_MAPPERS_PER_ATTACHMENT || last === undefined) continue;
+    if (count <= MAX_TOKEN_MAPPERS_PER_ATTACHMENT || last === undefined)
+      continue;
     issues.push({
       pointer: pointerOf(last),
       message: `${attachment} would hold ${count} mappers once the import is applied, more than the ${MAX_TOKEN_MAPPERS_PER_ATTACHMENT} one client or scope holds`,
@@ -276,7 +305,11 @@ const securityChange = (
   needsSecret: false,
 });
 
-function diffMapperSection({ state, file, prune }: ImportSectionContext): ImportSectionDiff {
+function diffMapperSection({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportSectionDiff {
   if (file.mappers === undefined) return { changes: [] };
   const deletedClients = clientsDeletedBy(state, file, prune);
   const deletedScopes = scopesDeletedBy(state, file, prune);
@@ -284,28 +317,39 @@ function diffMapperSection({ state, file, prune }: ImportSectionContext): Import
   // their own.
   const current = new Map<string, RealmFileMapper>();
   for (const entry of state.mappers) {
-    if (entry.client_id !== undefined && deletedClients.has(entry.client_id)) continue;
+    if (entry.client_id !== undefined && deletedClients.has(entry.client_id))
+      continue;
     if (entry.scope !== undefined && deletedScopes.has(entry.scope)) continue;
     current.set(mapperKeyOf(entry), storedMapperOf(entry));
   }
   const wanted = new Map(
-    file.mappers.map((entry) => [mapperKeyOf(entry), storedMapperOf(entry)] as const)
+    file.mappers.map(
+      (entry) => [mapperKeyOf(entry), storedMapperOf(entry)] as const
+    )
   );
   const kept = prune
     ? []
-    : [...current].filter(([key]) => !wanted.has(key)).map(([, entry]) => entry);
+    : [...current]
+        .filter(([key]) => !wanted.has(key))
+        .map(([, entry]) => entry);
   const issues = mapperIssues(state, file, prune, kept);
   if (issues.length > 0) throw new ImportPlanError(issues);
 
-  const keys = [...new Set([...wanted.keys(), ...(prune ? current.keys() : [])])].sort(byCodeUnit);
+  const keys = [
+    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+  ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
     const before = current.get(key);
     const after = wanted.get(key);
     if (after !== undefined && before === undefined) {
-      changes.push(securityChange({ key, path: '', op: 'create', before: null, after }));
+      changes.push(
+        securityChange({ key, path: '', op: 'create', before: null, after })
+      );
     } else if (after === undefined && before !== undefined) {
-      changes.push(securityChange({ key, path: '', op: 'delete', before, after: null }));
+      changes.push(
+        securityChange({ key, path: '', op: 'delete', before, after: null })
+      );
     } else if (
       after !== undefined &&
       before !== undefined &&

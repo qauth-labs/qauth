@@ -39,7 +39,9 @@ export const stepName = (description: string) =>
     .string()
     .min(1)
     .max(96)
-    .regex(/^urn:qauth:ia:[a-z][a-z0-9_]{0,62}:v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?$/)
+    .regex(
+      /^urn:qauth:ia:[a-z][a-z0-9_]{0,62}:v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?$/
+    )
     .describe(description);
 
 /** A list of OAuth scope values. */
@@ -59,7 +61,12 @@ export const identifierHmac = () =>
     );
 
 /** How a person proved who they are. */
-export const SIGN_IN_METHODS = ['password', 'wallet', 'upstream', 'passkey'] as const;
+export const SIGN_IN_METHODS = [
+  'password',
+  'wallet',
+  'upstream',
+  'passkey',
+] as const;
 export const signInMethod = () =>
   extensibleEnum(SIGN_IN_METHODS).describe(
     '`password`: an identifier and a password. `wallet`: a credential presented from a wallet (OpenID4VP). `upstream`: an upstream identity provider the person signed in through. `passkey`: a passkey whose authenticator verified the user (WebAuthn). The set may grow in a minor release.'
@@ -86,4 +93,5 @@ export const scopeMode = () =>
 export const recordId = (description: string) => z.uuid().describe(description);
 
 /** A count of something. */
-export const count = (description: string) => z.int().min(0).max(1_000_000).describe(description);
+export const count = (description: string) =>
+  z.int().min(0).max(1_000_000).describe(description);

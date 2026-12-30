@@ -42,7 +42,9 @@ export interface CorsPluginOptions {
  * matches each origin: the raw comma string would be one literal origin that
  * never matches. Empty entries, such as from a trailing comma, are dropped.
  */
-export function corsOriginOption(options: CorsPluginOptions): string[] | '*' | false {
+export function corsOriginOption(
+  options: CorsPluginOptions
+): string[] | '*' | false {
   const origins = (options.corsOrigin ?? '')
     .split(',')
     .map((origin) => origin.trim())
@@ -92,7 +94,10 @@ function requestSegments(url: string): string[] | undefined {
  * Whether `segments` fall under `pattern`. A pattern segment that holds a
  * parameter matches any one segment, and a `*` matches the rest.
  */
-function matchesPattern(pattern: readonly string[], segments: readonly string[]): boolean {
+function matchesPattern(
+  pattern: readonly string[],
+  segments: readonly string[]
+): boolean {
   for (const [index, part] of pattern.entries()) {
     if (part === '*') return true;
     const segment = segments[index];
@@ -161,11 +166,15 @@ export const corsPlugin = fp<CorsPluginOptions>(
     fastify.addHook('onRoute', (route) => {
       // `@fastify/cors`'s own preflight route, which matches every path.
       if (route.method === 'OPTIONS' && route.url === '*') return;
-      const noCors = route.config?.surface === NO_CORS_SURFACE || route.config?.cors === false;
+      const noCors =
+        route.config?.surface === NO_CORS_SURFACE ||
+        route.config?.cors === false;
       if (noCors) route.config = { ...route.config, cors: false };
       knownRoutes.push({
         noCors,
-        methods: new Set([route.method].flat().map((method) => method.toUpperCase())),
+        methods: new Set(
+          [route.method].flat().map((method) => method.toUpperCase())
+        ),
         segments: pathSegments(route.url),
       });
     });
@@ -173,18 +182,22 @@ export const corsPlugin = fp<CorsPluginOptions>(
     const preflightsNoCorsRoute = (request: FastifyRequest): boolean => {
       const segments = requestSegments(request.url);
       if (segments === undefined) return false;
-      const onPath = knownRoutes.filter((route) => matchesPattern(route.segments, segments));
+      const onPath = knownRoutes.filter((route) =>
+        matchesPattern(route.segments, segments)
+      );
       if (!onPath.some((route) => route.noCors)) return false;
       const method = announcedMethod(request);
       return (
-        method === undefined || !onPath.some((route) => !route.noCors && route.methods.has(method))
+        method === undefined ||
+        !onPath.some((route) => !route.noCors && route.methods.has(method))
       );
     };
 
     // Added before `@fastify/cors` registers its own `onRequest` hook, so it
     // runs first: hooks of one scope run in the order they were added.
     fastify.addHook('onRequest', async (request, reply) => {
-      if (request.method !== 'OPTIONS' || !preflightsNoCorsRoute(request)) return undefined;
+      if (request.method !== 'OPTIONS' || !preflightsNoCorsRoute(request))
+        return undefined;
       // Returning the reply is how an async hook tells Fastify it has answered.
       return answerRouteNotFound(request, reply);
     });

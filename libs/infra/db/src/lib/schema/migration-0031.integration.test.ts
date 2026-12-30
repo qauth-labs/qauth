@@ -13,11 +13,22 @@
  * 0031 itself, not to the newest migration, so a later migration cannot change
  * what this suite pins.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { LEGACY_EVENT_MAP, legacyEventMapping, parseEvent } from '@qauth-labs/shared-events';
+import {
+  LEGACY_EVENT_MAP,
+  legacyEventMapping,
+  parseEvent,
+} from '@qauth-labs/shared-events';
 import {
   applyQauthMigrations,
   QAUTH_MIGRATIONS_FOLDER,
@@ -48,7 +59,10 @@ interface JournalEntry {
  */
 function migrationsFolderBefore(idx: number): string {
   const journal = JSON.parse(
-    readFileSync(path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')
+    readFileSync(
+      path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'),
+      'utf8'
+    )
   ) as { entries: JournalEntry[] };
   const entries = journal.entries.filter((e) => e.idx < idx);
 
@@ -129,12 +143,18 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     await applyQauthMigrations(container.connectionString, through0031);
   }
 
-  async function one(statement: string, params: unknown[] = []): Promise<string> {
+  async function one(
+    statement: string,
+    params: unknown[] = []
+  ): Promise<string> {
     const { rows } = await db().query(statement, params);
     return rows[0].id as string;
   }
 
-  async function insertAudit(seed: AuditSeed, createdAt: number): Promise<string> {
+  async function insertAudit(
+    seed: AuditSeed,
+    createdAt: number
+  ): Promise<string> {
     const columns = [
       'user_id',
       'oauth_client_id',
@@ -162,7 +182,9 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         ? null
         : JSON.stringify(seed.delegationChain),
       seed.scopeMode ?? null,
-      seed.metadata === undefined || seed.metadata === null ? null : JSON.stringify(seed.metadata),
+      seed.metadata === undefined || seed.metadata === null
+        ? null
+        : JSON.stringify(seed.metadata),
       createdAt,
     ];
     if (seed.id !== undefined) {
@@ -195,12 +217,20 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     const operatorRealmId = await one(
       `INSERT INTO realms (name, is_operator) VALUES ('m0031-operator', true) RETURNING id`
     );
-    const realmId = await one(`INSERT INTO realms (name) VALUES ('m0031') RETURNING id`);
-    const otherRealmId = await one(`INSERT INTO realms (name) VALUES ('m0031-other') RETURNING id`);
-    const userId = await one(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [realmId]);
-    const otherUserId = await one(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      otherRealmId,
-    ]);
+    const realmId = await one(
+      `INSERT INTO realms (name) VALUES ('m0031') RETURNING id`
+    );
+    const otherRealmId = await one(
+      `INSERT INTO realms (name) VALUES ('m0031-other') RETURNING id`
+    );
+    const userId = await one(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
+    const otherUserId = await one(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [otherRealmId]
+    );
     const clientRowId = await one(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
        VALUES ($1, 'portal', 'h', 'portal', '["https://app.example.com/cb"]') RETURNING id`,
@@ -231,7 +261,10 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
    * test below checks that.
    */
   function auditSeeds(w: World): AuditSeed[] {
-    const browser = { ipAddress: '::ffff:203.0.113.9', userAgent: 'Mozilla/5.0 (m0031)' };
+    const browser = {
+      ipAddress: '::ffff:203.0.113.9',
+      userAgent: 'Mozilla/5.0 (m0031)',
+    };
     return [
       {
         event: 'user.login.success',
@@ -246,14 +279,20 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         eventType: 'auth',
         success: false,
         ...browser,
-        metadata: { email: 'someone@example.com', error: 'Invalid credentials' },
+        metadata: {
+          email: 'someone@example.com',
+          error: 'Invalid credentials',
+        },
       },
       {
         event: 'ui.login.success',
         eventType: 'auth',
         userId: w.userId,
         ...browser,
-        metadata: { sessionId: 's', returnTo: '/oauth/authorize?client_id=portal' },
+        metadata: {
+          sessionId: 's',
+          returnTo: '/oauth/authorize?client_id=portal',
+        },
       },
       {
         event: 'ui.login.failure',
@@ -261,9 +300,17 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         success: false,
         userId: w.userId,
         ...browser,
-        metadata: { email: 'user@example.com', error: 'Email address not verified' },
+        metadata: {
+          email: 'user@example.com',
+          error: 'Email address not verified',
+        },
       },
-      { event: 'ui.login.csrf_failure', eventType: 'security', success: false, ...browser },
+      {
+        event: 'ui.login.csrf_failure',
+        eventType: 'security',
+        success: false,
+        ...browser,
+      },
       {
         event: 'ui.wallet_login.success',
         eventType: 'auth',
@@ -276,9 +323,16 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         eventType: 'auth',
         success: false,
         ...browser,
-        metadata: { assertedIdentifier: 'user@example.com', reason: 'not_resolved' },
+        metadata: {
+          assertedIdentifier: 'user@example.com',
+          reason: 'not_resolved',
+        },
       },
-      { event: 'ui.wallet_login.csrf_failure', eventType: 'security', success: false },
+      {
+        event: 'ui.wallet_login.csrf_failure',
+        eventType: 'security',
+        success: false,
+      },
       {
         event: 'user.logout.success',
         eventType: 'auth',
@@ -411,7 +465,10 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         event: 'oauth.token.exchange.failure',
         eventType: 'token',
         success: false,
-        metadata: { error: 'Client authentication failed', grantType: 'client_credentials' },
+        metadata: {
+          error: 'Client authentication failed',
+          grantType: 'client_credentials',
+        },
       },
       {
         event: 'oauth.token.exchange.failure',
@@ -446,12 +503,20 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         oauthClientId: w.clientRowId,
         metadata: { error: 'Token revoked' },
       },
-      { event: 'oauth.userinfo.success', eventType: 'token', userId: w.userId, metadata: {} },
+      {
+        event: 'oauth.userinfo.success',
+        eventType: 'token',
+        userId: w.userId,
+        metadata: {},
+      },
       {
         event: 'oauth.userinfo.failure',
         eventType: 'token',
         success: false,
-        metadata: { error: 'Access token subject is not a user', tokenSub: 'portal' },
+        metadata: {
+          error: 'Access token subject is not a user',
+          tokenSub: 'portal',
+        },
       },
       {
         event: 'oauth.client.registered',
@@ -504,13 +569,21 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
         event: 'oauth.client.suspended',
         eventType: 'client',
         oauthClientId: w.clientRowId,
-        metadata: { clientId: 'portal', by: 'operator', tool: 'db:suspend-oauth-client' },
+        metadata: {
+          clientId: 'portal',
+          by: 'operator',
+          tool: 'db:suspend-oauth-client',
+        },
       },
       {
         event: 'oauth.client.suspension_lifted',
         eventType: 'client',
         oauthClientId: w.clientRowId,
-        metadata: { clientId: 'portal', by: 'operator', tool: 'db:suspend-oauth-client' },
+        metadata: {
+          clientId: 'portal',
+          by: 'operator',
+          tool: 'db:suspend-oauth-client',
+        },
       },
       {
         event: 'api_key.created',
@@ -570,7 +643,11 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     const repository = createEventsRepository(drizzle(db()));
     const all = [];
     for (const realmId of realmIds) {
-      const page = await repository.readAfter(realmId, eventStreamStart(realmId), 1000);
+      const page = await repository.readAfter(
+        realmId,
+        eventStreamStart(realmId),
+        1000
+      );
       all.push(...page.events.map((stored) => stored.event));
     }
     return all;
@@ -578,7 +655,9 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
 
   it('seeds a row of every event string an audit row was ever written with', () => {
     const seeded = new Set(auditSeeds({} as World).map((seed) => seed.event));
-    const auditNames = LEGACY_EVENT_MAP.filter((m) => m.source === 'audit').map((m) => m.event);
+    const auditNames = LEGACY_EVENT_MAP.filter((m) => m.source === 'audit').map(
+      (m) => m.event
+    );
     expect([...seeded].sort()).toEqual([...new Set(auditNames)].sort());
   });
 
@@ -599,7 +678,11 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     expect(counts[0].events).toBe(seeds.length);
     expect(counts[0].events).toBe(counts[0].audit);
 
-    const events = await readAllEvents([w.realmId, w.operatorRealmId, w.otherRealmId]);
+    const events = await readAllEvents([
+      w.realmId,
+      w.operatorRealmId,
+      w.otherRealmId,
+    ]);
     expect(events).toHaveLength(seeds.length);
 
     for (const event of events) {
@@ -612,9 +695,14 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
       expect(Date.parse(event.time), seed.event).toBe(base + index * 1000);
       // An envelope the contract accepts: the type's schema, the payload rules
       // and the subject.
-      expect(() => parseEvent(event), `${seed.event}: ${JSON.stringify(event)}`).not.toThrow();
+      expect(
+        () => parseEvent(event),
+        `${seed.event}: ${JSON.stringify(event)}`
+      ).not.toThrow();
       // The members the old name implies.
-      for (const [member, value] of Object.entries(legacyEventMapping(seed.event)?.data ?? {})) {
+      for (const [member, value] of Object.entries(
+        legacyEventMapping(seed.event)?.data ?? {}
+      )) {
         expect(event.data[member], `${seed.event}: ${member}`).toBe(value);
       }
     }
@@ -624,7 +712,11 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     const w = await seedWorld();
     const at = 1_791_000_000_000;
     const byUser = await insertAudit(
-      { event: 'oauth.userinfo.success', eventType: 'token', userId: w.otherUserId },
+      {
+        event: 'oauth.userinfo.success',
+        eventType: 'token',
+        userId: w.otherUserId,
+      },
       at
     );
     const byClient = await insertAudit(
@@ -641,7 +733,11 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
       {
         event: 'oid4vp.response.received',
         eventType: 'auth',
-        metadata: { realmId: w.otherRealmId, verifierProfile: 'haip-1.0', presentationCount: 1 },
+        metadata: {
+          realmId: w.otherRealmId,
+          verifierProfile: 'haip-1.0',
+          presentationCount: 1,
+        },
       },
       at + 2
     );
@@ -714,7 +810,11 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
       time: new Date(1_791_000_000_000).toISOString(),
       realm: w.realmId,
       category: 'user',
-      actor: { type: 'client', id: 'agent-b', delegationChain: ['agent-b', 'agent-a'] },
+      actor: {
+        type: 'client',
+        id: 'agent-b',
+        delegationChain: ['agent-b', 'agent-a'],
+      },
       subject: { type: 'user', id: w.userId },
       client: { id: 'portal' },
       request: { ip: '198.51.100.7', userAgent: 'agent/1.0' },
@@ -733,11 +833,14 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
   it('copies nothing it may not: no address, message, session id or token subject', async () => {
     const w = await seedWorld();
     const seeds = auditSeeds(w);
-    for (const [i, seed] of seeds.entries()) await insertAudit(seed, 1_791_000_000_000 + i);
+    for (const [i, seed] of seeds.entries())
+      await insertAudit(seed, 1_791_000_000_000 + i);
 
     await upgrade();
 
-    const { rows } = await db().query<{ data: Record<string, unknown> }>(`SELECT data FROM events`);
+    const { rows } = await db().query<{ data: Record<string, unknown> }>(
+      `SELECT data FROM events`
+    );
     const stored = JSON.stringify(rows.map((row) => row.data));
     for (const leaked of [
       '@example.com',
@@ -758,7 +861,12 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     const v4 = '3f6c2a1b-9d8e-4f7a-b6c5-d4e3f2a1b0c9';
     const at = 1_791_000_000_000;
     await insertAudit(
-      { id: v4, event: 'oauth.userinfo.success', eventType: 'token', userId: w.userId },
+      {
+        id: v4,
+        event: 'oauth.userinfo.success',
+        eventType: 'token',
+        userId: w.userId,
+      },
       at
     );
 
@@ -768,7 +876,9 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     expect(rows).toHaveLength(1);
     const id = defined(rows[0]).id;
     // 48 bits of the row's created_at, version 7, the old id's other bits.
-    expect(id.replace(/-/g, '').slice(0, 12)).toBe(at.toString(16).padStart(12, '0'));
+    expect(id.replace(/-/g, '').slice(0, 12)).toBe(
+      at.toString(16).padStart(12, '0')
+    );
     expect(id[14]).toBe('7');
     expect(id.slice(15, 18)).toBe(v4.slice(15, 18));
     expect(id.slice(24)).toBe(v4.slice(24));
@@ -787,19 +897,26 @@ describe('migration 0031 — audit_logs copied into events (seed-then-migrate)',
     } finally {
       client.release();
     }
-    const { rows: after } = await db().query<{ id: string }>(`SELECT id FROM events`);
+    const { rows: after } = await db().query<{ id: string }>(
+      `SELECT id FROM events`
+    );
     expect(after).toEqual([{ id }]);
   });
 
   it('leaves audit_logs in place, row for row', async () => {
     const w = await seedWorld();
     const seeds = auditSeeds(w);
-    for (const [i, seed] of seeds.entries()) await insertAudit(seed, 1_791_000_000_000 + i);
-    const { rows: before } = await db().query(`SELECT * FROM audit_logs ORDER BY id`);
+    for (const [i, seed] of seeds.entries())
+      await insertAudit(seed, 1_791_000_000_000 + i);
+    const { rows: before } = await db().query(
+      `SELECT * FROM audit_logs ORDER BY id`
+    );
 
     await upgrade();
 
-    const { rows: after } = await db().query(`SELECT * FROM audit_logs ORDER BY id`);
+    const { rows: after } = await db().query(
+      `SELECT * FROM audit_logs ORDER BY id`
+    );
     expect(after).toEqual(before);
   });
 

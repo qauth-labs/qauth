@@ -1,5 +1,12 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, buttonVariants, Heading, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  buttonVariants,
+  Heading,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -13,7 +20,11 @@ import {
   ScreenHeading,
 } from '../../components/administration';
 import { useAskedReview } from '../../components/client-review';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   providerPath,
   PROVIDERS_DOCS,
@@ -49,7 +60,9 @@ export const Route = createFileRoute('/_signed-in/identity-providers')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.providers.title')) }],
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.providers.title')) },
+      ],
     };
   },
   component: IdentityProvidersPage,
@@ -61,7 +74,10 @@ function IdentityProvidersPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="identity-providers">
-      <section aria-labelledby="identity-providers-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="identity-providers-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="identity-providers-heading"
           heading={t('admin.providers.heading')}
@@ -70,14 +86,20 @@ function IdentityProvidersPage() {
         {data.kind === 'shown' ? (
           <IdentityProvidersScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.providers.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.providers.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
   );
 }
 
-type ShownProviders = Extract<IdentityProvidersView, { readonly kind: 'shown' }>;
+type ShownProviders = Extract<
+  IdentityProvidersView,
+  { readonly kind: 'shown' }
+>;
 
 function IdentityProvidersScreen({
   data,
@@ -107,7 +129,9 @@ function IdentityProvidersScreen({
         <SdkEmptyState
           screen={EMPTY_STATE}
           values={{
-            ...(data.realm.issuer === null ? {} : { issuer: data.realm.issuer }),
+            ...(data.realm.issuer === null
+              ? {}
+              : { issuer: data.realm.issuer }),
             realmId: data.realm.id,
           }}
         />
@@ -138,7 +162,8 @@ function ProviderOrder({
   const { t } = useTranslator();
   const state = useProviderState();
   const { providers, etag } = data;
-  const [order, setOrder] = useState<readonly AdminSchemas.AdminUpstreamProvider[]>(providers);
+  const [order, setOrder] =
+    useState<readonly AdminSchemas.AdminUpstreamProvider[]>(providers);
   const [announced, setAnnounced] = useState('');
   const [stale, setStale] = useState(false);
   const review = useAskedReview(view.csrf, (result: RefusedResult) => {
@@ -147,7 +172,9 @@ function ProviderOrder({
   });
   const movable = providers.length > 1 && !data.more;
   const locked = review.open || stale || etag === null;
-  const changed = order.some((entry, index) => entry.provider !== providers[index]?.provider);
+  const changed = order.some(
+    (entry, index) => entry.provider !== providers[index]?.provider
+  );
   /** The order as a diff shows it: a numbered name a line. */
   const lines = (list: readonly AdminSchemas.AdminUpstreamProvider[]) =>
     list.map((entry, index) =>
@@ -162,7 +189,12 @@ function ProviderOrder({
     const entry = order[from];
     if (entry === undefined) return;
     setOrder(moved(order, from, to));
-    setAnnounced(t('admin.providers.order.moved', { provider: entry.displayName, count: to + 1 }));
+    setAnnounced(
+      t('admin.providers.order.moved', {
+        provider: entry.displayName,
+        count: to + 1,
+      })
+    );
   };
 
   const reviewOrder = () => {
@@ -191,13 +223,18 @@ function ProviderOrder({
       })
       .then((result) => {
         if (result !== null) {
-          window.location.assign(usersHref(view, '/identity-providers', { done: 'reordered' }));
+          window.location.assign(
+            usersHref(view, '/identity-providers', { done: 'reordered' })
+          );
         }
       });
   };
 
   return (
-    <section aria-labelledby="provider-list-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="provider-list-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="provider-list-heading">
         {t('admin.providers.list.heading')}
       </Heading>
@@ -206,11 +243,16 @@ function ProviderOrder({
       {stale ? (
         <Alert variant="warning">
           {t('admin.providers.order.stale')}{' '}
-          <a href={usersHref(view, '/identity-providers')}>{t('admin.users.moved-action')}</a>
+          <a href={usersHref(view, '/identity-providers')}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : null}
       {review.element}
-      <ol aria-labelledby="provider-list-heading" className="divide-border divide-y">
+      <ol
+        aria-labelledby="provider-list-heading"
+        className="divide-border divide-y"
+      >
         {order.map((provider, index) => (
           <li
             key={provider.provider}
@@ -270,7 +312,11 @@ function ProviderOrder({
       </p>
       {movable ? (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={locked || !changed} onClick={reviewOrder}>
+          <Button
+            type="button"
+            disabled={locked || !changed}
+            onClick={reviewOrder}
+          >
             {t('admin.providers.order.open')}
           </Button>
           <Button
@@ -305,7 +351,11 @@ function InstalledPlugins({
   const { t } = useTranslator();
   const { plugins, providers } = data;
   return (
-    <section aria-labelledby="plugins-heading" className="flex flex-col gap-3" data-plugins>
+    <section
+      aria-labelledby="plugins-heading"
+      className="flex flex-col gap-3"
+      data-plugins
+    >
       <Heading level={2} id="plugins-heading">
         {t('admin.providers.plugins.heading')}
       </Heading>
@@ -315,9 +365,14 @@ function InstalledPlugins({
       ) : plugins.length === 0 ? (
         <Text data-plugins-empty>{t('admin.providers.plugins.none')}</Text>
       ) : (
-        <ul aria-labelledby="plugins-heading" className="divide-border divide-y">
+        <ul
+          aria-labelledby="plugins-heading"
+          className="divide-border divide-y"
+        >
           {plugins.map((plugin) => {
-            const provider = providers.find((entry) => entry.plugin === plugin.name);
+            const provider = providers.find(
+              (entry) => entry.plugin === plugin.name
+            );
             return (
               <li
                 key={plugin.name}
@@ -329,7 +384,9 @@ function InstalledPlugins({
                     {provider === undefined ? (
                       plugin.displayName
                     ) : (
-                      <Link href={usersHref(view, providerPath(provider.provider))}>
+                      <Link
+                        href={usersHref(view, providerPath(provider.provider))}
+                      >
                         {plugin.displayName}
                       </Link>
                     )}
@@ -339,8 +396,12 @@ function InstalledPlugins({
                   </code>
                   <span className="text-muted-foreground text-sm">
                     {plugin.firstParty
-                      ? t('admin.providers.plugins.first-party', { type: plugin.type })
-                      : t('admin.providers.plugins.third-party', { type: plugin.type })}
+                      ? t('admin.providers.plugins.first-party', {
+                          type: plugin.type,
+                        })
+                      : t('admin.providers.plugins.third-party', {
+                          type: plugin.type,
+                        })}
                   </span>
                 </div>
                 <p className="text-sm sm:max-w-96 sm:text-end">
@@ -358,8 +419,10 @@ function InstalledPlugins({
 /** Where a plugin stands in the realm. Each key is written out, so the catalog check reads it. */
 function PluginState({ plugin }: { readonly plugin: InstalledPlugin }) {
   const { t } = useTranslator();
-  if (plugin.mismatch !== null) return <>{t('admin.providers.plugins.mismatch')}</>;
-  if (plugin.version === 0) return <>{t('admin.providers.plugins.not-configured')}</>;
+  if (plugin.mismatch !== null)
+    return <>{t('admin.providers.plugins.mismatch')}</>;
+  if (plugin.version === 0)
+    return <>{t('admin.providers.plugins.not-configured')}</>;
   return plugin.enabled ? (
     <>{t('admin.providers.plugins.on')}</>
   ) : (

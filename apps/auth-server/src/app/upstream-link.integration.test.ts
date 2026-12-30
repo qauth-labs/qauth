@@ -21,7 +21,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -107,7 +116,13 @@ const CLIENT_ID = 'portal';
 const REDIRECT_URI = 'https://portal.example.com/auth/callback';
 /** A public key the client authenticates with; a test that reaches the token endpoint sets its own. */
 const CLIENT_JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 const STATE = 'link-state';
 
@@ -172,9 +187,10 @@ const TOTP_STEP_MS = 30_000;
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
   ReturnType<MfaPolicySource['read']>
 >;
-const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicySource['read']>
->;
+const POLICY_REQUIRED = Object.freeze({
+  realm: 'required',
+  client: 'off',
+}) as Awaited<ReturnType<MfaPolicySource['read']>>;
 /** The background tasks of the recovery-code port this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {
   run: (task) => {
@@ -233,7 +249,10 @@ function totpCodeAt(secret: Buffer, at: number): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(at / TOTP_STEP_MS)));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const offset = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 /** A sign-in `secondsAgo` old, as an account API token's `auth_time` keeps it: whole seconds, in ms. */
@@ -253,7 +272,11 @@ describe('linking an upstream account to an existing one (#670, real containers)
   /** The MFA policy every round reads. */
   let policy = POLICY_OFF;
   /** The engine mails, in order: their address and their template. */
-  const mails: { readonly to: string; readonly template: string; readonly account?: string }[] = [];
+  const mails: {
+    readonly to: string;
+    readonly template: string;
+    readonly account?: string;
+  }[] = [];
   /** The server's warnings and errors in the current test, to say why an answer was refused. */
   const serverLog: string[] = [];
 
@@ -300,7 +323,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
     booted = await boot();
     // Imported after the boot, as the harness imports the app: the modules
     // read the environment the boot sets, and share the app's instances.
-    const { createInteractionEngines } = await import('./helpers/interaction-engines');
+    const { createInteractionEngines } =
+      await import('./helpers/interaction-engines');
     engines = createInteractionEngines(booted.app, { tasks: TASKS });
   }, 240_000);
 
@@ -308,8 +332,11 @@ describe('linking an upstream account to an existing one (#670, real containers)
    * Boot the server with `extra` over the suite's environment: its egress
    * through the test-only client, its engine mails recorded.
    */
-  async function boot(extra: Record<string, string> = {}): Promise<BootedAuthServer> {
-    if (infra === undefined || jwt === undefined) throw new Error('no infrastructure');
+  async function boot(
+    extra: Record<string, string> = {}
+  ): Promise<BootedAuthServer> {
+    if (infra === undefined || jwt === undefined)
+      throw new Error('no infrastructure');
     const server = await bootAuthServer(
       {
         ...baseEnvironment(infra, jwt),
@@ -327,11 +354,18 @@ describe('linking an upstream account to an existing one (#670, real containers)
     );
     const { emailService } = server.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.push({
         to,
         template: mail.template,
-        ...('account' in mail && mail.account !== undefined ? { account: mail.account } : {}),
+        ...('account' in mail && mail.account !== undefined
+          ? { account: mail.account }
+          : {}),
       });
       return original(realm, to, mail, context);
     };
@@ -385,7 +419,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
     const config: UpstreamOidcConfigInput = {
       issuer: provider.issuer,
       clientId: UPSTREAM_CLIENT_ID,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: UPSTREAM_CLIENT_SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: UPSTREAM_CLIENT_SECRET,
+      },
     };
     await app.repositories.realmUpstreamProviders.create({
       realmId,
@@ -412,11 +449,16 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
   /** `body`, with the server's warnings and errors of this test after it. */
   function withServerLog(body: string): string {
-    return serverLog.length === 0 ? body : `${body}\nserver log:\n${serverLog.join('')}`;
+    return serverLog.length === 0
+      ? body
+      : `${body}\nserver log:\n${serverLog.join('')}`;
   }
 
   /** A GET from the browser holding `jar`, which keeps what the answer sets. */
-  async function get(jar: CookieJar, url: string): Promise<LightMyRequestResponse> {
+  async function get(
+    jar: CookieJar,
+    url: string
+  ): Promise<LightMyRequestResponse> {
     const cookie = jar.header();
     const response = await app().inject({
       method: 'GET',
@@ -443,7 +485,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async function read(id: string): Promise<StepView> {
-    const response = await app().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, withServerLog(response.body)).toBe(200);
     return response.json();
   }
@@ -495,7 +540,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
   async function signIn(jar: CookieJar): Promise<void> {
     const ceremony = await get(jar, authorizeUrl());
     expect(ceremony.statusCode, withServerLog(ceremony.body)).toBe(302);
-    const done = await signInWithPassword(jar, ceremonyIdOf(ceremony.headers['location']));
+    const done = await signInWithPassword(
+      jar,
+      ceremonyIdOf(ceremony.headers['location'])
+    );
     codeAt(leavePageTarget(done));
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
   }
@@ -526,7 +574,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
     expect(page.statusCode, withServerLog(page.body)).toBe(200);
     expect(page.body).toContain(WAITING_TITLE);
     const link = /<a class="alt-action" href="([^"]+)"/.exec(page.body)?.[1];
-    if (link === undefined) throw new Error('no provider link on the waiting page');
+    if (link === undefined)
+      throw new Error('no provider link on the waiting page');
     const providerRequest = new URL(decodeHtmlEntities(link));
     expect(`${providerRequest.origin}${providerRequest.pathname}`).toBe(
       provider.authorizationEndpoint
@@ -535,8 +584,15 @@ describe('linking an upstream account to an existing one (#670, real containers)
   }
 
   /** The callback of the provider `type` with the response `params`, from the browser holding `jar`. */
-  function callbackAt(jar: CookieJar, params: Record<string, string>, type = TYPE) {
-    return get(jar, `/upstream/${type}/callback?${new URLSearchParams(params).toString()}`);
+  function callbackAt(
+    jar: CookieJar,
+    params: Record<string, string>,
+    type = TYPE
+  ) {
+    return get(
+      jar,
+      `/upstream/${type}/callback?${new URLSearchParams(params).toString()}`
+    );
   }
 
   /** Start the provider `type` with `extra`, sign `person` in at it, and come back to the callback. */
@@ -578,7 +634,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
     const config: UpstreamOidcConfigInput = {
       issuer: provider.issuer,
       clientId: UPSTREAM_CLIENT_ID,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: UPSTREAM_CLIENT_SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: UPSTREAM_CLIENT_SECRET,
+      },
     };
     await app().repositories.realmUpstreamProviders.create({
       realmId,
@@ -600,8 +659,15 @@ describe('linking an upstream account to an existing one (#670, real containers)
    * A first upstream sign-in of an unknown identity, up to the choice: the
    * callback's `303` to the ceremony page, at the `upstream_link` step.
    */
-  async function atChoice(jar: CookieJar, person: FakeSignIn = PERSON): Promise<string> {
-    const callback = await throughProvider(jar, { qauth_upstream: TYPE }, person);
+  async function atChoice(
+    jar: CookieJar,
+    person: FakeSignIn = PERSON
+  ): Promise<string> {
+    const callback = await throughProvider(
+      jar,
+      { qauth_upstream: TYPE },
+      person
+    );
     expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
     const id = ceremonyIdOf(callback.headers['location']);
     const choice = await read(id);
@@ -618,7 +684,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
   /** "I already have an account" at the choice: the sign-in to the account's first step. */
   async function chooseLink(jar: CookieJar, id: string): Promise<StepView> {
-    const next = await answerToNext(jar, id, UPSTREAM_LINK, { decision: 'link' });
+    const next = await answerToNext(jar, id, UPSTREAM_LINK, {
+      decision: 'link',
+    });
     expect(next.step).toBe(IDENTIFIER);
     expect(next.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
     return next;
@@ -631,21 +699,31 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
   const users = () => count('SELECT count(*) AS count FROM users');
   const upstreamCredentials = () =>
-    count('SELECT count(*) AS count FROM user_credentials WHERE provider_type = $1', [TYPE]);
-  const codes = () => count('SELECT count(*) AS count FROM authorization_codes');
+    count(
+      'SELECT count(*) AS count FROM user_credentials WHERE provider_type = $1',
+      [TYPE]
+    );
+  const codes = () =>
+    count('SELECT count(*) AS count FROM authorization_codes');
 
   /** The events of `type`, oldest first: their subject and their data. */
   async function events(type: string) {
     const { rows } = await app().dbPool.query<{
       subject_id: string | null;
       data: Record<string, unknown>;
-    }>('SELECT subject_id, data FROM events WHERE type = $1 ORDER BY seq', [type]);
+    }>('SELECT subject_id, data FROM events WHERE type = $1 ORDER BY seq', [
+      type,
+    ]);
     return rows;
   }
 
   /** The credential the subject `sub` of the provider `type` signs in with, if any. */
   function upstreamCredentialOf(sub = PERSON.sub, type = TYPE) {
-    return app().repositories.userCredentials.findByRealmProviderSub(realmId, type, sub);
+    return app().repositories.userCredentials.findByRealmProviderSub(
+      realmId,
+      type,
+      sub
+    );
   }
 
   /** A new account whose primary identity is the identity `sub` of the provider `type`. */
@@ -658,26 +736,41 @@ describe('linking an upstream account to an existing one (#670, real containers)
       {
         providerType: type,
         externalSub: sub,
-        credentialData: { kind: 'upstream', iss: provider.issuer, verified: true },
+        credentialData: {
+          kind: 'upstream',
+          iss: provider.issuer,
+          verified: true,
+        },
       }
     );
     return { id: user.id, credentialId: user.primaryCredential.id };
   }
 
   /** Give `userId` an identity of the provider, as a link stores it. */
-  async function holdIdentity(userId: string, sub = PERSON.sub): Promise<string> {
+  async function holdIdentity(
+    userId: string,
+    sub = PERSON.sub
+  ): Promise<string> {
     const credential = await app().repositories.userCredentials.create({
       userId,
       realmId,
       providerType: TYPE,
       externalSub: sub,
-      credentialData: { kind: 'upstream', iss: provider.issuer, verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: provider.issuer,
+        verified: true,
+      },
     });
     return credential.id;
   }
 
   /** Wait for the engine mail of `template` to `to`: the notices go out after the answer. */
-  async function expectMail(to: string, template: string, account?: string): Promise<void> {
+  async function expectMail(
+    to: string,
+    template: string,
+    account?: string
+  ): Promise<void> {
     const deadline = Date.now() + 5_000;
     while (
       !mails.some((mail) => mail.to === to && mail.template === template) &&
@@ -708,17 +801,25 @@ describe('linking an upstream account to an existing one (#670, real containers)
     const bound = await app().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / TOTP_STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / TOTP_STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     expect(bound).toBeDefined();
     if (recovery) {
       if (engines === undefined) throw new Error('engines not built');
       const issued = await engines.recoveryCodes.issue({ realmId, userId });
-      if (issued === null) throw new Error('no set issued');
-      expect(await engines.recoveryCodes.confirm({ realmId, userId, setId: issued.setId })).toBe(
-        true
-      );
+      if (issued === null || issued === 'reset_since')
+        throw new Error('no set issued');
+      expect(
+        await engines.recoveryCodes.confirm({
+          realmId,
+          userId,
+          setId: issued.setId,
+        })
+      ).toBe(true);
     }
     return secret;
   }
@@ -774,8 +875,13 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // browser that proved it reads its short form, and no other browser does.
       expect(JSON.stringify(choice)).not.toContain(EMAIL);
       expect(JSON.stringify(choice)).not.toContain(SHORT);
-      expect(await personalOf(jar, id)).toEqual({ [UPSTREAM_LINK]: { account: SHORT } });
-      const elsewhere = await get(new CookieJar(), `${INTERACTION_API_PREFIX}/${id}/personal`);
+      expect(await personalOf(jar, id)).toEqual({
+        [UPSTREAM_LINK]: { account: SHORT },
+      });
+      const elsewhere = await get(
+        new CookieJar(),
+        `${INTERACTION_API_PREFIX}/${id}/personal`
+      );
       expect(elsewhere.statusCode).toBe(410);
       expect(elsewhere.body).not.toContain(SHORT);
       expect(await upstreamCredentials()).toBe(0);
@@ -785,7 +891,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const identifier = await chooseLink(jar, id);
       expect(identifier.alternatives ?? []).not.toContain(UPSTREAM);
       expect(JSON.stringify(identifier)).not.toContain(EMAIL);
-      const password = await answerToNext(jar, id, IDENTIFIER, { login_hint: EMAIL });
+      const password = await answerToNext(jar, id, IDENTIFIER, {
+        login_hint: EMAIL,
+      });
       expect(password.step).toBe(PASSWORD);
       expect(await upstreamCredentials()).toBe(0);
 
@@ -804,16 +912,24 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(await users()).toBe(usersBefore);
       // The link stores no claim of the provider as an attribute: the realm's profile has no
       // field a claim mapper could write (#713).
-      expect(await app().repositories.userAttributes.findByUserIdAndSource(ownerId, TYPE)).toEqual(
-        []
-      );
+      expect(
+        await app().repositories.userAttributes.findByUserIdAndSource(
+          ownerId,
+          TYPE
+        )
+      ).toEqual([]);
       const linked = await events(LINKED);
       expect(linked).toHaveLength(1);
       expect(linked[0]?.subject_id).toBe(ownerId);
-      expect(linked[0]?.data).toMatchObject({ provider: TYPE, credentialId: credential?.id });
+      expect(linked[0]?.data).toMatchObject({
+        provider: TYPE,
+        credentialId: credential?.id,
+      });
       // The event is a source of the security log's `account_linked` entries.
       expect(
-        accountContract.SECURITY_LOG_KINDS.account_linked.sources.map((source) => source.event)
+        accountContract.SECURITY_LOG_KINDS.account_linked.sources.map(
+          (source) => source.event
+        )
       ).toContain('user.upstream_linked');
       await expectMail(EMAIL, 'upstream_linked', SHORT);
       // The account API lists it.
@@ -837,7 +953,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const returning = await throughProvider(again, { qauth_upstream: TYPE });
       expect(returning.statusCode, withServerLog(returning.body)).toBe(303);
       codeAt(returning.headers['location']);
-      expect((await events(SIGNED_IN)).map((event) => event.subject_id).at(-1)).toBe(ownerId);
+      expect(
+        (await events(SIGNED_IN)).map((event) => event.subject_id).at(-1)
+      ).toBe(ownerId);
     });
 
     it('creates a separate account on "Create a new account", the same address notwithstanding', async () => {
@@ -846,7 +964,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const jar = new CookieJar();
       const id = await atChoice(jar);
 
-      const created = await answer(jar, id, UPSTREAM_LINK, { decision: 'create' });
+      const created = await answer(jar, id, UPSTREAM_LINK, {
+        decision: 'create',
+      });
 
       codeAt(leavePageTarget(created));
       expect(await users()).toBe(usersBefore + 1);
@@ -869,11 +989,16 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const choice = await read(id);
       expect(choice.step).toBe(UPSTREAM_LINK);
       expect(choice.params?.[UPSTREAM_LINK]).toMatchObject({ create: false });
-      expect(await personalOf(jar, id)).toEqual({ [UPSTREAM_LINK]: { account: SHORT } });
+      expect(await personalOf(jar, id)).toEqual({
+        [UPSTREAM_LINK]: { account: SHORT },
+      });
       // The session is not a sign-in for the link: the account's first step.
       const step = await chooseLink(jar, id);
       expect(step.step).toBe(IDENTIFIER);
-      expect(step.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
+      expect(step.upstreamLink).toEqual({
+        provider: TYPE,
+        name: PROVIDER_NAME,
+      });
       expect(step.alternatives ?? []).not.toContain(UPSTREAM);
       expect(await upstreamCredentials()).toBe(0);
 
@@ -881,7 +1006,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       codeAt(leavePageTarget(done));
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
-      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([ownerId]);
+      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([
+        ownerId,
+      ]);
       await expectMail(EMAIL, 'upstream_linked', SHORT);
 
       // The console's list says which account it is at the provider: the
@@ -897,7 +1024,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(listed.body).not.toContain(PERSON.sub);
       // The security log's kind for it, as for a removal below.
       expect(
-        accountContract.SECURITY_LOG_KINDS.account_linked.sources.map((source) => source.event)
+        accountContract.SECURITY_LOG_KINDS.account_linked.sources.map(
+          (source) => source.event
+        )
       ).toContain('user.upstream_linked');
     });
 
@@ -942,7 +1071,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
         { expectedVersion: current.version }
       );
       app().realmHostCache.clear();
-      const mapped = () => app().repositories.userAttributes.findByUserIdAndSource(ownerId, TYPE);
+      const mapped = () =>
+        app().repositories.userAttributes.findByUserIdAndSource(ownerId, TYPE);
       const jar = new CookieJar();
       await signIn(jar);
 
@@ -961,7 +1091,12 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
       // The default mapper of `name`, and none of the provider's own attributes.
       expect(await mapped()).toMatchObject([
-        { source: TYPE, attrKey: 'name', attrValue: 'Grace Hopper', verified: false },
+        {
+          source: TYPE,
+          attrKey: 'name',
+          attrValue: 'Grace Hopper',
+          verified: false,
+        },
       ]);
     });
 
@@ -977,7 +1112,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // Back to the ceremony page, which says the provider did not sign the
       // person in (#1081).
       expect(cancelled.statusCode, withServerLog(cancelled.body)).toBe(303);
-      expect(ceremonyIdOf(cancelled.headers['location'])).toBe(started.interactionId);
+      expect(ceremonyIdOf(cancelled.headers['location'])).toBe(
+        started.interactionId
+      );
       const refused = await read(started.interactionId);
       expect(refused.step).toBe(UPSTREAM);
       expect(refused.error).toBe('provider_declined');
@@ -989,7 +1126,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         login_hint: EMAIL,
       });
       expect(next.step).toBe(PASSWORD);
-      const done = await answer(jar, started.interactionId, PASSWORD, { password: E2E_PASSWORD });
+      const done = await answer(jar, started.interactionId, PASSWORD, {
+        password: E2E_PASSWORD,
+      });
 
       codeAt(leavePageTarget(done));
       expect(await upstreamCredentials()).toBe(0);
@@ -1005,13 +1144,18 @@ describe('linking an upstream account to an existing one (#670, real containers)
       await chooseLink(jar, id);
       await answerToNext(jar, id, IDENTIFIER, { login_hint: EMAIL });
 
-      const wrong = await answer(jar, id, PASSWORD, { password: `${E2E_PASSWORD}-not` });
+      const wrong = await answer(jar, id, PASSWORD, {
+        password: `${E2E_PASSWORD}-not`,
+      });
 
       expect(wrong.statusCode, withServerLog(wrong.body)).toBe(303);
       expect(ceremonyIdOf(wrong.headers['location'])).toBe(id);
       const again = await read(id);
       expect(again.step).toBe(PASSWORD);
-      expect(again.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
+      expect(again.upstreamLink).toEqual({
+        provider: TYPE,
+        name: PROVIDER_NAME,
+      });
       expect(await upstreamCredentials()).toBe(0);
       expect(await events(LINKED)).toEqual([]);
       expect(await codes()).toBe(0);
@@ -1022,7 +1166,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
     /** The sign-in the device code-entry page sends a signed-out browser through (#660): its interaction. */
     async function deviceSignIn(jar: CookieJar): Promise<string> {
       const opened = await get(jar, '/device');
-      expect([302, 303], withServerLog(opened.body)).toContain(opened.statusCode);
+      expect([302, 303], withServerLog(opened.body)).toContain(
+        opened.statusCode
+      );
       return ceremonyIdOf(opened.headers['location']);
     }
 
@@ -1044,7 +1190,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         provider: { provider: TYPE, name: PROVIDER_NAME },
         create: false,
       });
-      const created = await answer(jar, id, UPSTREAM_LINK, { decision: 'create' });
+      const created = await answer(jar, id, UPSTREAM_LINK, {
+        decision: 'create',
+      });
       expect(created.statusCode, withServerLog(created.body)).toBe(400);
       expect(await users()).toBe(usersBefore);
       expect(await upstreamCredentials()).toBe(0);
@@ -1076,7 +1224,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
         create: false,
       });
       expect(await events(LINK_FAILED)).toEqual([
-        { subject_id: ownerId, data: { provider: TYPE, reason: 'already_linked' } },
+        {
+          subject_id: ownerId,
+          data: { provider: TYPE, reason: 'already_linked' },
+        },
       ]);
 
       const cancelled = await app().inject({
@@ -1086,7 +1237,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         payload: new URLSearchParams({ csrf: step.csrf }).toString(),
       });
       expect(cancelled.statusCode, withServerLog(cancelled.body)).toBe(303);
-      expect(pathOf(cancelled.headers['location'])).toBe('/device/status?result=cancelled');
+      expect(pathOf(cancelled.headers['location'])).toBe(
+        '/device/status?result=cancelled'
+      );
     });
   });
 
@@ -1103,9 +1256,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       expect(replayed.statusCode, replayed.body).toBe(400);
       expect(replayed.body).toContain(ERROR_TITLE);
-      expect((await events(SIGN_IN_FAILED)).map((event) => event.data['reason'])).toContain(
-        'transaction_mismatch'
-      );
+      expect(
+        (await events(SIGN_IN_FAILED)).map((event) => event.data['reason'])
+      ).toContain('transaction_mismatch');
       expect(await upstreamCredentials()).toBe(0);
 
       // The original browser goes on to the sign-in; another one cannot answer it.
@@ -1118,7 +1271,11 @@ describe('linking an upstream account to an existing one (#670, real containers)
         method: 'POST',
         url: `${INTERACTION_API_PREFIX}/${id}/answer`,
         headers: { ...FORM, ...SAME_ORIGIN, cookie: elsewhere.header() ?? '' },
-        payload: new URLSearchParams({ type: IDENTIFIER, csrf, login_hint: EMAIL }).toString(),
+        payload: new URLSearchParams({
+          type: IDENTIFIER,
+          csrf,
+          login_hint: EMAIL,
+        }).toString(),
       });
       expect(foreign.statusCode, foreign.body).toBe(410);
       expect(await upstreamCredentials()).toBe(0);
@@ -1154,7 +1311,11 @@ describe('linking an upstream account to an existing one (#670, real containers)
      * nothing of the identity. Its answer is refused; its cancel ends the
      * request with access_denied, and nothing else reaches the client.
      */
-    async function expectRefusedLink(jar: CookieJar, id: string, reason: string) {
+    async function expectRefusedLink(
+      jar: CookieJar,
+      id: string,
+      reason: string
+    ) {
       const step = await read(id);
       expect(step.step).toBe(UPSTREAM_LINK);
       expect(step.error).toBe(reason);
@@ -1165,7 +1326,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(step.upstreamLink).toBeUndefined();
       expect(JSON.stringify(step)).not.toContain(PERSON.sub);
 
-      const answered = await answer(jar, id, UPSTREAM_LINK, { decision: 'link' });
+      const answered = await answer(jar, id, UPSTREAM_LINK, {
+        decision: 'link',
+      });
       expect(answered.statusCode, withServerLog(answered.body)).toBe(400);
       expect(answered.json()).toMatchObject({ code: 'invalid_answer' });
 
@@ -1173,7 +1336,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         method: 'POST',
         url: `${INTERACTION_API_PREFIX}/${id}/cancel`,
         headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ csrf: (await read(id)).csrf }).toString(),
+        payload: new URLSearchParams({
+          csrf: (await read(id)).csrf,
+        }).toString(),
       });
       jar.absorb(cancelled.headers['set-cookie']);
       const back = new URL(leavePageTarget(cancelled));
@@ -1230,7 +1395,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect((await upstreamCredentialOf())?.userId).toBe(other.id);
       expect(await events(LINKED)).toEqual([]);
       expect(await events(LINK_FAILED)).toEqual([
-        { subject_id: ownerId, data: { provider: TYPE, reason: 'already_linked' } },
+        {
+          subject_id: ownerId,
+          data: { provider: TYPE, reason: 'already_linked' },
+        },
       ]);
       await expectRefusedLink(jar, next, 'already_linked');
       expect(await codes()).toBe(0);
@@ -1248,10 +1416,14 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
       expect(await upstreamCredentialOf()).toBeUndefined();
       expect(await upstreamCredentials()).toBe(1);
-      expect((await events(LINK_FAILED)).map((event) => event.data['reason'])).toEqual([
-        'provider_linked',
-      ]);
-      await expectRefusedLink(jar, ceremonyIdOf(done.headers['location']), 'provider_linked');
+      expect(
+        (await events(LINK_FAILED)).map((event) => event.data['reason'])
+      ).toEqual(['provider_linked']);
+      await expectRefusedLink(
+        jar,
+        ceremonyIdOf(done.headers['location']),
+        'provider_linked'
+      );
     });
   });
 
@@ -1265,11 +1437,15 @@ describe('linking an upstream account to an existing one (#670, real containers)
       await chooseLink(jar, id);
       await answerToNext(jar, id, IDENTIFIER, { login_hint: EMAIL });
 
-      const second = await answerToNext(jar, id, PASSWORD, { password: E2E_PASSWORD });
+      const second = await answerToNext(jar, id, PASSWORD, {
+        password: E2E_PASSWORD,
+      });
 
       expect(second.step).toBe(TOTP);
       expect(await upstreamCredentials()).toBe(0);
-      const done = await answer(jar, id, TOTP, { otp: totpCodeAt(secret, Date.now()) });
+      const done = await answer(jar, id, TOTP, {
+        otp: totpCodeAt(secret, Date.now()),
+      });
       codeAt(leavePageTarget(done));
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
     });
@@ -1282,7 +1458,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(step.params?.[UPSTREAM]).toEqual({
         providers: [{ provider: HOME_TYPE, name: HOME_NAME }],
       });
-      expect(step.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
+      expect(step.upstreamLink).toEqual({
+        provider: TYPE,
+        name: PROVIDER_NAME,
+      });
     }
 
     it('links the provider at its first sign-in to an account made through another, by a sign-in with that one', async () => {
@@ -1313,20 +1492,27 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const linked = await events(LINKED);
       expect(linked).toHaveLength(1);
       expect(linked[0]?.subject_id).toBe(owner.id);
-      expect(linked[0]?.data).toMatchObject({ provider: TYPE, credentialId: credential?.id });
+      expect(linked[0]?.data).toMatchObject({
+        provider: TYPE,
+        credentialId: credential?.id,
+      });
       expect(await events(LINK_FAILED)).toEqual([]);
       const signedIn = (await events(SIGNED_IN)).at(-1);
       expect(signedIn?.subject_id).toBe(owner.id);
       expect(signedIn?.data).toMatchObject({ method: 'upstream' });
       // The second provider's identity stays the account's own, as it was.
-      expect((await upstreamCredentialOf(HOME_PERSON.sub, HOME_TYPE))?.userId).toBe(owner.id);
+      expect(
+        (await upstreamCredentialOf(HOME_PERSON.sub, HOME_TYPE))?.userId
+      ).toBe(owner.id);
 
       // The linked provider now signs the owner in on its own.
       const again = new CookieJar();
       const returning = await throughProvider(again, { qauth_upstream: TYPE });
       expect(returning.statusCode, withServerLog(returning.body)).toBe(303);
       codeAt(returning.headers['location']);
-      expect((await events(SIGNED_IN)).map((event) => event.subject_id).at(-1)).toBe(owner.id);
+      expect(
+        (await events(SIGNED_IN)).map((event) => event.subject_id).at(-1)
+      ).toBe(owner.id);
     });
 
     it('offers it on a qauth_link too, after the provider being linked, and links through it', async () => {
@@ -1355,7 +1541,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
       codeAt(done.headers['location']);
       expect((await upstreamCredentialOf())?.userId).toBe(owner.id);
-      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([owner.id]);
+      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([
+        owner.id,
+      ]);
     });
 
     it('signs in to nothing and creates nothing for an identity of that provider no account holds', async () => {
@@ -1375,12 +1563,16 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(refused.body).not.toContain(ERROR_TITLE);
       expect(jar.get(SESSION_COOKIE)).toBeUndefined();
       expect(await users()).toBe(usersBefore);
-      expect(await upstreamCredentialOf(HOME_STRANGER.sub, HOME_TYPE)).toBeUndefined();
+      expect(
+        await upstreamCredentialOf(HOME_STRANGER.sub, HOME_TYPE)
+      ).toBeUndefined();
       expect(await upstreamCredentials()).toBe(0);
       expect(await codes()).toBe(0);
       expect(await events(LINKED)).toEqual([]);
       expect(await events(SIGNED_IN)).toEqual([]);
-      expect(await events('urn:qauth:event:user.registered:v1-rc.0')).toEqual([]);
+      expect(await events('urn:qauth:event:user.registered:v1-rc.0')).toEqual(
+        []
+      );
       const failed = (await events(SIGN_IN_FAILED)).filter(
         (event) => event.data['reason'] === 'unknown_identity'
       );
@@ -1401,7 +1593,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
         error_provider: { provider: HOME_TYPE, name: HOME_NAME },
       });
       expect(step.alternatives).toContain(IDENTIFIER);
-      expect(step.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
+      expect(step.upstreamLink).toEqual({
+        provider: TYPE,
+        name: PROVIDER_NAME,
+      });
       const done = await throughPickedProvider(jar, id, HOME_PERSON);
       expect(done.statusCode, withServerLog(done.body)).toBe(303);
       codeAt(done.headers['location']);
@@ -1414,7 +1609,13 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const passwordOwner = await registerPasswordAccount(app(), EMAIL);
       const homeOwner = await accountHolding(HOME_PERSON.sub, HOME_TYPE);
       await app().repositories.userAttributes.upsertMany(homeOwner.id, [
-        { source: HOME_TYPE, attrKey: 'email', attrValue: EMAIL, verified: true, expiresAt: null },
+        {
+          source: HOME_TYPE,
+          attrKey: 'email',
+          attrValue: EMAIL,
+          verified: true,
+          expiresAt: null,
+        },
       ]);
       const usersBefore = await users();
       const jar = new CookieJar();
@@ -1428,16 +1629,20 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(jar.get(SESSION_COOKIE)).toBeUndefined();
       expect(await users()).toBe(usersBefore);
       expect(await upstreamCredentials()).toBe(0);
-      expect(await upstreamCredentialOf(HOME_STRANGER.sub, HOME_TYPE)).toBeUndefined();
       expect(
-        await count('SELECT count(*) AS count FROM user_credentials WHERE user_id = $1', [
-          passwordOwner,
-        ])
+        await upstreamCredentialOf(HOME_STRANGER.sub, HOME_TYPE)
+      ).toBeUndefined();
+      expect(
+        await count(
+          'SELECT count(*) AS count FROM user_credentials WHERE user_id = $1',
+          [passwordOwner]
+        )
       ).toBe(1);
       expect(
-        await count('SELECT count(*) AS count FROM user_credentials WHERE user_id = $1', [
-          homeOwner.id,
-        ])
+        await count(
+          'SELECT count(*) AS count FROM user_credentials WHERE user_id = $1',
+          [homeOwner.id]
+        )
       ).toBe(1);
       expect(await events(SIGNED_IN)).toEqual([]);
       expect(await events(LINKED)).toEqual([]);
@@ -1471,18 +1676,25 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // An identity no account holds; the account's own identity, its
       // credential disabled; the same, the account disabled.
       const stranger = await refusedFor(HOME_STRANGER);
-      await app().dbPool.query('UPDATE user_credentials SET disabled_at = $2 WHERE id = $1', [
-        owner.credentialId,
-        Date.now(),
-      ]);
+      await app().dbPool.query(
+        'UPDATE user_credentials SET disabled_at = $2 WHERE id = $1',
+        [owner.credentialId, Date.now()]
+      );
       const disabledCredential = await refusedFor(HOME_PERSON);
-      await app().dbPool.query('UPDATE user_credentials SET disabled_at = NULL WHERE id = $1', [
-        owner.credentialId,
-      ]);
-      await app().dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [owner.id]);
+      await app().dbPool.query(
+        'UPDATE user_credentials SET disabled_at = NULL WHERE id = $1',
+        [owner.credentialId]
+      );
+      await app().dbPool.query(
+        'UPDATE users SET enabled = false WHERE id = $1',
+        [owner.id]
+      );
       const disabledAccount = await refusedFor(HOME_PERSON);
 
-      expect(stranger).toMatchObject({ step: UPSTREAM, error: 'unknown_identity' });
+      expect(stranger).toMatchObject({
+        step: UPSTREAM,
+        error: 'unknown_identity',
+      });
       expect(disabledCredential).toEqual(stranger);
       expect(disabledAccount).toEqual(stranger);
       expect(await upstreamCredentials()).toBe(0);
@@ -1527,14 +1739,19 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(ceremonyIdOf(callback.headers['location'])).toBe(id);
       const second = await read(id);
       expect(second.step).toBe(TOTP);
-      expect(second.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
+      expect(second.upstreamLink).toEqual({
+        provider: TYPE,
+        name: PROVIDER_NAME,
+      });
       expect(await upstreamCredentials()).toBe(0);
 
       // A provider adds no amr value, so its TOTP cannot make the `mfa` the
       // policy requires. The set-up there is a passkey (#1466), which this
       // deployment has off: the sign-in cannot complete, and the link never
       // happens.
-      const ended = await answer(jar, id, TOTP, { otp: totpCodeAt(secret, Date.now()) });
+      const ended = await answer(jar, id, TOTP, {
+        otp: totpCodeAt(secret, Date.now()),
+      });
       expect(ended.statusCode, withServerLog(ended.body)).toBe(410);
       expect(ended.json()).toMatchObject({ code: 'interaction_expired' });
       expect(jar.get(SESSION_COOKIE)).toBeUndefined();
@@ -1552,7 +1769,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       const listed = await linkedAccounts(
         'GET',
-        await accountToken(ownerId, { authTime: signedInAgo(3600), amr: ['pwd'] })
+        await accountToken(ownerId, {
+          authTime: signedInAgo(3600),
+          amr: ['pwd'],
+        })
       );
       expect(listed.statusCode, listed.body).toBe(200);
       expect(listed.json()).toEqual({
@@ -1571,7 +1791,10 @@ describe('linking an upstream account to an existing one (#670, real containers)
       // A sign-in six minutes old: the RFC 9470 challenge, and the identity stays.
       const stale = await linkedAccounts(
         'DELETE',
-        await accountToken(ownerId, { authTime: signedInAgo(301), amr: ['pwd'] }),
+        await accountToken(ownerId, {
+          authTime: signedInAgo(301),
+          amr: ['pwd'],
+        }),
         `/${credentialId}`
       );
       expect(stale.statusCode, stale.body).toBe(401);
@@ -1593,7 +1816,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         { subject_id: ownerId, data: { provider: TYPE, credentialId } },
       ]);
       expect(
-        accountContract.SECURITY_LOG_KINDS.account_unlinked.sources.map((source) => source.event)
+        accountContract.SECURITY_LOG_KINDS.account_unlinked.sources.map(
+          (source) => source.event
+        )
       ).toContain('user.upstream_unlinked');
       await expectMail(EMAIL, 'upstream_unlinked');
     });
@@ -1607,13 +1832,15 @@ describe('linking an upstream account to an existing one (#670, real containers)
       /** Give the client a key the test holds, so it can redeem its codes. */
       beforeEach(async () => {
         key = await clientAssertionKey();
-        await app().dbPool.query('UPDATE oauth_clients SET jwks = $2 WHERE client_id = $1', [
-          CLIENT_ID,
-          JSON.stringify(clientJwks(key)),
-        ]);
+        await app().dbPool.query(
+          'UPDATE oauth_clients SET jwks = $2 WHERE client_id = $1',
+          [CLIENT_ID, JSON.stringify(clientJwks(key))]
+        );
       });
 
-      async function tokenRequest(fields: Record<string, string>): Promise<LightMyRequestResponse> {
+      async function tokenRequest(
+        fields: Record<string, string>
+      ): Promise<LightMyRequestResponse> {
         const assertion = await clientAssertionFields(key, CLIENT_ID, ORIGIN);
         return app().inject({
           method: 'POST',
@@ -1651,10 +1878,16 @@ describe('linking an upstream account to an existing one (#670, real containers)
         return codeAt(String(answered.headers['location']));
       }
 
-      async function unlink(ownerId: string, credentialId: string): Promise<void> {
+      async function unlink(
+        ownerId: string,
+        credentialId: string
+      ): Promise<void> {
         const answered = await linkedAccounts(
           'DELETE',
-          await accountToken(ownerId, { authTime: signedInAgo(5), amr: ['pwd'] }),
+          await accountToken(ownerId, {
+            authTime: signedInAgo(5),
+            amr: ['pwd'],
+          }),
           `/${credentialId}`
         );
         expect(answered.statusCode, withServerLog(answered.body)).toBe(204);
@@ -1664,8 +1897,13 @@ describe('linking an upstream account to an existing one (#670, real containers)
         const ownerId = await registerPasswordAccount(app(), EMAIL);
         const credentialId = await holdIdentity(ownerId);
         const linked = new CookieJar();
-        const landed = await throughProvider(linked, { qauth_upstream: TYPE, ...withPkce });
-        const linkedToken = await refreshTokenOf(codeAt(landed.headers['location']));
+        const landed = await throughProvider(linked, {
+          qauth_upstream: TYPE,
+          ...withPkce,
+        });
+        const linkedToken = await refreshTokenOf(
+          codeAt(landed.headers['location'])
+        );
         const heldCode = await silentCode(linked);
         const owner = new CookieJar();
         await signIn(owner);
@@ -1677,7 +1915,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         expect(refused.statusCode, refused.body).toBe(400);
         expect((await redeem(heldCode)).statusCode).toBe(400);
         const again = await get(linked, authorizeUrl(withPkce));
-        expect((await read(ceremonyIdOf(again.headers['location']))).step).toBe(IDENTIFIER);
+        expect((await read(ceremonyIdOf(again.headers['location']))).step).toBe(
+          IDENTIFIER
+        );
         const kept = await refresh(ownerToken);
         expect(kept.statusCode, kept.body).toBe(200);
         await silentCode(owner);
@@ -1689,10 +1929,12 @@ describe('linking an upstream account to an existing one (#670, real containers)
         const jar = new CookieJar();
         const service = app().sessionService;
         const create = service.create.bind(service);
-        const spy = vi.spyOn(service, 'create').mockImplementationOnce(async (input) => {
-          await unlink(ownerId, credentialId);
-          return create(input);
-        });
+        const spy = vi
+          .spyOn(service, 'create')
+          .mockImplementationOnce(async (input) => {
+            await unlink(ownerId, credentialId);
+            return create(input);
+          });
         try {
           await throughProvider(jar, { qauth_upstream: TYPE, ...withPkce });
         } finally {
@@ -1716,12 +1958,18 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       const refused = await linkedAccounts(
         'DELETE',
-        await accountToken(user.id, { authTime: signedInAgo(5), amr: ['otp', 'mfa'] }),
+        await accountToken(user.id, {
+          authTime: signedInAgo(5),
+          amr: ['otp', 'mfa'],
+        }),
         `/${credentialId}`
       );
 
       expect(refused.statusCode, refused.body).toBe(409);
-      expect(refused.json()).toMatchObject({ code: 'last_credential', status: 409 });
+      expect(refused.json()).toMatchObject({
+        code: 'last_credential',
+        status: 409,
+      });
       expect((await upstreamCredentialOf())?.id).toBe(credentialId);
       expect(await events(UNLINKED)).toEqual([]);
     });
@@ -1768,7 +2016,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       // Passkey-first: the passkey, with the identifier and the other
       // provider beside it, never the provider being linked.
-      const first = await answerToNext(jar, id, UPSTREAM_LINK, { decision: 'link' });
+      const first = await answerToNext(jar, id, UPSTREAM_LINK, {
+        decision: 'link',
+      });
       expect(first.step).toBe(WEBAUTHN_GET);
       expect(first.alternatives ?? []).toContain(IDENTIFIER);
       expect(first.params?.[UPSTREAM]).toEqual({
@@ -1782,12 +2032,16 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(ceremonyIdOf(callback.headers['location'])).toBe(id);
       const second = await read(id);
       expect(second.step).toBe(WEBAUTHN_GET);
-      expect(second.upstreamLink).toEqual({ provider: TYPE, name: PROVIDER_NAME });
+      expect(second.upstreamLink).toEqual({
+        provider: TYPE,
+        name: PROVIDER_NAME,
+      });
       expect(await upstreamCredentials()).toBe(0);
       const request = second.params?.[WEBAUTHN_GET] as
         | { readonly challenge?: unknown; readonly rpId?: unknown }
         | undefined;
-      if (request === undefined) throw new Error('the webauthn_get step carries no options');
+      if (request === undefined)
+        throw new Error('the webauthn_get step carries no options');
       let done = await answer(jar, id, WEBAUTHN_GET, {
         webauthn_response: passkey.assert({
           challenge: String(request.challenge),
@@ -1805,7 +2059,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       codeAt(target);
       expect((await upstreamCredentialOf())?.userId).toBe(owner.id);
-      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([owner.id]);
+      expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([
+        owner.id,
+      ]);
     });
 
     it('has an account with only an upstream identity set up a passkey where MFA is required, and signs it in once that passkey answered (#1466)', async () => {
@@ -1827,7 +2083,8 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const creation = setUp.params?.[WEBAUTHN_CREATE] as
         | { readonly optional: boolean; readonly options: SoftPasskeyCreation }
         | undefined;
-      if (creation === undefined) throw new Error('the webauthn_create step carries no options');
+      if (creation === undefined)
+        throw new Error('the webauthn_create step carries no options');
       expect(creation.optional).toBe(false);
       const personal = await app().inject({
         method: 'GET',
@@ -1835,9 +2092,9 @@ describe('linking an upstream account to an existing one (#670, real containers)
         headers: { cookie: jar.header() ?? '' },
       });
       expect(personal.statusCode, withServerLog(personal.body)).toBe(200);
-      const { user } = personal.json<{ data: Record<string, { user: { id: string } }> }>().data[
-        WEBAUTHN_CREATE
-      ] as { user: { id: string } };
+      const { user } = personal.json<{
+        data: Record<string, { user: { id: string } }>;
+      }>().data[WEBAUTHN_CREATE] as { user: { id: string } };
       const passkey = softPasskey(new URL(ORIGIN).hostname, user.id);
 
       // The registration alone signs nobody in: the new passkey is asked for.
@@ -1851,16 +2108,22 @@ describe('linking an upstream account to an existing one (#670, real containers)
       const request = second.params?.[WEBAUTHN_GET] as
         | { readonly challenge: string; readonly rpId: string }
         | undefined;
-      if (request === undefined) throw new Error('the webauthn_get step carries no options');
+      if (request === undefined)
+        throw new Error('the webauthn_get step carries no options');
       const codes = await answerToNext(jar, id, WEBAUTHN_GET, {
         webauthn_response: passkey.assert(request),
       });
       expect(codes.step).toBe(RECOVERY_CODES);
-      codeAt(leavePageTarget(await answer(jar, id, RECOVERY_CODES, { acknowledged: 'true' })));
-
-      const { rows } = await app().dbPool.query<{ user_id: string; amr: string[] }>(
-        'SELECT user_id, amr FROM sessions'
+      codeAt(
+        leavePageTarget(
+          await answer(jar, id, RECOVERY_CODES, { acknowledged: 'true' })
+        )
       );
+
+      const { rows } = await app().dbPool.query<{
+        user_id: string;
+        amr: string[];
+      }>('SELECT user_id, amr FROM sessions');
       expect(rows).toEqual([{ user_id: owner.id, amr: ['pop', 'mfa'] }]);
     });
   });

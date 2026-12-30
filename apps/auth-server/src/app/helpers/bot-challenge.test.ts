@@ -7,7 +7,10 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
-import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
+import {
+  createServerBotChallenge,
+  registrationChallengeRequired,
+} from './bot-challenge';
 import type { RealmRow } from './request-realm';
 
 /**
@@ -20,7 +23,10 @@ import type { RealmRow } from './request-realm';
 const REALM_ID = '0199fa20-0000-7000-8000-00000000aaaa';
 const REALM = { id: REALM_ID, name: 'acme' } as RealmRow;
 
-function sources(difficulty: number, egress?: { request: ReturnType<typeof vi.fn> }) {
+function sources(
+  difficulty: number,
+  egress?: { request: ReturnType<typeof vi.fn> }
+) {
   const ofRealm = vi.fn(() => ({ policies: { botChallenge: { difficulty } } }));
   return {
     fastify: {
@@ -43,7 +49,10 @@ describe('createServerBotChallenge (#643)', () => {
     const { fastify, ofRealm } = sources(7);
     const realmOf = vi.fn(async () => REALM);
     const provider = createServerBotChallenge(fastify, realmOf);
-    const params = await provider.params({ realmId: REALM_ID, clientId: 'web' });
+    const params = await provider.params({
+      realmId: REALM_ID,
+      clientId: 'web',
+    });
     expect(params).toMatchObject({ provider: 'pow', difficulty: 7 });
     expect(realmOf).toHaveBeenCalledWith(REALM_ID);
     expect(ofRealm).toHaveBeenCalledWith(REALM);
@@ -55,7 +64,9 @@ describe('createServerBotChallenge (#643)', () => {
     const provider = createServerBotChallenge(fastify, async () => {
       throw new Error('no realm');
     });
-    await expect(provider.params({ realmId: REALM_ID, clientId: 'web' })).rejects.toThrow();
+    await expect(
+      provider.params({ realmId: REALM_ID, clientId: 'web' })
+    ).rejects.toThrow();
   });
 
   it('checks a hosted provider through the egress client, at the configured URL, naming the realm', async () => {
@@ -64,20 +75,32 @@ describe('createServerBotChallenge (#643)', () => {
       BOT_CHALLENGE_HOSTED_NAME: 'turnstile',
       BOT_CHALLENGE_HOSTED_SITE_KEY: '0x4AAAAAAA',
       BOT_CHALLENGE_HOSTED_SECRET: 'operator-secret',
-      BOT_CHALLENGE_HOSTED_VERIFY_URL: 'https://challenges.example.com/siteverify',
+      BOT_CHALLENGE_HOSTED_VERIFY_URL:
+        'https://challenges.example.com/siteverify',
     });
-    const request = vi.fn(async (_request: { readonly method: string; readonly url: string }) => ({
-      status: 200,
-      headers: {},
-      body: Buffer.from('{"success":true}'),
-      url: 'https://challenges.example.com/siteverify',
-      redirects: 0,
-    }));
+    const request = vi.fn(
+      async (_request: { readonly method: string; readonly url: string }) => ({
+        status: 200,
+        headers: {},
+        body: Buffer.from('{"success":true}'),
+        url: 'https://challenges.example.com/siteverify',
+        redirects: 0,
+      })
+    );
     const { fastify } = sources(7, { request });
     const provider = createServerBotChallenge(fastify, async () => REALM);
-    const params = await provider.params({ realmId: REALM_ID, clientId: 'web' });
-    expect(params).toEqual({ provider: 'hosted', name: 'turnstile', site_key: '0x4AAAAAAA' });
-    expect(await provider.verify({ realmId: REALM_ID, params, token: 'a-token' })).toBe(true);
+    const params = await provider.params({
+      realmId: REALM_ID,
+      clientId: 'web',
+    });
+    expect(params).toEqual({
+      provider: 'hosted',
+      name: 'turnstile',
+      site_key: '0x4AAAAAAA',
+    });
+    expect(
+      await provider.verify({ realmId: REALM_ID, params, token: 'a-token' })
+    ).toBe(true);
     expect(request).toHaveBeenCalledTimes(1);
     expect(request.mock.calls[0]?.[0]).toMatchObject({
       method: 'POST',
@@ -93,24 +116,41 @@ describe('createServerBotChallenge (#643)', () => {
       BOT_CHALLENGE_HOSTED_NAME: 'turnstile',
       BOT_CHALLENGE_HOSTED_SITE_KEY: '0x4AAAAAAA',
       BOT_CHALLENGE_HOSTED_SECRET: 'operator-secret',
-      BOT_CHALLENGE_HOSTED_VERIFY_URL: 'https://challenges.example.com/siteverify',
+      BOT_CHALLENGE_HOSTED_VERIFY_URL:
+        'https://challenges.example.com/siteverify',
     });
     const request = vi.fn();
     const { fastify } = sources(1, { request });
     const provider = createServerBotChallenge(fastify, async () => REALM);
     for (const flow of [undefined, 'register'] as const) {
       expect(
-        await provider.params({ realmId: REALM_ID, clientId: 'web', ...(flow ? { flow } : {}) })
+        await provider.params({
+          realmId: REALM_ID,
+          clientId: 'web',
+          ...(flow ? { flow } : {}),
+        })
       ).toMatchObject({ provider: 'hosted' });
     }
-    const params = await provider.params({ realmId: REALM_ID, clientId: 'web', flow: 'reset' });
+    const params = await provider.params({
+      realmId: REALM_ID,
+      clientId: 'web',
+      flow: 'reset',
+    });
     expect(params).toMatchObject({ provider: 'pow', difficulty: 1 });
     // Its answer is checked in process, never sent to the hosted provider.
     let nonce = 0;
-    while (!(await provider.verify({ realmId: REALM_ID, params, token: String(nonce) }))) {
+    while (
+      !(await provider.verify({
+        realmId: REALM_ID,
+        params,
+        token: String(nonce),
+      }))
+    ) {
       nonce += 1;
     }
-    expect(await provider.verify({ realmId: REALM_ID, params, token: 'x' })).toBe(false);
+    expect(
+      await provider.verify({ realmId: REALM_ID, params, token: 'x' })
+    ).toBe(false);
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -120,30 +160,51 @@ describe('createServerBotChallenge (#643)', () => {
       BOT_CHALLENGE_HOSTED_NAME: 'turnstile',
       BOT_CHALLENGE_HOSTED_SITE_KEY: '0x4AAAAAAA',
       BOT_CHALLENGE_HOSTED_SECRET: 'operator-secret',
-      BOT_CHALLENGE_HOSTED_VERIFY_URL: 'https://challenges.example.com/siteverify',
+      BOT_CHALLENGE_HOSTED_VERIFY_URL:
+        'https://challenges.example.com/siteverify',
     });
     const { fastify } = sources(7);
-    expect(() => createServerBotChallenge(fastify, async () => REALM)).toThrow(TypeError);
+    expect(() => createServerBotChallenge(fastify, async () => REALM)).toThrow(
+      TypeError
+    );
   });
 });
 
 describe('registrationChallengeRequired (#643)', () => {
   it('asks for the challenge when the realm or the client does, and only then', () => {
-    expect(registrationChallengeRequired({ requiredAtSignUp: false }, undefined)).toBe(false);
-    expect(registrationChallengeRequired({ requiredAtSignUp: false }, null)).toBe(false);
     expect(
-      registrationChallengeRequired({ requiredAtSignUp: false }, { registrationChallenge: null })
+      registrationChallengeRequired({ requiredAtSignUp: false }, undefined)
     ).toBe(false);
     expect(
-      registrationChallengeRequired({ requiredAtSignUp: false }, { registrationChallenge: false })
+      registrationChallengeRequired({ requiredAtSignUp: false }, null)
     ).toBe(false);
     expect(
-      registrationChallengeRequired({ requiredAtSignUp: false }, { registrationChallenge: true })
+      registrationChallengeRequired(
+        { requiredAtSignUp: false },
+        { registrationChallenge: null }
+      )
+    ).toBe(false);
+    expect(
+      registrationChallengeRequired(
+        { requiredAtSignUp: false },
+        { registrationChallenge: false }
+      )
+    ).toBe(false);
+    expect(
+      registrationChallengeRequired(
+        { requiredAtSignUp: false },
+        { registrationChallenge: true }
+      )
     ).toBe(true);
-    expect(registrationChallengeRequired({ requiredAtSignUp: true }, undefined)).toBe(true);
+    expect(
+      registrationChallengeRequired({ requiredAtSignUp: true }, undefined)
+    ).toBe(true);
     // A client's `false` does not lift the realm's requirement.
     expect(
-      registrationChallengeRequired({ requiredAtSignUp: true }, { registrationChallenge: false })
+      registrationChallengeRequired(
+        { requiredAtSignUp: true },
+        { registrationChallenge: false }
+      )
     ).toBe(true);
   });
 });

@@ -34,10 +34,16 @@ import {
  */
 describe('grant-type and token-type URNs', () => {
   it('spells every URN exactly as registered', () => {
-    expect(JWT_BEARER_GRANT_TYPE).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
-    expect(TOKEN_EXCHANGE_GRANT_TYPE).toBe('urn:ietf:params:oauth:grant-type:token-exchange');
+    expect(JWT_BEARER_GRANT_TYPE).toBe(
+      'urn:ietf:params:oauth:grant-type:jwt-bearer'
+    );
+    expect(TOKEN_EXCHANGE_GRANT_TYPE).toBe(
+      'urn:ietf:params:oauth:grant-type:token-exchange'
+    );
     expect(TOKEN_TYPE_ID_JAG).toBe('urn:ietf:params:oauth:token-type:id-jag');
-    expect(TOKEN_TYPE_ID_TOKEN).toBe('urn:ietf:params:oauth:token-type:id_token');
+    expect(TOKEN_TYPE_ID_TOKEN).toBe(
+      'urn:ietf:params:oauth:token-type:id_token'
+    );
     expect(CLIENT_ASSERTION_TYPE_JWT_BEARER).toBe(
       'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
     );
@@ -107,15 +113,18 @@ describe('tokenExchangeBodySchema — jwt-bearer grant (ID-JAG consume)', () => 
   });
 
   it('rejects a jwt-bearer request with no assertion', () => {
-    expect(tokenExchangeBodySchema.safeParse({ grant_type: JWT_BEARER_GRANT_TYPE }).success).toBe(
-      false
-    );
+    expect(
+      tokenExchangeBodySchema.safeParse({ grant_type: JWT_BEARER_GRANT_TYPE })
+        .success
+    ).toBe(false);
   });
 
   it('rejects an empty assertion', () => {
     expect(
-      tokenExchangeBodySchema.safeParse({ grant_type: JWT_BEARER_GRANT_TYPE, assertion: '' })
-        .success
+      tokenExchangeBodySchema.safeParse({
+        grant_type: JWT_BEARER_GRANT_TYPE,
+        assertion: '',
+      }).success
     ).toBe(false);
   });
 
@@ -150,8 +159,11 @@ describe('tokenExchangeBodySchema — jwt-bearer grant (ID-JAG consume)', () => 
 
   it('still rejects an unknown grant_type at the union level', () => {
     expect(
-      tokenExchangeBodySchema.safeParse({ grant_type: 'password', username: 'a', password: 'b' })
-        .success
+      tokenExchangeBodySchema.safeParse({
+        grant_type: 'password',
+        username: 'a',
+        password: 'b',
+      }).success
     ).toBe(false);
   });
 });
@@ -168,7 +180,10 @@ describe('client_assertion parameters on every grant (RFC 7523 §2.2, #384)', ()
       },
     ],
     ['client_credentials', { grant_type: 'client_credentials' }],
-    ['refresh_token', { grant_type: 'refresh_token', refresh_token: 'a'.repeat(64) }],
+    [
+      'refresh_token',
+      { grant_type: 'refresh_token', refresh_token: 'a'.repeat(64) },
+    ],
     [
       'token-exchange',
       {
@@ -180,28 +195,36 @@ describe('client_assertion parameters on every grant (RFC 7523 §2.2, #384)', ()
     ['jwt-bearer', { grant_type: JWT_BEARER_GRANT_TYPE, assertion: 'a.b.c' }],
   ];
 
-  it.each(bodies)('carries client_assertion through the %s grant body', (_name, base) => {
-    const parsed = tokenExchangeBodySchema.safeParse({
-      ...base,
-      client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
-      client_assertion: 'a.b.c',
-    });
+  it.each(bodies)(
+    'carries client_assertion through the %s grant body',
+    (_name, base) => {
+      const parsed = tokenExchangeBodySchema.safeParse({
+        ...base,
+        client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        client_assertion: 'a.b.c',
+      });
 
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      const data = parsed.data as Record<string, unknown>;
-      // If these were stripped, private_key_jwt would silently degrade to
-      // "no credentials presented" on that grant.
-      expect(data['client_assertion']).toBe('a.b.c');
-      expect(data['client_assertion_type']).toBe(CLIENT_ASSERTION_TYPE_JWT_BEARER);
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        const data = parsed.data as Record<string, unknown>;
+        // If these were stripped, private_key_jwt would silently degrade to
+        // "no credentials presented" on that grant.
+        expect(data['client_assertion']).toBe('a.b.c');
+        expect(data['client_assertion_type']).toBe(
+          CLIENT_ASSERTION_TYPE_JWT_BEARER
+        );
+      }
     }
-  });
+  );
 
-  it.each(bodies)('still parses the %s grant with no client credentials at all', (_name, base) => {
-    // Requirement lives in the handler (so failures surface as
-    // `invalid_client`, not a Zod 400), never in the schema.
-    expect(tokenExchangeBodySchema.safeParse(base).success).toBe(true);
-  });
+  it.each(bodies)(
+    'still parses the %s grant with no client credentials at all',
+    (_name, base) => {
+      // Requirement lives in the handler (so failures surface as
+      // `invalid_client`, not a Zod 400), never in the schema.
+      expect(tokenExchangeBodySchema.safeParse(base).success).toBe(true);
+    }
+  );
 
   it('rejects an oversized client_assertion', () => {
     const parsed = tokenExchangeBodySchema.safeParse({
@@ -247,9 +270,10 @@ describe('idJagTokenResponseSchema (ADR-011 mint side)', () => {
     // RFC 8693 §2.2.1 mandates `N_A` when the issued token is not a bearer
     // token. Emitting `Bearer` would invite clients to send the assertion to a
     // protected resource instead of to the target AS.
-    expect(idJagTokenResponseSchema.safeParse({ ...minted, token_type: 'Bearer' }).success).toBe(
-      false
-    );
+    expect(
+      idJagTokenResponseSchema.safeParse({ ...minted, token_type: 'Bearer' })
+        .success
+    ).toBe(false);
   });
 
   it('rejects a mismatched issued_token_type', () => {
@@ -267,7 +291,10 @@ describe('idJagTokenResponseSchema (ADR-011 mint side)', () => {
   });
 
   it('drops a refresh_token — an ID-JAG is single-use and short-lived', () => {
-    const parsed = idJagTokenResponseSchema.safeParse({ ...minted, refresh_token: 'nope' });
+    const parsed = idJagTokenResponseSchema.safeParse({
+      ...minted,
+      refresh_token: 'nope',
+    });
 
     expect(parsed.success).toBe(true);
     if (parsed.success) {
@@ -303,7 +330,9 @@ describe('tokenEndpointResponseSchema', () => {
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.token_type).toBe('Bearer');
-      expect((parsed.data as Record<string, unknown>)['refresh_token']).toBe('r'.repeat(64));
+      expect((parsed.data as Record<string, unknown>)['refresh_token']).toBe(
+        'r'.repeat(64)
+      );
     }
   });
 
@@ -341,16 +370,24 @@ describe('redirect_uri and resource reach the handler as sent (exactUrl)', () =>
 
   it('/authorize refuses a tab or line break inside redirect_uri instead of stripping it into a match', () => {
     for (const redirect_uri of withControl) {
-      expect(authorizeQuerySchema.safeParse({ ...authorize, redirect_uri }).success).toBe(false);
-      expect(redirectUriMatchesRegistered(redirect_uri, registered)).toBe(false);
+      expect(
+        authorizeQuerySchema.safeParse({ ...authorize, redirect_uri }).success
+      ).toBe(false);
+      expect(redirectUriMatchesRegistered(redirect_uri, registered)).toBe(
+        false
+      );
     }
   });
 
   it('/authorize passes a valid redirect_uri on unchanged, ends trimmed', () => {
     const parse = (redirect_uri: string) =>
       authorizeQuerySchema.parse({ ...authorize, redirect_uri }).redirect_uri;
-    expect(parse('https://app.example.com/cb')).toBe('https://app.example.com/cb');
-    expect(parse('https://app.example.com/cb\r\n')).toBe('https://app.example.com/cb');
+    expect(parse('https://app.example.com/cb')).toBe(
+      'https://app.example.com/cb'
+    );
+    expect(parse('https://app.example.com/cb\r\n')).toBe(
+      'https://app.example.com/cb'
+    );
   });
 
   it('refuses a tab or line break inside an RFC 8707 resource on /authorize and /token', () => {
@@ -386,19 +423,28 @@ describe('redirect_uri and resource reach the handler as sent (exactUrl)', () =>
  * `invalid_grant` for a browser code instead of a validation error.
  */
 describe('tokenExchangeAuthCodeBodySchema — redirect_uri', () => {
-  const body = { grant_type: 'authorization_code', code: 'c', code_verifier: 'A'.repeat(43) };
+  const body = {
+    grant_type: 'authorization_code',
+    code: 'c',
+    code_verifier: 'A'.repeat(43),
+  };
 
   it.each([
     ['absent', {}],
     ['empty', { redirect_uri: '' }],
     ['present', { redirect_uri: 'https://app.example.com/cb' }],
   ])('accepts a request with the parameter %s', (_label, extra) => {
-    expect(tokenExchangeAuthCodeBodySchema.safeParse({ ...body, ...extra }).success).toBe(true);
+    expect(
+      tokenExchangeAuthCodeBodySchema.safeParse({ ...body, ...extra }).success
+    ).toBe(true);
   });
 
   it('still refuses a value that is not a string', () => {
     expect(
-      tokenExchangeAuthCodeBodySchema.safeParse({ ...body, redirect_uri: ['a'] }).success
+      tokenExchangeAuthCodeBodySchema.safeParse({
+        ...body,
+        redirect_uri: ['a'],
+      }).success
     ).toBe(false);
   });
 });
@@ -413,7 +459,9 @@ describe('tokenExchangePkceLessAuthCodeBodySchema', () => {
   const body = { grant_type: 'authorization_code', code: 'c' };
 
   it('accepts a body without code_verifier, which the route’s schema refuses', () => {
-    expect(tokenExchangePkceLessAuthCodeBodySchema.safeParse(body).success).toBe(true);
+    expect(
+      tokenExchangePkceLessAuthCodeBodySchema.safeParse(body).success
+    ).toBe(true);
     expect(tokenExchangeAuthCodeBodySchema.safeParse(body).success).toBe(false);
   });
 
@@ -423,17 +471,23 @@ describe('tokenExchangePkceLessAuthCodeBodySchema', () => {
     ['a short verifier', 'short'],
   ])('refuses a body with %s', (_label, codeVerifier) => {
     expect(
-      tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, code_verifier: codeVerifier })
-        .success
+      tokenExchangePkceLessAuthCodeBodySchema.safeParse({
+        ...body,
+        code_verifier: codeVerifier,
+      }).success
     ).toBe(false);
   });
 
   it('refuses every other fault the route’s schema refuses', () => {
-    expect(tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, code: '' }).success).toBe(
-      false
-    );
     expect(
-      tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, redirect_uri: ['a'] }).success
+      tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, code: '' })
+        .success
+    ).toBe(false);
+    expect(
+      tokenExchangePkceLessAuthCodeBodySchema.safeParse({
+        ...body,
+        redirect_uri: ['a'],
+      }).success
     ).toBe(false);
   });
 });
@@ -456,7 +510,8 @@ describe('authorizeQuerySchema — max_age', () => {
     code_challenge: 'A'.repeat(43),
     code_challenge_method: 'S256',
   } as const;
-  const maxAgeOf = (max_age: unknown) => authorizeQuerySchema.safeParse({ ...authorize, max_age });
+  const maxAgeOf = (max_age: unknown) =>
+    authorizeQuerySchema.safeParse({ ...authorize, max_age });
 
   it('accepts a digit string (query string, form body) and a JSON number', () => {
     expect(maxAgeOf('300').data?.max_age).toBe(300);
@@ -467,7 +522,17 @@ describe('authorizeQuerySchema — max_age', () => {
   });
 
   it('refuses anything else', () => {
-    for (const value of ['-1', '1.5', '1e3', ' 300', '315360001', true, null, {}, ['300']]) {
+    for (const value of [
+      '-1',
+      '1.5',
+      '1e3',
+      ' 300',
+      '315360001',
+      true,
+      null,
+      {},
+      ['300'],
+    ]) {
       expect(maxAgeOf(value).success, JSON.stringify(value)).toBe(false);
     }
   });
@@ -500,10 +565,17 @@ describe('authorizeQuerySchema — prompt', () => {
     code_challenge: 'A'.repeat(43),
     code_challenge_method: 'S256',
   } as const;
-  const promptOf = (prompt: unknown) => authorizeQuerySchema.safeParse({ ...authorize, prompt });
+  const promptOf = (prompt: unknown) =>
+    authorizeQuerySchema.safeParse({ ...authorize, prompt });
 
   it('accepts select_account, as it accepts none, login, consent and create', () => {
-    for (const value of ['select_account', 'none', 'login', 'consent', 'create']) {
+    for (const value of [
+      'select_account',
+      'none',
+      'login',
+      'consent',
+      'create',
+    ]) {
       expect(promptOf(value).data?.prompt, value).toBe(value);
     }
   });
@@ -520,7 +592,14 @@ describe('authorizeQuerySchema — prompt', () => {
   });
 
   it('refuses none combined with any other value, and a value it does not know', () => {
-    for (const value of ['none login', 'consent none', 'none create', 'none none', 'unknown', '']) {
+    for (const value of [
+      'none login',
+      'consent none',
+      'none create',
+      'none none',
+      'unknown',
+      '',
+    ]) {
       expect(promptOf(value).success, value).toBe(false);
     }
   });
@@ -546,7 +625,14 @@ describe('authorizeQuerySchema — dpop_jkt', () => {
     authorizeQuerySchema.safeParse({ ...authorize, dpop_jkt });
 
   it('accepts a string of any length and a repeated parameter, as before', () => {
-    for (const value of [JKT, 'not-a-thumbprint', 'x'.repeat(5000), [JKT, JKT], [JKT], undefined]) {
+    for (const value of [
+      JKT,
+      'not-a-thumbprint',
+      'x'.repeat(5000),
+      [JKT, JKT],
+      [JKT],
+      undefined,
+    ]) {
       const parsed = dpopJktOf(value);
       expect(parsed.success, JSON.stringify(value)).toBe(true);
       expect(parsed.data?.dpop_jkt).toEqual(value);
@@ -555,7 +641,16 @@ describe('authorizeQuerySchema — dpop_jkt', () => {
 
   it('refuses every other shape', () => {
     const tooMany = Array.from({ length: 11 }, () => JKT);
-    for (const value of [42, true, null, {}, { a: JKT }, [JKT, 1], [[JKT]], tooMany]) {
+    for (const value of [
+      42,
+      true,
+      null,
+      {},
+      { a: JKT },
+      [JKT, 1],
+      [[JKT]],
+      tooMany,
+    ]) {
       expect(dpopJktOf(value).success, JSON.stringify(value)).toBe(false);
     }
   });
@@ -589,7 +684,9 @@ describe('authorizeQuerySchema — dpop_jkt', () => {
  * is parsed several times on the CIMD path.
  */
 describe('URIs and client_id are bounded before anything parses them', () => {
-  const cjkHost = Array.from({ length: 1000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('');
+  const cjkHost = Array.from({ length: 1000 }, (_, i) =>
+    String.fromCodePoint(0x4e00 + i)
+  ).join('');
   const cjkUrl = `https://${cjkHost}/`;
   const longUrl = `https://api.example.com/${'a'.repeat(2048)}`;
   const authorize = {
@@ -611,7 +708,12 @@ describe('URIs and client_id are bounded before anything parses them', () => {
 
   it('refuses a non-ASCII or over-long resource without parsing it', () => {
     const parses = urlParses(() => {
-      for (const resource of [cjkUrl, longUrl, Array(10).fill(cjkUrl), Array(10).fill(longUrl)]) {
+      for (const resource of [
+        cjkUrl,
+        longUrl,
+        Array(10).fill(cjkUrl),
+        Array(10).fill(longUrl),
+      ]) {
         expect(resourceParamSchema.safeParse(resource).success).toBe(false);
       }
     });
@@ -622,7 +724,11 @@ describe('URIs and client_id are bounded before anything parses them', () => {
     const parses = urlParses(() => {
       for (const redirect_uri of [cjkUrl, longUrl]) {
         expect(
-          authorizeQuerySchema.safeParse({ ...authorize, client_id: 'c1', redirect_uri }).success
+          authorizeQuerySchema.safeParse({
+            ...authorize,
+            client_id: 'c1',
+            redirect_uri,
+          }).success
         ).toBe(false);
       }
     });
@@ -634,7 +740,8 @@ describe('URIs and client_id are bounded before anything parses them', () => {
       for (const field of ['client_uri', 'logo_uri', 'tos_uri', 'policy_uri']) {
         for (const value of [cjkUrl, longUrl]) {
           expect(
-            dynamicClientRegistrationRequestSchema.safeParse({ [field]: value }).success,
+            dynamicClientRegistrationRequestSchema.safeParse({ [field]: value })
+              .success,
             field
           ).toBe(false);
         }
@@ -650,10 +757,14 @@ describe('URIs and client_id are bounded before anything parses them', () => {
     const cimd = `https://app.example.com/${'a'.repeat(2048 - 'https://app.example.com/'.length)}`;
     const token = { grant_type: 'client_credentials' } as const;
     const parsers: Array<(clientId: string) => boolean> = [
-      (client_id) => authorizeQuerySchema.safeParse({ ...authorize, client_id }).success,
-      (client_id) => tokenExchangeBodySchema.safeParse({ ...token, client_id }).success,
-      (client_id) => introspectRequestSchema.safeParse({ token: 't', client_id }).success,
-      (client_id) => revokeRequestSchema.safeParse({ token: 't', client_id }).success,
+      (client_id) =>
+        authorizeQuerySchema.safeParse({ ...authorize, client_id }).success,
+      (client_id) =>
+        tokenExchangeBodySchema.safeParse({ ...token, client_id }).success,
+      (client_id) =>
+        introspectRequestSchema.safeParse({ token: 't', client_id }).success,
+      (client_id) =>
+        revokeRequestSchema.safeParse({ token: 't', client_id }).success,
     ];
 
     for (const parse of parsers) {
@@ -674,19 +785,32 @@ describe('URIs and client_id are bounded before anything parses them', () => {
 describe('scope is bounded on every token grant', () => {
   const grants: Array<[string, Record<string, unknown>]> = [
     ['client_credentials', { grant_type: 'client_credentials' }],
-    ['refresh_token', { grant_type: 'refresh_token', refresh_token: 'a'.repeat(64) }],
+    [
+      'refresh_token',
+      { grant_type: 'refresh_token', refresh_token: 'a'.repeat(64) },
+    ],
     [
       'token exchange',
-      { grant_type: TOKEN_EXCHANGE_GRANT_TYPE, subject_token: 't', subject_token_type: 't' },
+      {
+        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+        subject_token: 't',
+        subject_token_type: 't',
+      },
     ],
     ['jwt-bearer', { grant_type: JWT_BEARER_GRANT_TYPE, assertion: 'a.b.c' }],
   ];
 
-  it.each(grants)('%s accepts a scope at the bound and refuses one past it', (_grant, body) => {
-    const atBound = 'a'.repeat(OAUTH_SCOPE_PARAM_MAX_LENGTH);
-    expect(tokenExchangeBodySchema.safeParse({ ...body, scope: atBound }).success).toBe(true);
-    expect(tokenExchangeBodySchema.safeParse({ ...body, scope: `${atBound}a` }).success).toBe(
-      false
-    );
-  });
+  it.each(grants)(
+    '%s accepts a scope at the bound and refuses one past it',
+    (_grant, body) => {
+      const atBound = 'a'.repeat(OAUTH_SCOPE_PARAM_MAX_LENGTH);
+      expect(
+        tokenExchangeBodySchema.safeParse({ ...body, scope: atBound }).success
+      ).toBe(true);
+      expect(
+        tokenExchangeBodySchema.safeParse({ ...body, scope: `${atBound}a` })
+          .success
+      ).toBe(false);
+    }
+  );
 });

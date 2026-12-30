@@ -2,7 +2,10 @@ import { normalizeIP, type RateLimitOptions } from '@fastify/rate-limit';
 import type { FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { createPeerAddressList, type PeerAddressList } from './peer-address-list';
+import {
+  createPeerAddressList,
+  type PeerAddressList,
+} from './peer-address-list';
 
 /**
  * THE FIRST-PARTY BACKEND PEER CAP (ADR-017 Decision 7, #646).
@@ -34,7 +37,9 @@ export interface FirstPartyBackendPeers {
 /** The settings {@link firstPartyBackendPeers} reads. */
 export type FirstPartyBackendPeerConfig = Pick<
   typeof env,
-  'FIRST_PARTY_LOGIN_ENABLED' | 'FIRST_PARTY_BACKEND_PEERS' | 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'
+  | 'FIRST_PARTY_LOGIN_ENABLED'
+  | 'FIRST_PARTY_BACKEND_PEERS'
+  | 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'
 >;
 
 /**
@@ -47,7 +52,8 @@ export function firstPartyBackendPeers(
 ): FirstPartyBackendPeers | undefined {
   if (!config.FIRST_PARTY_LOGIN_ENABLED) return undefined;
   const max = config.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT;
-  if (config.FIRST_PARTY_BACKEND_PEERS.length === 0 || max === undefined) return undefined;
+  if (config.FIRST_PARTY_BACKEND_PEERS.length === 0 || max === undefined)
+    return undefined;
   return { list: createPeerAddressList(config.FIRST_PARTY_BACKEND_PEERS), max };
 }
 
@@ -55,7 +61,9 @@ export function firstPartyBackendPeers(
  * The parts of a route's `rateLimit` the cap replaces for a listed address:
  * its key function, its cap and its window, in milliseconds.
  */
-export type RouteRateLimit = Required<Pick<RateLimitOptions, 'keyGenerator'>> & {
+export type RouteRateLimit = Required<
+  Pick<RateLimitOptions, 'keyGenerator'>
+> & {
   readonly max: number | ((request: FastifyRequest, key: string) => number);
   readonly timeWindow: number;
 };
@@ -80,7 +88,9 @@ export function isFirstPartyBackendPeer(
  * from the per-address bucket of the route's own cap.
  */
 export function firstPartyBackendPeerKey(
-  request: Pick<FastifyRequest, 'ip'> & { readonly realm?: { readonly id: string } | null }
+  request: Pick<FastifyRequest, 'ip'> & {
+    readonly realm?: { readonly id: string } | null;
+  }
 ): string {
   return `${request.realm?.id ?? ''}:first-party-backend:${normalizeIP(request.ip, 128)}`;
 }
@@ -101,7 +111,9 @@ export function withFirstPartyBackendPeerCap(
   const routeKey = route.keyGenerator;
   /** A listed backend's own bucket, or the route's key for any other request. */
   const firstPartyBackendPeerAwareKey = (request: FastifyRequest) =>
-    isFirstPartyBackendPeer(request, peers) ? firstPartyBackendPeerKey(request) : routeKey(request);
+    isFirstPartyBackendPeer(request, peers)
+      ? firstPartyBackendPeerKey(request)
+      : routeKey(request);
   return {
     keyGenerator: firstPartyBackendPeerAwareKey,
     max: (request: FastifyRequest, key: string): number => {

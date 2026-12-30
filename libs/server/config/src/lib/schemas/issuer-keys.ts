@@ -102,7 +102,11 @@ const PRIVATE_JWK_MEMBERS: readonly string[] = Object.freeze([
  * `z.record` silently loses while copying, so an entry the operator wrote would
  * vanish without a word. No issuer is legitimately named any of these.
  */
-const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const PROTOTYPE_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * One public JWK.
@@ -130,7 +134,8 @@ const publicJwkSchema = z
 const issuerIdentifierSchema = z
   .url({
     protocol: /^https$/,
-    error: 'Each OID4VP_ISSUER_JWKS key must be an absolute https:// issuer identifier',
+    error:
+      'Each OID4VP_ISSUER_JWKS key must be an absolute https:// issuer identifier',
   })
   .max(MAX_ISSUER_LENGTH);
 
@@ -139,7 +144,10 @@ const perIssuerKeySetSchema = z.record(
   z
     .array(publicJwkSchema)
     .min(1, 'An issuer with no keys can never verify a credential')
-    .max(MAX_KEYS_PER_ISSUER, `An issuer may publish at most ${MAX_KEYS_PER_ISSUER} keys`)
+    .max(
+      MAX_KEYS_PER_ISSUER,
+      `An issuer may publish at most ${MAX_KEYS_PER_ISSUER} keys`
+    )
 );
 
 /**
@@ -159,10 +167,17 @@ const EMPTY_KEY_SETS: PerIssuerKeySets = Object.freeze(
   Object.create(null) as Record<string, readonly Record<string, unknown>[]>
 );
 
-function harden(parsed: Record<string, Record<string, unknown>[]>): PerIssuerKeySets {
-  const result = Object.create(null) as Record<string, readonly Record<string, unknown>[]>;
+function harden(
+  parsed: Record<string, Record<string, unknown>[]>
+): PerIssuerKeySets {
+  const result = Object.create(null) as Record<
+    string,
+    readonly Record<string, unknown>[]
+  >;
   for (const [issuer, jwks] of Object.entries(parsed)) {
-    result[issuer] = Object.freeze(jwks.map((jwk) => Object.freeze({ ...jwk })));
+    result[issuer] = Object.freeze(
+      jwks.map((jwk) => Object.freeze({ ...jwk }))
+    );
   }
   return Object.freeze(result);
 }
@@ -177,7 +192,10 @@ function harden(parsed: Record<string, Record<string, unknown>[]>): PerIssuerKey
  * degrade to "no keys", because "no keys" is also the legitimate default and the
  * operator would have no way to tell the two apart.
  */
-function parseIssuerJwks(raw: string | undefined, ctx: z.RefinementCtx): PerIssuerKeySets {
+function parseIssuerJwks(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): PerIssuerKeySets {
   if (raw === undefined || raw.trim() === '') return EMPTY_KEY_SETS;
 
   let decoded: unknown;
@@ -192,7 +210,11 @@ function parseIssuerJwks(raw: string | undefined, ctx: z.RefinementCtx): PerIssu
     return z.NEVER;
   }
 
-  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+  if (
+    decoded === null ||
+    typeof decoded !== 'object' ||
+    Array.isArray(decoded)
+  ) {
     ctx.addIssue({
       code: 'custom',
       message:

@@ -107,8 +107,14 @@ describe('the switch between a sign-in and a registration (#1079, real container
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      const code = 'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      const code =
+        'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
       mails.set(to, [
         ...(mails.get(to) ?? []),
         { template: mail.template, ...(code === undefined ? {} : { code }) },
@@ -140,19 +146,24 @@ describe('the switch between a sign-in and a registration (#1079, real container
    * policy store at the counter it has now, the resolver's host cache dropped
    * so the next request reads the row.
    */
-  async function realmPolicies(update: Record<string, Record<string, unknown>>): Promise<void> {
+  async function realmPolicies(
+    update: Record<string, Record<string, unknown>>
+  ): Promise<void> {
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
-    await server().policyStore.update(realmId, update, { expectedVersion: current.version });
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
+    await server().policyStore.update(realmId, update, {
+      expectedVersion: current.version,
+    });
     server().realmHostCache.clear();
   }
 
   /** The client's operator-set flow list (#640), as the seed manifest writes it. */
   async function clientFlows(flows: string[] | null): Promise<void> {
-    await query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      clientRowId,
-      flows === null ? null : JSON.stringify(flows),
-    ]);
+    await query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [clientRowId, flows === null ? null : JSON.stringify(flows)]
+    );
   }
 
   beforeEach(async (ctx) => {
@@ -207,7 +218,8 @@ describe('the switch between a sign-in and a registration (#1079, real container
         state: STATE,
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -217,7 +229,9 @@ describe('the switch between a sign-in and a registration (#1079, real container
   function interactionIdOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    const path = location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), location).toBe(true);
     const id = path.slice(CEREMONY_PAGE_PREFIX.length);
     expect(id).toMatch(INTERACTION_ID);
@@ -268,7 +282,10 @@ describe('the switch between a sign-in and a registration (#1079, real container
    */
   async function mailed(to: string, count = 1): Promise<SentMail> {
     const deadline = performance.now() + 5_000;
-    while ((mails.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (mails.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const sent = mails.get(to) ?? [];
@@ -305,17 +322,23 @@ describe('the switch between a sign-in and a registration (#1079, real container
 
     // The registration, as prompt=create runs it: the address, its code, the
     // new password.
-    const identified = await answer(jar, id, IDENTIFIER, { login_hint: NEW_EMAIL });
+    const identified = await answer(jar, id, IDENTIFIER, {
+      login_hint: NEW_EMAIL,
+    });
     expect(identified.statusCode, identified.body).toBe(303);
     const sent = await mailed(NEW_EMAIL);
     expect(sent.template).toBe('code');
     expect((await read(id)).step).toBe(EMAIL_CODE);
-    const coded = await answer(jar, id, EMAIL_CODE, { otp: sent.code as string });
+    const coded = await answer(jar, id, EMAIL_CODE, {
+      otp: sent.code as string,
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     const asked = await read(id);
     expect(asked.step).toBe(NEW_PASSWORD);
     expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
-    const registered = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const registered = await answer(jar, id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     expect(registered.statusCode, registered.body).toBe(303);
     const [credential] = await query<{ user_id: string }>(
       "SELECT user_id FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
@@ -328,7 +351,9 @@ describe('the switch between a sign-in and a registration (#1079, real container
     // code at its redirect URI with its state, redeemed with its verifier.
     const consentId = interactionIdOf(registered);
     expect((await read(consentId)).step).toBe(CONSENT);
-    const allowed = await answer(jar, consentId, CONSENT, { decision: 'allow' });
+    const allowed = await answer(jar, consentId, CONSENT, {
+      decision: 'allow',
+    });
     const callback = new URL(leavePageTarget(allowed));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('state')).toBe(STATE);
@@ -347,7 +372,9 @@ describe('the switch between a sign-in and a registration (#1079, real container
       }).toString(),
     });
     expect(token.statusCode, token.body).toBe(200);
-    const idToken = decodeJwtClaims((token.json() as { id_token: string }).id_token);
+    const idToken = decodeJwtClaims(
+      (token.json() as { id_token: string }).id_token
+    );
     expect(idToken['sub']).toBe(userId);
     // A registration is no sign-in (#662).
     expect(idToken).not.toHaveProperty('auth_time');
@@ -374,14 +401,30 @@ describe('the switch between a sign-in and a registration (#1079, real container
 
   describe('where it is not offered', () => {
     it.each([
-      ['the realm’s sign-up is off', () => realmPolicies({ accounts: { allowSignUp: false } }), {}],
-      ['the client’s hosted_flows name no register', () => clientFlows(null), {}],
+      [
+        'the realm’s sign-up is off',
+        () => realmPolicies({ accounts: { allowSignUp: false } }),
+        {},
+      ],
+      [
+        'the client’s hosted_flows name no register',
+        () => clientFlows(null),
+        {},
+      ],
       ['the client’s hosted_flows are empty', () => clientFlows([]), {}],
       ['the request has a max_age', async () => undefined, { max_age: '0' }],
-      ['the request has prompt=login', async () => undefined, { prompt: 'login' }],
+      [
+        'the request has prompt=login',
+        async () => undefined,
+        { prompt: 'login' },
+      ],
     ])(
       'neither offers nor takes it when %s',
-      async (_, close: () => Promise<unknown>, extra: Record<string, string>) => {
+      async (
+        _,
+        close: () => Promise<unknown>,
+        extra: Record<string, string>
+      ) => {
         await close();
         const jar = new CookieJar();
         const id = interactionIdOf(await authorize(jar, extra));
@@ -421,7 +464,10 @@ describe('the switch between a sign-in and a registration (#1079, real container
     const jar = new CookieJar();
     const id = interactionIdOf(await authorize(jar));
     await answer(jar, id, REGISTER);
-    expect(shown(await read(id))).toMatchObject({ step: IDENTIFIER, alternatives: [SIGN_IN] });
+    expect(shown(await read(id))).toMatchObject({
+      step: IDENTIFIER,
+      alternatives: [SIGN_IN],
+    });
 
     const back = await answer(jar, id, SIGN_IN);
     expect(back.statusCode, back.body).toBe(303);
@@ -433,16 +479,23 @@ describe('the switch between a sign-in and a registration (#1079, real container
     // A sign-in, not a registration: the password, no code mailed, and the
     // person signed in.
     const signIns = async () =>
-      (await query("SELECT 1 FROM events WHERE type = 'urn:qauth:event:user.signed_in:v1-rc.0'"))
-        .length;
+      (
+        await query(
+          "SELECT 1 FROM events WHERE type = 'urn:qauth:event:user.signed_in:v1-rc.0'"
+        )
+      ).length;
     const before = await signIns();
     await answer(jar, id, IDENTIFIER, { login_hint: EXISTING_EMAIL });
     expect((await read(id)).step).toBe(PASSWORD);
-    const signedIn = await answer(jar, id, PASSWORD, { password: E2E_PASSWORD });
+    const signedIn = await answer(jar, id, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
     expect(signedIn.statusCode, signedIn.body).toBe(303);
     // The new browser's notice may go out (#693), and no code does.
     expect(
-      (mails.get(EXISTING_EMAIL) ?? []).filter((mail) => mail.template !== 'new_device')
+      (mails.get(EXISTING_EMAIL) ?? []).filter(
+        (mail) => mail.template !== 'new_device'
+      )
     ).toEqual([]);
     expect(await signIns()).toBe(before + 1);
   }, 60_000);
@@ -455,7 +508,9 @@ describe('the switch between a sign-in and a registration (#1079, real container
       const jar = new CookieJar();
       const id = interactionIdOf(await authorize(jar, { login_hint: email }));
       const first = shown(await read(id));
-      const identified = await answer(jar, id, IDENTIFIER, { login_hint: email });
+      const identified = await answer(jar, id, IDENTIFIER, {
+        login_hint: email,
+      });
       expect(identified.statusCode, identified.body).toBe(303);
       return { first, next: shown(await read(id)) };
     };
@@ -463,7 +518,10 @@ describe('the switch between a sign-in and a registration (#1079, real container
     const known = await offers(EXISTING_EMAIL);
     const unknown = await offers(UNKNOWN_EMAIL);
     expect(known).toEqual(unknown);
-    expect(known.first).toMatchObject({ step: IDENTIFIER, alternatives: [REGISTER] });
+    expect(known.first).toMatchObject({
+      step: IDENTIFIER,
+      alternatives: [REGISTER],
+    });
     expect(known.next.step).toBe(PASSWORD);
   });
 });

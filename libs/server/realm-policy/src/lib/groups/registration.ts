@@ -11,7 +11,8 @@ const link = groupDocsLink('registration');
  * `@qauth-labs/shared-validation`; the realm row's CHECK
  * `realms_dynamic_registration_scopes_not_qauth` refuses the same).
  */
-const OPEN_SCOPE_PATTERN = /^(?![qQ][aA][uU][tT][hH]:)[\x21\x23-\x5B\x5D-\x7E]+$/;
+const OPEN_SCOPE_PATTERN =
+  /^(?![qQ][aA][uU][tT][hH]:)[\x21\x23-\x5B\x5D-\x7E]+$/;
 
 /** A DNS label: 1 to 63 letters, digits and inner hyphens. */
 const LABEL = '[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?';
@@ -26,7 +27,9 @@ const LABEL = '[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?';
  * check, so it never sees one, but the JSON Schema of the input views shows
  * this pattern to a writer, who may send one.
  */
-const TRUSTED_DOMAIN_PATTERN = new RegExp(`^(?:\\*\\.)?(?:${LABEL}\\.)+(?![0-9]+$)${LABEL}$`);
+const TRUSTED_DOMAIN_PATTERN = new RegExp(
+  `^(?:\\*\\.)?(?:${LABEL}\\.)+(?![0-9]+$)${LABEL}$`
+);
 
 /**
  * Client registration (`registration`, #514; read from the realm row by
@@ -108,7 +111,9 @@ export const REGISTRATION_POLICY_GROUP = {
       },
     }),
     trustedDomains: policyField(
-      z.array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN)).max(100),
+      z
+        .array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN))
+        .max(100),
       {
         seedEnv: 'CIMD_TRUSTED_DOMAINS',
         default: [],
@@ -125,7 +130,9 @@ export const REGISTRATION_POLICY_GROUP = {
       }
     ),
     deniedDomains: policyField(
-      z.array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN)).max(100),
+      z
+        .array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN))
+        .max(100),
       {
         seedEnv: null,
         default: [],

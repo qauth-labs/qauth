@@ -54,7 +54,11 @@ function derLength(length: number): Buffer {
 
 /** Wrap `content` in a DER TLV with the given tag. */
 function der(tag: number, content: Buffer): Buffer {
-  return Buffer.concat([Buffer.from([tag]), derLength(content.length), content]);
+  return Buffer.concat([
+    Buffer.from([tag]),
+    derLength(content.length),
+    content,
+  ]);
 }
 
 /** A context-specific constructed `[n]` wrapper. */
@@ -101,7 +105,10 @@ function ecdsaWithSha256(): Buffer {
 function commonName(value: string): Buffer {
   const attribute = der(
     TAG.SEQUENCE,
-    Buffer.concat([derOid('2.5.4.3'), der(TAG.UTF8_STRING, Buffer.from(value, 'utf8'))])
+    Buffer.concat([
+      derOid('2.5.4.3'),
+      der(TAG.UTF8_STRING, Buffer.from(value, 'utf8')),
+    ])
   );
   return der(TAG.SEQUENCE, der(TAG.SET, attribute));
 }
@@ -173,13 +180,16 @@ function keyUsageExtension(usages: readonly TestKeyUsage[]): Buffer {
     if (bit > highest) highest = bit;
   }
   // An empty BIT STRING is "no bits asserted": zero unused bits, zero content.
-  const content = highest < 0 ? Buffer.from([0x00]) : Buffer.from([7 - highest, byte]);
+  const content =
+    highest < 0 ? Buffer.from([0x00]) : Buffer.from([7 - highest, byte]);
   return extension('2.5.29.15', true, der(TAG.BIT_STRING, content));
 }
 
 /** `subjectAltName` holding `dNSName` entries (`[2] IMPLICIT IA5String`). */
 function subjectAltName(dnsNames: readonly string[]): Buffer {
-  const names = dnsNames.map((name) => der(0x80 | 2, Buffer.from(name, 'ascii')));
+  const names = dnsNames.map((name) =>
+    der(0x80 | 2, Buffer.from(name, 'ascii'))
+  );
   return extension('2.5.29.17', false, der(TAG.SEQUENCE, Buffer.concat(names)));
 }
 
@@ -191,7 +201,9 @@ export interface TestKeyPair {
 
 /** Generate an EC P-256 key pair. */
 export function generateTestKeyPair(): TestKeyPair {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { privateKey, publicKey } = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+  });
   return { privateKey, publicKey };
 }
 
@@ -223,7 +235,10 @@ export interface CreateTestCertificateOptions {
   /** `basicConstraints.pathLenConstraint`; omit for no limit. */
   readonly pathLength?: number;
   /** One more extension, by its dotted OID, with an empty SEQUENCE as its value. */
-  readonly extraExtension?: { readonly oid: string; readonly critical: boolean };
+  readonly extraExtension?: {
+    readonly oid: string;
+    readonly critical: boolean;
+  };
   /**
    * `keyUsage` bits to assert. Omit for a certificate with NO `keyUsage`
    * extension — the unconstrained case, which RFC 5280 §4.2.1.3 leaves
@@ -248,7 +263,9 @@ let nextSerial = 1;
  * @param options - see {@link CreateTestCertificateOptions}.
  * @returns the certificate plus its DER, PEM, `x5c` form and keys.
  */
-export function createTestCertificate(options: CreateTestCertificateOptions): TestCertificate {
+export function createTestCertificate(
+  options: CreateTestCertificateOptions
+): TestCertificate {
   const keys = options.keys ?? generateTestKeyPair();
   const notBefore = options.notBefore ?? new Date(Date.now() - 60_000);
   const notAfter = options.notAfter ?? new Date(Date.now() + 3_600_000);
@@ -256,10 +273,14 @@ export function createTestCertificate(options: CreateTestCertificateOptions): Te
   const signingKey = options.issuer?.keys.privateKey ?? keys.privateKey;
   const serial = options.serial ?? nextSerial++;
 
-  const extensions: Buffer[] = [basicConstraints(options.ca === true, options.pathLength)];
+  const extensions: Buffer[] = [
+    basicConstraints(options.ca === true, options.pathLength),
+  ];
   if (options.extraExtension !== undefined) {
     const { oid, critical } = options.extraExtension;
-    extensions.push(extension(oid, critical, der(TAG.SEQUENCE, Buffer.alloc(0))));
+    extensions.push(
+      extension(oid, critical, der(TAG.SEQUENCE, Buffer.alloc(0)))
+    );
   }
   if (options.keyUsage !== undefined) {
     extensions.push(keyUsageExtension(options.keyUsage));

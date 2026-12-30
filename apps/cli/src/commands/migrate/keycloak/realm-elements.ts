@@ -21,7 +21,9 @@ export class ClientLines {
   readonly #lines = new Map<string, ReportLine[]>();
 
   constructor(realm: KeycloakRealm) {
-    this.#known = new Set((realm.clients ?? []).map((client) => client.clientId));
+    this.#known = new Set(
+      (realm.clients ?? []).map((client) => client.clientId)
+    );
   }
 
   /** Whether the export has the client `clientId`. */
@@ -57,7 +59,9 @@ export interface UserCount extends People {
 /** Count the users of `source`, one of its files at a time. */
 export async function countUsers(source: KeycloakExport): Promise<UserCount> {
   const defaultRole = defaultRoleOf(source.realm);
-  const clientIds = new Set((source.realm.clients ?? []).map(({ clientId }) => clientId));
+  const clientIds = new Set(
+    (source.realm.clients ?? []).map(({ clientId }) => clientId)
+  );
   const idsOfClients = new Set<string>();
   const serviceAccountRoles = new Map<string, readonly string[]>();
   const attributes = new Set<string>();
@@ -70,8 +74,10 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
     for (const user of page.users) {
       if (!isServiceAccount(user)) {
         people += 1;
-        if (typeof user.id === 'string' && clientIds.has(user.id)) idsOfClients.add(user.id);
-        for (const name of Object.keys(user.attributes ?? {})) attributes.add(name);
+        if (typeof user.id === 'string' && clientIds.has(user.id))
+          idsOfClients.add(user.id);
+        for (const name of Object.keys(user.attributes ?? {}))
+          attributes.add(name);
         const address = addressOf(user);
         if (address === undefined) continue;
         if (addresses.has(address)) sharedAddresses.add(address);
@@ -82,24 +88,41 @@ export async function countUsers(source: KeycloakExport): Promise<UserCount> {
         realm: user.realmRoles?.filter((role) => role !== defaultRole),
         client: user.clientRoles,
       }).map(shownRole);
-      if (roles.length > 0) serviceAccountRoles.set(user.serviceAccountClientId as string, roles);
+      if (roles.length > 0)
+        serviceAccountRoles.set(user.serviceAccountClientId as string, roles);
     }
   }
-  return { people, sharedAddresses, federated, idsOfClients, attributes, serviceAccountRoles };
+  return {
+    people,
+    sharedAddresses,
+    federated,
+    idsOfClients,
+    attributes,
+    serviceAccountRoles,
+  };
 }
 
 const KEY_PROVIDER = 'org.keycloak.keys.KeyProvider';
 
 /** The settings of a key provider that hold its private key, or the way to it. */
-const KEY_MATERIAL = ['privateKey', 'secret', 'keystorePassword', 'keyPassword'];
+const KEY_MATERIAL = [
+  'privateKey',
+  'secret',
+  'keystorePassword',
+  'keyPassword',
+];
 
 /** The settings of a component that hold a secret: a key's, and the password of a directory's account. */
 const COMPONENT_SECRETS = [...KEY_MATERIAL, 'bindCredential'];
 
 /** The secrets of the realm itself: its mail server's, its identity providers' and its components'. */
-export const realmSecrets = (realm: KeycloakRealm): (string | null | undefined)[] => [
+export const realmSecrets = (
+  realm: KeycloakRealm
+): (string | null | undefined)[] => [
   realm.smtpServer?.['password'],
-  ...(realm.identityProviders ?? []).map((provider) => provider.config?.['clientSecret']),
+  ...(realm.identityProviders ?? []).map(
+    (provider) => provider.config?.['clientSecret']
+  ),
   ...Object.values(realm.components ?? {}).flatMap((components) =>
     components.flatMap((component) =>
       COMPONENT_SECRETS.flatMap((name) => component.config?.[name] ?? [])
@@ -113,19 +136,29 @@ export const realmSecrets = (realm: KeycloakRealm): (string | null | undefined)[
  * secret in clear is enough for it not to be: the report says of a partial
  * export that it holds none, and somebody may share it for that.
  */
-export function isPartialExport(realm: KeycloakRealm, count: UserCount): boolean {
+export function isPartialExport(
+  realm: KeycloakRealm,
+  count: UserCount
+): boolean {
   if (count.people > 0 || count.federated > 0) return false;
   const keyProviders = realm.components?.[KEY_PROVIDER] ?? [];
   const keys = keyProviders.flatMap((provider) =>
     KEY_MATERIAL.flatMap((name) => provider.config?.[name] ?? [])
   );
   const configs = Object.values(realm.components ?? {}).flatMap((components) =>
-    components.flatMap((component) => Object.values(component.config ?? {}).flat())
+    components.flatMap((component) =>
+      Object.values(component.config ?? {}).flat()
+    )
   );
-  const secrets = [...realmSecrets(realm), ...(realm.clients ?? []).map((client) => client.secret)];
+  const secrets = [
+    ...realmSecrets(realm),
+    ...(realm.clients ?? []).map((client) => client.secret),
+  ];
   if (clearSecrets(secrets).length > 0) return false;
   return (
-    [...secrets, ...configs].some((secret) => secretState(secret) === 'masked') ||
+    [...secrets, ...configs].some(
+      (secret) => secretState(secret) === 'masked'
+    ) ||
     (keyProviders.length > 0 && keys.every(isOff))
   );
 }
@@ -154,7 +187,8 @@ function eachOf<T>(
   ledger.claim(member);
   for (const entry of list) {
     const named = line(entry);
-    if (named !== undefined) ledger.add(member, named[1], elementOf(member, named[0]));
+    if (named !== undefined)
+      ledger.add(member, named[1], elementOf(member, named[0]));
   }
 }
 
@@ -162,7 +196,10 @@ function eachOf<T>(
 function scopeMappings({ realm, ledger, clients, secrets }: Context): void {
   const scopeMapping = (
     member: 'scopeMappings' | 'clientScopeMappings',
-    mapping: { readonly client?: string | null; readonly clientScope?: string | null },
+    mapping: {
+      readonly client?: string | null;
+      readonly clientScope?: string | null;
+    },
     index: number
   ): void => {
     const client = mapping.client ?? undefined;
@@ -171,7 +208,8 @@ function scopeMappings({ realm, ledger, clients, secrets }: Context): void {
         member,
         {
           status: 'dropped',
-          detail: 'It says which people get this client scope: see `clientScopes`.',
+          detail:
+            'It says which people get this client scope: see `clientScopes`.',
         },
         elementNamed(member, mapping.clientScope ?? '', index, secrets)
       );
@@ -191,7 +229,9 @@ function scopeMappings({ realm, ledger, clients, secrets }: Context): void {
     if (value === undefined) continue;
     if (isOff(value)) ledger.add(member, OFF);
     else ledger.claim(member);
-    const mappings = Array.isArray(value) ? value : Object.values(value ?? {}).flat();
+    const mappings = Array.isArray(value)
+      ? value
+      : Object.values(value ?? {}).flat();
     mappings.forEach((mapping, index) => scopeMapping(member, mapping, index));
   }
 }
@@ -227,8 +267,14 @@ function users(context: Context, count: UserCount, partial: boolean): void {
       detail:
         'The roles of the client’s service account, which this command does not carry over. Say what the app may do with scopes, or give the client the roles on its Roles tab: a role mapper puts them in its tokens.',
     };
-    if (!clients.add(clientId, { element: 'serviceAccount.roles', ...finding })) {
-      ledger.add('users', finding, elementOf('users', `service-account-${clientId}`));
+    if (
+      !clients.add(clientId, { element: 'serviceAccount.roles', ...finding })
+    ) {
+      ledger.add(
+        'users',
+        finding,
+        elementOf('users', `service-account-${clientId}`)
+      );
     }
   }
 }
@@ -276,22 +322,35 @@ function components({ realm, ledger }: Context): void {
   // Keycloak gives every realm it creates such rules. An export with other
   // components and none of these is of a realm that takes any app, as QAuth does.
   if (isOff(realm.components)) {
-    ledger.add('components', OPEN_REGISTRATION, elementOf('components', REGISTRATION_POLICY));
+    ledger.add(
+      'components',
+      OPEN_REGISTRATION,
+      elementOf('components', REGISTRATION_POLICY)
+    );
   } else {
     ledger.claim('components');
   }
   for (const [type, list] of Object.entries(realm.components ?? {})) {
     if (type === REGISTRATION_POLICY) {
       if ((list ?? []).length === 0) continue;
-      ledger.add('components', OPEN_REGISTRATION, elementOf('components', type));
+      ledger.add(
+        'components',
+        OPEN_REGISTRATION,
+        elementOf('components', type)
+      );
       continue;
     }
     for (const { name, providerId } of list) {
-      const known = Object.hasOwn(COMPONENTS, type) ? COMPONENTS[type] : undefined;
+      const known = Object.hasOwn(COMPONENTS, type)
+        ? COMPONENTS[type]
+        : undefined;
       const finding = known ?? UNKNOWN_COMPONENT;
       ledger.add(
         'components',
-        { ...finding, ...(typeof providerId === 'string' ? { value: providerId } : {}) },
+        {
+          ...finding,
+          ...(typeof providerId === 'string' ? { value: providerId } : {}),
+        },
         elementOf(elementOf('components', type), name ?? '')
       );
     }
@@ -326,10 +385,16 @@ function secondFactorOf(
   alias: string,
   within: readonly string[] = []
 ): Asked | undefined {
-  const flow = realm.authenticationFlows?.find((candidate) => candidate.alias === alias);
+  const flow = realm.authenticationFlows?.find(
+    (candidate) => candidate.alias === alias
+  );
   if (flow === undefined || within.includes(alias)) return undefined;
   let asked: Asked = 'nobody';
-  for (const { authenticator, flowAlias, requirement } of flow.authenticationExecutions ?? []) {
+  for (const {
+    authenticator,
+    flowAlias,
+    requirement,
+  } of flow.authenticationExecutions ?? []) {
     if (requirement === 'DISABLED') continue;
     let step: Asked = 'nobody';
     if (typeof flowAlias === 'string') {
@@ -404,16 +469,24 @@ function authentication(context: Context): void {
           },
     ];
   });
-  eachOf(context, 'authenticatorConfig', realm.authenticatorConfig, ({ alias }) => [
-    alias ?? '',
-    OWN_AUTHENTICATOR_CONFIGS.has(alias ?? '')
-      ? { status: 'dropped', detail: 'It belongs to one of Keycloak’s own flows.' }
-      : {
-          status: 'needs-operator',
-          detail:
-            'The settings of a step of a flow of your own. A secret among them stays in the export.',
-        },
-  ]);
+  eachOf(
+    context,
+    'authenticatorConfig',
+    realm.authenticatorConfig,
+    ({ alias }) => [
+      alias ?? '',
+      OWN_AUTHENTICATOR_CONFIGS.has(alias ?? '')
+        ? {
+            status: 'dropped',
+            detail: 'It belongs to one of Keycloak’s own flows.',
+          }
+        : {
+            status: 'needs-operator',
+            detail:
+              'The settings of a step of a flow of your own. A secret among them stays in the export.',
+          },
+    ]
+  );
   eachOf(context, 'requiredActions', realm.requiredActions, (action) => [
     action.alias ?? '',
     action.enabled === true && action.defaultAction === true
@@ -424,7 +497,8 @@ function authentication(context: Context): void {
         }
       : {
           status: 'dropped',
-          detail: 'Keycloak asks nobody new for this, and QAuth has no such list.',
+          detail:
+            'Keycloak asks nobody new for this, and QAuth has no such list.',
         },
   ]);
 }
@@ -436,10 +510,16 @@ function clientPolicies({ realm, ledger }: Context): void {
       'QAuth has no policies that check clients. No issue adds them yet. The realm policies’ `registration` covers apps that register themselves.',
   };
   if (realm.clientProfiles !== undefined) {
-    ledger.add('clientProfiles', isOff(realm.clientProfiles?.profiles) ? OFF : finding);
+    ledger.add(
+      'clientProfiles',
+      isOff(realm.clientProfiles?.profiles) ? OFF : finding
+    );
   }
   if (realm.clientPolicies !== undefined) {
-    ledger.add('clientPolicies', isOff(realm.clientPolicies?.policies) ? OFF : finding);
+    ledger.add(
+      'clientPolicies',
+      isOff(realm.clientPolicies?.policies) ? OFF : finding
+    );
   }
 }
 
@@ -455,7 +535,10 @@ export function accountForElements(
   const context: Context = { realm, ledger, clients, secrets };
   scopeMappings(context);
   users(context, count, partial);
-  for (const member of ['defaultDefaultClientScopes', 'defaultOptionalClientScopes']) {
+  for (const member of [
+    'defaultDefaultClientScopes',
+    'defaultOptionalClientScopes',
+  ]) {
     const value = realm[member];
     if (value === undefined) continue;
     ledger.add(
@@ -474,7 +557,8 @@ export function accountForElements(
     alias ?? name ?? '',
     {
       status: 'unsupported',
-      detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
+      detail:
+        'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
     },
   ]);
   authentication(context);

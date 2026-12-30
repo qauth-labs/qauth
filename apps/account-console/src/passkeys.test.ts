@@ -11,7 +11,11 @@ import {
 } from './testing/fake-account-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_SESSION_SECRET,
+  type TestBrowser,
+} from './testing/signed-in';
 
 /**
  * THE PASSKEYS PAGE (#686, ACC-04), signed in to the fake realm through the
@@ -23,7 +27,9 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * QAuth does.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -57,7 +63,10 @@ const THEIRS: FakePasskey = {
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn(passkeys: readonly FakePasskey[] = [PHONE, KEY]) {
   const setup = await createSignedInApp();
@@ -66,13 +75,19 @@ async function signedIn(passkeys: readonly FakePasskey[] = [PHONE, KEY]) {
   await setup.browser.signIn();
   const csrfOf = (browser: TestBrowser) =>
     csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? '');
-  const post = async (body: Record<string, unknown>, browser: TestBrowser = setup.browser) => {
+  const post = async (
+    body: Record<string, unknown>,
+    browser: TestBrowser = setup.browser
+  ) => {
     const response = await browser.fetch('/actions/account', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({ csrf: csrfOf(browser), returnTo: PATH, ...body }),
     });
-    return { status: response.status, body: (await response.json()) as ActionResult };
+    return {
+      status: response.status,
+      body: (await response.json()) as ActionResult,
+    };
   };
   const page = async (path = PATH) => {
     const response = await setup.browser.fetch(path);
@@ -82,7 +97,10 @@ async function signedIn(passkeys: readonly FakePasskey[] = [PHONE, KEY]) {
 }
 
 /** The `resume` or `renewed` id a console sign-in URL comes back with, and which. */
-function comesBackWith(url: string): { readonly parameter: string; readonly id: string } {
+function comesBackWith(url: string): {
+  readonly parameter: string;
+  readonly id: string;
+} {
   const back = new URL(url, CONSOLE_ORIGIN).searchParams.get('returnTo') ?? '';
   const params = new URL(back, CONSOLE_ORIGIN).searchParams;
   const resume = params.get('resume');
@@ -99,7 +117,8 @@ function entryOf(html: string, passkeyId: string): string {
   return html.slice(start, html.indexOf('</li>', at) + '</li>'.length);
 }
 
-const urlOf = (result: ActionResult) => (result as { readonly url: string }).url;
+const urlOf = (result: ActionResult) =>
+  (result as { readonly url: string }).url;
 
 describe('the passkeys page', () => {
   it('lists the person’s passkeys, the newest first, with what each one is', async () => {
@@ -107,7 +126,9 @@ describe('the passkeys page', () => {
     const { status, html } = await page();
     expect(status).toBe(200);
     expect(html).toContain(escaped(en.t('account.passkeys.list.heading')));
-    const order = [KEY.id, PHONE.id].map((id) => html.indexOf(`data-passkey="${id}"`));
+    const order = [KEY.id, PHONE.id].map((id) =>
+      html.indexOf(`data-passkey="${id}"`)
+    );
     expect(order.every((at) => at > 0)).toBe(true);
     expect(order[0]).toBeLessThan(order[1] ?? 0);
     // Never another person's.
@@ -118,8 +139,12 @@ describe('the passkeys page', () => {
     expect(phone).toContain(escaped(en.t('account.passkeys.synced')));
     expect(phone).toContain('Example Passkey Manager');
     // Its dates, in UTC on the server.
-    expect(phone).toContain(`<time dateTime="${PHONE.createdAt}">Oct 2, 2026</time>`);
-    expect(phone).toContain(`<time dateTime="${PHONE.lastUsedAt}">Dec 21, 2026, 8:14 AM UTC`);
+    expect(phone).toContain(
+      `<time dateTime="${PHONE.createdAt}">Oct 2, 2026</time>`
+    );
+    expect(phone).toContain(
+      `<time dateTime="${PHONE.lastUsedAt}">Dec 21, 2026, 8:14 AM UTC`
+    );
     // Its buttons are described by its name, for a screen reader.
     expect(phone).toMatch(/aria-describedby="([^"]+)"[^>]*>Rename</);
     expect(phone).toMatch(/aria-describedby="([^"]+)"[^>]*>Remove</);
@@ -134,7 +159,9 @@ describe('the passkeys page', () => {
     // Adding needs JavaScript: the server renders the button disabled, and
     // says why to a browser that runs none.
     expect(html).toContain('data-add-passkey=""');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Add a passkey<\/button>/);
+    expect(html).toMatch(
+      /<button[^>]*disabled=""[^>]*>Add a passkey<\/button>/
+    );
     expect(html).toContain(escaped(en.t('account.passkeys.add.needs-script')));
     // The dialogs open on a press: the server renders none.
     expect(html).not.toContain('role="dialog"');
@@ -146,7 +173,9 @@ describe('the passkeys page', () => {
 
   it('says when there is no passkey yet, and when the realm offers none to add', async () => {
     const { page, realm } = await signedIn([]);
-    expect((await page()).html).toContain(escaped(en.t('account.passkeys.none')));
+    expect((await page()).html).toContain(
+      escaped(en.t('account.passkeys.none'))
+    );
     realm.setSignInMethods(PERSON_SUBJECT, {
       ...DEFAULT_SIGN_IN_METHODS,
       passkeys: { count: 0, available: false },
@@ -160,7 +189,11 @@ describe('the passkeys page', () => {
     const { page, realm } = await signedIn([PHONE]);
     realm.setSignInMethods(PERSON_SUBJECT, {
       ...DEFAULT_SIGN_IN_METHODS,
-      password: { ...DEFAULT_SIGN_IN_METHODS.password, set: false, changedAt: null },
+      password: {
+        ...DEFAULT_SIGN_IN_METHODS.password,
+        set: false,
+        changedAt: null,
+      },
       freshAuthenticationFactor: 'pop',
     });
     expect(entryOf((await page()).html, PHONE.id)).toContain(
@@ -196,8 +229,12 @@ describe('adding a passkey', () => {
     expect(start.status).toBe(302);
     const authorization = new URL(start.headers.get('location') ?? '');
     expect(authorization.pathname).toBe('/oauth/authorize');
-    expect(authorization.searchParams.get('qauth_action')).toBe('setup_passkey');
-    expect(authorization.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(authorization.searchParams.get('qauth_action')).toBe(
+      'setup_passkey'
+    );
+    expect(authorization.searchParams.get('code_challenge_method')).toBe(
+      'S256'
+    );
 
     const callback = await browser.signIn(url);
     expect(callback.headers.get('location')).toBe(`${PATH}?renewed=${back.id}`);
@@ -206,13 +243,17 @@ describe('adding a passkey', () => {
     // The page lists it, and the kept result says which passkeys were known:
     // none, so it is the account's first factor beyond its password.
     expect((await page()).html).toContain(`data-passkey="${added[0]?.id}"`);
-    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: back.id, confirmed: true })).body
+    ).toEqual({
       kind: 'done',
       name: 'passkeys.add',
       data: { known: [], firstFactor: true },
     });
     // Once.
-    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: back.id, confirmed: true })).body
+    ).toEqual({
       kind: 'closed',
     });
   });
@@ -223,7 +264,13 @@ describe('adding a passkey', () => {
     const url = urlOf(run.body);
     await browser.signIn(url);
     expect(
-      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: comesBackWith(url).id,
+          confirmed: true,
+        })
+      ).body
     ).toEqual({
       kind: 'done',
       name: 'passkeys.add',
@@ -239,7 +286,13 @@ describe('adding a passkey', () => {
     await browser.signIn(url);
     expect(realm.passkeysOf(PERSON_SUBJECT)).toEqual([PHONE]);
     expect(
-      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: comesBackWith(url).id,
+          confirmed: true,
+        })
+      ).body
     ).toMatchObject({
       kind: 'done',
       data: { known: [PHONE.id] },
@@ -252,9 +305,17 @@ describe('adding a passkey', () => {
     const url = urlOf(run.body);
     realm.cancelSignIns(true);
     const callback = await browser.signIn(url);
-    expect(callback.headers.get('location')).toBe(`${PATH}?renewed=${comesBackWith(url).id}`);
+    expect(callback.headers.get('location')).toBe(
+      `${PATH}?renewed=${comesBackWith(url).id}`
+    );
     expect(
-      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: comesBackWith(url).id,
+          confirmed: true,
+        })
+      ).body
     ).toMatchObject({
       kind: 'done',
       data: { known: [PHONE.id] },
@@ -282,7 +343,13 @@ describe('adding a passkey', () => {
     realm.signInAs(OTHER_SUBJECT);
     await browser.signIn(url);
     expect(
-      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: comesBackWith(url).id,
+          confirmed: true,
+        })
+      ).body
     ).toEqual({
       kind: 'closed',
     });
@@ -290,7 +357,11 @@ describe('adding a passkey', () => {
 
   it('asks the realm for no set-up on any other sign-in', async () => {
     const { browser } = await signedIn();
-    for (const path of ['/auth/login', '/auth/login?action=setup_totp', '/auth/login?maxAge=0']) {
+    for (const path of [
+      '/auth/login',
+      '/auth/login?action=setup_totp',
+      '/auth/login?maxAge=0',
+    ]) {
       const start = await browser.fetch(path);
       const authorization = new URL(start.headers.get('location') ?? '');
       expect(authorization.searchParams.has('qauth_action')).toBe(false);
@@ -312,13 +383,18 @@ describe('renaming a passkey', () => {
       data: { renamed: { id: PHONE.id, nickname: 'Work phone' } },
     });
     const patch = requests().find((request) => request.method === 'PATCH');
-    expect(patch?.headers.get('content-type')).toBe('application/merge-patch+json');
+    expect(patch?.headers.get('content-type')).toBe(
+      'application/merge-patch+json'
+    );
     expect(patch?.headers.get('if-match')).toMatch(/^"[^"]+"$/);
     expect(JSON.parse(patch?.body ?? '')).toEqual({ nickname: 'Work phone' });
-    expect(realm.passkeysOf(PERSON_SUBJECT).find((one) => one.id === PHONE.id)?.nickname).toBe(
-      'Work phone'
+    expect(
+      realm.passkeysOf(PERSON_SUBJECT).find((one) => one.id === PHONE.id)
+        ?.nickname
+    ).toBe('Work phone');
+    expect(entryOf((await page()).html, PHONE.id)).toContain(
+      '>Work phone</h3>'
     );
-    expect(entryOf((await page()).html, PHONE.id)).toContain('>Work phone</h3>');
   });
 
   it('asks for a recent sign-in first when the session’s is old, then renames on the resume', async () => {
@@ -340,7 +416,9 @@ describe('renaming a passkey', () => {
     expect(realm.changes()).toEqual([]);
 
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: back.id, confirmed: true })).body).toMatchObject({
+    expect(
+      (await post({ action: 'resume', id: back.id, confirmed: true })).body
+    ).toMatchObject({
       kind: 'done',
       data: { renamed: { id: PHONE.id, nickname: 'Work phone' } },
     });
@@ -359,7 +437,9 @@ describe('renaming a passkey', () => {
       input: { passkeyId: PHONE.id, nickname: 'Work phone' },
     });
     expect(run.body.kind).toBe('signInAgain');
-    expect(new URL(urlOf(run.body), CONSOLE_ORIGIN).searchParams.get('maxAge')).toBe('0');
+    expect(
+      new URL(urlOf(run.body), CONSOLE_ORIGIN).searchParams.get('maxAge')
+    ).toBe('0');
     expect(realm.changes()).toEqual([]);
   });
 
@@ -376,7 +456,9 @@ describe('renaming a passkey', () => {
       { passkeyId: PHONE.id, nickname: 'Phone', provider: 'x' },
       {},
     ]) {
-      expect((await post({ action: 'run', name: 'passkeys.rename', input })).body).toEqual({
+      expect(
+        (await post({ action: 'run', name: 'passkeys.rename', input })).body
+      ).toEqual({
         kind: 'refused',
         status: 400,
         code: 'bad_request',
@@ -416,7 +498,13 @@ describe('removing a passkey', () => {
 
     await browser.signIn(url);
     expect(
-      (await post({ action: 'resume', id: comesBackWith(url).id, confirmed: true })).body
+      (
+        await post({
+          action: 'resume',
+          id: comesBackWith(url).id,
+          confirmed: true,
+        })
+      ).body
     ).toEqual({
       kind: 'done',
       name: 'passkeys.remove',
@@ -426,19 +514,40 @@ describe('removing a passkey', () => {
     expect((await page()).html).not.toContain(KEY.id);
     // Removed already: not found, which the page says.
     expect(
-      (await post({ action: 'run', name: 'passkeys.remove', input: { passkeyId: KEY.id } })).body
-    ).toMatchObject({ kind: 'refused', status: 404, code: 'not_found', name: 'passkeys.remove' });
+      (
+        await post({
+          action: 'run',
+          name: 'passkeys.remove',
+          input: { passkeyId: KEY.id },
+        })
+      ).body
+    ).toMatchObject({
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'passkeys.remove',
+    });
   });
 
   it('refuses the only passkey of an account with no password', async () => {
     const { post, realm } = await signedIn([PHONE]);
     realm.setSignInMethods(PERSON_SUBJECT, {
       ...DEFAULT_SIGN_IN_METHODS,
-      password: { ...DEFAULT_SIGN_IN_METHODS.password, set: false, changedAt: null },
+      password: {
+        ...DEFAULT_SIGN_IN_METHODS.password,
+        set: false,
+        changedAt: null,
+      },
       freshAuthenticationFactor: 'pop',
     });
     expect(
-      (await post({ action: 'run', name: 'passkeys.remove', input: { passkeyId: PHONE.id } })).body
+      (
+        await post({
+          action: 'run',
+          name: 'passkeys.remove',
+          input: { passkeyId: PHONE.id },
+        })
+      ).body
     ).toMatchObject({
       kind: 'refused',
       status: 409,
@@ -451,11 +560,23 @@ describe('removing a passkey', () => {
   it('cannot remove another person’s passkey, and sends no id that is not one', async () => {
     const { post, realm } = await signedIn();
     expect(
-      (await post({ action: 'run', name: 'passkeys.remove', input: { passkeyId: THEIRS.id } })).body
+      (
+        await post({
+          action: 'run',
+          name: 'passkeys.remove',
+          input: { passkeyId: THEIRS.id },
+        })
+      ).body
     ).toMatchObject({ kind: 'refused', status: 404, code: 'not_found' });
     expect(realm.passkeysOf(OTHER_SUBJECT)).toEqual([THEIRS]);
-    for (const input of [{ passkeyId: '../sessions/end-all' }, { passkeyId: KEY.id, x: 1 }, {}]) {
-      expect((await post({ action: 'run', name: 'passkeys.remove', input })).body).toEqual({
+    for (const input of [
+      { passkeyId: '../sessions/end-all' },
+      { passkeyId: KEY.id, x: 1 },
+      {},
+    ]) {
+      expect(
+        (await post({ action: 'run', name: 'passkeys.remove', input })).body
+      ).toEqual({
         kind: 'refused',
         status: 400,
         code: 'bad_request',

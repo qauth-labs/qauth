@@ -16,5 +16,8 @@ export type {
   AuthMethodKitScenario,
 } from './contract-kit.js';
 export { checkAuthMethod } from './contract-kit.js';
-export type { UpstreamOidcPresetKitReport, UpstreamOidcPresetKitScenario } from './preset-kit.js';
+export type {
+  UpstreamOidcPresetKitReport,
+  UpstreamOidcPresetKitScenario,
+} from './preset-kit.js';
 export { checkUpstreamOidcPreset } from './preset-kit.js';

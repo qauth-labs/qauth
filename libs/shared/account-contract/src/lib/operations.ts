@@ -14,12 +14,14 @@ import { DELETION_CONFIRMATION } from './schemas';
 
 export const ACCOUNT_TAGS = {
   Profile: 'The person’s profile fields and groups.',
-  'Sign-in methods': 'Password, passkeys, the authenticator app (TOTP) and recovery codes.',
+  'Sign-in methods':
+    'Password, passkeys, the authenticator app (TOTP) and recovery codes.',
   Sessions: 'Where the person is signed in, and "sign out everywhere".',
   'Security log':
     'The last 90 days of sign-ins, new devices and security changes, and "this wasn’t me".',
   Addresses: 'The address the account signs in with, and its contact address.',
-  'Linked accounts': 'The upstream accounts the person can sign in through, and their removal.',
+  'Linked accounts':
+    'The upstream accounts the person can sign in through, and their removal.',
   Wallets: 'The wallets the person can sign in with, and their removal.',
   'Connected apps': 'The apps the person consented to, and their revocation.',
   Account: 'Deleting the account.',
@@ -170,7 +172,10 @@ const ADDRESSES = {
 // The operations
 // ---------------------------------------------------------------------------
 
-const NO_CONTENT = (description: string): OperationSuccess => ({ status: 204, description });
+const NO_CONTENT = (description: string): OperationSuccess => ({
+  status: 204,
+  description,
+});
 
 export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
   // Profile ----------------------------------------------------------------
@@ -186,8 +191,17 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'profile.read',
     freshAuthentication: 'none',
     actChain: 'accepted',
-    success: { status: 200, schema: 'Profile', description: 'The profile.', etag: true },
-    example: { summary: 'A profile with two editable fields', response: PROFILE, etag: ETAG },
+    success: {
+      status: 200,
+      schema: 'Profile',
+      description: 'The profile.',
+      etag: true,
+    },
+    example: {
+      summary: 'A profile with two editable fields',
+      response: PROFILE,
+      etag: ETAG,
+    },
   },
   {
     id: 'account.profile.update',
@@ -202,8 +216,17 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     conditional: true,
-    body: { mediaType: 'application/merge-patch+json', schema: 'ProfilePatch', required: true },
-    success: { status: 200, schema: 'Profile', description: 'The updated profile.', etag: true },
+    body: {
+      mediaType: 'application/merge-patch+json',
+      schema: 'ProfilePatch',
+      required: true,
+    },
+    success: {
+      status: 200,
+      schema: 'Profile',
+      description: 'The updated profile.',
+      etag: true,
+    },
     example: {
       summary: 'Change the family name',
       ifMatch: ETAG,
@@ -231,11 +254,20 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'signInMethods.read',
     freshAuthentication: 'none',
     actChain: 'accepted',
-    success: { status: 200, schema: 'SignInMethods', description: 'The sign-in methods.' },
+    success: {
+      status: 200,
+      schema: 'SignInMethods',
+      description: 'The sign-in methods.',
+    },
     example: {
       summary: 'A password account with a passkey',
       response: {
-        password: { set: true, changedAt: '2026-08-14T17:02:45Z', minLength: 15, maxLength: 256 },
+        password: {
+          set: true,
+          changedAt: '2026-08-14T17:02:45Z',
+          minLength: 15,
+          maxLength: 256,
+        },
         passkeys: { count: 1, available: true },
         totp: { enabled: false },
         recoveryCodes: { remaining: 10 },
@@ -261,7 +293,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'password.write',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    body: { mediaType: 'application/json', schema: 'PasswordChangeRequest', required: true },
+    body: {
+      mediaType: 'application/json',
+      schema: 'PasswordChangeRequest',
+      required: true,
+    },
     success: NO_CONTENT('The password was changed.'),
     codes: ['invalid_current_password', 'not_found', 'weak_password'],
     example: {
@@ -285,7 +321,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     list: {},
-    success: { status: 200, schema: 'PasskeyPage', description: 'A page of passkeys.' },
+    success: {
+      status: 200,
+      schema: 'PasskeyPage',
+      description: 'A page of passkeys.',
+    },
     example: {
       summary: 'The first page',
       query: { limit: 20 },
@@ -316,7 +356,12 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     pathParameters: { passkeyId: 'The passkey’s id.' },
-    success: { status: 200, schema: 'Passkey', description: 'The passkey.', etag: true },
+    success: {
+      status: 200,
+      schema: 'Passkey',
+      description: 'The passkey.',
+      etag: true,
+    },
     codes: ['not_found'],
     example: {
       summary: 'A synced passkey',
@@ -346,8 +391,17 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     actChain: 'refused',
     pathParameters: { passkeyId: 'The passkey’s id.' },
     conditional: true,
-    body: { mediaType: 'application/merge-patch+json', schema: 'PasskeyPatch', required: true },
-    success: { status: 200, schema: 'Passkey', description: 'The renamed passkey.', etag: true },
+    body: {
+      mediaType: 'application/merge-patch+json',
+      schema: 'PasskeyPatch',
+      required: true,
+    },
+    success: {
+      status: 200,
+      schema: 'Passkey',
+      description: 'The renamed passkey.',
+      etag: true,
+    },
     codes: ['not_found'],
     example: {
       summary: 'Rename it',
@@ -380,7 +434,10 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     pathParameters: { passkeyId: 'The passkey’s id.' },
     success: NO_CONTENT('The passkey was removed.'),
     codes: ['not_found', 'last_credential', 'second_factor_required'],
-    example: { summary: 'Remove a passkey', pathParams: { passkeyId: PASSKEY_ID } },
+    example: {
+      summary: 'Remove a passkey',
+      pathParams: { passkeyId: PASSKEY_ID },
+    },
   },
   {
     id: 'account.totp.enrollment.create',
@@ -394,7 +451,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'totp.write',
     freshAuthentication: 'strongest-factor-or-recovery-code',
     actChain: 'refused',
-    success: { status: 201, schema: 'TotpEnrollment', description: 'The started enrolment.' },
+    success: {
+      status: 201,
+      schema: 'TotpEnrollment',
+      description: 'The started enrolment.',
+    },
     codes: ['conflict'],
     example: {
       summary: 'Start an enrolment',
@@ -422,7 +483,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'totp.write',
     freshAuthentication: 'strongest-factor-or-recovery-code',
     actChain: 'refused',
-    body: { mediaType: 'application/json', schema: 'TotpConfirmRequest', required: true },
+    body: {
+      mediaType: 'application/json',
+      schema: 'TotpConfirmRequest',
+      required: true,
+    },
     success: {
       status: 200,
       schema: 'TotpConfirmResult',
@@ -432,7 +497,10 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     example: {
       summary: 'Confirm the first second factor',
       body: { code: '492039' },
-      response: { enabledAt: '2026-11-02T09:31:12Z', recoveryCodes: RECOVERY_CODES },
+      response: {
+        enabledAt: '2026-11-02T09:31:12Z',
+        recoveryCodes: RECOVERY_CODES,
+      },
     },
   },
   {
@@ -457,12 +525,17 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     path: '/recovery-codes',
     tag: 'Sign-in methods',
     summary: 'Read the recovery codes’ status',
-    description: 'How many recovery codes are left, and when the set was issued. Never the codes.',
+    description:
+      'How many recovery codes are left, and when the set was issued. Never the codes.',
     class: 'read',
     permission: 'recoveryCodes.read',
     freshAuthentication: 'none',
     actChain: 'accepted',
-    success: { status: 200, schema: 'RecoveryCodeStatus', description: 'The status.' },
+    success: {
+      status: 200,
+      schema: 'RecoveryCodeStatus',
+      description: 'The status.',
+    },
     example: {
       summary: 'Eight codes left',
       response: { remaining: 8, issuedAt: '2026-09-30T08:12:05Z' },
@@ -480,7 +553,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'recoveryCodes.write',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    success: { status: 200, schema: 'RecoveryCodeSet', description: 'The new set.' },
+    success: {
+      status: 200,
+      schema: 'RecoveryCodeSet',
+      description: 'The new set.',
+    },
     codes: ['conflict'],
     example: { summary: 'A new set', response: RECOVERY_CODES },
   },
@@ -556,7 +633,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     list: {},
-    success: { status: 200, schema: 'WalletPage', description: 'A page of linked wallets.' },
+    success: {
+      status: 200,
+      schema: 'WalletPage',
+      description: 'A page of linked wallets.',
+    },
     example: {
       summary: 'The first page',
       query: { limit: 20 },
@@ -588,7 +669,10 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     pathParameters: { walletId: 'The linked wallet’s id.' },
     success: NO_CONTENT('The wallet was unlinked.'),
     codes: ['not_found', 'last_credential'],
-    example: { summary: 'Unlink a wallet', pathParams: { walletId: WALLET_ID } },
+    example: {
+      summary: 'Unlink a wallet',
+      pathParams: { walletId: WALLET_ID },
+    },
   },
 
   // Sessions -----------------------------------------------------------------
@@ -605,7 +689,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     list: {},
-    success: { status: 200, schema: 'SessionPage', description: 'A page of sessions.' },
+    success: {
+      status: 200,
+      schema: 'SessionPage',
+      description: 'A page of sessions.',
+    },
     example: {
       summary: 'Two sessions',
       response: {
@@ -645,7 +733,10 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     pathParameters: { sessionId: 'The session’s id.' },
     success: NO_CONTENT('The session ended.'),
     codes: ['not_found'],
-    example: { summary: 'End the phone’s session', pathParams: { sessionId: OTHER_SESSION_ID } },
+    example: {
+      summary: 'End the phone’s session',
+      pathParams: { sessionId: OTHER_SESSION_ID },
+    },
   },
   {
     id: 'account.sessions.endAll',
@@ -659,9 +750,16 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'sessions.write',
     freshAuthentication: 'none',
     actChain: 'accepted',
-    body: { mediaType: 'application/json', schema: 'EndAllSessionsRequest', required: false },
+    body: {
+      mediaType: 'application/json',
+      schema: 'EndAllSessionsRequest',
+      required: false,
+    },
     success: NO_CONTENT('Every session ended.'),
-    example: { summary: 'Sign out everywhere else', body: { keepCurrent: true } },
+    example: {
+      summary: 'Sign out everywhere else',
+      body: { keepCurrent: true },
+    },
   },
 
   // Security log ---------------------------------------------------------------
@@ -678,7 +776,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     list: { filters: ['kind'] },
-    success: { status: 200, schema: 'SecurityLogPage', description: 'A page of the log.' },
+    success: {
+      status: 200,
+      schema: 'SecurityLogPage',
+      description: 'A page of the log.',
+    },
     example: {
       summary: 'A sign-in from a new device, and a passkey added',
       query: { limit: 2 },
@@ -724,7 +826,10 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     pathParameters: { entryId: 'The entry’s id.' },
     success: NO_CONTENT('The report was recorded and the session ended.'),
     codes: ['not_found', 'conflict'],
-    example: { summary: 'Report the sign-in from a new device', pathParams: { entryId: ENTRY_ID } },
+    example: {
+      summary: 'Report the sign-in from a new device',
+      pathParams: { entryId: ENTRY_ID },
+    },
   },
 
   // Addresses ----------------------------------------------------------------
@@ -740,7 +845,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'addresses.read',
     freshAuthentication: 'none',
     actChain: 'accepted',
-    success: { status: 200, schema: 'Addresses', description: 'The addresses.' },
+    success: {
+      status: 200,
+      schema: 'Addresses',
+      description: 'The addresses.',
+    },
     example: { summary: 'A password account', response: ADDRESSES },
   },
   {
@@ -755,8 +864,16 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'addresses.write',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    body: { mediaType: 'application/json', schema: 'AddressChangeRequest', required: true },
-    success: { status: 202, schema: 'AddressChange', description: 'The code was sent.' },
+    body: {
+      mediaType: 'application/json',
+      schema: 'AddressChangeRequest',
+      required: true,
+    },
+    success: {
+      status: 202,
+      schema: 'AddressChange',
+      description: 'The code was sent.',
+    },
     codes: ['disabled_by_realm', 'conflict'],
     example: {
       summary: 'Change the sign-in address',
@@ -776,8 +893,16 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'addresses.write',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    body: { mediaType: 'application/json', schema: 'AddressChangeConfirmRequest', required: true },
-    success: { status: 200, schema: 'Addresses', description: 'The addresses after the change.' },
+    body: {
+      mediaType: 'application/json',
+      schema: 'AddressChangeConfirmRequest',
+      required: true,
+    },
+    success: {
+      status: 200,
+      schema: 'Addresses',
+      description: 'The addresses after the change.',
+    },
     codes: ['invalid_code', 'not_found', 'disabled_by_realm', 'conflict'],
     example: {
       summary: 'Confirm with the mailed code',
@@ -804,7 +929,11 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     freshAuthentication: 'none',
     actChain: 'accepted',
     list: {},
-    success: { status: 200, schema: 'ConsentPage', description: 'A page of consents.' },
+    success: {
+      status: 200,
+      schema: 'ConsentPage',
+      description: 'A page of consents.',
+    },
     example: {
       summary: 'One connected app',
       response: {
@@ -846,7 +975,10 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     pathParameters: { consentId: 'The consent’s id.' },
     success: NO_CONTENT('The consent was revoked.'),
     codes: ['not_found'],
-    example: { summary: 'Disconnect an app', pathParams: { consentId: CONSENT_ID } },
+    example: {
+      summary: 'Disconnect an app',
+      pathParams: { consentId: CONSENT_ID },
+    },
   },
 
   // Account --------------------------------------------------------------------
@@ -862,10 +994,21 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'account.read',
     freshAuthentication: 'none',
     actChain: 'accepted',
-    success: { status: 200, schema: 'DeletionPreview', description: 'The preview.' },
+    success: {
+      status: 200,
+      schema: 'DeletionPreview',
+      description: 'The preview.',
+    },
     example: {
       summary: 'A deletion the realm allows',
-      response: { allowed: true, sessions: 2, consents: 1, credentials: 3, clients: 0, apiKeys: 0 },
+      response: {
+        allowed: true,
+        sessions: 2,
+        consents: 1,
+        credentials: 3,
+        clients: 0,
+        apiKeys: 0,
+      },
     },
   },
   {
@@ -880,10 +1023,19 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
     permission: 'account.delete',
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
-    body: { mediaType: 'application/json', schema: 'DeletionRequest', required: true },
-    success: NO_CONTENT('The account is deleted. The token no longer names an account.'),
+    body: {
+      mediaType: 'application/json',
+      schema: 'DeletionRequest',
+      required: true,
+    },
+    success: NO_CONTENT(
+      'The account is deleted. The token no longer names an account.'
+    ),
     codes: ['disabled_by_realm', 'conflict'],
-    example: { summary: 'Delete the account', body: { confirmation: DELETION_CONFIRMATION } },
+    example: {
+      summary: 'Delete the account',
+      body: { confirmation: DELETION_CONFIRMATION },
+    },
   },
 
   // Notifications --------------------------------------------------------------
@@ -941,7 +1093,8 @@ export const ACCOUNT_OPERATIONS: readonly AccountOperation[] = [
         overrides: {
           en: {
             'account.name': 'Example ID',
-            'account.connected-apps.list.heading': 'Apps that use your Example ID',
+            'account.connected-apps.list.heading':
+              'Apps that use your Example ID',
           },
         },
       },
@@ -971,7 +1124,9 @@ export function operationNamed(id: string): AccountOperation {
  * - fresh authentication: `insufficient_user_authentication`;
  * - an act-chain refusal: `delegated_token_refused`.
  */
-export function operationCodes(operation: AccountOperation): AccountProblemCodeName[] {
+export function operationCodes(
+  operation: AccountOperation
+): AccountProblemCodeName[] {
   const codes = new Set<AccountProblemCodeName>([
     'bad_request',
     'unauthorized',
@@ -985,7 +1140,8 @@ export function operationCodes(operation: AccountOperation): AccountProblemCodeN
     'service_unavailable',
     ...(operation.codes ?? []),
   ]);
-  if (operation.pathParameters || operation.list || operation.body) codes.add('validation_error');
+  if (operation.pathParameters || operation.list || operation.body)
+    codes.add('validation_error');
   if (operation.list) codes.add('invalid_cursor');
   if (operation.body) {
     codes.add('content_too_large');
@@ -996,11 +1152,12 @@ export function operationCodes(operation: AccountOperation): AccountProblemCodeN
     codes.add('precondition_required');
     codes.add('unprocessable_content');
   }
-  if (operation.freshAuthentication !== 'none') codes.add('insufficient_user_authentication');
+  if (operation.freshAuthentication !== 'none')
+    codes.add('insufficient_user_authentication');
   if (operation.actChain === 'refused') codes.add('delegated_token_refused');
-  return (Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]).filter((code) =>
-    codes.has(code)
-  );
+  return (
+    Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]
+  ).filter((code) => codes.has(code));
 }
 
 /** The error statuses of an operation, ascending, each with its codes. */

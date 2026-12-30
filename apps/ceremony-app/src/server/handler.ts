@@ -3,12 +3,19 @@ import { randomUUID } from 'node:crypto';
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
 import { brandStylesheet } from './brand-stylesheet';
-import { CHALLENGE_FRAME_PATH, challengeFrameDocument } from './challenge-frame';
+import {
+  CHALLENGE_FRAME_PATH,
+  challengeFrameDocument,
+} from './challenge-frame';
 import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
 import { runInRequest } from './request-context';
-import { createStepReadLimit, openedByAnotherSite, type StepReadLimit } from './step-read-limit';
+import {
+  createStepReadLimit,
+  openedByAnotherSite,
+  type StepReadLimit,
+} from './step-read-limit';
 
 /** The ceremony app's path prefix on the realm origin (ADR-019 Decision 5). */
 export const UI_PREFIX = '/ui/';
@@ -43,7 +50,10 @@ export interface CeremonyHandlerOptions {
    * Serves a file of the client build for a path under `/ui/assets/`, or
    * calls `next` when there is none (srvx's static middleware).
    */
-  readonly assets: (request: Request, next: () => MaybePromise<Response>) => MaybePromise<Response>;
+  readonly assets: (
+    request: Request,
+    next: () => MaybePromise<Response>
+  ) => MaybePromise<Response>;
   readonly log?: Logger;
   /** Makes each request's trace id. Defaults to a random UUID. */
   readonly newTraceId?: () => string;
@@ -78,7 +88,11 @@ function clientAddress(request: Request): string | undefined {
   return typeof ip === 'string' ? ip : undefined;
 }
 
-const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
+const plain = (
+  status: number,
+  body: string,
+  headers: Record<string, string> = {}
+) =>
   new Response(body, {
     status,
     headers: {
@@ -141,7 +155,8 @@ export function createCeremonyHandler(
   const newTraceId = options.newTraceId ?? randomUUID;
   const locales = options.locales ?? installedLocales();
   const stepReadLimit = options.stepReadLimit ?? createStepReadLimit();
-  const otherSiteReadLimit = options.otherSiteReadLimit ?? createStepReadLimit();
+  const otherSiteReadLimit =
+    options.otherSiteReadLimit ?? createStepReadLimit();
 
   return (request) => {
     const traceId = newTraceId();
@@ -186,14 +201,19 @@ export function createCeremonyHandler(
       }
 
       if (request.method !== 'GET' && request.method !== 'HEAD') {
-        return plain(405, 'Method not allowed.', { allow: 'GET, HEAD', connection: 'close' });
+        return plain(405, 'Method not allowed.', {
+          allow: 'GET, HEAD',
+          connection: 'close',
+        });
       }
 
       if (pathname === HEALTH_PATH) return plain(200, 'ok');
       if (!pathname.startsWith(UI_PREFIX)) return plain(404, 'Not found.');
 
       if (pathname.startsWith(ASSET_PREFIX)) {
-        return options.assets(request, () => errorResponse('not-found', 404, traceId, locale));
+        return options.assets(request, () =>
+          errorResponse('not-found', 404, traceId, locale)
+        );
       }
 
       if (pathname.startsWith(SERVER_FN_PREFIX)) {
@@ -204,12 +224,18 @@ export function createCeremonyHandler(
       if (brandCss !== undefined) {
         return new Response(request.method === 'HEAD' ? null : brandCss, {
           status: 200,
-          headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' },
+          headers: {
+            'content-type': 'text/css; charset=utf-8',
+            'cache-control': 'no-store',
+          },
         });
       }
 
       const fetchDest = request.headers.get('sec-fetch-dest');
-      if (pathname === CHALLENGE_FRAME_PATH && options.challengeFrameScript !== undefined) {
+      if (
+        pathname === CHALLENGE_FRAME_PATH &&
+        options.challengeFrameScript !== undefined
+      ) {
         if (fetchDest !== null && fetchDest !== 'iframe') {
           return plain(400, 'The challenge frame is answered to a frame only.');
         }
@@ -219,7 +245,10 @@ export function createCeremonyHandler(
             : challengeFrameDocument(locale, options.challengeFrameScript),
           {
             status: 200,
-            headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'cache-control': 'no-store',
+            },
           }
         );
       }
@@ -234,7 +263,10 @@ export function createCeremonyHandler(
         log('error', 'a page failed to render', {
           traceId,
           route: routeOf(pathname),
-          error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+          error:
+            error instanceof Error
+              ? `${error.name}: ${error.message}`
+              : 'a non-error value',
         });
         return errorResponse('unavailable', 500, traceId, locale);
       }

@@ -7,9 +7,16 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
-import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
+import {
+  ownerCredentialStore,
+  removeAccountCredential,
+} from './credential-removal';
 import type { EngineMailer } from './engine-mail';
-import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
+import {
+  endAfterLinkedAccountRemoval,
+  endLinkedCodesAndFamilies,
+} from './linked-account-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
 
@@ -44,7 +51,9 @@ export interface LinkedWallet {
 
 /** `value` when a page can show it as text. */
 function shown(value: string): string | undefined {
-  return value.length <= SHOWN_MAX_LENGTH && DISPLAY_TEXT.test(value) ? value : undefined;
+  return value.length <= SHOWN_MAX_LENGTH && DISPLAY_TEXT.test(value)
+    ? value
+    : undefined;
 }
 
 /** What the list says of a wallet's credential row. */
@@ -76,14 +85,24 @@ export async function pageLinkedWallets(
   fastify: Pick<FastifyInstance, 'repositories'>,
   realmId: string,
   userId: string,
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined }
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  }
 ): Promise<Page<LinkedWallet>> {
-  const rows = (await fastify.repositories.userCredentials.findAllByUserId(userId))
+  const rows = (
+    await fastify.repositories.userCredentials.findAllByUserId(userId)
+  )
     .filter(
       (credential) =>
-        credential.realmId === realmId && credential.providerType === WALLET_PROVIDER_TYPE
+        credential.realmId === realmId &&
+        credential.providerType === WALLET_PROVIDER_TYPE
     )
-    .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    .sort(
+      (a, b) =>
+        b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+    );
   return readPage<(typeof rows)[number], LinkedWallet>(
     {
       list: page.list,
@@ -145,7 +164,14 @@ export async function unlinkWallet(
       { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
     );
     if (removal.kind === 'removed') {
-      await endLinkedCodesAndFamilies(fastify, { ...account, upstream: null }, tx);
+      await endLinkedCodesAndFamilies(
+        fastify,
+        { ...account, upstream: null },
+        tx
+      );
+      // Last, under the account's lock: a sign-in that waits for it to bind a
+      // factor finds the cutoff.
+      await endSignInsInProgress(fastify, account.realmId, account.userId);
     }
     return removal;
   });
@@ -153,7 +179,11 @@ export async function unlinkWallet(
     throw new Error('the removal of a wallet refused it as a second factor');
   }
   if (outcome.kind !== 'removed') return outcome;
-  await endAfterLinkedAccountRemoval(fastify, { ...account, upstream: null }, input.exceptSid);
+  await endAfterLinkedAccountRemoval(
+    fastify,
+    { ...account, upstream: null },
+    input.exceptSid
+  );
   await tellAccount(fastify, input.mailer, input.realm, input.userId, {
     template: 'wallet_unlinked',
   });

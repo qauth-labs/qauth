@@ -1,4 +1,7 @@
-import { InvalidConfigurationError, InvalidCredentialsError } from '@qauth-labs/shared-errors';
+import {
+  InvalidConfigurationError,
+  InvalidCredentialsError,
+} from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
 import { ISSUER_TRUST_REJECTION_MESSAGE } from '../trust/issuer-trust-rejection';
@@ -19,18 +22,25 @@ import {
 
 describe('SUBJECT_RESOLUTION_STRATEGIES (issue #300)', () => {
   describe('table invariants — hold for every strategy, including future ones', () => {
-    it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)("'%s' carries an id matching its table key", (id) => {
-      expect(SUBJECT_RESOLUTION_STRATEGIES[id].id).toBe(id);
-    });
+    it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)(
+      "'%s' carries an id matching its table key",
+      (id) => {
+        expect(SUBJECT_RESOLUTION_STRATEGIES[id].id).toBe(id);
+      }
+    );
 
-    it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)("'%s' is frozen against mutation at runtime", (id) => {
-      // The table is shared, long-lived config. A request handler flipping a
-      // `usage` would permanently open a gate process-wide.
-      expect(Object.isFrozen(SUBJECT_RESOLUTION_STRATEGIES[id])).toBe(true);
-      expect(() => {
-        (SUBJECT_RESOLUTION_STRATEGIES[id] as { usage: string }).usage = 'login';
-      }).toThrow();
-    });
+    it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)(
+      "'%s' is frozen against mutation at runtime",
+      (id) => {
+        // The table is shared, long-lived config. A request handler flipping a
+        // `usage` would permanently open a gate process-wide.
+        expect(Object.isFrozen(SUBJECT_RESOLUTION_STRATEGIES[id])).toBe(true);
+        expect(() => {
+          (SUBJECT_RESOLUTION_STRATEGIES[id] as { usage: string }).usage =
+            'login';
+        }).toThrow();
+      }
+    );
 
     it('is itself frozen, so a strategy cannot be added or replaced at runtime', () => {
       expect(Object.isFrozen(SUBJECT_RESOLUTION_STRATEGIES)).toBe(true);
@@ -51,7 +61,8 @@ describe('SUBJECT_RESOLUTION_STRATEGIES (issue #300)', () => {
         // Read through the DECLARED interface, not the `satisfies` literal type:
         // the point is what a caller holding a descriptor sees, and the literal
         // type of a `login` row has no `refusal` property to inspect at all.
-        const descriptor: SubjectResolutionStrategyDescriptor = SUBJECT_RESOLUTION_STRATEGIES[id];
+        const descriptor: SubjectResolutionStrategyDescriptor =
+          SUBJECT_RESOLUTION_STRATEGIES[id];
 
         if (descriptor.usage === 'login') {
           expect(descriptor.refusal).toBeUndefined();
@@ -77,54 +88,69 @@ describe('SUBJECT_RESOLUTION_STRATEGIES (issue #300)', () => {
   });
 
   describe('parseSubjectResolutionStrategyId — fail-CLOSED, like parseVerifierProfileId', () => {
-    it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)("accepts the known id '%s'", (id) => {
-      expect(parseSubjectResolutionStrategyId(id)).toBe(id);
-    });
-
-    it.each([null, undefined, '', 'asserted_lookup', 'Asserted-Lookup', 'lookup', 'production'])(
-      'discards %o rather than coercing it to the default',
-      (raw) => {
-        // A realm meant to run `issuer-scoped-claim` with a typo'd value must
-        // not silently run `asserted-lookup` against a binding claim set chosen
-        // for a different ecosystem.
-        expect(parseSubjectResolutionStrategyId(raw)).toBeUndefined();
+    it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)(
+      "accepts the known id '%s'",
+      (id) => {
+        expect(parseSubjectResolutionStrategyId(id)).toBe(id);
       }
     );
+
+    it.each([
+      null,
+      undefined,
+      '',
+      'asserted_lookup',
+      'Asserted-Lookup',
+      'lookup',
+      'production',
+    ])('discards %o rather than coercing it to the default', (raw) => {
+      // A realm meant to run `issuer-scoped-claim` with a typo'd value must
+      // not silently run `asserted-lookup` against a binding claim set chosen
+      // for a different ecosystem.
+      expect(parseSubjectResolutionStrategyId(raw)).toBeUndefined();
+    });
   });
 
   describe('assertSubjectResolutionStrategySelectable — the gates', () => {
-    it.each(['asserted-lookup', 'issuer-scoped-claim'] as const)('permits %s', (id) => {
-      expect(() => assertSubjectResolutionStrategySelectable(id)).not.toThrow();
-    });
+    it.each(['asserted-lookup', 'issuer-scoped-claim'] as const)(
+      'permits %s',
+      (id) => {
+        expect(() =>
+          assertSubjectResolutionStrategySelectable(id)
+        ).not.toThrow();
+      }
+    );
 
     it('refuses session-binding as a deployment-wide login strategy (ADR-009 §5)', () => {
       // It answers "link", not "log in"; a deployment configured this way would
       // have a login flow that authenticates only users already authenticated.
-      expect(() => assertSubjectResolutionStrategySelectable('session-binding')).toThrow(
-        InvalidConfigurationError
-      );
-      expect(() => assertSubjectResolutionStrategySelectable('session-binding')).toThrow(
-        /ADR-009 §5/
-      );
+      expect(() =>
+        assertSubjectResolutionStrategySelectable('session-binding')
+      ).toThrow(InvalidConfigurationError);
+      expect(() =>
+        assertSubjectResolutionStrategySelectable('session-binding')
+      ).toThrow(/ADR-009 §5/);
     });
 
     it('refuses key-thumbprint and explains why it is not merely fragile (ADR-009 §4)', () => {
-      expect(() => assertSubjectResolutionStrategySelectable('key-thumbprint')).toThrow(
-        InvalidConfigurationError
-      );
-      expect(() => assertSubjectResolutionStrategySelectable('key-thumbprint')).toThrow(
-        /ADR-009 §4/
-      );
+      expect(() =>
+        assertSubjectResolutionStrategySelectable('key-thumbprint')
+      ).toThrow(InvalidConfigurationError);
+      expect(() =>
+        assertSubjectResolutionStrategySelectable('key-thumbprint')
+      ).toThrow(/ADR-009 §4/);
     });
 
     it('refuses rp-pseudonym and states the gates (ADR-009 §3)', () => {
       // Including the one that must not clear vacuously: "Treat 'the gate
       // cleared' as requiring a published specification, not merely the
       // disappearance of the requirement to write one."
-      expect(() => assertSubjectResolutionStrategySelectable('rp-pseudonym')).toThrow(
-        InvalidConfigurationError
-      );
-      expect(() => assertSubjectResolutionStrategySelectable('rp-pseudonym')).toThrow(/PUBLISHED/);
+      expect(() =>
+        assertSubjectResolutionStrategySelectable('rp-pseudonym')
+      ).toThrow(InvalidConfigurationError);
+      expect(() =>
+        assertSubjectResolutionStrategySelectable('rp-pseudonym')
+      ).toThrow(/PUBLISHED/);
     });
   });
 
@@ -155,15 +181,17 @@ describe('SUBJECT_RESOLUTION_STRATEGIES (issue #300)', () => {
       ['an unknown strategy', 'invented-here'],
       ['nothing at all', undefined],
     ])('refuses to build %s', (_label, strategy) => {
-      expect(() => createSubjectResolutionStrategy({ strategy } as never)).toThrow(
-        InvalidConfigurationError
-      );
+      expect(() =>
+        createSubjectResolutionStrategy({ strategy } as never)
+      ).toThrow(InvalidConfigurationError);
     });
   });
 
   describe('assertSubjectResolved — one refusal, so nothing is enumerable', () => {
     it('returns the resolved user id', () => {
-      expect(assertSubjectResolved({ kind: 'matched', userId: 'user-1' })).toBe('user-1');
+      expect(assertSubjectResolved({ kind: 'matched', userId: 'user-1' })).toBe(
+        'user-1'
+      );
     });
 
     const refusals: readonly SubjectResolutionOutcome[] = [
@@ -194,7 +222,9 @@ describe('SUBJECT_RESOLUTION_STRATEGIES (issue #300)', () => {
       });
 
       expect(observed.every((entry) => entry !== null)).toBe(true);
-      expect(new Set(observed.map((entry) => JSON.stringify(entry))).size).toBe(1);
+      expect(new Set(observed.map((entry) => JSON.stringify(entry))).size).toBe(
+        1
+      );
       expect(observed[0]?.message).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
     });
 
@@ -203,16 +233,23 @@ describe('SUBJECT_RESOLUTION_STRATEGIES (issue #300)', () => {
       // presentation must be indistinguishable. A distinct subject-resolution
       // error would let a caller tell "credential rejected" from "no such
       // account" at the seam between the two layers.
-      expect(() => assertSubjectResolved({ kind: 'rejected' })).toThrow(InvalidCredentialsError);
+      expect(() => assertSubjectResolved({ kind: 'rejected' })).toThrow(
+        InvalidCredentialsError
+      );
       expect(() => assertSubjectResolved({ kind: 'rejected' })).toThrow(
         ISSUER_TRUST_REJECTION_MESSAGE
       );
     });
 
     it('refuses a malformed outcome rather than trusting its shape', () => {
-      expect(() => assertSubjectResolved(undefined as never)).toThrow(InvalidCredentialsError);
+      expect(() => assertSubjectResolved(undefined as never)).toThrow(
+        InvalidCredentialsError
+      );
       expect(() =>
-        assertSubjectResolved({ kind: 'matched', userId: 7 } as unknown as SubjectResolutionOutcome)
+        assertSubjectResolved({
+          kind: 'matched',
+          userId: 7,
+        } as unknown as SubjectResolutionOutcome)
       ).toThrow(InvalidCredentialsError);
     });
   });

@@ -59,8 +59,12 @@ describe('generateCodeChallenge', () => {
   });
 
   it('should throw for invalid verifier format', () => {
-    expect(() => generateCodeChallenge('short')).toThrow('Invalid code verifier format');
-    expect(() => generateCodeChallenge('')).toThrow('Invalid code verifier format');
+    expect(() => generateCodeChallenge('short')).toThrow(
+      'Invalid code verifier format'
+    );
+    expect(() => generateCodeChallenge('')).toThrow(
+      'Invalid code verifier format'
+    );
   });
 });
 
@@ -100,7 +104,9 @@ describe('isValidCodeVerifierFormat', () => {
     expect(isValidCodeVerifierFormat(RFC7636_VERIFIER)).toBe(true);
     expect(isValidCodeVerifierFormat('a'.repeat(43))).toBe(true);
     expect(isValidCodeVerifierFormat('a'.repeat(128))).toBe(true);
-    expect(isValidCodeVerifierFormat('A-Za_z0.9~-'.repeat(4) + 'abc')).toBe(true);
+    expect(isValidCodeVerifierFormat('A-Za_z0.9~-'.repeat(4) + 'abc')).toBe(
+      true
+    );
   });
 
   it('should reject too short (<43)', () => {
@@ -119,7 +125,9 @@ describe('isValidCodeVerifierFormat', () => {
   it('should reject empty string, null, undefined', () => {
     expect(isValidCodeVerifierFormat('')).toBe(false);
     expect(isValidCodeVerifierFormat(null as unknown as string)).toBe(false);
-    expect(isValidCodeVerifierFormat(undefined as unknown as string)).toBe(false);
+    expect(isValidCodeVerifierFormat(undefined as unknown as string)).toBe(
+      false
+    );
   });
 });
 
@@ -132,7 +140,9 @@ describe('generatePkcePair', () => {
 
   it('should satisfy verifyCodeChallenge(pair.codeVerifier, pair.codeChallenge)', () => {
     const pair = generatePkcePair();
-    expect(verifyCodeChallenge(pair.codeVerifier, pair.codeChallenge)).toBe(true);
+    expect(verifyCodeChallenge(pair.codeVerifier, pair.codeChallenge)).toBe(
+      true
+    );
   });
 
   it('should produce a new pair each call', () => {

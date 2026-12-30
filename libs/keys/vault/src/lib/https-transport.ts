@@ -1,6 +1,9 @@
 import { Agent, request as httpsRequest } from 'node:https';
 
-import { observeTlsConnections, PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
+import {
+  observeTlsConnections,
+  PREFERRED_TLS_GROUPS,
+} from '@qauth-labs/core-crypto';
 
 /**
  * One HTTPS exchange with Vault (ADR-019 Decision 9, #578).
@@ -44,7 +47,9 @@ export interface VaultHttpResponse {
 }
 
 /** Sends one request and resolves with Vault's answer, whatever its status. */
-export type VaultTransport = (request: VaultHttpRequest) => Promise<VaultHttpResponse>;
+export type VaultTransport = (
+  request: VaultHttpRequest
+) => Promise<VaultHttpResponse>;
 
 /** The longest one request may take, connecting included, in ms. */
 export const VAULT_REQUEST_TIMEOUT_MS = 5_000;
@@ -100,9 +105,12 @@ function parseJson(bytes: Buffer): unknown {
  * Connections are kept alive between calls. Node unreferences an idle kept
  * socket, so it never holds the process open.
  */
-export function createHttpsTransport(options: HttpsTransportOptions): VaultTransport {
+export function createHttpsTransport(
+  options: HttpsTransportOptions
+): VaultTransport {
   const url = new URL(options.origin);
-  if (url.protocol !== 'https:') throw new TypeError('The Vault transport speaks https only');
+  if (url.protocol !== 'https:')
+    throw new TypeError('The Vault transport speaks https only');
   // `URL` keeps the brackets of an IPv6 literal; the socket wants the address.
   const hostname = url.hostname.replace(/^\[(.*)\]$/, '$1');
   const port = url.port === '' ? 443 : Number(url.port);
@@ -188,7 +196,12 @@ export function createHttpsTransport(options: HttpsTransportOptions): VaultTrans
 
       const deadline = setTimeout(
         () =>
-          fail(new TransportFailure('ETIMEDOUT', `Vault did not answer within ${timeoutMs} ms`)),
+          fail(
+            new TransportFailure(
+              'ETIMEDOUT',
+              `Vault did not answer within ${timeoutMs} ms`
+            )
+          ),
         timeoutMs
       );
 

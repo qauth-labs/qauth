@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { readConfiguredEnv } from './configured-env';
 import { CONFIG_KEY_REGISTRY } from './keys';
-import { refuseRemovedKeys, REMOVED_CONFIG_KEYS, RemovedConfigKeyError } from './removed';
+import {
+  refuseRemovedKeys,
+  REMOVED_CONFIG_KEYS,
+  RemovedConfigKeyError,
+} from './removed';
 
 /*
  * Removed configuration keys (issue #481). CIMD_ALLOW_PRIVATE_ADDRESSES and
@@ -11,10 +15,17 @@ import { refuseRemovedKeys, REMOVED_CONFIG_KEYS, RemovedConfigKeyError } from '.
  * them. A deployment that still sets one must not boot believing it applies.
  */
 
-const SWITCHES = ['CIMD_ALLOW_PRIVATE_ADDRESSES', 'ID_JAG_ALLOW_PRIVATE_ADDRESSES'] as const;
+const SWITCHES = [
+  'CIMD_ALLOW_PRIVATE_ADDRESSES',
+  'ID_JAG_ALLOW_PRIVATE_ADDRESSES',
+] as const;
 
 describe('refuseRemovedKeys', () => {
-  it.each(SWITCHES.flatMap((name) => ['true', 'false', '1'].map((value) => [name, value])))(
+  it.each(
+    SWITCHES.flatMap((name) =>
+      ['true', 'false', '1'].map((value) => [name, value])
+    )
+  )(
     '%s=%s stops the boot with a message that names the replacement',
     (name, value) => {
       const refuse = () => refuseRemovedKeys({ [name]: value });
@@ -53,7 +64,9 @@ describe('refuseRemovedKeys', () => {
 
   it('runs before the schema, in readConfiguredEnv', () => {
     expect(() =>
-      readConfiguredEnv(CONFIG_KEY_REGISTRY, { ID_JAG_ALLOW_PRIVATE_ADDRESSES: 'true' })
+      readConfiguredEnv(CONFIG_KEY_REGISTRY, {
+        ID_JAG_ALLOW_PRIVATE_ADDRESSES: 'true',
+      })
     ).toThrow('ID_JAG_ALLOW_PRIVATE_ADDRESSES was removed in 0.2.0');
   });
 });
@@ -70,14 +83,18 @@ describe('refuseRemovedKeys (PQC_SELF_CONTAINED_ACK)', () => {
     (value) => {
       const refuse = () => refuseRemovedKeys({ PQC_SELF_CONTAINED_ACK: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
-      expect(refuse).toThrow('PQC_SELF_CONTAINED_ACK was removed in 0.2.4 and is set.');
+      expect(refuse).toThrow(
+        'PQC_SELF_CONTAINED_ACK was removed in 0.2.4 and is set.'
+      );
       expect(refuse).toThrow('GET /pqc/signature');
       expect(refuse).toThrow('Unset PQC_SELF_CONTAINED_ACK.');
     }
   );
 
   it('treats a blank value as unset, as docker-compose forwards one', () => {
-    expect(() => refuseRemovedKeys({ PQC_SELF_CONTAINED_ACK: '' })).not.toThrow();
+    expect(() =>
+      refuseRemovedKeys({ PQC_SELF_CONTAINED_ACK: '' })
+    ).not.toThrow();
   });
 
   it('runs before the schema, in readConfiguredEnv', () => {
@@ -99,7 +116,9 @@ describe('refuseRemovedKeys (PQC_TOKEN_DELIVERY)', () => {
     (value) => {
       const refuse = () => refuseRemovedKeys({ PQC_TOKEN_DELIVERY: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
-      expect(refuse).toThrow('PQC_TOKEN_DELIVERY was removed in 0.2.11 and is set.');
+      expect(refuse).toThrow(
+        'PQC_TOKEN_DELIVERY was removed in 0.2.11 and is set.'
+      );
       expect(refuse).toThrow('introspection returns it as pqc_signature');
       expect(refuse).toThrow('GET /pqc/signature');
       expect(refuse).toThrow('Unset PQC_TOKEN_DELIVERY.');
@@ -112,7 +131,9 @@ describe('refuseRemovedKeys (PQC_TOKEN_DELIVERY)', () => {
 
   it('runs before the schema, in readConfiguredEnv', () => {
     expect(() =>
-      readConfiguredEnv(CONFIG_KEY_REGISTRY, { PQC_TOKEN_DELIVERY: 'reference' })
+      readConfiguredEnv(CONFIG_KEY_REGISTRY, {
+        PQC_TOKEN_DELIVERY: 'reference',
+      })
     ).toThrow('PQC_TOKEN_DELIVERY was removed in 0.2.11');
   });
 });
@@ -131,12 +152,18 @@ const AUTH_ROUTE_LIMITS = [
 ];
 
 /** What the lockout of those routes had, and the failure ladder has no use for. */
-const LOCKOUT_SETTINGS = ['FAILED_LOGIN_TRACKING_ENABLED', 'FAILED_LOGIN_WINDOW'];
+const LOCKOUT_SETTINGS = [
+  'FAILED_LOGIN_TRACKING_ENABLED',
+  'FAILED_LOGIN_WINDOW',
+];
 
 describe('REMOVED_CONFIG_KEYS', () => {
   it('names no key the registry still reads, under its name or an old one', () => {
     const read = new Set(
-      CONFIG_KEY_REGISTRY.flatMap((key) => [key.name, ...key.aliases.map((alias) => alias.name)])
+      CONFIG_KEY_REGISTRY.flatMap((key) => [
+        key.name,
+        ...key.aliases.map((alias) => alias.name),
+      ])
     );
     for (const { name } of REMOVED_CONFIG_KEYS) {
       expect(read.has(name)).toBe(false);
@@ -160,34 +187,49 @@ describe('REMOVED_CONFIG_KEYS', () => {
 });
 
 describe('the lockout settings the failure ladder has no use for (#1603)', () => {
-  it.each(LOCKOUT_SETTINGS.flatMap((name) => ['true', 'false', '900'].map((v) => [name, v])))(
+  it.each(
+    LOCKOUT_SETTINGS.flatMap((name) =>
+      ['true', 'false', '900'].map((v) => [name, v])
+    )
+  )(
     '%s=%s stops the boot, naming the keys that seed the ladder',
     (name, value) => {
       const refuse = () => refuseRemovedKeys({ [name]: value });
       expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
-      expect(refuse).toThrow('FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION');
+      expect(refuse).toThrow(
+        'FAILED_LOGIN_MAX_ATTEMPTS and FAILED_LOGIN_LOCKOUT_DURATION'
+      );
       expect(refuse).toThrow(`Unset ${name}.`);
     }
   );
 
   it('lets a blank one through, as a compose file forwards an unset variable', () => {
     expect(() =>
-      refuseRemovedKeys(Object.fromEntries(LOCKOUT_SETTINGS.map((name) => [name, ''])))
+      refuseRemovedKeys(
+        Object.fromEntries(LOCKOUT_SETTINGS.map((name) => [name, '']))
+      )
     ).not.toThrow();
   });
 });
 
 describe('the limits of the removed /auth routes (#711)', () => {
-  it.each(AUTH_ROUTE_LIMITS)('refuses %s, naming the route that is gone', (name) => {
-    const refuse = () => refuseRemovedKeys({ [name]: '10' });
-    expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
-    expect(refuse).toThrow(/POST \/auth\/(verify|resend-verification|logout) is gone/);
-    expect(refuse).toThrow(`Unset ${name}.`);
-  });
+  it.each(AUTH_ROUTE_LIMITS)(
+    'refuses %s, naming the route that is gone',
+    (name) => {
+      const refuse = () => refuseRemovedKeys({ [name]: '10' });
+      expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
+      expect(refuse).toThrow(
+        /POST \/auth\/(verify|resend-verification|logout) is gone/
+      );
+      expect(refuse).toThrow(`Unset ${name}.`);
+    }
+  );
 
   it('lets a blank one through, as a compose file forwards an unset variable', () => {
     expect(() =>
-      refuseRemovedKeys(Object.fromEntries(AUTH_ROUTE_LIMITS.map((name) => [name, ''])))
+      refuseRemovedKeys(
+        Object.fromEntries(AUTH_ROUTE_LIMITS.map((name) => [name, '']))
+      )
     ).not.toThrow();
   });
 });
@@ -213,16 +255,21 @@ describe('refuseRemovedKeys (ACCOUNT_CHOOSER_ENABLED)', () => {
   it.each(['true', 'false'])(
     'ACCOUNT_CHOOSER_ENABLED=%s stops the boot, naming what serves the chooser now',
     (value) => {
-      const refuse = () => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: value });
+      const refuse = () =>
+        refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
-      expect(refuse).toThrow('ACCOUNT_CHOOSER_ENABLED was removed in 0.4.0 and is set.');
+      expect(refuse).toThrow(
+        'ACCOUNT_CHOOSER_ENABLED was removed in 0.4.0 and is set.'
+      );
       expect(refuse).toThrow('The account chooser is always served');
       expect(refuse).toThrow('Unset ACCOUNT_CHOOSER_ENABLED.');
     }
   );
 
   it('treats a blank value as unset, as docker-compose forwards one', () => {
-    expect(() => refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: '' })).not.toThrow();
+    expect(() =>
+      refuseRemovedKeys({ ACCOUNT_CHOOSER_ENABLED: '' })
+    ).not.toThrow();
   });
 });
 
@@ -237,17 +284,23 @@ describe('refuseRemovedKeys (the ceremony app cut-over, #709)', () => {
     ['INTERACTION_UI_ENABLED', 'false'],
     ['CEREMONY_APP_DEPLOYED', 'true'],
     ['CEREMONY_APP_DEPLOYED', 'false'],
-  ])('%s=%s stops the boot, naming where the ceremony app is described', (name, value) => {
-    const refuse = () => refuseRemovedKeys({ [name]: value });
-    expect(refuse).toThrow(RemovedConfigKeyError);
-    expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
-    expect(refuse).toThrow('operate/reverse-proxy.md');
-    expect(refuse).toThrow(`Unset ${name}.`);
-  });
+  ])(
+    '%s=%s stops the boot, naming where the ceremony app is described',
+    (name, value) => {
+      const refuse = () => refuseRemovedKeys({ [name]: value });
+      expect(refuse).toThrow(RemovedConfigKeyError);
+      expect(refuse).toThrow(`${name} was removed in 0.4.0 and is set.`);
+      expect(refuse).toThrow('operate/reverse-proxy.md');
+      expect(refuse).toThrow(`Unset ${name}.`);
+    }
+  );
 
   it('treats a blank value as unset, as docker-compose forwards one', () => {
     expect(() =>
-      refuseRemovedKeys({ INTERACTION_UI_ENABLED: '', CEREMONY_APP_DEPLOYED: '' })
+      refuseRemovedKeys({
+        INTERACTION_UI_ENABLED: '',
+        CEREMONY_APP_DEPLOYED: '',
+      })
     ).not.toThrow();
   });
 });

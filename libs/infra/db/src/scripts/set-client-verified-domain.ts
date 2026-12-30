@@ -33,9 +33,11 @@ dotenv.config({ path: '../../../.env' });
 
 /** Why the domain was refused, for each reason `normaliseVerifiedDomain` gives. */
 const INVALID_DOMAIN: Readonly<Record<InvalidVerifiedDomainReason, string>> = {
-  malformed: 'is not a bare DNS name (no URL, port, path, wildcard, underscore or empty label)',
+  malformed:
+    'is not a bare DNS name (no URL, port, path, wildcard, underscore or empty label)',
   ip_literal: 'is an IP address; a verified domain is a DNS name',
-  single_label: 'has a single label; a verified domain has a registrable domain',
+  single_label:
+    'has a single label; a verified domain has a registrable domain',
   too_long: 'is longer than 253 characters',
   public_suffix:
     'is a public suffix (on the Public Suffix List, a shared-hosting suffix included), under which unrelated parties hold names',

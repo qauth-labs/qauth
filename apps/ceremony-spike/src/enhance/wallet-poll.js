@@ -13,18 +13,25 @@ if (region instanceof HTMLElement) {
   const interval = Number(region.dataset['pollMs'] ?? '2000');
   const poll = () => {
     if (!statusUrl) return;
-    fetch(statusUrl, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+    fetch(statusUrl, {
+      credentials: 'same-origin',
+      headers: { accept: 'application/json' },
+    })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => {
         if (!body || body.status === 'pending') {
           window.setTimeout(poll, interval);
           return;
         }
-        if (body.status === 'complete' && typeof body.redirect_to === 'string') {
+        if (
+          body.status === 'complete' &&
+          typeof body.redirect_to === 'string'
+        ) {
           window.location.assign(body.redirect_to);
           return;
         }
-        region.textContent = typeof body.message === 'string' ? body.message : '';
+        region.textContent =
+          typeof body.message === 'string' ? body.message : '';
       })
       .catch(() => window.setTimeout(poll, interval));
   };

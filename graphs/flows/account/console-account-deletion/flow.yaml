@@ -43,6 +43,13 @@ scope:
     - 'the signed-out page itself (flows/account/console-sign-in)'
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/deletion
+    - POST /account/v1-rc.1/deletion
+  account-console:
+    - /security/delete-account
+
 context:
   allowed:
     values: [true, false]
@@ -71,7 +78,8 @@ failures:
   readingDeletion:
     from: accountApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+    failed:
+      [server_error, service_unavailable, network, timeout, undeclared_answer]
   deleting:
     from: actionRoute
     onlyAnAdmin: [disabled_by_realm, conflict]
@@ -88,16 +96,16 @@ initial: idle
 states:
   idle:
     title: Wait for the account deletion page to open, or for its form to be sent
-    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:107
+    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:119
     on:
       OPEN_PAGE:
         target: readingDeletion
         say: 'a signed-in person opens /security/delete-account, by the link at the end of the sign-in and security section'
-        source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:112
+        source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:124
       SUBMIT:
         target: checkingWord
         say: "the person presses Delete account… under the field, or Enter in it: the page's script takes the form"
-        source: apps/account-console/src/components/account-deletion.tsx:180
+        source: apps/account-console/src/components/account-deletion.tsx:223
 
   readingDeletion:
     title: Read what a deletion removes, and whether the person may make it
@@ -111,10 +119,10 @@ states:
         - guard: mayNot
           target: account_deletion_page.blocked
           say: 'the account API says the person cannot delete the account'
-          source: apps/account-console/src/components/account-deletion.tsx:274
+          source: apps/account-console/src/components/account-deletion.tsx:340
         - target: account_deletion_page.shown
           say: 'they can, and it says what goes'
-          source: apps/account-console/src/server/account-deletion.ts:58
+          source: apps/account-console/src/server/account-deletion.ts:60
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the account API refused its token with 401'
@@ -126,15 +134,15 @@ states:
 
   checkingWord:
     title: Check the word that was typed
-    source: apps/account-console/src/components/account-deletion.tsx:182
+    source: apps/account-console/src/components/account-deletion.tsx:225
     always:
       - guard: mistyped
         target: wordRefused
         say: 'it is not the word the page names'
-        source: apps/account-console/src/components/account-deletion.tsx:183
+        source: apps/account-console/src/components/account-deletion.tsx:232
       - target: confirming
         say: 'it is: the dialog opens'
-        source: apps/account-console/src/components/account-deletion.tsx:188
+        source: apps/account-console/src/components/account-deletion.tsx:237
 
   confirming:
     title: Ask once more before the account goes
@@ -142,53 +150,53 @@ states:
       An alert dialog, Delete your account for good?, which says that nobody can undo it, and that a person who signed
       in a while ago signs in again first and the account is deleted as soon as they are back; Keep my account, and
       Delete account. It keeps the focus inside while it is open, and gives it back to the form's button when it closes.
-    source: apps/account-console/src/components/account-deletion.tsx:131
+    source: apps/account-console/src/components/account-deletion.tsx:164
     on:
       CONFIRM:
         target: deleting
         effect: [send]
         say: "the person presses the dialog's Delete account: the page posts the account.delete action with the contract's confirmation"
-        source: apps/account-console/src/components/account-deletion.tsx:193
+        source: apps/account-console/src/components/account-deletion.tsx:242
       CANCEL:
         target: dialogClosed
         say: 'Keep my account or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/account-deletion.tsx:138
+        source: apps/account-console/src/components/account-deletion.tsx:171
 
   deleting:
     title: Delete the account through the console's action route
     description: >-
       POST /actions/account with the session's check value: the route takes the confirmation alone and runs
       account.deletion.create with the session's token. The dialog cannot be closed while the deletion is on its way.
-    source: apps/account-console/src/server/account-deletion.ts:68
+    source: apps/account-console/src/server/account-deletion.ts:70
     invoke: { external: actionRoute }
     on:
       DONE:
         target: accountDeleted
         say: "the account is deleted, and the console's session ended with the answer: the page follows the address in it"
-        source: apps/account-console/src/server/account-deletion.ts:74
+        source: apps/account-console/src/server/account-deletion.ts:76
       FAIL.onlyAnAdmin:
         target: deletionBlocked
         say: 'the realm keeps deletions for an admin since the page was opened, or only an admin deletes this account'
-        source: apps/account-console/src/components/account-deletion.tsx:50
+        source: apps/account-console/src/components/account-deletion.tsx:64
       FAIL.signedOut:
         target: deletionSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/account-deletion.tsx:111
+        source: apps/account-console/src/components/account-deletion.tsx:140
       FAIL.refused:
         target: deletionRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/account-deletion.tsx:115
+        source: apps/account-console/src/components/account-deletion.tsx:146
       FAIL.unanswered:
         target: deletionUndecided
         say: 'nothing answered after the deletion may have reached the account: it may be gone or not'
-        source: apps/account-console/src/components/account-deletion.tsx:113
+        source: apps/account-console/src/components/account-deletion.tsx:142
 
   # The outcome of the form.
 
   wordRefused:
     type: final
     title: Say, under the field, that the word is not the one asked for
-    source: apps/account-console/src/components/account-deletion.tsx:231
+    source: apps/account-console/src/components/account-deletion.tsx:293
     response:
       body:
         outcome: 'wordRefused: under the field, which takes the focus, that it is not the word and which one to type; nothing is sent'
@@ -196,7 +204,7 @@ states:
   dialogClosed:
     type: final
     title: Close the dialog with nothing deleted, the focus back on its button
-    source: apps/account-console/src/components/account-deletion.tsx:243
+    source: apps/account-console/src/components/account-deletion.tsx:305
     response:
       body:
         outcome: 'closed: nothing deleted, and the focus is back on Delete account…'
@@ -207,7 +215,7 @@ states:
     description: >-
       The browser holds no session of the console any more: every signed-in page sends it to the signed-out page, and so
       does Back.
-    source: apps/account-console/src/server/console-auth.ts:90
+    source: apps/account-console/src/server/console-auth.ts:92
     response:
       body:
         outcome: 'accountDeleted: the browser goes to /signed-out?deleted=true, which says the account is deleted'
@@ -215,7 +223,7 @@ states:
   deletionBlocked:
     type: final
     title: Say, in place of the form, that only an admin deletes this account
-    source: apps/account-console/src/components/account-deletion.tsx:292
+    source: apps/account-console/src/components/account-deletion.tsx:366
     response:
       body:
         outcome: 'deletionBlocked: the dialog closes, and the page says to ask the administrator, as for an account that opens blocked'
@@ -223,7 +231,7 @@ states:
   deletionSignedOut:
     type: final
     title: Say, above what goes, that the person was signed out
-    source: apps/account-console/src/components/account-deletion.tsx:297
+    source: apps/account-console/src/components/account-deletion.tsx:371
     response:
       body:
         outcome: 'deletionSignedOut: the dialog closes, and the page says that the person was signed out and signs in again to go on'
@@ -231,7 +239,7 @@ states:
   deletionRefused:
     type: final
     title: Say, above what goes, that the account was not deleted, with the refusal's code
-    source: apps/account-console/src/components/account-deletion.tsx:297
+    source: apps/account-console/src/components/account-deletion.tsx:371
     response:
       body:
         outcome: 'deletionRefused: the dialog closes, and the page says that the account was not deleted, with the code'
@@ -239,7 +247,7 @@ states:
   deletionUndecided:
     type: final
     title: Say, above what goes, that the account may have been deleted
-    source: apps/account-console/src/components/account-deletion.tsx:297
+    source: apps/account-console/src/components/account-deletion.tsx:371
     response:
       body:
         outcome: 'deletionUndecided: the dialog closes, and the page says that the account may be deleted, with the code, and to reload'
@@ -249,7 +257,7 @@ states:
   account_deletion_page.shown:
     type: final
     title: Show what goes with the account, and the form that deletes it
-    source: apps/account-console/src/components/account-deletion.tsx:301
+    source: apps/account-console/src/components/account-deletion.tsx:380
     response:
       status: 200
       headers:
@@ -262,7 +270,7 @@ states:
   account_deletion_page.blocked:
     type: final
     title: Say that only an admin deletes this account
-    source: apps/account-console/src/components/account-deletion.tsx:290
+    source: apps/account-console/src/components/account-deletion.tsx:359
     response:
       status: 200
       headers:
@@ -273,7 +281,7 @@ states:
   account_deletion_page.failed:
     type: final
     title: Say the page could not be read
-    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:116
+    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:128
     response:
       status: 500
       headers:
@@ -295,4 +303,4 @@ assertions:
   - id: nothing-sent-for-another-word
     never: 'sent and mistyped'
     say: 'No deletion is sent while the word typed is not the one the page names'
-    source: apps/account-console/src/components/account-deletion.tsx:182
+    source: apps/account-console/src/components/account-deletion.tsx:225

@@ -19,13 +19,27 @@ describe('the public keys of a new service account', () => {
   const publicKey = { kty: 'OKP', crv: 'Ed25519', x: 'abc', kid: 'ci-1' };
 
   it('are taken when every key is public', () => {
-    expect(publicKeysOf(JSON.stringify({ keys: [publicKey] }))).toEqual({ keys: [publicKey] });
+    expect(publicKeysOf(JSON.stringify({ keys: [publicKey] }))).toEqual({
+      keys: [publicKey],
+    });
   });
 
   it('are refused, never sent, when any key holds a private or a symmetric member', () => {
-    for (const member of ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv']) {
+    for (const member of [
+      'd',
+      'p',
+      'q',
+      'dp',
+      'dq',
+      'qi',
+      'oth',
+      'k',
+      'priv',
+    ]) {
       expect(
-        publicKeysOf(JSON.stringify({ keys: [publicKey, { ...publicKey, [member]: 'x' }] })),
+        publicKeysOf(
+          JSON.stringify({ keys: [publicKey, { ...publicKey, [member]: 'x' }] })
+        ),
         member
       ).toEqual({
         problem: 'private',
@@ -78,7 +92,8 @@ describe('a change the console describes itself', () => {
 
   it('counts as one when the document does not list the operation: the admin API decides', () => {
     expect(
-      describedChange('nothing.here', { path: { realmId: REALM_ID } }, {}, []).preview.class
+      describedChange('nothing.here', { path: { realmId: REALM_ID } }, {}, [])
+        .preview.class
     ).toBe('security');
     expect(
       describedChange(
@@ -130,13 +145,18 @@ async function mountReview(
 
 const button = (name: string) => page.getByRole('button', { name });
 /** Back is on the page behind the step-up dialog while that is open, hidden from assistive tech. */
-const back = page.getByRole('button', { name: 'Back to editing', includeHidden: true });
+const back = page.getByRole('button', {
+  name: 'Back to editing',
+  includeHidden: true,
+});
 
 function answer(...results: StepUpResult[]) {
   const queue = [...results];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(queue.shift()), { status: 200 }))
+    vi.fn(
+      async () => new Response(JSON.stringify(queue.shift()), { status: 200 })
+    )
   );
 }
 
@@ -191,11 +211,14 @@ describe('the review of a change', () => {
       vi
         .fn()
         .mockResolvedValueOnce(
-          new Response(JSON.stringify({ kind: 'approval', approval }), { status: 200 })
+          new Response(JSON.stringify({ kind: 'approval', approval }), {
+            status: 200,
+          })
         )
         .mockReturnValueOnce(
           new Promise<Response>((resolve) => {
-            approve = (result) => resolve(new Response(JSON.stringify(result), { status: 200 }));
+            approve = (result) =>
+              resolve(new Response(JSON.stringify(result), { status: 200 }));
           })
         )
     );
@@ -206,7 +229,9 @@ describe('the review of a change', () => {
       [...container.querySelectorAll('a')].find(
         (anchor) => anchor.textContent === 'Open the approval page'
       );
-    await expect.poll(() => link()?.getAttribute('href')).toBe(approval.approvalUrl);
+    await expect
+      .poll(() => link()?.getAttribute('href'))
+      .toBe(approval.approvalUrl);
     expect(onDone).not.toHaveBeenCalled();
 
     approve({ kind: 'done', status: 204, data: undefined });
@@ -220,7 +245,9 @@ describe('the review of a change', () => {
     await userEvent.click(button('Save changes'));
     answer({ kind: 'refused', status: 409, code: 'admin_has_grants' });
     await userEvent.click(button('Continue to approval'));
-    await expect.poll(() => container.textContent).toContain('admin_has_grants');
+    await expect
+      .poll(() => container.textContent)
+      .toContain('admin_has_grants');
     expect(onDone).not.toHaveBeenCalled();
   });
 
@@ -245,7 +272,10 @@ describe('the review of a change', () => {
 describe('the preview of a security operation', () => {
   it('asks the step-up function for it, and reads a console that stopped answering as no preview', async () => {
     answer({ kind: 'refused', status: 422, code: 'invalid_policy' });
-    const request = { path: { realmId: REALM_ID }, body: { admin: { workloadIssuers: [] } } };
+    const request = {
+      path: { realmId: REALM_ID },
+      body: { admin: { workloadIssuers: [] } },
+    };
     expect(
       await previewOperation(
         { operation: 'realms.policies.update', request },

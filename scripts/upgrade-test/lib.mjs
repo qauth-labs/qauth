@@ -31,7 +31,8 @@ export class BaselinesError extends Error {
   }
 }
 
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value) =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The keys the file may carry. `$comment` documents it, since JSON has no comments. */
 const KEYS = new Set(['$comment', 'baselines']);
@@ -53,18 +54,26 @@ export function parseBaselines(text) {
   try {
     document = JSON.parse(text);
   } catch (error) {
-    throw new BaselinesError(`${BASELINES_PATH} is not valid JSON: ${error.message}`);
+    throw new BaselinesError(
+      `${BASELINES_PATH} is not valid JSON: ${error.message}`
+    );
   }
   if (!isObject(document)) {
-    throw new BaselinesError(`${BASELINES_PATH} must be a JSON object with a "baselines" list.`);
+    throw new BaselinesError(
+      `${BASELINES_PATH} must be a JSON object with a "baselines" list.`
+    );
   }
   const unknown = Object.keys(document).filter((key) => !KEYS.has(key));
   if (unknown.length > 0) {
-    throw new BaselinesError(`${BASELINES_PATH} has unknown keys: ${unknown.join(', ')}.`);
+    throw new BaselinesError(
+      `${BASELINES_PATH} has unknown keys: ${unknown.join(', ')}.`
+    );
   }
   const { baselines } = document;
   if (!Array.isArray(baselines) || baselines.length === 0) {
-    throw new BaselinesError(`${BASELINES_PATH}: "baselines" must list at least one release tag.`);
+    throw new BaselinesError(
+      `${BASELINES_PATH}: "baselines" must list at least one release tag.`
+    );
   }
   const seen = new Set();
   for (const tag of baselines) {

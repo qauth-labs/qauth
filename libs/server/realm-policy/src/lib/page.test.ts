@@ -56,7 +56,9 @@ describe('the realm policies page (#514)', () => {
   it('lists every field of every group with its default, seed key, direction and class', () => {
     for (const group of REALM_POLICY_REGISTRY.groups()) {
       const rows = tableRows(sectionOf(page, `\`${group}\``));
-      const fields = REALM_POLICY_REGISTRY.fields().filter((entry) => entry.segments[0] === group);
+      const fields = REALM_POLICY_REGISTRY.fields().filter(
+        (entry) => entry.segments[0] === group
+      );
       expect(
         rows.map((cells) => cells.slice(0, 5)),
         group
@@ -78,7 +80,10 @@ describe('the realm policies page (#514)', () => {
       seedEnv: null,
       secret: false,
       environmentBound: false,
-      doc: { summary: 'A setting for this test.', link: 'https://docs.qauth.dev/reference/' },
+      doc: {
+        summary: 'A setting for this test.',
+        link: 'https://docs.qauth.dev/reference/',
+      },
     } as const;
     const registry = createPolicyRegistry();
     registry.registerPolicyGroup('odd', {
@@ -111,16 +116,22 @@ describe('the realm policies page (#514)', () => {
         effects: [],
       }),
     });
-    const rows = tableRows(sectionOf(renderRealmPoliciesPage(registry), '`odd`'));
+    const rows = tableRows(
+      sectionOf(renderRealmPoliciesPage(registry), '`odd`')
+    );
     expect(rows.map((cells) => cells.length)).toEqual([6, 6, 6, 6]);
     expect(rows[0]?.[1]).toBe('<code>a&#124;b&#96;c</code>');
     expect(rows[1]?.[1]).toBe('<code>C:&#92;x&#124;y&#92;</code>');
     expect(rows[2]?.[1]).toBe('``x`y``');
     expect(rows[3]?.[1]).toBe('<code>lo&#124;w</code>');
-    expect(rows[3]?.[3]).toBe('closer to `` `high` `` (<code>lo&#124;w</code> < `` `high` ``)');
+    expect(rows[3]?.[3]).toBe(
+      'closer to `` `high` `` (<code>lo&#124;w</code> < `` `high` ``)'
+    );
   });
 
   it('names the schema version', () => {
-    expect(page).toContain(`Schema version: \`${REALM_POLICY_REGISTRY.version}\`.`);
+    expect(page).toContain(
+      `Schema version: \`${REALM_POLICY_REGISTRY.version}\`.`
+    );
   });
 });

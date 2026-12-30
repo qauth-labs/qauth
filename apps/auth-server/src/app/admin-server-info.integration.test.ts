@@ -1,6 +1,18 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
+import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -19,6 +31,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { httpAnswer } from '../testing/http-answer';
 import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
@@ -57,7 +70,11 @@ afterAll(async () => {
 
 interface ServerInfoBody {
   version: string;
-  switches: Array<{ name: string; enabled: boolean; enabledByDefault: boolean }>;
+  switches: Array<{
+    name: string;
+    enabled: boolean;
+    enabledByDefault: boolean;
+  }>;
   experimental: Array<{ feature: string; docs: string }>;
 }
 
@@ -113,14 +130,23 @@ describe('the server-info operation (#677, real containers)', () => {
   }
 
   /** An operator-realm admin with `role` on the operator realm, whose token holds `scope`. */
-  async function operatorAdmin(role: 'viewer' | 'security-admin', scope: string): Promise<string> {
+  async function operatorAdmin(
+    role: 'viewer' | 'security-admin' | { readonly id: string },
+    scope: string
+  ): Promise<string> {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
-      role: { kind: 'built-in', name: role },
+      role:
+        typeof role === 'string'
+          ? { kind: 'built-in', name: role }
+          : { kind: 'custom', roleId: role.id },
       targetRealmId: operator.id,
       createdBy: null,
     });
@@ -134,7 +160,12 @@ describe('the server-info operation (#677, real containers)', () => {
 
   /** A realm-local security admin of `realmId`, with every admin scope, signed with that realm's keys. */
   async function realmLocalAdmin(realmId: string): Promise<string> {
-    const userId = (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    const userId = (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
     await app().repositories.adminGrants.create({
       userId,
       role: { kind: 'built-in', name: 'security-admin' },
@@ -153,9 +184,13 @@ describe('the server-info operation (#677, real containers)', () => {
     );
   }
 
-  const serverInfoPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/server-info`;
+  const serverInfoPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/server-info`;
 
-  async function readServerInfo(realmId: string, token: string): Promise<LightMyRequestResponse> {
+  async function readServerInfo(
+    realmId: string,
+    token: string
+  ): Promise<LightMyRequestResponse> {
     const path = serverInfoPath(realmId);
     return admin().inject({
       method: 'GET',
@@ -192,12 +227,17 @@ describe('the server-info operation (#677, real containers)', () => {
 
   it('needs qauth:admin:read: a token without it is refused, naming the scope', async () => {
     const operator = await operatorRealm();
-    const token = await operatorAdmin('security-admin', 'qauth:admin:write qauth:admin:security');
+    const token = await operatorAdmin(
+      'security-admin',
+      'qauth:admin:write qauth:admin:security'
+    );
 
     const response = await readServerInfo(operator.id, token);
 
     expect(response.statusCode, response.body).toBe(403);
-    expect(response.headers['www-authenticate']).toContain('insufficient_scope');
+    expect(response.headers['www-authenticate']).toContain(
+      'insufficient_scope'
+    );
     expect(response.headers['www-authenticate']).toContain('qauth:admin:read');
     expect(response.body).not.toContain('switches');
   });
@@ -218,5 +258,145 @@ describe('the server-info operation (#677, real containers)', () => {
     const other = await readServerInfo(operator.id, token);
     expect(other.statusCode, other.body).toBe(404);
     expect(other.body).not.toContain('switches');
+  });
+
+  // outside replay: a token of each kind, and a caller of each kind, of an API with no page
+  describe('admin.server-info, the call of the admin API', () => {
+    const flow = flowWalks('admin/server-info');
+    const READ = 'qauth:admin:read';
+
+    /** Walks one call from its `given` to the answer `ends` names. */
+    const call = (
+      given: Readonly<Record<string, string>>,
+      ends: string,
+      send: () => Promise<LightMyRequestResponse>
+    ) =>
+      flow.walk(
+        {
+          given: {
+            token: 'valid',
+            caller: 'operatorViewer',
+            target: 'ownRealm',
+            consoleRealm: 'operatorRealm',
+            realms: 'several',
+            features: 'some',
+            ...given,
+          },
+          events: ['CALL'],
+          ends,
+        },
+        async () => {
+          const response = await send();
+          if (ends !== 'server_info')
+            expect(response.body).not.toContain('switches');
+          return httpAnswer(response);
+        }
+      );
+
+    it('answers an operator-realm viewer', () =>
+      call({}, 'server_info', async () =>
+        readServerInfo(
+          (await operatorRealm()).id,
+          await operatorAdmin('viewer', READ)
+        )
+      ));
+
+    it('refuses a call that carries no token', () =>
+      call({ token: 'none' }, 'invalid_token.no_token', async () =>
+        admin().inject(serverInfoPath((await operatorRealm()).id))
+      ));
+
+    it('refuses a token under the Bearer scheme', () =>
+      call({ token: 'refused' }, 'invalid_token.refused', async () => {
+        const token = await operatorAdmin('viewer', READ);
+        const path = serverInfoPath((await operatorRealm()).id);
+        return admin().inject({
+          url: path,
+          headers: {
+            ...(await adminCallHeaders(token, 'GET', path)),
+            authorization: `Bearer ${token}`,
+          },
+        });
+      }));
+
+    it('refuses a token that has expired', () =>
+      call({ token: 'expired' }, 'invalid_token.expired', async () => {
+        const token = await operatorAdmin('viewer', READ);
+        const realmId = (await operatorRealm()).id;
+        vi.useFakeTimers({
+          toFake: ['Date'],
+          now: Date.now() + 24 * 60 * 60 * 1000,
+        });
+        try {
+          return await readServerInfo(realmId, token);
+        } finally {
+          vi.useRealTimers();
+        }
+      }));
+
+    it('refuses a proof made for another request', () =>
+      call({ token: 'badProof' }, 'invalid_dpop_proof.refused', async () => {
+        const token = await operatorAdmin('viewer', READ);
+        const path = serverInfoPath((await operatorRealm()).id);
+        return admin().inject({
+          url: path,
+          headers: await adminCallHeaders(token, 'POST', path),
+        });
+      }));
+
+    it('refuses an operator-realm admin whose role lacks serverInfo.read', () =>
+      call({ caller: 'noPermission' }, 'forbidden.no_permission', async () => {
+        const operator = await operatorRealm();
+        const role = await app().repositories.adminRoles.create({
+          realmId: operator.id,
+          name: 'client-reader',
+          permissionIds: ['clients.read'],
+        });
+        const response = await readServerInfo(
+          operator.id,
+          await operatorAdmin(role, READ)
+        );
+        expect(response.headers['www-authenticate']).not.toContain('scope');
+        return response;
+      }));
+
+    it('refuses a token without qauth:admin:read, naming the scope', () =>
+      call(
+        { caller: 'readScopeMissing' },
+        'insufficient_scope.no_read_scope',
+        async () => {
+          const response = await readServerInfo(
+            (await operatorRealm()).id,
+            await operatorAdmin('viewer', 'qauth:admin:write')
+          );
+          expect(response.headers['www-authenticate']).toContain(
+            'error="insufficient_scope", scope="qauth:admin:read"'
+          );
+          return response;
+        }
+      ));
+
+    it('refuses a realm-local admin on their own realm', () =>
+      call(
+        { caller: 'realmLocalAdmin' },
+        'forbidden.operator_realm_only',
+        async () => {
+          const realm = await tenant(`own-${crypto.randomUUID().slice(0, 8)}`);
+          return readServerInfo(realm.id, await realmLocalAdmin(realm.id));
+        }
+      ));
+
+    it('answers a realm-local admin on another realm as one that does not exist', () =>
+      call(
+        { caller: 'realmLocalAdmin', target: 'otherRealm' },
+        'not_found.realm_outside_grants',
+        async () => {
+          const realm = await tenant(`far-${crypto.randomUUID().slice(0, 8)}`);
+          return readServerInfo(
+            (await operatorRealm()).id,
+            await realmLocalAdmin(realm.id)
+          );
+        }
+      ));
   });
 });

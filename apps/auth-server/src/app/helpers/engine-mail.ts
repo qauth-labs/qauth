@@ -22,8 +22,15 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { type BackgroundTasks, createBackgroundTasks } from './background-tasks';
-import { createServerDigests, ladderEndUserIp, type ServerDigests } from './password-attempts';
+import {
+  type BackgroundTasks,
+  createBackgroundTasks,
+} from './background-tasks';
+import {
+  createServerDigests,
+  ladderEndUserIp,
+  type ServerDigests,
+} from './password-attempts';
 import { realmMailLink } from './realm-url';
 import type { RealmRow } from './request-realm';
 import { countUnsentNotice, noticeAddressOf } from './security-notice';
@@ -84,7 +91,10 @@ const PASS_TTL_SECONDS = Math.floor(SEND_CAP_POLICY.passTtlMs / 1000);
 export type MailRealm = Pick<RealmRow, 'id' | 'issuer'>;
 
 /** A mail that carries a code: the only mail the send caps count. */
-export type CodeMail = Extract<EngineMail, { readonly template: 'code' | 'account_exists' }>;
+export type CodeMail = Extract<
+  EngineMail,
+  { readonly template: 'code' | 'account_exists' }
+>;
 
 /** What a start asks to mail. */
 export interface CappedSendInput {
@@ -136,7 +146,10 @@ export type CappedSendOutcome =
 /** The engine's mail of a process. */
 export interface EngineMailer {
   /** Count and, unless a tier stops it, mail a code. Rejects when a store fails: fail closed. */
-  sendCode(request: FastifyRequest, input: CappedSendInput): Promise<CappedSendOutcome>;
+  sendCode(
+    request: FastifyRequest,
+    input: CappedSendInput
+  ): Promise<CappedSendOutcome>;
   /** Mail with no code: not counted, never suppressed, dispatched after the answer. */
   sendUncounted(realm: MailRealm, address: string, mail: EngineMail): void;
   /**
@@ -194,7 +207,10 @@ export interface CappedMailerDependencies {
     readonly endUserIpHmac: string;
   }) => Promise<KnownEndUserIp>;
   /** The password account the address names in the realm, if any. */
-  readonly accountOf: (realmId: string, address: string) => Promise<MailAccount | undefined>;
+  readonly accountOf: (
+    realmId: string,
+    address: string
+  ) => Promise<MailAccount | undefined>;
   /** The realm of a notice sent outside a request. */
   readonly realmOf: (realmId: string) => Promise<MailRealm | undefined>;
   readonly mail: Pick<RealmEmailService, 'sendEngineMail' | 'canSend'>;
@@ -214,7 +230,9 @@ export interface CappedMailerDependencies {
     result: 'no_address' | 'failed'
   ) => void;
   readonly tasks: BackgroundTasks;
-  readonly log: { error(details: Record<string, unknown>, message: string): void };
+  readonly log: {
+    error(details: Record<string, unknown>, message: string): void;
+  };
   /**
    * Whether a realm on the mock transport counts as able to send the
    * password-disabled notice: outside production only, where a mock is how
@@ -231,16 +249,28 @@ function contextOf(realm: MailRealm): EngineMailSendContext {
 }
 
 /** The engine's mail over explicit dependencies; {@link createEngineMailer} wires the process's. */
-export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer {
+export function createCappedMailer(
+  deps: CappedMailerDependencies
+): EngineMailer {
   /**
    * Send one mail, rejecting when the transport refused it: the providers
    * answer a refusal rather than throw, and a refusal must reach the
    * background task's log and the hard action's alert. The error names no
    * address (a provider's message may).
    */
-  async function send(realm: MailRealm, address: string, mail: EngineMail): Promise<void> {
-    const result = await deps.mail.sendEngineMail(realm.id, address, mail, contextOf(realm));
-    if (!result.success) throw new Error('engine mail: the mail transport refused the message');
+  async function send(
+    realm: MailRealm,
+    address: string,
+    mail: EngineMail
+  ): Promise<void> {
+    const result = await deps.mail.sendEngineMail(
+      realm.id,
+      address,
+      mail,
+      contextOf(realm)
+    );
+    if (!result.success)
+      throw new Error('engine mail: the mail transport refused the message');
   }
 
   /**
@@ -256,8 +286,8 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     notice: { readonly addressHmac: string; readonly kind: OnceANoticeKind },
     passFlow: MailPassFlow,
     mailOf: (pass: string) => EngineMail
-  ): Promise<void> {
-    await underClaim({ realmId: realm.id, ...notice }, async () => {
+  ): Promise<boolean> {
+    return underClaim({ realmId: realm.id, ...notice }, async () => {
       const pass = await deps.caps.mintPass({
         realmId: realm.id,
         addressHmac: notice.addressHmac,
@@ -267,14 +297,15 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     });
   }
 
-  /** Run `sendNotice` under the day's claim of `mark`, given back when it fails; nothing when it is claimed. */
+  /** Run `sendNotice` under the day's claim of `mark`, given back when it fails; `false`, and nothing sent, when it is claimed. */
   async function underClaim(
     mark: Parameters<SendCapStore['claimNotice']>[0],
     sendNotice: () => Promise<void>
-  ): Promise<void> {
-    if (!(await deps.caps.claimNotice(mark))) return;
+  ): Promise<boolean> {
+    if (!(await deps.caps.claimNotice(mark))) return false;
     try {
       await sendNotice();
+      return true;
     } catch (error) {
       // Best effort: a release that fails leaves the claim to run out.
       await deps.caps.releaseNotice(mark).catch(() => undefined);
@@ -293,8 +324,13 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     identifierHmac: string,
     endUserIpHmac: string | undefined
   ): Promise<{ readonly knownIp: boolean; readonly knownNetwork: boolean }> {
-    if (endUserIpHmac === undefined) return { knownIp: false, knownNetwork: false };
-    const known = await deps.knownIpOf({ realmId, identifierHmac, endUserIpHmac });
+    if (endUserIpHmac === undefined)
+      return { knownIp: false, knownNetwork: false };
+    const known = await deps.knownIpOf({
+      realmId,
+      identifierHmac,
+      endUserIpHmac,
+    });
     if (!known.inRealm) return { knownIp: false, knownNetwork: false };
     // Read for every address from a known network, so whether an IP is
     // the account's own costs nothing more.
@@ -327,16 +363,25 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
     } else {
       return;
     }
-    await sendOnceADay(realm, address, { addressHmac, kind: 'send_ceiling' }, passFlow, (pass) => ({
-      template: 'send_ceiling',
-      flow: passFlow,
-      pass,
-      passExpiresInSeconds: PASS_TTL_SECONDS,
-    }));
+    await sendOnceADay(
+      realm,
+      address,
+      { addressHmac, kind: 'send_ceiling' },
+      passFlow,
+      (pass) => ({
+        template: 'send_ceiling',
+        flow: passFlow,
+        pass,
+        passExpiresInSeconds: PASS_TTL_SECONDS,
+      })
+    );
   }
 
   /** The ceiling in the security log of the enabled account the address names, if any. */
-  async function recordCeiling(realmId: string, address: string): Promise<void> {
+  async function recordCeiling(
+    realmId: string,
+    address: string
+  ): Promise<void> {
     const account = await deps.accountOf(realmId, address);
     if (account?.enabled !== true) return;
     await deps.recordCeiling({ realmId, userId: account.userId });
@@ -379,14 +424,25 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
   };
 
   return Object.freeze({
-    async sendCode(request: FastifyRequest, input: CappedSendInput): Promise<CappedSendOutcome> {
+    async sendCode(
+      request: FastifyRequest,
+      input: CappedSendInput
+    ): Promise<CappedSendOutcome> {
       const { realm, address, mail } = input;
       if (mail !== undefined && !engineMailCarriesCode(mail)) {
-        throw new Error('engine mail: only a mail that carries a code goes through the send caps');
+        throw new Error(
+          'engine mail: only a mail that carries a code goes through the send caps'
+        );
       }
       const realmId = realm.id;
-      const addressHmac = await deps.digests.identifierDigest({ realmId, identifier: address });
-      if (input.passAddressHmac !== undefined && addressHmac !== input.passAddressHmac) {
+      const addressHmac = await deps.digests.identifierDigest({
+        realmId,
+        identifier: address,
+      });
+      if (
+        input.passAddressHmac !== undefined &&
+        addressHmac !== input.passAddressHmac
+      ) {
         // The page a mailed pass opened starts a reset or a registration for
         // no client (#637): for the pass's own address only, so nobody uses it
         // to reach another address past a client's own checks.
@@ -397,13 +453,20 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
         endUserIp === undefined || endUserIp === ''
           ? undefined
           : await deps.digests.ipDigest({ realmId, identifier: endUserIp });
-      const known = await knownIpFlags(realmId, address, addressHmac, endUserIpHmac);
+      const known = await knownIpFlags(
+        realmId,
+        address,
+        addressHmac,
+        endUserIpHmac
+      );
 
       const decision = await deps.caps.reserve({
         realmId,
         addressHmac,
         ...(endUserIpHmac === undefined ? {} : { endUserIpHmac }),
-        ...(input.fipaClientId === undefined ? {} : { clientKey: input.fipaClientId }),
+        ...(input.fipaClientId === undefined
+          ? {}
+          : { clientKey: input.fipaClientId }),
         ...known,
         afterFirstFactor: input.afterFirstFactor === true,
         ...(input.passHash === undefined ? {} : { passHash: input.passHash }),
@@ -429,12 +492,21 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
         );
       }
       if (decision.kind === 'refused') {
-        return { kind: 'capped', retryAfterSeconds: retryAfterSeconds(decision.retryAfterMs) };
+        return {
+          kind: 'capped',
+          retryAfterSeconds: retryAfterSeconds(decision.retryAfterMs),
+        };
       }
       if (decision.kind === 'send' && mail !== undefined) {
-        deps.tasks.run(() => send(realm, address, mail), 'a mailed code was not sent');
+        deps.tasks.run(
+          () => send(realm, address, mail),
+          'a mailed code was not sent'
+        );
       }
-      return { kind: 'accepted', passUsed: decision.kind === 'send' && decision.passUsed };
+      return {
+        kind: 'accepted',
+        passUsed: decision.kind === 'send' && decision.passUsed,
+      };
     },
 
     spendPass(realmId: string, passHash: string): Promise<void> {
@@ -443,9 +515,14 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
 
     sendUncounted(realm: MailRealm, address: string, mail: EngineMail): void {
       if (engineMailCarriesCode(mail)) {
-        throw new Error('engine mail: a mail that carries a code goes through the send caps');
+        throw new Error(
+          'engine mail: a mail that carries a code goes through the send caps'
+        );
       }
-      deps.tasks.run(() => send(realm, address, mail), 'an engine mail was not sent');
+      deps.tasks.run(
+        () => send(realm, address, mail),
+        'an engine mail was not sent'
+      );
     },
 
     addressChangeTaken(realm: MailRealm, address: string): void {
@@ -454,25 +531,53 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
           realmId: realm.id,
           identifier: address,
         });
-        await underClaim({ realmId: realm.id, addressHmac, kind: 'address_change_taken' }, () =>
-          send(realm, address, { template: 'account_exists', attempt: 'address_change' })
+        await underClaim(
+          { realmId: realm.id, addressHmac, kind: 'address_change_taken' },
+          () =>
+            send(realm, address, {
+              template: 'account_exists',
+              attempt: 'address_change',
+            })
         );
       }, 'the notice of a taken address was not sent');
     },
 
-    recoveryCodesFailed: (input: Parameters<EngineMailer['recoveryCodesFailed']>[0]) =>
-      onceADayForAccount(input, 'recovery_codes_failed', 'the recovery-codes-failed notice'),
+    recoveryCodesFailed: (
+      input: Parameters<EngineMailer['recoveryCodesFailed']>[0]
+    ) =>
+      onceADayForAccount(
+        input,
+        'recovery_codes_failed',
+        'the recovery-codes-failed notice'
+      ),
 
-    secondFactorFailed: (input: Parameters<EngineMailer['secondFactorFailed']>[0]) =>
-      onceADayForAccount(input, 'second_factor_failed', 'the wrong-second-factor notice'),
+    secondFactorFailed: (
+      input: Parameters<EngineMailer['secondFactorFailed']>[0]
+    ) =>
+      onceADayForAccount(
+        input,
+        'second_factor_failed',
+        'the wrong-second-factor notice'
+      ),
 
     passwordDisabledNotices: Object.freeze({
-      canSend: (realmId: string) => deps.mail.canSend(realmId, { mockSends: deps.mockSends }),
-      async passwordDisabled({ realmId, identifier }: { realmId: string; identifier: string }) {
+      canSend: (realmId: string) =>
+        deps.mail.canSend(realmId, { mockSends: deps.mockSends }),
+      async passwordDisabled({
+        realmId,
+        identifier,
+      }: {
+        realmId: string;
+        identifier: string;
+      }) {
         const realm = await deps.realmOf(realmId);
-        if (realm === undefined) throw new Error('the realm of a disabled password is gone');
-        const addressHmac = await deps.digests.identifierDigest({ realmId, identifier });
-        await sendOnceADay(
+        if (realm === undefined)
+          throw new Error('the realm of a disabled password is gone');
+        const addressHmac = await deps.digests.identifierDigest({
+          realmId,
+          identifier,
+        });
+        return sendOnceADay(
           realm,
           identifier,
           { addressHmac, kind: 'password_disabled' },
@@ -509,15 +614,21 @@ export function createEngineMailer(
     digests: createServerDigests(fastify),
     knownIpOf: (query) => knownEndUserIp(fastify.redis, query),
     async accountOf(realmId, address) {
-      const credential = await fastify.repositories.userCredentials.findByRealmProviderSub(
-        realmId,
-        PASSWORD_PROVIDER_TYPE,
-        address
-      );
+      const credential =
+        await fastify.repositories.userCredentials.findByRealmProviderSub(
+          realmId,
+          PASSWORD_PROVIDER_TYPE,
+          address
+        );
       if (!credential) return undefined;
-      const user = await fastify.repositories.users.findById(realmId, credential.userId);
+      const user = await fastify.repositories.users.findById(
+        realmId,
+        credential.userId
+      );
       if (!user) return undefined;
-      const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
+      const data = passwordCredentialDataSchema.safeParse(
+        credential.credentialData
+      );
       return {
         userId: user.id,
         enabled: user.enabled,
@@ -538,7 +649,8 @@ export function createEngineMailer(
         subject: { type: 'user', id: userId },
         data: {},
       }),
-    noticeAddressOf: ({ realmId, userId }) => noticeAddressOf(fastify, realmId, userId),
+    noticeAddressOf: ({ realmId, userId }) =>
+      noticeAddressOf(fastify, realmId, userId),
     unsent: (notice, result) => countUnsentNotice(fastify, notice, result),
     tasks,
     log: fastify.log,

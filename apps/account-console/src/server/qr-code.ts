@@ -42,14 +42,15 @@ const ECC_LEVEL_FORMAT_BITS = 0b00;
  * tests — see the module note on silent table typos.
  */
 const ECC_CODEWORDS_PER_BLOCK: readonly number[] = [
-  -1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28,
-  28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+  -1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26,
+  26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+  28, 28, 28,
 ];
 
 /** Number of error-correction blocks, indexed by version (1–40), for level M. */
 const NUM_ERROR_CORRECTION_BLOCKS: readonly number[] = [
-  -1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25,
-  26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49,
+  -1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17,
+  18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49,
 ];
 
 /** Lowest QR version (21×21 modules). */
@@ -75,12 +76,17 @@ export interface QrCode {
 /** The member at `index`, which the encoder never reads past the end. */
 function at<T>(items: readonly T[], index: number): T {
   const item = items[index];
-  if (item === undefined) throw new RangeError(`QR code: nothing at index ${index}`);
+  if (item === undefined)
+    throw new RangeError(`QR code: nothing at index ${index}`);
   return item;
 }
 
 /** The module at column `x` of row `y`. */
-function moduleAt(rows: readonly (readonly boolean[])[], x: number, y: number): boolean {
+function moduleAt(
+  rows: readonly (readonly boolean[])[],
+  x: number,
+  y: number
+): boolean {
   return at(at(rows, y), x);
 }
 
@@ -104,7 +110,8 @@ function numTotalCodewords(version: number): number {
 function numDataCodewords(version: number): number {
   return (
     numTotalCodewords(version) -
-    at(ECC_CODEWORDS_PER_BLOCK, version) * at(NUM_ERROR_CORRECTION_BLOCKS, version)
+    at(ECC_CODEWORDS_PER_BLOCK, version) *
+      at(NUM_ERROR_CORRECTION_BLOCKS, version)
   );
 }
 
@@ -120,7 +127,8 @@ function charCountBits(version: number): number {
  * table — the only independent check available on the block tables above.
  */
 export function qrByteCapacity(version: number): number {
-  const availableBits = numDataCodewords(version) * 8 - 4 - charCountBits(version);
+  const availableBits =
+    numDataCodewords(version) * 8 - 4 - charCountBits(version);
   return Math.floor(availableBits / 8);
 }
 
@@ -160,7 +168,10 @@ function generatorPolynomial(degree: number): number[] {
 }
 
 /** Error-correction codewords for one block. */
-function remainder(data: readonly number[], divisor: readonly number[]): number[] {
+function remainder(
+  data: readonly number[],
+  divisor: readonly number[]
+): number[] {
   const result = new Array<number>(divisor.length).fill(0);
   for (const byte of data) {
     const factor = byte ^ (result.shift() as number);
@@ -216,7 +227,10 @@ function buildDataCodewords(bytes: Uint8Array, version: number): number[] {
 }
 
 /** Split into blocks, add error correction, and interleave (§8.6). */
-function addEccAndInterleave(data: readonly number[], version: number): number[] {
+function addEccAndInterleave(
+  data: readonly number[],
+  version: number
+): number[] {
   const numBlocks = at(NUM_ERROR_CORRECTION_BLOCKS, version);
   const blockEccLen = at(ECC_CODEWORDS_PER_BLOCK, version);
   const rawCodewords = numTotalCodewords(version);
@@ -271,7 +285,8 @@ function addEccAndInterleave(data: readonly number[], version: number): number[]
 export function qrAlignmentPatternPositions(version: number): number[] {
   if (version === 1) return [];
   const numAlign = Math.floor(version / 7) + 2;
-  const step = version === 32 ? 26 : Math.ceil((version * 4 + 4) / (numAlign * 2 - 2)) * 2;
+  const step =
+    version === 32 ? 26 : Math.ceil((version * 4 + 4) / (numAlign * 2 - 2)) * 2;
   const result = [6];
   for (let pos = version * 4 + 17 - 7; result.length < numAlign; pos -= step) {
     result.splice(1, 0, pos);
@@ -287,7 +302,12 @@ interface Canvas {
   readonly isFunction: boolean[][];
 }
 
-function setFunctionModule(canvas: Canvas, x: number, y: number, isDark: boolean): void {
+function setFunctionModule(
+  canvas: Canvas,
+  x: number,
+  y: number,
+  isDark: boolean
+): void {
   at(canvas.modules, y)[x] = isDark;
   at(canvas.isFunction, y)[x] = true;
 }
@@ -308,12 +328,15 @@ function drawFormatBits(canvas: Canvas, mask: number): void {
   setFunctionModule(canvas, 8, 7, getBit(bits, 6));
   setFunctionModule(canvas, 8, 8, getBit(bits, 7));
   setFunctionModule(canvas, 7, 8, getBit(bits, 8));
-  for (let i = 9; i < 15; i++) setFunctionModule(canvas, 14 - i, 8, getBit(bits, i));
+  for (let i = 9; i < 15; i++)
+    setFunctionModule(canvas, 14 - i, 8, getBit(bits, i));
 
   // Second copy, split across the other two finder patterns.
   const size = canvas.size;
-  for (let i = 0; i < 8; i++) setFunctionModule(canvas, size - 1 - i, 8, getBit(bits, i));
-  for (let i = 8; i < 15; i++) setFunctionModule(canvas, 8, size - 15 + i, getBit(bits, i));
+  for (let i = 0; i < 8; i++)
+    setFunctionModule(canvas, size - 1 - i, 8, getBit(bits, i));
+  for (let i = 8; i < 15; i++)
+    setFunctionModule(canvas, 8, size - 15 + i, getBit(bits, i));
   setFunctionModule(canvas, 8, size - 8, true); // always-dark module
 }
 
@@ -351,7 +374,12 @@ function drawFinderPattern(canvas: Canvas, x: number, y: number): void {
 function drawAlignmentPattern(canvas: Canvas, x: number, y: number): void {
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
-      setFunctionModule(canvas, x + dx, y + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+      setFunctionModule(
+        canvas,
+        x + dx,
+        y + dy,
+        Math.max(Math.abs(dx), Math.abs(dy)) !== 1
+      );
     }
   }
 }
@@ -377,7 +405,8 @@ function drawFunctionPatterns(canvas: Canvas): void {
         (i === 0 && j === 0) ||
         (i === 0 && j === positions.length - 1) ||
         (i === positions.length - 1 && j === 0);
-      if (!isCorner) drawAlignmentPattern(canvas, at(positions, i), at(positions, j));
+      if (!isCorner)
+        drawAlignmentPattern(canvas, at(positions, i), at(positions, j));
     }
   }
 
@@ -539,7 +568,11 @@ function isFinderLike(line: readonly boolean[], offset: number): boolean {
   if (!core) return false;
 
   const lightBefore =
-    offset >= 4 && !w[offset - 1] && !w[offset - 2] && !w[offset - 3] && !w[offset - 4];
+    offset >= 4 &&
+    !w[offset - 1] &&
+    !w[offset - 2] &&
+    !w[offset - 3] &&
+    !w[offset - 4];
   const lightAfter =
     offset + 10 < line.length &&
     !w[offset + 7] &&
@@ -567,12 +600,19 @@ export function encodeQrCode(text: string): QrCode | undefined {
   const canvas: Canvas = {
     size,
     version,
-    modules: Array.from({ length: size }, () => new Array<boolean>(size).fill(false)),
-    isFunction: Array.from({ length: size }, () => new Array<boolean>(size).fill(false)),
+    modules: Array.from({ length: size }, () =>
+      new Array<boolean>(size).fill(false)
+    ),
+    isFunction: Array.from({ length: size }, () =>
+      new Array<boolean>(size).fill(false)
+    ),
   };
 
   drawFunctionPatterns(canvas);
-  drawCodewords(canvas, addEccAndInterleave(buildDataCodewords(bytes, version), version));
+  drawCodewords(
+    canvas,
+    addEccAndInterleave(buildDataCodewords(bytes, version), version)
+  );
 
   // Choose the mask with the lowest penalty, as the specification requires;
   // each candidate is applied, scored and undone (masking is self-inverse).
@@ -628,7 +668,9 @@ export function qrCodePathOf(text: string): QrCodePath | undefined {
       const start = x;
       while (x < qr.size && moduleAt(qr.modules, x, y)) x += 1;
       const run = x - start;
-      parts.push(`M${start + QR_QUIET_ZONE},${y + QR_QUIET_ZONE}h${run}v1h-${run}z`);
+      parts.push(
+        `M${start + QR_QUIET_ZONE},${y + QR_QUIET_ZONE}h${run}v1h-${run}z`
+      );
     }
   }
   return { size: qr.size + QR_QUIET_ZONE * 2, path: parts.join('') };

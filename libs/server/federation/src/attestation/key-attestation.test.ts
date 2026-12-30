@@ -37,7 +37,10 @@ beforeAll(async () => {
 });
 
 /** Validate against the fixture PKI at the current time. */
-async function validate(attestation: unknown, confirmationJwk: JWK = holderJwk) {
+async function validate(
+  attestation: unknown,
+  confirmationJwk: JWK = holderJwk
+) {
   return validateKeyAttestation({
     attestation,
     confirmationJwk,
@@ -52,16 +55,18 @@ describe('createKeyAttestationTrustAnchors (#308)', () => {
   });
 
   it('yields the deny-all set for an empty configuration', () => {
-    expect(createKeyAttestationTrustAnchors([])).toBe(NO_KEY_ATTESTATION_TRUST_ANCHORS);
+    expect(createKeyAttestationTrustAnchors([])).toBe(
+      NO_KEY_ATTESTATION_TRUST_ANCHORS
+    );
     expect(NO_KEY_ATTESTATION_TRUST_ANCHORS.size).toBe(0);
   });
 
   it('throws on a malformed anchor rather than silently dropping it', () => {
     // A dropped anchor leaves the operator believing a wallet provider is
     // recognised when it is not.
-    expect(() => createKeyAttestationTrustAnchors(['-----BEGIN CERTIFICATE----- nope'])).toThrow(
-      InvalidConfigurationError
-    );
+    expect(() =>
+      createKeyAttestationTrustAnchors(['-----BEGIN CERTIFICATE----- nope'])
+    ).toThrow(InvalidConfigurationError);
   });
 
   it('names the key-attestation setting, not the status-list one, in its refusal', () => {
@@ -71,7 +76,9 @@ describe('createKeyAttestationTrustAnchors (#308)', () => {
       createKeyAttestationTrustAnchors(['nope']);
       expect.fail('a malformed anchor must be refused');
     } catch (error) {
-      expect((error as InvalidConfigurationError).message).toContain('key attestation');
+      expect((error as InvalidConfigurationError).message).toContain(
+        'key attestation'
+      );
       expect((error as InvalidConfigurationError).message).toContain('#308');
     }
   });
@@ -145,9 +152,14 @@ describe('validateKeyAttestation — the clean path', () => {
     // Appendix D makes both level claims optional. An attestation without them
     // still proves the key was attested; it grades nothing, and a floor above
     // "any" therefore refuses it downstream.
-    const attestation = await issueKeyAttestation(pki, { attestedKeys: [holderJwk] });
+    const attestation = await issueKeyAttestation(pki, {
+      attestedKeys: [holderJwk],
+    });
 
-    expect(await validate(attestation)).toEqual({ outcome: 'validated', attestation: {} });
+    expect(await validate(attestation)).toEqual({
+      outcome: 'validated',
+      attestation: {},
+    });
   });
 });
 
@@ -298,7 +310,9 @@ describe('validateKeyAttestation — the cnf binding', () => {
       keyStorage: ['iso_18045_high'],
     });
 
-    expect(await validate(attestation, { kty: 'oops' } as unknown as JWK)).toEqual({
+    expect(
+      await validate(attestation, { kty: 'oops' } as unknown as JWK)
+    ).toEqual({
       outcome: 'rejected',
       reason: 'attested-key-mismatch',
     });
@@ -309,21 +323,26 @@ describe('validateKeyAttestation — the cnf binding', () => {
     ['a non-array', 'the-key'],
     ['a missing claim', undefined],
     ['entries that are not objects', ['not-a-jwk']],
-  ])('rejects an attestation whose attested_keys is %s', async (_label, attestedKeys) => {
-    const attestation = await issueKeyAttestation(pki, {
-      attestedKeys: [holderJwk],
-      keyStorage: ['iso_18045_high'],
-      payloadOverrides: { attested_keys: attestedKeys },
-    });
+  ])(
+    'rejects an attestation whose attested_keys is %s',
+    async (_label, attestedKeys) => {
+      const attestation = await issueKeyAttestation(pki, {
+        attestedKeys: [holderJwk],
+        keyStorage: ['iso_18045_high'],
+        payloadOverrides: { attested_keys: attestedKeys },
+      });
 
-    const result = await validate(attestation);
+      const result = await validate(attestation);
 
-    expect(result.outcome).toBe('rejected');
-    if (result.outcome !== 'rejected') return;
-    // A non-object entry is malformed but produces the mismatch outcome, since
-    // it is skipped rather than parsed; both are refusals either way.
-    expect(['attestation-malformed', 'attested-key-mismatch']).toContain(result.reason);
-  });
+      expect(result.outcome).toBe('rejected');
+      if (result.outcome !== 'rejected') return;
+      // A non-object entry is malformed but produces the mismatch outcome, since
+      // it is skipped rather than parsed; both are refusals either way.
+      expect(['attestation-malformed', 'attested-key-mismatch']).toContain(
+        result.reason
+      );
+    }
+  );
 });
 
 describe('validateKeyAttestation — token shape and freshness', () => {
@@ -340,13 +359,13 @@ describe('validateKeyAttestation — token shape and freshness', () => {
 
     const [header, payload, signature] = signed.split('.');
     assert.isDefined(header);
-    const declared = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >;
-    const rewritten = Buffer.from(JSON.stringify({ ...declared, alg: 'ES384' }), 'utf8').toString(
-      'base64url'
-    );
+    const declared = JSON.parse(
+      Buffer.from(header, 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
+    const rewritten = Buffer.from(
+      JSON.stringify({ ...declared, alg: 'ES384' }),
+      'utf8'
+    ).toString('base64url');
 
     expect(await validate(`${rewritten}.${payload}.${signature}`)).toEqual({
       outcome: 'rejected',
@@ -362,13 +381,13 @@ describe('validateKeyAttestation — token shape and freshness', () => {
 
     const [header, payload, signature] = signed.split('.');
     assert.isDefined(header);
-    const declared = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >;
-    const rewritten = Buffer.from(JSON.stringify({ ...declared, alg: 'none' }), 'utf8').toString(
-      'base64url'
-    );
+    const declared = JSON.parse(
+      Buffer.from(header, 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
+    const rewritten = Buffer.from(
+      JSON.stringify({ ...declared, alg: 'none' }),
+      'utf8'
+    ).toString('base64url');
 
     expect(await validate(`${rewritten}.${payload}.${signature}`)).toEqual({
       outcome: 'rejected',
@@ -405,7 +424,11 @@ describe('validateKeyAttestation — token shape and freshness', () => {
 
     expect(attestation.split('.')).toHaveLength(3);
     expect(
-      JSON.parse(Buffer.from(attestation.split('.')[0] ?? '', 'base64url').toString('utf8'))
+      JSON.parse(
+        Buffer.from(attestation.split('.')[0] ?? '', 'base64url').toString(
+          'utf8'
+        )
+      )
     ).toMatchObject({ typ: KEY_ATTESTATION_TYP });
     expect((await validate(attestation)).outcome).toBe('validated');
   });
@@ -462,10 +485,9 @@ describe('validateKeyAttestation — token shape and freshness', () => {
 
     const [header, payload, signature] = attestation.split('.');
     assert.isDefined(payload);
-    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >;
+    const claims = JSON.parse(
+      Buffer.from(payload, 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
     const promoted = Buffer.from(
       JSON.stringify({ ...claims, key_storage: ['iso_18045_high'] }),
       'utf8'
@@ -506,8 +528,17 @@ describe('validateKeyAttestation — token shape and freshness', () => {
     // A throw would become a 500 for an attacker-supplied document, making
     // failure modes distinguishable by response code — the enumeration this
     // path exists to prevent.
-    for (const value of [null, undefined, [], {}, Number.NaN, 'x'.repeat(100)]) {
-      await expect(validate(value)).resolves.toMatchObject({ outcome: 'rejected' });
+    for (const value of [
+      null,
+      undefined,
+      [],
+      {},
+      Number.NaN,
+      'x'.repeat(100),
+    ]) {
+      await expect(validate(value)).resolves.toMatchObject({
+        outcome: 'rejected',
+      });
     }
   });
 });

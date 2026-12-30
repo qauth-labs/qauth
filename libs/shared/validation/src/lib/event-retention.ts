@@ -47,16 +47,22 @@ export interface EventRetentionPolicy {
 }
 
 /** The retention a realm gets when nothing seeds or sets another. */
-export const DEFAULT_EVENT_RETENTION_POLICY: EventRetentionPolicy = Object.freeze({
-  userEventRetentionDays: USER_EVENT_RETENTION_DEFAULT_DAYS,
-  adminEventRetentionDays: ADMIN_EVENT_RETENTION_DEFAULT_DAYS,
-});
+export const DEFAULT_EVENT_RETENTION_POLICY: EventRetentionPolicy =
+  Object.freeze({
+    userEventRetentionDays: USER_EVENT_RETENTION_DEFAULT_DAYS,
+    adminEventRetentionDays: ADMIN_EVENT_RETENTION_DEFAULT_DAYS,
+  });
 
-function daysProblem(field: string, value: unknown, min: number): string | undefined {
+function daysProblem(
+  field: string,
+  value: unknown,
+  min: number
+): string | undefined {
   if (typeof value !== 'number' || !Number.isInteger(value)) {
     return `${field}: must be a whole number of days`;
   }
-  if (value < min) return `${field}: must be at least ${min} ${min === 1 ? 'day' : 'days'}`;
+  if (value < min)
+    return `${field}: must be at least ${min} ${min === 1 ? 'day' : 'days'}`;
   if (value > EVENT_RETENTION_MAX_DAYS) {
     return `${field}: must be at most ${EVENT_RETENTION_MAX_DAYS} days`;
   }
@@ -75,7 +81,9 @@ function daysProblem(field: string, value: unknown, min: number): string | undef
  * eventRetentionProblems({ adminEventRetentionDays: 90 }); // []
  * ```
  */
-export function eventRetentionProblems(policy: Partial<EventRetentionPolicy>): string[] {
+export function eventRetentionProblems(
+  policy: Partial<EventRetentionPolicy>
+): string[] {
   const problems: string[] = [];
   if (policy.userEventRetentionDays !== undefined) {
     const problem = daysProblem(

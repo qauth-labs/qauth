@@ -29,7 +29,8 @@
 # apps/auth-server/src/testing/cimd-document-server.test.ts holds that each document gives its own.
 #
 # No scenario reaches the failures of the database (server_error.revocation, invalid_client.revocation_owed and
-# invalid_client.store_failed), which a replay cannot make fail.
+# invalid_client.store_failed), which a replay cannot make fail. A flow test on the real server does
+# (apps/auth-server/src/app/client-registration.flow.integration.test.ts).
 schema: delurio-graph/0
 kind: binding
 flow: core.registration-cimd
@@ -172,7 +173,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -191,9 +197,25 @@ scenarios:
       clientId: 'https://registration-cimd.example/client.json'
       redirectUri: https://consent-web.example/callback
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registered}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.registered}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unregistered}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unregistered}',
+          ]
     walks: [[AUTHORIZE]]
 
   unknownClient:
@@ -223,10 +245,26 @@ scenarios:
     vars:
       clientId: 'https://registration-cimd.example/client.json'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.cimdOff}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.cimdOff}',
+          ]
       - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.cimdOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.cimdOn}',
+          ]
       - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
     walks: [[AUTHORIZE]]
 
@@ -269,7 +307,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -304,10 +347,26 @@ scenarios:
     vars:
       clientId: 'https://registration-cimd.example/client.json'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.hostDenied}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.hostDenied}',
+          ]
       - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noHostDenied}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noHostDenied}',
+          ]
       - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
     walks: [[AUTHORIZE]]
 
@@ -324,10 +383,26 @@ scenarios:
     vars:
       clientId: 'https://registration-cimd.example/client.json'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.listedHostsOnly}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.listedHostsOnly}',
+          ]
       - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.anyHost}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.anyHost}',
+          ]
       - run: [sleep, '31'] # the server keeps a realm it read for 30 seconds
     walks: [[AUTHORIZE]]
 
@@ -356,7 +431,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -405,7 +485,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -443,7 +528,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -489,7 +579,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -528,7 +623,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -592,7 +692,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -634,7 +739,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -662,7 +772,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -690,7 +805,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -718,7 +838,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -746,7 +871,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -774,7 +904,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize
@@ -824,7 +959,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -852,7 +992,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
     walks: [[AUTHORIZE]]
 
@@ -884,7 +1029,15 @@ scenarios:
             ['client_name', 'CIMD replay client'], ['redirect_uris', ['http://not-loopback.example/callback']]])))
           - '{clientId}'
         keep: { document: stdout }
-      - run: [valkey-cli, -u, '{cacheUrl}', SET, 'cimd:doc:03:{digest}', '{document}']
+      - run:
+          [
+            valkey-cli,
+            -u,
+            '{cacheUrl}',
+            SET,
+            'cimd:doc:03:{digest}',
+            '{document}',
+          ]
     teardown:
       - run: [valkey-cli, -u, '{cacheUrl}', DEL, 'cimd:doc:03:{digest}']
     walks: [[AUTHORIZE]]
@@ -913,7 +1066,12 @@ scenarios:
           - '{documents.directory}'
           - '{documents.address}'
           - '{documents.port}'
-      - run: [node, --eval, "process.stdout.write(require('node:crypto').randomUUID())"]
+      - run:
+          [
+            node,
+            --eval,
+            "process.stdout.write(require('node:crypto').randomUUID())",
+          ]
         keep: { name: stdout }
       - request: # the first request, which stores the client
           url: /oauth/authorize

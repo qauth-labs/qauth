@@ -4,6 +4,7 @@
   "SignUp.address.heading": "Create your account",
   "SignUp.address.label": "Email address",
   "SignUp.address.submit": "Continue",
+  "SignUp.passkey": "Create account with a passkey",
   "SignUp.terms": "Before you create an account, read the terms of service.",
   "SignUp.signIn": "I have an account",
   "SignUp.challenge.heading": "A quick check",

@@ -2,8 +2,15 @@
 
 QAuth's flows and screens, written as semantic graphs
 ([ADR-021](../docs/adr/021-flows-and-ui-as-semantic-graphs.md)). Each graph is the specification of
-a flow; the code implements it, and once CI checks the graphs it fails when the two disagree.
-Nothing here is compiled into code.
+a flow; the code implements it, and CI checks the one against the other. Nothing here is compiled
+into code.
+
+New here? Read [Writing a graph](#writing-a-graph): the order of work, an example to try, and how to
+read a failure. The sections after it are the reference: [the commands](#the-commands),
+[claims](#claims), [the domain](#the-domain-graph), [flows and their bindings](#flow-conventions),
+[screens](#ui-graphs) and [navigation](#navigation-graphs).
+
+## The format and its tools
 
 The graphs are written in `delurio-graph/0`, the format of delurio, a separate project that owns
 the format and every tool that reads it: the checker, the test-path generator, the replay on a
@@ -12,7 +19,38 @@ builds no graph tooling (ADR-021, amendment of 2026-10-22). Two small scripts st
 delurio has not published yet, `scripts/graph-kit/` and `scripts/graph-domain/`, and each goes once
 delurio has its check.
 
-**The graphs are outside the 1.0 stability promise** (ADR-021 Decision 6).
+This guide says what is QAuth's own. delurio documents the rest:
+
+| For                                          | Read                                                |
+| -------------------------------------------- | --------------------------------------------------- |
+| Every key of a flow, a screen and the domain | [SPEC.md][spec]: [§2][flow], [§4][ui], [§5][domain] |
+| What a finding is, and the exit codes        | [SPEC.md §10][findings]                             |
+| The commands                                 | [README.md][readme], or `pnpm exec delurio --help`  |
+| What a release changed                       | [CHANGELOG.md][changelog]                           |
+
+QAuth pins delurio **0.32.0**, and the links are to that release. Where this file says SPEC.md, it
+means delurio's.
+
+**The format is outside QAuth's 1.0 stability promise** (ADR-021 Decision 6): it is delurio's, and it
+will change. QAuth moves to a new delurio version, or a new format version, by one pull request that
+bumps the pin and changes the graphs with it:
+
+1. Read what the release changed, and set the exact version of `@delurio/cli` in the catalog of
+   `pnpm-workspace.yaml`. pnpm refuses a release until it is seven days old (`minimumReleaseAge`): wait
+   for it. An earlier one is for the maintainers to allow, for the reasons that file gives beside
+   `minimumReleaseAgeExclude`.
+2. Run `pnpm install`, `pnpm exec delurio extract` and `pnpm nx run graphs:verify`, and mend what the
+   new release finds.
+3. Name the new version above and in the links below. `pnpm nx test docs-checks` fails until both are
+   the pinned one.
+
+[spec]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md
+[flow]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#2-flow-kind-flow
+[ui]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#4-ui-kind-ui
+[domain]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#5-domain-kind-domain
+[findings]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#10-checks-and-findings
+[readme]: https://github.com/delurio-labs/delurio/blob/v0.32.0/README.md
+[changelog]: https://github.com/delurio-labs/delurio/blob/v0.32.0/CHANGELOG.md
 
 ## Layout
 
@@ -29,14 +67,14 @@ graphs/
   nav/<app>/nav.yaml     an app's navigation graph (kind: nav)
   bindings/              shared bindings that per-flow binding.yaml files extend, and how a replay signs
                          in: apps.binding.yaml, where the apps run, for a flow replayed in a browser,
+                         effects.binding.yaml, the same on the effect stub, for one whose steps it answers,
                          and server.binding.yaml, where the server runs and its clients, for one
                          replayed over HTTP
   fixtures/              the seed data a replay starts from: seed-manifest.json (the clients) and
                          users.sql (the accounts)
     flows/<flow>/        two flows that prove the shared server binding: health and callers
   kits/libs-ui/          the delurio kit that draws the state pages with the look of libs/ui
-  claims.draft.yaml      which API operations and UI routes each graph covers so far; nothing reads it, and #569
-                         writes claims.yaml from it in the form delurio defines
+  claims.yaml            every API operation and every page, each with the graphs that cover it or why none does
 ```
 
 `graphs/` is also a small Nx project, `graphs` (`project.json`), whose targets run delurio's tool,
@@ -54,6 +92,294 @@ Every document names the format version and its kind:
 schema: delurio-graph/0
 kind: flow # or domain, ui, nav, binding, tutorial
 ```
+
+## Writing a graph
+
+### The order of work
+
+**The graph first, then the code**, in one pull request: a flow's pull request does not merge without
+its graph (ADR-021 Decision 4).
+
+1. **Draw the flow.** A new one is a folder `flows/<area>/<flow>/` with a `flow.yaml` of
+   `status: proposed` and, for screens, a `ui.yaml` and its `catalog/en.json`. A change to a flow
+   starts in the files it has. The rules are under [Flow conventions](#flow-conventions) and
+   [UI graphs](#ui-graphs).
+2. **Give the domain what the flow needs**: an action it invokes, the policy of who may do it, a column
+   that is secret. They go in an [overlay](#generated-and-hand-written-files). A new table, column or
+   request schema is the one thing written in the code first, as the domain is generated from it.
+3. **Check it before you write code**: `pnpm nx run graphs:check`, then read it as a
+   [page](#checking-the-graphs).
+4. **Write the code** and its tests. Then name in each state the line that does it (`source:`), and give
+   each new API operation and page its [claim](#claims).
+5. **Bind it**, so that a replay can walk it on a running QAuth: [over HTTP](#bindings) or
+   [in a browser](#bindings-of-a-flow-with-screens). What no replay can bring about, such as a store
+   that fails, is walked [in a test](#walking-a-flow-in-a-test).
+6. **Run `pnpm nx run graphs:verify` before you commit.**
+
+A change to the code that leaves the graph right says so in the pull request:
+[`Graph: unchanged — <reason>`](#code-and-graph-change-together).
+
+### An example: removing an app's access
+
+ADR-021's worked example, `account.revoke-consent`, in `delurio-graph/0`. To try it, save each block
+as the file named above it. The repository holds none of the four: the real page is drawn in
+`flows/account/console-connected-apps/`.
+
+`graphs/flows/account/revoke-consent/flow.yaml` says what can happen. `pending` invokes an action of
+the domain, and has a way on when it succeeds (`DONE`), when it is refused (`FAIL.refused`) and when it
+breaks (`FAIL.server`):
+
+```yaml graphs/flows/account/revoke-consent/flow.yaml
+schema: delurio-graph/0
+kind: flow
+id: account.revoke-consent
+title: Remove an app's access
+status: proposed
+domain: qauth
+
+context:
+  tried: { values: [false, true], initial: false }
+
+effects:
+  markTried: { set: { tried: true } }
+  forget: { set: { tried: false } }
+
+failures:
+  pending: { from: Consent.revoke, refused: [not_found], server: [5xx] }
+
+main: [REVOKE, CONFIRM, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Show the app and Remove access
+    on:
+      REVOKE: asking
+  asking:
+    title: Ask before the access is removed
+    on:
+      CONFIRM: pending
+      CANCEL: { target: idle, effect: [forget] }
+  pending:
+    title: Remove the access
+    invoke: { action: Consent.revoke }
+    on:
+      DONE: revoked
+      FAIL.refused: { target: asking, effect: [markTried] }
+      FAIL.server: { target: asking, effect: [markTried] }
+  revoked:
+    type: final
+    title: Say that the access is removed
+```
+
+`graphs/domain/consent-revoke.yaml` is an overlay. The table gives `Consent` its fields; the overlay
+adds the action with its refusals, and who may run it, with which scope and on which rows. No check
+reads `where`, so the reviewer holds it:
+
+```yaml graphs/domain/consent-revoke.yaml
+schema: delurio-graph/0
+kind: domain
+id: qauth
+
+policies:
+  - actor: account
+    needs: qauth:account:write
+    where: 'Consent.userId = caller'
+    write: [Consent]
+    do: [Consent.revoke]
+
+actions:
+  Consent.revoke:
+    body:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    result: { returns: Consent }
+    refusals:
+      not_found:
+        status: 404
+        note: No active consent has the id, or it is another user's. The answer is the same, so it never says which.
+    sideEffects:
+      - revokedAt = now, and the app's unredeemed codes and refresh tokens for the user end with it
+      - the event consent.revoked is recorded in the same transaction
+      - an access token the app already holds works until it expires
+```
+
+`graphs/flows/account/revoke-consent/ui.yaml` says what each state shows (`in`), and what a press
+sends (`emits`):
+
+```yaml graphs/flows/account/revoke-consent/ui.yaml
+schema: delurio-graph/0
+kind: ui
+id: account.revoke-consent
+flow: account.revoke-consent
+title: Remove an app's access
+status: proposed
+catalog: catalog/en.json
+locales: [en]
+kit: ../../../kits/libs-ui
+samples: { app: Example Notes }
+changes: { key: Revoke.changes }
+
+focus:
+  revoked: done
+
+nodes:
+  page:
+    type: page
+    component: Page
+    initialFocus: revoke
+    in: [idle, asking, pending, revoked]
+  revoke:
+    type: action
+    component: Button
+    role: button
+    intent: destructive # it opens the question, and never runs the action itself
+    text: { key: Revoke.open }
+    in: [idle]
+    emits: REVOKE
+  ask:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: title }
+    initialFocus: cancel
+    in: [asking, pending]
+  title:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Revoke.title, params: { app: app } }
+    in: [asking, pending]
+  failure:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Revoke.failure }
+    in: [asking]
+    when: tried
+  cancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    text: { key: Revoke.cancel }
+    in: [asking, pending]
+    disabledIn: [pending]
+    emits: CANCEL
+  confirm:
+    type: action
+    component: Button
+    role: button
+    intent: confirm # the answer that lets the action run
+    tone: danger
+    text: { key: Revoke.confirm }
+    in: [asking, pending]
+    disabledIn: [pending]
+    emits: CONFIRM
+  busy:
+    type: status
+    component: Status
+    role: status
+    text: { key: Revoke.busy }
+    in: [pending]
+  done:
+    type: status
+    component: Status
+    role: status
+    text: { key: Revoke.done }
+    in: [revoked]
+
+edges:
+  - { labelledBy: [ask, title] }
+  - { triggers: [revoke, asking] }
+  - { returnsFocus: [ask, revoke], whenGone: done }
+```
+
+`graphs/flows/account/revoke-consent/catalog/en.json` has the words:
+
+```json graphs/flows/account/revoke-consent/catalog/en.json
+{
+  "Revoke.changes": "The app can no longer renew its access. Access it already holds works until it runs out.",
+  "Revoke.open": "Remove access",
+  "Revoke.title": "Remove {app}'s access?",
+  "Revoke.failure": "Access was not removed. Reload the page and try again.",
+  "Revoke.cancel": "Cancel",
+  "Revoke.confirm": "Remove",
+  "Revoke.busy": "Removing access",
+  "Revoke.done": "Access removed"
+}
+```
+
+`pnpm nx run graphs:verify` passes with the four in place. It needs the browser `apps/ui-checks`
+pins, once per machine: `pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell`.
+
+### Reading a failure
+
+Let the dialog also ask why. Add a field to the `nodes` of `ui.yaml`, the first of them:
+
+```yaml
+nodes:
+  reason:
+    type: field
+    component: TextField
+    role: textbox
+    in: [asking, pending]
+    disabledIn: [pending]
+```
+
+and run `pnpm nx run graphs:verify` again. It fails, with this line in its output. Where Nx prints only a
+summary, as it does for a coding agent, add `--output-style=static` or open the log it names:
+
+```text
+graphs/flows/account/revoke-consent/ui.yaml:17:3: error: the field reason has neither a text nor a name, so a screen reader says what kind of control it is and not what it does: give it a text, or, where it shows only an icon, a name (SPEC.md §4) [accessible-name-missing]
+```
+
+A finding gives the file, the line and the column, what is wrong and mostly what to do, and at the end
+the rule in brackets. [UI rules](#ui-rules), [The rules of the domain](#the-rules-of-the-domain) and
+[Structure](#structure) say why QAuth holds a rule, and delurio's SPEC.md says what it reads; for this
+one, [§4][ui]. `note:` lines after a finding show the path that leads to it. The kit check draws the
+same field and reports it too, as `kit-name`.
+
+Give the field its label, `text: { key: Revoke.reason }`. The next run fails with
+`catalog-key-missing`, since the catalog has no such key. Add `"Revoke.reason": "Why?"` to `en.json`,
+and the graphs are clean again. Then remove the example:
+
+```sh
+rm -r graphs/flows/account/revoke-consent graphs/domain/consent-revoke.yaml
+```
+
+## The commands
+
+| Command                           | What it checks                                                                                                                   | What it needs                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `pnpm nx run graphs:verify`       | the static checks: the four below. **Run it before a commit**; CI runs it on every pull request that touches what they read      | the browser of `graphs:kit-check`                        |
+| `pnpm nx run graphs:check`        | every graph, by delurio's rules and the [rules of the domain](#the-rules-of-the-domain)                                          | nothing                                                  |
+| `pnpm nx run graphs:kit-check`    | [the kit](#the-kit) draws each screen as its graph says                                                                          | the browser `apps/ui-checks` pins                        |
+| `pnpm nx run graphs:domain-drift` | the [generated files](#generated-and-hand-written-files) of the domain are what the code gives                                   | nothing                                                  |
+| `pnpm nx run graphs:claims`       | every operation and page has [a graph or a reason](#claims), and changed code its changed graph                                  | the git history                                          |
+| `pnpm nx run graphs:replay`       | a running QAuth answers as the [protocol flows](#replaying-a-protocol-flow) say                                                  | a throwaway server, a project at delur.io                |
+| `pnpm nx run ui-checks:replay`    | the pages do what the [flows with screens](#bindings-of-a-flow-with-screens) say, in a browser                                   | a project at delur.io, and an app with made-up data only |
+| `pnpm nx run ui-checks:gallery`   | every state of the [flows with screens](#bindings-of-a-flow-with-screens) is reached, and looks as its baseline where it has one | a project at delur.io, and an app with made-up data only |
+| `pnpm nx run graphs:flow-tests`   | the real code answers as the flows say, [where no replay can walk them](#walking-a-flow-in-a-test)                               | Docker                                                   |
+
+The exit codes are delurio's, and QAuth's scripts beside it keep to them:
+
+- `0`: every graph is clean;
+- `1`: a graph cannot be loaded, such as a YAML error, a YAML anchor or alias, an unknown state, an
+  unknown name in an expression, an `always` list that does not cover every context, a nested state,
+  or a graph written for a newer format. A check that could not run is `1` too;
+- `2`: a finding, such as a key the schema does not know, a state no situation reaches, a step with no
+  failure path, an anchor that does not resolve, a broken assertion, or a broken rule of the screens.
+
+Nx itself exits `1` whatever failed, so read the last line of each check. delurio's `check` and `claims`
+end with the code (`…; exit 2`), and the scripts beside it with their count of errors (`graph-domain: …`,
+`graphs:kit-check: …`): `graphs:check` runs one of each, and both must be clean. A replay has codes of
+its own: `0` when every step matched, `1` when one did not, and `2` when it could not run. The state
+gallery has the same three, for its captures. The flow tests end with `0` when every test passed and `1`
+when one did not.
 
 ## Checking the graphs
 
@@ -78,17 +404,8 @@ every `source:` anchor is resolved from the repository root, and a file that is 
 past its end is a finding (`source-unresolved`). So Nx caches it on `graphs/**`, the code trees the
 anchors name (`apps/auth-server/` and `libs/`), the rules beside it (`scripts/graph-domain/`) and the
 pinned version; a test of `docs-checks` fails when an anchor names a file outside those trees, and the tree is then added to the inputs in
-`project.json`. A finding is a line
-`<file>:<line>:<column>: error: <message> [<rule id>]`, followed by `note:` lines where it has a
-path to show, such as the events that break an assertion. The exit code is `0` when every graph is
-clean, `1` when a graph cannot be loaded (such as a YAML error, a YAML anchor or alias, an unknown
-state, an unknown name in an expression, an `always` list that does not cover every context, a
-nested state, or a graph written for a newer format), and `2` for a finding under `--strict` (such
-as a key the schema does not know, a state that is not an exit and not named in camelCase, a state
-no situation reaches, a transition no situation takes, a state that is not an exit and has no way
-out, a step with no failure path, two exits that answer alike, an invoked action or a failure code
-the domain does not have, an anchor that does not resolve, a broken assertion, a main story
-that cannot be walked, or a broken rule of the screens, "UI rules" below).
+`project.json`. [Reading a failure](#reading-a-failure) shows a finding, and
+[The commands](#the-commands) the exit codes.
 
 To read a flow as a page, with its diagram, every way it ends and its guarantees:
 
@@ -96,17 +413,121 @@ To read a flow as a page, with its diagram, every way it ends and its guarantees
 pnpm exec delurio page graphs/flows/core/logout
 ```
 
-writes `graphs/flows/core/logout/viz/`, which is git-ignored. CI runs neither this check nor the kit
-check ("UI graphs", below) yet: #568 will run them on every pull request, with no account and no key.
-It runs `graphs:domain-drift` ("The domain graph", below).
+writes `graphs/flows/core/logout/viz/`, which is git-ignored.
 
-Moving to a new delurio version, or a new format version, is one pull request that moves the pin
-and the graphs together.
+### What CI runs
+
+```sh
+pnpm nx run graphs:verify
+```
+
+runs the four checks that need no server, no network and no account: this one, the kit check ("UI
+graphs", below), `graphs:domain-drift` ("The domain graph", below) and `graphs:claims` ("Claims",
+below). CI's `affected (verify)` job
+runs it on every pull request that changes a graph or the code the checks read, a fork's included, and
+shows each finding on the line it names. On a push to `main` the findings also go to the repository's
+code scanning.
+
+The replays need a running QAuth, so they run in the jobs that start one: `wire-suite` replays every
+flow bound for HTTP ("Replaying a protocol flow", below), and `ui-checks-replay` every flow bound for
+the browser (`apps/ui-checks/README.md`). Both prove who they are to delurio with the short-lived
+token GitHub signs for the job, so the repository stores no key. delurio replays no pull request from
+a fork: there the jobs say so, and the push to `main` replays.
+
+`ui-checks-replay` first takes the state gallery (`ui-checks:gallery`) of the flows its step names, and
+fails on a state it does not reach and on a capture that is not its baseline any more. The artifact
+`graphs-gallery` has the pictures, of a changed one also what was expected and the difference, and the
+accessibility findings (`apps/ui-checks/README.md`, "The state gallery").
+
+A pull request that changes neither a graph, nor the server, nor a library it is built of, nor the
+replay's scripts replays no flow, and `graphs-coverage` is skipped. The `inputs` of `graphs:replay` say
+which files count. A push to `main` always replays the protocol flows.
+
+Some ends no replay reaches: a background job, a store or a signer that fails, an engine another flow
+asks. QAuth's own tests walk those (`flow-tests`, "Walking a flow in a test", below).
+
+`graphs-coverage` then joins the reports of all three and fails on every state and transition none
+reached (ADR-021 §3). It has no list of exceptions. Its summary has one row per flow, and what the change
+does to each graph it touches (`delurio diff`). When a change affects no browser replay, it checks the
+flows without screens alone and says so. A flow with neither a binding nor a flow test has every state
+unreached, so a new flow comes with one of them. The check is red too when a report is missing or
+malformed, and `ci-ok` does not pass without it.
+
+## Claims
+
+A flow's pull request does not merge without its graph (ADR-021 Decision 4). `graphs:claims` holds two
+things to that: every API operation and every page has a graph or a reason, and a change to the code
+of a graph changes the graph.
+
+```sh
+pnpm nx run graphs:claims
+```
+
+### Every operation and page has an entry
+
+`claims.yaml` names what lists them, the OpenAPI documents of the auth server and the route tree of
+each UI app, and gives each operation (`METHOD /path`) and each page (its path) one entry (delurio's
+SPEC.md §15). The entry has one class:
+
+| Class                       | For                                                                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flows: [<flow id>, …]`     | what a flow graph draws. Each flow lists it back in `claims` of its `flow.yaml`                                                                     |
+| `resource: <Entity>`        | a plain create, read, update or delete of one entity of the domain graph, with no steps to draw                                                     |
+| `stateless: <why>`          | one request, one answer and no state, such as discovery. The wire suite covers it                                                                   |
+| `system: <why>`             | what is for machines and operators, such as a health check                                                                                          |
+| `pending: { issue, until }` | a flow that still has no graph: the issue that tracks it, and the day it is due, which no check reads. **It may only shrink**: CI refuses a new one |
+
+So a new operation or page comes with its entry, and with its graph when it is a flow. A security
+operation of the admin API (`x-qauth-class: security`) is always a flow: it runs behind an approval, so
+a test in `scripts/graph-ci/` refuses any class for it but `flows` and `pending`.
+`graphs:check` fails when one has no entry (`claim-missing`), when an entry is for something that is
+gone (`claim-gone`), when the entry and the flow do not name each other (`claim-unlisted`), and when no
+domain has the entity (`claim-entity-unknown`). A new UI app, or a document for a new API family, is a
+new source; a test in `scripts/graph-ci/` fails until it is there.
+
+What no source lists has no entry, so a new one is the reviewer's to see. Two kinds are not listed:
+
+- a route of the auth server that is hidden from the OpenAPI documents (`hide: true`). The callback an
+  upstream provider sends the browser to, `/upstream/{type}/callback`, is one, and
+  `federation.upstream-sign-in` draws it. A test in `scripts/graph-ci/` names the files that hide one;
+- what the admin and account consoles answer from their own servers, outside the route trees:
+  `/auth/*`, `/actions/*` and a few downloads.
+
+### Code and graph change together
+
+`graphs:claims` then reads the change itself. It fails on a `pending` entry the base branch does not
+have (`claim-pending-added`), and when a line a `source:` names changed, or one right beside it, and no
+file of that graph did (`graph-untouched`). An anchor without a line stands for its whole file; the
+Drizzle tables are cited so. Bring the graph up to date, or, where it still describes the code, say why
+on a line of its own in the pull request's description, with a reason of at least 10 characters:
+
+```text
+Graph: unchanged — the check moved to its own function, and nothing it decides changed
+```
+
+The line answers for every graph of the change, and never for a `pending` entry. CI reads the
+description as it was when the run started, and a re-run reads the same one: after you edit it, push,
+or close and reopen the pull request.
+
+By hand the change is compared with `origin/main`, in `graphs:verify` too, so on a branch cut from
+another one it answers for that branch's changes as well. `--base` names another revision, and
+`--description` a file with the description:
+
+```sh
+pnpm nx run graphs:claims -- --base <revision> --description <file>
+```
+
+The rule is a net, not a proof: it stops a quiet change to a handler, and it cannot tell whether a
+graph that changed is right. An anchor says only which line it names, so when lines move, move the
+anchors of that code too: one left behind watches another line. The reviewer reads the graph's diff.
 
 ## The domain graph
 
-`domain/` is one domain, `qauth`, in several files. Two are written from the code and never edited by
-hand:
+`domain/` is one domain, `qauth`, in several files.
+
+### Generated and hand-written files
+
+Two are written from the code by `delurio extract` and **never edited by hand**:
 
 - `entities.generated.yaml`: every Drizzle table, with its fields, refs, check constraints, and its
   unique and partial indexes;
@@ -116,21 +537,28 @@ hand:
 
 `domain/domain.extract.yaml` names the modules and the naming rules. An entity is its table's name
 without `oauth_`, singular, in PascalCase (`oauth_clients` is `Client`), and a ref is its column's
-without `oauth_` and `_id` (`oauth_client_id` is `client`). The other files are the hand-written
-overlays: they add what the code does not say, such as a sensitivity, an example, an action or a
-policy, and never change what the generated part says.
+without `oauth_` and `_id` (`oauth_client_id` is `client`).
 
-After a change to a table or a schema, write the generated files again and commit them with it, so a
-reviewer reads the change to the domain in the same diff:
+Every other file is a hand-written overlay. It adds what the code cannot say, such as a sensitivity, an
+example, an action or a policy, and never changes what the generated part says.
+
+### When the drift check fails
+
+`graphs:domain-drift` compares the two generated files with the code, writes nothing, prints the
+difference and fails where there is one. CI runs it, as part of `graphs:verify`, on every pull
+request that touches the tables, the schemas or a package they import. It fails when a table or a
+schema changed and the files did not, or when somebody edited one of them. Either way, write them again:
 
 ```sh
 pnpm exec delurio extract
-pnpm nx run graphs:domain-drift
+pnpm nx run graphs:verify
 ```
 
-The second compares the committed files with the code, writes nothing, prints the difference and exits
-2 where there is one. CI runs it on every pull request that touches the tables, the schemas or a
-package they import.
+Read what changed in them, and commit them with the code, so a reviewer sees the change to the domain
+in the same diff. The second command says when an overlay still names a field that is gone
+(`overlay-unknown`), or when a new column reads like a secret and does not say
+(`sensitivity-missing`): change the overlay. A secret under a new name keeps its
+`sensitivity: credential` there; only a column that is gone takes its mark with it.
 
 delurio loads the modules in a Node child of its own, with no environment, no network and no writes.
 Node only leaves the types out, so a module on the way cannot hold syntax that compiles to code: an
@@ -185,6 +613,10 @@ not check yet; they go once it does. CI holds the graphs to them already, in tha
 | A policy names a declared actor, and one of the scopes that actor holds                                                                                    | delurio (`policy-unknown`), `scripts/graph-domain/` (`scope-unknown`) |
 | A flow invokes an action the domain has                                                                                                                    | delurio (`invoke-unknown`)                                            |
 | A placeholder in a screen's words has a value, and a node's `holds` names a field the domain has                                                           | delurio (`sample-missing`, `holds-unknown`)                           |
+
+No rule reads whether an action others call has a policy, whether its `where` keeps a caller to their own
+rows, or whether its scope is of the right class, such as a write that needs a read scope. A clean check
+says nothing of these: the author and the reviewer hold them to ADR-019 Decision 7.
 
 A response is held only where it points at a field, as `Client.clientSecretHash`. A plain member such as
 `code` or `refresh_token` is the protocol's value, not a field of the domain.
@@ -304,7 +736,7 @@ From `flows/developer/token-inspection`, with one of its body fields added:
 unauthorized.token:
   type: final
   title: Refuse a request without an access token
-  source: apps/auth-server/src/app/helpers/family-token.ts:264
+  source: apps/auth-server/src/app/helpers/family-token.ts:289
   response:
     status: 401
     headers:
@@ -371,8 +803,14 @@ copy:
 | a confidential client, client_secret_basic | `setup` keeps the header `client-authentication.mjs basic` prints; `request.headers.Authorization` sends it |
 | a confidential client, client_secret_post  | `request.form` sends `{clients.post.id}` and `{clients.post.secret}`                                        |
 | a confidential client, private_key_jwt     | `setup` keeps the assertion `client-authentication.mjs assertion` prints; `request.form` sends it           |
-| a user with a session                      | `as: verified` and `signIn: true`                                                                           |
+| a user with a session                      | `as: verified`; `setup` keeps the session `sign-in.mjs session` prints; `request.headers.Cookie` sends it   |
 | a user without a session                   | neither                                                                                                     |
+
+A `run` step may use what an earlier `run` printed, and never what a request kept of its answer:
+delurio's engine sends the requests from delur.io, and does not tell the machine that runs the commands
+what it kept. What needs both, such as a sign-in, is one command. `scripts/graph-bindings/sign-in.mjs`
+prints a session, or the access token of a developer, and `spend-limit.mjs` uses up a rate limit.
+`scripts/graph-bindings/bindings.test.ts` holds every binding that is replayed to this.
 
 To add a scenario to a flow, give it a `given` with one value for each variable of the flow that
 starts from any value, the lines of the row above, and its `walks`: the events it sends, in order. A
@@ -389,7 +827,7 @@ guard about a client that no row has, such as one capped at a scope mode, takes 
 `registration-cimd` also needs a host with Client ID Metadata Documents. Its scenarios start
 `apps/auth-server/src/testing/cimd-document-server.ts`, an HTTPS server whose document address
 chooses the answer. QAuth fetches a document from a public address over a verified certificate and in
-no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
+no other way, so CI's `wire-suite` job gives the machine a public address nobody else
 answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
 has the commands.
 
@@ -403,10 +841,27 @@ QAUTH_GRAPH_ALLOW_WRITES=1 pnpm nx run graphs:replay -- fixtures.health fixtures
 has delurio's engine send each walk of the named flows to the QAuth that runs on this machine, and
 holds every state it reaches to the answer the graph gives. The engine runs at delur.io and reaches
 the server through a connection this machine opens, so a replay needs an account there and a project,
-whose id is `<id>`. ADR-021 allows that for the replay alone. The target passes its arguments to
-`delurio replay`, and fails when a step did not match or the replay could not run. Each flow's
+whose id is `<id>`. ADR-021 allows that for the replay alone. delurio 0.32.0 refuses a flow without a screen
+with `--here`, which walks the [flows with screens](#bindings-of-a-flow-with-screens) on this machine.
+
+The target passes its arguments to `delurio replay`, and fails when a step did not match or the replay
+could not run. Each flow's
 `replay.md`, `replay.json` and `coverage.json` go under `.delurio/replay/`, and `delurio coverage
 <flow folder> --report <coverage.json>` says which states and transitions no walk reached.
+
+`--bound` in place of the flows' names replays every flow with such a binding, in the order they need:
+the token flows first, since what `core.registration-dcr` does to the account would refuse the codes
+they write. CI's `wire-suite` job runs that, on the server it starts for the wire suite.
+
+`delurio replay` also fails for an exit that no walk goes to, such as one whose scenario says why a
+replay cannot reach it (`skip`). `--bound` fails when a walk did not match, or when a flow has no walk at
+all. An exit without a walk is `graphs-coverage`'s to fail on, by its name.
+
+delur.io walks only a few replays of a workspace at once, and so many an hour. `graphs:replay`, and
+`ui-checks:replay` without `--here`, wait up to ten minutes for a place, and then fail as delurio
+does. In CI a replay that could not run for another reason is started once more. `--bound` also ends a
+delurio that is still there half a minute after it wrote every report, which version 0.29.0 does after `core.token`, and
+judges the reports.
 
 **A replay creates users and clients and changes the realm.** Run it only against a throwaway server.
 The target refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`; `delurio replay` started by hand asks
@@ -486,10 +941,11 @@ A dialog whose closing loads another page, such as the one that shows a new clie
 `returnsFocus`: no node of this flow is left to take the focus.
 
 delurio reads a `returnsFocus` on every way the dialog closes while the node is still drawn, and has
-no edge for one way alone. Where a confirm leads on to a review, the app gives the focus to the review
-and the opener is disabled, so the edge is true of Cancel and Escape only. The same holds where the
-page says what became of a confirmed change: `focus.<state>` names what takes the focus there. A
-comment above the edge says so, and a replay (#566) must not hold it after the confirm.
+no edge for one way alone, so a replay holds it after the confirm too. A dialog whose confirm leaves
+the opener on the page and gives the focus to what the page says has none: `focus.<state>` names what
+takes the focus in each state the dialog closes into, the opener after Cancel and Escape. Where a
+flow no replay walks yet still has the edge, a comment above it says that it is true of Cancel and
+Escape only.
 
 A dialog that stays open while its change runs, or while the page leaves for a sign-in or a sign-out
 after it, as every dialog of the account console does, is drawn in those states too, with the controls
@@ -556,26 +1012,107 @@ It checks the kit against the graphs, not the app: the replay of the graphs on t
 A replay opens the app in a browser, walks the flow, and holds each screen to `ui.yaml`. The flow's
 `binding.yaml` says how: it extends `bindings/apps.binding.yaml`, which has the apps' addresses, the
 browser's settings, the accounts and the events that end a step, and adds the flow's own scenarios.
-The one there is so far binds the worked example to a page of its own
-(`apps/ui-checks/fixtures/replay`); no flow of the apps has one yet. `core.authorization` has screens
-too, but its binding is for a replay over HTTP and extends the server's; its header says why delurio
-refuses that replay so far.
+The sign-in and sign-up flows under `flows/core/`, `core.select-account`, `core.authorization` and
+`core.account-end` among them, are bound to the pages of the ceremony app on its check server. The
+flows under `flows/account/` that change something on a page of the account console are bound to the
+console on its own check server, signed in to a fake realm (`bindings/account-console.binding.yaml`),
+the flows under `flows/developer/` with screens to the developer portal in the same way
+(`bindings/developer-portal.binding.yaml`), the flows under `flows/admin/` with screens to the admin console
+(`bindings/admin-console.binding.yaml`),
+and the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
+`bindings/effects.binding.yaml`. A flow with screens is bound to a browser alone: delurio refuses to
+replay it over HTTP.
+
+A replay walks the main story and the way to each exit, and nothing else. An exit no scenario leads to
+is reported and does not fail the replay; `graphs-coverage` counts it as not reached. What the server
+does in such a flow is walked by a flow test, on the real server; the replay proves the pages.
 
 - **Locators.** A node is found by the role and the accessible name `ui.yaml` gives it. Where those do
   not find it, mend the page or the graph first. A locator by test id, CSS or `frame`, an element id
   included, is for what QAuth does not draw, and a comment on its line or above it says why; a test of
   `ui-checks` fails on one that does not.
 - **A step the server takes.** A state with `invoke` is on the screen only while the request runs, and
-  its failure only when the request fails. The effect stub (`apps/ui-checks/effect-stub`) stands in for
-  the API and makes both happen: a scenario's `setup` puts the action on hold, and the events `DONE`
-  and `FAIL.<class>` release it with an answer or with a failure. It answers with the examples of the
-  domain, so an action it is to answer has a `route`, and the entity it returns an example.
-- **Running it.** `pnpm nx run ui-checks:replay` runs delurio's engine, which works at delur.io and
-  needs a project and a sign-in there. `apps/ui-checks/README.md` ("Replaying the UI graphs") has the
+  its failure only when the request fails. The state's `call` names that request: delurio holds it until
+  the screen is checked, then lets it go, and `fail` says how it fails on a walk through `FAIL.<class>`.
+  Without `call` the replay passes through the state and does not look at it, and the state gallery
+  leaves it out. The effect stub (`apps/ui-checks/effect-stub`) can stand in for the API. It answers with
+  the examples of the domain, so an action it is to answer has a `route`, and the entity it returns an
+  example.
+- **Running it.** `pnpm nx run ui-checks:replay` runs delurio's engine, at delur.io or, with `--here`, on
+  this machine; it needs a project and a sign-in there. `apps/ui-checks/README.md` ("Replaying the UI graphs") has the
   commands, what is sent, and the walk every pull request gets without an account.
+- **Its pictures.** `pnpm nx run ui-checks:gallery` captures each state the binding reaches, in light and
+  dark, on a phone and on a desktop, and scans it for WCAG 2.2 AA (`apps/ui-checks/README.md`, "The state
+  gallery"). A binding that names `gallery.baseline` is held to the pictures there.
 
-## Writing a graph
+### Walking a flow in a test
 
-A flow's pull request does not merge without its graph (ADR-021 Decision 4). The rules each graph
-must satisfy are in ADR-021 Decision 2. The authoring guide and the definition of done come with
-#570.
+A test walks a flow with `@qauth-labs/shared-testing/flow-walk` where no replay can: a background job,
+an engine that answers its caller with data, a failure or a race nobody can cause from outside, and the
+server's side of a flow with screens.
+
+```ts
+// outside replay: a background delivery, which answers no request
+const { id, walk } = flowWalks('core/backchannel-logout');
+
+await walk(
+  {
+    given: { answer: 'refused' },
+    events: ['DONE', 'FAN_OUT', 'ATTEMPT'],
+    ends: 'refusedByApp',
+  },
+  async () => {
+    // make it happen in the real code, and return what that code answered
+  }
+);
+```
+
+The test names what differs from the main story's `given`, the events and the end. The graph says which
+states and transitions that is, and a plan it does not agree with fails. The walk counts as reached only
+when the returned answer is the `response` of the last state, and where a flow answers nothing the test
+asserts what was written. So a test never lists what it reached, and cannot claim an end it did not get
+to. Break the real thing, not the code under test: a row another request changes, a write the database
+refuses, a signer that is down.
+
+What a person does on a page alone, such as going back in a wizard or cancelling a dialog, is walked in a
+`*.browser.test.tsx` with `flowWalks` of `@qauth-labs/shared-testing/flow-walk-browser`, given `commands` of `vitest/browser`: the same `walk`, on
+the real page in Chromium. The server functions the page calls are stubs there; what the real server answers
+is walked by a test of its own.
+
+`pnpm nx run graphs:flow-tests` runs every test that is named `*.flow.*test.ts(x)` or imports either (the
+integration suites among them need Docker, and the browser tests the pinned Playwright's Chromium) and leaves
+the `delurio-coverage/0` reports in `dist/flow-reports`. A test that walks through a helper of its app is
+found by its name alone.
+
+## Navigation graphs
+
+An app's pages, the ways between them and who may open each are in `nav/<app>/nav.yaml` (delurio's
+SPEC.md §6). The admin console and the account console have one.
+
+- **The `title` of a page the app draws is its document's title**, without the console's name after it, so
+  a browser tab, a history entry and the graph say the same.
+- **A tab that loads the page again is a page of its own.** Its title names the tab, then the page:
+  `Credentials · Account`. No two pages share a title (`same-title`; WCAG 2.2, 2.4.2 Page Titled).
+- **A link's `label` is the words the app gives it.** A link whose words are data, such as an account's
+  name, has none to give: the label says what it is and, in brackets, the title of the page it opens, as
+  in `An account's name (Overview · Account)`.
+- **What picks a realm is a `picker`**, not a link: the realm selector, and Live and Sandbox beside it.
+
+### Links named differently from their page
+
+`graphs:check` warns, and does not fail, where a link and the title of the page it opens differ, neither
+holding the other word for word (`words-differ`). Rename the link or the page where a person would be misled,
+and correct the graph where it does not say what the app does. A difference that is right goes in this
+table with its reason, because delurio has no way to accept one in the graph
+([delurio-labs/delurio#143](https://github.com/delurio-labs/delurio/issues/143)). A test of `docs-checks`
+fails on a warning of a navigation graph that is not here, and on a row that delurio no longer reports.
+
+| Graph             | Link or button                     | Opens                    | Why it is right                                                                                                                                                                                      |
+| ----------------- | ---------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account-console` | “Add a passkey”                    | “Sign in”                | The button on Passkeys leads through the realm's sign-in, which adds the passkey and comes back. The person comes to add a passkey, not to sign in.                                                  |
+| `account-console` | “Link an account, or Add a wallet” | “Sign in”                | The buttons on Linked sign-ins lead through the realm's sign-in in the same way.                                                                                                                     |
+| `account-console` | “Add a passkey”                    | “Passkeys”               | The links on Recovery codes and Linked sign-ins name what the person needs next. The page they open has a block of that name.                                                                        |
+| `account-console` | “Go to account deletion”           | “Delete your account”    | The words say that the link opens a page and deletes nothing itself. The heading above it is the page's title.                                                                                       |
+| `admin-console`   | “See what this webhook sent”       | “Deliveries · Webhook”   | The link below a webhook's settings says what the tab shows. The tab itself is named Deliveries.                                                                                                     |
+| `admin-console`   | “Brute force”                      | “Brute-force protection” | The menu names its settings pages in short, and only the hyphen keeps the title from holding these words.                                                                                            |
+| `admin-console`   | “All identity providers”           | “Identity providers”     | The link does hold the title. delurio makes the `I` of “Identity” a small letter as Turkish does, a dotless `ı`, though the graph's `locale` is `en`, and so finds a difference where there is none. |

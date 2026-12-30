@@ -1,0 +1,207 @@
+# The wallet link pages (apps/ceremony-app/src/screens/wallet, #620) bound to their graph, for delurio's browser replay
+# (#568). What runs is the ceremony app's check server: the pages are the built app's, and a stub gives the server's answers
+# (apps/ceremony-app/checks/interaction-stub.mts). There is no wallet and no auth server here, so a walk opens the
+# address the person would be at once the wallet answered. A walk proves the pages. What the server answers, each exit
+# included, is walked on the real one by apps/auth-server/src/app/wallet.flow.integration.test.ts.
+#
+# Not checked here: the return leg's own pages, which the auth server draws in the tab the wallet opened. A walk passes
+# their states, an exit with no answer of the wallet included, with no page to hold them to.
+# Nor is a link too long for a page, which the stub shows for a sign-in alone.
+schema: delurio-graph/0
+kind: binding
+flow: federation.wallet-link
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+scenarios:
+  # The person confirms the credential, and the tab that started says so.
+  links:
+    given:
+      offer: on
+      offerAtStart: still
+      session: live
+      signInAtConfirm: recent
+      sessionNow: same
+      request: fits
+      walletAnswer: presented
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      holder: nobody
+      formOrigin: page
+    signIn: false
+    open: '{ceremonyApp}/'
+  # Another account holds the credential.
+  heldAlready:
+    given:
+      offer: on
+      offerAtStart: still
+      session: live
+      signInAtConfirm: recent
+      sessionNow: same
+      request: fits
+      walletAnswer: presented
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      holder: otherAccount
+      formOrigin: page
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The wallet has not responded: the person cancels, starts again, or waits too long.
+  waits:
+    given:
+      offer: on
+      offerAtStart: still
+      session: live
+      signInAtConfirm: recent
+      sessionNow: same
+      request: fits
+      walletAnswer: none
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      holder: nobody
+      formOrigin: page
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The person declines in the wallet.
+  declined:
+    given:
+      offer: on
+      offerAtStart: still
+      session: live
+      signInAtConfirm: recent
+      sessionNow: same
+      request: fits
+      walletAnswer: failed
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      holder: nobody
+      formOrigin: page
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The realm takes no wallets.
+  notTaken:
+    given:
+      offer: notConfigured
+      offerAtStart: still
+      session: live
+      signInAtConfirm: recent
+      sessionNow: same
+      request: fits
+      walletAnswer: presented
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      holder: nobody
+      formOrigin: page
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  OPEN:
+    - goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0'
+  LINK_IT: [] # pressed on the auth server's own page
+  WALLET_RETURNS: [] # the wallet opens the return leg in a tab of its own
+  # The page's script answers by itself, and hides the button.
+  CHECK: []
+  EXPIRE: []
+  TAB_GOES_ON: []
+  DONE: [] # the server's own steps
+
+states:
+  # The stub has no wallet: each page a wallet's answer, or the lack of one, leads to is opened at its address.
+  waitingForReturn:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0',
+          },
+        ],
+    }
+  sayingLinked:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0',
+          },
+        ],
+    }
+  sayingConflict:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWNvbmZsaWN0LWludGVyYWN0aW9uLW9mLTM',
+          },
+        ],
+    }
+  sayingRejected:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVqZWN0ZWQtaW50ZXJhY3Rpb24',
+          },
+        ],
+    }
+  sayingExpired:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstZXhwaXJlZC1pbnRlcmFjdGlvbi0',
+          },
+        ],
+    }
+  sayingUnavailable:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q',
+          },
+        ],
+    }
+  account_finished.linked:
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed',
+    }
+  account_finished.conflict:
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed',
+    }
+  account_finished.unavailable:
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed',
+    }
+  account_finished.cancelled:
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=cancelled',
+    }
+
+nodes:
+  linkPage: { role: main }
+  waitPage: { role: main }
+  resultPage: { role: main }
+  noLinkAlert:
+    {
+      skip: 'gone once the script has read the link (apps/ui-checks/pages.json)',
+    }
+  checkHint:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  checkButton:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }

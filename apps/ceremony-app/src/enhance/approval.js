@@ -14,13 +14,18 @@
   // When the request expires, counted down from the time the server left it when it drew the
   // page, so a browser clock set wrong moves no deadline; then "Approve" is off for good.
   const drawn = Number(time?.dataset.approvalLeft ?? NaN);
-  const deadline = Number.isFinite(drawn) ? Date.now() + drawn : Date.parse(time?.dateTime);
+  const deadline = Number.isFinite(drawn)
+    ? Date.now() + drawn
+    : Date.parse(time?.dateTime);
   const tick = () => {
     const left = deadline - Date.now();
     if (left > 0) {
-      time.textContent = new Intl.RelativeTimeFormat(document.documentElement.lang, {
-        numeric: 'auto',
-      }).format(Math.ceil(left / 60000), 'minute');
+      time.textContent = new Intl.RelativeTimeFormat(
+        document.documentElement.lang,
+        {
+          numeric: 'auto',
+        }
+      ).format(Math.ceil(left / 60000), 'minute');
       return setTimeout(tick, left % 60000 || 60000);
     }
     over = true;
@@ -33,7 +38,11 @@
   // string is set as text, never as markup; the note stays apart from the operation, quoted.
   Promise.resolve(window.qauthPersonal).then((own) => {
     const op = own?.operation;
-    if (typeof op?.headline != 'string' || typeof op.id != 'string' || !Array.isArray(op.fields)) {
+    if (
+      typeof op?.headline != 'string' ||
+      typeof op.id != 'string' ||
+      !Array.isArray(op.fields)
+    ) {
       return fail();
     }
     const text = (el, value) => {
@@ -48,12 +57,17 @@
       const part = (name) => row.querySelector(`[data-field=${name}]`);
       part('label').textContent = String(field?.label ?? '');
       text(part('value'), String(field?.value ?? ''));
-      if (typeof field?.before == 'string') text(part('before-value'), field.before);
+      if (typeof field?.before == 'string')
+        text(part('before-value'), field.before);
       else part('before').remove();
       list.append(row);
     }
     const note = own.note;
-    if (typeof note?.text == 'string' && note.type == 'quote' && note.source == 'requester') {
+    if (
+      typeof note?.text == 'string' &&
+      note.type == 'quote' &&
+      note.source == 'requester'
+    ) {
       one('note-text').textContent = note.text;
       one('note').hidden = false;
     }
@@ -70,5 +84,9 @@
     if (approve && !over) approve.disabled = false;
   }, fail);
   // A press before the operation is on the page approves nothing.
-  approve?.addEventListener('click', (event) => shown || event.stopImmediatePropagation(), true);
+  approve?.addEventListener(
+    'click',
+    (event) => shown || event.stopImmediatePropagation(),
+    true
+  );
 })();

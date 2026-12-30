@@ -10,11 +10,11 @@ domain: qauth
 title: Ask as each kind of caller
 summary: >-
   A client asks the authorization endpoint for a code with prompt=none, which answers at once whether the person has a
-  session, or asks the revocation endpoint to revoke a token no grant made, which only a client that authenticates may.
+  session, or asks the introspection endpoint about a token no grant made, which only a client that authenticates may.
 
 scope:
   shows: >-
-    GET /oauth/authorize with prompt=none, and POST /oauth/revoke, each as the clients and the users of the shared
+    GET /oauth/authorize with prompt=none, and POST /oauth/introspect, each as the clients and the users of the shared
     binding
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
@@ -49,13 +49,18 @@ initial: idle
 states:
   idle:
     title: Wait for a request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:559
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:671
     on:
-      AUTHORIZE: { target: resolvingClient, say: 'the browser asks for a code with prompt=none' }
-      REVOKE: { target: authenticatingClient, say: 'the client asks to revoke a token' }
+      AUTHORIZE:
+        {
+          target: resolvingClient,
+          say: 'the browser asks for a code with prompt=none',
+        }
+      INTROSPECT:
+        { target: authenticatingClient, say: 'the client asks about a token' }
   resolvingClient:
     title: Find the client
-    source: apps/auth-server/src/app/helpers/client-status.ts:25
+    source: apps/auth-server/src/app/helpers/client-status.ts:28
     always:
       - guard: disabled
         target: unauthorized_client.disabled
@@ -64,17 +69,17 @@ states:
       - target: login_required.no_session
   authenticatingClient:
     title: Authenticate the client
-    source: apps/auth-server/src/app/routes/oauth/revoke.ts:140
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:353
     always:
       - guard: authenticates
-        target: revoked
+        target: answered
       - target: invalid_client.no_credential
   unauthorized_client.disabled:
     type: final
     title: Refuse a disabled client
     redirect: never
     code: unauthorized_client
-    source: apps/auth-server/src/app/helpers/client-status.ts:25
+    source: apps/auth-server/src/app/helpers/client-status.ts:28
     response:
       status: 400
       headers:
@@ -87,7 +92,7 @@ states:
     title: Tell the client prompt=none found no session
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:512
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:554
     response:
       status: 302
       headers:
@@ -97,26 +102,29 @@ states:
     title: Tell the client prompt=none found no consent
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:668
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:732
     response:
       status: 302
       headers:
         Location: redirect_uri with error=consent_required, error_description, state and iss
-  revoked:
+  answered:
     type: final
-    title: Answer that the token is revoked
+    title: Answer that the token is not active
     description: >-
-      The answer to a token the client does not own is the same (RFC 7009 §2.2), so it says only that the client
+      The answer to a token another client holds is the same (RFC 7662 §2.2), so it says only that the client
       authenticated.
-    source: apps/auth-server/src/app/routes/oauth/revoke.ts:200
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:528
     response:
       status: 200
-      body: ''
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        active: false
   invalid_client.no_credential:
     type: final
     title: Refuse a client that does not authenticate
     code: invalid_client
-    source: apps/auth-server/src/app/routes/oauth/revoke.ts:140
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:353
     response:
       status: 401
       headers:

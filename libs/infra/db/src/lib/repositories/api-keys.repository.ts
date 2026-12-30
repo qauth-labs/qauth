@@ -5,7 +5,12 @@ import {
 } from '@qauth-labs/shared-errors';
 import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
 
-import type { ApiKey, ApiKeysRepository, KeysetPage, NewApiKey } from '../../types/repository';
+import type {
+  ApiKey,
+  ApiKeysRepository,
+  KeysetPage,
+  NewApiKey,
+} from '../../types/repository';
 import type { DbClient } from '../db';
 import { apiKeys } from '../schema/core';
 import { returnedRow } from './returned-row';
@@ -30,7 +35,9 @@ function keyOfRealm(realmId: string, id: string) {
  * @param defaultDb - Database client to use for queries
  * @returns Repository implementing {@link ApiKeysRepository}
  */
-export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository {
+export function createApiKeysRepository(
+  defaultDb: DbClient
+): ApiKeysRepository {
   return {
     async create(data: NewApiKey, tx?: DbClient): Promise<ApiKey> {
       const invoker = tx ?? defaultDb;
@@ -39,7 +46,8 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
         return returnedRow(rows, 'apiKeys.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
-          const constraint = extractConstraintName(error) || 'idx_api_keys_prefix_unique';
+          const constraint =
+            extractConstraintName(error) || 'idx_api_keys_prefix_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -60,9 +68,17 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
       return apiKey;
     },
 
-    async findById(realmId: string, id: string, tx?: DbClient): Promise<ApiKey | undefined> {
+    async findById(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<ApiKey | undefined> {
       const invoker = tx ?? defaultDb;
-      const [apiKey] = await invoker.select().from(apiKeys).where(keyOfRealm(realmId, id)).limit(1);
+      const [apiKey] = await invoker
+        .select()
+        .from(apiKeys)
+        .where(keyOfRealm(realmId, id))
+        .limit(1);
       return apiKey;
     },
 
@@ -77,13 +93,23 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
       const rows = await invoker
         .select()
         .from(apiKeys)
-        .where(and(eq(apiKeys.realmId, realmId), eq(apiKeys.clientId, clientId)))
-        .orderBy(desc(isNull(apiKeys.revokedAt)), desc(apiKeys.createdAt), desc(apiKeys.id))
+        .where(
+          and(eq(apiKeys.realmId, realmId), eq(apiKeys.clientId, clientId))
+        )
+        .orderBy(
+          desc(isNull(apiKeys.revokedAt)),
+          desc(apiKeys.createdAt),
+          desc(apiKeys.id)
+        )
         .limit(limit);
       return rows.sort((a, b) => b.createdAt - a.createdAt);
     },
 
-    async countActiveByClient(realmId: string, clientId: string, tx?: DbClient): Promise<number> {
+    async countActiveByClient(
+      realmId: string,
+      clientId: string,
+      tx?: DbClient
+    ): Promise<number> {
       const [row] = await (tx ?? defaultDb)
         .select({ value: count() })
         .from(apiKeys)
@@ -147,7 +173,11 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
         .limit(page.limit);
     },
 
-    async revoke(realmId: string, id: string, tx?: DbClient): Promise<ApiKey | undefined> {
+    async revoke(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<ApiKey | undefined> {
       const invoker = tx ?? defaultDb;
       // Idempotent: only stamp `revokedAt` on a row that is still live. A
       // second revoke matches no row (already revoked) and returns the existing
@@ -165,7 +195,10 @@ export function createApiKeysRepository(defaultDb: DbClient): ApiKeysRepository 
 
     async touchLastUsed(id: string, tx?: DbClient): Promise<void> {
       const invoker = tx ?? defaultDb;
-      await invoker.update(apiKeys).set({ lastUsedAt: Date.now() }).where(eq(apiKeys.id, id));
+      await invoker
+        .update(apiKeys)
+        .set({ lastUsedAt: Date.now() })
+        .where(eq(apiKeys.id, id));
     },
   };
 }

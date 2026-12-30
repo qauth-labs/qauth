@@ -33,7 +33,10 @@ import {
   writeTlsFiles,
 } from '../testing/internal-pki';
 import { METRICS_PEER } from '../testing/service-role-env';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import { createInternalClient, InternalClientError } from './internal/client';
 
 /**
@@ -69,7 +72,12 @@ const SUBSCRIPTION = 'signer-service-subscription';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' } as const;
 
 /** The variables a process without the signer must not have: key material of any kind. */
-const KEY_VARIABLES = ['KEK', 'JWT_PRIVATE_KEY', 'JWT_PUBLIC_KEY', 'SESSION_COOKIE_SECRET'];
+const KEY_VARIABLES = [
+  'KEK',
+  'JWT_PRIVATE_KEY',
+  'JWT_PUBLIC_KEY',
+  'SESSION_COOKIE_SECRET',
+];
 
 function form(values: Record<string, string>): string {
   return new URLSearchParams(values).toString();
@@ -123,7 +131,9 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     const files = peerFiles.get(caller);
     if (files === undefined) throw new Error(`no files for ${caller}`);
     const base = Object.fromEntries(
-      Object.entries(baseEnvironment(infra, jwt)).filter(([name]) => !KEY_VARIABLES.includes(name))
+      Object.entries(baseEnvironment(infra, jwt)).filter(
+        ([name]) => !KEY_VARIABLES.includes(name)
+      )
     );
     return {
       ...base,
@@ -143,7 +153,8 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       internalListener: () => (signerPort === 0 ? {} : { port: signerPort }),
     });
     booted.push(server);
-    if (server.internalUrl === undefined) throw new Error('the signer has no internal listener');
+    if (server.internalUrl === undefined)
+      throw new Error('the signer has no internal listener');
     signerPort = Number(new URL(server.internalUrl).port);
     signer = server;
     return server;
@@ -190,7 +201,10 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-      return { status: response.status, body: JSON.parse(response.body.toString()) as unknown };
+      return {
+        status: response.status,
+        body: JSON.parse(response.body.toString()) as unknown,
+      };
     } finally {
       client.close();
     }
@@ -216,7 +230,10 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     pki = createInternalPki();
-    signerFiles = writeTlsFiles(pki.issue({ dnsNames: [SIGNER_SAN] }), pki.caPem);
+    signerFiles = writeTlsFiles(
+      pki.issue({ dnsNames: [SIGNER_SAN] }),
+      pki.caPem
+    );
     for (const [caller, san] of Object.entries(PEERS) as [Caller, string][]) {
       const issued = pki.issue({ uris: [san] });
       peerCredentials.set(caller, issued);
@@ -224,13 +241,16 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     }
 
     const started = await startSigner();
-    const found = await started.app.repositories.realms.findByName(E2E_REALM_NAME);
-    if (!found?.issuer) throw new Error('the signer did not boot the default realm');
+    const found =
+      await started.app.repositories.realms.findByName(E2E_REALM_NAME);
+    if (!found?.issuer)
+      throw new Error('the signer did not boot the default realm');
     realm = { id: found.id, issuer: found.issuer };
 
     for (const caller of Object.keys(PEERS) as Caller[]) {
       const environment = callerEnvironment(caller);
-      for (const name of KEY_VARIABLES) expect(environment[name], name).toBeUndefined();
+      for (const name of KEY_VARIABLES)
+        expect(environment[name], name).toBeUndefined();
       const server = await bootAuthServer(environment, { signerClient: {} });
       booted.push(server);
       callers.set(caller, server.app);
@@ -263,7 +283,8 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
   }, 300_000);
 
   afterAll(async () => {
-    for (const server of booted.reverse()) await server.close().catch(() => undefined);
+    for (const server of booted.reverse())
+      await server.close().catch(() => undefined);
     await infra?.teardown();
     signerFiles?.remove();
     for (const files of peerFiles.values()) files.remove();
@@ -277,11 +298,18 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     const issued = await issueMachineToken();
     expect(issued.statusCode, issued.body).toBe(200);
     const token = issued.json<{ access_token: string }>().access_token;
-    const jwks = await app('api').inject({ method: 'GET', url: '/.well-known/jwks.json' });
-    expect(jwks.statusCode).toBe(200);
-    const { payload } = await jwtVerify(token, createLocalJWKSet(jwks.json<JSONWebKeySet>()), {
-      issuer: realm.issuer,
+    const jwks = await app('api').inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
     });
+    expect(jwks.statusCode).toBe(200);
+    const { payload } = await jwtVerify(
+      token,
+      createLocalJWKSet(jwks.json<JSONWebKeySet>()),
+      {
+        issuer: realm.issuer,
+      }
+    );
     expect(payload['client_id'] ?? payload['sub']).toBe(MACHINE_CLIENT_ID);
   });
 
@@ -291,15 +319,23 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
 
     for (const caller of ['api', 'delivery'] as const) {
       const before = await refusalsOf(caller, 'getCookieSecrets');
-      const answer = await rawCall(caller, '/cookie-secrets', { realmId: realm.id });
+      const answer = await rawCall(caller, '/cookie-secrets', {
+        realmId: realm.id,
+      });
       expect(answer.status, caller).toBe(403);
       expect(answer.body).toEqual({
-        error: { code: 'SIGNER_ACCESS_DENIED', caller, operation: 'getCookieSecrets' },
+        error: {
+          code: 'SIGNER_ACCESS_DENIED',
+          caller,
+          operation: 'getCookieSecrets',
+        },
       });
       // The process's own remote signer: a 503, never the secrets. (Its
       // error class is the booted app's copy, after the harness reset the
       // modules: compared by shape.)
-      const refused = await caught(app(caller).signer.getCookieSecrets('web', realm.id));
+      const refused = await caught(
+        app(caller).signer.getCookieSecrets('web', realm.id)
+      );
       expect(refused).toMatchObject({
         name: 'TemporarilyUnavailableError',
         statusCode: 503,
@@ -319,10 +355,15 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
         enabledSignatureAlgorithms: ['EdDSA'],
         hybridSigning: false,
       },
-      { realmName: E2E_REALM_NAME, purpose: 'webhook_signing', scopeId: SUBSCRIPTION }
+      {
+        realmName: E2E_REALM_NAME,
+        purpose: 'webhook_signing',
+        scopeId: SUBSCRIPTION,
+      }
     );
     const secret = created?.secret;
-    if (secret === undefined) throw new Error('the webhook key showed no secret');
+    if (secret === undefined)
+      throw new Error('the webhook key showed no secret');
     const request = {
       realmId: realm.id,
       subscriptionId: SUBSCRIPTION,
@@ -331,14 +372,22 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       body: '{"event":"signer-service"}',
     };
 
-    const signature = await app('delivery').signer.signWebhook('delivery', request);
-    const expected = createHmac('sha256', Buffer.from(secret.replace(/^whsec_/, ''), 'base64'))
+    const signature = await app('delivery').signer.signWebhook(
+      'delivery',
+      request
+    );
+    const expected = createHmac(
+      'sha256',
+      Buffer.from(secret.replace(/^whsec_/, ''), 'base64')
+    )
       .update(`${request.id}.${request.timestamp}.${request.body}`)
       .digest('base64');
     expect(signature).toBe(`v1,${expected}`);
 
     const before = await refusalsOf('web', 'signWebhook');
-    expect(await caught(app('web').signer.signWebhook('delivery', request))).toMatchObject({
+    expect(
+      await caught(app('web').signer.signWebhook('delivery', request))
+    ).toMatchObject({
       details: { reason: 'signer_role_refused' },
     });
     expect(await refusalsOf('web', 'signWebhook')).toBe(before + 1);
@@ -347,11 +396,18 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
   it('refuses a caller without a valid client certificate at the handshake', async () => {
     const target = { host: '127.0.0.1', port: signerPort };
     const path = '/internal/signer/v1-rc.0/jwks';
-    expect((await tlsExchange(target, { ca: pki.caPem }, path)).received).toBe('');
+    expect((await tlsExchange(target, { ca: pki.caPem }, path)).received).toBe(
+      ''
+    );
     const forged = createInternalPki('Another CA').issue({ uris: [PEERS.api] });
     expect(
-      (await tlsExchange(target, { ca: pki.caPem, cert: forged.cert, key: forged.key }, path))
-        .received
+      (
+        await tlsExchange(
+          target,
+          { ca: pki.caPem, cert: forged.cert, key: forged.key },
+          path
+        )
+      ).received
     ).toBe('');
     const client = createInternalClient({
       url: `https://127.0.0.1:${signerPort}`,
@@ -398,12 +454,14 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = authorize.headers['location'];
-    if (typeof location !== 'string') throw new Error('authorize did not redirect');
+    if (typeof location !== 'string')
+      throw new Error('authorize did not redirect');
     if (leadsToCeremonyPage(authorize)) {
       location = await allowConsentStep(web, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     const api = app('api');
     const redeemed = await api.inject({
       method: 'POST',
@@ -423,7 +481,9 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       access_token: string;
       id_token: string;
     }>();
-    const jwksBefore = (await api.inject({ method: 'GET', url: '/.well-known/jwks.json' })).json();
+    const jwksBefore = (
+      await api.inject({ method: 'GET', url: '/.well-known/jwks.json' })
+    ).json();
 
     // Stop the signer.
     await signer?.close();
@@ -434,7 +494,10 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     expect(refused.statusCode, refused.body).toBe(503);
     expect(refused.json()).toMatchObject({ error: 'temporarily_unavailable' });
 
-    const jwks = await api.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const jwks = await api.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(jwks.statusCode).toBe(200);
     expect(jwks.json()).toEqual(jwksBefore);
     const userinfo = await api.inject({
@@ -448,15 +511,26 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
       method: 'POST',
       url: '/oauth/introspect',
       headers: FORM,
-      payload: form({ token: accessToken, client_id: APP_CLIENT_ID, client_secret: APP_SECRET }),
+      payload: form({
+        token: accessToken,
+        client_id: APP_CLIENT_ID,
+        client_secret: APP_SECRET,
+      }),
     });
     expect(introspection.statusCode, introspection.body).toBe(200);
-    expect(introspection.json()).toMatchObject({ active: true, iss: realm.issuer });
+    expect(introspection.json()).toMatchObject({
+      active: true,
+      iss: realm.issuer,
+    });
 
     // Start it again on the same port: the callers find it with no restart,
     // once the circuit, if it opened, lets a call probe it.
     await startSigner();
-    await eventually(async () => (await issueMachineToken()).statusCode === 200, 20_000, 250);
+    await eventually(
+      async () => (await issueMachineToken()).statusCode === 200,
+      20_000,
+      250
+    );
     const secrets = await app('web').signer.getCookieSecrets('web', realm.id);
     expect(secrets.current.secret.length).toBeGreaterThanOrEqual(32);
 
@@ -464,7 +538,9 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     // the signer derives from the cookie key, which api may not hold.
     const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
     const session = {
-      sid: await signedInSession(api, realm.id, userId, { authTime: signedInAt }),
+      sid: await signedInSession(api, realm.id, userId, {
+        authTime: signedInAt,
+      }),
     };
     const accountToken = await signTestAccessToken(
       api,
@@ -501,6 +577,8 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     });
     // No return address was named, so it ends on the signed-out page.
     expect(logout.statusCode, logout.body).toBe(200);
-    expect(String(logout.headers['set-cookie'])).toMatch(/__Host-qauth_session=;[^,]*Max-Age=0/);
+    expect(String(logout.headers['set-cookie'])).toMatch(
+      /__Host-qauth_session=;[^,]*Max-Age=0/
+    );
   }, 120_000);
 });

@@ -2,40 +2,53 @@
  * Replays every UI graph that has a binding with delurio's own engine (#566), and says what the
  * walks reached:
  *
- *   pnpm nx run ui-checks:replay [-- [--copy <broken copy>] [<flow id>...]]
+ *   pnpm nx run ui-checks:replay [-- [--here] [--copy <broken copy>] [<flow id>...]]
  *
- * It starts the effect stub and the fixture page, runs `delurio replay` on the flows of each folder
+ * It starts the effect stub, the fixture page and the check server of each app a binding opens
+ * (pages.json), runs `delurio replay` on the flows of each folder
  * of graphs, and then `delurio coverage` on what it wrote. The reports go to dist/ui-checks/replay:
  * replay.md, replay.json and coverage.json of each flow, and coverage.txt. `--copy` serves a broken
  * copy of the fixture page (fixtures/replay/server.ts), which the replay must fail.
  *
  * delurio's engine runs at delur.io and walks the pages from there, through a connection this
- * machine opens. So it needs a project there (DELURIO_PROJECT) and a person signed in with
- * `pnpm exec delurio login`; README.md ("Running a replay") lists what is sent. Without them, the walk
- * of e2e/self-test-replay.e2e.ts checks the fixture page here.
+ * machine opens. With `--here`, as in CI, delurio fetches the engine and walks them on this machine, in its own
+ * Chromium. Both need a project at delur.io (DELURIO_PROJECT) and a person signed in with
+ * `pnpm exec delurio login`, or in CI the token that is signed for the job; README.md ("Running a replay") lists what is
+ * sent. Without them, the walk of e2e/self-test-replay.e2e.ts checks the fixture page here.
+ *
+ * delurio walks a flow's main story and the way to each of its exits, and calls an exit no scenario of
+ * the binding leads to a failure. Here it is one no walk reached, like any other state.
  *
  * Exit: 0 every step matched, 1 one did not, 2 it could not run (Nx makes every failure 1). A state no walk reached is
- * printed, and fails nothing.
+ * printed, and fails nothing here: CI's `graphs-coverage` job names it (scripts/graph-ci).
  */
-import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { readDomain } from '../effect-stub/operations.ts';
-import { EFFECT_STUB_PORT, startEffectStub, writeExamples } from '../effect-stub/server.ts';
-import { COPIES, isCopy, startFixture } from '../fixtures/replay/server.ts';
-import { boundFlows, GRAPHS_FOLDERS, readBinding } from '../src/bindings.ts';
-import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
+import {
+  DELURIO,
+  ENDED_AFTER_REPORTS,
+  isReported,
+  replay,
+} from '../../../scripts/graph-bindings/delurio.mts';
+import { COPIES, isCopy } from '../fixtures/replay/server.ts';
+import { onlyUnbound, runsOf } from '../src/bindings.ts';
+import { WORKSPACE_ROOT } from '../src/registry.ts';
+import {
+  requireProject,
+  selectFlows,
+  startServers,
+} from './replay-servers.mts';
 
 const OUTPUT = join(WORKSPACE_ROOT, 'dist/ui-checks/replay');
-const FIXTURE_GRAPHS = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs');
-const DELURIO = join(
-  dirname(createRequire(import.meta.url).resolve('@delurio/cli/package.json')),
-  'js/cli.js'
-);
 
 function filesNamed(name: string, folder: string): string[] {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -46,69 +59,79 @@ function filesNamed(name: string, folder: string): string[] {
 async function main(): Promise<number> {
   const { values, positionals: named } = parseArgs({
     allowPositionals: true,
-    options: { copy: { type: 'string' } },
+    options: { copy: { type: 'string' }, here: { type: 'boolean' } },
   });
-  const { copy } = values;
+  const { copy, here } = values;
   if (copy !== undefined && !isCopy(copy)) {
-    throw new Error(`no copy is named ${copy}; there are: ${Object.keys(COPIES).join(', ')}`);
-  }
-  if (!process.env['DELURIO_PROJECT']) {
     throw new Error(
-      'DELURIO_PROJECT is not set: the replay runs at delur.io, for a project there and a person ' +
-        'signed in with `pnpm exec delurio login` (apps/ui-checks/README.md, "Replaying the UI graphs")'
+      `no copy is named ${copy}; there are: ${Object.keys(COPIES).join(', ')}`
     );
   }
-  const folders = GRAPHS_FOLDERS.map((graphs) => ({
-    graphs,
-    flows: boundFlows(graphs).filter(({ id }) => named.length === 0 || named.includes(id)),
-  })).filter(({ flows }) => flows.length > 0);
+  requireProject();
+  const folders = selectFlows(named);
   const bound = folders.flatMap(({ flows }) => flows);
-  const unknown = named.filter((id) => !bound.some((flow) => flow.id === id));
-  if (unknown.length > 0) throw new Error(`no UI graph with a binding is ${unknown.join(' or ')}`);
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(OUTPUT, { recursive: true });
-  // An open server keeps the process alive: whatever fails from here on, the ones that started end.
-  const started: { close(): Promise<void> }[] = [];
+  const servers = await startServers(bound, copy);
   try {
-    const stub = await startEffectStub({
-      domains: [readDomain(join(FIXTURE_GRAPHS, 'domain'))],
-      port: EFFECT_STUB_PORT,
-    });
-    started.push(stub);
-    writeExamples(stub, join(OUTPUT, 'effect-stub.json'));
-    const { apps } = readBinding(join(FIXTURE_GRAPHS, 'revoke-consent/binding.yaml')).binding;
-    started.push(
-      await startFixture({
-        api: stub.origin,
-        port: Number(new URL(apps['fixture'] ?? '').port),
-        copy,
-      })
-    );
     let status = 0;
-    for (const [at, { graphs, flows }] of folders.entries()) {
+    const runs = folders.flatMap(({ graphs, flows }) =>
+      runsOf(flows).map((run) => ({ graphs, flows: run }))
+    );
+    for (const [at, { graphs, flows }] of runs.entries()) {
       // delurio reads the folder called `graphs` where it runs.
-      const replay = spawn(
-        process.execPath,
-        [DELURIO, 'replay', ...flows.map(({ id }) => id), '--out', join(OUTPUT, String(at))],
-        { cwd: dirname(graphs), stdio: 'inherit' }
+      const out = join(OUTPUT, String(at));
+      const args = [
+        ...flows.map(({ id }) => id),
+        ...(here ? ['--here'] : []),
+        '--out',
+        out,
+      ];
+      const retries = process.env['CI'] === 'true' ? 1 : 0;
+      const code = await replay(args, {
+        cwd: dirname(graphs),
+        retries,
+        reported: (since) =>
+          flows.every(({ id }) => isReported(join(out, id), since)),
+      });
+      const texts = filesNamed('replay.json', out).map((file) =>
+        readFileSync(file, 'utf8')
       );
-      const [code] = (await once(replay, 'exit')) as [number | null];
-      status = Math.max(status, code ?? 2);
+      const judged = code === 1 || code === ENDED_AFTER_REPORTS;
+      const unbound =
+        judged && texts.length === flows.length && texts.every(onlyUnbound);
+      if (unbound)
+        console.log(
+          'every walk with a binding matched; the rest is listed below'
+        );
+      status = Math.max(status, unbound ? 0 : judged ? 1 : code);
     }
-    const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => ['--report', file]);
+    const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => [
+      '--report',
+      file,
+    ]);
     if (reports.length > 0) {
+      const [file = '', ...delurio] = DELURIO;
       const coverage = spawnSync(
-        process.execPath,
-        [DELURIO, 'coverage', ...bound.map(({ folder }) => folder), ...reports],
+        file,
+        [
+          ...delurio,
+          'coverage',
+          ...bound.map(({ folder }) => folder),
+          ...reports,
+        ],
         { encoding: 'utf8' }
       );
-      writeFileSync(join(OUTPUT, 'coverage.txt'), coverage.stdout + coverage.stderr);
+      writeFileSync(
+        join(OUTPUT, 'coverage.txt'),
+        coverage.stdout + coverage.stderr
+      );
       console.log(coverage.stdout + coverage.stderr);
     }
     return status;
   } finally {
-    await Promise.all(started.map((server) => server.close()));
+    await servers.close();
   }
 }
 
@@ -117,7 +140,9 @@ main().then(
     process.exitCode = status;
   },
   (error: unknown) => {
-    console.error(`ui-checks:replay: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `ui-checks:replay: ${error instanceof Error ? error.message : String(error)}`
+    );
     process.exitCode = 2;
   }
 );

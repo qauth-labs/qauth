@@ -3,8 +3,20 @@ import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { type CompactJWSHeaderParameters, CompactSign, decodeProtectedHeader } from 'jose';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type CompactJWSHeaderParameters,
+  CompactSign,
+  decodeProtectedHeader,
+} from 'jose';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -27,7 +39,10 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import type { RealmRow } from './helpers/request-realm';
 
 /**
@@ -107,7 +122,9 @@ function answerOf(
     // Not JSON (an empty 200): compared as text.
   }
   if (body !== null && typeof body === 'object' && 'trace_id' in body) {
-    body = Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'trace_id'));
+    body = Object.fromEntries(
+      Object.entries(body).filter(([key]) => key !== 'trace_id')
+    );
   }
   return { status: response.statusCode, body };
 }
@@ -128,7 +145,11 @@ interface EventSeen {
 async function sendAndReadEvents(
   app: FastifyInstance,
   send: () => Promise<LightMyRequestResponse>
-): Promise<{ response: LightMyRequestResponse; events: EventSeen[]; ms: number }> {
+): Promise<{
+  response: LightMyRequestResponse;
+  events: EventSeen[];
+  ms: number;
+}> {
   const before = await app.dbPool.query<{ seq: string }>(
     'SELECT coalesce(max(seq), 0)::text AS seq FROM events'
   );
@@ -182,20 +203,28 @@ async function expectSameAnswerAsUnknown(
   const times = { foreign: [] as number[], unknown: [] as number[] };
   let foreignAnswer: { status: number; body: unknown } | undefined;
   for (let sample = 0; sample <= TIMING_SAMPLES; sample += 1) {
-    const foreign = await sendAndReadEvents(app, async () => send(foreignValue));
-    const unknown = await sendAndReadEvents(app, async () => send(unknownValue));
+    const foreign = await sendAndReadEvents(app, async () =>
+      send(foreignValue)
+    );
+    const unknown = await sendAndReadEvents(app, async () =>
+      send(unknownValue)
+    );
     foreignAnswer = answerOf(foreign.response, foreignValue);
     const unknownAnswer = answerOf(unknown.response, unknownValue);
-    expect(foreignAnswer, JSON.stringify({ foreignAnswer, unknownAnswer })).toEqual(unknownAnswer);
+    expect(
+      foreignAnswer,
+      JSON.stringify({ foreignAnswer, unknownAnswer })
+    ).toEqual(unknownAnswer);
     expect(foreign.events).toEqual(unknown.events);
     if (sample === 0) continue; // the warm-up pair is not timed
     times.foreign.push(foreign.ms);
     times.unknown.push(unknown.ms);
   }
   const [f, u] = [median(times.foreign), median(times.unknown)];
-  expect(Math.abs(f - u), `medians ${f.toFixed(1)} ms vs ${u.toFixed(1)} ms`).toBeLessThanOrEqual(
-    Math.max(50, Math.max(f, u) / 2)
-  );
+  expect(
+    Math.abs(f - u),
+    `medians ${f.toFixed(1)} ms vs ${u.toFixed(1)} ms`
+  ).toBeLessThanOrEqual(Math.max(50, Math.max(f, u) / 2));
   return foreignAnswer as { status: number; body: unknown };
 }
 
@@ -242,7 +271,11 @@ describe('an id from another realm is an unknown id (#489)', () => {
   });
 
   /** Seed `shared-client` in a realm, for the code and refresh-token grants. */
-  async function seedClient(app: FastifyInstance, realm: RealmRow, secret: string) {
+  async function seedClient(
+    app: FastifyInstance,
+    realm: RealmRow,
+    secret: string
+  ) {
     return app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: CLIENT_ID,
@@ -270,10 +303,11 @@ describe('an id from another realm is an unknown id (#489)', () => {
 
     const realmA = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realmA) throw new Error('the default realm boot step left no realm');
-    const { realm: realmB } = await app.repositories.realms.createWithPrimaryHost(
-      { name: 'beta', issuer: `https://${HOST_B}`, enabled: true },
-      HOST_B
-    );
+    const { realm: realmB } =
+      await app.repositories.realms.createWithPrimaryHost(
+        { name: 'beta', issuer: `https://${HOST_B}`, enabled: true },
+        HOST_B
+      );
     // A realm signs its tokens only with its own keys (#491).
     await provisionRealmKeys(app, 'beta');
 
@@ -289,7 +323,9 @@ describe('an id from another realm is an unknown id (#489)', () => {
     );
     const jarA = await signInWithPassword(app, ALICE);
 
-    const bob = await registerPasswordAccount(app, BOB, E2E_PASSWORD, { host: HOST_B });
+    const bob = await registerPasswordAccount(app, BOB, E2E_PASSWORD, {
+      host: HOST_B,
+    });
     const bobTokenB = await developerPortalToken(app, bob, { host: HOST_B });
 
     world = {
@@ -307,7 +343,10 @@ describe('an id from another realm is an unknown id (#489)', () => {
   }
 
   /** An authorization code of realm A, minted by alice's browser at realm A. */
-  async function codeOfRealmA({ app, jarA }: World): Promise<{ code: string; verifier: string }> {
+  async function codeOfRealmA({
+    app,
+    jarA,
+  }: World): Promise<{ code: string; verifier: string }> {
     const pkce = pkcePair();
     const authorize = await app.inject({
       method: 'GET',
@@ -323,7 +362,9 @@ describe('an id from another realm is an unknown id (#489)', () => {
       headers: { host: HOST_A, cookie: jarA.header() as string },
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
-    const code = new URL(String(authorize.headers['location'])).searchParams.get('code');
+    const code = new URL(
+      String(authorize.headers['location'])
+    ).searchParams.get('code');
     if (code === null) throw new Error('authorize returned no code');
     return { code, verifier: pkce.verifier };
   }
@@ -351,7 +392,12 @@ describe('an id from another realm is an unknown id (#489)', () => {
     });
   }
 
-  async function refresh(app: FastifyInstance, host: string, secret: string, token: string) {
+  async function refresh(
+    app: FastifyInstance,
+    host: string,
+    secret: string,
+    token: string
+  ) {
     return app.inject({
       remoteAddress: nextAddress(),
       method: 'POST',
@@ -384,7 +430,10 @@ describe('an id from another realm is an unknown id (#489)', () => {
       code,
       randomBytes(32).toString('base64url')
     );
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_grant' } });
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_grant' },
+    });
 
     // Not spent by the attempts at B: it still redeems where it was issued.
     const atA = await redeemCode(w.app, HOST_A, SECRET_A, code, verifier);
@@ -401,7 +450,10 @@ describe('an id from another realm is an unknown id (#489)', () => {
       refreshToken,
       randomBytes(32).toString('hex')
     );
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_grant' } });
+    expect(answer).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_grant' },
+    });
 
     // No replay detection fired on realm A's family: the token still rotates at A.
     const atA = await refresh(w.app, HOST_A, SECRET_A, refreshToken);
@@ -516,7 +568,10 @@ describe('an id from another realm is an unknown id (#489)', () => {
             remoteAddress: nextAddress(),
             method: 'DELETE',
             url: `/account/v1-rc.1/consents/${value}`,
-            headers: { host: HOST_B, authorization: `Bearer ${bobAccountTokenB}` },
+            headers: {
+              host: HOST_B,
+              authorization: `Bearer ${bobAccountTokenB}`,
+            },
           }),
         consentId,
         randomUUID()
@@ -525,10 +580,22 @@ describe('an id from another realm is an unknown id (#489)', () => {
     }
 
     expect(
-      (await w.app.repositories.oauthConsents.findActive(w.realmA.id, w.aliceId, w.clientA))?.id
+      (
+        await w.app.repositories.oauthConsents.findActive(
+          w.realmA.id,
+          w.aliceId,
+          w.clientA
+        )
+      )?.id
     ).toBe(w.consentA);
     expect(
-      (await w.app.repositories.oauthConsents.findActive(w.realmA.id, w.bobId, w.clientA))?.id
+      (
+        await w.app.repositories.oauthConsents.findActive(
+          w.realmA.id,
+          w.bobId,
+          w.clientA
+        )
+      )?.id
     ).toBe(crossed.id);
   });
 
@@ -591,7 +658,10 @@ describe('an id from another realm is an unknown id (#489)', () => {
       w.bobTokenB,
       await forgedLike(w.bobTokenB)
     );
-    expect(answer).toMatchObject({ status: 401, body: { error: 'invalid_token' } });
+    expect(answer).toMatchObject({
+      status: 401,
+      body: { error: 'invalid_token' },
+    });
   });
 
   it("a realm-B user's token at the default realm's introspection is inactive, as a forged one is (#491)", async () => {
@@ -669,7 +739,8 @@ describe('an id from another realm is an unknown id (#489)', () => {
     await w.app.repositories.oauthClients.create({
       realmId: w.realmA.id,
       clientId: 'cross-realm-rs',
-      clientSecretHash: await w.app.passwordHasher.hashPassword(introspectorSecret),
+      clientSecretHash:
+        await w.app.passwordHasher.hashPassword(introspectorSecret),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'E2E authoritative resource server',
       redirectUris: [],
@@ -693,7 +764,10 @@ describe('an id from another realm is an unknown id (#489)', () => {
     });
     expect(issued.statusCode, issued.body).toBe(200);
     const token = issued.json<{ access_token: string }>().access_token;
-    expect(decodeJwtClaims(token)).toMatchObject({ iss: `https://${HOST_B}`, aud: audience });
+    expect(decodeJwtClaims(token)).toMatchObject({
+      iss: `https://${HOST_B}`,
+      aud: audience,
+    });
 
     const introspect = (host: string, clientId: string, secret: string) =>
       w.app.inject({
@@ -743,8 +817,12 @@ describe('an id from another realm is an unknown id (#489)', () => {
   it('a user id of realm A names no user at realm B', async () => {
     const w = await setUp();
 
-    expect(await w.app.repositories.users.findById(w.realmB.id, w.aliceId)).toBeUndefined();
-    expect(await w.app.repositories.users.findById(w.realmA.id, w.aliceId)).toMatchObject({
+    expect(
+      await w.app.repositories.users.findById(w.realmB.id, w.aliceId)
+    ).toBeUndefined();
+    expect(
+      await w.app.repositories.users.findById(w.realmA.id, w.aliceId)
+    ).toMatchObject({
       id: w.aliceId,
     });
   });

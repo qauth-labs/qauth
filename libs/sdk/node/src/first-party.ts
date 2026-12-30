@@ -81,7 +81,12 @@ export {
 } from './lib/first-party/store.js';
 // What an app needs beside them, so it imports from one entry point.
 export type { Logger } from './lib/client.js';
-export { type DpopAlgorithm, type DpopKey, dpopProof, type DpopProofRequest } from './lib/dpop.js';
+export {
+  type DpopAlgorithm,
+  type DpopKey,
+  dpopProof,
+  type DpopProofRequest,
+} from './lib/dpop.js';
 export { ConfigurationError } from './lib/errors.js';
 export type { FetchLike } from './lib/http.js';
 export type { IdTokenClaims } from './lib/id-token.js';

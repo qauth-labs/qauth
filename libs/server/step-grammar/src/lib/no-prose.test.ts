@@ -5,7 +5,11 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { assert, describe, expect, it } from 'vitest';
 
-import { createFipaMapper, FIPA_SERVES_ALL, type FipaRoundContext } from './fipa-mapper';
+import {
+  createFipaMapper,
+  FIPA_SERVES_ALL,
+  type FipaRoundContext,
+} from './fipa-mapper';
 import { createInteractionMapper } from './interaction-mapper';
 import { toJsonSchemaPart } from './json-schema';
 import { StepMappingError } from './mapping-error';
@@ -41,9 +45,10 @@ const ROUND: FipaRoundContext = {
   newAuthSession: () => AUTH_SESSION,
   // Every FiPA step, and seven of the eight only the Interaction API serves:
   // 16, the endpoint's limit. Listing those changes nothing.
-  interactionTypesSupported: [...FIPA_STEP_NAMES, ...INTERACTION_ONLY_STEP_NAMES.slice(0, 7)].map(
-    (name) => STEP_URNS[name]
-  ),
+  interactionTypesSupported: [
+    ...FIPA_STEP_NAMES,
+    ...INTERACTION_ONLY_STEP_NAMES.slice(0, 7),
+  ].map((name) => STEP_URNS[name]),
 };
 
 /** Members that hold sentences in OAuth, RFC 9457 and common error formats. */
@@ -61,13 +66,16 @@ const PROSE_MEMBERS = [
 
 const interaction = createInteractionMapper();
 const fipa = createFipaMapper(FIPA_SERVES_ALL);
-const paramsOf = (name: StepName) => stepNamed(name).example.step.params as never;
+const paramsOf = (name: StepName) =>
+  stepNamed(name).example.step.params as never;
 
 /** A step's example params as the engine would offer them: `reasons` and `rejected` only after their error. */
 function offeredParams(name: StepName, error?: string): never {
   const params = { ...(paramsOf(name) as Record<string, unknown>) };
-  if (name === 'new_password' && error !== 'password_rejected') delete params['reasons'];
-  if (name === 'profile' && error !== 'profile_rejected') delete params['rejected'];
+  if (name === 'new_password' && error !== 'password_rejected')
+    delete params['reasons'];
+  if (name === 'profile' && error !== 'profile_rejected')
+    delete params['rejected'];
   return params as never;
 }
 
@@ -116,31 +124,42 @@ function schemaAt(
         : typeof candidate['pattern'] === 'string' &&
           new RegExp(candidate['pattern'], 'u').test(value)
     );
-    if (branch === undefined) throw new Error(`no branch describes ${JSON.stringify(value)}`);
+    if (branch === undefined)
+      throw new Error(`no branch describes ${JSON.stringify(value)}`);
     return branch;
   }
   const [head, ...rest] = path;
   assert.isDefined(head);
   if (branches !== undefined) {
     const branch = branches.find((candidate) => {
-      const properties = (candidate['properties'] ?? {}) as Record<string, JsonSchema>;
+      const properties = (candidate['properties'] ?? {}) as Record<
+        string,
+        JsonSchema
+      >;
       return Object.entries(value as object).every(
         ([key, member]) =>
           key in properties &&
-          (properties[key]?.['const'] === undefined || properties[key]['const'] === member)
+          (properties[key]?.['const'] === undefined ||
+            properties[key]['const'] === member)
       );
     });
-    if (branch === undefined) throw new Error(`no branch describes ${JSON.stringify(value)}`);
+    if (branch === undefined)
+      throw new Error(`no branch describes ${JSON.stringify(value)}`);
     return schemaAt(branch, value, path);
   }
   const inner = (value as Record<string | number, unknown>)[head];
-  if (typeof head === 'number') return schemaAt(schema['items'] as JsonSchema, inner, rest);
-  const properties = schema['properties'] as Record<string, JsonSchema> | undefined;
+  if (typeof head === 'number')
+    return schemaAt(schema['items'] as JsonSchema, inner, rest);
+  const properties = schema['properties'] as
+    | Record<string, JsonSchema>
+    | undefined;
   // A map (#1506) names its members' one schema in place of properties.
   const entries = schema['additionalProperties'];
   const member =
-    properties?.[head] ?? (typeof entries === 'object' ? (entries as JsonSchema) : undefined);
-  if (member === undefined) throw new Error(`no schema for member ${String(head)}`);
+    properties?.[head] ??
+    (typeof entries === 'object' ? (entries as JsonSchema) : undefined);
+  if (member === undefined)
+    throw new Error(`no schema for member ${String(head)}`);
   return schemaAt(member, inner, rest);
 }
 
@@ -153,7 +172,9 @@ function walk(
 ): void {
   if (typeof value === 'string') strings.push({ path, value });
   else if (Array.isArray(value))
-    value.forEach((item, index) => walk(item, [...path, index], strings, members));
+    value.forEach((item, index) =>
+      walk(item, [...path, index], strings, members)
+    );
   else if (typeof value === 'object' && value !== null) {
     for (const [key, inner] of Object.entries(value)) {
       members.push(key);
@@ -208,7 +229,9 @@ describe('the mappers’ output', () => {
   const all = offers();
 
   it('covers every step, alone and with every other step', () => {
-    expect(all.length).toBeGreaterThan(STEP_NAMES.length * (STEP_NAMES.length - 1));
+    expect(all.length).toBeGreaterThan(
+      STEP_NAMES.length * (STEP_NAMES.length - 1)
+    );
   });
 
   it('on the Interaction API: no prose member; every string is a step name, an error code, a bounded token or a realm’s own display text', () => {
@@ -218,12 +241,20 @@ describe('the mappers’ output', () => {
       walk(view, [], [], members);
       for (const member of PROSE_MEMBERS) expect(members).not.toContain(member);
       expect(Object.keys(view).sort()).toEqual(
-        ['step', 'alternatives', 'params', ...(view.error === undefined ? [] : ['error'])].sort()
+        [
+          'step',
+          'alternatives',
+          'params',
+          ...(view.error === undefined ? [] : ['error']),
+        ].sort()
       );
       expect(stepNameOfUrn(view.step)).toBeDefined();
-      for (const urn of view.alternatives) expect(stepNameOfUrn(urn)).toBeDefined();
-      if (view.error !== undefined) expect(STEP_ERROR_CODES).toContain(view.error);
-      for (const [urn, params] of Object.entries(view.params)) checkParams(urn, params);
+      for (const urn of view.alternatives)
+        expect(stepNameOfUrn(urn)).toBeDefined();
+      if (view.error !== undefined)
+        expect(STEP_ERROR_CODES).toContain(view.error);
+      for (const [urn, params] of Object.entries(view.params))
+        checkParams(urn, params);
     }
   });
 
@@ -242,7 +273,10 @@ describe('the mappers’ output', () => {
       expect(JSON.stringify(response)).not.toMatch(/error_description/);
       const { body } = response;
       if (body.error === 'redirect_to_web') {
-        expect(body).toStrictEqual({ error: 'redirect_to_web', iss: ROUND.issuer });
+        expect(body).toStrictEqual({
+          error: 'redirect_to_web',
+          iss: ROUND.issuer,
+        });
         continue;
       }
       expect(body.error).toBe('insufficient_authorization');
@@ -256,10 +290,15 @@ describe('the mappers’ output', () => {
           'interaction_type_required',
           'qauth_interaction_types_offered',
           'qauth_interaction_params',
-          ...(body.qauth_interaction_error === undefined ? [] : ['qauth_interaction_error']),
+          ...(body.qauth_interaction_error === undefined
+            ? []
+            : ['qauth_interaction_error']),
         ].sort()
       );
-      for (const urn of [body.interaction_type_required, ...body.qauth_interaction_types_offered]) {
+      for (const urn of [
+        body.interaction_type_required,
+        ...body.qauth_interaction_types_offered,
+      ]) {
         expect(stepNameOfUrn(urn)).toBeDefined();
       }
       if (body.qauth_interaction_error !== undefined) {
@@ -298,20 +337,33 @@ describe('the personal data read', () => {
   it('carries no prose: every string is a bounded token or a display value from the account, the realm or a declaration', () => {
     for (const name of STEP_NAMES) {
       const view = interaction.personalView(
-        { current: { step: name, params: offeredParams(name) }, alternatives: [] } as never,
+        {
+          current: { step: name, params: offeredParams(name) },
+          alternatives: [],
+        } as never,
         stepNamed(name).example.personal ?? {}
       );
       expect(Object.keys(view).sort()).toEqual(['data', 'step']);
       expect(view.step).toBe(STEP_URNS[name]);
-      for (const [urn, data] of Object.entries(view.data)) checkPersonal(urn, data);
+      for (const [urn, data] of Object.entries(view.data))
+        checkPersonal(urn, data);
     }
   });
 
   it('refuses personal data with a sentence beside or inside it', () => {
-    const offer = { current: { step: 'password', params: {} }, alternatives: [] } as StepOffer;
+    const offer = {
+      current: { step: 'password', params: {} },
+      alternatives: [],
+    } as StepOffer;
     for (const data of [
-      { identifier: 'alice@example.com', message: 'Signing in from a new device?' },
-      { identifier: 'alice@example.com\nYour account is locked. Call +1 555 0100.' },
+      {
+        identifier: 'alice@example.com',
+        message: 'Signing in from a new device?',
+      },
+      {
+        identifier:
+          'alice@example.com\nYour account is locked. Call +1 555 0100.',
+      },
     ]) {
       let caught: unknown;
       try {
@@ -336,7 +388,9 @@ describe('an offer that tries to carry prose', () => {
       try {
         run();
       } catch (error) {
-        expect((error as StepMappingError).code, JSON.stringify(offer)).toBe(code);
+        expect((error as StepMappingError).code, JSON.stringify(offer)).toBe(
+          code
+        );
       }
     }
   }
@@ -344,11 +398,18 @@ describe('an offer that tries to carry prose', () => {
   it('is refused with an error_description or a message beside the step', () => {
     const sentence = 'The password is wrong. You have 2 tries left.';
     refusedWith(
-      { current: { step: 'password', params: {} }, alternatives: [], error_description: sentence },
+      {
+        current: { step: 'password', params: {} },
+        alternatives: [],
+        error_description: sentence,
+      },
       'unknown_member'
     );
     refusedWith(
-      { current: { step: 'password', params: {}, message: sentence }, alternatives: [] },
+      {
+        current: { step: 'password', params: {}, message: sentence },
+        alternatives: [],
+      },
       'unknown_member'
     );
     refusedWith(
@@ -362,7 +423,10 @@ describe('an offer that tries to carry prose', () => {
 
   it('is refused with a sentence inside the params, in a member or in a bounded value', () => {
     refusedWith(
-      { current: { step: 'password', params: { message: 'Try again' } }, alternatives: [] },
+      {
+        current: { step: 'password', params: { message: 'Try again' } },
+        alternatives: [],
+      },
       'invalid_params'
     );
     refusedWith(
@@ -407,7 +471,11 @@ describe('an offer that tries to carry prose', () => {
   it('is refused with a sentence for an error', () => {
     refusedWith(
       {
-        current: { step: 'password', params: {}, error: 'Wrong password, 2 tries left' },
+        current: {
+          step: 'password',
+          params: {},
+          error: 'Wrong password, 2 tries left',
+        },
         alternatives: [],
       },
       'invalid_error'

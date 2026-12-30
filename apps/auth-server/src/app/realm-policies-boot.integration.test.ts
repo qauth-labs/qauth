@@ -10,7 +10,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -103,7 +111,9 @@ describe('realm policies at boot on the auth server (#516)', () => {
     return admin;
   }
 
-  function environment(policyKeys: Partial<Record<(typeof POLICY_KEYS)[number], string>>) {
+  function environment(
+    policyKeys: Partial<Record<(typeof POLICY_KEYS)[number], string>>
+  ) {
     if (!infra || !jwt) throw new Error('database not started');
     return { ...baseEnvironment(infra, jwt), ...policyKeys };
   }
@@ -118,7 +128,9 @@ describe('realm policies at boot on the auth server (#516)', () => {
     // reach the next.
     for (const key of POLICY_KEYS) delete process.env[key];
     const server = await bootAuthServer(env, {
-      logStream: { write: (chunk: string) => lines.push(JSON.parse(chunk) as LogLine) },
+      logStream: {
+        write: (chunk: string) => lines.push(JSON.parse(chunk) as LogLine),
+      },
     });
     try {
       await check(server.app);
@@ -129,7 +141,9 @@ describe('realm policies at boot on the auth server (#516)', () => {
   }
 
   async function defaultRealmRow(): Promise<Record<string, unknown>> {
-    const { rows } = await database().dbPool.query(`SELECT * FROM realms WHERE name = 'master'`);
+    const { rows } = await database().dbPool.query(
+      `SELECT * FROM realms WHERE name = 'master'`
+    );
     expect(rows).toHaveLength(1);
     return rows[0];
   }
@@ -178,9 +192,10 @@ describe('realm policies at boot on the auth server (#516)', () => {
       `INSERT INTO realm_hosts (host, realm_id, kind) VALUES ('auth.example.com', $1, 'primary')`,
       [defined(realm).id]
     );
-    await pool.query(`INSERT INTO users (realm_id, first_name) VALUES ($1, 'Ada')`, [
-      defined(realm).id,
-    ]);
+    await pool.query(
+      `INSERT INTO users (realm_id, first_name) VALUES ($1, 'Ada')`,
+      [defined(realm).id]
+    );
     // A second realm whose allowlist an earlier release copied from an
     // environment value with a repeat, as `/oauth/register` wrote it.
     const {
@@ -189,10 +204,14 @@ describe('realm policies at boot on the auth server (#516)', () => {
       `INSERT INTO realms (name, dynamic_registration_allowed_scopes)
        VALUES ('legacy', '["openid", "email", "openid"]'::jsonb) RETURNING id`
     );
-    const users = async () => (await pool.query('SELECT * FROM users ORDER BY id')).rows;
+    const users = async () =>
+      (await pool.query('SELECT * FROM users ORDER BY id')).rows;
     const usersBefore = await users();
     await applyQauthMigrations(url);
-    expect(await defaultRealmRow()).toMatchObject({ policies_version: 0, policies: {} });
+    expect(await defaultRealmRow()).toMatchObject({
+      policies_version: 0,
+      policies: {},
+    });
 
     // The first boot after the upgrade.
     const first = environment({
@@ -215,11 +234,16 @@ describe('realm policies at boot on the auth server (#516)', () => {
           .dynamicRegistrationAllowedScopes
       ).toEqual(['openid', 'email']);
     });
-    expect(firstWarnings.filter((line) => line.msg.includes(IGNORED))).toEqual([]);
+    expect(firstWarnings.filter((line) => line.msg.includes(IGNORED))).toEqual(
+      []
+    );
     // Each value a row kept over a different seed is named, once: the default
     // realm's ceiling, and the legacy realm's allowlist.
     expect(firstWarnings.filter((line) => line.msg.includes(KEPT))).toEqual([
-      expect.objectContaining({ realm: 'master', policy: 'posture.maxEnvironmentLaxity' }),
+      expect.objectContaining({
+        realm: 'master',
+        policy: 'posture.maxEnvironmentLaxity',
+      }),
       expect.objectContaining({
         realm: 'legacy',
         policy: 'registration.dynamicRegistrationAllowedScopes',
@@ -256,10 +280,14 @@ describe('realm policies at boot on the auth server (#516)', () => {
       DEFAULT_DYNAMIC_REGISTRATION_SCOPES: 'openid email offline_access',
     });
     const secondWarnings = await boot(second, async (app) => {
-      expect((await app.policyStore.get(defined(realm).id))?.policies).toEqual(expected);
+      expect((await app.policyStore.get(defined(realm).id))?.policies).toEqual(
+        expected
+      );
     });
     expect(await defaultRealmRow()).toEqual(filled);
-    expect(secondWarnings.filter((line) => line.msg.includes(KEPT))).toEqual([]);
+    expect(secondWarnings.filter((line) => line.msg.includes(KEPT))).toEqual(
+      []
+    );
     const ignored = secondWarnings.filter((line) => line.msg.includes(IGNORED));
     // The token lifetimes (#527), the password policy (#528), the allowlist
     // and the mail transport and sender (#529) read the realm row: each key
@@ -296,6 +324,8 @@ describe('realm policies at boot on the auth server (#516)', () => {
     // changed in the environment, to looser values: the stored, stricter ones
     // apply, and no further warning is needed (#529). The mail keys agree
     // with the stored values.
-    expect(secondWarnings.filter((line) => line['environment'] !== undefined)).toEqual([]);
+    expect(
+      secondWarnings.filter((line) => line['environment'] !== undefined)
+    ).toEqual([]);
   });
 });

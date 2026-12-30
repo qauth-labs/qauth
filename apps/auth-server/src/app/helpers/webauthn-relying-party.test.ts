@@ -12,7 +12,10 @@ import {
 /** The default realm's passkey RP ID, worded for the operator (#467, #553). */
 describe('resolveRealmRelyingParty', () => {
   it('is the realm host by default, and then the association files are served', () => {
-    const relyingParty = resolveRealmRelyingParty('auth.example.com', REALM_HOST_RELYING_PARTY);
+    const relyingParty = resolveRealmRelyingParty(
+      'auth.example.com',
+      REALM_HOST_RELYING_PARTY
+    );
     expect(relyingParty).toEqual({
       rpId: 'auth.example.com',
       scope: 'realm-host',
@@ -38,8 +41,13 @@ describe('resolveRealmRelyingParty', () => {
       rpId: 'example.com',
       allowParentDomainRpId: true,
     });
-    expect(relyingParty).toMatchObject({ rpId: 'example.com', scope: 'parent-domain' });
-    expect(relyingParty.warning).toContain('QAuth serves no app association files in this mode');
+    expect(relyingParty).toMatchObject({
+      rpId: 'example.com',
+      scope: 'parent-domain',
+    });
+    expect(relyingParty.warning).toContain(
+      'QAuth serves no app association files in this mode'
+    );
     expect(servesAssociationFiles(relyingParty)).toBe(false);
   });
 
@@ -49,23 +57,34 @@ describe('resolveRealmRelyingParty', () => {
       'example.com',
       'Set WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN=true to opt in, or unset WEBAUTHN_RP_ID to use the realm host.',
     ],
-    ['an unrelated host', 'login.example.com', 'Unset WEBAUTHN_RP_ID to use the realm host.'],
+    [
+      'an unrelated host',
+      'login.example.com',
+      'Unset WEBAUTHN_RP_ID to use the realm host.',
+    ],
     ['a public suffix', 'com', 'Unset WEBAUTHN_RP_ID to use the realm host.'],
-  ])('refuses %s, naming the variable and the remedy', (_name, rpId, remedy) => {
-    const resolve = () =>
-      resolveRealmRelyingParty('auth.example.com', { rpId, allowParentDomainRpId: false });
-    expect(resolve).toThrow(PasskeyRelyingPartyError);
-    expect(resolve).toThrow(/^WEBAUTHN_RP_ID: /);
-    expect(resolve).toThrow(remedy);
-  });
+  ])(
+    'refuses %s, naming the variable and the remedy',
+    (_name, rpId, remedy) => {
+      const resolve = () =>
+        resolveRealmRelyingParty('auth.example.com', {
+          rpId,
+          allowParentDomainRpId: false,
+        });
+      expect(resolve).toThrow(PasskeyRelyingPartyError);
+      expect(resolve).toThrow(/^WEBAUTHN_RP_ID: /);
+      expect(resolve).toThrow(remedy);
+    }
+  );
 });
 
 describe('passkeyCeremonyOrigins', () => {
   it("puts the realm issuer's origin first, then the client's operator-set origins, once each", () => {
-    const apk = 'android:apk-key-hash:sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE';
-    expect(passkeyCeremonyOrigins({ issuer: 'https://auth.example.com' }, [])).toEqual([
-      'https://auth.example.com',
-    ]);
+    const apk =
+      'android:apk-key-hash:sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE';
+    expect(
+      passkeyCeremonyOrigins({ issuer: 'https://auth.example.com' }, [])
+    ).toEqual(['https://auth.example.com']);
     expect(
       passkeyCeremonyOrigins({ issuer: 'https://auth.example.com:8443/auth' }, [
         apk,
@@ -75,6 +94,8 @@ describe('passkeyCeremonyOrigins', () => {
   });
 
   it('refuses a realm without an issuer, whose pages have no origin yet', () => {
-    expect(() => passkeyCeremonyOrigins({ issuer: null }, [])).toThrow(RealmWithoutIssuerError);
+    expect(() => passkeyCeremonyOrigins({ issuer: null }, [])).toThrow(
+      RealmWithoutIssuerError
+    );
   });
 });

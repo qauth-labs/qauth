@@ -3,6 +3,7 @@ import {
   passwordCredentialDataSchema,
 } from '@qauth-labs/server-federation';
 import type {
+  PasswordCeilingInput,
   PasswordHardAction,
   PasswordHardActionInput,
 } from '@qauth-labs/server-sign-in-engine';
@@ -30,14 +31,34 @@ export interface HardActionCredentials {
     realmId: string,
     providerType: string,
     externalSub: string
-  ): Promise<{ readonly credentialData: unknown } | undefined>;
-  /** Mark the credential disabled, only where it holds no mark yet; the row when this call marked it. */
+  ): Promise<
+    | {
+        readonly id: string;
+        readonly credentialData: unknown;
+        readonly disabledAt?: number | null;
+        /** When the owner was told of the mark; `null` while they were not. */
+        readonly disabledNoticeAt?: number | null;
+      }
+    | undefined
+  >;
+  /**
+   * Mark the credential disabled, only where it holds no mark yet and its
+   * password still is the one tried; the row when this call marked it.
+   */
   setDisabledAt(
     realmId: string,
     providerType: string,
     externalSub: string,
-    disabledAt: number
+    disabledAt: number,
+    expectedPasswordHash: string
   ): Promise<{ readonly id: string } | undefined>;
+  /** Record that the owner was told of the mark set at `disabledAt`; whether it still stood. */
+  recordDisabledNotice(
+    realmId: string,
+    id: string,
+    disabledAt: number,
+    at: number
+  ): Promise<boolean>;
   /** Clear the credential's mark; the row when this call cleared one. */
   clearDisabledAt(
     realmId: string,
@@ -54,8 +75,12 @@ export interface HardActionCredentials {
 export interface PasswordDisabledNotices {
   /** Whether the realm's deployment can send the notice now (a mail transport, a template). */
   canSend(realmId: string): Promise<boolean>;
-  /** Tell the owner of `userId` their password was disabled, and how to reset it. */
-  passwordDisabled(input: PasswordHardActionInput): Promise<void>;
+  /**
+   * Tell the owner of `userId` their password was disabled, and how to reset
+   * it. `false` when no mail went out for this call, as the owner's one of the
+   * day is claimed: another call may still be sending it, and may fail.
+   */
+  passwordDisabled(input: PasswordHardActionInput): Promise<boolean>;
 }
 
 /** Where the hard action reports. `error` is the operator's alert: an alerting rule matches its message. */
@@ -82,7 +107,9 @@ export type HardActionArming = (realmId: string) => Promise<boolean>;
  * The hard action is armed in a realm only while its hosted reset is on and
  * the deployment can send the notice, both asked at every call.
  */
-export function createHardActionArming(sources: HardActionArmingSources): HardActionArming {
+export function createHardActionArming(
+  sources: HardActionArmingSources
+): HardActionArming {
   return async (realmId) => {
     if (sources.notices === undefined) return false;
     if ((await sources.hostedReset(realmId)) !== true) return false;
@@ -105,7 +132,8 @@ export interface PasswordHardActionDependencies {
 }
 
 /** The message of the operator's alert when the ladder disables a password. */
-export const PASSWORD_DISABLED_ALERT = 'password disabled by the failure ladder';
+export const PASSWORD_DISABLED_ALERT =
+  'password disabled by the failure ladder';
 
 /**
  * The hard action over the auth server's credentials.
@@ -119,17 +147,67 @@ export const PASSWORD_DISABLED_ALERT = 'password disabled by the failure ladder'
  *   The notice is sent without being awaited: a slow mail transport must not
  *   lengthen the refused attempt's answer, which would tell an account that
  *   exists from one that does not. A notice that fails is alerted too; the
- *   mark stays, as the owner's reset ends it.
+ *   mark stays, as the owner's reset ends it. The password that was tried is
+ *   the one marked: one that replaced it meanwhile stays usable.
+ * - `ceilingWhileDisabled`: a later failure past the ceiling sends the notice
+ *   again while none went out for the mark, because the transport failed or
+ *   the process stopped first. The mailer sends the owner at most one a day.
  * - `clearIgnoredMark`: clears a mark the lookup ignored while the hard action
  *   was unarmed, after the password proved the account.
  *
  * The log carries the realm and the user, never the identifier.
  */
-export function createPasswordHardAction(deps: PasswordHardActionDependencies): PasswordHardAction {
+export function createPasswordHardAction(
+  deps: PasswordHardActionDependencies
+): PasswordHardAction {
   const now = deps.now ?? (() => Date.now());
   const armed = createHardActionArming(deps.arming);
+  /** Tell the owner of the mark `disabledAt` on `credentialId`, and record that they were told. */
+  const tell = async (
+    input: PasswordHardActionInput,
+    credentialId: string,
+    disabledAt: number
+  ): Promise<void> => {
+    try {
+      const notices = deps.arming.notices;
+      if (notices === undefined) throw new Error('no notice to send');
+      const { realmId, userId, identifier } = input;
+      // Not sent by this call: the mark stays untold, and a later failure asks again.
+      if (!(await notices.passwordDisabled({ realmId, userId, identifier })))
+        return;
+    } catch (error) {
+      deps.log.error(
+        {
+          realmId: input.realmId,
+          userId: input.userId,
+          credentialId,
+          err: error,
+        },
+        'the owner was not told their password was disabled'
+      );
+      return;
+    }
+    try {
+      await deps.credentials.recordDisabledNotice(
+        input.realmId,
+        credentialId,
+        disabledAt,
+        now()
+      );
+    } catch (error) {
+      deps.log.error(
+        {
+          realmId: input.realmId,
+          userId: input.userId,
+          credentialId,
+          err: error,
+        },
+        'the owner was told their password was disabled, but it was not recorded'
+      );
+    }
+  };
   return Object.freeze({
-    async ceilingReached(input: PasswordHardActionInput): Promise<void> {
+    async ceilingReached(input: PasswordCeilingInput): Promise<void> {
       const subject = { realmId: input.realmId, userId: input.userId };
       if (!(await armed(input.realmId))) {
         deps.log.warn(
@@ -145,7 +223,9 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
         PASSWORD_PROVIDER_TYPE,
         input.identifier
       );
-      const data = passwordCredentialDataSchema.safeParse(credential?.credentialData);
+      const data = passwordCredentialDataSchema.safeParse(
+        credential?.credentialData
+      );
       if (!data.success || data.data.email_verified !== true) {
         deps.log.warn(
           { ...subject, reason: 'address_unproved' },
@@ -153,34 +233,37 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
         );
         return;
       }
+      const disabledAt = now();
       const marked = await deps.credentials.setDisabledAt(
         input.realmId,
         PASSWORD_PROVIDER_TYPE,
         input.identifier,
-        now()
+        disabledAt,
+        input.passwordHash
       );
-      // Already marked by another attempt, or no such credential: nothing new.
+      // Already marked by another attempt, no such credential, or another
+      // password by now: nothing new.
       if (marked === undefined) return;
       // The operator's alert: this log line is the alerting hook.
-      deps.log.error({ ...subject, credentialId: marked.id }, PASSWORD_DISABLED_ALERT);
-      const notTold = (error: unknown) =>
-        deps.log.error(
-          { ...subject, credentialId: marked.id, err: error },
-          'the owner was not told their password was disabled'
-        );
-      const notices = deps.arming.notices;
-      if (notices === undefined) {
-        notTold(new Error('no notice to send'));
-        return;
-      }
-      // Off the answer's path: not awaited, its failure alerted.
-      let sending: Promise<void>;
-      try {
-        sending = notices.passwordDisabled(input);
-      } catch (error) {
-        sending = Promise.reject(error);
-      }
-      sending.catch(notTold);
+      deps.log.error(
+        { ...subject, credentialId: marked.id },
+        PASSWORD_DISABLED_ALERT
+      );
+      // Off the answer's path: not awaited; it reports its own failure.
+      void tell(input, marked.id, disabledAt);
+    },
+
+    async ceilingWhileDisabled(input: PasswordHardActionInput): Promise<void> {
+      if (!(await armed(input.realmId))) return;
+      const credential = await deps.credentials.findByRealmProviderSub(
+        input.realmId,
+        PASSWORD_PROVIDER_TYPE,
+        input.identifier
+      );
+      const disabledAt = credential?.disabledAt ?? null;
+      if (credential === undefined || disabledAt === null) return;
+      if ((credential.disabledNoticeAt ?? null) !== null) return;
+      await tell(input, credential.id, disabledAt);
     },
 
     async clearIgnoredMark(input: PasswordHardActionInput): Promise<void> {
@@ -191,7 +274,11 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
       );
       if (cleared !== undefined) {
         deps.log.warn(
-          { realmId: input.realmId, userId: input.userId, credentialId: cleared.id },
+          {
+            realmId: input.realmId,
+            userId: input.userId,
+            credentialId: cleared.id,
+          },
           'a successful sign-in cleared a disabled mark the unarmed hard action ignored'
         );
       }

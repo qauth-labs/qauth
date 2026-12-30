@@ -59,7 +59,12 @@ const USERS: Record<
 > = {
   [OPERATOR_ADMIN]: { id: OPERATOR_ADMIN, realmId: OPERATOR, enabled: true },
   [ADMIN_OF_A]: { id: ADMIN_OF_A, realmId: REALM_A, enabled: true },
-  [ROBOT]: { id: ROBOT, realmId: OPERATOR, enabled: true, isServiceAccount: true },
+  [ROBOT]: {
+    id: ROBOT,
+    realmId: OPERATOR,
+    enabled: true,
+    isServiceAccount: true,
+  },
 };
 
 let grantSeq = 0;
@@ -68,7 +73,9 @@ let grantSeq = 0;
 function grant(
   userId: string,
   targetRealmId: string | null,
-  role: string | { realmId: string; permissionIds: string[]; disabledAt?: number | null }
+  role:
+    | string
+    | { realmId: string; permissionIds: string[]; disabledAt?: number | null }
 ): LiveAdminGrant {
   grantSeq += 1;
   const id = `01900000-0000-7000-9000-${String(grantSeq).padStart(12, '0')}`;
@@ -142,7 +149,9 @@ function server(
         })
       ),
       extractCredentialFromHeader: vi.fn((header: string | undefined) =>
-        header?.startsWith('Bearer ') ? { scheme: 'Bearer', token: header.slice(7) } : null
+        header?.startsWith('Bearer ')
+          ? { scheme: 'Bearer', token: header.slice(7) }
+          : null
       ),
     },
     repositories: {
@@ -169,16 +178,20 @@ function server(
       serviceAccounts: {
         findByUser: vi.fn(async (realmId: string, userId: string) => {
           const found = serviceAccounts.find(
-            (account) => account.realmId === realmId && account.userId === userId
+            (account) =>
+              account.realmId === realmId && account.userId === userId
           );
-          return found === undefined ? undefined : { ...found, clientId: found.client.id };
+          return found === undefined
+            ? undefined
+            : { ...found, clientId: found.client.id };
         }),
       },
       oauthClients: {
         findById: vi.fn(
           async (realmId: string, id: string) =>
             serviceAccounts.find(
-              (account) => account.realmId === realmId && account.client.id === id
+              (account) =>
+                account.realmId === realmId && account.client.id === id
             )?.client
         ),
         // The token's client (#1111): a service account's own, or a person's
@@ -186,7 +199,9 @@ function server(
         findByClientId: vi.fn(
           async (realmId: string, clientId: string) =>
             serviceAccounts.find(
-              (account) => account.realmId === realmId && account.client.clientId === clientId
+              (account) =>
+                account.realmId === realmId &&
+                account.client.clientId === clientId
             )?.client ?? { clientId, notValidBefore: null, suspended: false }
         ),
       },
@@ -212,7 +227,9 @@ const ALL_PERMISSIONS = new Set(BUILT_IN_ROLES['security-admin'].permissionIds);
 /** The permissions of a built-in role a realm-local admin's grant gives: none operator-only (#694). */
 function realmLocal(role: keyof typeof BUILT_IN_ROLES): Set<string> {
   return new Set(
-    BUILT_IN_ROLES[role].permissionIds.filter((id) => !PERMISSION_REGISTRY.isOperatorRealmOnly(id))
+    BUILT_IN_ROLES[role].permissionIds.filter(
+      (id) => !PERMISSION_REGISTRY.isOperatorRealmOnly(id)
+    )
   );
 }
 
@@ -229,7 +246,9 @@ describe('deploymentRealmIssuerDirectory', () => {
     for (const id of [OPERATOR, REALM_A, REALM_B]) {
       const issuer = defined(REALMS[id]).issuer as string;
       await expect(directory.realmForIssuer(issuer)).resolves.toBe(REALMS[id]);
-      expect(fastify.repositories.realms.findByIssuer).toHaveBeenLastCalledWith(issuer);
+      expect(fastify.repositories.realms.findByIssuer).toHaveBeenLastCalledWith(
+        issuer
+      );
     }
     for (const other of [`${ISSUER}/`, 'https://evil.example', '']) {
       await expect(directory.realmForIssuer(other)).resolves.toBeUndefined();
@@ -243,7 +262,9 @@ describe('deploymentIssuerKeyResolver', () => {
     const keys = deploymentIssuerKeyResolver(fastify);
     for (const id of [OPERATOR, REALM_A]) {
       const realm = defined(REALMS[id]);
-      await expect(keys.verifyOwnAccessToken(realm, 'token')).resolves.toMatchObject({
+      await expect(
+        keys.verifyOwnAccessToken(realm, 'token')
+      ).resolves.toMatchObject({
         iss: realm.issuer,
       });
       expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenLastCalledWith(
@@ -256,10 +277,12 @@ describe('deploymentIssuerKeyResolver', () => {
   it('passes a refusal of the realm keys on, and verifies nothing for a realm without an issuer', async () => {
     const fastify = server();
     const keys = deploymentIssuerKeyResolver(fastify);
-    fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(new JWTInvalidError('another key'));
-    await expect(keys.verifyOwnAccessToken(defined(REALMS[REALM_A]), 'token')).rejects.toThrow(
-      JWTInvalidError
+    fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(
+      new JWTInvalidError('another key')
     );
+    await expect(
+      keys.verifyOwnAccessToken(defined(REALMS[REALM_A]), 'token')
+    ).rejects.toThrow(JWTInvalidError);
 
     const calls = fastify.jwtUtils.verifyOwnAccessToken.mock.calls.length;
     await expect(
@@ -278,47 +301,67 @@ function claimsOf(iss: string): JWTPayload {
 }
 
 describe('adminIssuerResolver', () => {
-  function request(fastify: FastifyInstance, authorization?: string): FastifyRequest {
-    return { server: fastify, headers: { authorization } } as unknown as FastifyRequest;
+  function request(
+    fastify: FastifyInstance,
+    authorization?: string
+  ): FastifyRequest {
+    return {
+      server: fastify,
+      headers: { authorization },
+    } as unknown as FastifyRequest;
   }
 
   it("accepts an issuer that names an enabled realm, when the token verifies with that realm's keys", async () => {
     const fastify = server();
-    await expect(adminIssuerResolver()(ISSUER, request(fastify, 'Bearer t'))).resolves.toBe(true);
+    await expect(
+      adminIssuerResolver()(ISSUER, request(fastify, 'Bearer t'))
+    ).resolves.toBe(true);
   });
 
   it('refuses an unknown issuer, a disabled realm, no credential and a failed verification', async () => {
     const accepts = adminIssuerResolver();
     const fastify = server();
-    expect(await accepts('https://evil.example', request(fastify, 'Bearer t'))).toBe(false);
+    expect(
+      await accepts('https://evil.example', request(fastify, 'Bearer t'))
+    ).toBe(false);
     expect(await accepts(ISSUER, request(fastify))).toBe(false);
 
     const disabled = server([], {
-      realms: { ...REALMS, [OPERATOR]: { ...defined(REALMS[OPERATOR]), enabled: false } },
+      realms: {
+        ...REALMS,
+        [OPERATOR]: { ...defined(REALMS[OPERATOR]), enabled: false },
+      },
     });
     expect(await accepts(ISSUER, request(disabled, 'Bearer t'))).toBe(false);
 
-    fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(new JWTInvalidError('bad'));
+    fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(
+      new JWTInvalidError('bad')
+    );
     expect(await accepts(ISSUER, request(fastify, 'Bearer t'))).toBe(false);
   });
 
   it('uses the directory and the key resolver it is given', async () => {
     const fastify = server();
     const realm = REALMS[REALM_A];
-    const verifyOwnAccessToken = vi.fn<IssuerKeyResolver['verifyOwnAccessToken']>(async () =>
-      claimsOf('https://a.example')
-    );
+    const verifyOwnAccessToken = vi.fn<
+      IssuerKeyResolver['verifyOwnAccessToken']
+    >(async () => claimsOf('https://a.example'));
     const accepts = adminIssuerResolver({
       directory: {
-        realmForIssuer: async (issuer) => (issuer === 'https://a.example' ? realm : undefined),
+        realmForIssuer: async (issuer) =>
+          issuer === 'https://a.example' ? realm : undefined,
       },
       keys: { verifyOwnAccessToken },
     });
-    expect(await accepts('https://a.example', request(fastify, 'Bearer t'))).toBe(true);
+    expect(
+      await accepts('https://a.example', request(fastify, 'Bearer t'))
+    ).toBe(true);
     expect(verifyOwnAccessToken).toHaveBeenCalledWith(realm, 't');
     // A key that verifies the token under another issuer does not count.
     verifyOwnAccessToken.mockResolvedValueOnce(claimsOf('https://b.example'));
-    expect(await accepts('https://a.example', request(fastify, 'Bearer t'))).toBe(false);
+    expect(
+      await accepts('https://a.example', request(fastify, 'Bearer t'))
+    ).toBe(false);
   });
 });
 
@@ -331,7 +374,10 @@ describe('resolveAdminAuthority', () => {
       ).resolves.toEqual({ allowed: false, refusal: 'issuer_unknown' });
 
       const disabled = server([grant(OPERATOR_ADMIN, null, 'viewer')], {
-        realms: { ...REALMS, [OPERATOR]: { ...defined(REALMS[OPERATOR]), enabled: false } },
+        realms: {
+          ...REALMS,
+          [OPERATOR]: { ...defined(REALMS[OPERATOR]), enabled: false },
+        },
       });
       await expect(ask(disabled, { targetRealmId: REALM_A })).resolves.toEqual({
         allowed: false,
@@ -354,7 +400,9 @@ describe('resolveAdminAuthority', () => {
         'not-a-uuid',
         '01900000-0000-7000-8000-0000000000ee',
       ]) {
-        await expect(ask(fastify, { sub, targetRealmId: REALM_A })).resolves.toEqual({
+        await expect(
+          ask(fastify, { sub, targetRealmId: REALM_A })
+        ).resolves.toEqual({
           allowed: false,
           refusal: 'account_inactive',
         });
@@ -367,7 +415,10 @@ describe('resolveAdminAuthority', () => {
       return server([grant(OPERATOR_ADMIN, null, 'viewer')], {
         users: {
           ...USERS,
-          [OPERATOR_ADMIN]: { ...defined(USERS[OPERATOR_ADMIN]), notValidBefore: disabledAt },
+          [OPERATOR_ADMIN]: {
+            ...defined(USERS[OPERATOR_ADMIN]),
+            notValidBefore: disabledAt,
+          },
         },
       });
     }
@@ -379,19 +430,31 @@ describe('resolveAdminAuthority', () => {
         iat: Math.floor((disabledAt - 60_000) / 1000),
         targetRealmId: REALM_A,
       });
-      expect(issuedBefore).toEqual({ allowed: false, refusal: 'account_inactive' });
-      expect(fastify.repositories.users.findById).toHaveBeenCalledWith(OPERATOR, OPERATOR_ADMIN);
+      expect(issuedBefore).toEqual({
+        allowed: false,
+        refusal: 'account_inactive',
+      });
+      expect(fastify.repositories.users.findById).toHaveBeenCalledWith(
+        OPERATOR,
+        OPERATOR_ADMIN
+      );
       expect(fastify.repositories.adminGrants.listLive).not.toHaveBeenCalled();
 
       const disabled = server([grant(OPERATOR_ADMIN, null, 'viewer')], {
         users: {
           ...USERS,
-          [OPERATOR_ADMIN]: { ...defined(USERS[OPERATOR_ADMIN]), enabled: false },
+          [OPERATOR_ADMIN]: {
+            ...defined(USERS[OPERATOR_ADMIN]),
+            enabled: false,
+          },
         },
       });
       // One answer: the caller cannot tell the two apart.
       await expect(
-        ask(disabled, { iat: Math.floor((disabledAt - 60_000) / 1000), targetRealmId: REALM_A })
+        ask(disabled, {
+          iat: Math.floor((disabledAt - 60_000) / 1000),
+          targetRealmId: REALM_A,
+        })
       ).resolves.toEqual(issuedBefore);
     });
 
@@ -399,7 +462,10 @@ describe('resolveAdminAuthority', () => {
       const disabledAt = Date.now() - 600_000;
       const fastify = reenabledAt(disabledAt);
       await expect(
-        ask(fastify, { iat: Math.floor((disabledAt + 60_000) / 1000), targetRealmId: REALM_A })
+        ask(fastify, {
+          iat: Math.floor((disabledAt + 60_000) / 1000),
+          targetRealmId: REALM_A,
+        })
       ).resolves.toMatchObject({
         allowed: true,
         userId: OPERATOR_ADMIN,
@@ -420,10 +486,15 @@ describe('resolveAdminAuthority', () => {
         const never = server([grant(OPERATOR_ADMIN, null, 'viewer')], {
           users: {
             ...USERS,
-            [OPERATOR_ADMIN]: { ...defined(USERS[OPERATOR_ADMIN]), notValidBefore },
+            [OPERATOR_ADMIN]: {
+              ...defined(USERS[OPERATOR_ADMIN]),
+              notValidBefore,
+            },
           },
         });
-        await expect(ask(never, { targetRealmId: REALM_A })).resolves.toMatchObject({
+        await expect(
+          ask(never, { targetRealmId: REALM_A })
+        ).resolves.toMatchObject({
           allowed: true,
           userId: OPERATOR_ADMIN,
           targetRealm: { id: REALM_A },
@@ -434,7 +505,9 @@ describe('resolveAdminAuthority', () => {
 
   describe('rule 2: an operator-realm admin manages a realm by grant', () => {
     it('acts on the realm of its grant and not on another', async () => {
-      const fastify = server([grant(OPERATOR_ADMIN, REALM_A, 'security-admin')]);
+      const fastify = server([
+        grant(OPERATOR_ADMIN, REALM_A, 'security-admin'),
+      ]);
       const onA = await ask(fastify, { targetRealmId: REALM_A });
       expect(onA).toMatchObject({
         allowed: true,
@@ -455,7 +528,9 @@ describe('resolveAdminAuthority', () => {
     it('acts on any realm, the operator realm included, with a grant on every realm', async () => {
       const fastify = server([grant(OPERATOR_ADMIN, null, 'viewer')]);
       for (const target of [REALM_A, REALM_B, OPERATOR]) {
-        await expect(ask(fastify, { targetRealmId: target })).resolves.toMatchObject({
+        await expect(
+          ask(fastify, { targetRealmId: target })
+        ).resolves.toMatchObject({
           allowed: true,
           targetRealm: { id: target },
           permissions: new Set(BUILT_IN_ROLES.viewer.permissionIds),
@@ -475,7 +550,9 @@ describe('resolveAdminAuthority', () => {
 
     it('reads a realm id in either case', async () => {
       const fastify = server([grant(OPERATOR_ADMIN, REALM_A, 'viewer')]);
-      await expect(ask(fastify, { targetRealmId: REALM_A.toUpperCase() })).resolves.toMatchObject({
+      await expect(
+        ask(fastify, { targetRealmId: REALM_A.toUpperCase() })
+      ).resolves.toMatchObject({
         allowed: true,
         targetRealm: { id: REALM_A },
       });
@@ -493,7 +570,10 @@ describe('resolveAdminAuthority', () => {
       const onA = await ask(fastify, { targetRealmId: REALM_A });
       expect(onA).toMatchObject({
         allowed: true,
-        permissions: new Set([...BUILT_IN_ROLES.viewer.permissionIds, 'realms.policies.write']),
+        permissions: new Set([
+          ...BUILT_IN_ROLES.viewer.permissionIds,
+          'realms.policies.write',
+        ]),
       });
       expect(onA.allowed && onA.grantIds).toHaveLength(2);
     });
@@ -560,7 +640,10 @@ describe('resolveAdminAuthority', () => {
           },
           { directory: EVERY_ISSUER }
         )
-      ).resolves.toMatchObject({ allowed: true, permissions: new Set(['realms.read']) });
+      ).resolves.toMatchObject({
+        allowed: true,
+        permissions: new Set(['realms.read']),
+      });
     });
 
     it('never acts on another realm or on the operator realm, whatever its grants say', async () => {
@@ -577,7 +660,12 @@ describe('resolveAdminAuthority', () => {
         await expect(
           resolveAdminAuthority(
             fastify,
-            { iss: issA, sub: ADMIN_OF_A, scopes: 'qauth:admin:read', targetRealmId: target },
+            {
+              iss: issA,
+              sub: ADMIN_OF_A,
+              scopes: 'qauth:admin:read',
+              targetRealmId: target,
+            },
             { directory }
           )
         ).resolves.toEqual({ allowed: false, refusal: 'realm_not_found' });
@@ -605,7 +693,12 @@ describe('resolveAdminAuthority', () => {
       await expect(
         resolveAdminAuthority(
           fastify,
-          { iss: issA, sub: ADMIN_OF_A, scopes: 'qauth:admin:read', targetRealmId: REALM_A },
+          {
+            iss: issA,
+            sub: ADMIN_OF_A,
+            scopes: 'qauth:admin:read',
+            targetRealmId: REALM_A,
+          },
           { directory: EVERY_ISSUER }
         )
       ).resolves.toEqual({ allowed: false, refusal: 'realm_not_found' });
@@ -622,23 +715,35 @@ describe('resolveAdminAuthority', () => {
     ])(
       'gives a security-admin with scope %j only the classes it names',
       async (scopes, classes) => {
-        const fastify = server([grant(OPERATOR_ADMIN, REALM_A, 'security-admin')]);
-        const authority = await ask(fastify, { scopes, targetRealmId: REALM_A });
+        const fastify = server([
+          grant(OPERATOR_ADMIN, REALM_A, 'security-admin'),
+        ]);
+        const authority = await ask(fastify, {
+          scopes,
+          targetRealmId: REALM_A,
+        });
         if (!authority.allowed) throw new Error('refused');
         const expected = PERMISSION_REGISTRY.active
-          .filter((permission) => (classes as string[]).includes(permission.class))
+          .filter((permission) =>
+            (classes as string[]).includes(permission.class)
+          )
           .map((permission) => permission.id);
         expect(authority.permissions).toEqual(new Set(expected));
       }
     );
 
     it('gives no write permission to a token without qauth:admin:write, whatever the role', async () => {
-      const writeIds = PERMISSION_REGISTRY.ofClass('write').map((permission) => permission.id);
+      const writeIds = PERMISSION_REGISTRY.ofClass('write').map(
+        (permission) => permission.id
+      );
       expect(writeIds.length).toBeGreaterThan(0);
       const roles = [
         'editor',
         'security-admin',
-        { realmId: OPERATOR, permissionIds: PERMISSION_REGISTRY.active.map((p) => p.id) },
+        {
+          realmId: OPERATOR,
+          permissionIds: PERMISSION_REGISTRY.active.map((p) => p.id),
+        },
       ] as const;
       for (const role of roles) {
         const fastify = server([grant(OPERATOR_ADMIN, REALM_A, role)]);
@@ -647,7 +752,9 @@ describe('resolveAdminAuthority', () => {
           targetRealmId: REALM_A,
         });
         if (!authority.allowed) throw new Error('refused');
-        expect(writeIds.filter((id) => authority.permissions.has(id))).toEqual([]);
+        expect(writeIds.filter((id) => authority.permissions.has(id))).toEqual(
+          []
+        );
       }
     });
   });
@@ -655,15 +762,23 @@ describe('resolveAdminAuthority', () => {
   describe('custom roles', () => {
     it('grants a custom role of the account realm or of the target realm, and nothing from a disabled one', async () => {
       const fastify = server([
-        grant(OPERATOR_ADMIN, REALM_A, { realmId: REALM_A, permissionIds: ['realms.read'] }),
-        grant(OPERATOR_ADMIN, REALM_A, { realmId: REALM_B, permissionIds: ['realms.export'] }),
+        grant(OPERATOR_ADMIN, REALM_A, {
+          realmId: REALM_A,
+          permissionIds: ['realms.read'],
+        }),
+        grant(OPERATOR_ADMIN, REALM_A, {
+          realmId: REALM_B,
+          permissionIds: ['realms.export'],
+        }),
         grant(OPERATOR_ADMIN, REALM_A, {
           realmId: OPERATOR,
           permissionIds: ['approvals.read'],
           disabledAt: 1,
         }),
       ]);
-      await expect(ask(fastify, { targetRealmId: REALM_A })).resolves.toMatchObject({
+      await expect(
+        ask(fastify, { targetRealmId: REALM_A })
+      ).resolves.toMatchObject({
         allowed: true,
         permissions: new Set(['realms.read']),
       });
@@ -700,7 +815,10 @@ describe('resolveAdminAuthority', () => {
       };
     }
 
-    function robotServer(account: ServiceAccountFixture = robot(), realms = REALMS) {
+    function robotServer(
+      account: ServiceAccountFixture = robot(),
+      realms = REALMS
+    ) {
       return server([grant(ROBOT, REALM_A, 'security-admin')], {
         serviceAccounts: [account],
         realms,
@@ -708,7 +826,10 @@ describe('resolveAdminAuthority', () => {
     }
 
     /** A request for the robot's account; `null` names no client, as the approval page does. */
-    const asRobot = (fastify: FastifyInstance, clientId: string | null = ROBOT_CLIENT) =>
+    const asRobot = (
+      fastify: FastifyInstance,
+      clientId: string | null = ROBOT_CLIENT
+    ) =>
       ask(fastify, {
         sub: ROBOT,
         targetRealmId: REALM_A,
@@ -719,7 +840,11 @@ describe('resolveAdminAuthority', () => {
       const fastify = server([grant(OPERATOR_ADMIN, REALM_A, 'viewer')]);
       await expect(
         ask(fastify, { targetRealmId: REALM_A, clientId: 'admin-console' })
-      ).resolves.toMatchObject({ allowed: true, kind: 'human', serviceAccount: null });
+      ).resolves.toMatchObject({
+        allowed: true,
+        kind: 'human',
+        serviceAccount: null,
+      });
     });
 
     it('acts for a service account through its own client, by the grants of its user row', async () => {
@@ -738,14 +863,19 @@ describe('resolveAdminAuthority', () => {
         permissions: ALL_PERMISSIONS,
       });
       expect(
-        fastify.repositories.serviceAccounts.findByUser.mock.calls.map((call) => call.slice(0, 2))
+        fastify.repositories.serviceAccounts.findByUser.mock.calls.map((call) =>
+          call.slice(0, 2)
+        )
       ).toEqual([[OPERATOR, ROBOT]]);
     });
 
     it("refuses its account's token held by another client, or a request that names no client", async () => {
       const fastify = robotServer();
       for (const clientId of ['admin-console', 'CI-REALM-IMPORT', null]) {
-        await expect(asRobot(fastify, clientId), String(clientId)).resolves.toEqual({
+        await expect(
+          asRobot(fastify, clientId),
+          String(clientId)
+        ).resolves.toEqual({
           allowed: false,
           refusal: 'account_inactive',
         });
@@ -753,7 +883,9 @@ describe('resolveAdminAuthority', () => {
     });
 
     it('refuses a disabled service account from the next request on', async () => {
-      await expect(asRobot(robotServer(robot({ enabled: false })))).resolves.toEqual({
+      await expect(
+        asRobot(robotServer(robot({ enabled: false })))
+      ).resolves.toEqual({
         allowed: false,
         refusal: 'account_inactive',
       });
@@ -761,19 +893,29 @@ describe('resolveAdminAuthority', () => {
 
     it('refuses a token its client was issued before it was last suspended, also once lifted (#1111)', async () => {
       const suspendedAt = 1_793_000_000_000;
-      const fastify = robotServer(robot({ client: { notValidBefore: suspendedAt } }));
+      const fastify = robotServer(
+        robot({ client: { notValidBefore: suspendedAt } })
+      );
       const at = (iat: number) =>
-        ask(fastify, { sub: ROBOT, targetRealmId: REALM_A, clientId: ROBOT_CLIENT, iat });
+        ask(fastify, {
+          sub: ROBOT,
+          targetRealmId: REALM_A,
+          clientId: ROBOT_CLIENT,
+          iat,
+        });
 
-      await expect(at(Math.floor((suspendedAt - 60_000) / 1000))).resolves.toEqual({
+      await expect(
+        at(Math.floor((suspendedAt - 60_000) / 1000))
+      ).resolves.toEqual({
         allowed: false,
         refusal: 'account_inactive',
       });
-      expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
-        OPERATOR,
-        ROBOT_CLIENT
-      );
-      await expect(at(Math.floor((suspendedAt + 60_000) / 1000))).resolves.toMatchObject({
+      expect(
+        fastify.repositories.oauthClients.findByClientId
+      ).toHaveBeenCalledWith(OPERATOR, ROBOT_CLIENT);
+      await expect(
+        at(Math.floor((suspendedAt + 60_000) / 1000))
+      ).resolves.toMatchObject({
         allowed: true,
         kind: 'service_account',
       });
@@ -798,16 +940,24 @@ describe('resolveAdminAuthority', () => {
     // account whose binding is gone is never taken for a person's, and a
     // binding to an account not marked fails closed too.
     it('refuses a marked account whose binding is gone, and a binding to an unmarked account', async () => {
-      const unbound = server([grant(ROBOT, REALM_A, 'security-admin')], { serviceAccounts: [] });
+      const unbound = server([grant(ROBOT, REALM_A, 'security-admin')], {
+        serviceAccounts: [],
+      });
       for (const clientId of [ROBOT_CLIENT, 'admin-console', null]) {
-        await expect(asRobot(unbound, clientId), String(clientId)).resolves.toEqual({
+        await expect(
+          asRobot(unbound, clientId),
+          String(clientId)
+        ).resolves.toEqual({
           allowed: false,
           refusal: 'account_inactive',
         });
       }
       const unmarked = server([grant(ROBOT, REALM_A, 'security-admin')], {
         serviceAccounts: [robot()],
-        users: { ...USERS, [ROBOT]: { ...defined(USERS[ROBOT]), isServiceAccount: false } },
+        users: {
+          ...USERS,
+          [ROBOT]: { ...defined(USERS[ROBOT]), isServiceAccount: false },
+        },
       });
       await expect(asRobot(unmarked)).resolves.toEqual({
         allowed: false,
@@ -818,7 +968,10 @@ describe('resolveAdminAuthority', () => {
     // #1090: account-closer lets a service account delete one realm's
     // accounts with no approval.
     describe('unattended operations', () => {
-      function closerServer(grants: LiveAdminGrant[], account: ServiceAccountFixture = robot()) {
+      function closerServer(
+        grants: LiveAdminGrant[],
+        account: ServiceAccountFixture = robot()
+      ) {
         return server(grants, { serviceAccounts: [account] });
       }
 
@@ -859,7 +1012,10 @@ describe('resolveAdminAuthority', () => {
             [grant(ROBOT, REALM_A, 'account-closer')],
             robot({ client })
           );
-          await expect(asRobot(fastify), JSON.stringify(client)).resolves.toMatchObject({
+          await expect(
+            asRobot(fastify),
+            JSON.stringify(client)
+          ).resolves.toMatchObject({
             allowed: true,
             unattendedOperations: new Set(),
           });
@@ -867,8 +1023,12 @@ describe('resolveAdminAuthority', () => {
       });
 
       it('names none for a person who holds account-closer', async () => {
-        const fastify = server([grant(OPERATOR_ADMIN, REALM_A, 'account-closer')]);
-        await expect(ask(fastify, { targetRealmId: REALM_A })).resolves.toMatchObject({
+        const fastify = server([
+          grant(OPERATOR_ADMIN, REALM_A, 'account-closer'),
+        ]);
+        await expect(
+          ask(fastify, { targetRealmId: REALM_A })
+        ).resolves.toMatchObject({
           allowed: true,
           kind: 'human',
           permissions: new Set(['users.delete']),
@@ -878,7 +1038,10 @@ describe('resolveAdminAuthority', () => {
     });
 
     it('refuses one whose realm is no longer the operator realm', async () => {
-      const moved = { ...REALMS, [OPERATOR]: { ...defined(REALMS[OPERATOR]), isOperator: false } };
+      const moved = {
+        ...REALMS,
+        [OPERATOR]: { ...defined(REALMS[OPERATOR]), isOperator: false },
+      };
       await expect(asRobot(robotServer(robot(), moved))).resolves.toEqual({
         allowed: false,
         refusal: 'account_inactive',
@@ -891,18 +1054,32 @@ describe('grantFitsRealmRule', () => {
   it('admits every target for an operator account, and only its own realm for another', () => {
     const operator = { id: OPERATOR, isOperator: true };
     const local = { id: REALM_A, isOperator: false };
-    expect(grantFitsRealmRule(grant(OPERATOR_ADMIN, null, 'viewer'), operator)).toBe(true);
-    expect(grantFitsRealmRule(grant(OPERATOR_ADMIN, REALM_B, 'viewer'), operator)).toBe(true);
-    expect(grantFitsRealmRule(grant(ADMIN_OF_A, REALM_A, 'viewer'), local)).toBe(true);
-    expect(grantFitsRealmRule(grant(ADMIN_OF_A, null, 'viewer'), local)).toBe(false);
-    expect(grantFitsRealmRule(grant(ADMIN_OF_A, REALM_B, 'viewer'), local)).toBe(false);
+    expect(
+      grantFitsRealmRule(grant(OPERATOR_ADMIN, null, 'viewer'), operator)
+    ).toBe(true);
+    expect(
+      grantFitsRealmRule(grant(OPERATOR_ADMIN, REALM_B, 'viewer'), operator)
+    ).toBe(true);
+    expect(
+      grantFitsRealmRule(grant(ADMIN_OF_A, REALM_A, 'viewer'), local)
+    ).toBe(true);
+    expect(grantFitsRealmRule(grant(ADMIN_OF_A, null, 'viewer'), local)).toBe(
+      false
+    );
+    expect(
+      grantFitsRealmRule(grant(ADMIN_OF_A, REALM_B, 'viewer'), local)
+    ).toBe(false);
   });
 });
 
 describe('adminAuthorityError', () => {
   it('answers 401 for the token and 404 for the realm', () => {
-    expect(adminAuthorityError('issuer_unknown', REALM_A)).toBeInstanceOf(JWTInvalidError);
-    expect(adminAuthorityError('account_inactive', REALM_A)).toBeInstanceOf(JWTInvalidError);
+    expect(adminAuthorityError('issuer_unknown', REALM_A)).toBeInstanceOf(
+      JWTInvalidError
+    );
+    expect(adminAuthorityError('account_inactive', REALM_A)).toBeInstanceOf(
+      JWTInvalidError
+    );
     const notFound = adminAuthorityError('realm_not_found', REALM_A);
     expect(notFound).toBeInstanceOf(NotFoundError);
     expect(notFound.message).toBe(`Realm with id ${REALM_A} not found`);

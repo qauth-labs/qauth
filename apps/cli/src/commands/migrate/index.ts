@@ -8,6 +8,7 @@ import { keycloakCommand } from './keycloak/command';
  */
 export const migrateGroup: CommandGroup = {
   name: 'migrate',
-  summary: 'Move a realm from another identity server: convert its export, without a server.',
+  summary:
+    'Move a realm from another identity server: convert its export, without a server.',
   commands: [keycloakCommand],
 };

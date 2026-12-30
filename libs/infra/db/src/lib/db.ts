@@ -80,7 +80,8 @@ export function createDatabase(config: DatabaseConfig): DatabaseInstance {
     // sends no limit of 0. One set in the connection string wins.
     statement_timeout: poolConfig.statementTimeoutMillis,
     lock_timeout: poolConfig.lockTimeoutMillis,
-    idle_in_transaction_session_timeout: poolConfig.idleInTransactionSessionTimeoutMillis,
+    idle_in_transaction_session_timeout:
+      poolConfig.idleInTransactionSessionTimeoutMillis,
     application_name: poolConfig.applicationName,
   });
 
@@ -101,7 +102,9 @@ export function createDatabase(config: DatabaseConfig): DatabaseInstance {
     logger.error(`PostgreSQL: connection lost while in use: ${error.message}`);
   };
   pool.on('acquire', (client) => client.on('error', onErrorInUse));
-  pool.on('release', (_error, client) => client.removeListener('error', onErrorInUse));
+  pool.on('release', (_error, client) =>
+    client.removeListener('error', onErrorInUse)
+  );
 
   // Over TLS (an `sslmode` in the connection string), the group each new
   // connection's key exchange negotiated (#1188): logged once, and again only

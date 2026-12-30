@@ -124,9 +124,17 @@ server logs a warning with the number of newer migrations and starts.
 
 ### Release notes that need more than these steps
 
-Read the release's `CHANGELOG.md` entry before you upgrade. Two upgrades need
-more: the upgrade from 0.1 to 0.2, in the next section, and migration 0011 in
-QAuth's history, at the end of this page.
+Read the release's `CHANGELOG.md` entry before you upgrade. These upgrades need
+more:
+
+- the upgrade from 0.1 to 0.2, in the next section;
+- to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
+  hand
+  ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to the release that makes the ceremony app the only sign-in: without one,
+  nobody can sign in with a browser
+  ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
 
@@ -3056,8 +3064,10 @@ admin API lists an account's consents, revokes one, and exports them with the
 account's data ([#699](https://github.com/qauth-labs/qauth/issues/699)). It
 also ends one session of an account (#699) and one client's part of a session
 ([#625](https://github.com/qauth-labs/qauth/issues/625)), and each revokes the
-refresh families that session's sign-in opened, which
-`session_refresh_families` links to it.
+refresh families that session's sign-in opened. To find them it reads
+`session_refresh_families`, which links the families of a session that is not a
+browser's, and those an admin's consent started. A browser session's other
+families have no row there: they are found by the sign-in's `auth_time`.
 
 A deployment whose migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
@@ -4328,6 +4338,13 @@ recent sign-in: a request that needs one asks for it again. While old and new
 servers run side by side, a sign-in one started and the other continues may have
 to start over.
 
+Migration 0142 adds the same nullable column to `authorization_codes` and
+`refresh_tokens`, as quickly. The tokens of a sign-in in which an upstream
+provider did not show when the person signed in there now carry no `auth_time`,
+also in families from before the upgrade. An app or a resource server that
+requires a recent sign-in, the admin and account APIs included, sends such a
+person to sign in again. No role needs a new grant.
+
 ### The `delivery` and `api` roles need new grants for SSF subjects
 
 Migration 0131 adds the column `ended_at` to `ssf_stream_subjects` and the
@@ -4514,6 +4531,15 @@ Migration 0140 adds an index on `events` and replaces the function that reads a
 page of the account security log, with the same answers. Building the index
 reads `events` once and locks its writes until the migration commits, so on a
 large table run the upgrade at a quiet hour. No role needs a new grant.
+
+### A public client revokes its own tokens
+
+`/oauth/revoke` takes a public client by its `client_id` alone, and the
+revocation endpoint's methods in discovery list `none`. Revoking the last live
+refresh token of a native app's sign-in now also ends its logout-only session,
+so an app needs no RP-initiated logout after it; one that still sends it loses
+nothing. Migration 0141 adds the nullable column
+`user_credentials.disabled_notice_at`. No role needs a new grant.
 
 ### The size of a realm file import
 

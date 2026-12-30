@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { type BreachCheckOutcome, createBreachedPasswordChecker } from './checker';
+import {
+  type BreachCheckOutcome,
+  createBreachedPasswordChecker,
+} from './checker';
 import { passwordSha1 } from './digest';
 import { BreachLookupError, type BreachLookupFailureReason } from './errors';
 import {
@@ -20,7 +23,9 @@ function reloadable(list: LocalBreachList | null): ReloadableBreachList {
   };
 }
 
-const LOADED = reloadable(parseLocalBreachList(`${passwordSha1(BREACHED)}:9659365\n`));
+const LOADED = reloadable(
+  parseLocalBreachList(`${passwordSha1(BREACHED)}:9659365\n`)
+);
 const NOT_LOADED = reloadable(null);
 
 function rangeLookup(
@@ -30,7 +35,9 @@ function rangeLookup(
 }
 
 const LISTING_LOOKUP = () =>
-  rangeLookup(async (sha1Hex) => (sha1Hex === passwordSha1(BREACHED) ? 'listed' : 'not_listed'));
+  rangeLookup(async (sha1Hex) =>
+    sha1Hex === passwordSha1(BREACHED) ? 'listed' : 'not_listed'
+  );
 
 describe('createBreachedPasswordChecker: off', () => {
   it('checks nothing, sends nothing and tells the metric nothing', async () => {
@@ -43,7 +50,9 @@ describe('createBreachedPasswordChecker: off', () => {
       onResult,
     });
 
-    expect(await checker.check({ source: 'off', password: BREACHED })).toEqual({ kind: 'off' });
+    expect(await checker.check({ source: 'off', password: BREACHED })).toEqual({
+      kind: 'off',
+    });
     expect(lookup.lookup).not.toHaveBeenCalled();
     expect(current).not.toHaveBeenCalled();
     expect(onResult).not.toHaveBeenCalled();
@@ -53,11 +62,15 @@ describe('createBreachedPasswordChecker: off', () => {
 describe('createBreachedPasswordChecker: local', () => {
   it('answers listed and not_listed from the list in use', async () => {
     const checker = createBreachedPasswordChecker({ localList: LOADED });
-    expect(await checker.check({ source: 'local', password: BREACHED })).toEqual({
+    expect(
+      await checker.check({ source: 'local', password: BREACHED })
+    ).toEqual({
       kind: 'listed',
       source: 'local',
     });
-    expect(await checker.check({ source: 'local', password: UNBREACHED })).toEqual({
+    expect(
+      await checker.check({ source: 'local', password: UNBREACHED })
+    ).toEqual({
       kind: 'not_listed',
       source: 'local',
     });
@@ -65,7 +78,10 @@ describe('createBreachedPasswordChecker: local', () => {
 
   it('is failed with not_configured without a list, and list_not_loaded before one loaded', async () => {
     expect(
-      await createBreachedPasswordChecker({}).check({ source: 'local', password: BREACHED })
+      await createBreachedPasswordChecker({}).check({
+        source: 'local',
+        password: BREACHED,
+      })
     ).toEqual({ kind: 'failed', source: 'local', reason: 'not_configured' });
     expect(
       await createBreachedPasswordChecker({ localList: NOT_LOADED }).check({
@@ -78,16 +94,26 @@ describe('createBreachedPasswordChecker: local', () => {
   it('reads the list in use at each check, so a reload takes effect at once', async () => {
     let list: LocalBreachList | null = parseLocalBreachList('');
     const checker = createBreachedPasswordChecker({
-      localList: { current: () => list, reload: async () => ({ loaded: true, size: 0 }) },
+      localList: {
+        current: () => list,
+        reload: async () => ({ loaded: true, size: 0 }),
+      },
     });
-    expect((await checker.check({ source: 'local', password: BREACHED })).kind).toBe('not_listed');
+    expect(
+      (await checker.check({ source: 'local', password: BREACHED })).kind
+    ).toBe('not_listed');
     list = parseLocalBreachList(passwordSha1(BREACHED));
-    expect((await checker.check({ source: 'local', password: BREACHED })).kind).toBe('listed');
+    expect(
+      (await checker.check({ source: 'local', password: BREACHED })).kind
+    ).toBe('listed');
   });
 
   it('never calls the range lookup', async () => {
     const lookup = LISTING_LOOKUP();
-    const checker = createBreachedPasswordChecker({ localList: LOADED, rangeLookup: lookup });
+    const checker = createBreachedPasswordChecker({
+      localList: LOADED,
+      rangeLookup: lookup,
+    });
     await checker.check({ source: 'local', password: BREACHED });
     expect(lookup.lookup).not.toHaveBeenCalled();
   });
@@ -96,18 +122,32 @@ describe('createBreachedPasswordChecker: local', () => {
 describe('createBreachedPasswordChecker: k_anonymity', () => {
   it('answers listed and not_listed from the lookup, given the digest and the realm', async () => {
     const lookup = LISTING_LOOKUP();
-    const checker = createBreachedPasswordChecker({ rangeLookup: lookup, localList: LOADED });
+    const checker = createBreachedPasswordChecker({
+      rangeLookup: lookup,
+      localList: LOADED,
+    });
 
     expect(
-      await checker.check({ source: 'k_anonymity', password: BREACHED, realm: 'acme' })
+      await checker.check({
+        source: 'k_anonymity',
+        password: BREACHED,
+        realm: 'acme',
+      })
     ).toEqual({ kind: 'listed', source: 'k_anonymity' });
-    expect(lookup.lookup).toHaveBeenLastCalledWith(passwordSha1(BREACHED), { realm: 'acme' });
+    expect(lookup.lookup).toHaveBeenLastCalledWith(passwordSha1(BREACHED), {
+      realm: 'acme',
+    });
 
-    expect(await checker.check({ source: 'k_anonymity', password: UNBREACHED })).toEqual({
+    expect(
+      await checker.check({ source: 'k_anonymity', password: UNBREACHED })
+    ).toEqual({
       kind: 'not_listed',
       source: 'k_anonymity',
     });
-    expect(lookup.lookup).toHaveBeenLastCalledWith(passwordSha1(UNBREACHED), undefined);
+    expect(lookup.lookup).toHaveBeenLastCalledWith(
+      passwordSha1(UNBREACHED),
+      undefined
+    );
     // The lookup gets the digest, never the password.
     for (const call of lookup.lookup.mock.calls) {
       expect(JSON.stringify(call)).not.toContain(BREACHED);
@@ -121,7 +161,11 @@ describe('createBreachedPasswordChecker: k_anonymity', () => {
         source: 'k_anonymity',
         password: BREACHED,
       })
-    ).toEqual({ kind: 'failed', source: 'k_anonymity', reason: 'not_configured' });
+    ).toEqual({
+      kind: 'failed',
+      source: 'k_anonymity',
+      reason: 'not_configured',
+    });
   });
 
   it("is failed with the lookup's reason, and never throws", async () => {
@@ -136,7 +180,9 @@ describe('createBreachedPasswordChecker: k_anonymity', () => {
           throw new BreachLookupError(reason, 'no answer');
         }),
       });
-      expect(await checker.check({ source: 'k_anonymity', password: BREACHED })).toEqual({
+      expect(
+        await checker.check({ source: 'k_anonymity', password: BREACHED })
+      ).toEqual({
         kind: 'failed',
         source: 'k_anonymity',
         reason,
@@ -151,7 +197,9 @@ describe('createBreachedPasswordChecker: k_anonymity', () => {
           throw error;
         }),
       });
-      expect(await checker.check({ source: 'k_anonymity', password: BREACHED })).toEqual({
+      expect(
+        await checker.check({ source: 'k_anonymity', password: BREACHED })
+      ).toEqual({
         kind: 'failed',
         source: 'k_anonymity',
         reason: 'lookup_failed',
@@ -171,7 +219,9 @@ describe('createBreachedPasswordChecker: onResult', () => {
       rangeLookup: LISTING_LOOKUP(),
       onResult: (result) => seen.push(result),
     });
-    const empty = createBreachedPasswordChecker({ onResult: (result) => seen.push(result) });
+    const empty = createBreachedPasswordChecker({
+      onResult: (result) => seen.push(result),
+    });
     const broken = createBreachedPasswordChecker({
       localList: NOT_LOADED,
       rangeLookup: failing,
@@ -213,11 +263,15 @@ describe('createBreachedPasswordChecker: onResult', () => {
       onResult,
     });
 
-    expect(await checker.check({ source: 'local', password: BREACHED })).toEqual({
+    expect(
+      await checker.check({ source: 'local', password: BREACHED })
+    ).toEqual({
       kind: 'listed',
       source: 'local',
     });
-    expect(await checker.check({ source: 'k_anonymity', password: UNBREACHED })).toEqual({
+    expect(
+      await checker.check({ source: 'k_anonymity', password: UNBREACHED })
+    ).toEqual({
       kind: 'not_listed',
       source: 'k_anonymity',
     });
@@ -234,8 +288,8 @@ describe('createBreachedPasswordChecker: onResult', () => {
 describe('createBreachedPasswordChecker: the source', () => {
   it('refuses a source that is not one of the breach list sources', async () => {
     const checker = createBreachedPasswordChecker({ localList: LOADED });
-    await expect(checker.check({ source: 'hibp' as never, password: BREACHED })).rejects.toThrow(
-      TypeError
-    );
+    await expect(
+      checker.check({ source: 'hibp' as never, password: BREACHED })
+    ).rejects.toThrow(TypeError);
   });
 });

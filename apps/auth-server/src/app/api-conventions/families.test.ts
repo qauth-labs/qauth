@@ -28,7 +28,10 @@ describe('apiFamilyOf', () => {
   it.each([
     ['/admin/v1-rc.0/realms/:realmId', { family: 'admin', major: 1, rc: 0 }],
     ['/account/v1-rc.12', { family: 'account', major: 1, rc: 12 }],
-    ['/developer/v1-rc.1/clients/{clientId}', { family: 'developer', major: 1, rc: 1 }],
+    [
+      '/developer/v1-rc.1/clients/{clientId}',
+      { family: 'developer', major: 1, rc: 1 },
+    ],
     ['/admin/v1/realms', { family: 'admin', major: 1 }],
     ['/admin/v2/realms', { family: 'admin', major: 2 }],
   ])('reads %s', (path, expected) => {
@@ -49,16 +52,21 @@ describe('apiFamilyOf', () => {
 });
 
 describe('isUnversionedFamilyPath', () => {
-  it.each(['/admin/realms', '/admin/v1-rc/realms', '/account', '/developer/v1-beta.0'])(
-    'flags %s',
+  it.each([
+    '/admin/realms',
+    '/admin/v1-rc/realms',
+    '/account',
+    '/developer/v1-beta.0',
+  ])('flags %s', (path) => {
+    expect(isUnversionedFamilyPath(path)).toBe(true);
+  });
+
+  it.each(['/admin/v1-rc.0/realms', '/admin/v1/realms', '/oauth/token'])(
+    'accepts %s',
     (path) => {
-      expect(isUnversionedFamilyPath(path)).toBe(true);
+      expect(isUnversionedFamilyPath(path)).toBe(false);
     }
   );
-
-  it.each(['/admin/v1-rc.0/realms', '/admin/v1/realms', '/oauth/token'])('accepts %s', (path) => {
-    expect(isUnversionedFamilyPath(path)).toBe(false);
-  });
 });
 
 describe('API_FAMILY_AUDIENCES (#509)', () => {
@@ -69,8 +77,11 @@ describe('API_FAMILY_AUDIENCES (#509)', () => {
       developer: 'urn:qauth:aud:developer:v1-rc.1',
     });
     for (const [family, audience] of Object.entries(API_FAMILY_AUDIENCES)) {
-      const prefix = API_FAMILY_PREFIXES[family as keyof typeof API_FAMILY_PREFIXES];
-      expect(audience).toBe(`${RESERVED_AUDIENCE_PREFIX}${prefix.slice(1).replace('/', ':')}`);
+      const prefix =
+        API_FAMILY_PREFIXES[family as keyof typeof API_FAMILY_PREFIXES];
+      expect(audience).toBe(
+        `${RESERVED_AUDIENCE_PREFIX}${prefix.slice(1).replace('/', ':')}`
+      );
       expect(isReservedAudience(audience)).toBe(true);
     }
   });
@@ -80,13 +91,17 @@ describe('API_FAMILY_SCOPES (#933)', () => {
   it('gives the account and developer families a read and a write scope each', () => {
     expect(API_FAMILY_SCOPES).toEqual({
       account: { read: 'qauth:account:read', write: 'qauth:account:write' },
-      developer: { read: 'qauth:developer:read', write: 'qauth:developer:write' },
+      developer: {
+        read: 'qauth:developer:read',
+        write: 'qauth:developer:write',
+      },
     });
   });
 
   it("puts every one in QAuth's reserved scope namespace", () => {
     for (const scopes of Object.values(API_FAMILY_SCOPES)) {
-      for (const scope of Object.values(scopes)) expect(isReservedQauthScope(scope)).toBe(true);
+      for (const scope of Object.values(scopes))
+        expect(isReservedQauthScope(scope)).toBe(true);
     }
   });
 

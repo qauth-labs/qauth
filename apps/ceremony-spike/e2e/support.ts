@@ -34,7 +34,9 @@ export function violationsOf(page: Page, setup: Setup) {
       await page.addInitScript(() => {
         document.addEventListener('securitypolicyviolation', (event) => {
           (
-            window as unknown as { __spikeViolation: (d: string, b: string) => void }
+            window as unknown as {
+              __spikeViolation: (d: string, b: string) => void;
+            }
           ).__spikeViolation(event.effectiveDirective, event.blockedURI);
         });
       });
@@ -43,17 +45,27 @@ export function violationsOf(page: Page, setup: Setup) {
         if (/Content Security Policy/.test(text)) {
           // Chromium names the directive as the policy writes it ('style-src'),
           // the event and the report name the one that applied ('style-src-attr').
-          const directive = /directive:? ["']([a-z-]+)/.exec(text)?.[1] ?? 'unknown';
-          seen.push({ source: 'console', directive, blocked: text.slice(0, 160) });
+          const directive =
+            /directive:? ["']([a-z-]+)/.exec(text)?.[1] ?? 'unknown';
+          seen.push({
+            source: 'console',
+            directive,
+            blocked: text.slice(0, 160),
+          });
         }
       });
     },
     /** Everything seen; waits a moment for reports still in flight. */
     async read(): Promise<Violation[]> {
       await page.waitForTimeout(500);
-      const response = await page.request.get(`${ORIGINS[setup]}/__spike/csp-reports`);
+      const response = await page.request.get(
+        `${ORIGINS[setup]}/__spike/csp-reports`
+      );
       const reports = (await response.json()) as Array<{
-        'csp-report'?: { 'effective-directive'?: string; 'blocked-uri'?: string };
+        'csp-report'?: {
+          'effective-directive'?: string;
+          'blocked-uri'?: string;
+        };
       }>;
       return [
         ...seen,
@@ -68,7 +80,11 @@ export function violationsOf(page: Page, setup: Setup) {
 }
 
 /** Keeps a finding in the test's report: `name` and its JSON. */
-export async function record(testInfo: TestInfo, name: string, value: unknown): Promise<void> {
+export async function record(
+  testInfo: TestInfo,
+  name: string,
+  value: unknown
+): Promise<void> {
   await testInfo.attach(name, {
     body: JSON.stringify(value, null, 2),
     contentType: 'application/json',
@@ -84,4 +100,5 @@ export async function startSignIn(page: Page, setup: Setup): Promise<void> {
 }
 
 /** The current form's CSRF value. */
-export const csrfOf = (page: Page) => page.locator('input[name="csrf"]').inputValue();
+export const csrfOf = (page: Page) =>
+  page.locator('input[name="csrf"]').inputValue();

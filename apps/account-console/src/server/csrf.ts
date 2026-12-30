@@ -21,8 +21,13 @@ export function csrfValue(secret: string, sessionId: string): string {
 }
 
 /** Whether `given` is the check value of the session `sessionId`, compared in constant time. */
-export function isCsrfValue(secret: string, sessionId: string, given: unknown): boolean {
-  if (typeof given !== 'string' || given.length === 0 || given.length > 128) return false;
+export function isCsrfValue(
+  secret: string,
+  sessionId: string,
+  given: unknown
+): boolean {
+  if (typeof given !== 'string' || given.length === 0 || given.length > 128)
+    return false;
   const expected = Buffer.from(csrfValue(secret, sessionId));
   const actual = Buffer.from(given);
   return actual.length === expected.length && timingSafeEqual(actual, expected);

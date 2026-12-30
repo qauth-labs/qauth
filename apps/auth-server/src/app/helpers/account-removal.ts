@@ -2,7 +2,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { endUserAuthSessions } from './auth-session';
 import { deleteSessionSideRecord } from './session-side-record';
-import { emitUserEvent, type EventTransaction, type UserEventOptions } from './user-events';
+import {
+  emitUserEvent,
+  type EventTransaction,
+  type UserEventOptions,
+} from './user-events';
 
 /**
  * THE REMOVAL OF AN ACCOUNT OUTSIDE THE ADMIN API: what the end of an
@@ -50,7 +54,10 @@ export interface AccountRemovalRead {
   /** The ids of the sessions it ended. */
   readonly sessions: readonly string[];
   /** The clients the account owns as a developer in the realm, which the deletion removes. */
-  readonly clients: readonly { readonly clientId: string; readonly realmId: string }[];
+  readonly clients: readonly {
+    readonly clientId: string;
+    readonly realmId: string;
+  }[];
 }
 
 /** Step 1: end every session of the locked account, and read the clients it owns. */
@@ -66,10 +73,17 @@ export async function endAccountForRemoval(
     {},
     tx
   );
-  const clients = await fastify.repositories.oauthClients.listByDeveloper(realmId, userId, tx);
+  const clients = await fastify.repositories.oauthClients.listByDeveloper(
+    realmId,
+    userId,
+    tx
+  );
   return {
     sessions: ended.map(({ session }) => session.id),
-    clients: clients.map((client) => ({ clientId: client.clientId, realmId: client.realmId })),
+    clients: clients.map((client) => ({
+      clientId: client.clientId,
+      realmId: client.realmId,
+    })),
   };
 }
 
@@ -129,11 +143,16 @@ export async function tidyRemovedAccount(
     }
   };
   for (const sid of sessions) {
-    await after('side_record', () => deleteSessionSideRecord(fastify, realmId, sid));
+    await after('side_record', () =>
+      deleteSessionSideRecord(fastify, realmId, sid)
+    );
   }
   await after('auth_sessions', () =>
-    endUserAuthSessions(fastify.redis, realmId, userId, { except: tidying.keepAuthSession })
+    endUserAuthSessions(fastify.redis, realmId, userId, {
+      except: tidying.keepAuthSession,
+    })
   );
   const { clearPasswordFailures } = tidying;
-  if (clearPasswordFailures !== undefined) await after('failure_ladder', clearPasswordFailures);
+  if (clearPasswordFailures !== undefined)
+    await after('failure_ladder', clearPasswordFailures);
 }

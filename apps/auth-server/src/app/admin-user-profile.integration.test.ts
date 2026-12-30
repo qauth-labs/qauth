@@ -1,5 +1,8 @@
 import { safeParseRealmFile } from '@qauth-labs/realm-file';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -79,7 +82,12 @@ interface ProfileFieldBody {
 
 interface AccountBody {
   id: string;
-  attributes: { key: string; source: string; value: string; verified: boolean }[];
+  attributes: {
+    key: string;
+    source: string;
+    value: string;
+    verified: boolean;
+  }[];
   profile: ProfileFieldBody[];
 }
 
@@ -142,7 +150,10 @@ describe('the user profile schema and its values (#697, real containers)', () =>
   async function editorToken(): Promise<string> {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -160,7 +171,8 @@ describe('the user profile schema and its values (#697, real containers)', () =>
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
   const usersPath = (realmId: string) => `${realmPath(realmId)}/users`;
-  const accountPath = (realmId: string, userId: string) => `${usersPath(realmId)}/${userId}`;
+  const accountPath = (realmId: string, userId: string) =>
+    `${usersPath(realmId)}/${userId}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -183,7 +195,11 @@ describe('the user profile schema and its values (#697, real containers)', () =>
   }
 
   /** Set the realm's profile schema through the policy update, against its current ETag. */
-  async function setSchema(realmId: string, token: string, fields: readonly unknown[]) {
+  async function setSchema(
+    realmId: string,
+    token: string,
+    fields: readonly unknown[]
+  ) {
     const read = await send('GET', realmPath(realmId), token);
     expect(read.statusCode, read.body).toBe(200);
     return send(
@@ -195,8 +211,13 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     );
   }
 
-  async function createAccount(realmId: string, token: string): Promise<string> {
-    const created = await send('POST', usersPath(realmId), token, { firstName: 'Ada' });
+  async function createAccount(
+    realmId: string,
+    token: string
+  ): Promise<string> {
+    const created = await send('POST', usersPath(realmId), token, {
+      firstName: 'Ada',
+    });
     expect(created.statusCode, created.body).toBe(201);
     return created.json<{ id: string }>().id;
   }
@@ -204,7 +225,10 @@ describe('the user profile schema and its values (#697, real containers)', () =>
   async function readAccount(realmId: string, userId: string, token: string) {
     const read = await send('GET', accountPath(realmId, userId), token);
     expect(read.statusCode, read.body).toBe(200);
-    return { etag: String(read.headers['etag']), body: read.json<AccountBody>() };
+    return {
+      etag: String(read.headers['etag']),
+      body: read.json<AccountBody>(),
+    };
   }
 
   async function editProfile(
@@ -214,10 +238,16 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     profile: Record<string, string | null>
   ) {
     const { etag } = await readAccount(realmId, userId, token);
-    return send('PATCH', accountPath(realmId, userId), token, JSON.stringify({ profile }), {
-      'content-type': MERGE_PATCH,
-      'if-match': etag,
-    });
+    return send(
+      'PATCH',
+      accountPath(realmId, userId),
+      token,
+      JSON.stringify({ profile }),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+      }
+    );
   }
 
   /** The account's profile rows as the database holds them: key, source, value, verified. */
@@ -233,7 +263,9 @@ describe('the user profile schema and its values (#697, real containers)', () =>
         ORDER BY attr_key, source`,
       [userId]
     );
-    return rows.map((row) => `${row.attr_key} ${row.source} ${row.attr_value} ${row.verified}`);
+    return rows.map(
+      (row) => `${row.attr_key} ${row.source} ${row.attr_value} ${row.verified}`
+    );
   }
 
   it('is the userProfile policy group: in the realm representation and the realm file, never naming a server-set claim', async () => {
@@ -241,7 +273,11 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     const token = await editorToken();
     const before = await send('GET', realmPath(realm.id), token);
     expect(before.statusCode, before.body).toBe(200);
-    expect(before.json<{ policies: Record<string, unknown> }>().policies['userProfile']).toEqual({
+    expect(
+      before.json<{ policies: Record<string, unknown> }>().policies[
+        'userProfile'
+      ]
+    ).toEqual({
       // A new realm asks people for their display name (#1094).
       fields: [DEFAULT_DISPLAY_NAME_FIELD],
     });
@@ -249,7 +285,11 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     const saved = await setSchema(realm.id, token, [DEPARTMENT, NICKNAME]);
     expect(saved.statusCode, saved.body).toBe(200);
     const after = await send('GET', realmPath(realm.id), token);
-    expect(after.json<{ policies: Record<string, unknown> }>().policies['userProfile']).toEqual({
+    expect(
+      after.json<{ policies: Record<string, unknown> }>().policies[
+        'userProfile'
+      ]
+    ).toEqual({
       fields: [DEPARTMENT, NICKNAME],
     });
 
@@ -269,7 +309,11 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     expect(exported.statusCode, exported.body).toBe(200);
     const parsed = safeParseRealmFile(JSON.parse(exported.body));
     expect(parsed.success, JSON.stringify(parsed)).toBe(true);
-    expect(exported.json<{ policies: Record<string, unknown> }>().policies['userProfile']).toEqual({
+    expect(
+      exported.json<{ policies: Record<string, unknown> }>().policies[
+        'userProfile'
+      ]
+    ).toEqual({
       fields: [DEPARTMENT, NICKNAME],
     });
   });
@@ -277,7 +321,9 @@ describe('the user profile schema and its values (#697, real containers)', () =>
   it('lets an admin edit an admin field alone, and the person their own field alone', async () => {
     const realm = await defaultRealm();
     const token = await editorToken();
-    expect((await setSchema(realm.id, token, [DEPARTMENT, NICKNAME])).statusCode).toBe(200);
+    expect(
+      (await setSchema(realm.id, token, [DEPARTMENT, NICKNAME])).statusCode
+    ).toBe(200);
     const userId = await createAccount(realm.id, token);
 
     const blank = await readAccount(realm.id, userId, token);
@@ -287,24 +333,37 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     ]);
 
     // A field the person edits is not the admin's, and nothing is written.
-    const refused = await editProfile(realm.id, userId, token, { nickname: 'Countess' });
+    const refused = await editProfile(realm.id, userId, token, {
+      nickname: 'Countess',
+    });
     expect(refused.statusCode, refused.body).toBe(422);
     expect(refused.json<{ errors: { pointer: string }[] }>().errors).toEqual([
       expect.objectContaining({ pointer: '/profile/nickname' }),
     ]);
     // Nor a value the field's validators refuse, or a field the schema does not hold.
-    expect((await editProfile(realm.id, userId, token, { department: 'sales' })).statusCode).toBe(
-      422
-    );
-    expect((await editProfile(realm.id, userId, token, { shoeSize: '42' })).statusCode).toBe(422);
+    expect(
+      (await editProfile(realm.id, userId, token, { department: 'sales' }))
+        .statusCode
+    ).toBe(422);
+    expect(
+      (await editProfile(realm.id, userId, token, { shoeSize: '42' }))
+        .statusCode
+    ).toBe(422);
     expect(await storedRows(userId)).toEqual([]);
 
-    const edited = await editProfile(realm.id, userId, token, { department: 'eng' });
+    const edited = await editProfile(realm.id, userId, token, {
+      department: 'eng',
+    });
     expect(edited.statusCode, edited.body).toBe(200);
     expect(edited.headers['etag']).not.toBe(blank.etag);
-    expect(await storedRows(userId)).toEqual(['department admin_reported eng false']);
+    expect(await storedRows(userId)).toEqual([
+      'department admin_reported eng false',
+    ]);
     const read = await readAccount(realm.id, userId, token);
-    expect(read.body.profile[0]).toMatchObject({ value: 'eng', source: 'admin_reported' });
+    expect(read.body.profile[0]).toMatchObject({
+      value: 'eng',
+      source: 'admin_reported',
+    });
 
     // The person's path: an admin field is refused, by the check every
     // path runs before it writes, and its own field is written. The person's
@@ -312,7 +371,13 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     const { changeProfile } = await import('./helpers/user-profile');
     const asPerson = (change: Record<string, string | null>) =>
       app().db.transaction((tx) =>
-        changeProfile(app(), { realmId: realm.id, userId, editor: 'user', change, tx })
+        changeProfile(app(), {
+          realmId: realm.id,
+          userId,
+          editor: 'user',
+          change,
+          tx,
+        })
       );
     await expect(asPerson({ department: 'ops' })).rejects.toMatchObject({
       statusCode: 422,
@@ -329,7 +394,9 @@ describe('the user profile schema and its values (#697, real containers)', () =>
     ]);
 
     // A required field is not emptied: the patch is refused, and its row stays.
-    const required = await editProfile(realm.id, userId, token, { department: null });
+    const required = await editProfile(realm.id, userId, token, {
+      department: null,
+    });
     expect(required.statusCode, required.body).toBe(422);
     expect(required.json<{ errors: { pointer: string }[] }>().errors).toEqual([
       expect.objectContaining({ pointer: '/profile/department' }),
@@ -341,36 +408,60 @@ describe('the user profile schema and its values (#697, real containers)', () =>
 
     // Once the field is optional, the admin empties it: the row goes.
     expect(
-      (await setSchema(realm.id, token, [{ ...DEPARTMENT, required: false }, NICKNAME])).statusCode
+      (
+        await setSchema(realm.id, token, [
+          { ...DEPARTMENT, required: false },
+          NICKNAME,
+        ])
+      ).statusCode
     ).toBe(200);
-    expect((await editProfile(realm.id, userId, token, { department: null })).statusCode).toBe(200);
-    expect(await storedRows(userId)).toEqual(['nickname self_reported Countess false']);
+    expect(
+      (await editProfile(realm.id, userId, token, { department: null }))
+        .statusCode
+    ).toBe(200);
+    expect(await storedRows(userId)).toEqual([
+      'nickname self_reported Countess false',
+    ]);
   });
 
   it('keeps the values of a field the schema no longer holds, and reads them when it comes back', async () => {
     const realm = await defaultRealm();
     const token = await editorToken();
-    expect((await setSchema(realm.id, token, [DEPARTMENT, NICKNAME])).statusCode).toBe(200);
+    expect(
+      (await setSchema(realm.id, token, [DEPARTMENT, NICKNAME])).statusCode
+    ).toBe(200);
     const userId = await createAccount(realm.id, token);
-    expect((await editProfile(realm.id, userId, token, { department: 'ops' })).statusCode).toBe(
-      200
-    );
+    expect(
+      (await editProfile(realm.id, userId, token, { department: 'ops' }))
+        .statusCode
+    ).toBe(200);
 
     const removed = await setSchema(realm.id, token, [NICKNAME]);
     expect(removed.statusCode, removed.body).toBe(200);
-    expect(await storedRows(userId)).toEqual(['department admin_reported ops false']);
+    expect(await storedRows(userId)).toEqual([
+      'department admin_reported ops false',
+    ]);
     const without = await readAccount(realm.id, userId, token);
-    expect(without.body.profile.map((field) => field.name)).toEqual(['nickname']);
+    expect(without.body.profile.map((field) => field.name)).toEqual([
+      'nickname',
+    ]);
     // The account's attributes still show it.
     expect(without.body.attributes).toEqual([
-      expect.objectContaining({ key: 'department', source: 'admin_reported', value: 'ops' }),
+      expect.objectContaining({
+        key: 'department',
+        source: 'admin_reported',
+        value: 'ops',
+      }),
     ]);
     // An admin may not write a field the schema no longer holds.
-    expect((await editProfile(realm.id, userId, token, { department: 'eng' })).statusCode).toBe(
-      422
-    );
+    expect(
+      (await editProfile(realm.id, userId, token, { department: 'eng' }))
+        .statusCode
+    ).toBe(422);
 
-    expect((await setSchema(realm.id, token, [DEPARTMENT, NICKNAME])).statusCode).toBe(200);
+    expect(
+      (await setSchema(realm.id, token, [DEPARTMENT, NICKNAME])).statusCode
+    ).toBe(200);
     const back = await readAccount(realm.id, userId, token);
     expect(back.body.profile[0]).toMatchObject({
       name: 'department',

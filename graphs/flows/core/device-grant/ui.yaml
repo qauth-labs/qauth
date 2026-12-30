@@ -95,19 +95,34 @@ nodes:
     name: { key: Device.code.label }
     text: { key: Device.code.label }
     value: { literal: '' }
-    in: [showingCodeStep, too_many_requests.code_entry]
+    in: [showingCodeStep]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
+  # The same field after a throttled answer, which keeps what was typed.
+  typedCodeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Device.code.label }
+    text: { key: Device.code.label }
+    in: [too_many_requests.code_entry]
     source: apps/ceremony-app/src/screens/device/code-screen.tsx
   codeHint:
     type: text
     component: Text
-    text: { key: Device.code.hint, params: { length: length, example: example } }
+    text:
+      { key: Device.code.hint, params: { length: length, example: example } }
     in: [showingCodeStep, too_many_requests.code_entry]
     source: apps/ceremony-app/src/screens/device/code-screen.tsx
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: Device.code.throttled.title }
+    text: { key: Device.code.throttled.title }
+    in: [too_many_requests.code_entry]
+    source: apps/ceremony-app/src/components/step-notice.tsx
+  throttledDetail:
+    type: text
+    component: Text
     text: { key: Device.code.throttled.wait, params: { wait: wait } }
     in: [too_many_requests.code_entry]
     source: apps/ceremony-app/src/components/step-notice.tsx
@@ -206,7 +221,8 @@ nodes:
   userAgentLine:
     type: text
     component: Text
-    text: { oneOf: [Device.request.userAgent, Device.request.userAgent.unknown] }
+    text:
+      { oneOf: [Device.request.userAgent, Device.request.userAgent.unknown] }
     in: [showingConfirmPersonal]
     source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # Only while the script reads the data; Continue is disabled for as long.
@@ -230,7 +246,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: Device.request.failed.title }
+    text: { key: Device.request.failed.title }
+    in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
+  failedDetail:
+    type: text
+    component: Text
     text: { key: Device.request.failed }
     in: [showingConfirmStep]
     source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
@@ -476,7 +497,9 @@ rules:
   - id: details-before-continue
     rule: >-
       With JavaScript, Continue is disabled until the details are on the page, also when their read failed: the page
-      then offers to try again. Without it, the page asks the person to look at them first, with the link to them,
+      then offers to try again. Once they are, it is marked disabled, and its press ignored, until the page has been
+      visible, with the focus, for one second, and again each time the page loses either
+      (apps/ceremony-app/src/enhance/consent.js), as Allow is on the consent. Without JavaScript, the page asks the person to look at them first, with the link to them,
       above the buttons.
   - id: deny-is-a-choice
     rule: >-

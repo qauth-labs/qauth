@@ -1,11 +1,29 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Button, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ConsoleView } from '../server/console-data';
-import type { RealmSessionsView, RealmSignOutView, SessionState } from '../server/realm-sessions';
+import type {
+  RealmSessionsView,
+  RealmSignOutView,
+  SessionState,
+} from '../server/realm-sessions';
 import {
   ChangeReview,
   describedChange,
@@ -55,7 +73,10 @@ export function RealmSessionsPage({
   const { t } = useTranslator();
   return (
     <ConsoleShell view={view} current="realm-sessions">
-      <section aria-labelledby="realm-sessions-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="realm-sessions-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="realm-sessions-heading"
           heading={t('admin.realm-sessions.heading')}
@@ -64,7 +85,10 @@ export function RealmSessionsPage({
         {data.kind === 'shown' ? (
           <RealmSessionsScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realm-sessions.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realm-sessions.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -93,7 +117,9 @@ function RealmSessionsScreen({
   const { t } = useTranslator();
   return (
     <>
-      {data.signOut === null ? null : <SignOutProgress signOut={data.signOut} view={view} />}
+      {data.signOut === null ? null : (
+        <SignOutProgress signOut={data.signOut} view={view} />
+      )}
       <nav aria-label={t('admin.realm-sessions.tabs')}>
         <ul className="border-border flex flex-wrap gap-x-6 gap-y-2 border-b">
           {(['live', 'ended'] as const).map((state) => (
@@ -122,7 +148,13 @@ function RealmSessionsScreen({
 }
 
 /** A page of the realm's sessions, live or ended. */
-function SessionList({ data, view }: { readonly data: ShownSessions; readonly view: ConsoleView }) {
+function SessionList({
+  data,
+  view,
+}: {
+  readonly data: ShownSessions;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const headingId = 'realm-sessions-list-heading';
   return (
@@ -148,7 +180,11 @@ function SessionList({ data, view }: { readonly data: ShownSessions; readonly vi
       ) : (
         <ul className="flex flex-col gap-3" aria-labelledby={headingId}>
           {data.sessions.map((session) => (
-            <SessionItem key={session.sessionId} session={session} view={view} />
+            <SessionItem
+              key={session.sessionId}
+              session={session}
+              view={view}
+            />
           ))}
         </ul>
       )}
@@ -201,7 +237,9 @@ function SessionItem({
               used: time(session.lastSeenAt),
               ends: time(session.expiresAt),
             })
-          : t('admin.realm-sessions.last-used', { used: time(session.lastSeenAt) })}
+          : t('admin.realm-sessions.last-used', {
+              used: time(session.lastSeenAt),
+            })}
       </Text>
       <Text as="span" size="sm" tone="muted" className="font-mono break-all">
         {t('admin.users.sessions.id', { sid: session.sessionId })}
@@ -265,7 +303,10 @@ function SessionEnding({ end }: { readonly end: SessionEnd }) {
   return (
     <div className="flex flex-col gap-2">
       <Text as="span" size="sm" data-end-reason={end.reason}>
-        {t('admin.realm-sessions.ended-at', { time: time(end.at), reason: reason(end.reason) })}
+        {t('admin.realm-sessions.ended-at', {
+          time: time(end.at),
+          reason: reason(end.reason),
+        })}
       </Text>
       {end.logoutDeliveries.length === 0 ? (
         <Text as="span" size="sm">
@@ -297,10 +338,14 @@ function useDeliveryText(): (delivery: LogoutDelivery) => string {
   return (delivery) => {
     switch (delivery.status) {
       case 'queued':
-        return t('admin.realm-sessions.delivery.queued', { time: time(delivery.queuedAt) });
+        return t('admin.realm-sessions.delivery.queued', {
+          time: time(delivery.queuedAt),
+        });
       case 'pending':
         return delivery.nextAttemptAt === null
-          ? t('admin.realm-sessions.delivery.pending', { attempts: delivery.attempts })
+          ? t('admin.realm-sessions.delivery.pending', {
+              attempts: delivery.attempts,
+            })
           : t('admin.realm-sessions.delivery.pending-next', {
               attempts: delivery.attempts,
               time: time(delivery.nextAttemptAt),
@@ -332,7 +377,11 @@ function DeliveryItem({ delivery }: { readonly delivery: LogoutDelivery }) {
         ]),
     ...(delivery.lastError === null
       ? []
-      : [t('admin.realm-sessions.delivery.error', { error: delivery.lastError })]),
+      : [
+          t('admin.realm-sessions.delivery.error', {
+            error: delivery.lastError,
+          }),
+        ]),
   ];
   return (
     <li
@@ -430,7 +479,9 @@ function SignOutRealm({
     const scope =
       activeSince === null
         ? t('admin.realm-sessions.sign-out.every')
-        : t('admin.realm-sessions.sign-out.used-since', { time: time(activeSince) });
+        : t('admin.realm-sessions.sign-out.used-since', {
+            time: time(activeSince),
+          });
     setPending(null);
     setChange(
       describedChange(
@@ -463,15 +514,22 @@ function SignOutRealm({
   const ownRealm = view.selected.id === view.realm.id;
   const locked = change !== null;
   return (
-    <section aria-labelledby="realm-sign-out-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="realm-sign-out-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="realm-sign-out-heading">
         {t('admin.realm-sessions.sign-out.heading')}
       </Heading>
       <Text>{t('admin.realm-sessions.sign-out.body')}</Text>
-      {ownRealm ? <Text>{t('admin.realm-sessions.sign-out.own-realm')}</Text> : null}
+      {ownRealm ? (
+        <Text>{t('admin.realm-sessions.sign-out.own-realm')}</Text>
+      ) : null}
       <form noValidate className="flex flex-col gap-3" onSubmit={submit}>
         <div className="flex flex-col gap-1.5 sm:max-w-96">
-          <Label htmlFor={`${id}-since`}>{t('admin.realm-sessions.sign-out.since')}</Label>
+          <Label htmlFor={`${id}-since`}>
+            {t('admin.realm-sessions.sign-out.since')}
+          </Label>
           <Input
             ref={sinceRef}
             id={`${id}-since`}
@@ -486,7 +544,9 @@ function SignOutRealm({
           <p
             id={`${id}-help`}
             className={
-              problem === null ? 'text-muted-foreground text-sm' : 'text-destructive text-sm'
+              problem === null
+                ? 'text-muted-foreground text-sm'
+                : 'text-destructive text-sm'
             }
           >
             {problem === null
@@ -517,7 +577,9 @@ function SignOutRealm({
       )}
       {pending === null ? null : (
         <ConfirmDialog
-          title={t('admin.realm-sessions.sign-out.confirm-title', { realm: data.realm.name })}
+          title={t('admin.realm-sessions.sign-out.confirm-title', {
+            realm: data.realm.name,
+          })}
           phrase={data.realm.name}
           confirmLabel={t('admin.realm-sessions.sign-out.confirm')}
           onConfirm={review}
@@ -567,7 +629,10 @@ function SignOutProgress({
       {signOut.kind === 'not-found' ? (
         <Text>{t('admin.realm-sessions.progress.not-found')}</Text>
       ) : signOut.kind !== 'shown' ? (
-        <ListFailureNotice failure={signOut} refused={t('admin.realm-sessions.progress.refused')} />
+        <ListFailureNotice
+          failure={signOut}
+          refused={t('admin.realm-sessions.progress.refused')}
+        />
       ) : run === null ? null : (
         <>
           <Text>

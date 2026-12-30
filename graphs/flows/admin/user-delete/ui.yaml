@@ -28,13 +28,18 @@ samples:
   reason: denied
   errorCode: conflict
 
+# Cancel and Escape give the focus back to the button; a confirm gives it to the review.
+focus:
+  accountShown: deleteButton
+  reviewing: reviewHeading
+
 nodes:
   accountPage:
     type: page
     component: Page
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
   # The way back to the list.
   backLink:
     type: action
@@ -44,14 +49,14 @@ nodes:
     text: { key: UserDelete.back }
     emits: NAVIGATE
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
   heading:
     type: text
     component: Heading
     role: heading
     text: { key: UserDelete.heading, params: { person: person } }
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   serviceAccountNotice:
     type: status
     component: Status
@@ -60,7 +65,7 @@ nodes:
     text: { key: UserDelete.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [accountShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
 
   # The deletion's section, on a person's account.
   deleteHeading:
@@ -70,14 +75,14 @@ nodes:
     text: { key: UserDelete.sectionHeading }
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:484
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:557
   deleteBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:487
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:560
   # Disabled while a review is open.
   deleteButton:
     type: action
@@ -91,7 +96,7 @@ nodes:
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:489
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:562
 
   # The typed confirmation.
   confirmDialog:
@@ -108,13 +113,13 @@ nodes:
     role: heading
     text: { key: UserDelete.confirmTitle, params: { person: person } }
     in: [confirming]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:503
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:576
   confirmBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     in: [confirming]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:509
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:582
   phraseField:
     type: field
     component: TextField
@@ -123,7 +128,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [confirming]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+    source: libs/ui/src/interactive/confirm-dialog.tsx:110
   cancelButton:
     type: action
     component: Button
@@ -145,7 +150,7 @@ nodes:
     emits: CONFIRM
     in: [confirming]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+    source: libs/ui/src/interactive/confirm-dialog.tsx:83
 
   # The review: the deletion's diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -154,14 +159,14 @@ nodes:
     role: heading
     text: { key: UserDelete.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserDelete.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -172,7 +177,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -183,7 +188,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the deletion did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -201,7 +206,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -210,7 +215,7 @@ nodes:
     tone: warning
     text: { key: UserDelete.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
   reloadLink:
     type: action
     component: LinkButton
@@ -219,12 +224,10 @@ nodes:
     text: { key: UserDelete.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: typed-before-reviewed

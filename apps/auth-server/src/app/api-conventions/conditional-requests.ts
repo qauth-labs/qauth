@@ -40,7 +40,8 @@ export function entityTagValue(tag: string): string {
  */
 export const ifMatchHeadersSchema = z.looseObject({
   'if-match': z.string().meta({
-    description: 'The ETag of the representation this update replaces (RFC 9110 §13.1.1).',
+    description:
+      'The ETag of the representation this update replaces (RFC 9110 §13.1.1).',
   }),
 });
 
@@ -53,8 +54,13 @@ export const MERGE_PATCH_MEDIA_TYPE = 'application/merge-patch+json';
  * but the API conventions take only the merge patch media type, so a client
  * says which semantics it means.
  */
-export async function requireMergePatch(request: FastifyRequest): Promise<void> {
-  const mediaType = (request.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
+export async function requireMergePatch(
+  request: FastifyRequest
+): Promise<void> {
+  const mediaType = (request.headers['content-type'] ?? '')
+    .split(';')[0]
+    ?.trim()
+    .toLowerCase();
   if (mediaType !== MERGE_PATCH_MEDIA_TYPE) {
     throw new UnsupportedMediaTypeError();
   }
@@ -72,7 +78,11 @@ export async function requireIfMatch(request: FastifyRequest): Promise<void> {
 
 /** Whether `code` is an `etagc` (RFC 9110 §8.8.3): `%x21 / %x23-7E / obs-text`. */
 function isEntityTagChar(code: number): boolean {
-  return code === 0x21 || (code >= 0x23 && code <= 0x7e) || (code >= 0x80 && code <= 0xff);
+  return (
+    code === 0x21 ||
+    (code >= 0x23 && code <= 0x7e) ||
+    (code >= 0x80 && code <= 0xff)
+  );
 }
 
 /** Whether `char` is optional whitespace (RFC 9110 §5.6.3). */
@@ -90,7 +100,10 @@ function isOws(char: string | undefined): boolean {
  * Parsed in one pass, without a regular expression: a pattern with repeated
  * whitespace and comma groups is polynomial on a long run of either.
  */
-export function ifMatchAllows(field: string | string[] | undefined, stateVersion: string): boolean {
+export function ifMatchAllows(
+  field: string | string[] | undefined,
+  stateVersion: string
+): boolean {
   if (field === undefined) return true;
   const value = (Array.isArray(field) ? field.join(', ') : field).trim();
   if (value === '*') return true;

@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest';
  * `baseEnvSchema` produces must make `request.ip` the client behind a trusted
  * proxy, and must never let an untrusted peer choose its address.
  */
-async function ipSeenBy(trustProxyEnv: string | undefined, remoteAddress: string, xff?: string) {
+async function ipSeenBy(
+  trustProxyEnv: string | undefined,
+  remoteAddress: string,
+  xff?: string
+) {
   const env = baseEnvSchema.parse(
     trustProxyEnv === undefined ? {} : { TRUST_PROXY: trustProxyEnv }
   );
@@ -25,20 +29,28 @@ async function ipSeenBy(trustProxyEnv: string | undefined, remoteAddress: string
 
 describe('TRUST_PROXY → request.ip', () => {
   it('unset: request.ip is the TCP peer, X-Forwarded-For is ignored', async () => {
-    expect(await ipSeenBy(undefined, '10.0.0.2', '203.0.113.9')).toBe('10.0.0.2');
+    expect(await ipSeenBy(undefined, '10.0.0.2', '203.0.113.9')).toBe(
+      '10.0.0.2'
+    );
   });
 
   it('a trusted proxy CIDR: request.ip is the client the proxy reports', async () => {
-    expect(await ipSeenBy('10.0.0.0/8', '10.0.0.2', '203.0.113.9')).toBe('203.0.113.9');
+    expect(await ipSeenBy('10.0.0.0/8', '10.0.0.2', '203.0.113.9')).toBe(
+      '203.0.113.9'
+    );
   });
 
   it('an untrusted peer cannot choose its address with X-Forwarded-For', async () => {
-    expect(await ipSeenBy('10.0.0.0/8', '198.51.100.7', '203.0.113.9')).toBe('198.51.100.7');
+    expect(await ipSeenBy('10.0.0.0/8', '198.51.100.7', '203.0.113.9')).toBe(
+      '198.51.100.7'
+    );
   });
 
   it('a spoofed hop before the trusted proxy is not believed', async () => {
     // The client sent "X-Forwarded-For: 1.2.3.4"; the proxy appended the real
     // client address. Only the proxy's own hop is trusted.
-    expect(await ipSeenBy('10.0.0.0/8', '10.0.0.2', '1.2.3.4, 203.0.113.9')).toBe('203.0.113.9');
+    expect(
+      await ipSeenBy('10.0.0.0/8', '10.0.0.2', '1.2.3.4, 203.0.113.9')
+    ).toBe('203.0.113.9');
   });
 });

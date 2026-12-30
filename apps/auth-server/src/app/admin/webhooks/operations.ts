@@ -1,6 +1,10 @@
 import { isEgressError } from '@qauth-labs/fastify-plugin-egress';
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { EVENT_TYPES, getEventType, webhookTest } from '@qauth-labs/shared-events';
+import {
+  EVENT_TYPES,
+  getEventType,
+  webhookTest,
+} from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type {
@@ -10,7 +14,11 @@ import type {
   RenderInput,
 } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
-import { changeLines, settingsLines, type WebhookShownSettings } from './approval-lines';
+import {
+  changeLines,
+  settingsLines,
+  type WebhookShownSettings,
+} from './approval-lines';
 import {
   type AdminWebhookSubscription,
   adminWebhookSubscriptionOf,
@@ -118,8 +126,13 @@ export async function readWebhookSubscriptionState(
   tx?: Transaction
 ): Promise<AdminWebhookSubscription> {
   if (!UUID.test(id)) throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, id);
-  const row = await server.repositories.webhookSubscriptions.findById(realmId, id, tx);
-  if (row === undefined) throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, id);
+  const row = await server.repositories.webhookSubscriptions.findById(
+    realmId,
+    id,
+    tx
+  );
+  if (row === undefined)
+    throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, id);
   return adminWebhookSubscriptionOf(row);
 }
 
@@ -131,7 +144,9 @@ export interface WebhookProblem {
 
 /** The event types a subscription may list: every registered type but `webhook.test`. */
 const LISTABLE_EVENT_TYPES: ReadonlySet<string> = new Set(
-  EVENT_TYPES.map((definition) => definition.type).filter((type) => type !== webhookTest.type)
+  EVENT_TYPES.map((definition) => definition.type).filter(
+    (type) => type !== webhookTest.type
+  )
 );
 
 /** The most event types one subscription lists: every type it may list. */
@@ -151,7 +166,10 @@ export function eventTypeProblems(
   const seenCategories = new Set<string>();
   categories.forEach((category, index) => {
     if (seenCategories.has(category)) {
-      problems.push({ pointer: `/categories/${index}`, message: `${category} is listed twice` });
+      problems.push({
+        pointer: `/categories/${index}`,
+        message: `${category} is listed twice`,
+      });
     }
     seenCategories.add(category);
   });
@@ -212,7 +230,10 @@ export function settingsOf(state: AdminWebhookSubscription): WebhookSettings {
   return {
     url: state.url,
     description: state.description,
-    eventTypes: state.eventTypes === ALL_EVENT_TYPES ? ALL_EVENT_TYPES : [...state.eventTypes],
+    eventTypes:
+      state.eventTypes === ALL_EVENT_TYPES
+        ? ALL_EVENT_TYPES
+        : [...state.eventTypes],
     categories: [...state.categories],
     enabled: state.enabled,
   };
@@ -236,12 +257,16 @@ const patchOf = (body: unknown): WebhookPatch =>
  * whole; `description: null` removes the description. A member it leaves
  * out is kept. {@link webhookPatchProblems} refuses what it cannot apply.
  */
-export function applyWebhookPatch(state: AdminWebhookSubscription, body: unknown): WebhookSettings {
+export function applyWebhookPatch(
+  state: AdminWebhookSubscription,
+  body: unknown
+): WebhookSettings {
   const patch = patchOf(body);
   const current = settingsOf(state);
   return {
     url: typeof patch.url === 'string' ? normalisedUrl(patch.url) : current.url,
-    description: patch.description === undefined ? current.description : patch.description,
+    description:
+      patch.description === undefined ? current.description : patch.description,
     eventTypes:
       patch.eventTypes === undefined || patch.eventTypes === null
         ? current.eventTypes
@@ -252,7 +277,8 @@ export function applyWebhookPatch(state: AdminWebhookSubscription, body: unknown
       patch.categories === undefined || patch.categories === null
         ? current.categories
         : [...patch.categories],
-    enabled: typeof patch.enabled === 'boolean' ? patch.enabled : current.enabled,
+    enabled:
+      typeof patch.enabled === 'boolean' ? patch.enabled : current.enabled,
   };
 }
 
@@ -284,7 +310,8 @@ export function webhookPatchProblems(
 }
 
 /** The message of a refused change of a subscription. */
-export const WEBHOOK_CHANGE_REFUSED_MESSAGE = 'The webhook subscription change was refused.';
+export const WEBHOOK_CHANGE_REFUSED_MESSAGE =
+  'The webhook subscription change was refused.';
 
 /**
  * Refuse a patch {@link webhookPatchProblems} refuses, and answer the
@@ -298,18 +325,23 @@ export function assertWebhookUpdate(
 ): WebhookSettings {
   const problems = webhookPatchProblems(state, body);
   if (problems.length > 0) {
-    throw new UnprocessableContentError(problems, WEBHOOK_CHANGE_REFUSED_MESSAGE);
+    throw new UnprocessableContentError(
+      problems,
+      WEBHOOK_CHANGE_REFUSED_MESSAGE
+    );
   }
   return applyWebhookPatch(state, body);
 }
 
 /** The message of a destination the egress client refused. */
-export const WEBHOOK_DESTINATION_REFUSED_MESSAGE = 'The webhook destination was refused.';
+export const WEBHOOK_DESTINATION_REFUSED_MESSAGE =
+  'The webhook destination was refused.';
 
 /** What a refused destination answers, by the egress client's reason. */
 function destinationMessage(reason: string): string {
   if (reason === 'scheme') return 'url must be an https URL';
-  if (reason === 'credentials') return 'url must not carry a user name or password';
+  if (reason === 'credentials')
+    return 'url must not carry a user name or password';
   // Whether the name did not resolve or resolved to a private address is
   // kept in the server's log (the egress client logs it): told apart, the
   // two would show which names resolve inside QAuth's network.
@@ -350,7 +382,9 @@ function pipelineCaller(request: FastifyRequest, operationId: string) {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its subscription only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its subscription only behind the admin pipeline`
+    );
   }
   return caller;
 }
@@ -362,9 +396,14 @@ async function subscriptionOfRequest(
   operationId: string
 ): Promise<AdminWebhookSubscription> {
   const caller = pipelineCaller(request, operationId);
-  const { subscriptionId } = (input.params ?? {}) as { subscriptionId?: unknown };
+  const { subscriptionId } = (input.params ?? {}) as {
+    subscriptionId?: unknown;
+  };
   if (typeof subscriptionId !== 'string') {
-    throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, String(subscriptionId));
+    throw new NotFoundError(
+      WEBHOOK_SUBSCRIPTION_ENTITY,
+      String(subscriptionId)
+    );
   }
   // Inside a handler, the
   // read takes the handler's transaction (#887).
@@ -386,7 +425,11 @@ async function loadWebhookUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminWebhookSubscription> {
-  const state = await subscriptionOfRequest(request, input, WEBHOOK_OPERATION_IDS.update);
+  const state = await subscriptionOfRequest(
+    request,
+    input,
+    WEBHOOK_OPERATION_IDS.update
+  );
   const settings = assertWebhookUpdate(state, input.body);
   if (settings.url !== state.url) {
     await assertWebhookDestination(
@@ -421,11 +464,14 @@ export function createSettingsOf(body: unknown): WebhookSettings {
   };
   return {
     url: typeof fields.url === 'string' ? normalisedUrl(fields.url) : '',
-    description: typeof fields.description === 'string' ? fields.description : null,
+    description:
+      typeof fields.description === 'string' ? fields.description : null,
     eventTypes: Array.isArray(fields.eventTypes)
       ? (fields.eventTypes as string[]).map(String)
       : ALL_EVENT_TYPES,
-    categories: Array.isArray(fields.categories) ? (fields.categories as WebhookCategory[]) : [],
+    categories: Array.isArray(fields.categories)
+      ? (fields.categories as WebhookCategory[])
+      : [],
     enabled: fields.enabled !== false,
   };
 }
@@ -456,11 +502,16 @@ function renderWebhookCreate(input: RenderInput): RenderedOperation {
 function renderWebhookUpdate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminWebhookSubscription | undefined;
   if (state === undefined) {
-    throw new Error('A webhook update is shown against the subscription it was filed against');
+    throw new Error(
+      'A webhook update is shown against the subscription it was filed against'
+    );
   }
   return {
     title: 'Change a webhook subscription',
-    fields: changeLines(shown(settingsOf(state)), shown(applyWebhookPatch(state, input.body))),
+    fields: changeLines(
+      shown(settingsOf(state)),
+      shown(applyWebhookPatch(state, input.body))
+    ),
   };
 }
 
@@ -468,7 +519,9 @@ function renderWebhookUpdate(input: RenderInput): RenderedOperation {
 function renderWebhookDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminWebhookSubscription | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the subscription it was filed against');
+    throw new Error(
+      'A deletion is shown against the subscription it was filed against'
+    );
   }
   return {
     title: 'Delete a webhook subscription',
@@ -486,7 +539,9 @@ function renderWebhookDelete(input: RenderInput): RenderedOperation {
 
 /** The subscription a request's path names, as an approver is shown it. */
 function subscriptionIdOf(input: RenderInput): string {
-  const { subscriptionId } = (input.params ?? {}) as { subscriptionId?: unknown };
+  const { subscriptionId } = (input.params ?? {}) as {
+    subscriptionId?: unknown;
+  };
   return String(subscriptionId);
 }
 
@@ -560,87 +615,88 @@ function renderWebhookRedeliver(input: RenderInput): RenderedOperation {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: WEBHOOK_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['webhooks.read'],
-    description:
-      'List the webhook subscriptions of a realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled, its delivery failures and where its newest delivery stands, never a signing secret.',
-  },
-  {
-    id: WEBHOOK_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['webhooks.read'],
-    description:
-      'Read a webhook subscription of a realm, with its ETag and where its newest delivery stands; never its signing secret.',
-  },
-  {
-    id: WEBHOOK_OPERATION_IDS.create,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['webhooks.security'],
-    description:
-      "Add a webhook subscription: the https destination the realm's events are sent to, the event types and categories it receives, a description and whether it is enabled. Its signing secret is generated in the signer and answered once.",
-    render: renderWebhookCreate,
-  },
-  {
-    id: WEBHOOK_OPERATION_IDS.update,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['webhooks.security'],
-    description:
-      'Change a webhook subscription with a JSON Merge Patch against the version it names: its destination, the event types and categories it receives, its description, or whether it is enabled.',
-    loadState: loadWebhookUpdateState,
-    stateVersion: webhookStateVersion,
-    render: renderWebhookUpdate,
-  } as AdminOperationDefinition,
-  {
-    id: WEBHOOK_OPERATION_IDS.delete,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['webhooks.security'],
-    description:
-      'Delete a webhook subscription against the version it names, with its signing secrets.',
-    loadState: loadWebhookDeleteState,
-    stateVersion: webhookStateVersion,
-    render: renderWebhookDelete,
-  } as AdminOperationDefinition,
-  {
-    id: WEBHOOK_OPERATION_IDS.rotateSecret,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['webhooks.security'],
-    description:
-      "Rotate a webhook subscription's signing secret: the new one is answered once, and the old one keeps signing beside it for the overlap the request names, 24 hours by default, or stops as soon as each signer node reads the keys again, within a minute.",
-    render: renderWebhookRotateSecret,
-  },
-  {
-    id: WEBHOOK_OPERATION_IDS.test,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['webhooks.security'],
-    description:
-      'Queue a webhook.test event for a webhook subscription, and for no other, so its receiver can check that it gets and verifies the realm’s webhooks.',
-    render: renderWebhookTest,
-  },
-  {
-    id: WEBHOOK_OPERATION_IDS.deliveriesList,
-    class: 'read',
-    effects: [],
-    permissions: ['webhooks.read'],
-    description:
-      "List a webhook subscription's deliveries, newest first, one page at a time, filtered by result and by event type: each event with its type, whether it was delivered, and each attempt's time, status code, error class and the start of the answer; never a signature, a secret or a whole answer.",
-  },
-  {
-    id: WEBHOOK_OPERATION_IDS.deliveriesRedeliver,
-    class: 'security',
-    effects: ['token-content'],
-    permissions: ['webhooks.security'],
-    description:
-      "Send a finished delivery of a webhook subscription again, delivered or failed: its event goes to the subscription's destination with the same webhook-id, on the whole retry schedule.",
-    render: renderWebhookRedeliver,
-  },
-]);
+export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: WEBHOOK_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['webhooks.read'],
+      description:
+        'List the webhook subscriptions of a realm, newest first, one page at a time: each destination, the events it receives, whether it is enabled, its delivery failures and where its newest delivery stands, never a signing secret.',
+    },
+    {
+      id: WEBHOOK_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['webhooks.read'],
+      description:
+        'Read a webhook subscription of a realm, with its ETag and where its newest delivery stands; never its signing secret.',
+    },
+    {
+      id: WEBHOOK_OPERATION_IDS.create,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['webhooks.security'],
+      description:
+        "Add a webhook subscription: the https destination the realm's events are sent to, the event types and categories it receives, a description and whether it is enabled. Its signing secret is generated in the signer and answered once.",
+      render: renderWebhookCreate,
+    },
+    {
+      id: WEBHOOK_OPERATION_IDS.update,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['webhooks.security'],
+      description:
+        'Change a webhook subscription with a JSON Merge Patch against the version it names: its destination, the event types and categories it receives, its description, or whether it is enabled.',
+      loadState: loadWebhookUpdateState,
+      stateVersion: webhookStateVersion,
+      render: renderWebhookUpdate,
+    } as AdminOperationDefinition,
+    {
+      id: WEBHOOK_OPERATION_IDS.delete,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['webhooks.security'],
+      description:
+        'Delete a webhook subscription against the version it names, with its signing secrets.',
+      loadState: loadWebhookDeleteState,
+      stateVersion: webhookStateVersion,
+      render: renderWebhookDelete,
+    } as AdminOperationDefinition,
+    {
+      id: WEBHOOK_OPERATION_IDS.rotateSecret,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['webhooks.security'],
+      description:
+        "Rotate a webhook subscription's signing secret: the new one is answered once, and the old one keeps signing beside it for the overlap the request names, 24 hours by default, or stops as soon as each signer node reads the keys again, within a minute.",
+      render: renderWebhookRotateSecret,
+    },
+    {
+      id: WEBHOOK_OPERATION_IDS.test,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['webhooks.security'],
+      description:
+        'Queue a webhook.test event for a webhook subscription, and for no other, so its receiver can check that it gets and verifies the realm’s webhooks.',
+      render: renderWebhookTest,
+    },
+    {
+      id: WEBHOOK_OPERATION_IDS.deliveriesList,
+      class: 'read',
+      effects: [],
+      permissions: ['webhooks.read'],
+      description:
+        "List a webhook subscription's deliveries, newest first, one page at a time, filtered by result and by event type: each event with its type, whether it was delivered, and each attempt's time, status code, error class and the start of the answer; never a signature, a secret or a whole answer.",
+    },
+    {
+      id: WEBHOOK_OPERATION_IDS.deliveriesRedeliver,
+      class: 'security',
+      effects: ['token-content'],
+      permissions: ['webhooks.security'],
+      description:
+        "Send a finished delivery of a webhook subscription again, delivered or failed: its event goes to the subscription's destination with the same webhook-id, on the whole retry schedule.",
+      render: renderWebhookRedeliver,
+    },
+  ]);

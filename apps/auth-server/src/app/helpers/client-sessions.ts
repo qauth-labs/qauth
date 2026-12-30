@@ -52,10 +52,14 @@ type ClientRefreshFamily = Awaited<
 >[number];
 
 /** A session as the repository lists it for a client. */
-type ListedSession = Awaited<ReturnType<Repositories['sessions']['listForClient']>>[number];
+type ListedSession = Awaited<
+  ReturnType<Repositories['sessions']['listForClient']>
+>[number];
 
 /** Why a client's part of a session ended. */
-type ClientSessionEndReason = Parameters<Repositories['sessions']['endClientSession']>[3];
+type ClientSessionEndReason = Parameters<
+  Repositories['sessions']['endClientSession']
+>[3];
 
 /** The actor of an event an admin's call records. */
 type EventActor = NonNullable<EventEnvelope['actor']>;
@@ -132,10 +136,15 @@ async function targetClient(
           target.clientId,
           tx
         )
-      : await fastify.repositories.oauthClients.findById(target.realmId, target.clientId, tx);
+      : await fastify.repositories.oauthClients.findById(
+          target.realmId,
+          target.clientId,
+          tx
+        );
   if (
     row === undefined ||
-    (target.caller.kind === 'developer' && row.developerId !== target.caller.developerId)
+    (target.caller.kind === 'developer' &&
+      row.developerId !== target.caller.developerId)
   ) {
     throw new NotFoundError('OAuthClient', target.clientId);
   }
@@ -165,7 +174,11 @@ async function displayNames(
           PROFILE_SCOPE,
           tx
         );
-  const rows = await fastify.repositories.users.findProfileNames(client.realmId, shown, tx);
+  const rows = await fastify.repositories.users.findProfileNames(
+    client.realmId,
+    shown,
+    tx
+  );
   return new Map(rows.map((row) => [row.id, joinedNameOf(row) ?? null]));
 }
 
@@ -198,7 +211,9 @@ function inTransaction<T>(
   target: ClientSessionsTarget,
   work: (tx: DbTransaction) => Promise<T>
 ): Promise<T> {
-  return target.tx === undefined ? fastify.db.transaction(work) : work(target.tx);
+  return target.tx === undefined
+    ? fastify.db.transaction(work)
+    : work(target.tx);
 }
 
 /**
@@ -210,7 +225,11 @@ function inTransaction<T>(
 export async function pageClientRefreshFamilies(
   fastify: FastifyInstance,
   target: ClientSessionsTarget,
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined }
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  }
 ): Promise<Page<ClientRefreshFamilyRepresentation>> {
   const client = await targetClient(fastify, target, target.tx);
   const listed = await readPage(
@@ -219,7 +238,10 @@ export async function pageClientRefreshFamilies(
       list: `${page.list}.${client.id}.refresh-families`,
       limit: page.limit,
       cursor: page.cursor,
-      position: (row: ClientRefreshFamily) => ({ at: row.createdAt, id: row.familyId }),
+      position: (row: ClientRefreshFamily) => ({
+        at: row.createdAt,
+        id: row.familyId,
+      }),
       item: (row: ClientRefreshFamily) => row,
     },
     (keyset) =>
@@ -260,7 +282,11 @@ export async function pageClientRefreshFamilies(
 export async function pageClientSessions(
   fastify: FastifyInstance,
   target: ClientSessionsTarget,
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined }
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  }
 ): Promise<Page<ClientSessionRepresentation>> {
   const client = await targetClient(fastify, target, target.tx);
   const listed = await readPage(
@@ -268,7 +294,10 @@ export async function pageClientSessions(
       list: `${page.list}.${client.id}.sessions`,
       limit: page.limit,
       cursor: page.cursor,
-      position: (row: ListedSession) => ({ at: row.session.createdAt, id: row.session.id }),
+      position: (row: ListedSession) => ({
+        at: row.session.createdAt,
+        id: row.session.id,
+      }),
       item: (row: ListedSession) => row,
     },
     (keyset) =>
@@ -297,7 +326,10 @@ export async function pageClientSessions(
       const own = clients.find((served) => served.oauthClientId === client.id);
       return {
         sessionId: session.id,
-        user: { id: session.userId, displayName: names.get(session.userId) ?? null },
+        user: {
+          id: session.userId,
+          displayName: names.get(session.userId) ?? null,
+        },
         signedInAt: rfc3339(session.authTime),
         firstSeenAt: rfc3339(own?.firstSeenAt ?? session.createdAt),
         expiresAt: rfc3339(session.expiresAt),
@@ -322,13 +354,14 @@ export async function revokeClientRefreshFamily(
 ): Promise<void> {
   await inTransaction(fastify, target, async (tx) => {
     const client = await targetClient(fastify, target, tx, true);
-    const revoked = await fastify.repositories.refreshTokens.revokeFamilyOfClient(
-      client.realmId,
-      client.id,
-      familyId,
-      CLIENT_ACCESS_REVOKE_REASON,
-      tx
-    );
+    const revoked =
+      await fastify.repositories.refreshTokens.revokeFamilyOfClient(
+        client.realmId,
+        client.id,
+        familyId,
+        CLIENT_ACCESS_REVOKE_REASON,
+        tx
+      );
     if (revoked === 0) throw new NotFoundError('RefreshFamily', familyId);
     await emitUserEvent(
       request,
@@ -371,13 +404,14 @@ export async function endClientSession(
       tx
     );
     if (ended === undefined) throw new NotFoundError('Session', sessionId);
-    const revoked = await fastify.repositories.refreshTokens.revokeClientFamiliesOfSignIn(
-      ended.session.userId,
-      client.id,
-      { sessionId: ended.session.id, authTime: ended.session.authTime },
-      CLIENT_ACCESS_REVOKE_REASON,
-      tx
-    );
+    const revoked =
+      await fastify.repositories.refreshTokens.revokeClientFamiliesOfSignIn(
+        ended.session.userId,
+        client.id,
+        { sessionId: ended.session.id, authTime: ended.session.authTime },
+        CLIENT_ACCESS_REVOKE_REASON,
+        tx
+      );
     await emitUserEvent(
       request,
       'urn:qauth:event:client.access_revoked:v1-rc.0',
@@ -397,7 +431,10 @@ export async function endClientSession(
  * the client's `client_id`, exactly. A developer types it before the
  * developer API revokes everything (#625).
  */
-export function confirmsClient(client: { readonly clientId: string }, typed: string): boolean {
+export function confirmsClient(
+  client: { readonly clientId: string },
+  typed: string
+): boolean {
   return typed === client.clientId;
 }
 
@@ -432,7 +469,10 @@ export async function revokeAllClientAccess(
     }
     // Codes first, as clients.disable ends them: none redeemed meanwhile
     // opens a family the revocation misses.
-    await fastify.repositories.authorizationCodes.invalidateForClient(client.id, tx);
+    await fastify.repositories.authorizationCodes.invalidateForClient(
+      client.id,
+      tx
+    );
     const reason = endReasonOf(target.caller);
     let endedSessions = 0;
     let after: string | null = null;
@@ -455,11 +495,12 @@ export async function revokeAllClientAccess(
     // redemption for the lock. Taken last, it waits for every redemption and
     // rotation in flight to commit, then revokes what they issued too. It is
     // also held only as long as this revocation of the tokens.
-    const revokedRefreshTokens = await fastify.repositories.refreshTokens.revokeAllForClient(
-      client.id,
-      CLIENT_ACCESS_REVOKE_REASON,
-      tx
-    );
+    const revokedRefreshTokens =
+      await fastify.repositories.refreshTokens.revokeAllForClient(
+        client.id,
+        CLIENT_ACCESS_REVOKE_REASON,
+        tx
+      );
     await emitUserEvent(
       request,
       'urn:qauth:event:client.access_revoked:v1-rc.0',

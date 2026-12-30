@@ -1,0 +1,90 @@
+# The account chooser's page (apps/ceremony-app/src/screens/select-account, #658) bound to its graph, for delurio's
+# browser replay (#568). What runs is the ceremony app's check server: the page and its scripts are the built app's, and
+# a stub gives the server's answers, one situation under each id (apps/ceremony-app/checks/interaction-stub.mts). So a
+# walk here proves the screens. What the server answers, each exit included, is walked on the real one by
+# apps/auth-server/src/app/account-chooser.flow.integration.test.ts.
+#
+# delur.io walks a flow with screens along its main story and to each exit, and nowhere else, so a list that could not
+# be loaded and a sign-out that leaves other accounts are that test's too, with apps/ui-checks holding the pages.
+#
+# Left to it as well, as no walk of the page shows it as the graph does:
+# - a browser with no account, a read without the flow cookie, and an answer the step does not know: the stub decides
+#   none of these
+# - an account that is not there any more: the stub signs in with every account it lists
+# - noAccountLeft: the page's script answers it at once, so there is no time to press its button
+schema: delurio-graph/0
+kind: binding
+flow: core.select-account
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+scenarios:
+  choose:
+    given:
+      {
+        accounts: several,
+        flowCookie: held,
+        listRead: answers,
+        goneSince: false,
+        answer: listed,
+        decision: select,
+        othersLeft: false,
+      }
+    vars:
+      {
+        chooser: c2VsZWN0LWFjY291bnQtdHdvLWludGVyYWN0aW9uLW8,
+        press: 'alice@example.com Signed in, last used on this browser',
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  signOutOfTheLast:
+    given:
+      {
+        accounts: one,
+        flowCookie: held,
+        listRead: answers,
+        goneSince: false,
+        answer: listed,
+        decision: signOut,
+        othersLeft: false,
+      }
+    vars:
+      {
+        chooser: c2VsZWN0LWFjY291bnQtb25lLWludGVyYWN0aW9uLW8,
+        press: 'Sign out of this account alice@example.com',
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  AUTHORIZE:
+    - goto: '{ceremonyApp}/' # the app sends the browser on; the page itself opens with READ
+  READ:
+    - goto: '{ceremonyApp}/ui/interaction/{chooser}'
+  READ_PERSONAL: [] # the page's script reads the list by itself
+  # Two buttons of a row send it: which one is the scenario's.
+  ANSWER:
+    - click: { role: button, name: '{press}' }
+
+states:
+  showingStep:
+    call: '**/personal' # held until the page that waits for the list is checked
+  account_chosen: { url: '{client}/**' }
+  sign_in_started.another_account:
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
+  sign_in_started.no_account_left:
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
+
+nodes:
+  chooserPage: { role: main }
+  needsScriptLine:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/flows/ceremony-app-select-account.json)',
+    }

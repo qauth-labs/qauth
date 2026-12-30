@@ -5,7 +5,11 @@
  * hand: the tests fail while it differs from what the generator writes.
  */
 
-import { type CallInit, callOperation, type InteractionClientOptions } from '../lib/runtime';
+import {
+  type CallInit,
+  callOperation,
+  type InteractionClientOptions,
+} from '../lib/runtime';
 
 /** The version label of the document this client was generated from. */
 export const INTERACTION_API_VERSION = 'v1-rc.0';
@@ -623,7 +627,9 @@ export interface WebauthnCreatePersonalData {
     type: 'public-key';
     /** The credential id. */
     id: string;
-    transports?: Array<'ble' | 'hybrid' | 'internal' | 'nfc' | 'smart-card' | 'usb'>;
+    transports?: Array<
+      'ble' | 'hybrid' | 'internal' | 'nfc' | 'smart-card' | 'usb'
+    >;
   }>;
 }
 
@@ -830,7 +836,7 @@ export interface UpstreamLinkAnswer {
 }
 
 export interface UpstreamLinkPersonalData {
-  /** The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown. */
+  /** The account at the provider the page is about, shortened: what the provider gave with the identity, its email address, else its user name, else its name. An email address the provider verified keeps its domain (`a…@gmail.com`); anything else is its first character alone (`a…`). The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown. */
   account?: string;
 }
 
@@ -1234,7 +1240,14 @@ export interface WalletResultParams {
   /** What the credential is for: to sign in (`sign_in`), or to be added to the account of the signed-in person (`link`). */
   purpose: 'sign_in' | 'link';
   /** How it ended: `signed_in`; `linked`, a credential added; `rebound`, the account’s own credential replaced; `conflict`, the credential is linked to another account; `rejected`; `expired`, the request ended first; `unavailable`, the realm takes no wallet credentials now. */
-  outcome: 'signed_in' | 'linked' | 'rebound' | 'conflict' | 'rejected' | 'expired' | 'unavailable';
+  outcome:
+    | 'signed_in'
+    | 'linked'
+    | 'rebound'
+    | 'conflict'
+    | 'rejected'
+    | 'expired'
+    | 'unavailable';
 }
 
 /** An answer to `urn:qauth:ia:wallet_result:v1-rc.0`. */
@@ -1501,10 +1514,15 @@ export const OPERATIONS = {
  * app's server, set it to the auth server's address; that side holds no flow
  * cookie, so it can only read the current step.
  */
-export function createInteractionClient(options: InteractionClientOptions = {}) {
+export function createInteractionClient(
+  options: InteractionClientOptions = {}
+) {
   return {
     /** Read the current step: `interactions.get`. */
-    interactionsGet: (pathParams: Operations['interactions.get']['pathParams'], init?: CallInit) =>
+    interactionsGet: (
+      pathParams: Operations['interactions.get']['pathParams'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['interactions.get']>(
         options,
         OPERATIONS['interactions.get'],

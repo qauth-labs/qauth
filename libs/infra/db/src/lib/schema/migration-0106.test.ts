@@ -17,7 +17,10 @@ import { describe, expect, it } from 'vitest';
 
 import { TABLE_GRANTS } from '../database-users/grants-map';
 import { REQUIRED_ACTION_JOB_STATES } from './required-action-jobs';
-import { REQUIRED_ACTION_REQUESTER_TYPES, USER_REQUIRED_ACTIONS } from './user-required-actions';
+import {
+  REQUIRED_ACTION_REQUESTER_TYPES,
+  USER_REQUIRED_ACTIONS,
+} from './user-required-actions';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0106_required_action_jobs';
@@ -48,7 +51,8 @@ function statementsOf(tag: string): string[] {
     .map((statement) => statement.replace(/\s+/g, ' '));
 }
 
-const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
+const list = (values: readonly string[]) =>
+  values.map((value) => `'${value}'`).join(', ');
 
 describe('migration 0106 (who asked for a required action, and bulk jobs)', () => {
   const statements = statementsOf(MIGRATION_TAG);
@@ -57,20 +61,29 @@ describe('migration 0106 (who asked for a required action, and bulk jobs)', () =
   );
 
   it('is in the journal, after 0105', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0105_id_jag_subject_links');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0105_id_jag_subject_links'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -81,7 +94,9 @@ describe('migration 0106 (who asked for a required action, and bulk jobs)', () =
       'LOCK TABLE "groups" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "user_required_actions" IN ACCESS EXCLUSIVE MODE;',
     ]);
-    expect(statements.filter((statement) => statement.startsWith('LOCK '))).toHaveLength(3);
+    expect(
+      statements.filter((statement) => statement.startsWith('LOCK '))
+    ).toHaveLength(3);
   });
 
   it('only adds: its own table, two nullable columns and their CHECK', () => {
@@ -115,7 +130,9 @@ describe('migration 0106 (who asked for a required action, and bulk jobs)', () =
     expect(create).toContain(
       `CONSTRAINT "required_action_jobs_state_known" CHECK ("required_action_jobs"."state" in (${list(REQUIRED_ACTION_JOB_STATES)}))`
     );
-    expect(create).toContain('"state" varchar(16) DEFAULT \'running\' NOT NULL');
+    expect(create).toContain(
+      '"state" varchar(16) DEFAULT \'running\' NOT NULL'
+    );
   });
 
   it('makes every member a job read count once', () => {
@@ -140,6 +157,10 @@ describe('migration 0106 (who asked for a required action, and bulk jobs)', () =
     expect(TABLE_GRANTS['required_action_jobs']).toEqual({
       admin: ['SELECT', 'INSERT', 'UPDATE'],
     });
-    expect(TABLE_GRANTS['user_required_actions']?.admin).toEqual(['SELECT', 'INSERT', 'DELETE']);
+    expect(TABLE_GRANTS['user_required_actions']?.admin).toEqual([
+      'SELECT',
+      'INSERT',
+      'DELETE',
+    ]);
   });
 });

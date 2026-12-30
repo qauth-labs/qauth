@@ -27,7 +27,9 @@
         siteKey: frame.dataset.siteKey,
         theme:
           (root.getAttribute('data-theme') ||
-            (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : '')) === 'dark'
+            (matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : '')) === 'dark'
             ? 'dark'
             : 'light',
       },
@@ -42,7 +44,8 @@
     if (data.type === 'qauth-challenge:ready') start();
     else if (data.type === 'qauth-challenge:token') {
       // A provider's token is printable ASCII, at most 4096 characters (the step's answer).
-      if (typeof data.token !== 'string' || !/^[!-~]{1,4096}$/.test(data.token)) return fail();
+      if (typeof data.token !== 'string' || !/^[!-~]{1,4096}$/.test(data.token))
+        return fail();
       token.value = data.token;
       broken.hidden = true;
       status.hidden = false;

@@ -45,7 +45,10 @@ beforeEach(() => {
 describe('listClientsHandler', () => {
   it('forwards the bearer token from the session cookie', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
-    vi.mocked(authServerClient.listClients).mockResolvedValue({ ok: true, data: { clients: [] } });
+    vi.mocked(authServerClient.listClients).mockResolvedValue({
+      ok: true,
+      data: { clients: [] },
+    });
 
     const result = await listClientsHandler();
     expect(result.ok).toBe(true);
@@ -80,7 +83,10 @@ describe('getClientHandler', () => {
     });
 
     const result = await getClientHandler({ data: { id: 'row-1' } });
-    expect(authServerClient.getClient).toHaveBeenCalledWith('dev-token', 'row-1');
+    expect(authServerClient.getClient).toHaveBeenCalledWith(
+      'dev-token',
+      'row-1'
+    );
     expect(result.ok).toBe(false);
   });
 });
@@ -95,7 +101,10 @@ describe('createClientHandler', () => {
 
     const result = await createClientHandler({ data: { name: 'My App' } });
     expect(result.ok).toBe(true);
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
   });
 
   it('does not set no-store on a failed create', async () => {
@@ -118,7 +127,9 @@ describe('updateClientHandler', () => {
       data: { name: 'New' } as never,
     });
 
-    await updateClientHandler({ data: { id: 'row-1', patch: { name: 'New' } } });
+    await updateClientHandler({
+      data: { id: 'row-1', patch: { name: 'New' } },
+    });
     expect(authServerClient.updateClient).toHaveBeenCalledWith(
       'dev-token',
       'row-1',
@@ -149,11 +160,17 @@ describe('updateClientHandler', () => {
 describe('deleteClientHandler', () => {
   it('returns ok on a successful delete', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
-    vi.mocked(authServerClient.deleteClient).mockResolvedValue({ ok: true, data: null });
+    vi.mocked(authServerClient.deleteClient).mockResolvedValue({
+      ok: true,
+      data: null,
+    });
 
     const result = await deleteClientHandler({ data: { id: 'row-1' } });
     expect(result.ok).toBe(true);
-    expect(authServerClient.deleteClient).toHaveBeenCalledWith('dev-token', 'row-1');
+    expect(authServerClient.deleteClient).toHaveBeenCalledWith(
+      'dev-token',
+      'row-1'
+    );
   });
 
   it('returns UNAUTHENTICATED when not logged in', async () => {
@@ -168,23 +185,37 @@ describe('deleteClientHandler', () => {
 describe('GET handlers set no-store', () => {
   it('listClientsHandler marks the list non-cacheable', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
-    vi.mocked(authServerClient.listClients).mockResolvedValue({ ok: true, data: { clients: [] } });
+    vi.mocked(authServerClient.listClients).mockResolvedValue({
+      ok: true,
+      data: { clients: [] },
+    });
     await listClientsHandler();
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
   });
 
   it('getClientHandler marks the response non-cacheable', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
-    vi.mocked(authServerClient.getClient).mockResolvedValue({ ok: true, data: {} as never });
+    vi.mocked(authServerClient.getClient).mockResolvedValue({
+      ok: true,
+      data: {} as never,
+    });
     await getClientHandler({ data: { id: 'row-1' } });
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
   });
 });
 
 describe('ended-session short-circuit applies to mutations too', () => {
   it('updateClientHandler returns UNAUTHENTICATED without a network call', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(null);
-    const result = await updateClientHandler({ data: { id: 'row-1', patch: { name: 'x' } } });
+    const result = await updateClientHandler({
+      data: { id: 'row-1', patch: { name: 'x' } },
+    });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('UNAUTHENTICATED');
     expect(authServerClient.updateClient).not.toHaveBeenCalled();
@@ -193,51 +224,80 @@ describe('ended-session short-circuit applies to mutations too', () => {
 
 describe('normalizeCreateInput — input caps & enum validation', () => {
   it('accepts a minimal valid payload', () => {
-    expect(normalizeCreateInput({ name: '  My App  ' })).toEqual({ name: 'My App' });
+    expect(normalizeCreateInput({ name: '  My App  ' })).toEqual({
+      name: 'My App',
+    });
   });
 
   it('rejects a missing/blank name', () => {
-    expect(() => normalizeCreateInput({ name: '   ' })).toThrow(/name is required/i);
-  });
-
-  it('rejects an over-length name', () => {
-    expect(() => normalizeCreateInput({ name: 'a'.repeat(256) })).toThrow(/at most 255/i);
-  });
-
-  it('rejects an over-length description', () => {
-    expect(() => normalizeCreateInput({ name: 'ok', description: 'd'.repeat(2001) })).toThrow(
-      /at most 2000/i
+    expect(() => normalizeCreateInput({ name: '   ' })).toThrow(
+      /name is required/i
     );
   });
 
+  it('rejects an over-length name', () => {
+    expect(() => normalizeCreateInput({ name: 'a'.repeat(256) })).toThrow(
+      /at most 255/i
+    );
+  });
+
+  it('rejects an over-length description', () => {
+    expect(() =>
+      normalizeCreateInput({ name: 'ok', description: 'd'.repeat(2001) })
+    ).toThrow(/at most 2000/i);
+  });
+
   it('rejects too many redirect URIs', () => {
-    const redirectUris = Array.from({ length: 51 }, (_, i) => `https://app.example.com/cb${i}`);
-    expect(() => normalizeCreateInput({ name: 'ok', redirectUris })).toThrow(/at most 50 entries/i);
+    const redirectUris = Array.from(
+      { length: 51 },
+      (_, i) => `https://app.example.com/cb${i}`
+    );
+    expect(() => normalizeCreateInput({ name: 'ok', redirectUris })).toThrow(
+      /at most 50 entries/i
+    );
   });
 
   it('rejects an over-length redirect URI', () => {
     expect(() =>
-      normalizeCreateInput({ name: 'ok', redirectUris: [`https://x/${'a'.repeat(2001)}`] })
+      normalizeCreateInput({
+        name: 'ok',
+        redirectUris: [`https://x/${'a'.repeat(2001)}`],
+      })
     ).toThrow(/at most 2000 characters/i);
   });
 
   it('rejects too many scopes', () => {
     const scopes = Array.from({ length: 101 }, (_, i) => `scope${i}`);
-    expect(() => normalizeCreateInput({ name: 'ok', scopes })).toThrow(/at most 100 entries/i);
+    expect(() => normalizeCreateInput({ name: 'ok', scopes })).toThrow(
+      /at most 100 entries/i
+    );
   });
 
   it('surfaces an unknown grant type instead of silently dropping it', () => {
     expect(() =>
-      normalizeCreateInput({ name: 'ok', grantTypes: ['authorization_code', 'password'] })
+      normalizeCreateInput({
+        name: 'ok',
+        grantTypes: ['authorization_code', 'password'],
+      })
     ).toThrow(/unknown grant type/i);
   });
 
   it('sends the response types the grants allow: code with authorization_code, none without', () => {
     expect(
-      normalizeCreateInput({ name: 'tv', grantTypes: [DEVICE_CODE_GRANT, 'refresh_token'] })
-    ).toEqual({ name: 'tv', grantTypes: [DEVICE_CODE_GRANT, 'refresh_token'], responseTypes: [] });
+      normalizeCreateInput({
+        name: 'tv',
+        grantTypes: [DEVICE_CODE_GRANT, 'refresh_token'],
+      })
+    ).toEqual({
+      name: 'tv',
+      grantTypes: [DEVICE_CODE_GRANT, 'refresh_token'],
+      responseTypes: [],
+    });
     expect(
-      normalizeCreateInput({ name: 'web', grantTypes: ['authorization_code', 'refresh_token'] })
+      normalizeCreateInput({
+        name: 'web',
+        grantTypes: ['authorization_code', 'refresh_token'],
+      })
     ).toEqual({
       name: 'web',
       grantTypes: ['authorization_code', 'refresh_token'],
@@ -246,31 +306,35 @@ describe('normalizeCreateInput — input caps & enum validation', () => {
   });
 
   it('surfaces an unknown token endpoint auth method', () => {
-    expect(() => normalizeCreateInput({ name: 'ok', tokenEndpointAuthMethod: 'magic' })).toThrow(
-      /unknown token endpoint auth method/i
-    );
+    expect(() =>
+      normalizeCreateInput({ name: 'ok', tokenEndpointAuthMethod: 'magic' })
+    ).toThrow(/unknown token endpoint auth method/i);
   });
 });
 
 describe('normalizeUpdateInput — input caps & enum validation', () => {
   it('passes a short ETag through as ifMatch, and drops anything else', () => {
-    expect(normalizeUpdateInput({ id: 'row-1', name: 'x', ifMatch: '"v1"' })).toEqual({
+    expect(
+      normalizeUpdateInput({ id: 'row-1', name: 'x', ifMatch: '"v1"' })
+    ).toEqual({
       id: 'row-1',
       patch: { name: 'x' },
       ifMatch: '"v1"',
     });
     for (const ifMatch of [42, '', 'x'.repeat(257)]) {
-      expect(normalizeUpdateInput({ id: 'row-1', name: 'x', ifMatch })).toEqual({
-        id: 'row-1',
-        patch: { name: 'x' },
-      });
+      expect(normalizeUpdateInput({ id: 'row-1', name: 'x', ifMatch })).toEqual(
+        {
+          id: 'row-1',
+          patch: { name: 'x' },
+        }
+      );
     }
   });
 
   it('rejects an over-length name', () => {
-    expect(() => normalizeUpdateInput({ id: 'row-1', name: 'a'.repeat(256) })).toThrow(
-      /at most 255/i
-    );
+    expect(() =>
+      normalizeUpdateInput({ id: 'row-1', name: 'a'.repeat(256) })
+    ).toThrow(/at most 255/i);
   });
 
   it('clears the description when an empty string is given', () => {
@@ -281,15 +345,17 @@ describe('normalizeUpdateInput — input caps & enum validation', () => {
   });
 
   it('sends the response types the new grants allow, so a client can drop authorization_code', () => {
-    expect(normalizeUpdateInput({ id: 'row-1', grantTypes: [DEVICE_CODE_GRANT] })).toEqual({
+    expect(
+      normalizeUpdateInput({ id: 'row-1', grantTypes: [DEVICE_CODE_GRANT] })
+    ).toEqual({
       id: 'row-1',
       patch: { grantTypes: [DEVICE_CODE_GRANT], responseTypes: [] },
     });
   });
 
   it('surfaces an unknown grant type', () => {
-    expect(() => normalizeUpdateInput({ id: 'row-1', grantTypes: ['nope'] })).toThrow(
-      /unknown grant type/i
-    );
+    expect(() =>
+      normalizeUpdateInput({ id: 'row-1', grantTypes: ['nope'] })
+    ).toThrow(/unknown grant type/i);
   });
 });

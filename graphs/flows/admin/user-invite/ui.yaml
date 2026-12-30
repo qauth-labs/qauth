@@ -41,7 +41,7 @@ nodes:
       - invitedMailed
       - invitedWithoutMail
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:66
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:87
   heading:
     type: text
     component: Heading
@@ -56,7 +56,7 @@ nodes:
       - notMade
       - invitedMailed
       - invitedWithoutMail
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
 
   # Shown while no form and no review is open.
   inviteButton:
@@ -67,7 +67,7 @@ nodes:
     text: { key: UserInvite.open }
     emits: INVITE
     in: [listShown, invitedMailed, invitedWithoutMail]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:212
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:257
 
   # The outcome of an invitation.
   outcome:
@@ -77,13 +77,13 @@ nodes:
     tone: success
     text: { key: UserInvite.invited, params: { person: person } }
     in: [invitedMailed, invitedWithoutMail]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:349
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:414
   outcomeMail:
     type: text
     component: Text
     text: { oneOf: [UserInvite.mailed, UserInvite.noMail] }
     in: [invitedMailed, invitedWithoutMail]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:418
   openAccount:
     type: action
     component: LinkButton
@@ -92,7 +92,7 @@ nodes:
     text: { key: UserInvite.openAccount }
     emits: NAVIGATE
     in: [invitedMailed, invitedWithoutMail]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:423
 
   # The form.
   formHeading:
@@ -101,13 +101,13 @@ nodes:
     role: heading
     text: { key: UserInvite.heading }
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:275
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:336
   formBody:
     type: text
     component: Text
     text: { key: UserInvite.body }
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:339
   firstNameField:
     type: field
     component: TextField
@@ -115,7 +115,7 @@ nodes:
     text: { key: UserInvite.firstName }
     value: { literal: '' }
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:281
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:344
   lastNameField:
     type: field
     component: TextField
@@ -123,7 +123,7 @@ nodes:
     text: { key: UserInvite.lastName }
     value: { literal: '' }
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:292
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:355
   emailField:
     type: field
     component: TextField
@@ -131,20 +131,20 @@ nodes:
     text: { key: UserInvite.email }
     value: { literal: '' }
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:303
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:366
   # The field's description: the help, or why the address is refused.
   emailHelp:
     type: text
     component: Text
     text: { key: UserInvite.emailHelp }
     in: [inviting]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:377
   emailInvalid:
     type: text
     component: Text
     text: { key: UserInvite.emailInvalid }
     in: [addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:377
   reviewButton:
     type: action
     component: Button
@@ -154,7 +154,7 @@ nodes:
     text: { key: UserInvite.review }
     emits: REVIEW
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:324
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:389
   formCancel:
     type: action
     component: Button
@@ -164,7 +164,7 @@ nodes:
     text: { key: UserInvite.cancel }
     emits: CANCEL
     in: [inviting, addressRefused]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:327
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:392
 
   # The review: the invitation's diff, a write.
   reviewHeading:
@@ -173,14 +173,14 @@ nodes:
     role: heading
     text: { key: UserInvite.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserInvite.changesCaption }
     in: [reviewing, saving, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -191,7 +191,7 @@ nodes:
     emits: SAVE
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -202,7 +202,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the invitation was not made: the admin API refused it, or the session ended.
   notMadeAlert:
     type: alert
@@ -211,7 +211,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserInvite.refusedChange, UserInvite.signedOut] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 rules:
   - id: no-password-set-by-an-admin

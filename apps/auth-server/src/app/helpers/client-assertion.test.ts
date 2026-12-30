@@ -1,6 +1,15 @@
-import { InvalidClientError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clientSecretsStub } from '../../testing/client-secrets';
@@ -99,7 +108,9 @@ function fastifyStub(client: ClientRow | null) {
       store.set(k, v);
       return 'OK';
     }),
-    del: vi.fn(async (...keys: string[]) => keys.filter((k) => store.delete(k)).length),
+    del: vi.fn(
+      async (...keys: string[]) => keys.filter((k) => store.delete(k)).length
+    ),
   };
   return {
     redis,
@@ -126,7 +137,10 @@ function asFastify(stub: ReturnType<typeof fastifyStub>): FastifyInstance {
   return stub as unknown as FastifyInstance;
 }
 
-function creds(assertion: string, overrides: Partial<ClientAssertionCredentials> = {}) {
+function creds(
+  assertion: string,
+  overrides: Partial<ClientAssertionCredentials> = {}
+) {
   return {
     assertionType: ASSERTION_TYPE,
     assertion,
@@ -165,7 +179,10 @@ interface AssertionOptions {
 async function makeAssertion(options: AssertionOptions = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const jwt = new SignJWT({})
-    .setProtectedHeader({ alg: options.alg ?? 'ES256', ...(options.extraHeader ?? {}) })
+    .setProtectedHeader({
+      alg: options.alg ?? 'ES256',
+      ...(options.extraHeader ?? {}),
+    })
     .setIssuer(options.iss ?? CLIENT_ID)
     .setSubject(options.sub ?? CLIENT_ID)
     .setAudience(options.aud ?? ISSUER)
@@ -191,13 +208,20 @@ describe('authenticateClientAssertion — accepted', () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion();
 
-    const client = await authenticateClientAssertion(asFastify(stub), REALM, creds(assertion));
+    const client = await authenticateClientAssertion(
+      asFastify(stub),
+      REALM,
+      creds(assertion)
+    );
 
     expect(client.clientId).toBe(CLIENT_ID);
   });
 
   it("takes the audience from the request realm's issuer, not from JWT_ISSUER (ADR-019 Decision 1, #490)", async () => {
-    const realmB = testRealm({ id: 'realm-b', issuer: 'https://b.example.com' });
+    const realmB = testRealm({
+      id: 'realm-b',
+      issuer: 'https://b.example.com',
+    });
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
 
     await expect(
@@ -209,7 +233,11 @@ describe('authenticateClientAssertion — accepted', () => {
     ).resolves.toMatchObject({ clientId: CLIENT_ID });
     // An assertion for another realm's issuer is refused at realm B.
     await expect(
-      authenticateClientAssertion(asFastify(stub), realmB, creds(await makeAssertion()))
+      authenticateClientAssertion(
+        asFastify(stub),
+        realmB,
+        creds(await makeAssertion())
+      )
     ).rejects.toBeInstanceOf(InvalidClientError);
     expect(stub.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
       'realm-b',
@@ -248,7 +276,11 @@ describe('authenticateClientAssertion — accepted', () => {
     const assertion = await makeAssertion();
 
     await expect(
-      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion, { clientId: CLIENT_ID }))
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(assertion, { clientId: CLIENT_ID })
+      )
     ).resolves.toMatchObject({ clientId: CLIENT_ID });
   });
 
@@ -295,18 +327,35 @@ describe('authenticateClientAssertion — accepted', () => {
   it.each([
     ['suspended', { suspended: true }],
     ['switched off', { enabled: false }],
-  ])('refuses a client %s while its jwks_uri was fetched', async (_what, change) => {
-    const row = clientRow({ jwks: null, jwksUri: 'https://client.example.com/jwks.json' });
-    const stub = fastifyStub(row);
-    egressGet.mockImplementation(async () => {
-      stub.repositories.oauthClients.findByClientId.mockResolvedValue({ ...row, ...change });
-      return { status: 200, body: JSON.stringify({ keys: [es256Jwk] }), headers: {} };
-    });
+  ])(
+    'refuses a client %s while its jwks_uri was fetched',
+    async (_what, change) => {
+      const row = clientRow({
+        jwks: null,
+        jwksUri: 'https://client.example.com/jwks.json',
+      });
+      const stub = fastifyStub(row);
+      egressGet.mockImplementation(async () => {
+        stub.repositories.oauthClients.findByClientId.mockResolvedValue({
+          ...row,
+          ...change,
+        });
+        return {
+          status: 200,
+          body: JSON.stringify({ keys: [es256Jwk] }),
+          headers: {},
+        };
+      });
 
-    await expect(
-      authenticateClientAssertion(asFastify(stub), REALM, creds(await makeAssertion()))
-    ).rejects.toBeInstanceOf(InvalidClientError);
-  });
+      await expect(
+        authenticateClientAssertion(
+          asFastify(stub),
+          REALM,
+          creds(await makeAssertion())
+        )
+      ).rejects.toBeInstanceOf(InvalidClientError);
+    }
+  );
 });
 
 /* -------------------------------------------------------------------------- */
@@ -325,7 +374,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
   it('rejects an `aud` array that holds the issuer next to another value', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
-    const assertion = await makeAssertion({ aud: [ISSUER, 'https://other.example.com'] });
+    const assertion = await makeAssertion({
+      aud: [ISSUER, 'https://other.example.com'],
+    });
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
@@ -343,7 +394,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
   it('rejects a wrong audience (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
-    const assertion = await makeAssertion({ aud: 'https://evil.example.com/oauth/token' });
+    const assertion = await makeAssertion({
+      aud: 'https://evil.example.com/oauth/token',
+    });
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
@@ -352,7 +405,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
   it('rejects an assertion whose aud is another authorization server path on the same host', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
-    const assertion = await makeAssertion({ aud: `${ISSUER}/oauth/introspect` });
+    const assertion = await makeAssertion({
+      aud: `${ISSUER}/oauth/introspect`,
+    });
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
@@ -397,16 +452,23 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/lifetime exceeds/),
+    });
   });
 
   it('rejects an assertion whose iss and sub disagree (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
-    const assertion = await makeAssertion({ iss: CLIENT_ID, sub: 'someone-else' });
+    const assertion = await makeAssertion({
+      iss: CLIENT_ID,
+      sub: 'someone-else',
+    });
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/iss and sub/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/iss and sub/),
+    });
   });
 
   it('rejects an assertion with no sub at all', async () => {
@@ -422,7 +484,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/iss and sub/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/iss and sub/),
+    });
   });
 
   it('rejects a body client_id that disagrees with the assertion subject (FiPA draft-04 §5.1)', async () => {
@@ -435,7 +499,9 @@ describe('authenticateClientAssertion — rejected', () => {
         REALM,
         creds(assertion, { clientId: 'a-different-client' })
       )
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/does not match/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/does not match/),
+    });
   });
 
   it('rejects an unknown client', async () => {
@@ -448,7 +514,9 @@ describe('authenticateClientAssertion — rejected', () => {
   });
 
   it('rejects an operator-suspended client (ANT-2026-DR5XI3LV)', async () => {
-    const stub = fastifyStub(clientRow({ suspended: true, jwks: jwkSet(es256Jwk) }));
+    const stub = fastifyStub(
+      clientRow({ suspended: true, jwks: jwkSet(es256Jwk) })
+    );
     const assertion = await makeAssertion();
 
     await expect(
@@ -457,7 +525,9 @@ describe('authenticateClientAssertion — rejected', () => {
   });
 
   it('rejects a disabled client', async () => {
-    const stub = fastifyStub(clientRow({ enabled: false, jwks: jwkSet(es256Jwk) }));
+    const stub = fastifyStub(
+      clientRow({ enabled: false, jwks: jwkSet(es256Jwk) })
+    );
     const assertion = await makeAssertion();
 
     await expect(
@@ -471,13 +541,16 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/signature or claims/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/signature or claims/),
+    });
   });
 
   it('rejects `alg: none`', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const now = Math.floor(Date.now() / 1000);
-    const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const b64 = (o: unknown) =>
+      Buffer.from(JSON.stringify(o)).toString('base64url');
     const unsigned = `${b64({ alg: 'none' })}.${b64({
       iss: CLIENT_ID,
       sub: CLIENT_ID,
@@ -489,7 +562,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(unsigned))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/alg is not permitted/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/alg is not permitted/),
+    });
   });
 
   it('rejects an HS256 assertion (MAC algorithms are never accepted)', async () => {
@@ -503,12 +578,20 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/alg is not permitted/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/alg is not permitted/),
+    });
   });
 
   // CIMD -03 §5, RFC 8725 §3.11 (#1178): a JWT typed for another purpose never
   // authenticates a client, and is refused before the client is looked up.
-  it.each([['at+jwt'], ['dpop+jwt'], ['logout+jwt'], ['application/secevent+jwt'], [42]])(
+  it.each([
+    ['at+jwt'],
+    ['dpop+jwt'],
+    ['logout+jwt'],
+    ['application/secevent+jwt'],
+    [42],
+  ])(
     'rejects an assertion whose typ names another kind of JWT (%s)',
     async (typ) => {
       const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
@@ -524,7 +607,9 @@ describe('authenticateClientAssertion — rejected', () => {
       expect((refusal as InvalidClientError).errorDescription).toBe(
         'client_assertion typ names another kind of JWT'
       );
-      expect(stub.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+      expect(
+        stub.repositories.oauthClients.findByClientId
+      ).not.toHaveBeenCalled();
     }
   );
 
@@ -539,7 +624,9 @@ describe('authenticateClientAssertion — rejected', () => {
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
     ).rejects.toMatchObject({
-      errorDescription: expect.stringMatching(/must not carry its own key material/),
+      errorDescription: expect.stringMatching(
+        /must not carry its own key material/
+      ),
     });
   });
 
@@ -552,7 +639,9 @@ describe('authenticateClientAssertion — rejected', () => {
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
     ).rejects.toMatchObject({
-      errorDescription: expect.stringMatching(/must not carry its own key material/),
+      errorDescription: expect.stringMatching(
+        /must not carry its own key material/
+      ),
     });
   });
 
@@ -565,7 +654,9 @@ describe('authenticateClientAssertion — rejected', () => {
     ).resolves.toBeDefined();
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/already been used/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/already been used/),
+    });
   });
 
   // Regression (ANT-2026-D8J0C6IS): the verifier grants the clock-skew leeway
@@ -587,7 +678,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
     const [, , , ttlSeconds] = defined(stub.redis.set.mock.calls[0]);
     const acceptableFor =
-      skew + CLIENT_ASSERTION_MAX_LIFETIME_SECONDS + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS;
+      skew +
+      CLIENT_ASSERTION_MAX_LIFETIME_SECONDS +
+      CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS;
     // 1 s of slack for a second boundary between `now` here and in the verifier.
     expect(ttlSeconds).toBeGreaterThanOrEqual(acceptableFor - 1);
   });
@@ -609,20 +702,27 @@ describe('authenticateClientAssertion — rejected', () => {
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
     ).rejects.toMatchObject({
-      errorDescription: expect.stringMatching(/replay protection is unavailable/),
+      errorDescription: expect.stringMatching(
+        /replay protection is unavailable/
+      ),
     });
   });
 
   it('rejects a client_secret_post client presenting an assertion', async () => {
     const stub = fastifyStub(
-      clientRow({ tokenEndpointAuthMethod: 'client_secret_post', jwks: jwkSet(es256Jwk) })
+      clientRow({
+        tokenEndpointAuthMethod: 'client_secret_post',
+        jwks: jwkSet(es256Jwk),
+      })
     );
     const assertion = await makeAssertion();
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
     ).rejects.toMatchObject({
-      errorDescription: expect.stringMatching(/not registered for private_key_jwt/),
+      errorDescription: expect.stringMatching(
+        /not registered for private_key_jwt/
+      ),
     });
   });
 
@@ -635,19 +735,26 @@ describe('authenticateClientAssertion — rejected', () => {
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
     ).rejects.toMatchObject({
-      errorDescription: expect.stringMatching(/not registered for private_key_jwt/),
+      errorDescription: expect.stringMatching(
+        /not registered for private_key_jwt/
+      ),
     });
   });
 
   it('rejects a client that registered both jwks and jwks_uri', async () => {
     const stub = fastifyStub(
-      clientRow({ jwks: jwkSet(es256Jwk), jwksUri: 'https://client.example.com/jwks.json' })
+      clientRow({
+        jwks: jwkSet(es256Jwk),
+        jwksUri: 'https://client.example.com/jwks.json',
+      })
     );
     const assertion = await makeAssertion();
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/mutually exclusive/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/mutually exclusive/),
+    });
   });
 
   it('rejects a client that registered neither jwks nor jwks_uri', async () => {
@@ -656,12 +763,17 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/no registered jwks/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/no registered jwks/),
+    });
   });
 
   it('rejects a jwks_uri that resolves to a private address', async () => {
     const stub = fastifyStub(
-      clientRow({ jwks: null, jwksUri: 'https://internal.example.com/jwks.json' })
+      clientRow({
+        jwks: null,
+        jwksUri: 'https://internal.example.com/jwks.json',
+      })
     );
     egressGet.mockRejectedValue(
       blockedEgress('host resolves to a non-public address (169.254.169.254)')
@@ -670,7 +782,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/jwks_uri fetch blocked/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/jwks_uri fetch blocked/),
+    });
   });
 
   it('rejects a jwks_uri document that is not a 200', async () => {
@@ -682,7 +796,9 @@ describe('authenticateClientAssertion — rejected', () => {
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/returned 404/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/returned 404/),
+    });
   });
 
   it('rejects a registered key set that leaks a private component', async () => {
@@ -698,7 +814,9 @@ describe('authenticateClientAssertion — rejected', () => {
   });
 
   it('rejects a registered key set containing a symmetric key', async () => {
-    const stub = fastifyStub(clientRow({ jwks: jwkSet({ kty: 'oct' } as JWK) }));
+    const stub = fastifyStub(
+      clientRow({ jwks: jwkSet({ kty: 'oct' } as JWK) })
+    );
     const assertion = await makeAssertion();
 
     await expect(
@@ -739,10 +857,14 @@ describe('authenticateClientAssertion — rejected', () => {
       authenticateClientAssertion(
         asFastify(stub),
         REALM,
-        creds(assertion, { assertionType: 'urn:ietf:params:oauth:grant-type:jwt-bearer' })
+        creds(assertion, {
+          assertionType: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        })
       )
     ).rejects.toMatchObject({
-      errorDescription: expect.stringMatching(/unsupported client_assertion_type/),
+      errorDescription: expect.stringMatching(
+        /unsupported client_assertion_type/
+      ),
     });
   });
 
@@ -758,7 +880,10 @@ describe('authenticateClientAssertion — rejected', () => {
     // Burning a jti before verification would let an unauthenticated caller
     // invalidate assertions the real client is about to send.
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
-    const forged = await makeAssertion({ jti: 'shared-jti', key: otherKeys.privateKey });
+    const forged = await makeAssertion({
+      jti: 'shared-jti',
+      key: otherKeys.privateKey,
+    });
 
     await expect(
       authenticateClientAssertion(asFastify(stub), REALM, creds(forged))
@@ -804,11 +929,15 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
   async function materialise() {
     const stub = fastifyStub(null);
     let stored: ClientRow | null = null;
-    stub.repositories.oauthClients.findByClientId.mockImplementation(async () => stored);
-    stub.repositories.oauthClients.upsertCimdClient.mockImplementation(async (row: ClientRow) => {
-      stored = { ...row, id: 'row-cimd', audience: null };
-      return stored;
-    });
+    stub.repositories.oauthClients.findByClientId.mockImplementation(
+      async () => stored
+    );
+    stub.repositories.oauthClients.upsertCimdClient.mockImplementation(
+      async (row: ClientRow) => {
+        stored = { ...row, id: 'row-cimd', audience: null };
+        return stored;
+      }
+    );
     egressGet.mockResolvedValue(cimdDocument(es256Jwk));
 
     await expect(
@@ -838,7 +967,9 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
 
   it('follows a key rotation in the document', async () => {
     const stub = await materialise();
-    egressGet.mockResolvedValue(cimdDocument(await exportJWK(otherKeys.publicKey)));
+    egressGet.mockResolvedValue(
+      cimdDocument(await exportJWK(otherKeys.publicKey))
+    );
 
     await expect(
       authenticateClientAssertion(
@@ -909,7 +1040,9 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
       )
     ).rejects.toThrow(InvalidClientError);
     expect(egressGet).not.toHaveBeenCalled();
-    expect(stub.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledTimes(1);
+    expect(
+      stub.repositories.oauthClients.upsertCimdClient
+    ).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a URL client_id never seen before, fetching nothing, when only stored clients may authenticate (#626)', async () => {
@@ -926,7 +1059,9 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
       )
     ).rejects.toThrow(InvalidClientError);
     expect(egressGet).not.toHaveBeenCalled();
-    expect(stub.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+    expect(
+      stub.repositories.oauthClients.upsertCimdClient
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -944,7 +1079,11 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
         client_id: CIMD_ID,
         client_name: 'Example',
         redirect_uris: ['https://app.example.com/cb'],
-        grant_types: ['authorization_code', 'refresh_token', 'client_credentials'],
+        grant_types: [
+          'authorization_code',
+          'refresh_token',
+          'client_credentials',
+        ],
         ...fields,
       }),
       headers: {},
@@ -955,7 +1094,11 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
   function serve(doc: ReturnType<typeof document>) {
     egressGet.mockImplementation(async (_fastify: unknown, url: string) =>
       url === JWKS_URI
-        ? { status: 200, body: JSON.stringify({ keys: [es256Jwk] }), headers: {} }
+        ? {
+            status: 200,
+            body: JSON.stringify({ keys: [es256Jwk] }),
+            headers: {},
+          }
         : doc
     );
   }
@@ -964,11 +1107,15 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
   function cimdStub() {
     const stub = fastifyStub(null);
     let stored: ClientRow | null = null;
-    stub.repositories.oauthClients.findByClientId.mockImplementation(async () => stored);
-    stub.repositories.oauthClients.upsertCimdClient.mockImplementation(async (row: ClientRow) => {
-      stored = { ...row, id: 'row-cimd', audience: null };
-      return stored;
-    });
+    stub.repositories.oauthClients.findByClientId.mockImplementation(
+      async () => stored
+    );
+    stub.repositories.oauthClients.upsertCimdClient.mockImplementation(
+      async (row: ClientRow) => {
+        stored = { ...row, id: 'row-cimd', audience: null };
+        return stored;
+      }
+    );
     return stub;
   }
 
@@ -988,9 +1135,15 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
     params: Record<string, string>,
     authorization?: string
   ) =>
-    authenticateClientRequest(asFastify(stub), REALM, request(authorization), params, {
-      allowPublic: true,
-    });
+    authenticateClientRequest(
+      asFastify(stub),
+      REALM,
+      request(authorization),
+      params,
+      {
+        allowPublic: true,
+      }
+    );
 
   it('serves ["none", "private_key_jwt"] with a jwks_uri as a private_key_jwt client, which must authenticate', async () => {
     serve(
@@ -1002,14 +1155,21 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
     const stub = cimdStub();
 
     // Without an assertion: invalid_client, never a public client.
-    await expect(authenticate(stub, { client_id: CIMD_ID })).rejects.toBeInstanceOf(
-      InvalidClientError
-    );
-    expect(stub.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledWith(
-      expect.objectContaining({ tokenEndpointAuthMethod: 'private_key_jwt', jwksUri: JWKS_URI })
+    await expect(
+      authenticate(stub, { client_id: CIMD_ID })
+    ).rejects.toBeInstanceOf(InvalidClientError);
+    expect(
+      stub.repositories.oauthClients.upsertCimdClient
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: JWKS_URI,
+      })
     );
     // With one signed by the key at the jwks_uri: authenticated.
-    await expect(authenticate(stub, await assertionParams())).resolves.toMatchObject({
+    await expect(
+      authenticate(stub, await assertionParams())
+    ).resolves.toMatchObject({
       clientId: CIMD_ID,
       tokenEndpointAuthMethod: 'private_key_jwt',
     });
@@ -1019,16 +1179,20 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
     serve(document({}));
     const stub = cimdStub();
 
-    await expect(authenticate(stub, { client_id: CIMD_ID })).resolves.toMatchObject({
+    await expect(
+      authenticate(stub, { client_id: CIMD_ID })
+    ).resolves.toMatchObject({
       clientId: CIMD_ID,
       tokenEndpointAuthMethod: 'none',
     });
     // An assertion, a Basic secret, a posted secret: each is invalid_client.
-    await expect(authenticate(stub, await assertionParams())).rejects.toBeInstanceOf(
+    await expect(
+      authenticate(stub, await assertionParams())
+    ).rejects.toBeInstanceOf(InvalidClientError);
+    const basic = `Basic ${Buffer.from(`${encodeURIComponent(CIMD_ID)}:secret`).toString('base64')}`;
+    await expect(authenticate(stub, {}, basic)).rejects.toBeInstanceOf(
       InvalidClientError
     );
-    const basic = `Basic ${Buffer.from(`${encodeURIComponent(CIMD_ID)}:secret`).toString('base64')}`;
-    await expect(authenticate(stub, {}, basic)).rejects.toBeInstanceOf(InvalidClientError);
     await expect(
       authenticate(stub, { client_id: CIMD_ID, client_secret: 'secret' })
     ).rejects.toBeInstanceOf(InvalidClientError);
@@ -1038,46 +1202,65 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
   it.each([
     [
       'only methods QAuth does not support',
-      { token_endpoint_auth_methods_supported: ['client_secret_basic', 'tls_client_auth'] },
+      {
+        token_endpoint_auth_methods_supported: [
+          'client_secret_basic',
+          'tls_client_auth',
+        ],
+      },
     ],
     [
       'private_key_jwt without jwks or jwks_uri',
       { token_endpoint_auth_methods_supported: ['private_key_jwt'] },
     ],
-  ])('answers invalid_client for a document with %s', async (_label, fields) => {
-    serve(document(fields));
-    const stub = cimdStub();
+  ])(
+    'answers invalid_client for a document with %s',
+    async (_label, fields) => {
+      serve(document(fields));
+      const stub = cimdStub();
 
-    await expect(authenticate(stub, { client_id: CIMD_ID })).rejects.toBeInstanceOf(
-      InvalidClientError
-    );
-    await expect(authenticate(stub, await assertionParams())).rejects.toBeInstanceOf(
-      InvalidClientError
-    );
-    expect(stub.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
-  });
+      await expect(
+        authenticate(stub, { client_id: CIMD_ID })
+      ).rejects.toBeInstanceOf(InvalidClientError);
+      await expect(
+        authenticate(stub, await assertionParams())
+      ).rejects.toBeInstanceOf(InvalidClientError);
+      expect(
+        stub.repositories.oauthClients.upsertCimdClient
+      ).not.toHaveBeenCalled();
+    }
+  );
 
   it('answers 503 for a document that cannot be fetched now, and keeps serving a valid copy it holds', async () => {
     const stub = cimdStub();
     egressGet.mockRejectedValue(failedEgress('timed out'));
 
-    await expect(authenticate(stub, { client_id: CIMD_ID })).rejects.toBeInstanceOf(
-      TemporarilyUnavailableError
-    );
-    await expect(authenticate(stub, await assertionParams())).rejects.toBeInstanceOf(
-      TemporarilyUnavailableError
-    );
+    await expect(
+      authenticate(stub, { client_id: CIMD_ID })
+    ).rejects.toBeInstanceOf(TemporarilyUnavailableError);
+    await expect(
+      authenticate(stub, await assertionParams())
+    ).rejects.toBeInstanceOf(TemporarilyUnavailableError);
 
     // Once fetched, a later timeout serves the copy it kept.
-    serve(document({ token_endpoint_auth_method: 'private_key_jwt', jwks_uri: JWKS_URI }));
-    await expect(authenticate(stub, await assertionParams())).resolves.toMatchObject({
+    serve(
+      document({
+        token_endpoint_auth_method: 'private_key_jwt',
+        jwks_uri: JWKS_URI,
+      })
+    );
+    await expect(
+      authenticate(stub, await assertionParams())
+    ).resolves.toMatchObject({
       clientId: CIMD_ID,
     });
     for (const key of [...stub.store.keys()]) {
       if (key.startsWith('cimd:doc:')) stub.store.delete(key);
     }
     egressGet.mockRejectedValue(failedEgress('timed out'));
-    await expect(authenticate(stub, await assertionParams())).resolves.toMatchObject({
+    await expect(
+      authenticate(stub, await assertionParams())
+    ).resolves.toMatchObject({
       clientId: CIMD_ID,
     });
   });
@@ -1116,7 +1299,9 @@ describe('authenticateClientAssertion — the stricter options (ADR-017 Decision
         ...STRICT,
         onAccepted,
       })
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/lifetime exceeds/),
+    });
     expect(onAccepted).not.toHaveBeenCalled();
     // The same assertion passes the default ceiling.
     await expect(
@@ -1129,7 +1314,12 @@ describe('authenticateClientAssertion — the stricter options (ADR-017 Decision
     const assertion = await makeAssertion({ iat: null, expOffset: 30 });
 
     await expect(
-      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), STRICT)
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(assertion),
+        STRICT
+      )
     ).rejects.toBeInstanceOf(InvalidClientError);
     // Without the option an assertion without iat is measured from now.
     await expect(
@@ -1147,7 +1337,9 @@ describe('authenticateClientAssertion — the stricter options (ADR-017 Decision
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), {
         maxLifetimeSeconds: CLIENT_ASSERTION_MAX_LIFETIME_SECONDS * 10,
       })
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/lifetime exceeds/),
+    });
   });
 
   it('refuses the token endpoint URL as aud under the stricter options too', async () => {
@@ -1155,7 +1347,12 @@ describe('authenticateClientAssertion — the stricter options (ADR-017 Decision
     const assertion = await makeAssertion({ aud: TOKEN_ENDPOINT });
 
     await expect(
-      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), STRICT)
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(assertion),
+        STRICT
+      )
     ).rejects.toBeInstanceOf(InvalidClientError);
   });
 });

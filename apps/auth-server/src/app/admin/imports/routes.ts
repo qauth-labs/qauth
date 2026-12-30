@@ -4,17 +4,31 @@ import {
   PolicyVersionConflictError,
   RealmPolicyNotFoundError,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import { REALM_FILE_FORMAT, REALM_FILE_SCHEMA_ID } from '@qauth-labs/realm-file';
-import { NotFoundError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import {
+  REALM_FILE_FORMAT,
+  REALM_FILE_SCHEMA_ID,
+} from '@qauth-labs/realm-file';
+import {
+  NotFoundError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { updateRealmPolicies } from '../../helpers/realm-policy-update';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { WORKLOAD_ISSUERS_POLICY } from '../administration/operations';
 import type { ClientCheckContext } from '../clients/operations';
 import { pathIdSchema } from '../path-id';
 import {
@@ -118,8 +132,10 @@ const sourceSchema = z
   });
 
 /** A body carries a file or names a source, not both and not neither. */
-const oneSource = (body: { readonly file?: unknown; readonly source?: unknown }): boolean =>
-  (body.file === undefined) !== (body.source === undefined);
+const oneSource = (body: {
+  readonly file?: unknown;
+  readonly source?: unknown;
+}): boolean => (body.file === undefined) !== (body.source === undefined);
 
 const ONE_SOURCE_MESSAGE =
   'carries a realm file (file) or names the sandbox to promote (source): exactly one of them';
@@ -144,7 +160,8 @@ const importRequestSchema = z
   .refine(oneSource, { message: ONE_SOURCE_MESSAGE })
   .meta({
     id: 'AdminRealmImportRequest',
-    description: 'Exactly one of file and source: the realm file, or the sandbox to promote.',
+    description:
+      'Exactly one of file and source: the realm file, or the sandbox to promote.',
   });
 
 /** A plan digest: SHA-256, base64url, unpadded. */
@@ -154,7 +171,8 @@ const PLAN_DIGEST_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const importApplyRequestSchema = z
   .strictObject({
     mode: z.literal('apply').meta({
-      description: 'apply: apply the plan of the file whose digest planDigest names.',
+      description:
+        'apply: apply the plan of the file whose digest planDigest names.',
     }),
     prune: pruneSchema,
     planDigest: z.string().regex(PLAN_DIGEST_PATTERN).meta({
@@ -167,7 +185,8 @@ const importApplyRequestSchema = z
   .refine(oneSource, { message: ONE_SOURCE_MESSAGE })
   .meta({
     id: 'AdminRealmImportApplyRequest',
-    description: 'Exactly one of file and source: the realm file, or the sandbox to promote.',
+    description:
+      'Exactly one of file and source: the realm file, or the sandbox to promote.',
   });
 
 /** `If-Match` of an apply. */
@@ -185,8 +204,12 @@ const importApplyResultSchema = z
     createdClientSecrets: z
       .array(
         z.object({
-          id: z.uuid().meta({ description: "The client's id in the admin API." }),
-          client_id: z.string().meta({ description: "The client's OAuth client_id." }),
+          id: z
+            .uuid()
+            .meta({ description: "The client's id in the admin API." }),
+          client_id: z
+            .string()
+            .meta({ description: "The client's OAuth client_id." }),
           clientSecret: z.string().meta({
             description:
               'The client secret, shown this once: only its hash is stored, and no log or audit row holds it.',
@@ -215,7 +238,9 @@ function importOperations(
   const apply = fastify.adminApi.registry.get(IMPORT_OPERATION_IDS.apply);
   if (plan === undefined && apply === undefined) return undefined;
   if (plan === undefined || apply === undefined) {
-    throw new Error('The registry holds one import operation without the other');
+    throw new Error(
+      'The registry holds one import operation without the other'
+    );
   }
   return { plan, apply };
 }
@@ -225,7 +250,8 @@ function storeRefusal(error: unknown, realmId: string): unknown {
   if (error instanceof PolicyVersionConflictError) {
     return new PlanChangedError('the realm policies moved');
   }
-  if (error instanceof RealmPolicyNotFoundError) return new NotFoundError('Realm', realmId);
+  if (error instanceof RealmPolicyNotFoundError)
+    return new NotFoundError('Realm', realmId);
   if (error instanceof PolicySecretStoreUnavailableError) {
     return new UnprocessableContentError(
       error.paths.map((path) => ({
@@ -236,7 +262,9 @@ function storeRefusal(error: unknown, realmId: string): unknown {
     );
   }
   if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
-    return new TemporarilyUnavailableError(30, { operation: IMPORT_OPERATION_IDS.apply });
+    return new TemporarilyUnavailableError(30, {
+      operation: IMPORT_OPERATION_IDS.apply,
+    });
   }
   if (error instanceof ImportApplyError) {
     return new UnprocessableContentError(
@@ -317,10 +345,15 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
-      const { plan } = await planOfRequest(request, realm, request.body as ImportRequest, {
-        operationId: IMPORT_OPERATION_IDS.plan,
-        tx: adminTransaction(request),
-      });
+      const { plan } = await planOfRequest(
+        request,
+        realm,
+        request.body as ImportRequest,
+        {
+          operationId: IMPORT_OPERATION_IDS.plan,
+          tx: adminTransaction(request),
+        }
+      );
       reply.header('cache-control', 'no-store');
       return plan;
     }
@@ -358,7 +391,16 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
         { operationId: IMPORT_OPERATION_IDS.apply, tx, applying: true }
       );
       if (plan.digest !== requestClassification(request).stateVersion) {
-        throw new PlanChangedError('the realm moved since the request was authorized');
+        throw new PlanChangedError(
+          'the realm moved since the request was authorized'
+        );
+      }
+      // The realm's row before the service accounts its entries name are read,
+      // as a service account's deletion takes it.
+      if (
+        plan.changes.some((change) => change.path === WORKLOAD_ISSUERS_POLICY)
+      ) {
+        await request.server.repositories.realms.lockPolicyRecord(realm.id, tx);
       }
       await refuseImportBeyondGranter(request, plan);
       let applied: AppliedImport;
@@ -367,7 +409,11 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
           tx,
           plan,
           adminEventActor(caller),
-          applyDependencies(request, realm.id, await importCheckContext(request, realm, plan))
+          applyDependencies(
+            request,
+            realm.id,
+            await importCheckContext(request, realm, plan)
+          )
         );
       } catch (error) {
         throw refusal(storeRefusal(error, realm.id));

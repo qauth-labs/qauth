@@ -32,7 +32,10 @@ export abstract class KeyCustodyError extends Error {
   abstract readonly code: KeyCustodyErrorCode;
 
   protected constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
+    super(
+      message,
+      options?.cause !== undefined ? { cause: options.cause } : undefined
+    );
     this.name = new.target.name;
     Object.setPrototypeOf(this, new.target.prototype);
     if (Error.captureStackTrace) {
@@ -42,7 +45,8 @@ export abstract class KeyCustodyError extends Error {
 }
 
 /** The only message a {@link KeyDecryptionError} carries. */
-export const KEY_DECRYPTION_ERROR_MESSAGE = 'Key material could not be decrypted';
+export const KEY_DECRYPTION_ERROR_MESSAGE =
+  'Key material could not be decrypted';
 
 /**
  * Wrapped key material did not authenticate: a wrong KEK, associated data that
@@ -106,12 +110,13 @@ export class KekAccessDeniedError extends KeyCustodyError {
   }
 }
 
-const KEY_CUSTODY_ERROR_CODES: ReadonlySet<unknown> = new Set<KeyCustodyErrorCode>([
-  'KEY_DECRYPTION_FAILED',
-  'KEK_UNKNOWN_REF',
-  'KEK_UNAVAILABLE',
-  'KEK_ACCESS_DENIED',
-]);
+const KEY_CUSTODY_ERROR_CODES: ReadonlySet<unknown> =
+  new Set<KeyCustodyErrorCode>([
+    'KEY_DECRYPTION_FAILED',
+    'KEK_UNKNOWN_REF',
+    'KEK_UNAVAILABLE',
+    'KEK_ACCESS_DENIED',
+  ]);
 
 /**
  * Whether `error` is a key-custody error, optionally of one `code`.
@@ -125,5 +130,7 @@ export function isKeyCustodyError(
 ): error is KeyCustodyError {
   if (!(error instanceof Error) || !('code' in error)) return false;
   const actual = (error as { code: unknown }).code;
-  return code === undefined ? KEY_CUSTODY_ERROR_CODES.has(actual) : actual === code;
+  return code === undefined
+    ? KEY_CUSTODY_ERROR_CODES.has(actual)
+    : actual === code;
 }

@@ -23,19 +23,26 @@ export interface CredentialRemovedEmailProps {
 }
 
 /** What to do for a person who did not act: someone signed in to the account. */
-function NotYou({ brand, by }: { readonly brand: MailBrand; readonly by?: 'admin' }) {
+function NotYou({
+  brand,
+  by,
+}: {
+  readonly brand: MailBrand;
+  readonly by?: 'admin';
+}) {
   if (by === 'admin') {
     return (
       <Paragraph brand={brand}>
-        If you did not ask for this, tell the administrator of this service at once.
+        If you did not ask for this, tell the administrator of this service at
+        once.
       </Paragraph>
     );
   }
   return (
     <Paragraph brand={brand}>
-      If this was not you, someone was able to sign in to your account: tell the administrator of
-      this service at once, and if you use a password, choose &quot;Forgot password&quot; on the
-      sign-in page to set a new one.
+      If this was not you, someone was able to sign in to your account: tell the
+      administrator of this service at once, and if you use a password, choose
+      &quot;Forgot password&quot; on the sign-in page to set a new one.
     </Paragraph>
   );
 }
@@ -44,7 +51,11 @@ function NotYou({ brand, by }: { readonly brand: MailBrand; readonly by?: 'admin
  * "A passkey was removed from your account". With `by: 'admin'` (#1323) it
  * says an administrator of this service removed it, not the owner.
  */
-export function PasskeyRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEmailProps) {
+export function PasskeyRemovedEmail({
+  brand,
+  baseUrl,
+  by,
+}: CredentialRemovedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -63,13 +74,18 @@ export function PasskeyRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEma
   );
 }
 
-export const PASSKEY_REMOVED_SUBJECT = 'A passkey was removed from your account';
+export const PASSKEY_REMOVED_SUBJECT =
+  'A passkey was removed from your account';
 
 /**
  * "The authenticator app was removed from your account". With `by: 'admin'`
  * (#1323) it says an administrator of this service removed it.
  */
-export function TotpRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEmailProps) {
+export function TotpRemovedEmail({
+  brand,
+  baseUrl,
+  by,
+}: CredentialRemovedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -88,4 +104,5 @@ export function TotpRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEmailP
   );
 }
 
-export const TOTP_REMOVED_SUBJECT = 'The authenticator app was removed from your account';
+export const TOTP_REMOVED_SUBJECT =
+  'The authenticator app was removed from your account';

@@ -25,10 +25,16 @@ describe('compareDirection', () => {
 
   it('places an ordered change by the order, from the loosest value to the strictest', () => {
     const laxity = ordered(['development', 'staging', 'production']);
-    expect(compareDirection(laxity, 'development', 'production')).toBe('tightening');
-    expect(compareDirection(laxity, 'staging', 'production')).toBe('tightening');
+    expect(compareDirection(laxity, 'development', 'production')).toBe(
+      'tightening'
+    );
+    expect(compareDirection(laxity, 'staging', 'production')).toBe(
+      'tightening'
+    );
     expect(compareDirection(laxity, 'production', 'staging')).toBe('loosening');
-    expect(compareDirection(laxity, 'staging', 'development')).toBe('loosening');
+    expect(compareDirection(laxity, 'staging', 'development')).toBe(
+      'loosening'
+    );
   });
 
   // Acceptance criterion of #514: an unknown direction yields a loosening.
@@ -42,19 +48,33 @@ describe('compareDirection', () => {
       null,
       undefined,
     ]) {
-      expect(compareDirection(direction as unknown as Direction, 1, 2)).toBe('loosening');
-      expect(compareDirection(direction as unknown as Direction, 2, 1)).toBe('loosening');
+      expect(compareDirection(direction as unknown as Direction, 1, 2)).toBe(
+        'loosening'
+      );
+      expect(compareDirection(direction as unknown as Direction, 2, 1)).toBe(
+        'loosening'
+      );
     }
   });
 
   it('counts a value that does not fit its direction as a loosening', () => {
     expect(compareDirection('lower-is-stricter', 10, '5')).toBe('loosening');
-    expect(compareDirection('lower-is-stricter', 10, Number.NaN)).toBe('loosening');
+    expect(compareDirection('lower-is-stricter', 10, Number.NaN)).toBe(
+      'loosening'
+    );
     expect(compareDirection('higher-is-stricter', null, 3)).toBe('loosening');
-    expect(compareDirection('true-is-stricter', 'false', true)).toBe('loosening');
-    expect(compareDirection('subset-is-stricter', ['a', 'b'], 'a')).toBe('loosening');
-    expect(compareDirection('subset-is-stricter', ['a', 'b'], ['a', 1])).toBe('loosening');
-    expect(compareDirection('superset-is-stricter', 'a', ['a', 'b'])).toBe('loosening');
+    expect(compareDirection('true-is-stricter', 'false', true)).toBe(
+      'loosening'
+    );
+    expect(compareDirection('subset-is-stricter', ['a', 'b'], 'a')).toBe(
+      'loosening'
+    );
+    expect(compareDirection('subset-is-stricter', ['a', 'b'], ['a', 1])).toBe(
+      'loosening'
+    );
+    expect(compareDirection('superset-is-stricter', 'a', ['a', 'b'])).toBe(
+      'loosening'
+    );
   });
 
   it('counts a value outside an ordered direction as a loosening, either way', () => {
@@ -64,8 +84,12 @@ describe('compareDirection', () => {
   });
 
   it('counts a set change that adds and removes as what the added entry does', () => {
-    expect(compareDirection('subset-is-stricter', ['a', 'b'], ['a', 'c'])).toBe('loosening');
-    expect(compareDirection('superset-is-stricter', ['a', 'b'], ['a', 'c'])).toBe('loosening');
+    expect(compareDirection('subset-is-stricter', ['a', 'b'], ['a', 'c'])).toBe(
+      'loosening'
+    );
+    expect(
+      compareDirection('superset-is-stricter', ['a', 'b'], ['a', 'c'])
+    ).toBe('loosening');
   });
 
   it('never calls an unchanged value a tightening of a number or a flag', () => {

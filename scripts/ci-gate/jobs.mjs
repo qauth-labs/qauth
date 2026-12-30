@@ -25,13 +25,17 @@ function main(args) {
   // name of the event that started the workflow.
   const { NEEDS, GITHUB_JOB, GITHUB_EVENT_NAME } = process.env;
   if (args.length !== 1 || !NEEDS || !GITHUB_JOB || !GITHUB_EVENT_NAME) {
-    console.error('ci-gate: usage: NEEDS=<json> node scripts/ci-gate/jobs.mjs <workflow file>');
+    console.error(
+      'ci-gate: usage: NEEDS=<json> node scripts/ci-gate/jobs.mjs <workflow file>'
+    );
     return EXIT_INPUT;
   }
+  let needs;
   let problems;
   try {
     const jobs = jobsOf(readFileSync(args[0], 'utf8'));
-    problems = jobProblems(JSON.parse(NEEDS), jobs, GITHUB_JOB, GITHUB_EVENT_NAME);
+    needs = JSON.parse(NEEDS);
+    problems = jobProblems(needs, jobs, GITHUB_JOB, GITHUB_EVENT_NAME);
   } catch (error) {
     console.error(`ci-gate: ${error.message}`);
     return EXIT_INPUT;

@@ -1,5 +1,9 @@
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
-import { APPROVAL_STATUS_PATH, isTraceId, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  APPROVAL_STATUS_PATH,
+  isTraceId,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -12,11 +16,17 @@ import {
   denyApproval,
   startApproval,
 } from '../admin/approvals/engine';
-import type { ApprovalChallenge, ApprovalFactor } from '../admin/approvals/factor';
+import type {
+  ApprovalChallenge,
+  ApprovalFactor,
+} from '../admin/approvals/factor';
 import { shownStatus } from '../admin/approvals/standing';
 import { ApprovalStateError } from './approval-required';
 import { resolveBrowserSession } from './browser-session';
-import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import {
+  ceremonyErrorPageOf,
+  ceremonyErrorPageUrl,
+} from './ceremony-error-page';
 import { html, render } from './html';
 import {
   type InteractionDecision,
@@ -80,7 +90,12 @@ import { uiStylesheetLink } from './ui-assets';
 export const APPROVAL_STEP = stepUrn('approval');
 
 /** How an approval's interaction ended, as its end page tells it. */
-export const APPROVAL_RESULTS = ['approved', 'denied', 'cancelled', 'refused'] as const;
+export const APPROVAL_RESULTS = [
+  'approved',
+  'denied',
+  'cancelled',
+  'refused',
+] as const;
 
 export type ApprovalResult = (typeof APPROVAL_RESULTS)[number];
 
@@ -118,10 +133,17 @@ function refusalOf(error: unknown): Refusal | undefined {
 }
 
 /** Log a refusal: the operator's log says why; the answer does not. */
-function logRefusal(request: FastifyRequest, refusal: Refusal, at: 'start' | 'answer'): void {
+function logRefusal(
+  request: FastifyRequest,
+  refusal: Refusal,
+  at: 'start' | 'answer'
+): void {
   const fields = { approvalPageRefused: refusal, at };
   if (refusal === 'display') {
-    request.log.error(fields, 'an approval stored display data that cannot be shown');
+    request.log.error(
+      fields,
+      'an approval stored display data that cannot be shown'
+    );
   } else if (refusal === 'no_factor') {
     request.log.warn(
       fields,
@@ -178,7 +200,10 @@ async function sessionOf(
 }
 
 /** The engine's decision for `held`, as the page hands it over. */
-function decisionOf(request: FastifyRequest, held: ApprovalRequest): ApprovalDecision {
+function decisionOf(
+  request: FastifyRequest,
+  held: ApprovalRequest
+): ApprovalDecision {
   return {
     realmId: held.realmId,
     approvalId: held.approvalId,
@@ -234,7 +259,11 @@ export async function startApprovalPage(
   }
   const interaction = await startApprovalInteraction(request, reply, {
     request: held,
-    step: approvalStep(requestRealm(request), started.challenge, started.expiresAt),
+    step: approvalStep(
+      requestRealm(request),
+      started.challenge,
+      started.expiresAt
+    ),
     expiresAt: started.expiresAt,
   });
   return { kind: 'started', id: interaction.id };
@@ -242,7 +271,10 @@ export async function startApprovalPage(
 
 /** `codePoint` escaped as the approval's display rules escape one: `\u{XXXX}`. */
 function escaped(codePoint: string): string {
-  const hex = (codePoint.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
+  const hex = (codePoint.codePointAt(0) ?? 0)
+    .toString(16)
+    .toUpperCase()
+    .padStart(4, '0');
   return `\\u{${hex}}`;
 }
 
@@ -257,10 +289,18 @@ export function interactionDisplayText(stored: string): string {
   const shown = Array.from(stored, (codePoint) =>
     codePoint === '<' || codePoint === '>' ? escaped(codePoint) : codePoint
   );
-  for (let index = 0; index < shown.length && shown[index] === ' '; index += 1) {
+  for (
+    let index = 0;
+    index < shown.length && shown[index] === ' ';
+    index += 1
+  ) {
     shown[index] = escaped(' ');
   }
-  for (let index = shown.length - 1; index >= 0 && shown[index] === ' '; index -= 1) {
+  for (
+    let index = shown.length - 1;
+    index >= 0 && shown[index] === ' ';
+    index -= 1
+  ) {
     shown[index] = escaped(' ');
   }
   return shown.join('');
@@ -288,13 +328,20 @@ export async function approvalPersonalData(
   // it by the admin API's read rule (standing.ts): its authority on the realm,
   // or its part in the approval, can be gone since the interaction started.
   // Whether it may approve is judged at the answer.
-  const approval = await approvalTheApproverMayRead(fastify, decisionOf(request, held));
-  if (approval === undefined || shownStatus(approval, Date.now()) !== 'pending') {
+  const approval = await approvalTheApproverMayRead(
+    fastify,
+    decisionOf(request, held)
+  );
+  if (
+    approval === undefined ||
+    shownStatus(approval, Date.now()) !== 'pending'
+  ) {
     throw new InteractionExpiredError();
   }
   const display = storedDisplay(approval.display);
   // The renderer never returns an empty title; a stored one is not shown.
-  if (display.title === '') throw new ApprovalRenderError('the stored display data has no title');
+  if (display.title === '')
+    throw new ApprovalRenderError('the stored display data has no title');
   const note = display.reason;
   return {
     operation: {
@@ -303,12 +350,20 @@ export async function approvalPersonalData(
       fields: display.fields.map((field) => ({
         label: interactionDisplayText(field.label),
         value: interactionDisplayText(field.value),
-        ...(field.before === undefined ? {} : { before: interactionDisplayText(field.before) }),
+        ...(field.before === undefined
+          ? {}
+          : { before: interactionDisplayText(field.before) }),
       })),
     },
     ...(note === null || note.text === ''
       ? {}
-      : { note: { type: 'quote', source: 'requester', text: interactionDisplayText(note.text) } }),
+      : {
+          note: {
+            type: 'quote',
+            source: 'requester',
+            text: interactionDisplayText(note.text),
+          },
+        }),
     ownRequest:
       approval.requesterKind === 'human' &&
       approval.requesterRealmId === held.approverRealmId &&
@@ -356,7 +411,9 @@ export async function decideApproval(
   answered: (result: Exclude<ApprovalResult, 'cancelled'>) => void
 ): Promise<InteractionDecision> {
   const held = state.request;
-  const end = (result: Exclude<ApprovalResult, 'cancelled'>): InteractionDecision => {
+  const end = (
+    result: Exclude<ApprovalResult, 'cancelled'>
+  ): InteractionDecision => {
     answered(result);
     return { kind: 'finished' };
   };
@@ -436,14 +493,20 @@ export function approvalEndUrl(
   const errorPage = ceremonyErrorPageOf(fastify, realm);
   if (errorPage !== null) {
     return result === 'refused'
-      ? ceremonyErrorPageUrl(request, errorPage, 'approval_refused', { signedIn })
-      : ceremonyErrorPageUrl(request, errorPage, 'approval_finished', { result });
+      ? ceremonyErrorPageUrl(request, errorPage, 'approval_refused', {
+          signedIn,
+        })
+      : ceremonyErrorPageUrl(request, errorPage, 'approval_finished', {
+          result,
+        });
   }
   return buildRealmUrl(realm, `${APPROVAL_STATUS_PATH}?result=${result}`);
 }
 
 /** What the auth server's own page says, by how the approval ended. */
-const PAGES: Readonly<Record<ApprovalResult | 'sign_in', { title: string; text: string }>> = {
+const PAGES: Readonly<
+  Record<ApprovalResult | 'sign_in', { title: string; text: string }>
+> = {
   approved: {
     title: 'Your approval is recorded',
     text: 'The admin who asked for this operation can run it once it holds every approval it needs.',
@@ -514,7 +577,9 @@ export function sendApprovalRefused(
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
     return reply.redirect(
-      ceremonyErrorPageUrl(request, errorPage, 'approval_refused', { signedIn }),
+      ceremonyErrorPageUrl(request, errorPage, 'approval_refused', {
+        signedIn,
+      }),
       303
     );
   }
@@ -536,15 +601,20 @@ export async function answerApprovalStatus(
   result: unknown
 ): Promise<FastifyReply> {
   const ending: ApprovalResult =
-    typeof result === 'string' && (APPROVAL_RESULTS as readonly string[]).includes(result)
+    typeof result === 'string' &&
+    (APPROVAL_RESULTS as readonly string[]).includes(result)
       ? (result as ApprovalResult)
       : 'refused';
   if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {
     const signedIn =
-      ending !== 'refused' || (await resolveBrowserSession(fastify, request, reply)) !== null;
+      ending !== 'refused' ||
+      (await resolveBrowserSession(fastify, request, reply)) !== null;
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
-    return reply.redirect(approvalEndUrl(fastify, request, ending, signedIn), 303);
+    return reply.redirect(
+      approvalEndUrl(fastify, request, ending, signedIn),
+      303
+    );
   }
   return sendApprovalPage(reply, ending, 200);
 }

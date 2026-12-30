@@ -65,7 +65,10 @@ export const ACCOUNT_CONSOLE_SCOPES: readonly string[] = Object.freeze([
 
 /** Whether `uri` passes the realm's rule for a redirect URI, and carries no response parameter. */
 function isRedirectUri(uri: string): boolean {
-  return redirectTarget(uri) !== undefined && authorizationResponseParameterIn(uri) === undefined;
+  return (
+    redirectTarget(uri) !== undefined &&
+    authorizationResponseParameterIn(uri) === undefined
+  );
 }
 
 /**
@@ -86,9 +89,15 @@ const consoleUrlSchema = z
         return false;
       }
       const secure =
-        url.protocol === 'https:' || (url.protocol === 'http:' && isLoopbackHost(url.hostname));
+        url.protocol === 'https:' ||
+        (url.protocol === 'http:' && isLoopbackHost(url.hostname));
       if (!secure) return false;
-      if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
+      if (
+        url.username !== '' ||
+        url.password !== '' ||
+        url.search !== '' ||
+        url.hash !== ''
+      ) {
         return false;
       }
       if (url.pathname !== '/') return false;
@@ -106,11 +115,20 @@ const consoleUrlSchema = z
 /** The account console's client as an operator configures it. */
 export const accountConsoleClientSpecSchema = z
   .object({
-    client_id: z.string().min(1).max(255).default(DEFAULT_ACCOUNT_CONSOLE_CLIENT_ID),
+    client_id: z
+      .string()
+      .min(1)
+      .max(255)
+      .default(DEFAULT_ACCOUNT_CONSOLE_CLIENT_ID),
     url: consoleUrlSchema,
     jwks: operatorJwksSchema.optional(),
     jwks_uri: operatorJwksUriSchema.optional(),
-    first_party_reason: z.string().trim().min(1).max(1000).default(DEFAULT_ACCOUNT_CONSOLE_REASON),
+    first_party_reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1000)
+      .default(DEFAULT_ACCOUNT_CONSOLE_REASON),
   })
   .strict()
   .refine((spec) => Boolean(spec.jwks) !== Boolean(spec.jwks_uri), {
@@ -119,11 +137,17 @@ export const accountConsoleClientSpecSchema = z
     path: ['jwks'],
   });
 
-export type AccountConsoleClientSpec = z.output<typeof accountConsoleClientSpecSchema>;
-export type AccountConsoleClientSpecInput = z.input<typeof accountConsoleClientSpecSchema>;
+export type AccountConsoleClientSpec = z.output<
+  typeof accountConsoleClientSpecSchema
+>;
+export type AccountConsoleClientSpecInput = z.input<
+  typeof accountConsoleClientSpecSchema
+>;
 
 /** The columns a run writes on the console's client, from its spec. */
-export function accountConsoleClientColumns(spec: AccountConsoleClientSpec): OperatorClientColumns {
+export function accountConsoleClientColumns(
+  spec: AccountConsoleClientSpec
+): OperatorClientColumns {
   const origin = new URL(spec.url).origin;
   return {
     ...webRedirectColumns({
@@ -148,10 +172,16 @@ export async function provisionAccountConsoleClient(
   realm: string,
   spec: AccountConsoleClientSpec
 ): Promise<OperatorClientResult> {
-  return provisionOperatorClient(db, realm, spec.client_id, accountConsoleClientColumns(spec), {
-    name: 'Account console',
-    audience: [ACCOUNT_API_AUDIENCE],
-  });
+  return provisionOperatorClient(
+    db,
+    realm,
+    spec.client_id,
+    accountConsoleClientColumns(spec),
+    {
+      name: 'Account console',
+      audience: [ACCOUNT_API_AUDIENCE],
+    }
+  );
 }
 
 /**
@@ -164,7 +194,9 @@ export async function provisionAccountConsoleClientAt(
   realm: string,
   spec: AccountConsoleClientSpec
 ): Promise<OperatorClientResult> {
-  return withOperatorDb(connectionString, (db) => provisionAccountConsoleClient(db, realm, spec));
+  return withOperatorDb(connectionString, (db) =>
+    provisionAccountConsoleClient(db, realm, spec)
+  );
 }
 
 /** The environment keys the migration runner reads for the account console's client. */
@@ -180,7 +212,11 @@ export const ACCOUNT_CONSOLE_CLIENT_ENV = Object.freeze({
 /** What the migration runner reads from its environment. */
 export type AccountConsoleClientEnvConfig =
   | { readonly configured: false }
-  | { readonly configured: true; readonly realm: string; readonly spec: AccountConsoleClientSpec }
+  | {
+      readonly configured: true;
+      readonly realm: string;
+      readonly spec: AccountConsoleClientSpec;
+    }
   | { readonly configured: 'invalid'; readonly problems: readonly string[] };
 
 /**
@@ -203,7 +239,8 @@ export function accountConsoleClientConfigFromEnv(
 ): AccountConsoleClientEnvConfig {
   const jwksText = operatorEnvValue(env, ACCOUNT_CONSOLE_CLIENT_ENV.jwks);
   const jwksUri = operatorEnvValue(env, ACCOUNT_CONSOLE_CLIENT_ENV.jwksUri);
-  if (jwksText === undefined && jwksUri === undefined) return { configured: false };
+  if (jwksText === undefined && jwksUri === undefined)
+    return { configured: false };
 
   const url = operatorEnvValue(env, ACCOUNT_CONSOLE_CLIENT_ENV.url);
   if (url === undefined) {
@@ -247,7 +284,8 @@ export function accountConsoleClientConfigFromEnv(
     return {
       configured: 'invalid',
       problems: parsed.error.issues.map((issue) => {
-        const key = typeof issue.path[0] === 'string' ? names[issue.path[0]] : undefined;
+        const key =
+          typeof issue.path[0] === 'string' ? names[issue.path[0]] : undefined;
         return key === undefined ? issue.message : `${key}: ${issue.message}`;
       }),
     };
@@ -263,7 +301,9 @@ export function accountConsoleClientConfigFromEnv(
 }
 
 /** One line saying what {@link provisionAccountConsoleClient} did, for an operator's terminal. */
-export function describeAccountConsoleClientResult(result: OperatorClientResult): string {
+export function describeAccountConsoleClientResult(
+  result: OperatorClientResult
+): string {
   switch (result.status) {
     case 'realm_not_found':
       return (

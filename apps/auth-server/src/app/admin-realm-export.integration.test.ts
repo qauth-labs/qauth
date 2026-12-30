@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { parseRealmFile, safeParseRealmFile } from '@qauth-labs/realm-file';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -143,7 +146,10 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
   async function viewerOf(realmId: string): Promise<string> {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -160,7 +166,10 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
   }
 
   /** A client of `realmId` as the seed manifest or the admin API stores it. */
-  async function operatorClient(realmId: string, overrides: Record<string, unknown> = {}) {
+  async function operatorClient(
+    realmId: string,
+    overrides: Record<string, unknown> = {}
+  ) {
     return app().repositories.oauthClients.create({
       realmId,
       clientId: 'portal',
@@ -173,7 +182,9 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
       tokenEndpointAuthMethod: 'client_secret_basic',
       provisionedByOperator: true,
       ...overrides,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   /** A client that authenticates with its public key; its stored hash is never shown either. */
@@ -190,10 +201,14 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
       environment: 'staging',
     });
 
-  const exportPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/realm-file`;
+  const exportPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/realm-file`;
 
   /** The export of `realmId`, with `token` under the `DPoP` scheme (#520). */
-  async function exportRealm(realmId: string, token: string): Promise<LightMyRequestResponse> {
+  async function exportRealm(
+    realmId: string,
+    token: string
+  ): Promise<LightMyRequestResponse> {
     const url = exportPath(realmId);
     return admin().inject({
       method: 'GET',
@@ -230,11 +245,17 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
 
     const first = await exportRealm(realm.id, token);
     expect(first.statusCode, first.body).toBe(200);
-    expect(first.headers['content-type']).toBe('application/json; charset=utf-8');
-    expect(first.headers['content-disposition']).toBe('attachment; filename="alpha.realm.json"');
+    expect(first.headers['content-type']).toBe(
+      'application/json; charset=utf-8'
+    );
+    expect(first.headers['content-disposition']).toBe(
+      'attachment; filename="alpha.realm.json"'
+    );
     expect(first.headers['cache-control']).toBe('no-store');
     // One export, one audit row, recording a read and no change.
-    expect((await auditRows(realm.id)).slice(auditBefore)).toEqual([EXPORT_AUDIT_ROW]);
+    expect((await auditRows(realm.id)).slice(auditBefore)).toEqual([
+      EXPORT_AUDIT_ROW,
+    ]);
 
     const second = await exportRealm(realm.id, token);
     expect(second.statusCode, second.body).toBe(200);
@@ -272,17 +293,28 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
       mappers: [],
       identityProviders: [],
     });
-    expect(file).toMatchObject({ format: 'urn:qauth:realm-file:v1-rc.0', realm: 'alpha' });
-    expect(file.clients.map((entry) => entry['client_id'])).toEqual(['portal', 'reports']);
+    expect(file).toMatchObject({
+      format: 'urn:qauth:realm-file:v1-rc.0',
+      realm: 'alpha',
+    });
+    expect(file.clients.map((entry) => entry['client_id'])).toEqual([
+      'portal',
+      'reports',
+    ]);
     expect(file.clients[0]).toMatchObject({
       grant_types: ['authorization_code', 'refresh_token'],
       scopes: ['openid', 'profile'],
       token_endpoint_auth_method: 'client_secret_basic',
     });
     // The public key set stays, and so does the environment the client runs in.
-    expect(file.clients[1]).toMatchObject({ jwks: { keys: [PUBLIC_JWK] }, environment: 'staging' });
+    expect(file.clients[1]).toMatchObject({
+      jwks: { keys: [PUBLIC_JWK] },
+      environment: 'staging',
+    });
     expect(first.body).not.toContain(SECRET_HASH);
-    expect(first.body).not.toMatch(/client_secret"|secret_hash|clientSecretHash/);
+    expect(first.body).not.toMatch(
+      /client_secret"|secret_hash|clientSecretHash/
+    );
   });
 
   // Acceptance criterion of #530: no secret value.
@@ -305,20 +337,27 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
       },
       { expectedVersion: current?.version ?? 0 }
     );
-    expect(await app().realmSecretStore?.isSet(realm.id, 'mail.smtp.password')).toBe(true);
+    expect(
+      await app().realmSecretStore?.isSet(realm.id, 'mail.smtp.password')
+    ).toBe(true);
     const token = await viewerOf(realm.id);
 
     const response = await exportRealm(realm.id, token);
     expect(response.statusCode, response.body).toBe(200);
     expect(response.body).not.toContain(SMTP_PASSWORD);
     expect(response.body).not.toMatch(/passwordSet|apiKey/);
-    const smtp = defined(response.json<ExportedFile>().policies['mail'])['smtp'] as Record<
-      string,
-      unknown
-    >;
-    expect(smtp).toMatchObject({ host: 'smtp.example.com', port: 587, user: 'mailer-beta' });
+    const smtp = defined(response.json<ExportedFile>().policies['mail'])[
+      'smtp'
+    ] as Record<string, unknown>;
+    expect(smtp).toMatchObject({
+      host: 'smtp.example.com',
+      port: 587,
+      user: 'mailer-beta',
+    });
     expect(Object.keys(smtp)).not.toContain('password');
-    expect(response.json<ExportedFile>().policies['mail']?.['provider']).toBe('smtp');
+    expect(response.json<ExportedFile>().policies['mail']?.['provider']).toBe(
+      'smtp'
+    );
     const rows = await auditRows(realm.id);
     expect(JSON.stringify(rows)).not.toContain(SMTP_PASSWORD);
   });
@@ -328,7 +367,10 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
     const realm = await tenant('gamma');
     await operatorClient(realm.id);
     const developerId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await operatorClient(realm.id, {
       clientId: 'owned',
@@ -348,7 +390,9 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
     expect(response.statusCode, response.body).toBe(200);
     const file = response.json<ExportedFile>();
     expect(file.clients.map((entry) => entry['client_id'])).toEqual(['portal']);
-    expect(response.body).not.toMatch(/"owned"|"registered"|developer_id|dynamic_registered_at/);
+    expect(response.body).not.toMatch(
+      /"owned"|"registered"|developer_id|dynamic_registered_at/
+    );
   });
 
   // Acceptance criterion of #530: another realm's token gets 404.
@@ -371,7 +415,10 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
     const current = await app().policyStore.get(realm.id);
     await app().policyStore.update(
       realm.id,
-      { password: { minScore: 4 }, tokens: { accessTokenLifespanSeconds: 600 } },
+      {
+        password: { minScore: 4 },
+        tokens: { accessTokenLifespanSeconds: 600 },
+      },
       { expectedVersion: current?.version ?? 0 }
     );
     const token = await viewerOf(realm.id);
@@ -389,10 +436,16 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
         ...(await adminCallHeaders(token, 'POST', url)),
         'content-type': 'application/json',
       },
-      payload: JSON.stringify({ mode: 'dry-run', prune: true, file: JSON.parse(exported.body) }),
+      payload: JSON.stringify({
+        mode: 'dry-run',
+        prune: true,
+        file: JSON.parse(exported.body),
+      }),
     });
     expect(plan.statusCode, plan.body).toBe(200);
-    expect(plan.json<{ changes: unknown[]; secretsToSet: string[] }>()).toMatchObject({
+    expect(
+      plan.json<{ changes: unknown[]; secretsToSet: string[] }>()
+    ).toMatchObject({
       changes: [],
       secretsToSet: [],
     });

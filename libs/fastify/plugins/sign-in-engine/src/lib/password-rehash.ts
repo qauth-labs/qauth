@@ -1,6 +1,9 @@
 import { buildReplacedPasswordHash } from '@qauth-labs/server-federation';
 import type { PasswordRehash } from '@qauth-labs/server-sign-in-engine';
-import { normalizePassword, PASSWORD_NORMALIZATION_NFC } from '@qauth-labs/shared-validation';
+import {
+  normalizePassword,
+  PASSWORD_NORMALIZATION_NFC,
+} from '@qauth-labs/shared-validation';
 
 /** The server's password hasher, by shape: what it writes, and whether a stored hash is weaker. */
 export interface RehashingHasher {
@@ -38,7 +41,10 @@ export interface PasswordRehashDependencies<Tx, Format extends string> {
   /** One database transaction: `work` commits with it, and a throw rolls it back. */
   readonly transaction: <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
   /** Record the replacement, in its transaction. */
-  readonly recorded: (input: ReplacedPasswordHash<Format>, tx: Tx) => Promise<void>;
+  readonly recorded: (
+    input: ReplacedPasswordHash<Format>,
+    tx: Tx
+  ) => Promise<void>;
 }
 
 /**
@@ -75,7 +81,11 @@ export function createRepositoryPasswordRehash<Tx, Format extends string>(
           { ...replacement },
           tx
         );
-        if (replaced) await deps.recorded({ realmId, userId, clientId, previousFormat }, tx);
+        if (replaced)
+          await deps.recorded(
+            { realmId, userId, clientId, previousFormat },
+            tx
+          );
       });
     },
   });

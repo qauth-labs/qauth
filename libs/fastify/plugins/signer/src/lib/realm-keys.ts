@@ -78,7 +78,10 @@ export interface RealmKeysDependencies {
  * stored key, and a different secret in `SESSION_COOKIE_SECRET` replaces the
  * stored cookie key, until rotation through the store ships (#544, #551).
  */
-export function keyVariableWarning(variable: string, purpose: KeyPurpose): string {
+export function keyVariableWarning(
+  variable: string,
+  purpose: KeyPurpose
+): string {
   if (purpose === 'cookie_hmac') {
     return `${variable} is in the realm's key store, which signs the session cookie: the variable is read only at boot, where a different secret in it replaces the stored cookie key. Cookies the replaced key signed keep verifying until the next replacement. Remove it unless you may roll back to a release that signs the cookie with it.`;
   }
@@ -152,10 +155,14 @@ export function keyInactiveWarning(
  *   new key under a stored key's configured `kid`
  */
 export async function bootRealmKeysByName(
-  deps: RealmKeysDependencies & { readonly log: Pick<FastifyBaseLogger, 'info' | 'warn'> },
+  deps: RealmKeysDependencies & {
+    readonly log: Pick<FastifyBaseLogger, 'info' | 'warn'>;
+  },
   settings: RealmKeysBootSettings
 ): Promise<RealmKeysBootResult> {
-  const realm = await createRealmsRepository(deps.db).findByName(settings.realmName);
+  const realm = await createRealmsRepository(deps.db).findByName(
+    settings.realmName
+  );
   if (realm === undefined) {
     throw new Error(
       `The realm "${settings.realmName}" does not exist, so its keys cannot be provisioned: the default realm's boot step creates it before the key step runs.`
@@ -171,14 +178,19 @@ export async function bootRealmKeysByName(
       hybridSigning: deps.hybridSigning,
       realmId: realm.id,
       environmentKeys: settings.environmentKeys,
-      ...(settings.prepublishMs === undefined ? {} : { prepublishMs: settings.prepublishMs }),
+      ...(settings.prepublishMs === undefined
+        ? {}
+        : { prepublishMs: settings.prepublishMs }),
     });
   } catch (error) {
     // Hybrid signing on, and the realm holds an active post-quantum key of a
     // set without its classical key: no token could be signed with the set.
     // A classical key without its partners is no refusal since #1195: the
     // realm moves to a new set.
-    if (error instanceof KeyCreationRefusedError && error.reason === 'HYBRID_PAIR_INCOMPLETE') {
+    if (
+      error instanceof KeyCreationRefusedError &&
+      error.reason === 'HYBRID_PAIR_INCOMPLETE'
+    ) {
       throw new KeyCreationRefusedError(
         'HYBRID_PAIR_INCOMPLETE',
         `HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid set, but the realm "${realm.name}" holds an active post-quantum token key without the classical (EdDSA or ES384) key of its set. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored keys at boot, or turn hybrid signing off. (${error.message})`
@@ -190,44 +202,77 @@ export async function bootRealmKeysByName(
   deps.log.info(
     {
       realm: realm.name,
-      imported: result.imported.map(({ purpose, algorithm, kid, variables }) => ({
-        purpose,
-        algorithm,
-        kid,
-        variables,
-      })),
-      generated: result.generated.map(({ purpose, algorithm, kid, status }) => ({
-        purpose,
-        algorithm,
-        kid,
-        status,
-      })),
+      imported: result.imported.map(
+        ({ purpose, algorithm, kid, variables }) => ({
+          purpose,
+          algorithm,
+          kid,
+          variables,
+        })
+      ),
+      generated: result.generated.map(
+        ({ purpose, algorithm, kid, status }) => ({
+          purpose,
+          algorithm,
+          kid,
+          status,
+        })
+      ),
     },
     'realm keys ready'
   );
 
   logKeyMove(deps, realm.name, result.move);
-  for (const setMove of result.setMoves) logKeySetMove(deps, realm.name, setMove);
+  for (const setMove of result.setMoves)
+    logKeySetMove(deps, realm.name, setMove);
 
-  for (const { purpose, algorithm, kid, variables, retiredKids } of result.replaced) {
+  for (const {
+    purpose,
+    algorithm,
+    kid,
+    variables,
+    retiredKids,
+  } of result.replaced) {
     deps.log.warn(
       { realm: realm.name, purpose, algorithm, kid, retiredKids, variables },
       keyReplacedWarning(variables, algorithm, purpose)
     );
   }
-  for (const { purpose, algorithm, kid, status, activeKid, variables } of result.inactive) {
+  for (const {
+    purpose,
+    algorithm,
+    kid,
+    status,
+    activeKid,
+    variables,
+  } of result.inactive) {
     deps.log.warn(
-      { realm: realm.name, purpose, algorithm, kid, status, activeKid, variables },
+      {
+        realm: realm.name,
+        purpose,
+        algorithm,
+        kid,
+        status,
+        activeKid,
+        variables,
+      },
       keyInactiveWarning(variables, algorithm, status, purpose)
     );
   }
 
   const variables = new Map<string, KeyPurpose>();
-  for (const key of [...result.imported, ...result.alreadyStored, ...result.inactive]) {
+  for (const key of [
+    ...result.imported,
+    ...result.alreadyStored,
+    ...result.inactive,
+  ]) {
     for (const variable of key.variables) variables.set(variable, key.purpose);
   }
   for (const [variable, purpose] of variables) {
-    deps.log.warn({ variable, realm: realm.name }, keyVariableWarning(variable, purpose));
+    deps.log.warn(
+      { variable, realm: realm.name },
+      keyVariableWarning(variable, purpose)
+    );
   }
   return result;
 }
@@ -327,7 +372,10 @@ export function keySetMovePlannedMessage(
  * The message logged at every boot while a key variable holds the realm's
  * RS256 token key, which therefore signs classical ID tokens alone (#1235).
  */
-export function keySetMoveHeldMessage(variables: readonly string[], from: string): string {
+export function keySetMoveHeldMessage(
+  variables: readonly string[],
+  from: string
+): string {
   return `${variables.join(' and ')} holds the realm's ${from} token key, so it keeps signing classical tokens alone: QAuth gives a key a hybrid set only when it holds the key itself. Remove ${variables.join(' and ')} once the key store holds the key, and the realm moves it to a new hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to. While hybrid signing is on, an id_token_hint this key signed only names its client at logout.`;
 }
 
@@ -376,7 +424,9 @@ function logKeySetMove(
  * The `kid`s of the token keys the key variables hold, as a boot result
  * names them: the scheduled rotation never moves them (#1195).
  */
-export function heldTokenKids(result: RealmKeysBootResult): ReadonlySet<string> {
+export function heldTokenKids(
+  result: RealmKeysBootResult
+): ReadonlySet<string> {
   return new Set(
     [...result.imported, ...result.alreadyStored]
       .filter((key) => key.purpose === 'token_signing')
@@ -396,7 +446,10 @@ export const MAX_SHORT_RSA_KEY_WARNINGS = 20;
  * the key came from one; the log line carries the realm, purpose, `kid` and
  * length.
  */
-export function shortRsaKeyWarning(bits: number, variables: readonly string[] = []): string {
+export function shortRsaKeyWarning(
+  bits: number,
+  variables: readonly string[] = []
+): string {
   const key =
     variables.length > 0
       ? `The RSA key that ${variables.join(' and ')} set has ${bits} bits`
@@ -410,7 +463,10 @@ export function shortRsaKeyWarning(bits: number, variables: readonly string[] = 
 
 /** What {@link warnShortRsaKeys} reads, and where it logs. */
 export interface ShortRsaKeyDependencies {
-  readonly realmPublicKeys: Pick<RealmPublicKeysRepository, 'listShortRsaKeysInUse'>;
+  readonly realmPublicKeys: Pick<
+    RealmPublicKeysRepository,
+    'listShortRsaKeysInUse'
+  >;
   readonly log: Pick<FastifyBaseLogger, 'warn'>;
 }
 
@@ -431,11 +487,18 @@ export async function warnShortRsaKeys(
   deps: ShortRsaKeyDependencies,
   boot?: { readonly realmName: string; readonly result: RealmKeysBootResult }
 ): Promise<number> {
-  let rows: Awaited<ReturnType<RealmPublicKeysRepository['listShortRsaKeysInUse']>>;
+  let rows: Awaited<
+    ReturnType<RealmPublicKeysRepository['listShortRsaKeysInUse']>
+  >;
   try {
-    rows = await deps.realmPublicKeys.listShortRsaKeysInUse(RECOMMENDED_RSA_MODULUS_BITS - 1);
+    rows = await deps.realmPublicKeys.listShortRsaKeysInUse(
+      RECOMMENDED_RSA_MODULUS_BITS - 1
+    );
   } catch (error) {
-    deps.log.warn({ err: error }, 'The sizes of the stored RSA keys could not be read.');
+    deps.log.warn(
+      { err: error },
+      'The sizes of the stored RSA keys could not be read.'
+    );
     return 0;
   }
   const variablesByKid = new Map<string, readonly string[]>();
@@ -452,7 +515,10 @@ export async function warnShortRsaKeys(
     if (bits === undefined || bits >= RECOMMENDED_RSA_MODULUS_BITS) continue;
     short += 1;
     if (short > MAX_SHORT_RSA_KEY_WARNINGS) continue;
-    const variables = row.realmName === boot?.realmName ? (variablesByKid.get(row.kid) ?? []) : [];
+    const variables =
+      row.realmName === boot?.realmName
+        ? (variablesByKid.get(row.kid) ?? [])
+        : [];
     deps.log.warn(
       {
         realm: row.realmName,
@@ -485,10 +551,15 @@ export async function warnShortRsaKeys(
  * @throws the errors of `loadKekProvider` and of {@link bootRealmKeysByName}
  */
 export async function bootRealmKeysWithKekEnv(
-  deps: CreateRealmKeyDependencies & { readonly log: Pick<FastifyBaseLogger, 'info' | 'warn'> },
+  deps: CreateRealmKeyDependencies & {
+    readonly log: Pick<FastifyBaseLogger, 'info' | 'warn'>;
+  },
   settings: RealmKeysBootSettings
 ): Promise<RealmKeysBootResult> {
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   return bootRealmKeysByName(
     {
       db: deps.db,
@@ -502,7 +573,10 @@ export async function bootRealmKeysWithKekEnv(
 }
 
 /** What {@link createRealmKey} works with: it loads the KEK provider itself. */
-export interface CreateRealmKeyDependencies extends Omit<RealmKeysDependencies, 'kekProvider'> {
+export interface CreateRealmKeyDependencies extends Omit<
+  RealmKeysDependencies,
+  'kekProvider'
+> {
   /** The KEK provider's settings (`KEK_PROVIDER`, `KEK`, `KEK_PATH`, …, `NODE_ENV`). */
   readonly kekEnv: KekEnv;
   /** Receives the KEK provider's warnings, such as the development KEK fallback. */
@@ -553,13 +627,21 @@ export async function createRealmKey(
 ): Promise<readonly CreatedKey[]> {
   const { purpose } = input;
   if (!isKeyPurpose(purpose)) {
-    throw new KeyCreationRefusedError('UNKNOWN_PURPOSE', `Unknown key purpose '${purpose}'`);
+    throw new KeyCreationRefusedError(
+      'UNKNOWN_PURPOSE',
+      `Unknown key purpose '${purpose}'`
+    );
   }
   const algorithm = resolveAlgorithm(input.algorithm);
   const companion = resolveAlgorithm(input.companion);
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   try {
-    const realm = await createRealmsRepository(deps.db).findByName(input.realmName);
+    const realm = await createRealmsRepository(deps.db).findByName(
+      input.realmName
+    );
     if (realm === undefined) {
       throw new Error(`The realm "${input.realmName}" does not exist`);
     }
@@ -588,7 +670,9 @@ export async function createRealmKey(
   }
 }
 
-function resolveAlgorithm(algorithm: string | undefined): KeyAlgorithm | undefined {
+function resolveAlgorithm(
+  algorithm: string | undefined
+): KeyAlgorithm | undefined {
   if (algorithm === undefined) return undefined;
   if (!(KEY_ALGORITHMS as readonly string[]).includes(algorithm)) {
     throw new KeyCreationRefusedError(

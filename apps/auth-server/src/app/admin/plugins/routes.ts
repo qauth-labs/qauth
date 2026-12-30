@@ -11,14 +11,29 @@ import {
   type DescribedAuthMethodPlugin,
   withoutConfigMembers,
 } from '@qauth-labs/fastify-plugin-federation';
-import { BadRequestError, NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  BadRequestError,
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { ifMatchAllows, ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
+import {
+  ifMatchAllows,
+  ifMatchHeadersSchema,
+} from '../../api-conventions/conditional-requests';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { InvalidCursorError } from '../../helpers/api-request-errors';
 import {
   AUTH_METHOD_PLUGIN_STATE_MISMATCHES,
@@ -146,17 +161,24 @@ export function pluginSecretMember(path: string): string {
 const pluginNameSchema = z
   .string()
   .regex(/^[a-z][a-z0-9_-]{0,62}$/)
-  .meta({ description: "The plugin's name: its AuthMethod id, such as `corp-sso`." });
+  .meta({
+    description: "The plugin's name: its AuthMethod id, such as `corp-sso`.",
+  });
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const pluginParams = z.object({ realmId: pathIdSchema, plugin: pluginNameSchema });
+const pluginParams = z.object({
+  realmId: pathIdSchema,
+  plugin: pluginNameSchema,
+});
 
 /**
  * The path parameters of a configure: a plugin this process loaded, so an
  * approval is never filed, with a body checked against no plugin's secret
  * members, for a plugin this node does not have (a rolling upgrade).
  */
-export function installedPluginParams(installed: readonly DescribedAuthMethodPlugin[]) {
+export function installedPluginParams(
+  installed: readonly DescribedAuthMethodPlugin[]
+) {
   const names = new Set(installed.map((plugin) => plugin.id));
   return z.object({
     realmId: pathIdSchema,
@@ -170,21 +192,26 @@ export function installedPluginParams(installed: readonly DescribedAuthMethodPlu
 const pluginSchema = z
   .object({
     name: z.string().meta({
-      description: "The plugin's AuthMethod id: the name this API and its path give it.",
+      description:
+        "The plugin's AuthMethod id: the name this API and its path give it.",
     }),
     type: z.string().meta({
       description:
         "The method's type: its sign-in routes answer under `/upstream/{type}` on the realm host.",
     }),
-    package: z.string().meta({ description: 'The npm package the deployment loaded it from.' }),
+    package: z
+      .string()
+      .meta({ description: 'The npm package the deployment loaded it from.' }),
     firstParty: z.boolean().meta({
       description:
         "One of QAuth's first-party plugins. Any other runs on the experimental plugin API (`plugin-api`).",
     }),
-    contract: z
+    contract: z.string().meta({
+      description: 'The AuthMethod contract version it is written against.',
+    }),
+    displayName: z
       .string()
-      .meta({ description: 'The AuthMethod contract version it is written against.' }),
-    displayName: z.string().meta({ description: "The plugin's default display name." }),
+      .meta({ description: "The plugin's default display name." }),
     enabled: z.boolean().meta({
       description:
         'The realm offers it. Always `false` while `mismatch` is set, whatever the stored state says.',
@@ -199,8 +226,12 @@ const pluginSchema = z
     }),
     configuredBy: z
       .object({
-        package: z.string().meta({ description: 'The npm package of the plugin that wrote it.' }),
-        type: z.string().meta({ description: 'The AuthMethod type it was written under.' }),
+        package: z.string().meta({
+          description: 'The npm package of the plugin that wrote it.',
+        }),
+        type: z
+          .string()
+          .meta({ description: 'The AuthMethod type it was written under.' }),
       })
       .nullable()
       .meta({
@@ -216,7 +247,9 @@ const pluginSchema = z
         "The version of the realm's state of the plugin; `0` before it was first configured. Its ETag.",
     }),
   })
-  .meta({ description: "An installed AuthMethod plugin and the realm's state of it." });
+  .meta({
+    description: "An installed AuthMethod plugin and the realm's state of it.",
+  });
 
 type PluginResource = z.infer<typeof pluginSchema>;
 
@@ -237,7 +270,10 @@ export function pluginResource(
     // A member the plugin marks secret is never shown, even one an earlier
     // version of the plugin stored as plain.
     config: withoutConfigMembers(state.config, plugin.secretPaths),
-    secrets: plugin.secretPaths.map((path) => ({ path, set: Object.hasOwn(state.secrets, path) })),
+    secrets: plugin.secretPaths.map((path) => ({
+      path,
+      set: Object.hasOwn(state.secrets, path),
+    })),
     configuredBy: row === undefined ? null : authMethodPluginStateBinding(row),
     mismatch: state.mismatch,
     version: state.version,
@@ -269,7 +305,10 @@ function auditSide(
 }
 
 /** A claim mapper a configure removed (#713), as the audit row keeps it. */
-type RemovedMapper = Pick<UpstreamProviderMapperRecord, 'id' | 'name' | 'definition'>;
+type RemovedMapper = Pick<
+  UpstreamProviderMapperRecord,
+  'id' | 'name' | 'definition'
+>;
 
 /**
  * The claim mappers (#713) a configure under `plugin` removes with the state
@@ -282,12 +321,14 @@ async function mappersRemovedWith(
   plugin: DescribedAuthMethodPlugin,
   row: RealmAuthMethodPlugin | undefined
 ): Promise<RemovedMapper[]> {
-  if (row === undefined || authMethodPluginStateMismatch(plugin, row) === null) return [];
-  const mappers = await request.server.repositories.upstreamProviderMappers.listByProvider(
-    requestAdminCaller(request).targetRealm.id,
-    { pluginId: plugin.id },
-    adminTransaction(request)
-  );
+  if (row === undefined || authMethodPluginStateMismatch(plugin, row) === null)
+    return [];
+  const mappers =
+    await request.server.repositories.upstreamProviderMappers.listByProvider(
+      requestAdminCaller(request).targetRealm.id,
+      { pluginId: plugin.id },
+      adminTransaction(request)
+    );
   return mappers.map(({ id, name, definition }) => ({ id, name, definition }));
 }
 
@@ -308,9 +349,11 @@ function stateVersionSchema(what: string) {
  * its approver never saw, nor a disable against a state that moved.
  */
 export function pluginStateBodySchema(action: 'enable' | 'disable') {
-  return z.strictObject({ version: stateVersionSchema(`this ${action} acts on`) }).meta({
-    description: `The state of the plugin ${action === 'enable' ? 'an enable' : 'a disable'} acts on.`,
-  });
+  return z
+    .strictObject({ version: stateVersionSchema(`this ${action} acts on`) })
+    .meta({
+      description: `The state of the plugin ${action === 'enable' ? 'an enable' : 'a disable'} acts on.`,
+    });
 }
 
 /**
@@ -320,8 +363,12 @@ export function pluginStateBodySchema(action: 'enable' | 'disable') {
  * so a secret is never sent where an approval or a renderer would read it as
  * a plain value.
  */
-export function pluginConfigBodySchema(installed: readonly DescribedAuthMethodPlugin[]) {
-  const secretPaths = [...new Set(installed.flatMap((plugin) => plugin.secretPaths))];
+export function pluginConfigBodySchema(
+  installed: readonly DescribedAuthMethodPlugin[]
+) {
+  const secretPaths = [
+    ...new Set(installed.flatMap((plugin) => plugin.secretPaths)),
+  ];
   return z
     .strictObject({
       version: stateVersionSchema('this configure replaces'),
@@ -331,20 +378,30 @@ export function pluginConfigBodySchema(installed: readonly DescribedAuthMethodPl
           message: `config sets at most ${MAX_CONFIG_MEMBERS} members`,
         })
         .refine(
-          (config) => Buffer.byteLength(JSON.stringify(config) ?? '', 'utf8') <= MAX_CONFIG_BYTES,
+          (config) =>
+            Buffer.byteLength(JSON.stringify(config) ?? '', 'utf8') <=
+            MAX_CONFIG_BYTES,
           { message: `config is at most ${MAX_CONFIG_BYTES} bytes as JSON` }
         )
         .refine((config) => !configSpellsMemberOf(config, secretPaths), {
           message:
             'config holds a secret member: seal it with secrets.seal and send it under secrets',
         })
-        .meta({ description: "The plugin's plain config members: the whole config, replaced." }),
-      secrets: z.record(secretPathSchema, SEALED_VALUE_SCHEMA.nullable()).optional().meta({
-        description:
-          'Secret members to set to a sealed value (`{ sealed }`, from secrets.seal for plugins.update and the member `/secrets/<path>`) or clear (`null`), by path. One not named keeps its value.',
-      }),
+        .meta({
+          description:
+            "The plugin's plain config members: the whole config, replaced.",
+        }),
+      secrets: z
+        .record(secretPathSchema, SEALED_VALUE_SCHEMA.nullable())
+        .optional()
+        .meta({
+          description:
+            'Secret members to set to a sealed value (`{ sealed }`, from secrets.seal for plugins.update and the member `/secrets/<path>`) or clear (`null`), by path. One not named keeps its value.',
+        }),
     })
-    .meta({ description: "An AuthMethod plugin's configuration in the realm." });
+    .meta({
+      description: "An AuthMethod plugin's configuration in the realm.",
+    });
 }
 
 /** The origin of an absolute http(s) URL, or `undefined`. */
@@ -356,7 +413,9 @@ function urlOriginOf(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
-  return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : undefined;
+  return url.protocol === 'https:' || url.protocol === 'http:'
+    ? url.origin
+    : undefined;
 }
 
 /** A member name the paths of {@link urlMemberOrigins} write as it is. */
@@ -427,7 +486,10 @@ function keptSecretPaths(
  * destination, `why` saying how it is new. It names the secrets to seal
  * again; it echoes no member value.
  */
-function keptSecretsMoved(kept: readonly string[], why: string): BadRequestError {
+function keptSecretsMoved(
+  kept: readonly string[],
+  why: string
+): BadRequestError {
   const names = kept.map((path) => JSON.stringify(path)).join(', ');
   return new BadRequestError(
     `The configuration sends the plugin to a new destination (${why}), and the stored secret ${names} was set for the old one: seal ${kept.length === 1 ? 'it' : 'each'} again with secrets.seal and send ${kept.length === 1 ? 'it' : 'them'} under secrets`
@@ -455,9 +517,15 @@ export function requireKeptSecretsStay(
 ): void {
   const kept = keptSecretPaths(plugin, row, changes);
   if (kept.length === 0) return;
-  const before = withoutConfigMembers(stateOf(plugin, row).config, plugin.secretPaths);
+  const before = withoutConfigMembers(
+    stateOf(plugin, row).config,
+    plugin.secretPaths
+  );
   if (newUrlDestinations(before, config).length === 0) return;
-  throw keptSecretsMoved(kept, 'a member that holds a URL is new or names another origin');
+  throw keptSecretsMoved(
+    kept,
+    'a member that holds a URL is new or names another origin'
+  );
 }
 
 /** Whether the request sets the secret member `path`, or clears one the state holds. */
@@ -466,7 +534,10 @@ function changesSecret(
   stored: Readonly<Record<string, unknown>>,
   changes: Readonly<Record<string, unknown>>
 ): boolean {
-  return Object.hasOwn(changes, path) && (changes[path] !== null || Object.hasOwn(stored, path));
+  return (
+    Object.hasOwn(changes, path) &&
+    (changes[path] !== null || Object.hasOwn(stored, path))
+  );
 }
 
 /**
@@ -495,12 +566,17 @@ function movesSecretDestination(
     return (
       plugin.kind === 'upstream-oidc-preset' &&
       (!isDeepStrictEqual(before, config) ||
-        plugin.secretPaths.some((path) => changesSecret(path, state.secrets, changes)))
+        plugin.secretPaths.some((path) =>
+          changesSecret(path, state.secrets, changes)
+        ))
     );
   }
   return members.some(
     (member) =>
-      !isDeepStrictEqual(configMemberAt(before, member), configMemberAt(config, member)) ||
+      !isDeepStrictEqual(
+        configMemberAt(before, member),
+        configMemberAt(config, member)
+      ) ||
       plugin.secretPaths.some(
         (path) =>
           (path === member || path.startsWith(`${member}.`)) &&
@@ -525,8 +601,12 @@ export function requireKeptSecretsAtDestination(
 ): void {
   const kept = keptSecretPaths(plugin, row, changes);
   if (kept.length === 0) return;
-  if (!movesSecretDestination(plugin, stateOf(plugin, row), config, changes)) return;
-  throw keptSecretsMoved(kept, 'a member that decides where the plugin sends its secrets changes');
+  if (!movesSecretDestination(plugin, stateOf(plugin, row), config, changes))
+    return;
+  throw keptSecretsMoved(
+    kept,
+    'a member that decides where the plugin sends its secrets changes'
+  );
 }
 
 /**
@@ -539,16 +619,26 @@ export function requireKeptSecretsAtDestination(
  */
 export function pluginSealScope(
   plugins: {
-    find(name: string): Pick<DescribedAuthMethodPlugin, 'package' | 'type'> | undefined;
+    find(
+      name: string
+    ): Pick<DescribedAuthMethodPlugin, 'package' | 'type'> | undefined;
   },
   params: Readonly<Record<string, unknown>>
 ): string | undefined {
-  const plugin = typeof params['plugin'] === 'string' ? plugins.find(params['plugin']) : undefined;
-  return plugin === undefined ? undefined : JSON.stringify([plugin.package, plugin.type]);
+  const plugin =
+    typeof params['plugin'] === 'string'
+      ? plugins.find(params['plugin'])
+      : undefined;
+  return plugin === undefined
+    ? undefined
+    : JSON.stringify([plugin.package, plugin.type]);
 }
 
 /** The installed plugin of the path, or 404. */
-function installedPlugin(fastify: FastifyInstance, name: string): DescribedAuthMethodPlugin {
+function installedPlugin(
+  fastify: FastifyInstance,
+  name: string
+): DescribedAuthMethodPlugin {
   const plugin = fastify.authMethodPluginDescriptions.find(name);
   if (plugin === undefined) throw new NotFoundError('Plugin', name);
   return plugin;
@@ -564,7 +654,8 @@ function requireNamedVersion(
   operationId: string,
   row: RealmAuthMethodPlugin | undefined
 ): void {
-  if (version !== versionOf(row)) throw new PreconditionFailedError({ operation: operationId });
+  if (version !== versionOf(row))
+    throw new PreconditionFailedError({ operation: operationId });
 }
 
 /** Refuse a write named against another version of the state than `row`'s. */
@@ -586,7 +677,11 @@ function requireCurrent(
  * is refused with 400. Any other failure (the signer unreachable) is thrown
  * on, and the request fails.
  */
-function openSealed(request: FastifyRequest, path: string, sealed: string): Promise<string> {
+function openSealed(
+  request: FastifyRequest,
+  path: string,
+  sealed: string
+): Promise<string> {
   return openRequestSealedValue(
     request,
     pluginSecretMember(path),
@@ -627,7 +722,8 @@ async function writeState(
     row?.version ?? null,
     adminTransaction(request)
   );
-  if (written === undefined) throw new PreconditionFailedError({ operation: operationId });
+  if (written === undefined)
+    throw new PreconditionFailedError({ operation: operationId });
   return written;
 }
 
@@ -668,7 +764,10 @@ function answer(
   return resource;
 }
 
-type PluginOperations = Record<keyof typeof PLUGIN_OPERATION_IDS, AdminOperation>;
+type PluginOperations = Record<
+  keyof typeof PLUGIN_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The plugin operations in the pipeline's registry, or `undefined` when it
@@ -678,7 +777,9 @@ type PluginOperations = Record<keyof typeof PLUGIN_OPERATION_IDS, AdminOperation
  *
  * @throws {Error} when it defines some and not others
  */
-function pluginOperations(fastify: FastifyInstance): PluginOperations | undefined {
+function pluginOperations(
+  fastify: FastifyInstance
+): PluginOperations | undefined {
   const { registry } = fastify.adminApi;
   const entries = Object.entries(PLUGIN_OPERATION_IDS).map(
     ([key, id]) => [key, registry.get(id)] as const
@@ -694,7 +795,10 @@ function pluginOperations(fastify: FastifyInstance): PluginOperations | undefine
 }
 
 /** The position after which a page of the installed list starts, from its cursor. */
-function pageStart(installed: readonly DescribedAuthMethodPlugin[], cursor: string | undefined) {
+function pageStart(
+  installed: readonly DescribedAuthMethodPlugin[],
+  cursor: string | undefined
+) {
   if (cursor === undefined) return 0;
   let after: unknown;
   try {
@@ -714,8 +818,12 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const operations = pluginOperations(fastify);
   if (operations === undefined) return;
-  const configBody = pluginConfigBodySchema(fastify.authMethodPluginDescriptions.installed);
-  const configParams = installedPluginParams(fastify.authMethodPluginDescriptions.installed);
+  const configBody = pluginConfigBodySchema(
+    fastify.authMethodPluginDescriptions.installed
+  );
+  const configParams = installedPluginParams(
+    fastify.authMethodPluginDescriptions.installed
+  );
   const common = {
     'x-qauth-stability': 'experimental' as const,
     // A DPoP-bound admin token (#520).
@@ -729,7 +837,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       schema: {
         ...operationSchemaExtensions(operations.list),
         ...common,
-        summary: "List the installed AuthMethod plugins and the realm's state of each",
+        summary:
+          "List the installed AuthMethod plugins and the realm's state of each",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         querystring: pageQuerySchema,
@@ -751,12 +860,15 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       );
       const last = page.at(-1);
       return {
-        items: page.map((plugin) => pluginResource(plugin, rows.get(plugin.id))),
+        items: page.map((plugin) =>
+          pluginResource(plugin, rows.get(plugin.id))
+        ),
         nextCursor:
           last !== undefined && start + page.length < installed.length
-            ? Buffer.from(JSON.stringify({ l: PLUGIN_LIST, i: last.id }), 'utf8').toString(
-                'base64url'
-              )
+            ? Buffer.from(
+                JSON.stringify({ l: PLUGIN_LIST, i: last.id }),
+                'utf8'
+              ).toString('base64url')
             : null,
       };
     }
@@ -769,7 +881,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       schema: {
         ...operationSchemaExtensions(operations.get),
         ...common,
-        summary: "Read an installed AuthMethod plugin and the realm's state of it",
+        summary:
+          "Read an installed AuthMethod plugin and the realm's state of it",
         'x-qauth-errors': [400, 401, 403, 404],
         params: pluginParams,
         response: { 200: pluginSchema },
@@ -788,7 +901,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
     {
       config: {
         operation: operations.update.id,
-        sealScope: (params) => pluginSealScope(fastify.authMethodPluginDescriptions, params),
+        sealScope: (params) =>
+          pluginSealScope(fastify.authMethodPluginDescriptions, params),
       },
       schema: {
         ...operationSchemaExtensions(operations.update),
@@ -815,11 +929,15 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       const { config, secrets: changes = {} } = request.body;
 
       const named = Object.keys(changes);
-      const unknown = named.filter((path) => !plugin.secretPaths.includes(path));
+      const unknown = named.filter(
+        (path) => !plugin.secretPaths.includes(path)
+      );
       if (unknown.length > 0) {
         // The name is not echoed: a client that swapped a path and its value
         // would get the value back, and the log would keep it.
-        throw new BadRequestError('secrets names a member that is no secret member of the plugin');
+        throw new BadRequestError(
+          'secrets names a member that is no secret member of the plugin'
+        );
       }
       if (configSpellsMemberOf(config, plugin.secretPaths)) {
         throw new BadRequestError(
@@ -837,7 +955,13 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       // that plugin, and are never opened for this one.
       const state = stateOf(plugin, row);
       const stored = state.secrets;
-      const plaintexts = await storedSecrets(fastify, plugin, realmId, stored, new Set(named));
+      const plaintexts = await storedSecrets(
+        fastify,
+        plugin,
+        realmId,
+        stored,
+        new Set(named)
+      );
       const ciphertexts: Record<string, string> = {};
       for (const path of plugin.secretPaths) {
         const ciphertext = plaintexts.has(path) ? stored[path] : undefined;
@@ -860,15 +984,21 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const mappersRemoved = await mappersRemovedWith(request, plugin, row);
-      const written = await writeState(request, operations.update.id, plugin, row, {
-        // A state another package or type wrote stays off until an approved
-        // enable turns it on for this plugin (#949).
-        enabled: state.enabled,
-        config,
-        secrets: ciphertexts,
-        binding: { package: plugin.package, type: plugin.type },
-        assertionClient,
-      });
+      const written = await writeState(
+        request,
+        operations.update.id,
+        plugin,
+        row,
+        {
+          // A state another package or type wrote stays off until an approved
+          // enable turns it on for this plugin (#949).
+          enabled: state.enabled,
+          config,
+          secrets: ciphertexts,
+          binding: { package: plugin.package, type: plugin.type },
+          assertionClient,
+        }
+      );
       return answer(request, reply, plugin, row, written, {
         secretsChanged: named,
         mappersRemoved,
@@ -901,7 +1031,13 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       requireCurrent(request, operations.enable.id, row);
       const state = await enabledPluginState(fastify, plugin, realmId, row);
       if (state === undefined) return answer(request, reply, plugin, row, row);
-      const written = await writeState(request, operations.enable.id, plugin, row, state);
+      const written = await writeState(
+        request,
+        operations.enable.id,
+        plugin,
+        row,
+        state
+      );
       return answer(request, reply, plugin, row, written);
     }
   );
@@ -930,7 +1066,8 @@ export const pluginRoutes: FastifyPluginAsync = async (fastify) => {
       // The stored switch, which a state another package or type wrote may
       // hold on: disabling it turns it off, so the state stays off should
       // that plugin return (#949).
-      if (row === undefined || !row.enabled) return answer(request, reply, plugin, row, row);
+      if (row === undefined || !row.enabled)
+        return answer(request, reply, plugin, row, row);
       const written = await writeState(
         request,
         operations.disable.id,

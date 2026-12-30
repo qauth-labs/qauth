@@ -1,0 +1,64 @@
+# The form of a new identity provider (#714) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The provider is added for real by the console's server and the fake realm, whose approval is given as soon as it is
+#   filed (`with=approves`); its secret is sealed first.
+# - The form's entry is where the graph starts, so it is typed as the form is first shown.
+# - A realm with no room, an entry that is not taken, a secret not sealed and a refused addition are walked on the page
+#   alone, by apps/admin-console/src/routes/_signed-in/identity-provider-create.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.identity-provider-create
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  provider: Example Suppliers
+  alias: suppliers
+  uri: '{fakeRealm}/upstream/oidc_suppliers/callback'
+  issuer: https://login.suppliers.example
+  clientId: qauth-suppliers
+  scopes: openid email profile
+
+scenarios:
+  newProvider:
+    given: { room: free, entry: valid, secret: typed }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/identity-providers/new'
+
+states:
+  formShown:
+    before:
+      - fill: { role: textbox, name: Name, value: Example Suppliers }
+      - fill: { role: textbox, name: Alias, value: suppliers }
+      - fill:
+          {
+            role: textbox,
+            name: Issuer,
+            value: 'https://login.suppliers.example',
+          }
+      - fill: { role: textbox, name: Client ID, value: qauth-suppliers }
+      - fill: { label: Client secret, value: a-client-secret-of-the-checks }
+  sealing:
+    call: { url: '**/actions/step-up', method: POST }
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  created:
+    url: '{adminConsole}/identity-providers/oidc_suppliers?done=created'
+    text: The identity provider was added. Test it, then sign in through it once.
+  left:
+    url: '{adminConsole}/identity-providers'
+
+nodes:
+  formPage: { role: main }
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
+  methodSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  iconSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

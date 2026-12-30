@@ -13,8 +13,19 @@ import Fastify, {
   type FastifyRequest,
   type LightMyRequestResponse,
 } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -38,16 +49,23 @@ vi.mock('../../config/env', () => ({
 }));
 
 vi.mock('../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 /** The engine the route builds: one stand-in, whose rounds each test scripts. */
 const engine = vi.hoisted(() => ({ advance: vi.fn() }));
 
 vi.mock('@qauth-labs/fastify-plugin-sign-in-engine', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@qauth-labs/fastify-plugin-sign-in-engine')>();
+  const actual =
+    await importOriginal<
+      typeof import('@qauth-labs/fastify-plugin-sign-in-engine')
+    >();
   return {
     ...actual,
     createCheckedSignInEngine: vi.fn(() => engine),
@@ -57,7 +75,8 @@ vi.mock('@qauth-labs/fastify-plugin-sign-in-engine', async (importOriginal) => {
 });
 
 vi.mock('../helpers/password-attempts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../helpers/password-attempts')>();
+  const actual =
+    await importOriginal<typeof import('../helpers/password-attempts')>();
   return {
     ...actual,
     createServerLadderParts: vi.fn(() => ({
@@ -84,7 +103,12 @@ const finishAuthorization = vi.hoisted(() =>
       _fastify: unknown,
       _request: unknown,
       _reply: unknown,
-      finished: { readonly request: { readonly redirect_uri: string; readonly state?: string } }
+      finished: {
+        readonly request: {
+          readonly redirect_uri: string;
+          readonly state?: string;
+        };
+      }
     ) => {
       const url = new URL(finished.request.redirect_uri);
       url.searchParams.set('code', 'c0de');
@@ -108,7 +132,8 @@ const cancelAuthorization = vi.hoisted(() => vi.fn());
  * decided by `finishConsent`, which `authorization-interaction.test.ts` covers;
  * here a stand-in that answers one fixed location.
  */
-const CONSENT_LOCATION = 'https://notes.example.com/callback?code=c0n5ent&state=af0ifjsldkj';
+const CONSENT_LOCATION =
+  'https://notes.example.com/callback?code=c0n5ent&state=af0ifjsldkj';
 const finishConsent = vi.hoisted(() => vi.fn());
 
 /**
@@ -122,20 +147,35 @@ const SWITCHED_STEP = vi.hoisted(() => ({
   params: {},
   alternatives: ['urn:qauth:ia:upstream:v1-rc.0'],
   alternativeParams: {
-    'urn:qauth:ia:upstream:v1-rc.0': { providers: [{ provider: 'oidc_corp', name: 'Corp' }] },
+    'urn:qauth:ia:upstream:v1-rc.0': {
+      providers: [{ provider: 'oidc_corp', name: 'Corp' }],
+    },
   },
 }));
 const switchedSignInStep = vi.hoisted(() => vi.fn());
 
 vi.mock('../helpers/authorization-interaction', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../helpers/authorization-interaction')>();
-  const { interactionCancelRedirect } = await import('../helpers/interaction-redirect');
+  const actual =
+    await importOriginal<
+      typeof import('../helpers/authorization-interaction')
+    >();
+  const { interactionCancelRedirect } =
+    await import('../helpers/interaction-redirect');
   const { requestRealm } = await import('../helpers/request-realm');
   cancelAuthorization.mockImplementation(
-    async (_fastify: unknown, request: FastifyRequest, cancelled: InteractionRequest) =>
-      interactionCancelRedirect(requestRealm(request), cancelled)
+    async (
+      _fastify: unknown,
+      request: FastifyRequest,
+      cancelled: InteractionRequest
+    ) => interactionCancelRedirect(requestRealm(request), cancelled)
   );
-  return { ...actual, finishAuthorization, cancelAuthorization, finishConsent, switchedSignInStep };
+  return {
+    ...actual,
+    finishAuthorization,
+    cancelAuthorization,
+    finishConsent,
+    switchedSignInStep,
+  };
 });
 
 import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
@@ -155,11 +195,17 @@ import {
   type MemoryInteractionRedis,
 } from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
-import { type TestPolicyOverrides, testStepReadPolicyStore } from '../../testing/realm-policies';
+import {
+  type TestPolicyOverrides,
+  testStepReadPolicyStore,
+} from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { CONSENT_STEP } from '../helpers/authorization-interaction';
-import { END_SESSION_STATUS_PATH, LOGOUT_CONFIRM_STEP } from '../helpers/end-session';
+import {
+  END_SESSION_STATUS_PATH,
+  LOGOUT_CONFIRM_STEP,
+} from '../helpers/end-session';
 import {
   IDENTIFIER_STEP,
   type InteractionRequest,
@@ -169,7 +215,10 @@ import {
 import { interactionIdHash } from '../helpers/interaction-record';
 import { createPeerAddressList } from '../helpers/peer-address-list';
 import { answerRouteNotFound } from '../helpers/request-bounds';
-import { readSessionCookie, SESSION_COOKIE_NAME } from '../helpers/session-cookie';
+import {
+  readSessionCookie,
+  SESSION_COOKIE_NAME,
+} from '../helpers/session-cookie';
 import { emitUserEvent } from '../helpers/user-events';
 import { corsPlugin } from '../plugins/cors';
 import errorHandler from '../plugins/error-handler';
@@ -290,7 +339,8 @@ async function buildApp(
   } = {}
 ): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
-  if (options.rateLimit === true) await instance.register(rateLimit, { global: false });
+  if (options.rateLimit === true)
+    await instance.register(rateLimit, { global: false });
   instance.setValidatorCompiler(validatorCompiler);
   instance.setSerializerCompiler(serializerCompiler);
   await instance.register(errorHandler);
@@ -299,7 +349,9 @@ async function buildApp(
   sessions = createBrowserSessionFixture();
   instance.decorate(
     'redis',
-    createMemoryInteractionRedis(sessions.redis) as unknown as FastifyInstance['redis']
+    createMemoryInteractionRedis(
+      sessions.redis
+    ) as unknown as FastifyInstance['redis']
   );
   instance.decorate('sessionService', sessions.service);
   instance.decorate('sessionEpochs', sessions.epochs);
@@ -310,12 +362,19 @@ async function buildApp(
       ...options.policies,
     }) as unknown as FastifyInstance['policyStore']
   );
-  instance.decorate('signer', sessions.signer as unknown as FastifyInstance['signer']);
+  instance.decorate(
+    'signer',
+    sessions.signer as unknown as FastifyInstance['signer']
+  );
   updateLastLogin = vi.fn(async () => undefined);
   instance.decorate('repositories', {
     users: {
       updateLastLogin,
-      findById: vi.fn(async (realmId: string, id: string) => ({ id, realmId, enabled: true })),
+      findById: vi.fn(async (realmId: string, id: string) => ({
+        id,
+        realmId,
+        enabled: true,
+      })),
     },
     oauthClients: {
       findByClientId: vi.fn(async (_realmId: string, clientId: string) =>
@@ -324,8 +383,9 @@ async function buildApp(
     },
     // The account a shown identifier names, for "Not you?" (#964).
     userCredentials: {
-      findByRealmProviderSub: vi.fn(async (_realmId: string, _type: string, sub: string) =>
-        sub === 'alice@example.com' ? { userId: USER_ID } : undefined
+      findByRealmProviderSub: vi.fn(
+        async (_realmId: string, _type: string, sub: string) =>
+          sub === 'alice@example.com' ? { userId: USER_ID } : undefined
       ),
     },
     adminGrants: {},
@@ -340,47 +400,67 @@ async function buildApp(
   } as FastifyInstance['breachedPasswords']);
   await instance.register(async (scope) => {
     // As `app.ts` registers it: CORS for every origin, before the routes.
-    await scope.register(corsPlugin, { corsOrigin: SPA_ORIGIN, production: false });
-    // A route of another surface, which CORS answers: the check's control.
-    scope.get('/api-route', { config: { surface: 'api' } }, async () => ({ ok: true }));
-    scope.post('/start', { config: { surface: 'browser' } }, async (request, reply) => {
-      const { startInteraction, startLogoutInteraction } = await import('../helpers/interaction');
-      if (options.logout !== undefined) {
-        return startLogoutInteraction(request, reply, {
-          request: options.logout,
-          step: { name: LOGOUT_CONFIRM_STEP, params: {}, alternatives: [] },
-          personal: { accounts: [{ identifier: 'alice@example.com', current: true }] },
-          carriedSession: { userId: USER_ID, sid: LOGOUT_SID },
-        });
-      }
-      if (options.chooser === true) {
-        const { listBrowserAccounts } = await import('../helpers/browser-session');
-        const { accountChoicesOf, accountChooserStep } = await import('../helpers/account-chooser');
-        const accounts = await listBrowserAccounts(instance, request, reply);
-        return startInteraction(request, reply, {
-          request: { ...AUTHORIZE_REQUEST, prompt: 'select_account' },
-          step: accountChooserStep(),
-          accountChoices: await accountChoicesOf(
-            instance,
-            accounts.sessions,
-            accounts.active?.sid ?? null
-          ),
-        });
-      }
-      return startInteraction(request, reply, {
-        request: {
-          ...AUTHORIZE_REQUEST,
-          client_id: options.clientId ?? AUTHORIZE_REQUEST.client_id,
-          ...options.request,
-        },
-        step: options.step ?? { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-        ...(options.client === undefined ? {} : { client: options.client }),
-        ...(options.carriedSession === undefined ? {} : { carriedSession: options.carriedSession }),
-        ...(options.transaction === undefined
-          ? {}
-          : { transaction: { ...options.transaction, amr: ['pwd'] } }),
-      });
+    await scope.register(corsPlugin, {
+      corsOrigin: SPA_ORIGIN,
+      production: false,
     });
+    // A route of another surface, which CORS answers: the check's control.
+    scope.get('/api-route', { config: { surface: 'api' } }, async () => ({
+      ok: true,
+    }));
+    scope.post(
+      '/start',
+      { config: { surface: 'browser' } },
+      async (request, reply) => {
+        const { startInteraction, startLogoutInteraction } =
+          await import('../helpers/interaction');
+        if (options.logout !== undefined) {
+          return startLogoutInteraction(request, reply, {
+            request: options.logout,
+            step: { name: LOGOUT_CONFIRM_STEP, params: {}, alternatives: [] },
+            personal: {
+              accounts: [{ identifier: 'alice@example.com', current: true }],
+            },
+            carriedSession: { userId: USER_ID, sid: LOGOUT_SID },
+          });
+        }
+        if (options.chooser === true) {
+          const { listBrowserAccounts } =
+            await import('../helpers/browser-session');
+          const { accountChoicesOf, accountChooserStep } =
+            await import('../helpers/account-chooser');
+          const accounts = await listBrowserAccounts(instance, request, reply);
+          return startInteraction(request, reply, {
+            request: { ...AUTHORIZE_REQUEST, prompt: 'select_account' },
+            step: accountChooserStep(),
+            accountChoices: await accountChoicesOf(
+              instance,
+              accounts.sessions,
+              accounts.active?.sid ?? null
+            ),
+          });
+        }
+        return startInteraction(request, reply, {
+          request: {
+            ...AUTHORIZE_REQUEST,
+            client_id: options.clientId ?? AUTHORIZE_REQUEST.client_id,
+            ...options.request,
+          },
+          step: options.step ?? {
+            name: IDENTIFIER_STEP,
+            params: {},
+            alternatives: [],
+          },
+          ...(options.client === undefined ? {} : { client: options.client }),
+          ...(options.carriedSession === undefined
+            ? {}
+            : { carriedSession: options.carriedSession }),
+          ...(options.transaction === undefined
+            ? {}
+            : { transaction: { ...options.transaction, amr: ['pwd'] } }),
+        });
+      }
+    );
     await scope.register(interactionApi);
   });
   await instance.ready();
@@ -393,7 +473,11 @@ class Browser {
 
   absorb(response: LightMyRequestResponse): void {
     const header = response.headers['set-cookie'];
-    for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
+    for (const line of header === undefined
+      ? []
+      : Array.isArray(header)
+        ? header
+        : [header]) {
       const [pair] = line.split(';');
       assert.isDefined(pair);
       const eq = pair.indexOf('=');
@@ -403,19 +487,28 @@ class Browser {
   }
 
   get cookie(): Record<string, string> {
-    const value = [...this.cookies].map(([name, v]) => `${name}=${v}`).join('; ');
+    const value = [...this.cookies]
+      .map(([name, v]) => `${name}=${v}`)
+      .join('; ');
     return value.length === 0 ? {} : { cookie: value };
   }
 
   async start(): Promise<string> {
-    const response = await app.inject({ method: 'POST', url: '/start', headers: this.cookie });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/start',
+      headers: this.cookie,
+    });
     this.absorb(response);
     expect(response.statusCode, response.body).toBe(200);
     return (response.json() as { id: string }).id;
   }
 
   async read(id: string): Promise<{ csrf: string; step: string }> {
-    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, response.body).toBe(200);
     return response.json() as { csrf: string; step: string };
   }
@@ -432,7 +525,9 @@ class Browser {
       url: `${INTERACTION_API_PREFIX}/${id}/${operation}`,
       headers: {
         ...this.cookie,
-        'content-type': form ? 'application/x-www-form-urlencoded' : 'application/json',
+        'content-type': form
+          ? 'application/x-www-form-urlencoded'
+          : 'application/json',
         ...headers,
       },
       payload: form ? body : JSON.stringify(body),
@@ -444,7 +539,9 @@ class Browser {
 
 /** The `Access-Control-*` header fields of an answer. */
 function corsHeaders(response: LightMyRequestResponse): string[] {
-  return Object.keys(response.headers).filter((name) => name.startsWith('access-control-'));
+  return Object.keys(response.headers).filter((name) =>
+    name.startsWith('access-control-')
+  );
 }
 
 function eventTypes(): string[] {
@@ -459,7 +556,7 @@ beforeEach(async () => {
   finishConsent.mockReset();
   finishConsent.mockResolvedValue(CONSENT_LOCATION);
   switchedSignInStep.mockReset();
-  switchedSignInStep.mockResolvedValue(SWITCHED_STEP);
+  switchedSignInStep.mockResolvedValue({ step: SWITCHED_STEP });
   app = await buildApp();
 });
 
@@ -471,7 +568,10 @@ describe('the step read (#616)', () => {
   it('returns the step, its CSRF value, where a finishing answer goes, the brand and the expiry, and no personal data', async () => {
     const browser = new Browser();
     const id = await browser.start();
-    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json()).toEqual({
@@ -491,7 +591,9 @@ describe('the step read (#616)', () => {
     const heading = 'ceremony.sign-in.identifier.heading';
     const policies: TestPolicyOverrides = {
       brand: { darkMode: false, strings: { en: { name: 'Example ID' } } },
-      localization: { overrides: { en: { [heading]: 'Hello', 'account.name': 'Example ID' } } },
+      localization: {
+        overrides: { en: { [heading]: 'Hello', 'account.name': 'Example ID' } },
+      },
     };
     const brand = {
       font: 'system',
@@ -620,7 +722,9 @@ describe('the answer, before the engine runs (#616)', () => {
     );
     expect(response.statusCode).toBe(403);
     expect(response.json()).toMatchObject({ code: 'forbidden' });
-    expect(eventTypes()).toContain('urn:qauth:event:request.csrf_rejected:v1-rc.0');
+    expect(eventTypes()).toContain(
+      'urn:qauth:event:request.csrf_rejected:v1-rc.0'
+    );
     expect(engine.advance).not.toHaveBeenCalled();
   });
 
@@ -674,22 +778,25 @@ describe('the answer, before the engine runs (#616)', () => {
     ],
     ['no step', { login_hint: 'a@x.com' }],
     ['a member of the wrong type', { type: IDENTIFIER, login_hint: 7 }],
-  ])('refuses %s with 400 invalid_answer, and the CSRF value stays good', async (_label, body) => {
-    engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
-    const browser = new Browser();
-    const id = await browser.start();
-    const { csrf } = await browser.read(id);
-    const refused = await browser.send(id, 'answer', { ...body, csrf });
-    expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
-    expect(engine.advance).not.toHaveBeenCalled();
-    const retry = await browser.send(id, 'answer', {
-      type: IDENTIFIER,
-      csrf,
-      login_hint: 'alice@example.com',
-    });
-    expect(retry.statusCode, retry.body).toBe(200);
-  });
+  ])(
+    'refuses %s with 400 invalid_answer, and the CSRF value stays good',
+    async (_label, body) => {
+      engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
+      const browser = new Browser();
+      const id = await browser.start();
+      const { csrf } = await browser.read(id);
+      const refused = await browser.send(id, 'answer', { ...body, csrf });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
+      expect(engine.advance).not.toHaveBeenCalled();
+      const retry = await browser.send(id, 'answer', {
+        type: IDENTIFIER,
+        csrf,
+        login_hint: 'alice@example.com',
+      });
+      expect(retry.statusCode, retry.body).toBe(200);
+    }
+  );
 });
 
 describe('the profile answer (#1506)', () => {
@@ -701,7 +808,12 @@ describe('the profile answer (#1506)', () => {
     alternatives: [],
   };
 
-  const DEPARTMENT = { name: 'department', label: 'Department', type: 'text', required: true };
+  const DEPARTMENT = {
+    name: 'department',
+    label: 'Department',
+    type: 'text',
+    required: true,
+  };
 
   /** A browser at the profile step, and the CSRF value of its step read. */
   async function atProfile() {
@@ -710,7 +822,11 @@ describe('the profile answer (#1506)', () => {
     vi.mocked(app.policyStore.get).mockResolvedValue({
       policies: {
         ...app.policyStore.ofRealm(REALM as never).policies,
-        userProfile: { fields: [{ ...DEPARTMENT, help: null, editor: 'user', validators: [] }] },
+        userProfile: {
+          fields: [
+            { ...DEPARTMENT, help: null, editor: 'user', validators: [] },
+          ],
+        },
       },
     } as never);
     const browser = new Browser();
@@ -729,10 +845,17 @@ describe('the profile answer (#1506)', () => {
       'values.department': 'Sales',
       'values.nickname': '',
     };
-    const response = await browser.send(id, 'answer', new URLSearchParams(form).toString());
+    const response = await browser.send(
+      id,
+      'answer',
+      new URLSearchParams(form).toString()
+    );
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['content-type']).toContain('text/html');
-    const [, answer] = engine.advance.mock.calls[0] as [unknown, { fields: object }];
+    const [, answer] = engine.advance.mock.calls[0] as [
+      unknown,
+      { fields: object },
+    ];
     expect(answer).toMatchObject({ step: PROFILE, encoding: 'form' });
     expect({ ...answer.fields }).toEqual(form);
   });
@@ -740,7 +863,11 @@ describe('the profile answer (#1506)', () => {
   it('takes the values of a JSON answer as one member, a blank one included', async () => {
     engine.advance.mockResolvedValueOnce(COMPLETE_ROUND);
     const { browser, id, csrf } = await atProfile();
-    const body = { type: PROFILE, csrf, values: { department: 'Sales', nickname: '' } };
+    const body = {
+      type: PROFILE,
+      csrf,
+      values: { department: 'Sales', nickname: '' },
+    };
     const response = await browser.send(id, 'answer', body);
     expect(response.statusCode, response.body).toBe(200);
     expect(engine.advance.mock.calls[0]?.[1]).toEqual({
@@ -762,36 +889,59 @@ describe('the profile answer (#1506)', () => {
         },
         alternatives: [],
       },
-      personal: { identifier: 'alice@example.com', values: { department: 'x' } },
+      personal: {
+        identifier: 'alice@example.com',
+        values: { department: 'x' },
+      },
     });
     const { browser, id, csrf } = await atProfile();
-    const form = new URLSearchParams({ type: PROFILE, csrf, 'values.department': 'x' });
+    const form = new URLSearchParams({
+      type: PROFILE,
+      csrf,
+      'values.department': 'x',
+    });
     const refused = await browser.send(id, 'answer', form.toString());
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await browser.read(id)).toMatchObject({
       step: PROFILE,
       error: 'profile_rejected',
-      params: { [PROFILE]: { fields: [{ name: 'department', required: true }], rejected } },
+      params: {
+        [PROFILE]: {
+          fields: [{ name: 'department', required: true }],
+          rejected,
+        },
+      },
     });
   });
 
   it.each([
     ['a form’s field beside the values', 'form', { department: 'Sales' }],
     ['a form’s bare `values`', 'form', { values: 'Sales' }],
-    ['a form’s name the schema could not have', 'form', { 'values.Department': 'Sales' }],
-    ['a dotted member of a JSON answer', 'json', { 'values.department': 'Sales' }],
-  ] as const)('refuses %s, before the engine', async (_label, encoding, fields) => {
-    const { browser, id, csrf } = await atProfile();
-    const body = { type: PROFILE, csrf, ...fields };
-    const refused = await browser.send(
-      id,
-      'answer',
-      encoding === 'form' ? new URLSearchParams(body).toString() : body
-    );
-    expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
-    expect(engine.advance).not.toHaveBeenCalled();
-  });
+    [
+      'a form’s name the schema could not have',
+      'form',
+      { 'values.Department': 'Sales' },
+    ],
+    [
+      'a dotted member of a JSON answer',
+      'json',
+      { 'values.department': 'Sales' },
+    ],
+  ] as const)(
+    'refuses %s, before the engine',
+    async (_label, encoding, fields) => {
+      const { browser, id, csrf } = await atProfile();
+      const body = { type: PROFILE, csrf, ...fields };
+      const refused = await browser.send(
+        id,
+        'answer',
+        encoding === 'form' ? new URLSearchParams(body).toString() : body
+      );
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
+      expect(engine.advance).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('the answer, through the engine (#616)', () => {
@@ -807,15 +957,24 @@ describe('the answer, through the engine (#616)', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
-    const body = response.json() as { result: string; interaction: { step: string; csrf: string } };
+    const body = response.json() as {
+      result: string;
+      interaction: { step: string; csrf: string };
+    };
     expect(body.result).toBe('step');
-    expect(body.interaction).toMatchObject({ step: PASSWORD, alternatives: [IDENTIFIER] });
+    expect(body.interaction).toMatchObject({
+      step: PASSWORD,
+      alternatives: [IDENTIFIER],
+    });
     expect(body.interaction.csrf).not.toBe(csrf);
     // The engine got the stored transaction (none yet), the answer and the context.
     expect(engine.advance).toHaveBeenCalledWith(
       null,
       expect.objectContaining({ step: IDENTIFIER, encoding: 'json' }),
-      expect.objectContaining({ realm: { id: REALM.id }, client: { id: 'notes-app' } })
+      expect.objectContaining({
+        realm: { id: REALM.id },
+        client: { id: 'notes-app' },
+      })
     );
   });
 
@@ -830,7 +989,9 @@ describe('the answer, through the engine (#616)', () => {
       `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}&login_hint=alice%40example.com`
     );
     expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers.location).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body).toBe('');
 
@@ -841,12 +1002,18 @@ describe('the answer, through the engine (#616)', () => {
       'answer',
       `type=${encodeURIComponent(PASSWORD)}&csrf=${next.csrf}&password=correct+horse`
     );
-    expect(engine.advance.mock.calls[1]?.[0]).toEqual(PASSWORD_ROUND.transaction);
-    expect(engine.advance.mock.calls[1]?.[1]).toMatchObject({ encoding: 'form' });
+    expect(engine.advance.mock.calls[1]?.[0]).toEqual(
+      PASSWORD_ROUND.transaction
+    );
+    expect(engine.advance.mock.calls[1]?.[1]).toMatchObject({
+      encoding: 'form',
+    });
   });
 
   it('signs in on a completed round: the session cookie, then 303 to where the request goes on (#628)', async () => {
-    engine.advance.mockResolvedValueOnce(PASSWORD_ROUND).mockResolvedValueOnce(COMPLETE_ROUND);
+    engine.advance
+      .mockResolvedValueOnce(PASSWORD_ROUND)
+      .mockResolvedValueOnce(COMPLETE_ROUND);
     const browser = new Browser();
     const id = await browser.start();
     await browser.send(id, 'answer', {
@@ -861,7 +1028,9 @@ describe('the answer, through the engine (#616)', () => {
     );
 
     const location = new URL(leavePageTarget(response));
-    expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      AUTHORIZE_REQUEST.redirect_uri
+    );
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
     expect(location.searchParams.get('code')).toBe('c0de');
@@ -869,7 +1038,10 @@ describe('the answer, through the engine (#616)', () => {
     // interaction has ended: its secret has left the flow cookie.
     expect(finishAuthorization).toHaveBeenCalledOnce();
     expect(finishAuthorization.mock.calls[0]?.[3]).toMatchObject({
-      request: { client_id: AUTHORIZE_REQUEST.client_id, state: AUTHORIZE_REQUEST.state },
+      request: {
+        client_id: AUTHORIZE_REQUEST.client_id,
+        state: AUTHORIZE_REQUEST.state,
+      },
       transaction: { userId: USER_ID, amr: ['pwd'] },
       continuation: { secrets: [], expiresAt: expect.any(Number) },
     });
@@ -929,7 +1101,10 @@ describe('the answer, through the engine (#616)', () => {
       .mockResolvedValueOnce({
         kind: 'step',
         transaction: { ...PASSWORD_ROUND.transaction, identifier: undefined },
-        offer: { current: { step: 'identifier', params: {} }, alternatives: [] },
+        offer: {
+          current: { step: 'identifier', params: {} },
+          alternatives: [],
+        },
         personal: {},
       });
   }
@@ -944,7 +1119,11 @@ describe('the answer, through the engine (#616)', () => {
       login_hint: 'alice@example.com',
     });
     expect(response.statusCode, response.body).toBe(200);
-    expect(engine.advance).toHaveBeenLastCalledWith(null, null, expect.anything());
+    expect(engine.advance).toHaveBeenLastCalledWith(
+      null,
+      null,
+      expect.anything()
+    );
     expect(response.json()).toMatchObject({
       result: 'step',
       interaction: { step: IDENTIFIER, notice: 'code_burned' },
@@ -964,8 +1143,13 @@ describe('the answer, through the engine (#616)', () => {
       `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}&login_hint=alice%40example.com`
     );
     expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
-    expect(await browser.read(id)).toMatchObject({ step: IDENTIFIER, notice: 'subject_mismatch' });
+    expect(response.headers.location).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
+    expect(await browser.read(id)).toMatchObject({
+      step: IDENTIFIER,
+      notice: 'subject_mismatch',
+    });
     expect(await browser.read(id)).not.toHaveProperty('notice');
   });
 
@@ -978,11 +1162,16 @@ describe('the answer, through the engine (#616)', () => {
       csrf: (await browser.read(id)).csrf,
       login_hint: 'alice@example.com',
     });
-    expect(response.json()).toMatchObject({ interaction: { notice: 'expired' } });
+    expect(response.json()).toMatchObject({
+      interaction: { notice: 'expired' },
+    });
   });
 
   it('says once that the answer took a recovery code, above the step after it: by the JSON result (#650)', async () => {
-    engine.advance.mockResolvedValueOnce({ ...PASSWORD_ROUND, recoveryCodeUsed: true });
+    engine.advance.mockResolvedValueOnce({
+      ...PASSWORD_ROUND,
+      recoveryCodeUsed: true,
+    });
     const browser = new Browser();
     const id = await browser.start();
     const response = await browser.send(id, 'answer', {
@@ -999,7 +1188,10 @@ describe('the answer, through the engine (#616)', () => {
   });
 
   it('keeps the recovery code’s notice of a form post for the next step read, once (#650)', async () => {
-    engine.advance.mockResolvedValueOnce({ ...PASSWORD_ROUND, recoveryCodeUsed: true });
+    engine.advance.mockResolvedValueOnce({
+      ...PASSWORD_ROUND,
+      recoveryCodeUsed: true,
+    });
     const browser = new Browser();
     const id = await browser.start();
     const { csrf } = await browser.read(id);
@@ -1009,7 +1201,9 @@ describe('the answer, through the engine (#616)', () => {
       `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}&login_hint=alice%40example.com`
     );
     expect(response.statusCode).toBe(303);
-    expect(await browser.read(id)).toMatchObject({ notice: 'recovery_code_used' });
+    expect(await browser.read(id)).toMatchObject({
+      notice: 'recovery_code_used',
+    });
     expect(await browser.read(id)).not.toHaveProperty('notice');
   });
 
@@ -1033,7 +1227,10 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
     `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}&login_hint=alice%40example.com`;
 
   /** The engine refuses the next round for `reason`, with a wait for `throttled`. */
-  function refuseNextRound(reason: 'throttled' | 'unavailable', retryAfterSeconds = 42) {
+  function refuseNextRound(
+    reason: 'throttled' | 'unavailable',
+    retryAfterSeconds = 42
+  ) {
     engine.advance.mockResolvedValueOnce({
       kind: 'refused',
       reason,
@@ -1050,11 +1247,16 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
     const response = await browser.send(id, 'answer', identifierForm(csrf));
 
     expect(response.statusCode, response.body).toBe(303);
-    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers.location).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     expect(response.headers['retry-after']).toBeUndefined();
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body).toBe('');
-    const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const read = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(read.json()).toMatchObject({
       step: IDENTIFIER,
       csrf,
@@ -1062,13 +1264,16 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
       retryAfter: 42,
     });
     // The read is the contract's Interaction.
-    const validate = componentValidator(INTERACTION_OPENAPI).schema('Interaction');
+    const validate =
+      componentValidator(INTERACTION_OPENAPI).schema('Interaction');
     expect(validate(read.json()), describeErrors(validate)).toBe(true);
     // Shown once.
     const again = await browser.read(id);
     expect(again).not.toHaveProperty('notice');
     expect(again).not.toHaveProperty('retryAfter');
-    expect(eventTypes()).not.toContain('urn:qauth:event:request.csrf_rejected:v1-rc.0');
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:request.csrf_rejected:v1-rc.0'
+    );
   });
 
   it('says the service could not answer, with no wait', async () => {
@@ -1079,10 +1284,16 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
     const response = await browser.send(id, 'answer', identifierForm(csrf));
 
     expect(response.statusCode, response.body).toBe(303);
-    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers.location).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     expect(response.headers['retry-after']).toBeUndefined();
     const read = await browser.read(id);
-    expect(read).toMatchObject({ step: IDENTIFIER, csrf, notice: 'unavailable' });
+    expect(read).toMatchObject({
+      step: IDENTIFIER,
+      csrf,
+      notice: 'unavailable',
+    });
     expect(read).not.toHaveProperty('retryAfter');
   });
 
@@ -1090,8 +1301,15 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
     refuseNextRound('throttled', 200_000);
     const browser = new Browser();
     const id = await browser.start();
-    await browser.send(id, 'answer', identifierForm((await browser.read(id)).csrf));
-    expect(await browser.read(id)).toMatchObject({ notice: 'throttled', retryAfter: 86_400 });
+    await browser.send(
+      id,
+      'answer',
+      identifierForm((await browser.read(id)).csrf)
+    );
+    expect(await browser.read(id)).toMatchObject({
+      notice: 'throttled',
+      retryAfter: 86_400,
+    });
   });
 
   it('lets the same step be answered again with its CSRF value, and the next state drops the notice', async () => {
@@ -1139,7 +1357,11 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
           get.mockRejectedValueOnce(new Error('the store is down'));
         }
       );
-      return { kind: 'refused', reason: 'unavailable', transaction: PASSWORD_ROUND.transaction };
+      return {
+        kind: 'refused',
+        reason: 'unavailable',
+        transaction: PASSWORD_ROUND.transaction,
+      };
     });
     const refused = await browser.send(id, 'answer', identifierForm(csrf));
     // Nothing was kept: the problem document, as before.
@@ -1168,8 +1390,18 @@ describe('the consent answer (#629)', () => {
     name: CONSENT_STEP,
     params: {
       scopes: [
-        { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
-        { scope: 'email', text: 'View your email address', sensitive: false, dangerous: false },
+        {
+          scope: 'openid',
+          text: 'Verify your identity',
+          sensitive: false,
+          dangerous: false,
+        },
+        {
+          scope: 'email',
+          text: 'View your email address',
+          sensitive: false,
+          dangerous: false,
+        },
       ],
       resources: [],
       remember_default: true,
@@ -1196,7 +1428,8 @@ describe('the consent answer (#629)', () => {
     newClient: false,
   };
 
-  const validateInteraction = componentValidator(INTERACTION_OPENAPI).schema('Interaction');
+  const validateInteraction =
+    componentValidator(INTERACTION_OPENAPI).schema('Interaction');
 
   beforeEach(async () => {
     await app.close();
@@ -1213,7 +1446,9 @@ describe('the consent answer (#629)', () => {
       params: { [CONSENT_STEP]: CONSENT.params },
       client: CLIENT_DISPLAY,
     });
-    expect(validateInteraction(read), describeErrors(validateInteraction)).toBe(true);
+    expect(validateInteraction(read), describeErrors(validateInteraction)).toBe(
+      true
+    );
   });
 
   it('refuses to read or decide a consent record that holds no client', async () => {
@@ -1224,11 +1459,17 @@ describe('the consent answer (#629)', () => {
     const id = await browser.start();
     const { csrf } = await browser.read(id);
     const key = REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id));
-    const stored = JSON.parse((await app.redis.get(key)) as string) as Record<string, unknown>;
+    const stored = JSON.parse((await app.redis.get(key)) as string) as Record<
+      string,
+      unknown
+    >;
     delete stored['client'];
     await app.redis.set(key, JSON.stringify(stored));
 
-    const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const read = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(read.statusCode).toBe(410);
     expect(read.json()).toMatchObject({ code: 'interaction_expired' });
     const answer = await browser.send(id, 'answer', {
@@ -1246,7 +1487,10 @@ describe('the consent answer (#629)', () => {
     const other = new Browser();
     const identifier = await other.read(await other.start());
     expect(identifier).not.toHaveProperty('client');
-    expect(validateInteraction(identifier), describeErrors(validateInteraction)).toBe(true);
+    expect(
+      validateInteraction(identifier),
+      describeErrors(validateInteraction)
+    ).toBe(true);
   });
 
   it('finishes the interaction on a JSON allow, and answers where finishConsent sends the browser', async () => {
@@ -1261,14 +1505,20 @@ describe('the consent answer (#629)', () => {
 
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.json()).toEqual({ result: 'redirect', location: CONSENT_LOCATION });
+    expect(response.json()).toEqual({
+      result: 'redirect',
+      location: CONSENT_LOCATION,
+    });
     // No engine round: the step grammar reads the answer, and the grant is
     // decided once the interaction has ended, for the step it held.
     expect(engine.advance).not.toHaveBeenCalled();
     expect(finishAuthorization).not.toHaveBeenCalled();
     expect(finishConsent).toHaveBeenCalledOnce();
     expect(finishConsent.mock.calls[0]?.[3]).toMatchObject({
-      request: { client_id: AUTHORIZE_REQUEST.client_id, state: AUTHORIZE_REQUEST.state },
+      request: {
+        client_id: AUTHORIZE_REQUEST.client_id,
+        state: AUTHORIZE_REQUEST.state,
+      },
       transaction: { amr: [] },
       continuation: { secrets: [], expiresAt: expect.any(Number) },
       step: OFFERED_CONSENT,
@@ -1277,7 +1527,9 @@ describe('the consent answer (#629)', () => {
     });
     // The interaction is over: its secret left the flow cookie.
     expect(browser.cookies.has(FLOW_COOKIE)).toBe(false);
-    expect(eventTypes()).toContain('urn:qauth:event:interaction.answered:v1-rc.0');
+    expect(eventTypes()).toContain(
+      'urn:qauth:event:interaction.answered:v1-rc.0'
+    );
   });
 
   it('answers a form post that remembers the decision with 303 to the location', async () => {
@@ -1318,11 +1570,17 @@ describe('the consent answer (#629)', () => {
     const browser = new Browser();
     const id = await browser.start();
     const { csrf } = await browser.read(id);
-    await browser.send(id, 'answer', { type: CONSENT_STEP, csrf, decision: 'allow' });
+    await browser.send(id, 'answer', {
+      type: CONSENT_STEP,
+      csrf,
+      decision: 'allow',
+    });
 
     expect(finishConsent).toHaveBeenCalledOnce();
     expect(updateLastLogin).not.toHaveBeenCalled();
-    expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_in:v1-rc.0');
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:user.signed_in:v1-rc.0'
+    );
     expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
   });
 
@@ -1363,7 +1621,11 @@ describe('the consent answer (#629)', () => {
     const id = await browser.start();
     const { csrf } = await browser.read(id);
     for (const decision of ['maybe', 'ALLOW', '', true, undefined]) {
-      const response = await browser.send(id, 'answer', { type: CONSENT_STEP, csrf, decision });
+      const response = await browser.send(id, 'answer', {
+        type: CONSENT_STEP,
+        csrf,
+        decision,
+      });
       expect(response.statusCode, String(decision)).toBe(400);
       expect(response.json()).toMatchObject({ code: 'invalid_answer' });
     }
@@ -1402,7 +1664,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
   });
 
   /** A browser signed in as {@link USER_ID} in session {@link LOGOUT_SID}, at the confirm step. */
-  async function atConfirm(): Promise<{ browser: Browser; id: string; csrf: string }> {
+  async function atConfirm(): Promise<{
+    browser: Browser;
+    id: string;
+    csrf: string;
+  }> {
     const browser = new Browser();
     const { cookie } = await sessions.signIn({
       sid: LOGOUT_SID,
@@ -1423,7 +1689,9 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
   /** The data of the one event of `type`. */
   function eventData(type: string): unknown {
-    const calls = vi.mocked(emitUserEvent).mock.calls.filter(([, t]) => t === type);
+    const calls = vi
+      .mocked(emitUserEvent)
+      .mock.calls.filter(([, t]) => t === type);
     expect(calls, type).toHaveLength(1);
     return calls[0]?.[2];
   }
@@ -1442,20 +1710,30 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     expect(sessions.service.revokeAllForUser).not.toHaveBeenCalled();
     expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
     expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
-    expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
+    expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({
+      sid: LOGOUT_SID,
+    });
   }
 
   function expectNothingEnded(browser: Browser, reason: string): void {
     expect(sessions.service.revoke).not.toHaveBeenCalled();
     expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(true);
     expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
-    expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
-    expect(eventData('urn:qauth:event:user.sign_out_failed:v1-rc.0')).toEqual({ reason });
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:user.signed_out:v1-rc.0'
+    );
+    expect(eventData('urn:qauth:event:user.sign_out_failed:v1-rc.0')).toEqual({
+      reason,
+    });
   }
 
   it('a confirmed logout ends the session the step was started for, clears its cookie and goes back with state (RP-Initiated Logout 1.0 §3)', async () => {
     const { browser, id, csrf } = await atConfirm();
-    const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+    const response = await browser.send(
+      id,
+      'answer',
+      formAnswer(csrf, 'logout')
+    );
 
     expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
     expect(engine.advance).not.toHaveBeenCalled();
@@ -1484,10 +1762,20 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
     /** {@link atConfirm} for a browser also signed in to another account, the logout's first. */
     async function atConfirmWithAnother() {
-      const { session: other } = await sessions.signIn({ realmId: REALM.id, userId: OTHER_USER });
+      const { session: other } = await sessions.signIn({
+        realmId: REALM.id,
+        userId: OTHER_USER,
+      });
       const browser = new Browser();
-      await sessions.signIn({ sid: LOGOUT_SID, realmId: REALM.id, userId: USER_ID });
-      const cookie = await browserSessionsCookie(app, REALM.id, [LOGOUT_SID, other.sid]);
+      await sessions.signIn({
+        sid: LOGOUT_SID,
+        realmId: REALM.id,
+        userId: USER_ID,
+      });
+      const cookie = await browserSessionsCookie(app, REALM.id, [
+        LOGOUT_SID,
+        other.sid,
+      ]);
       const eq = cookie.indexOf('=');
       browser.cookies.set(cookie.slice(0, eq), cookie.slice(eq + 1));
       const id = await browser.start();
@@ -1498,15 +1786,28 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     it('a confirmed logout ends only the session the step was for, and the cookie keeps the other account', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
 
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout')
+      );
 
       leavePageTarget(response);
       expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
       expect(sessions.service.sessions.has(other.sid)).toBe(true);
       await expect(
-        readSessionCookie(app, REALM.id, browser.cookies.get(SESSION_COOKIE_NAME))
-      ).resolves.toEqual({ sessionIds: [other.sid], activeSessionId: other.sid });
-      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
+        readSessionCookie(
+          app,
+          REALM.id,
+          browser.cookies.get(SESSION_COOKIE_NAME)
+        )
+      ).resolves.toEqual({
+        sessionIds: [other.sid],
+        activeSessionId: other.sid,
+      });
+      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({
+        sid: LOGOUT_SID,
+      });
     });
 
     it('a confirmed logout of one account without a return URI goes to the error page: signed out of it, the other stays (#708)', async () => {
@@ -1514,12 +1815,18 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       app = await buildApp({ logout: {}, errorPage: '/ui/error' });
       const { browser, id, csrf, other } = await atConfirmWithAnother();
 
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout')
+      );
 
       expect(response.statusCode).toBe(303);
       const location = new URL(String(response.headers['location']));
       expect(location.origin + location.pathname).toBe(`${ORIGIN}/ui/error`);
-      expect([...location.searchParams].filter(([name]) => name !== 'trace_id')).toEqual([
+      expect(
+        [...location.searchParams].filter(([name]) => name !== 'trace_id')
+      ).toEqual([
         ['code', 'logout_finished'],
         ['signed_out', 'false'],
         ['accounts', 'one'],
@@ -1533,7 +1840,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       app = await buildApp({ logout: {} });
       const { browser, id, csrf } = await atConfirmWithAnother();
 
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout')
+      );
 
       expect(response.statusCode).toBe(303);
       expect(response.headers.location).toBe(STATUS_PAGE);
@@ -1542,19 +1853,31 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     it('a confirmed logout_all ends every account on the browser, each its own sign-out, and clears the cookie', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
 
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout_all')
+      );
 
       leavePageTarget(response);
       expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
       expect(sessions.service.sessions.has(other.sid)).toBe(false);
       expect(sessions.service.revoke).toHaveBeenCalledWith(
-        expect.objectContaining({ sid: other.sid, actor: { type: 'user', id: OTHER_USER } })
+        expect.objectContaining({
+          sid: other.sid,
+          actor: { type: 'user', id: OTHER_USER },
+        })
       );
       expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
       const signedOut = vi
         .mocked(emitUserEvent)
-        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
-        .map(([, , data, options]) => [data, (options as { userId: string }).userId]);
+        .mock.calls.filter(
+          ([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0'
+        )
+        .map(([, , data, options]) => [
+          data,
+          (options as { userId: string }).userId,
+        ]);
       expect(signedOut).toEqual(
         expect.arrayContaining([
           [{ sid: LOGOUT_SID }, USER_ID],
@@ -1572,7 +1895,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
         return revoke(input);
       });
 
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout_all')
+      );
 
       // Not a completed logout: the person is not told the browser is signed out.
       expect(response.statusCode, response.body).toBe(500);
@@ -1580,8 +1907,12 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       expect(sessions.service.sessions.has(other.sid)).toBe(true);
       // The cookie still lists the other account, so a new logout finds it.
       expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
-      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.sign_out_failed:v1-rc.0');
+      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({
+        sid: LOGOUT_SID,
+      });
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:user.sign_out_failed:v1-rc.0'
+      );
     });
 
     it('a confirmed logout_all that cannot end its own session still records the other account it ended', async () => {
@@ -1593,7 +1924,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
         return revoke(input);
       });
 
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout_all')
+      );
 
       expect(response.statusCode, response.body).toBe(500);
       expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(true);
@@ -1601,7 +1936,9 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
       const signedOut = vi
         .mocked(emitUserEvent)
-        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+        .mock.calls.filter(
+          ([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0'
+        )
         .map(([, , data]) => data);
       expect(signedOut).toEqual([{ sid: other.sid }]);
     });
@@ -1611,7 +1948,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     await app.close();
     app = await buildApp({ logout: {} });
     const { browser, id, csrf } = await atConfirm();
-    const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+    const response = await browser.send(
+      id,
+      'answer',
+      formAnswer(csrf, 'logout')
+    );
 
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe(STATUS_PAGE);
@@ -1622,10 +1963,15 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     const ERROR_PAGE = '/ui/error';
 
     /** The query of the error page a response sends the browser to. */
-    function errorPageQuery(response: { statusCode: number; headers: Record<string, unknown> }) {
+    function errorPageQuery(response: {
+      statusCode: number;
+      headers: Record<string, unknown>;
+    }) {
       expect(response.statusCode).toBe(303);
       const location = new URL(String(response.headers['location']));
-      expect(location.origin + location.pathname).toBe(`${ORIGIN}${ERROR_PAGE}`);
+      expect(location.origin + location.pathname).toBe(
+        `${ORIGIN}${ERROR_PAGE}`
+      );
       return [...location.searchParams].filter(([name]) => name !== 'trace_id');
     }
 
@@ -1633,7 +1979,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       await app.close();
       app = await buildApp({ logout: {}, errorPage: ERROR_PAGE });
       const { browser, id, csrf } = await atConfirm();
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout_all')
+      );
 
       expect(errorPageQuery(response)).toEqual([
         ['code', 'logout_finished'],
@@ -1647,7 +1997,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       await app.close();
       app = await buildApp({ logout: {}, errorPage: ERROR_PAGE });
       const { browser, id, csrf } = await atConfirm();
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout')
+      );
 
       expect(response.statusCode).toBe(303);
       expect(response.headers.location).toBe(STATUS_PAGE);
@@ -1658,7 +2012,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       await app.close();
       app = await buildApp({ logout: LOGOUT_REQUEST, errorPage: ERROR_PAGE });
       const { browser, id, csrf } = await atConfirm();
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout_all')
+      );
 
       expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
       expectEnded(browser);
@@ -1669,7 +2027,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     await app.close();
     app = await buildApp({ logout: {} });
     const { browser, id, csrf } = await atConfirm();
-    const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+    const response = await browser.send(
+      id,
+      'answer',
+      formAnswer(csrf, 'logout_all')
+    );
 
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe(STATUS_PAGE);
@@ -1695,11 +2057,17 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
   it('a session that ended meanwhile is no_session, and the browser still goes back', async () => {
     const { browser, id, csrf } = await atConfirm();
     sessions.service.sessions.delete(LOGOUT_SID);
-    const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+    const response = await browser.send(
+      id,
+      'answer',
+      formAnswer(csrf, 'logout')
+    );
 
     expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
     expect(sessions.service.revoke).not.toHaveBeenCalled();
-    expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:user.signed_out:v1-rc.0'
+    );
     expect(eventData('urn:qauth:event:user.sign_out_failed:v1-rc.0')).toEqual({
       reason: 'no_session',
     });
@@ -1707,11 +2075,21 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
   const CLIENT_CHANGES: [string, () => void][] = [
     ['deleted', () => logoutClients.delete('notes-app')],
-    ['disabled', () => logoutClients.set('notes-app', { ...NOTES, enabled: false })],
-    ['suspended', () => logoutClients.set('notes-app', { ...NOTES, suspended: true })],
+    [
+      'disabled',
+      () => logoutClients.set('notes-app', { ...NOTES, enabled: false }),
+    ],
+    [
+      'suspended',
+      () => logoutClients.set('notes-app', { ...NOTES, suspended: true }),
+    ],
     [
       'no longer registering the URI',
-      () => logoutClients.set('notes-app', { ...NOTES, postLogoutRedirectUris: [] }),
+      () =>
+        logoutClients.set('notes-app', {
+          ...NOTES,
+          postLogoutRedirectUris: [],
+        }),
     ],
   ];
 
@@ -1720,7 +2098,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     async (_label, change) => {
       const { browser, id, csrf } = await atConfirm();
       change();
-      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+      const response = await browser.send(
+        id,
+        'answer',
+        formAnswer(csrf, 'logout')
+      );
       expect(response.statusCode).toBe(303);
       expect(response.headers.location).toBe(STATUS_PAGE);
       expectEnded(browser);
@@ -1744,7 +2126,12 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     for (const body of [
       { type: LOGOUT_CONFIRM_STEP, csrf, decision: 'maybe' },
       { type: LOGOUT_CONFIRM_STEP, csrf },
-      { type: LOGOUT_CONFIRM_STEP, csrf, decision: 'logout', redirect_uri: 'https://evil.example' },
+      {
+        type: LOGOUT_CONFIRM_STEP,
+        csrf,
+        decision: 'logout',
+        redirect_uri: 'https://evil.example',
+      },
       { type: CONSENT_STEP, csrf, decision: 'allow' },
     ]) {
       const response = await browser.send(id, 'answer', body);
@@ -1756,7 +2143,11 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     expect(again.step).toBe(LOGOUT_CONFIRM_STEP);
     expect(again.csrf).toBe(csrf);
     // The turn stayed: the answer still ends the session.
-    const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+    const response = await browser.send(
+      id,
+      'answer',
+      formAnswer(csrf, 'logout')
+    );
     leavePageTarget(response);
     expectEnded(browser);
   });
@@ -1766,7 +2157,11 @@ describe('the cancel (#616)', () => {
   it('redirects to the client with access_denied, its state and iss', async () => {
     const browser = new Browser();
     const id = await browser.start();
-    const response = await browser.send(id, 'cancel', `csrf=${(await browser.read(id)).csrf}`);
+    const response = await browser.send(
+      id,
+      'cancel',
+      `csrf=${(await browser.read(id)).csrf}`
+    );
     const location = new URL(leavePageTarget(response));
     expect(location.searchParams.get('error')).toBe('access_denied');
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
@@ -1781,7 +2176,9 @@ describe('the cancel (#616)', () => {
   it('answers JSON with the redirect', async () => {
     const browser = new Browser();
     const id = await browser.start();
-    const response = await browser.send(id, 'cancel', { csrf: (await browser.read(id)).csrf });
+    const response = await browser.send(id, 'cancel', {
+      csrf: (await browser.read(id)).csrf,
+    });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       result: 'redirect',
@@ -1841,7 +2238,9 @@ describe('the cancel (#616)', () => {
 describe('the language choice (#1365)', () => {
   /** The record of `id` as Redis holds it. */
   async function storedRecord(id: string): Promise<Record<string, unknown>> {
-    const raw = await app.redis.get(REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id)));
+    const raw = await app.redis.get(
+      REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id))
+    );
     return JSON.parse(raw ?? 'null') as Record<string, unknown>;
   }
 
@@ -1850,18 +2249,29 @@ describe('the language choice (#1365)', () => {
     const id = await browser.start();
     const before = await browser.read(id);
     const record = await storedRecord(id);
-    const response = await browser.send(id, 'locale', `csrf=${before.csrf}&locale=de-CH`);
+    const response = await browser.send(
+      id,
+      'locale',
+      `csrf=${before.csrf}&locale=de-CH`
+    );
     expect(response.statusCode, response.body).toBe(303);
-    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers.location).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     expect(response.headers['cache-control']).toBe('no-store');
     const after = await browser.read(id);
     expect(after).toEqual({ ...before, chosenLocale: 'de-CH' });
     // No answer: the same revision, so the same CSRF value and the short
     // deadline of an interaction nobody has answered.
     expect(await storedRecord(id)).toEqual({ ...record, locale: 'de-CH' });
-    expect(eventTypes()).not.toContain('urn:qauth:event:interaction.answered:v1-rc.0');
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:interaction.answered:v1-rc.0'
+    );
     // A choice made again replaces it.
-    expect((await browser.send(id, 'locale', `csrf=${after.csrf}&locale=fr`)).statusCode).toBe(303);
+    expect(
+      (await browser.send(id, 'locale', `csrf=${after.csrf}&locale=fr`))
+        .statusCode
+    ).toBe(303);
     expect((await browser.read(id)) as Record<string, unknown>).toMatchObject({
       chosenLocale: 'fr',
     });
@@ -1873,12 +2283,16 @@ describe('the language choice (#1365)', () => {
     const { csrf } = await browser.read(id);
     const response = await browser.send(id, 'locale', { csrf, locale: 'de' });
     expect(response.statusCode, response.body).toBe(200);
-    const body = response.json() as { result: string; interaction: Record<string, unknown> };
+    const body = response.json() as {
+      result: string;
+      interaction: Record<string, unknown>;
+    };
     expect(body).toMatchObject({
       result: 'step',
       interaction: { step: IDENTIFIER, csrf, chosenLocale: 'de' },
     });
-    const validate = componentValidator(INTERACTION_OPENAPI).schema('NextStepResult');
+    const validate =
+      componentValidator(INTERACTION_OPENAPI).schema('NextStepResult');
     expect(validate(body), describeErrors(validate)).toBe(true);
     // The step's own form still answers it, with the same CSRF value.
     engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
@@ -1888,7 +2302,9 @@ describe('the language choice (#1365)', () => {
       login_hint: 'alice@example.com',
     });
     expect(answered.statusCode, answered.body).toBe(200);
-    expect(answered.json()).toMatchObject({ interaction: { step: PASSWORD, chosenLocale: 'de' } });
+    expect(answered.json()).toMatchObject({
+      interaction: { step: PASSWORD, chosenLocale: 'de' },
+    });
     expect((await browser.read(id)) as Record<string, unknown>).toMatchObject({
       step: PASSWORD,
       chosenLocale: 'de',
@@ -1910,7 +2326,9 @@ describe('the language choice (#1365)', () => {
       login_hint: 'alice@example.com',
     });
     const { csrf } = await browser.read(id);
-    expect((await browser.send(id, 'locale', { csrf, locale: 'de' })).statusCode).toBe(200);
+    expect(
+      (await browser.send(id, 'locale', { csrf, locale: 'de' })).statusCode
+    ).toBe(200);
     const switched = await browser.send(id, 'answer', {
       type: IDENTIFIER,
       csrf: (await browser.read(id)).csrf,
@@ -1937,12 +2355,18 @@ describe('the language choice (#1365)', () => {
     const browser = new Browser();
     const id = await browser.start();
     const record = await storedRecord(id);
-    for (const body of ['locale=de', `csrf=${'A'.repeat(43)}&locale=de`, 'csrf=&locale=de']) {
+    for (const body of [
+      'locale=de',
+      `csrf=${'A'.repeat(43)}&locale=de`,
+      'csrf=&locale=de',
+    ]) {
       const response = await browser.send(id, 'locale', body);
       expect(response.statusCode, body).toBe(403);
       expect(response.json(), body).toMatchObject({ code: 'forbidden' });
     }
-    expect(eventTypes().filter((type) => type.includes('csrf_rejected'))).toHaveLength(3);
+    expect(
+      eventTypes().filter((type) => type.includes('csrf_rejected'))
+    ).toHaveLength(3);
     expect(await storedRecord(id)).toEqual(record);
     expect(await browser.read(id)).not.toHaveProperty('chosenLocale');
   });
@@ -1957,7 +2381,10 @@ describe('the language choice (#1365)', () => {
     ['a tag too long', `locale=de-${'abcdefgh-'.repeat(4)}a`],
     ['no tag', ''],
     ['another member', 'locale=de&lang=fr'],
-    ['a navigational member', 'locale=de&redirect_uri=https%3A%2F%2Fevil.example%2Fcb'],
+    [
+      'a navigational member',
+      'locale=de&redirect_uri=https%3A%2F%2Fevil.example%2Fcb',
+    ],
   ])('refuses %s with 400 and writes nothing', async (_label, fields) => {
     const browser = new Browser();
     const id = await browser.start();
@@ -1978,7 +2405,9 @@ describe('the language choice (#1365)', () => {
     const id = await browser.start();
     const { csrf } = await browser.read(id);
     for (const locale of [['de'], 42, null]) {
-      expect((await browser.send(id, 'locale', { csrf, locale })).statusCode).toBe(400);
+      expect(
+        (await browser.send(id, 'locale', { csrf, locale })).statusCode
+      ).toBe(400);
     }
   });
 
@@ -1986,12 +2415,21 @@ describe('the language choice (#1365)', () => {
     const browser = new Browser();
     const id = await browser.start();
     const { csrf } = await browser.read(id);
-    const crossSite = await browser.send(id, 'locale', `csrf=${csrf}&locale=de`, {
-      'sec-fetch-site': 'cross-site',
-    });
+    const crossSite = await browser.send(
+      id,
+      'locale',
+      `csrf=${csrf}&locale=de`,
+      {
+        'sec-fetch-site': 'cross-site',
+      }
+    );
     expect(crossSite.statusCode).toBe(403);
     const stranger = new Browser();
-    const noCookie = await stranger.send(id, 'locale', `csrf=${csrf}&locale=de`);
+    const noCookie = await stranger.send(
+      id,
+      'locale',
+      `csrf=${csrf}&locale=de`
+    );
     expect(noCookie.statusCode).toBe(410);
     expect(noCookie.json()).toMatchObject({ code: 'interaction_expired' });
     expect(await browser.read(id)).not.toHaveProperty('chosenLocale');
@@ -2020,8 +2458,13 @@ describe('the language choice (#1365)', () => {
     await vi.waitFor(() => expect(engine.advance).toHaveBeenCalled());
     const json = await browser.send(id, 'locale', { csrf, locale: 'de' });
     expect(json.statusCode).toBe(200);
-    expect(json.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
-    expect((json.json() as { interaction: object }).interaction).not.toHaveProperty('chosenLocale');
+    expect(json.json()).toMatchObject({
+      result: 'step',
+      interaction: { step: IDENTIFIER },
+    });
+    expect(
+      (json.json() as { interaction: object }).interaction
+    ).not.toHaveProperty('chosenLocale');
     const form = await browser.send(id, 'locale', `csrf=${csrf}&locale=de`);
     expect(form.statusCode).toBe(303);
     release(PASSWORD_ROUND);
@@ -2032,10 +2475,23 @@ describe('the language choice (#1365)', () => {
   });
 
   it('reads the members of a choice', () => {
-    expect(localeChoiceOf({ csrf: 'c', locale: 'en-XA' })).toEqual({ csrf: 'c', locale: 'en-XA' });
-    expect(localeChoiceOf(parseAnswerForm('locale=de'))).toEqual({ csrf: undefined, locale: 'de' });
-    for (const fields of [null, [], 'locale=de', { locale: 'de', type: IDENTIFIER }]) {
-      expect(() => localeChoiceOf(fields)).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(localeChoiceOf({ csrf: 'c', locale: 'en-XA' })).toEqual({
+      csrf: 'c',
+      locale: 'en-XA',
+    });
+    expect(localeChoiceOf(parseAnswerForm('locale=de'))).toEqual({
+      csrf: undefined,
+      locale: 'de',
+    });
+    for (const fields of [
+      null,
+      [],
+      'locale=de',
+      { locale: 'de', type: IDENTIFIER },
+    ]) {
+      expect(() => localeChoiceOf(fields)).toThrow(
+        expect.objectContaining({ statusCode: 400 })
+      );
     }
   });
 });
@@ -2051,7 +2507,9 @@ describe('the events of a client whose id is longer than an event holds (#616)',
       ...PASSWORD_ROUND,
       transaction: { ...PASSWORD_ROUND.transaction, clientId },
     };
-    engine.advance.mockResolvedValueOnce(longRound).mockResolvedValueOnce(COMPLETE_ROUND);
+    engine.advance
+      .mockResolvedValueOnce(longRound)
+      .mockResolvedValueOnce(COMPLETE_ROUND);
     const browser = new Browser();
     const id = await browser.start();
     await browser.send(id, 'answer', {
@@ -2067,18 +2525,23 @@ describe('the events of a client whose id is longer than an event holds (#616)',
     expect(response.statusCode, response.body).toBe(200);
     const signedIn = vi
       .mocked(emitUserEvent)
-      .mock.calls.find(([, type]) => type === 'urn:qauth:event:user.signed_in:v1-rc.0');
+      .mock.calls.find(
+        ([, type]) => type === 'urn:qauth:event:user.signed_in:v1-rc.0'
+      );
     expect(signedIn?.[3]).toMatchObject({ userId: USER_ID, clientId: null });
   });
 });
 
 /** A session id, as the sign-in's `user.signed_in` names its session (#689). */
-const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const UUID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('the method of user.signed_in (#639)', () => {
   /** The `user.signed_in` event's data of the sign-in that completes after `round`. */
   async function signedInAfter(round: object): Promise<unknown> {
-    engine.advance.mockResolvedValueOnce(round).mockResolvedValueOnce(COMPLETE_ROUND);
+    engine.advance
+      .mockResolvedValueOnce(round)
+      .mockResolvedValueOnce(COMPLETE_ROUND);
     const browser = new Browser();
     const id = await browser.start();
     await browser.send(id, 'answer', {
@@ -2094,7 +2557,9 @@ describe('the method of user.signed_in (#639)', () => {
     expect(response.statusCode, response.body).toBe(200);
     return vi
       .mocked(emitUserEvent)
-      .mock.calls.find(([, type]) => type === 'urn:qauth:event:user.signed_in:v1-rc.0')?.[2];
+      .mock.calls.find(
+        ([, type]) => type === 'urn:qauth:event:user.signed_in:v1-rc.0'
+      )?.[2];
   }
 
   it('is upstream when a provider proved the account before the step that completed', async () => {
@@ -2105,7 +2570,9 @@ describe('the method of user.signed_in (#639)', () => {
         verified: [
           {
             step: 'upstream',
-            params: { providers: [{ provider: 'oidc_corp', name: 'Example Corp' }] },
+            params: {
+              providers: [{ provider: 'oidc_corp', name: 'Example Corp' }],
+            },
           },
         ],
       },
@@ -2113,7 +2580,9 @@ describe('the method of user.signed_in (#639)', () => {
     expect(await signedInAfter(afterUpstream)).toEqual({
       method: 'upstream',
       sid: expect.stringMatching(UUID_SHAPE),
-      authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      authenticatedAt: expect.stringMatching(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+      ),
     });
   });
 
@@ -2121,7 +2590,9 @@ describe('the method of user.signed_in (#639)', () => {
     expect(await signedInAfter(PASSWORD_ROUND)).toEqual({
       method: 'password',
       sid: expect.stringMatching(UUID_SHAPE),
-      authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      authenticatedAt: expect.stringMatching(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+      ),
     });
   });
 });
@@ -2131,7 +2602,11 @@ describe('a registration, through the engine (#640)', () => {
   const REGISTERED_ROUND = {
     kind: 'complete',
     transaction: null,
-    signIn: { subject: 'user-new', identifier: 'new@example.com', registered: true },
+    signIn: {
+      subject: 'user-new',
+      identifier: 'new@example.com',
+      registered: true,
+    },
   };
 
   /** Answer the identifier step of a fresh interaction; the engine answers `round`. */
@@ -2176,7 +2651,9 @@ describe('a registration, through the engine (#640)', () => {
     // No browser session, no last-login stamp, no `user.signed_in`.
     expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
     expect(updateLastLogin).not.toHaveBeenCalled();
-    expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_in:v1-rc.0');
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:user.signed_in:v1-rc.0'
+    );
   });
 
   it('ends the interaction as an expired one when registration closed since it started', async () => {
@@ -2199,7 +2676,9 @@ describe('the switch between a sign-in and a registration (#1079)', () => {
 
   it('lets the engine switch on an authorization request’s rounds, and hands it an offered marker', async () => {
     await app.close();
-    app = await buildApp({ step: { name: IDENTIFIER, params: {}, alternatives: [REGISTER] } });
+    app = await buildApp({
+      step: { name: IDENTIFIER, params: {}, alternatives: [REGISTER] },
+    });
     engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
     const browser = new Browser();
     const id = await browser.start();
@@ -2220,22 +2699,27 @@ describe('the switch between a sign-in and a registration (#1079)', () => {
   it.each([
     ['register', REGISTER],
     ['sign_in', SIGN_IN],
-  ])('refuses a %s answer its step did not offer with 400, before the engine', async (_, type) => {
-    const browser = new Browser();
-    const id = await browser.start();
-    const response = await browser.send(id, 'answer', {
-      type,
-      csrf: (await browser.read(id)).csrf,
-    });
+  ])(
+    'refuses a %s answer its step did not offer with 400, before the engine',
+    async (_, type) => {
+      const browser = new Browser();
+      const id = await browser.start();
+      const response = await browser.send(id, 'answer', {
+        type,
+        csrf: (await browser.read(id)).csrf,
+      });
 
-    expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 'invalid_answer' });
-    expect(engine.advance).not.toHaveBeenCalled();
-  });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: 'invalid_answer' });
+      expect(engine.advance).not.toHaveBeenCalled();
+    }
+  );
 
   it('answers the engine’s refusal of a marker the gate no longer allows with the same 400', async () => {
     await app.close();
-    app = await buildApp({ step: { name: IDENTIFIER, params: {}, alternatives: [REGISTER] } });
+    app = await buildApp({
+      step: { name: IDENTIFIER, params: {}, alternatives: [REGISTER] },
+    });
     engine.advance.mockResolvedValueOnce({
       kind: 'refused',
       reason: 'invalid_answer',
@@ -2264,9 +2748,15 @@ describe('the rate limits (#616)', () => {
     const browser = new Browser();
     const id = await browser.start();
     // A wrong CSRF value is refused after the limit has counted the answer.
-    const identifier = { type: IDENTIFIER, csrf: 'x', login_hint: 'alice@example.com' };
+    const identifier = {
+      type: IDENTIFIER,
+      csrf: 'x',
+      login_hint: 'alice@example.com',
+    };
     for (let n = 0; n < 6; n += 1) {
-      expect((await browser.send(id, 'answer', identifier)).statusCode).toBe(403);
+      expect((await browser.send(id, 'answer', identifier)).statusCode).toBe(
+        403
+      );
     }
     for (let n = 0; n < 5; n += 1) {
       const guess = await browser.send(id, 'answer', {
@@ -2289,12 +2779,20 @@ describe('the rate limits (#616)', () => {
   it('counts an answer with a new password in a budget of its own', async () => {
     const browser = new Browser();
     const id = await browser.start();
-    const answer = { type: 'x', csrf: 'x', new_password: 'correct horse battery staple' };
+    const answer = {
+      type: 'x',
+      csrf: 'x',
+      new_password: 'correct horse battery staple',
+    };
     for (let n = 0; n < NEW_PASSWORD_LIMIT; n += 1) {
       expect((await browser.send(id, 'answer', answer)).statusCode).toBe(403);
     }
     expect((await browser.send(id, 'answer', answer)).statusCode).toBe(429);
-    const other = { type: IDENTIFIER, csrf: 'x', login_hint: 'alice@example.com' };
+    const other = {
+      type: IDENTIFIER,
+      csrf: 'x',
+      login_hint: 'alice@example.com',
+    };
     expect((await browser.send(id, 'answer', other)).statusCode).toBe(403);
   });
 
@@ -2305,7 +2803,9 @@ describe('the rate limits (#616)', () => {
     const foreign = { origin: 'https://evil.example' };
     const statuses: number[] = [];
     for (let n = 0; n < 100 && statuses.at(-1) !== 429; n += 1) {
-      statuses.push((await browser.send(id, 'answer', answer, foreign)).statusCode);
+      statuses.push(
+        (await browser.send(id, 'answer', answer, foreign)).statusCode
+      );
     }
     expect(statuses.length).toBeGreaterThan(5);
     expect(new Set(statuses.slice(0, -1))).toEqual(new Set([403]));
@@ -2324,12 +2824,19 @@ describe('the rate limits (#616)', () => {
       app.inject({
         method: 'POST',
         url: `/interaction/v1-rc.0/${'A'.repeat(43)}/${path}`,
-        headers: { host: 'localhost', origin: ORIGIN, 'content-type': 'application/json' },
+        headers: {
+          host: 'localhost',
+          origin: ORIGIN,
+          'content-type': 'application/json',
+        },
         payload: '[',
       });
     const statuses: number[] = [];
     for (let n = 0; n < 1_300 && statuses.at(-1) !== 429; n += 1) {
-      statuses.push((await unread(['answer', 'cancel', 'locale'][n % 3] as string)).statusCode);
+      statuses.push(
+        (await unread(['answer', 'cancel', 'locale'][n % 3] as string))
+          .statusCode
+      );
     }
     expect(statuses.length).toBeGreaterThan(60);
     expect(new Set(statuses.slice(0, -1))).toEqual(new Set([400]));
@@ -2364,9 +2871,14 @@ describe('the rate limits (#616)', () => {
       `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`
     );
     expect(sixth.statusCode, sixth.body).toBe(303);
-    expect(sixth.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(sixth.headers.location).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     expect(engine.advance).toHaveBeenCalledTimes(6);
-    const shown = (await read(id)).json() as { notice?: string; retryAfter?: number };
+    const shown = (await read(id)).json() as {
+      notice?: string;
+      retryAfter?: number;
+    };
     expect(shown).toMatchObject({ step: PASSWORD, csrf, notice: 'throttled' });
     expect(shown.retryAfter).toBeGreaterThanOrEqual(1);
     expect(shown.retryAfter).toBeLessThanOrEqual(900);
@@ -2404,13 +2916,18 @@ describe('the rate limits (#616)', () => {
 
   /** A step read from `remoteAddress`, as the ceremony app's server or any caller makes it. */
   const read = (id: string, remoteAddress = '127.0.0.1') =>
-    app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}`, remoteAddress });
+    app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+      remoteAddress,
+    });
   /** A well-formed interaction id no interaction has. */
   const randomId = () => randomBytes(32).toString('base64url');
 
   it('counts an unlisted caller per address, so random well-formed ids reach 429 (#982)', async () => {
     const id = await new Browser().start();
-    for (let n = 0; n < 60; n += 1) expect((await read(randomId())).statusCode).toBe(410);
+    for (let n = 0; n < 60; n += 1)
+      expect((await read(randomId())).statusCode).toBe(410);
     expect((await read(randomId())).statusCode).toBe(429);
     // The address's one bucket: a real interaction too, and a listed peer's
     // or another address's reads are apart.
@@ -2451,7 +2968,11 @@ describe('the personal read (#616)', () => {
     const browser = new Browser();
     const id = await browser.start();
     const url = `${INTERACTION_API_PREFIX}/${id}/personal`;
-    for (const headers of [{}, { 'sec-fetch-site': 'same-origin' }, { origin: ORIGIN }]) {
+    for (const headers of [
+      {},
+      { 'sec-fetch-site': 'same-origin' },
+      { origin: ORIGIN },
+    ]) {
       const response = await app.inject({
         method: 'GET',
         url,
@@ -2460,9 +2981,15 @@ describe('the personal read (#616)', () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe('no-store');
       // The identifier step's personal data: its prefill, none here (#628).
-      expect(response.json()).toEqual({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
+      expect(response.json()).toEqual({
+        step: IDENTIFIER,
+        data: { [IDENTIFIER]: {} },
+      });
     }
-    for (const headers of [{ 'sec-fetch-site': 'cross-site' }, { origin: SPA_ORIGIN }]) {
+    for (const headers of [
+      { 'sec-fetch-site': 'cross-site' },
+      { origin: SPA_ORIGIN },
+    ]) {
       const response = await app.inject({
         method: 'GET',
         url,
@@ -2480,7 +3007,11 @@ describe('no CORS (#616)', () => {
     const { csrf } = await browser.read(id);
     const base = `${INTERACTION_API_PREFIX}/${id}`;
     const responses = [
-      await app.inject({ method: 'GET', url: base, headers: { origin: SPA_ORIGIN } }),
+      await app.inject({
+        method: 'GET',
+        url: base,
+        headers: { origin: SPA_ORIGIN },
+      }),
       await app.inject({
         method: 'GET',
         url: `${base}/personal`,
@@ -2488,7 +3019,12 @@ describe('no CORS (#616)', () => {
       }),
       await browser.send(id, 'answer', { csrf }, { origin: SPA_ORIGIN }),
       await browser.send(id, 'cancel', { csrf }, { origin: SPA_ORIGIN }),
-      await browser.send(id, 'locale', { csrf, locale: 'de' }, { origin: SPA_ORIGIN }),
+      await browser.send(
+        id,
+        'locale',
+        { csrf, locale: 'de' },
+        { origin: SPA_ORIGIN }
+      ),
       // A refusal and an unknown interaction too.
       await app.inject({
         method: 'GET',
@@ -2507,12 +3043,18 @@ describe('no CORS (#616)', () => {
         await app.inject({
           method: 'OPTIONS',
           url: path,
-          headers: { origin: SPA_ORIGIN, 'access-control-request-method': 'POST' },
+          headers: {
+            origin: SPA_ORIGIN,
+            'access-control-request-method': 'POST',
+          },
         })
       );
     }
     for (const response of responses) {
-      expect(corsHeaders(response), `${response.statusCode} ${response.body}`).toEqual([]);
+      expect(
+        corsHeaders(response),
+        `${response.statusCode} ${response.body}`
+      ).toEqual([]);
     }
     // The control: the same origin gets CORS on a route of another surface.
     const control = await app.inject({
@@ -2529,35 +3071,65 @@ describe('the parts (#616)', () => {
     const peers = createPeerAddressList(['198.51.100.7', '2001:db8:1:2::/64']);
     const id = randomBytes(32).toString('base64url');
     const request = (interactionId: string, ip: string) =>
-      ({ params: { interactionId }, ip, realm: { id: REALM.id } }) as unknown as FastifyRequest;
+      ({
+        params: { interactionId },
+        ip,
+        realm: { id: REALM.id },
+      }) as unknown as FastifyRequest;
     const perInteraction = `${REALM.id}:interaction:${interactionIdHash(id)}`;
 
-    expect(interactionReadRateLimitKey(request(id, '198.51.100.7'), peers)).toBe(perInteraction);
-    expect(interactionReadRateLimitKey(request(id, '2001:db8:1:2::9'), peers)).toBe(perInteraction);
+    expect(
+      interactionReadRateLimitKey(request(id, '198.51.100.7'), peers)
+    ).toBe(perInteraction);
+    expect(
+      interactionReadRateLimitKey(request(id, '2001:db8:1:2::9'), peers)
+    ).toBe(perInteraction);
     expect(readsPerInteraction(request(id, '198.51.100.7'), peers)).toBe(true);
 
     expect(interactionReadRateLimitKey(request(id, '203.0.113.9'), peers)).toBe(
       `${REALM.id}:203.0.113.9`
     );
-    expect(interactionReadRateLimitKey(request('junk', '198.51.100.7'), peers)).toBe(
-      `${REALM.id}:198.51.100.7`
+    expect(
+      interactionReadRateLimitKey(request('junk', '198.51.100.7'), peers)
+    ).toBe(`${REALM.id}:198.51.100.7`);
+    expect(readsPerInteraction(request('junk', '198.51.100.7'), peers)).toBe(
+      false
     );
-    expect(readsPerInteraction(request('junk', '198.51.100.7'), peers)).toBe(false);
     // With no peer listed, as by default, every read counts per address.
     expect(
-      interactionReadRateLimitKey(request(id, '198.51.100.7'), createPeerAddressList([]))
+      interactionReadRateLimitKey(
+        request(id, '198.51.100.7'),
+        createPeerAddressList([])
+      )
     ).toBe(`${REALM.id}:198.51.100.7`);
   });
 
   it('tells an answer that carries a credential, as JSON or as a form post', () => {
-    for (const name of ['password', 'otp', 'recovery_code', 'webauthn_response', 'user_code']) {
-      expect(carriesCredential({ type: 'x', csrf: 'y', [name]: 'z' }), name).toBe(true);
-      expect(carriesCredential(parseAnswerForm(`type=x&${name}=z`)), name).toBe(true);
+    for (const name of [
+      'password',
+      'otp',
+      'recovery_code',
+      'webauthn_response',
+      'user_code',
+    ]) {
+      expect(
+        carriesCredential({ type: 'x', csrf: 'y', [name]: 'z' }),
+        name
+      ).toBe(true);
+      expect(carriesCredential(parseAnswerForm(`type=x&${name}=z`)), name).toBe(
+        true
+      );
     }
-    expect(carriesCredential({ type: 'x', csrf: 'y', login_hint: 'alice@example.com' })).toBe(
+    expect(
+      carriesCredential({
+        type: 'x',
+        csrf: 'y',
+        login_hint: 'alice@example.com',
+      })
+    ).toBe(false);
+    expect(carriesCredential(parseAnswerForm('type=x&decision=allow'))).toBe(
       false
     );
-    expect(carriesCredential(parseAnswerForm('type=x&decision=allow'))).toBe(false);
     for (const body of [undefined, null, 'password', 42])
       expect(carriesCredential(body)).toBe(false);
     // An inherited member is no member of the body.
@@ -2573,14 +3145,20 @@ describe('the parts (#616)', () => {
   it.each([
     ['a repeated member', 'a=1&a=2'],
     ['a repeated member, empty', 'a=&a='],
-    ['too many members', Array.from({ length: 73 }, (_, i) => `f${i}=1`).join('&')],
+    [
+      'too many members',
+      Array.from({ length: 73 }, (_, i) => `f${i}=1`).join('&'),
+    ],
     ['a name too long', `${'n'.repeat(73)}=1`],
   ])('refuses %s', (_label, text) => {
-    expect(() => parseAnswerForm(text)).toThrow(expect.objectContaining({ statusCode: 400 }));
+    expect(() => parseAnswerForm(text)).toThrow(
+      expect.objectContaining({ statusCode: 400 })
+    );
   });
 
   it('takes a profile answer with a value for each of a schema’s 64 fields (#1506)', () => {
-    const name = (i: number) => `values.${'n'.repeat(62)}${String(i).padStart(2, '0')}`;
+    const name = (i: number) =>
+      `values.${'n'.repeat(62)}${String(i).padStart(2, '0')}`;
     const text = [
       'type=x',
       'csrf=y',
@@ -2590,22 +3168,37 @@ describe('the parts (#616)', () => {
   });
 
   it('bounds a body at 16 KiB, and at 64 KiB only for the registrations and the profile', () => {
-    expect(() => checkAnswerBodySize({ type: IDENTIFIER }, ANSWER_BODY_LIMIT)).not.toThrow();
-    expect(() => checkAnswerBodySize({ type: IDENTIFIER }, ANSWER_BODY_LIMIT + 1)).toThrow();
-    for (const step of ['webauthn_create', 'admin_enrolment', 'profile'] as const) {
+    expect(() =>
+      checkAnswerBodySize({ type: IDENTIFIER }, ANSWER_BODY_LIMIT)
+    ).not.toThrow();
+    expect(() =>
+      checkAnswerBodySize({ type: IDENTIFIER }, ANSWER_BODY_LIMIT + 1)
+    ).toThrow();
+    for (const step of [
+      'webauthn_create',
+      'admin_enrolment',
+      'profile',
+    ] as const) {
       expect(() =>
         checkAnswerBodySize({ type: stepUrn(step) }, ANSWER_BODY_LIMIT + 1)
       ).not.toThrow();
       expect(() =>
-        checkAnswerBodySize({ type: stepUrn(step) }, WEBAUTHN_CREATE_BODY_LIMIT + 1)
+        checkAnswerBodySize(
+          { type: stepUrn(step) },
+          WEBAUTHN_CREATE_BODY_LIMIT + 1
+        )
       ).toThrow();
     }
   });
 
   it('takes the realm origin from the issuer, never from the request', () => {
     const realm = { issuer: 'https://auth.example.com/tenant' };
-    expect(comesFromRealmOrigin({ origin: ORIGIN }, realm, 'required')).toBe(true);
-    expect(comesFromRealmOrigin({ origin: `${ORIGIN}/tenant` }, realm, 'required')).toBe(false);
+    expect(comesFromRealmOrigin({ origin: ORIGIN }, realm, 'required')).toBe(
+      true
+    );
+    expect(
+      comesFromRealmOrigin({ origin: `${ORIGIN}/tenant` }, realm, 'required')
+    ).toBe(false);
     expect(
       comesFromRealmOrigin(
         { host: 'evil.example', origin: 'https://evil.example' },
@@ -2619,14 +3212,26 @@ describe('the parts (#616)', () => {
     const sameOriginNull = { 'sec-fetch-site': 'same-origin', origin: 'null' };
     expect(comesFromRealmOrigin(sameOriginNull, realm, 'required')).toBe(true);
     expect(
-      comesFromRealmOrigin({ 'sec-fetch-site': 'same-site', origin: ORIGIN }, realm, 'required')
+      comesFromRealmOrigin(
+        { 'sec-fetch-site': 'same-site', origin: ORIGIN },
+        realm,
+        'required'
+      )
     ).toBe(false);
-    expect(comesFromRealmOrigin({ origin: 'null' }, realm, 'required')).toBe(false);
-    // The read refuses any header that names another origin.
-    expect(comesFromRealmOrigin(sameOriginNull, realm, 'unless_absent')).toBe(false);
-    expect(comesFromRealmOrigin({ 'sec-fetch-site': 'cross-site' }, realm, 'unless_absent')).toBe(
+    expect(comesFromRealmOrigin({ origin: 'null' }, realm, 'required')).toBe(
       false
     );
+    // The read refuses any header that names another origin.
+    expect(comesFromRealmOrigin(sameOriginNull, realm, 'unless_absent')).toBe(
+      false
+    );
+    expect(
+      comesFromRealmOrigin(
+        { 'sec-fetch-site': 'cross-site' },
+        realm,
+        'unless_absent'
+      )
+    ).toBe(false);
   });
 });
 
@@ -2659,7 +3264,10 @@ describe('the user switch (#619)', () => {
   }
 
   async function alternativesOf(id: string): Promise<string[]> {
-    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     return (response.json() as { alternatives: string[] }).alternatives;
   }
 
@@ -2710,11 +3318,16 @@ describe('the user switch (#619)', () => {
       const csrf = await toPassword(browser, id);
       vi.mocked(emitUserEvent).mockClear();
 
-      const response = await browser.send(id, 'answer', { type: IDENTIFIER, csrf: 'A'.repeat(43) });
+      const response = await browser.send(id, 'answer', {
+        type: IDENTIFIER,
+        csrf: 'A'.repeat(43),
+      });
 
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: 'forbidden' });
-      expect(eventTypes()).toEqual(['urn:qauth:event:request.csrf_rejected:v1-rc.0']);
+      expect(eventTypes()).toEqual([
+        'urn:qauth:event:request.csrf_rejected:v1-rc.0',
+      ]);
       expect(liveSession(sid)).toBe(true);
       expect(switchedSignInStep).not.toHaveBeenCalled();
       expect((await browser.read(id)).csrf).toBe(csrf);
@@ -2726,7 +3339,10 @@ describe('the user switch (#619)', () => {
       const csrf = await toPassword(browser, id);
       vi.mocked(emitUserEvent).mockClear();
 
-      const response = await browser.send(id, 'answer', { type: ADD_ACCOUNT, csrf });
+      const response = await browser.send(id, 'answer', {
+        type: ADD_ACCOUNT,
+        csrf,
+      });
 
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({ code: 'invalid_answer' });
@@ -2784,15 +3400,25 @@ describe('the user switch (#619)', () => {
 
       expect(response.statusCode, response.body).toBe(303);
       const location = String(response.headers.location);
-      expect(location.startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)).toBe(true);
+      expect(location.startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)).toBe(
+        true
+      );
       const next = location.slice(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`.length);
       expect(next).not.toBe(id);
       expect(liveSession(sid)).toBe(false);
-      expect(eventTypes()).toContain('urn:qauth:event:interaction.cancelled:v1-rc.0');
+      expect(eventTypes()).toContain(
+        'urn:qauth:event:interaction.cancelled:v1-rc.0'
+      );
       // The old interaction is gone; the new one starts where the request does.
-      const old = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      const old = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      });
       expect(old.statusCode).toBe(410);
-      const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${next}` });
+      const read = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${next}`,
+      });
       expect(read.json()).toMatchObject({
         step: IDENTIFIER,
         alternatives: SWITCHED_STEP.alternatives,
@@ -2800,7 +3426,9 @@ describe('the user switch (#619)', () => {
       expect(switchedSignInStep).toHaveBeenCalledWith(
         expect.anything(),
         expect.anything(),
-        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id })
+        expect.anything(),
+        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id }),
+        undefined
       );
       // No prefill and no session carried in: its personal data is empty.
       const personal = await app.inject({
@@ -2823,7 +3451,10 @@ describe('the user switch (#619)', () => {
       });
       expect(response.statusCode, response.body).toBe(200);
       const body = response.json();
-      expect(body).toEqual({ result: 'redirect', location: expect.any(String) });
+      expect(body).toEqual({
+        result: 'redirect',
+        location: expect.any(String),
+      });
       // The new interaction's page on the realm origin, compared as text.
       const page = `${ORIGIN}${CEREMONY_PAGE_PREFIX}`;
       expect(body.location.startsWith(page), body.location).toBe(true);
@@ -2883,7 +3514,9 @@ describe('the user switch (#619)', () => {
         // The new interaction's page is on the realm origin: a 303, not the leave page.
         expect(response.statusCode, response.body).toBe(303);
         expect(
-          String(response.headers.location).startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)
+          String(response.headers.location).startsWith(
+            `${ORIGIN}${CEREMONY_PAGE_PREFIX}`
+          )
         ).toBe(true);
         expect(liveSession(sid), via).toBe(!ends);
         expect(finishConsent).not.toHaveBeenCalled();
@@ -2896,7 +3529,10 @@ describe('the user switch (#619)', () => {
       const id = await browser.start();
       const { csrf } = await browser.read(id);
 
-      const response = await browser.send(id, 'answer', { type: ADD_ACCOUNT, csrf });
+      const response = await browser.send(id, 'answer', {
+        type: ADD_ACCOUNT,
+        csrf,
+      });
 
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toMatchObject({ result: 'redirect' });
@@ -2909,7 +3545,10 @@ describe('the user switch (#619)', () => {
 describe('the account chooser (prompt=select_account, #657)', () => {
   const SELECT_ACCOUNT = stepUrn('select_account');
   const ALICE = { userId: USER_ID, identifier: 'alice@example.com' };
-  const BOB = { userId: '77777777-7777-4777-8777-777777777777', identifier: 'bob@work.example' };
+  const BOB = {
+    userId: '77777777-7777-4777-8777-777777777777',
+    identifier: 'bob@work.example',
+  };
 
   beforeEach(async () => {
     await app.close();
@@ -2927,7 +3566,10 @@ describe('the account chooser (prompt=select_account, #657)', () => {
    * chooser: the interaction, its CSRF value and the sessions, in order.
    */
   async function atChooser(
-    accounts: readonly { readonly userId: string; readonly identifier: string }[]
+    accounts: readonly {
+      readonly userId: string;
+      readonly identifier: string;
+    }[]
   ): Promise<{ browser: Browser; id: string; csrf: string; sids: string[] }> {
     const sids: string[] = [];
     for (const account of accounts) {
@@ -2949,7 +3591,10 @@ describe('the account chooser (prompt=select_account, #657)', () => {
   }
 
   /** The personal-data read: the list, with the flow cookie. */
-  async function personalOf(browser: Browser, id: string): Promise<LightMyRequestResponse> {
+  async function personalOf(
+    browser: Browser,
+    id: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${id}/personal`,
@@ -2957,7 +3602,10 @@ describe('the account chooser (prompt=select_account, #657)', () => {
     });
   }
 
-  async function listOf(browser: Browser, id: string): Promise<ChosenAccount[]> {
+  async function listOf(
+    browser: Browser,
+    id: string
+  ): Promise<ChosenAccount[]> {
     const response = await personalOf(browser, id);
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json() as {
@@ -2970,14 +3618,21 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
   /** The browser's session cookie as the server reads it. */
   async function sessionCookieOf(browser: Browser) {
-    return readSessionCookie(app, REALM.id, browser.cookies.get(SESSION_COOKIE_NAME));
+    return readSessionCookie(
+      app,
+      REALM.id,
+      browser.cookies.get(SESSION_COOKIE_NAME)
+    );
   }
 
   describe('the step and its list', () => {
     it('shows the chooser for one account, offering "Use another account"', async () => {
       const { browser, id } = await atChooser([ALICE]);
 
-      const step = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      const step = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      });
       expect(step.json()).toMatchObject({
         step: SELECT_ACCOUNT,
         params: {},
@@ -2997,7 +3652,9 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
       const list = await listOf(browser, id);
 
-      expect(list.map(({ identifier, current }) => ({ identifier, current }))).toEqual([
+      expect(
+        list.map(({ identifier, current }) => ({ identifier, current }))
+      ).toEqual([
         { identifier: BOB.identifier, current: true },
         { identifier: ALICE.identifier, current: false },
       ]);
@@ -3010,12 +3667,20 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       const response = await personalOf(browser, id);
 
       for (const sid of sids) expect(response.body).not.toContain(sid);
-      for (const value of browser.cookies.values()) expect(response.body).not.toContain(value);
+      for (const value of browser.cookies.values())
+        expect(response.body).not.toContain(value);
       for (const entry of await listOf(browser, id)) {
-        expect(Object.keys(entry).sort()).toEqual(['account', 'current', 'identifier']);
+        expect(Object.keys(entry).sort()).toEqual([
+          'account',
+          'current',
+          'identifier',
+        ]);
       }
       // The step read, which the id alone opens, shows none of it.
-      const step = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      const step = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      });
       expect(step.body).not.toContain(ALICE.identifier);
       expect(step.body).not.toContain(BOB.identifier);
     });
@@ -3092,15 +3757,22 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toMatchObject({ result: 'redirect' });
-      expect(new URL(response.json().location).searchParams.get('code')).toBe('c0de');
+      expect(new URL(response.json().location).searchParams.get('code')).toBe(
+        'c0de'
+      );
       expect(engine.advance).not.toHaveBeenCalled();
       expect(finishAuthorization).toHaveBeenCalledOnce();
       expect(finishAuthorization.mock.calls[0]?.[3]).toMatchObject({
-        request: { client_id: AUTHORIZE_REQUEST.client_id, prompt: 'select_account' },
+        request: {
+          client_id: AUTHORIZE_REQUEST.client_id,
+          prompt: 'select_account',
+        },
         transaction: { userId: BOB.userId, sid: sids[1], amr: [] },
       });
       // Nobody signed in: no sign-in event, no last-login, no new session.
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_in:v1-rc.0');
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:user.signed_in:v1-rc.0'
+      );
       expect(updateLastLogin).not.toHaveBeenCalled();
       expect(sessions.service.create).not.toHaveBeenCalled();
       expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(true);
@@ -3110,7 +3782,10 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         activeSessionId: sids[1],
       });
       expect(browser.cookies.has(FLOW_COOKIE)).toBe(false);
-      const old = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      const old = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      });
       expect(old.statusCode).toBe(410);
     });
 
@@ -3151,7 +3826,11 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
       for (const account of [randomBytes(32).toString('base64url'), sids[1]]) {
         const { csrf } = await browser.read(id);
-        const response = await browser.send(id, 'answer', { type: SELECT_ACCOUNT, csrf, account });
+        const response = await browser.send(id, 'answer', {
+          type: SELECT_ACCOUNT,
+          csrf,
+          account,
+        });
         expect(response.statusCode, response.body).toBe(200);
         expect(response.json()).toMatchObject({
           result: 'step',
@@ -3196,9 +3875,9 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         result: 'step',
         interaction: { step: SELECT_ACCOUNT, error: 'account_unavailable' },
       });
-      expect((await listOf(browser, id)).map((entry) => entry.identifier)).toEqual([
-        ALICE.identifier,
-      ]);
+      expect(
+        (await listOf(browser, id)).map((entry) => entry.identifier)
+      ).toEqual([ALICE.identifier]);
       expect(finishAuthorization).not.toHaveBeenCalled();
     });
 
@@ -3218,10 +3897,16 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         account: alice?.account,
       });
 
-      expect(response.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(response.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: IDENTIFIER },
+      });
       expect(switchedSignInStep).toHaveBeenCalledOnce();
       const personal = await personalOf(browser, id);
-      expect(personal.json()).toEqual({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
+      expect(personal.json()).toEqual({
+        step: IDENTIFIER,
+        data: { [IDENTIFIER]: {} },
+      });
       expect(finishAuthorization).not.toHaveBeenCalled();
     });
   });
@@ -3239,8 +3924,14 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       });
 
       expect(response.statusCode, response.body).toBe(200);
-      const body = response.json() as { result: string; interaction: Record<string, unknown> };
-      expect(body).toMatchObject({ result: 'step', interaction: { step: SELECT_ACCOUNT } });
+      const body = response.json() as {
+        result: string;
+        interaction: Record<string, unknown>;
+      };
+      expect(body).toMatchObject({
+        result: 'step',
+        interaction: { step: SELECT_ACCOUNT },
+      });
       expect(body.interaction).not.toHaveProperty('error');
       expect(body.interaction['csrf']).not.toBe(csrf);
       // Bob's row stays, by the same reference, and is the account the browser acts as now.
@@ -3260,7 +3951,9 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       });
       const signedOut = vi
         .mocked(emitUserEvent)
-        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0');
+        .mock.calls.filter(
+          ([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0'
+        );
       expect(signedOut.map(([, , data, about]) => ({ data, about }))).toEqual([
         {
           data: { sid: sids[0] },
@@ -3273,7 +3966,9 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       ]);
       // The request goes on for nobody.
       expect(finishAuthorization).not.toHaveBeenCalled();
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_in:v1-rc.0');
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:user.signed_in:v1-rc.0'
+      );
     });
 
     it('keeps the account the browser acts as when another is signed out', async () => {
@@ -3305,10 +4000,12 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       );
 
       expect(response.statusCode, response.body).toBe(303);
-      expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
-      expect((await listOf(browser, id)).map((entry) => entry.identifier)).toEqual([
-        BOB.identifier,
-      ]);
+      expect(response.headers.location).toBe(
+        `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+      );
+      expect(
+        (await listOf(browser, id)).map((entry) => entry.identifier)
+      ).toEqual([BOB.identifier]);
     });
 
     it('goes on to the sign-in after the last account, in the same interaction', async () => {
@@ -3322,11 +4019,17 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         decision: 'sign_out',
       });
 
-      expect(response.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(response.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: IDENTIFIER },
+      });
       expect(switchedSignInStep).toHaveBeenCalledOnce();
       expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
       const personal = await personalOf(browser, id);
-      expect(personal.json()).toEqual({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
+      expect(personal.json()).toEqual({
+        step: IDENTIFIER,
+        data: { [IDENTIFIER]: {} },
+      });
       expect(finishAuthorization).not.toHaveBeenCalled();
     });
 
@@ -3349,13 +4052,20 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         expect(await listOf(browser, id)).toEqual(before);
       }
       expect(sessions.service.revoke).not.toHaveBeenCalled();
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:user.signed_out:v1-rc.0'
+      );
     });
 
     it('ends nothing without the CSRF value, from another origin or without the flow cookie', async () => {
       const { browser, id, csrf } = await atChooser([ALICE]);
       const [alice] = await listOf(browser, id);
-      const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
+      const body = {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      };
       const sessionOnly = new Browser();
       sessionOnly.cookies.set(
         SESSION_COOKIE_NAME,
@@ -3364,11 +4074,15 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
       const refusals = [
         await browser.send(id, 'answer', { ...body, csrf: 'A'.repeat(43) }),
-        await browser.send(id, 'answer', body, { 'sec-fetch-site': 'cross-site' }),
+        await browser.send(id, 'answer', body, {
+          'sec-fetch-site': 'cross-site',
+        }),
         await sessionOnly.send(id, 'answer', body),
       ];
 
-      expect(refusals.map((response) => response.statusCode)).toEqual([403, 403, 410]);
+      expect(refusals.map((response) => response.statusCode)).toEqual([
+        403, 403, 410,
+      ]);
       expect(sessions.service.revoke).not.toHaveBeenCalled();
       expect(await listOf(browser, id)).toEqual([alice]);
     });
@@ -3377,11 +4091,17 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       const { browser, id, csrf, sids } = await atChooser([ALICE]);
       const [alice] = await listOf(browser, id);
       const cookie = browser.cookies.get(SESSION_COOKIE_NAME);
-      const body = { type: SELECT_ACCOUNT, csrf, account: alice?.account, decision: 'sign_out' };
+      const body = {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+        decision: 'sign_out',
+      };
       const get = defined(sessions.service.get.getMockImplementation());
       // The service answers a failed read as no session unless asked to throw it.
       sessions.service.get.mockImplementation(async (query) => {
-        if (query.throwOnStoreError === true) throw new Error('database unavailable');
+        if (query.throwOnStoreError === true)
+          throw new Error('database unavailable');
         return null;
       });
 
@@ -3397,7 +4117,10 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
       sessions.service.get.mockImplementation(get);
       const again = await browser.send(id, 'answer', body);
-      expect(again.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(again.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: IDENTIFIER },
+      });
       expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(false);
     });
 
@@ -3409,7 +4132,9 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       // The store fails right after the session ended.
       sessions.service.revoke.mockImplementation(async (input) => {
         const outcome = await revoke(input);
-        sessions.service.get.mockRejectedValueOnce(new Error('database unavailable'));
+        sessions.service.get.mockRejectedValueOnce(
+          new Error('database unavailable')
+        );
         return outcome;
       });
 
@@ -3424,11 +4149,15 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       expect(
         vi
           .mocked(emitUserEvent)
-          .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+          .mock.calls.filter(
+            ([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0'
+          )
           .map(([, , data]) => data)
       ).toEqual([{ sid: sids[0] }]);
       // The cookie still names the ended session, and the next read drops it.
-      expect(await sessionCookieOf(browser)).toMatchObject({ sessionIds: sids });
+      expect(await sessionCookieOf(browser)).toMatchObject({
+        sessionIds: sids,
+      });
       sessions.service.get.mockImplementation(get);
       expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
     });
@@ -3450,13 +4179,19 @@ describe('the account chooser (prompt=select_account, #657)', () => {
         decision: 'sign_out',
       });
 
-      await expect(sessions.service.revoke.mock.results[0]?.value).resolves.toMatchObject({
+      await expect(
+        sessions.service.revoke.mock.results[0]?.value
+      ).resolves.toMatchObject({
         outcome: 'already_ended',
       });
-      expect(response.json()).toMatchObject({ interaction: { step: SELECT_ACCOUNT } });
+      expect(response.json()).toMatchObject({
+        interaction: { step: SELECT_ACCOUNT },
+      });
       expect(response.json().interaction).not.toHaveProperty('error');
       expect(await listOf(browser, id)).toEqual([{ ...bob, current: true }]);
-      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:user.signed_out:v1-rc.0'
+      );
     });
 
     it('refuses a decision the step grammar does not read, and ends nothing', async () => {
@@ -3487,11 +4222,17 @@ describe('the account chooser (prompt=select_account, #657)', () => {
 
       expect(response.statusCode, response.body).toBe(303);
       const location = String(response.headers.location);
-      expect(location.startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)).toBe(true);
+      expect(location.startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)).toBe(
+        true
+      );
       const next = location.slice(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`.length);
-      const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${next}` });
+      const read = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${next}`,
+      });
       expect(read.json()).toMatchObject({ step: IDENTIFIER });
-      for (const sid of sids) expect(sessions.service.sessions.has(sid)).toBe(true);
+      for (const sid of sids)
+        expect(sessions.service.sessions.has(sid)).toBe(true);
       expect(finishAuthorization).not.toHaveBeenCalled();
     });
   });

@@ -42,9 +42,13 @@ describe('migration 0045 (admin approvals)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0044', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0044_users_not_valid_before');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0044_users_not_valid_before'
+    );
   });
 
   it('locks realms and then users before anything else', () => {
@@ -52,7 +56,9 @@ describe('migration 0045 (admin approvals)', () => {
       'LOCK TABLE "realms" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "users" IN SHARE ROW EXCLUSIVE MODE;',
     ]);
-    expect(statements.filter((statement) => statement.startsWith('LOCK '))).toHaveLength(2);
+    expect(
+      statements.filter((statement) => statement.startsWith('LOCK '))
+    ).toHaveLength(2);
   });
 
   it('creates and alters only its own table', () => {
@@ -67,9 +73,15 @@ describe('migration 0045 (admin approvals)', () => {
     const create = statements.find((statement) =>
       statement.startsWith('CREATE TABLE "admin_approvals"')
     );
-    expect(create).toContain('"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL');
-    expect(create).toContain('CONSTRAINT "admin_approvals_status_matches_approvals"');
-    expect(create).toContain('CONSTRAINT "admin_approvals_used_exactly_when_consumed"');
+    expect(create).toContain(
+      '"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL'
+    );
+    expect(create).toContain(
+      'CONSTRAINT "admin_approvals_status_matches_approvals"'
+    );
+    expect(create).toContain(
+      'CONSTRAINT "admin_approvals_used_exactly_when_consumed"'
+    );
     expect(create).toContain(
       `CHECK ("admin_approvals"."status" in ('pending', 'approved', 'denied', 'cancelled', 'consumed'))`
     );

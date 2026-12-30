@@ -63,7 +63,11 @@ const result = strictValidator.validatePasswordStrength('password');
 Email validation doesn't require configuration, so it's available as a direct function:
 
 ```typescript
-import { validateEmail, normalizeEmail, isValidEmail } from '@qauth-labs/shared-validation';
+import {
+  validateEmail,
+  normalizeEmail,
+  isValidEmail,
+} from '@qauth-labs/shared-validation';
 
 // Validate and normalize email (throws if invalid)
 try {
@@ -144,7 +148,10 @@ A refusal returns `{ valid: false, reasons, feedback }`, every reason found in t
 ```typescript
 import { createPasswordPolicyValidator } from '@qauth-labs/shared-validation';
 
-const checked = createPasswordPolicyValidator({ minLength: 15, minScore: 2 }).check(password, {
+const checked = createPasswordPolicyValidator({
+  minLength: 15,
+  minScore: 2,
+}).check(password, {
   email,
 });
 if (!checked.valid) {
@@ -255,7 +262,10 @@ PASSWORD_MIN_SCORE=2  # Minimum password strength score (0-4)
 ### Registration Flow
 
 ```typescript
-import { createPasswordValidator, validateEmail } from '@qauth-labs/shared-validation';
+import {
+  createPasswordValidator,
+  validateEmail,
+} from '@qauth-labs/shared-validation';
 
 const validator = createPasswordValidator(); // Uses defaults
 
@@ -312,7 +322,10 @@ If you're migrating from the old direct function calls:
 **Before**:
 
 ```typescript
-import { validatePasswordStrength, validateEmail } from '@qauth-labs/shared-validation';
+import {
+  validatePasswordStrength,
+  validateEmail,
+} from '@qauth-labs/shared-validation';
 
 const strength = validatePasswordStrength(password);
 const email = validateEmail(email);
@@ -321,7 +334,10 @@ const email = validateEmail(email);
 **After**:
 
 ```typescript
-import { createPasswordValidator, validateEmail } from '@qauth-labs/shared-validation';
+import {
+  createPasswordValidator,
+  validateEmail,
+} from '@qauth-labs/shared-validation';
 
 const validator = createPasswordValidator(); // Config is optional
 const strength = validator.validatePasswordStrength(password);

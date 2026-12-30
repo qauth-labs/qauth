@@ -58,7 +58,8 @@ const BROKEN_CHALLENGE_HOSTS = [
   'no-parents.example.net',
 ] as const;
 /** The provider's script hosts, named for {@link CHALLENGE_HOST} (#643). */
-const PROVIDER_HOSTS = 'https://challenges.example.net https://*.captcha.example.net:8443';
+const PROVIDER_HOSTS =
+  'https://challenges.example.net https://*.captcha.example.net:8443';
 /** The interaction page's policy on the second proxy, for {@link REALM_HOST}: one frame source. */
 const HOSTED_INTERACTION_CSP =
   "default-src 'self'; base-uri 'self'; script-src 'self'; style-src 'self'; " +
@@ -118,7 +119,8 @@ server {
 const INTERACTION_PAGE = `/ui/interaction/${'A'.repeat(43)}`;
 
 /** A QAuth session cookie and the wallet flow's binder cookie. */
-const QAUTH_COOKIES = '__Host-qauth_session=s3ss10n; __Host-qauth_wallet_flow=fl0w';
+const QAUTH_COOKIES =
+  '__Host-qauth_session=s3ss10n; __Host-qauth_wallet_flow=fl0w';
 
 const PROXY_ROOT = join(import.meta.dirname, '..');
 
@@ -131,8 +133,8 @@ function isCiLane(): boolean {
 /** True when Docker and openssl are here; on CI, their absence is an error. */
 async function prerequisitesOrSkip(): Promise<boolean> {
   const missing: string[] = [];
-  await run('docker', ['version', '--format', '{{.Server.Version}}']).catch(() =>
-    missing.push('a reachable Docker daemon')
+  await run('docker', ['version', '--format', '{{.Server.Version}}']).catch(
+    () => missing.push('a reachable Docker daemon')
   );
   await run('openssl', ['version']).catch(() => missing.push('openssl'));
   if (missing.length === 0) return true;
@@ -157,7 +159,11 @@ async function logsOf(container: string): Promise<string> {
   return stdout + stderr;
 }
 
-async function until(what: string, check: () => Promise<boolean>, timeoutMs = 60_000) {
+async function until(
+  what: string,
+  check: () => Promise<boolean>,
+  timeoutMs = 60_000
+) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await check().catch(() => false)) return;
@@ -262,7 +268,10 @@ function sendHttp2(path: string, cookies: string[]): Promise<ProxyResponse> {
   const { port, ca } = stack;
   const marker = randomUUID();
   return new Promise((resolve, reject) => {
-    const session = http2Connect(`https://127.0.0.1:${port}`, { servername: REALM_HOST, ca });
+    const session = http2Connect(`https://127.0.0.1:${port}`, {
+      servername: REALM_HOST,
+      ca,
+    });
     session.on('error', reject);
     const stream = session.request({
       ':method': 'GET',
@@ -303,7 +312,13 @@ function handshake(options: ConnectionOptions): Promise<string | undefined> {
   if (stack === undefined) throw new Error('the stack is not running');
   const { port, ca } = stack;
   return new Promise((resolve, reject) => {
-    const socket = tlsConnect({ host: '127.0.0.1', port, servername: REALM_HOST, ca, ...options });
+    const socket = tlsConnect({
+      host: '127.0.0.1',
+      port,
+      servername: REALM_HOST,
+      ca,
+      ...options,
+    });
     socket.once('secureConnect', () => {
       const info = socket.getEphemeralKeyInfo() as { name?: string } | null;
       socket.end();
@@ -324,13 +339,16 @@ function headerValues(response: ProxyResponse, name: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < response.rawHeaders.length; i += 2) {
     const value = response.rawHeaders[i + 1];
-    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name) values.push(value);
+    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name)
+      values.push(value);
   }
   return values;
 }
 
 /** Asserts the proxy answered by itself: no stub answered or logged the request. */
-async function expectReachedNeitherStub(response: ProxyResponse): Promise<void> {
+async function expectReachedNeitherStub(
+  response: ProxyResponse
+): Promise<void> {
   if (stack === undefined) throw new Error('the stack is not running');
   expect(response.headers['x-stub-upstream']).toBeUndefined();
   const { authServer, ceremonyApp } = stack.containers;
@@ -338,7 +356,9 @@ async function expectReachedNeitherStub(response: ProxyResponse): Promise<void> 
   expect(await logsOf(ceremonyApp)).not.toContain(response.marker);
 }
 
-async function startStub(name: 'auth-server' | 'ceremony-app'): Promise<string> {
+async function startStub(
+  name: 'auth-server' | 'ceremony-app'
+): Promise<string> {
   if (network === undefined) throw new Error('no network');
   const container = await docker(
     'run',
@@ -362,7 +382,9 @@ async function startStub(name: 'auth-server' | 'ceremony-app'): Promise<string> 
     '/stub/stub-upstream.mjs'
   );
   started.push(container);
-  await until(`the ${name} stub`, async () => (await logsOf(container)).includes('"listening"'));
+  await until(`the ${name} stub`, async () =>
+    (await logsOf(container)).includes('"listening"')
+  );
   return container;
 }
 
@@ -394,7 +416,13 @@ beforeAll(async () => {
   ]);
 
   network = `qauth-reference-proxy-${randomBytes(4).toString('hex')}`;
-  await docker('network', 'create', '--label', 'qauth-test=reference-proxy', network);
+  await docker(
+    'network',
+    'create',
+    '--label',
+    'qauth-test=reference-proxy',
+    network
+  );
 
   // nginx resolves the upstream names once, at start, so the stubs come first.
   const [authServer, ceremonyApp] = await Promise.all([
@@ -403,7 +431,9 @@ beforeAll(async () => {
   ]);
 
   /** The shipped rules in front of the stubs, with the site files of `site`; its port. */
-  const startProxy = async (site: string): Promise<{ container: string; port: number }> => {
+  const startProxy = async (
+    site: string
+  ): Promise<{ container: string; port: number }> => {
     if (network === undefined) throw new Error('no network');
     const container = await docker(
       'run',
@@ -426,13 +456,19 @@ beforeAll(async () => {
     );
     started.push(container);
     const published = await docker('port', container, '443/tcp');
-    return { container, port: Number(published.split('\n')[0]?.split(':').pop()) };
+    return {
+      container,
+      port: Number(published.split('\n')[0]?.split(':').pop()),
+    };
   };
 
   // The second proxy's site: the shipped one, with a hosted bot challenge.
   const hostedSite = join(workDir, 'site');
   await cp(join(PROXY_ROOT, 'site'), hostedSite, { recursive: true });
-  await writeFile(join(hostedSite, 'bot-challenge.conf'), HOSTED_CHALLENGE_SITE);
+  await writeFile(
+    join(hostedSite, 'bot-challenge.conf'),
+    HOSTED_CHALLENGE_SITE
+  );
 
   const [proxy, hostedProxy] = await Promise.all([
     startProxy(join(PROXY_ROOT, 'site')),
@@ -449,12 +485,18 @@ beforeAll(async () => {
     try {
       await until('the proxy', async () => {
         const response = await send('/health', { port });
-        return response.status === 200 && response.headers['x-stub-upstream'] === 'auth-server';
+        return (
+          response.status === 200 &&
+          response.headers['x-stub-upstream'] === 'auth-server'
+        );
       });
     } catch (error) {
-      const state = await docker('inspect', '--format', '{{json .State}}', container).catch(
-        () => ''
-      );
+      const state = await docker(
+        'inspect',
+        '--format',
+        '{{json .State}}',
+        container
+      ).catch(() => '');
       throw new Error(
         `${String(error)}\n--- proxy state ---\n${state}\n--- proxy log ---\n${await logsOf(container)}`,
         { cause: error }
@@ -464,9 +506,12 @@ beforeAll(async () => {
 }, 300_000);
 
 afterAll(async () => {
-  if (started.length > 0) await docker('rm', '--force', ...started).catch(() => undefined);
-  if (network !== undefined) await docker('network', 'rm', network).catch(() => undefined);
-  if (workDir !== undefined) await rm(workDir, { recursive: true, force: true });
+  if (started.length > 0)
+    await docker('rm', '--force', ...started).catch(() => undefined);
+  if (network !== undefined)
+    await docker('network', 'rm', network).catch(() => undefined);
+  if (workDir !== undefined)
+    await rm(workDir, { recursive: true, force: true });
 });
 
 describe('the reference proxy (#482)', () => {
@@ -474,42 +519,55 @@ describe('the reference proxy (#482)', () => {
     it('negotiates X25519MLKEM768 with a client that offers it', async () => {
       if (!prerequisites) return;
       // As a browser does: both key shares, the hybrid one first.
-      expect(await handshake({ ecdhCurve: '*X25519MLKEM768:*X25519' })).toBe('X25519MLKEM768');
-      expect(await handshake({ ecdhCurve: 'X25519MLKEM768' })).toBe('X25519MLKEM768');
+      expect(await handshake({ ecdhCurve: '*X25519MLKEM768:*X25519' })).toBe(
+        'X25519MLKEM768'
+      );
+      expect(await handshake({ ecdhCurve: 'X25519MLKEM768' })).toBe(
+        'X25519MLKEM768'
+      );
     });
 
     it('asks again for X25519MLKEM768 from a client that supports it but sent another key share first', async () => {
       if (!prerequisites) return;
       // Both shares, the classical one first: the server's order decides.
-      expect(await handshake({ ecdhCurve: '*X25519:*X25519MLKEM768' })).toBe('X25519MLKEM768');
+      expect(await handshake({ ecdhCurve: '*X25519:*X25519MLKEM768' })).toBe(
+        'X25519MLKEM768'
+      );
       // Only an X25519 share: the hybrid group's own tuple makes nginx ask
       // again (HelloRetryRequest) instead of settling for X25519.
-      expect(await handshake({ ecdhCurve: 'X25519:X25519MLKEM768' })).toBe('X25519MLKEM768');
+      expect(await handshake({ ecdhCurve: 'X25519:X25519MLKEM768' })).toBe(
+        'X25519MLKEM768'
+      );
     });
 
     it('still serves a classical client, over X25519 or P-256', async () => {
       if (!prerequisites) return;
       expect(await handshake({ ecdhCurve: 'X25519' })).toBe('X25519');
-      expect(await handshake({ ecdhCurve: 'P-256', maxVersion: 'TLSv1.2' })).toBe('prime256v1');
+      expect(
+        await handshake({ ecdhCurve: 'P-256', maxVersion: 'TLSv1.2' })
+      ).toBe('prime256v1');
     });
   });
 
   describe('routing', () => {
-    it.each(REALM_HOSTS)('sends %s to the auth server with its cookies', async (host) => {
-      if (!prerequisites) return;
-      const response = await send('/oauth/token', {
-        host,
-        method: 'POST',
-        headers: { cookie: QAUTH_COOKIES },
-      });
+    it.each(REALM_HOSTS)(
+      'sends %s to the auth server with its cookies',
+      async (host) => {
+        if (!prerequisites) return;
+        const response = await send('/oauth/token', {
+          host,
+          method: 'POST',
+          headers: { cookie: QAUTH_COOKIES },
+        });
 
-      const echo = echoOf(response);
-      expect(echo.upstream).toBe('auth-server');
-      expect(echo.method).toBe('POST');
-      expect(echo.url).toBe('/oauth/token');
-      expect(echo.headers.host).toBe(host);
-      expect(echo.headers.cookie).toBe(QAUTH_COOKIES);
-    });
+        const echo = echoOf(response);
+        expect(echo.upstream).toBe('auth-server');
+        expect(echo.method).toBe('POST');
+        expect(echo.url).toBe('/oauth/token');
+        expect(echo.headers.host).toBe(host);
+        expect(echo.headers.cookie).toBe(QAUTH_COOKIES);
+      }
+    );
 
     it.each(REALM_HOSTS)(
       'sends /ui/* on %s to the ceremony app with no Cookie header',
@@ -530,7 +588,10 @@ describe('the reference proxy (#482)', () => {
 
     it('strips cookies sent over HTTP/2 as separate fields, and passes them to the auth server', async () => {
       if (!prerequisites) return;
-      const cookies = ['__Host-qauth_session=s3ss10n', '__Host-qauth_wallet_flow=fl0w'];
+      const cookies = [
+        '__Host-qauth_session=s3ss10n',
+        '__Host-qauth_wallet_flow=fl0w',
+      ];
 
       const ui = echoOf(await sendHttp2('/ui/login', cookies));
       expect(ui.upstream).toBe('ceremony-app');
@@ -543,7 +604,9 @@ describe('the reference proxy (#482)', () => {
 
     it('matches a realm host case-insensitively and without its port', async () => {
       if (!prerequisites) return;
-      const echo = echoOf(await send('/oauth/token', { host: 'AUTH.Example.com:443' }));
+      const echo = echoOf(
+        await send('/oauth/token', { host: 'AUTH.Example.com:443' })
+      );
 
       expect(echo.upstream).toBe('auth-server');
       expect(echo.headers.host).toBe(REALM_HOST);
@@ -561,7 +624,9 @@ describe('the reference proxy (#482)', () => {
       'routes %s on its normalised path to the ceremony app, with no Cookie header',
       async (path) => {
         if (!prerequisites) return;
-        const echo = echoOf(await send(path, { headers: { cookie: QAUTH_COOKIES } }));
+        const echo = echoOf(
+          await send(path, { headers: { cookie: QAUTH_COOKIES } })
+        );
 
         expect(echo.upstream).toBe('ceremony-app');
         expect(echo.url).toBe('/ui/login');
@@ -597,13 +662,18 @@ describe('the reference proxy (#482)', () => {
       '/oauth/..\\ui/login',
       '/ui/..%5Coauth/token',
       '/ui/..%5coauth/token',
-    ])('answers %s with 404 from the proxy, reaching neither stub', async (path) => {
-      if (!prerequisites) return;
-      const response = await send(path, { headers: { cookie: QAUTH_COOKIES } });
+    ])(
+      'answers %s with 404 from the proxy, reaching neither stub',
+      async (path) => {
+        if (!prerequisites) return;
+        const response = await send(path, {
+          headers: { cookie: QAUTH_COOKIES },
+        });
 
-      expect(response.status).toBe(404);
-      await expectReachedNeitherStub(response);
-    });
+        expect(response.status).toBe(404);
+        await expectReachedNeitherStub(response);
+      }
+    );
   });
 
   describe('the /ui/* response headers', () => {
@@ -611,19 +681,28 @@ describe('the reference proxy (#482)', () => {
       'replaces a weak CSP, Cache-Control: public and the Referrer-Policy on a %s answer',
       async (status) => {
         if (!prerequisites) return;
-        const response = await send('/ui/login', { headers: { 'x-stub-status': status } });
+        const response = await send('/ui/login', {
+          headers: { 'x-stub-status': status },
+        });
 
         expect(response.status).toBe(Number(status));
         expect(response.headers['x-stub-upstream']).toBe('ceremony-app');
-        expect(headerValues(response, 'content-security-policy')).toEqual([REFERENCE_CSP]);
-        expect(headerValues(response, 'referrer-policy')).toEqual(['no-referrer']);
+        expect(headerValues(response, 'content-security-policy')).toEqual([
+          REFERENCE_CSP,
+        ]);
+        expect(headerValues(response, 'referrer-policy')).toEqual([
+          'no-referrer',
+        ]);
         expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
       }
     );
 
     it('allows scripts from the realm origin only and no framing', async () => {
       if (!prerequisites) return;
-      const [policy] = headerValues(await send('/ui/login'), 'content-security-policy');
+      const [policy] = headerValues(
+        await send('/ui/login'),
+        'content-security-policy'
+      );
       const directives = new Map(
         (policy ?? '').split(';').map((directive) => {
           const [name, ...sources] = directive.trim().split(/\s+/);
@@ -639,12 +718,18 @@ describe('the reference proxy (#482)', () => {
     it('sets the same headers on an answer the proxy makes itself', async () => {
       if (!prerequisites) return;
       // The stub closes the connection, so nginx answers 502 on its own.
-      const response = await send('/ui/login', { headers: { 'x-stub-hang-up': '1' } });
+      const response = await send('/ui/login', {
+        headers: { 'x-stub-hang-up': '1' },
+      });
 
       expect(response.status).toBe(502);
       expect(response.headers['x-stub-upstream']).toBeUndefined();
-      expect(headerValues(response, 'content-security-policy')).toEqual([REFERENCE_CSP]);
-      expect(headerValues(response, 'referrer-policy')).toEqual(['no-referrer']);
+      expect(headerValues(response, 'content-security-policy')).toEqual([
+        REFERENCE_CSP,
+      ]);
+      expect(headerValues(response, 'referrer-policy')).toEqual([
+        'no-referrer',
+      ]);
       expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
     });
 
@@ -656,7 +741,9 @@ describe('the reference proxy (#482)', () => {
       expect(headerValues(response, 'content-security-policy')).toEqual([
         "script-src * 'unsafe-inline' 'unsafe-eval'",
       ]);
-      expect(headerValues(response, 'cache-control')).toEqual(['public, max-age=3600']);
+      expect(headerValues(response, 'cache-control')).toEqual([
+        'public, max-age=3600',
+      ]);
     });
 
     // Rule 13 (#666): a native app's backend reads the next step of its
@@ -673,10 +760,14 @@ describe('the reference proxy (#482)', () => {
         });
 
         expect(response.status).toBe(Number(status));
-        expect(headerValues(response, 'content-type')).toEqual(['application/json']);
+        expect(headerValues(response, 'content-type')).toEqual([
+          'application/json',
+        ]);
         // The stub's own Cache-Control, as it sent it: the proxy neither
         // replaces nor adds one on this path.
-        expect(headerValues(response, 'cache-control')).toEqual(['public, max-age=3600']);
+        expect(headerValues(response, 'cache-control')).toEqual([
+          'public, max-age=3600',
+        ]);
         expect(echoOf(response)).toMatchObject({
           upstream: 'auth-server',
           method: 'POST',
@@ -688,23 +779,30 @@ describe('the reference proxy (#482)', () => {
     it.each([
       ['the ceremony app', '/ui/login', 'ceremony-app', '/oauth/authorize'],
       ['the auth server', '/oauth/authorize', 'auth-server', '/ui/login'],
-    ] as const)('ignores an X-Accel-Redirect from %s', async (_side, path, upstream, target) => {
-      if (!prerequisites || stack === undefined) return;
-      const response = await send(path, {
-        headers: { cookie: QAUTH_COOKIES, 'x-stub-accel-redirect': target },
-      });
+    ] as const)(
+      'ignores an X-Accel-Redirect from %s',
+      async (_side, path, upstream, target) => {
+        if (!prerequisites || stack === undefined) return;
+        const response = await send(path, {
+          headers: { cookie: QAUTH_COOKIES, 'x-stub-accel-redirect': target },
+        });
 
-      expect(response.status).toBe(200);
-      expect(echoOf(response).upstream).toBe(upstream);
-      expect(response.headers).not.toHaveProperty('x-accel-redirect');
-      const other =
-        upstream === 'ceremony-app' ? stack.containers.authServer : stack.containers.ceremonyApp;
-      expect(await logsOf(other)).not.toContain(response.marker);
-      if (upstream === 'ceremony-app') {
-        expect(headerValues(response, 'content-security-policy')).toEqual([REFERENCE_CSP]);
-        expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
+        expect(response.status).toBe(200);
+        expect(echoOf(response).upstream).toBe(upstream);
+        expect(response.headers).not.toHaveProperty('x-accel-redirect');
+        const other =
+          upstream === 'ceremony-app'
+            ? stack.containers.authServer
+            : stack.containers.ceremonyApp;
+        expect(await logsOf(other)).not.toContain(response.marker);
+        if (upstream === 'ceremony-app') {
+          expect(headerValues(response, 'content-security-policy')).toEqual([
+            REFERENCE_CSP,
+          ]);
+          expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
+        }
       }
-    });
+    );
 
     it.each(['GET', 'HEAD'])(
       'lets a cache keep a content-hashed asset answered to a %s',
@@ -714,7 +812,9 @@ describe('the reference proxy (#482)', () => {
 
         expect(response.headers['x-stub-upstream']).toBe('ceremony-app');
         expect(headerValues(response, 'cache-control')).toEqual([IMMUTABLE]);
-        expect(headerValues(response, 'content-security-policy')).toEqual([REFERENCE_CSP]);
+        expect(headerValues(response, 'content-security-policy')).toEqual([
+          REFERENCE_CSP,
+        ]);
       }
     );
 
@@ -725,20 +825,31 @@ describe('the reference proxy (#482)', () => {
     it.each([
       '/assets/ui/qauth-1a2b3c4d.css',
       '/assets/ui/dm-sans-latin-wght-normal-1a2b3c4d.woff2',
-    ])("sends the auth server's page asset %s to the auth server", async (path) => {
-      if (!prerequisites || stack === undefined) return;
-      const response = await send(path);
+    ])(
+      "sends the auth server's page asset %s to the auth server",
+      async (path) => {
+        if (!prerequisites || stack === undefined) return;
+        const response = await send(path);
 
-      expect(response.status).toBe(200);
-      expect(echoOf(response).upstream).toBe('auth-server');
-      expect(echoOf(response).url).toBe(path);
-      expect(headerValues(response, 'cache-control')).toEqual(['public, max-age=3600']);
-      expect(await logsOf(stack.containers.ceremonyApp)).not.toContain(response.marker);
-    });
+        expect(response.status).toBe(200);
+        expect(echoOf(response).upstream).toBe('auth-server');
+        expect(echoOf(response).url).toBe(path);
+        expect(headerValues(response, 'cache-control')).toEqual([
+          'public, max-age=3600',
+        ]);
+        expect(await logsOf(stack.containers.ceremonyApp)).not.toContain(
+          response.marker
+        );
+      }
+    );
 
     it.each([
       ['a POST', '/ui/assets/index-BxY2abcd.js', { method: 'POST' }],
-      ['a 404', '/ui/assets/index-BxY2abcd.js', { headers: { 'x-stub-status': '404' } }],
+      [
+        'a 404',
+        '/ui/assets/index-BxY2abcd.js',
+        { headers: { 'x-stub-status': '404' } },
+      ],
       [
         'an answer that sets a cookie',
         '/ui/assets/index-BxY2abcd.js',
@@ -764,7 +875,10 @@ describe('the reference proxy (#482)', () => {
       async (path) => {
         if (!prerequisites) return;
         const response = await send(path, {
-          headers: { 'x-stub-set-cookie': '__Host-qauth_session=minted; Path=/; Secure; HttpOnly' },
+          headers: {
+            'x-stub-set-cookie':
+              '__Host-qauth_session=minted; Path=/; Secure; HttpOnly',
+          },
         });
 
         expect(response.headers['x-stub-upstream']).toBe('ceremony-app');
@@ -776,7 +890,9 @@ describe('the reference proxy (#482)', () => {
     it("passes the auth server's Set-Cookie through", async () => {
       if (!prerequisites) return;
       const cookie = '__Host-qauth_session=s3ss10n; Path=/; Secure; HttpOnly';
-      const response = await send('/oauth/authorize', { headers: { 'x-stub-set-cookie': cookie } });
+      const response = await send('/oauth/authorize', {
+        headers: { 'x-stub-set-cookie': cookie },
+      });
 
       expect(response.headers['x-stub-upstream']).toBe('auth-server');
       expect(headerValues(response, 'set-cookie')).toEqual([cookie]);
@@ -802,9 +918,16 @@ describe('the reference proxy (#482)', () => {
       if (!prerequisites) return;
       const response = await send(INTERACTION_PAGE);
 
-      expect(echoOf(response)).toMatchObject({ upstream: 'ceremony-app', url: INTERACTION_PAGE });
-      expect(headerValues(response, 'content-security-policy')).toEqual([REFERENCE_CSP]);
-      expect(headerValues(response, 'referrer-policy')).toEqual(['no-referrer']);
+      expect(echoOf(response)).toMatchObject({
+        upstream: 'ceremony-app',
+        url: INTERACTION_PAGE,
+      });
+      expect(headerValues(response, 'content-security-policy')).toEqual([
+        REFERENCE_CSP,
+      ]);
+      expect(headerValues(response, 'referrer-policy')).toEqual([
+        'no-referrer',
+      ]);
       expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
       expect(directivesOf(response).get('script-src')).toEqual(["'self'"]);
     });
@@ -812,7 +935,10 @@ describe('the reference proxy (#482)', () => {
     it('strips cookies on the interaction page, as on every /ui/* answer', async () => {
       if (!prerequisites) return;
       const response = await send(INTERACTION_PAGE, {
-        headers: { cookie: QAUTH_COOKIES, 'x-stub-set-cookie': 'theme=dark; Path=/' },
+        headers: {
+          cookie: QAUTH_COOKIES,
+          'x-stub-set-cookie': 'theme=dark; Path=/',
+        },
       });
 
       expect(echoOf(response).headers.cookie).toBeUndefined();
@@ -824,8 +950,13 @@ describe('the reference proxy (#482)', () => {
       const port = stack.hostedChallengePort;
       const page = await send(INTERACTION_PAGE, { port });
 
-      expect(echoOf(page)).toMatchObject({ upstream: 'ceremony-app', url: INTERACTION_PAGE });
-      expect(headerValues(page, 'content-security-policy')).toEqual([HOSTED_INTERACTION_CSP]);
+      expect(echoOf(page)).toMatchObject({
+        upstream: 'ceremony-app',
+        url: INTERACTION_PAGE,
+      });
+      expect(headerValues(page, 'content-security-policy')).toEqual([
+        HOSTED_INTERACTION_CSP,
+      ]);
       expect(directivesOf(page).get('script-src')).toEqual(["'self'"]);
       expect(directivesOf(page).get('frame-ancestors')).toEqual(["'none'"]);
       expect(headerValues(page, 'cache-control')).toEqual(['no-store']);
@@ -840,7 +971,8 @@ describe('the reference proxy (#482)', () => {
       ]) {
         const answer = await send(path, { port });
         const [policy] = headerValues(answer, 'content-security-policy');
-        for (const host of providerHosts) expect(policy, path).not.toContain(host);
+        for (const host of providerHosts)
+          expect(policy, path).not.toContain(host);
         if (path !== INTERACTION_PAGE) expect(policy, path).toBe(REFERENCE_CSP);
       }
       const server = await send('/oauth/authorize', { port });
@@ -856,14 +988,19 @@ describe('the reference proxy (#482)', () => {
         host: REALM_HOSTS[1],
       });
 
-      expect(headerValues(page, 'content-security-policy')).toEqual([REFERENCE_CSP]);
+      expect(headerValues(page, 'content-security-policy')).toEqual([
+        REFERENCE_CSP,
+      ]);
     });
 
     it('refuses the challenge document on a realm host, before the ceremony app', async () => {
       if (!prerequisites || stack === undefined) return;
       for (const port of [stack.port, stack.hostedChallengePort]) {
         for (const path of [CHALLENGE_FRAME, `${CHALLENGE_FRAME}x`]) {
-          const response = await send(path, { port, headers: { 'sec-fetch-dest': 'iframe' } });
+          const response = await send(path, {
+            port,
+            headers: { 'sec-fetch-dest': 'iframe' },
+          });
           expect(response.status, `${port} ${path}`).toBe(404);
           await expectReachedNeitherStub(response);
         }
@@ -883,12 +1020,19 @@ describe('the reference proxy (#482)', () => {
       });
 
       const echo = echoOf(response);
-      expect(echo).toMatchObject({ upstream: 'ceremony-app', url: CHALLENGE_FRAME });
+      expect(echo).toMatchObject({
+        upstream: 'ceremony-app',
+        url: CHALLENGE_FRAME,
+      });
       expect(echo.headers.host).toBe(CHALLENGE_HOST);
       expect(echo.headers.cookie).toBeUndefined();
       expect(response.headers['set-cookie']).toBeUndefined();
-      expect(headerValues(response, 'content-security-policy')).toEqual([CHALLENGE_CSP]);
-      expect(headerValues(response, 'referrer-policy')).toEqual(['strict-origin']);
+      expect(headerValues(response, 'content-security-policy')).toEqual([
+        CHALLENGE_CSP,
+      ]);
+      expect(headerValues(response, 'referrer-policy')).toEqual([
+        'strict-origin',
+      ]);
       expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
     });
 
@@ -903,8 +1047,12 @@ describe('the reference proxy (#482)', () => {
         upstream: 'ceremony-app',
         url: '/ui/assets/challenge-frame-Fr4m3abc.js',
       });
-      expect(headerValues(response, 'content-security-policy')).toEqual([CHALLENGE_ASSET_CSP]);
-      expect(headerValues(response, 'referrer-policy')).toEqual(['no-referrer']);
+      expect(headerValues(response, 'content-security-policy')).toEqual([
+        CHALLENGE_ASSET_CSP,
+      ]);
+      expect(headerValues(response, 'referrer-policy')).toEqual([
+        'no-referrer',
+      ]);
       expect(headerValues(response, 'cache-control')).toEqual([IMMUTABLE]);
     });
 
@@ -959,7 +1107,9 @@ describe('the reference proxy (#482)', () => {
     it('hold the path of a request, and never its query or its Referer', async () => {
       if (!prerequisites || stack === undefined) return;
       const query = 'pass=p4ss-in-the-url&login_hint=alice%40example.com';
-      const headers = { referer: `https://${REALM_HOST}/auth/pass?pass=p4ss-in-the-referer` };
+      const headers = {
+        referer: `https://${REALM_HOST}/auth/pass?pass=p4ss-in-the-referer`,
+      };
       const answered = await send(`/auth/pass?${query}`, { headers });
       expect(echoOf(answered).url).toBe(`/auth/pass?${query}`);
       // No answer from the upstream: nginx logs an error of its own as well.
@@ -969,7 +1119,9 @@ describe('the reference proxy (#482)', () => {
       expect(failed.status).toBe(502);
 
       const { proxy } = stack.containers;
-      await until('the access log', async () => / 502 /.test(await logsOf(proxy)));
+      await until('the access log', async () =>
+        / 502 /.test(await logsOf(proxy))
+      );
       const logs = await logsOf(proxy);
       expect(logs).toMatch(/"GET \/auth\/pass HTTP\/1\.1" 200 /);
       expect(logs).toMatch(/"GET \/auth\/pass HTTP\/1\.1" 502 /);
@@ -985,10 +1137,14 @@ describe('the reference proxy (#482)', () => {
       await send('/interaction/v1-rc.0/openapi.json');
 
       const { proxy } = stack.containers;
-      await until('the access log', async () => /openapi\.json/.test(await logsOf(proxy)));
+      await until('the access log', async () =>
+        /openapi\.json/.test(await logsOf(proxy))
+      );
       const logs = await logsOf(proxy);
       expect(logs).toContain('"GET /oid4vp/request/[Redacted] HTTP/1.1"');
-      expect(logs).toContain('"GET /interaction/v1-rc.0/[Redacted]/answer HTTP/1.1"');
+      expect(logs).toContain(
+        '"GET /interaction/v1-rc.0/[Redacted]/answer HTTP/1.1"'
+      );
       expect(logs).toContain('"GET /ui/interaction/[Redacted] HTTP/1.1"');
       expect(logs).not.toContain('-in-path');
     });
@@ -1051,7 +1207,10 @@ describe('the reference proxy (#482)', () => {
           '/',
           '/.well-known/openid-configuration',
         ]) {
-          const response = await send(path, { host, headers: { cookie: QAUTH_COOKIES } });
+          const response = await send(path, {
+            host,
+            headers: { cookie: QAUTH_COOKIES },
+          });
 
           expect(response.status, path).toBe(421);
           await expectReachedNeitherStub(response);
@@ -1059,15 +1218,18 @@ describe('the reference proxy (#482)', () => {
       }
     );
 
-    it.each(['/health', '/ready'])('passes %s through on an unknown host', async (path) => {
-      if (!prerequisites) return;
-      for (const host of [UNKNOWN_HOST, '127.0.0.1']) {
-        const echo = echoOf(await send(path, { host }));
+    it.each(['/health', '/ready'])(
+      'passes %s through on an unknown host',
+      async (path) => {
+        if (!prerequisites) return;
+        for (const host of [UNKNOWN_HOST, '127.0.0.1']) {
+          const echo = echoOf(await send(path, { host }));
 
-        expect(echo.upstream).toBe('auth-server');
-        expect(echo.url).toBe(path);
+          expect(echo.upstream).toBe('auth-server');
+          expect(echo.url).toBe(path);
+        }
       }
-    });
+    );
 
     it.each([
       '/metrics',
@@ -1078,13 +1240,16 @@ describe('the reference proxy (#482)', () => {
       '/%6Detrics',
       '/internal',
       '/Internal/signer/v1/sign',
-    ])('answers %s with 404 on a realm host, reaching neither stub', async (path) => {
-      if (!prerequisites) return;
-      const response = await send(path, { method: 'POST' });
+    ])(
+      'answers %s with 404 on a realm host, reaching neither stub',
+      async (path) => {
+        if (!prerequisites) return;
+        const response = await send(path, { method: 'POST' });
 
-      expect(response.status).toBe(404);
-      await expectReachedNeitherStub(response);
-    });
+        expect(response.status).toBe(404);
+        await expectReachedNeitherStub(response);
+      }
+    );
   });
 
   // The `realm-origin` service of docker-compose.yml, http://localhost:3000:
@@ -1111,9 +1276,15 @@ describe('the reference proxy (#482)', () => {
         ...[
           [join(PROXY_ROOT, 'nginx.conf'), 'nginx.conf'],
           [join(PROXY_ROOT, 'qauth'), 'qauth'],
-          [join(LOCAL_ROOT, 'default-server.conf'), 'qauth/default-server.conf'],
+          [
+            join(LOCAL_ROOT, 'default-server.conf'),
+            'qauth/default-server.conf',
+          ],
           [join(PROXY_ROOT, 'site', 'upstreams.conf'), 'site/upstreams.conf'],
-          [join(PROXY_ROOT, 'site', 'bot-challenge.conf'), 'site/bot-challenge.conf'],
+          [
+            join(PROXY_ROOT, 'site', 'bot-challenge.conf'),
+            'site/bot-challenge.conf',
+          ],
           [join(LOCAL_ROOT, 'realm-origin.conf'), 'site/realms.conf'],
         ].flatMap(([from, to]) => ['--volume', `${from}:/etc/nginx/${to}:ro`]),
         NGINX_IMAGE
@@ -1123,7 +1294,10 @@ describe('the reference proxy (#482)', () => {
         `http://127.0.0.1:${(await docker('port', container, `${port}/tcp`)).split('\n')[0]?.split(':').pop()}`;
       origin = await published(3000);
       stepReads = await published(3001);
-      await until('the local realm origin', async () => (await fetch(`${origin}/health`)).ok);
+      await until(
+        'the local realm origin',
+        async () => (await fetch(`${origin}/health`)).ok
+      );
     }, 90_000);
 
     it('sends /ui/* to the ceremony app with no cookie, and every other path to the auth server', async () => {
@@ -1138,9 +1312,14 @@ describe('the reference proxy (#482)', () => {
       expect(page.headers.get('cache-control')).toBe('no-store');
 
       const authorize = (await (
-        await fetch(`${origin}/oauth/authorize?x=1`, { headers: { cookie: QAUTH_COOKIES } })
+        await fetch(`${origin}/oauth/authorize?x=1`, {
+          headers: { cookie: QAUTH_COOKIES },
+        })
       ).json()) as Echo;
-      expect(authorize).toMatchObject({ upstream: 'auth-server', url: '/oauth/authorize?x=1' });
+      expect(authorize).toMatchObject({
+        upstream: 'auth-server',
+        url: '/oauth/authorize?x=1',
+      });
       expect(authorize.headers.cookie).toBe(QAUTH_COOKIES);
 
       for (const path of ['/UI/login', '/ui%2Flogin', '/ui', '/metrics']) {
@@ -1154,10 +1333,15 @@ describe('the reference proxy (#482)', () => {
       if (!prerequisites) return;
       const path = `/interaction/v1-rc.0/${'A'.repeat(43)}`;
       const read = (await (
-        await fetch(`${stepReads}${path}`, { headers: { cookie: QAUTH_COOKIES } })
+        await fetch(`${stepReads}${path}`, {
+          headers: { cookie: QAUTH_COOKIES },
+        })
       ).json()) as Echo;
       expect(read).toMatchObject({ upstream: 'auth-server', url: path });
-      expect(read.headers).toMatchObject({ host: 'localhost', 'x-forwarded-host': 'localhost' });
+      expect(read.headers).toMatchObject({
+        host: 'localhost',
+        'x-forwarded-host': 'localhost',
+      });
       expect(read.headers.cookie).toBeUndefined();
 
       for (const [method, refusedPath] of [
@@ -1168,7 +1352,9 @@ describe('the reference proxy (#482)', () => {
         ['POST', `${path}/answer`],
       ] as const) {
         const refused = await fetch(`${stepReads}${refusedPath}`, { method });
-        expect([403, 404], `${method} ${refusedPath}`).toContain(refused.status);
+        expect([403, 404], `${method} ${refusedPath}`).toContain(
+          refused.status
+        );
         expect(refused.headers.get('x-stub-upstream'), refusedPath).toBeNull();
       }
     });

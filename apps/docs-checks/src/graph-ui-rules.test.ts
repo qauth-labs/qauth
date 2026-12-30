@@ -1,5 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -28,9 +35,12 @@ interface Edit {
 }
 
 /** The invalid copies: the rule each breaks, and what it does to the example. */
-const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits: Edit[] }>> = {
+const INVALID: Readonly<
+  Record<string, { readonly breaks: string; readonly edits: Edit[] }>
+> = {
   'event-unhandled': {
-    breaks: 'the confirm button stays enabled while the removal runs, which handles no CONFIRM',
+    breaks:
+      'the confirm button stays enabled while the removal runs, which handles no CONFIRM',
     edits: [
       {
         file: 'ui.yaml',
@@ -40,10 +50,15 @@ const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits
     ],
   },
   'focus-not-shown': {
-    breaks: 'the dialog gives the focus back to a node that no screen it closes into shows',
+    breaks:
+      'the dialog gives the focus back to a node that no screen it closes into shows',
     edits: [
       { file: 'ui.yaml', from: 'focus:\n  revoked: done\n\n', to: '' },
-      { file: 'ui.yaml', from: '[ask, revoke], whenGone: done', to: '[ask, busy]' },
+      {
+        file: 'ui.yaml',
+        from: '[ask, revoke], whenGone: done',
+        to: '[ask, busy]',
+      },
     ],
   },
   'returns-focus-not-dialog': {
@@ -70,7 +85,9 @@ const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits
   },
   'accessible-name-missing': {
     breaks: 'the confirm button has neither a text nor a name',
-    edits: [{ file: 'ui.yaml', from: '    text: { key: Revoke.confirm }\n', to: '' }],
+    edits: [
+      { file: 'ui.yaml', from: '    text: { key: Revoke.confirm }\n', to: '' },
+    ],
   },
   'dialog-labelled': {
     breaks: 'the dialog is labelled by nothing',
@@ -82,20 +99,36 @@ const INVALID: Readonly<Record<string, { readonly breaks: string; readonly edits
   'focus-return': {
     breaks: 'the dialog does not say where the focus goes when it closes',
     edits: [
-      { file: 'ui.yaml', from: '  - { returnsFocus: [ask, revoke], whenGone: done }\n', to: '' },
+      {
+        file: 'ui.yaml',
+        from: '  - { returnsFocus: [ask, revoke], whenGone: done }\n',
+        to: '',
+      },
     ],
   },
   'destructive-needs-confirm': {
     breaks: 'Remove access removes it at once, with no confirmation between',
     edits: [
-      { file: 'flow.yaml', from: '      REVOKE: asking\n', to: '      REVOKE: pending\n' },
-      { file: 'flow.yaml', from: 'main: [REVOKE, CONFIRM, DONE]', to: 'main: [REVOKE, DONE]' },
+      {
+        file: 'flow.yaml',
+        from: '      REVOKE: asking\n',
+        to: '      REVOKE: pending\n',
+      },
+      {
+        file: 'flow.yaml',
+        from: 'main: [REVOKE, CONFIRM, DONE]',
+        to: 'main: [REVOKE, DONE]',
+      },
     ],
   },
   'node-never-shown': {
     breaks: 'the failure notice waits for what never holds',
     edits: [
-      { file: 'ui.yaml', from: '    when: tried\n', to: "    when: 'tried and not tried'\n" },
+      {
+        file: 'ui.yaml',
+        from: '    when: tried\n',
+        to: "    when: 'tried and not tried'\n",
+      },
     ],
   },
 };
@@ -113,7 +146,10 @@ function writeCopy(name: string, edits: readonly Edit[]): void {
     const path = join(folder, file);
     const source = readFileSync(path, 'utf8');
     // An edit that no longer finds its text would leave a valid copy under an invalid name.
-    expect(source.split(from), `${name}: ${file} holds the text it edits once`).toHaveLength(2);
+    expect(
+      source.split(from),
+      `${name}: ${file} holds the text it edits once`
+    ).toHaveLength(2);
     writeFileSync(
       path,
       source.replace(from, () => to)
@@ -122,7 +158,9 @@ function writeCopy(name: string, edits: readonly Edit[]): void {
 }
 
 const rulesOf = (copy: string) =>
-  findings.filter(([name]) => name === copy).map(([, level, rule]) => `${level} ${rule}`);
+  findings
+    .filter(([name]) => name === copy)
+    .map(([, level, rule]) => `${level} ${rule}`);
 
 beforeAll(() => {
   temporary = mkdtempSync(join(tmpdir(), 'qauth-ui-rules-'));
@@ -137,14 +175,20 @@ beforeAll(() => {
     dirname(createRequire(__filename).resolve('@delurio/cli/package.json')),
     'js/cli.js'
   );
-  const run = spawnSync(process.execPath, [cli, 'check', root, '--strict', '--no-app'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  output = `${run.stdout}${run.stderr}`;
-  findings = [...output.matchAll(/^([^/\s:]+)\/\S+: (error|warning): .* \[([a-z-]+)\]$/gm)].map(
-    ([, copy = '', level = '', rule = '']) => [copy, level, rule] as const
+  const run = spawnSync(
+    process.execPath,
+    [cli, 'check', root, '--strict', '--no-app'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    }
   );
+  output = `${run.stdout}${run.stderr}`;
+  findings = [
+    ...output.matchAll(
+      /^([^/\s:]+)\/\S+: (error|warning): .* \[([a-z-]+)\]$/gm
+    ),
+  ].map(([, copy = '', level = '', rule = '']) => [copy, level, rule] as const);
 });
 
 afterAll(() => {
@@ -180,20 +224,27 @@ describe('the graphs under graphs/', () => {
         const nodes = Object.entries(load(parentPath).ui?.nodes ?? {});
         const asking = new Set(
           nodes
-            .filter(([, { role }]) => role === 'dialog' || role === 'alertdialog')
+            .filter(
+              ([, { role }]) => role === 'dialog' || role === 'alertdialog'
+            )
             .flatMap(([, dialog]) => dialog.in ?? [])
         );
         return nodes
           .filter(
-            ([, { type, tone }]) => type === 'action' && JSON.stringify(tone)?.includes('danger')
+            ([, { type, tone }]) =>
+              type === 'action' && JSON.stringify(tone)?.includes('danger')
           )
           .map(([id, node]) => ({
             node: `${relative(REPO_ROOT, parentPath)}: ${id}`,
             marked: node.intent === 'destructive',
-            answers: node.intent === 'confirm' && (node.in ?? []).every((at) => asking.has(at)),
+            answers:
+              node.intent === 'confirm' &&
+              (node.in ?? []).every((at) => asking.has(at)),
           }));
       });
     expect(dangerous.length).toBeGreaterThan(30);
-    expect(dangerous.filter(({ marked, answers }) => !marked && !answers)).toEqual([]);
+    expect(
+      dangerous.filter(({ marked, answers }) => !marked && !answers)
+    ).toEqual([]);
   });
 });

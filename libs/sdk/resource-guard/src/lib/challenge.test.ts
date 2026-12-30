@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildWwwAuthenticate, challengeForError } from './challenge';
-import { InsufficientScopeError, InvalidTokenError, MissingTokenError } from './errors';
+import {
+  InsufficientScopeError,
+  InvalidTokenError,
+  MissingTokenError,
+} from './errors';
 
 const META = 'https://mcp.example.com/.well-known/oauth-protected-resource';
 
@@ -49,7 +53,10 @@ describe('challengeForError', () => {
   });
 
   it('maps InvalidTokenError to error="invalid_token" with the reason', () => {
-    const header = challengeForError(new InvalidTokenError('token expired'), META);
+    const header = challengeForError(
+      new InvalidTokenError('token expired'),
+      META
+    );
     expect(header).toContain('error="invalid_token"');
     expect(header).toContain('error_description="token expired"');
   });
@@ -72,8 +79,13 @@ describe('challengeForError', () => {
   // #284 — MCP Authorization ("Scope Selection Strategy"): the 401 advertises
   // what the route needs so a client authorizes correctly on its first attempt.
   it('advertises the route required scopes on the credential-absent 401', () => {
-    const header = challengeForError(new MissingTokenError(['mcp:read', 'mcp:write']), META);
-    expect(header).toBe(`Bearer scope="mcp:read mcp:write", resource_metadata="${META}"`);
+    const header = challengeForError(
+      new MissingTokenError(['mcp:read', 'mcp:write']),
+      META
+    );
+    expect(header).toBe(
+      `Bearer scope="mcp:read mcp:write", resource_metadata="${META}"`
+    );
     // RFC 6750 §3.1: `error` is omitted when no credentials were presented.
     expect(header).not.toContain('error=');
   });
@@ -87,24 +99,33 @@ describe('challengeForError', () => {
   });
 
   it('never advertises offline_access, which is not a resource requirement', () => {
-    const bare = challengeForError(new MissingTokenError(['mcp:read', 'offline_access']), META);
+    const bare = challengeForError(
+      new MissingTokenError(['mcp:read', 'offline_access']),
+      META
+    );
     expect(bare).toBe(`Bearer scope="mcp:read", resource_metadata="${META}"`);
 
     const stepUp = challengeForError(
-      new InsufficientScopeError(['mcp:read', 'offline_access'], ['offline_access']),
+      new InsufficientScopeError(
+        ['mcp:read', 'offline_access'],
+        ['offline_access']
+      ),
       META
     );
     expect(stepUp).not.toContain('offline_access');
   });
 
   it('drops scope when offline_access was the only required scope', () => {
-    expect(challengeForError(new MissingTokenError(['offline_access']), META)).toBe(
-      `Bearer resource_metadata="${META}"`
-    );
+    expect(
+      challengeForError(new MissingTokenError(['offline_access']), META)
+    ).toBe(`Bearer resource_metadata="${META}"`);
   });
 
   it('does not advertise scope on an invalid_token 401 (remedy is re-auth, not consent)', () => {
-    const header = challengeForError(new InvalidTokenError('token expired'), META);
+    const header = challengeForError(
+      new InvalidTokenError('token expired'),
+      META
+    );
     expect(header).not.toContain('scope=');
   });
 });

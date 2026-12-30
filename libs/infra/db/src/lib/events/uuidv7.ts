@@ -17,7 +17,9 @@ const TIMESTAMP_LIMIT = 2 ** 48;
  */
 export function uuidv7(now: number = Date.now()): string {
   if (!Number.isSafeInteger(now) || now < 0 || now >= TIMESTAMP_LIMIT) {
-    throw new RangeError('uuidv7: the time must be epoch milliseconds within 48 bits');
+    throw new RangeError(
+      'uuidv7: the time must be epoch milliseconds within 48 bits'
+    );
   }
   const bytes = randomBytes(16);
   bytes.writeUIntBE(now, 0, 6);

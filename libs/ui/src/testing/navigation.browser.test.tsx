@@ -46,8 +46,14 @@ describe('holdNavigations', () => {
       null,
       null,
     ]);
-    expect(held.slice(4).map(({ type }) => type)).toEqual(['push', 'replace', 'reload']);
-    await expect.element(page.getByRole('link', { name: 'Next' })).toBeVisible();
+    expect(held.slice(4).map(({ type }) => type)).toEqual([
+      'push',
+      'replace',
+      'reload',
+    ]);
+    await expect
+      .element(page.getByRole('link', { name: 'Next' }))
+      .toBeVisible();
   });
 
   it('lets the page change its own address', () => {

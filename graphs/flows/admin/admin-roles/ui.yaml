@@ -34,7 +34,7 @@ samples:
   errorCode: conflict
   roles.builtIn:
     - name: viewer
-      description: Reads every setting, and changes nothing.
+      description: 'Reads everything an admin can read.'
       count: '17'
   roles.custom:
     - name: auditor
@@ -45,6 +45,7 @@ samples:
     - name: read
   picker.permissions:
     - id: realms.read
+      held: false
       description: Read the realm's settings.
 
 focus:
@@ -71,7 +72,7 @@ nodes:
       - admin_roles_page.refused
       - admin_roles_page.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:70
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:89
   heading:
     type: text
     component: Heading
@@ -90,7 +91,7 @@ nodes:
       - deleted
       - admin_roles_page.refused
       - admin_roles_page.failed
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   body:
     type: text
     component: Text
@@ -108,7 +109,7 @@ nodes:
       - deleted
       - admin_roles_page.refused
       - admin_roles_page.failed
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:72
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:91
   refusedNotice:
     type: status
     component: Status
@@ -116,7 +117,7 @@ nodes:
     tone: info
     text: { key: AdminRoles.refused }
     in: [admin_roles_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
   failedAlert:
     type: alert
     component: Alert
@@ -124,7 +125,7 @@ nodes:
     tone: danger
     text: { oneOf: [AdminRoles.failedWithTrace, AdminRoles.failed] }
     in: [admin_roles_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
 
   # A change's outcome.
   outcome:
@@ -142,7 +143,7 @@ nodes:
           AdminRoles.deleted,
         ]
     in: [created, updated, toggled, deleted]
-    source: apps/admin-console/src/components/administration.tsx:456
+    source: apps/admin-console/src/components/administration.tsx:491
 
   # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -159,14 +160,14 @@ nodes:
           AdminRoles.deleteReview,
         ]
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   changesTable:
     type: list
     component: List
     role: table
     name: { key: AdminRoles.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -177,7 +178,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -188,7 +189,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   notMadeAlert:
     type: alert
     component: Alert
@@ -196,9 +197,14 @@ nodes:
     tone: warning
     text:
       oneOf:
-        [AdminRoles.closed, AdminRoles.refusedChange, AdminRoles.signInAgain, AdminRoles.signedOut]
+        [
+          AdminRoles.closed,
+          AdminRoles.refusedChange,
+          AdminRoles.signInAgain,
+          AdminRoles.signedOut,
+        ]
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
   # The role editor.
   editorHeading:
@@ -207,7 +213,7 @@ nodes:
     role: heading
     text: { oneOf: [AdminRoles.createHeading, AdminRoles.editHeading] }
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:522
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:581
   nameField:
     type: field
     component: TextField
@@ -216,28 +222,28 @@ nodes:
     value: { literal: '' }
     when: creating
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:528
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:587
   nameError:
     type: text
     component: Text
     text: { oneOf: [AdminRoles.nameInvalid, AdminRoles.nameBuiltIn] }
     when: creating
     in: [entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:543
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:606
   pickerOperator:
     type: text
     component: Text
     text: { key: AdminRoles.pickerOperator }
     when: "pageRealm == 'operator'"
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:547
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:610
   pickerRealm:
     type: text
     component: Text
     text: { key: AdminRoles.pickerRealm }
     when: "pageRealm == 'other'"
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:547
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:610
   pickError:
     type: alert
     component: Alert
@@ -245,7 +251,7 @@ nodes:
     tone: danger
     text: { key: AdminRoles.pickOne }
     in: [entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:549
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:616
   # A fieldset per permission class, its legend the class's name.
   permissionClass:
     type: text
@@ -254,17 +260,17 @@ nodes:
     text: { key: AdminRoles.className, params: { name: row.name } }
     repeat: picker.classes
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:559
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:627
   # Ticked when the role holds the permission; an operator-realm-only one says so on the operator realm.
   permissionBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: AdminRoles.permission, params: { id: row.id } }
-    checked: false
+    checked: row.held
     repeat: picker.permissions
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:568
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:636
   reviewButton:
     type: action
     component: Button
@@ -274,7 +280,7 @@ nodes:
     text: { key: AdminRoles.review }
     emits: REVIEW
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:587
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:655
   editorCancel:
     type: action
     component: Button
@@ -284,7 +290,7 @@ nodes:
     text: { key: AdminRoles.cancel }
     emits: CANCEL
     in: [editingRole, entryRefused]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:590
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:658
 
   # The built-in roles, read-only.
   builtInHeading:
@@ -303,7 +309,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:110
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:132
   builtInBody:
     type: text
     component: Text
@@ -319,7 +325,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:112
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:134
   builtInName:
     type: text
     component: Heading
@@ -337,11 +343,12 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:116
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:138
   builtInDescription:
     type: text
     component: Text
-    text: { key: AdminRoles.description, params: { description: row.description } }
+    text:
+      { key: AdminRoles.description, params: { description: row.description } }
     repeat: roles.builtIn
     in:
       - listing
@@ -354,7 +361,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:116
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:138
   # The summary of a native disclosure that lists the permissions.
   builtInHolds:
     type: text
@@ -372,7 +379,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:142
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:169
 
   # The custom roles.
   customHeading:
@@ -391,7 +398,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:366
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:407
   createButton:
     type: action
     component: Button
@@ -400,7 +407,7 @@ nodes:
     text: { key: AdminRoles.createOpen }
     emits: CREATE
     in: [listing, created, updated, toggled, deleted]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:370
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:411
   customName:
     type: text
     component: Heading
@@ -418,7 +425,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:383
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:424
   customState:
     type: text
     component: Text
@@ -435,7 +442,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:392
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:440
   customUpdated:
     type: text
     component: Text
@@ -452,7 +459,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:415
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:467
   customHolds:
     type: text
     component: Text
@@ -469,7 +476,7 @@ nodes:
       - updated
       - toggled
       - deleted
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:452
   # Disabled while another change is being made.
   editButton:
     type: action
@@ -492,14 +499,18 @@ nodes:
       - toggled
       - deleted
     disabledIn: [editingRole, entryRefused, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:415
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:467
   # Disable for an enabled role, Enable for a disabled one.
   toggleButton:
     type: action
     component: Button
     role: button
     intent: destructive
-    name: { key: AdminRoles.toggleLabel, params: { state: row.state, role: row.name } }
+    name:
+      {
+        key: AdminRoles.toggleLabel,
+        params: { state: row.state, role: row.name },
+      }
     text: { key: AdminRoles.toggleOpen, params: { state: row.state } }
     emits: TOGGLE
     repeat: roles.custom
@@ -515,7 +526,7 @@ nodes:
       - toggled
       - deleted
     disabledIn: [editingRole, entryRefused, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:429
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:483
   deleteButton:
     type: action
     component: Button
@@ -537,7 +548,7 @@ nodes:
       - toggled
       - deleted
     disabledIn: [editingRole, entryRefused, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:441
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:497
 
 rules:
   - id: built-in-roles-read-only

@@ -1,5 +1,8 @@
 import { assertAuthMethod, type AuthMethod } from '@qauth-labs/plugin-sdk';
-import { authMethodSnapshot, declaresAuthMethodContract } from '@qauth-labs/plugin-sdk/host';
+import {
+  authMethodSnapshot,
+  declaresAuthMethodContract,
+} from '@qauth-labs/plugin-sdk/host';
 import {
   ProviderAlreadyRegisteredError,
   ProviderNotRegisteredError,
@@ -110,7 +113,10 @@ export function createProviderRegistry(
       if (providers.has(type)) {
         throw new ProviderAlreadyRegisteredError(type);
       }
-      providers.set(type, method === undefined ? provider : failClosedStandIn(type));
+      providers.set(
+        type,
+        method === undefined ? provider : failClosedStandIn(type)
+      );
       if (method !== undefined) methods.set(type, method);
     },
     resolve(type: string): CredentialProvider {

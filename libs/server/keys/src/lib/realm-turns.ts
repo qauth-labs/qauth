@@ -68,7 +68,8 @@ export function createRealmTurns(limits: RealmTurnLimits): RealmTurns {
     while (running < limits.total) {
       let given = false;
       for (const [name, realm] of realms) {
-        if (realm.waiting.size === 0 || realm.running >= limits.perRealm) continue;
+        if (realm.waiting.size === 0 || realm.running >= limits.perRealm)
+          continue;
         // Behind the others from now on.
         realms.delete(name);
         realms.set(name, realm);
@@ -89,7 +90,11 @@ export function createRealmTurns(limits: RealmTurnLimits): RealmTurns {
         realms.set(name, realm);
       }
       const own = realm;
-      if (own.waiting.size === 0 && own.running < limits.perRealm && running < limits.total) {
+      if (
+        own.waiting.size === 0 &&
+        own.running < limits.perRealm &&
+        running < limits.total
+      ) {
         return Promise.resolve(take(name, own));
       }
       if (own.waiting.size >= limits.queuePerRealm) {

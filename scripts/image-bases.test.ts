@@ -61,17 +61,23 @@ const tagOf = (image: string | undefined) => image?.replace(/@.*$/, '');
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
-const DOCKERFILES = execFileSync('git', ['ls-files', '*Dockerfile', '*Dockerfile.*'], {
-  cwd: ROOT,
-  encoding: 'utf8',
-})
+const DOCKERFILES = execFileSync(
+  'git',
+  ['ls-files', '*Dockerfile', '*Dockerfile.*'],
+  {
+    cwd: ROOT,
+    encoding: 'utf8',
+  }
+)
   .split('\n')
   .filter((path) => path !== '' && !path.endsWith('.dockerignore'));
 
 describe('the bases of the images (#1550)', () => {
   it('covers the Dockerfile of every published image', () => {
     expect(DOCKERFILES).toEqual(
-      expect.arrayContaining(Object.keys(RUNS_ON).map((app) => `apps/${app}/Dockerfile`))
+      expect.arrayContaining(
+        Object.keys(RUNS_ON).map((app) => `apps/${app}/Dockerfile`)
+      )
     );
   });
 
@@ -81,21 +87,30 @@ describe('the bases of the images (#1550)', () => {
     expect(images.filter((image) => /alpine|musl/i.test(image))).toEqual([]);
   });
 
-  it.each(Object.entries(RUNS_ON))('%s is built on Debian 13 and runs on %s', (app, base) => {
-    const stages = stagesOf(read(`apps/${app}/Dockerfile`));
-    expect(tagOf(stages.at(0)?.base)).toBe(NODE);
-    expect(tagOf(stages.at(-1)?.base)).toBe(base);
-  });
+  it.each(Object.entries(RUNS_ON))(
+    '%s is built on Debian 13 and runs on %s',
+    (app, base) => {
+      const stages = stagesOf(read(`apps/${app}/Dockerfile`));
+      expect(tagOf(stages.at(0)?.base)).toBe(NODE);
+      expect(tagOf(stages.at(-1)?.base)).toBe(base);
+    }
+  );
 
   it.each(Object.keys(RUNS_ON))('%s runs as its unprivileged user', (app) => {
-    const { instructions = [] } = stagesOf(read(`apps/${app}/Dockerfile`)).at(-1) ?? {};
-    expect(instructions.filter((line) => /^USER\b/i.test(line)).at(-1)).toBe('USER nodejs');
+    const { instructions = [] } =
+      stagesOf(read(`apps/${app}/Dockerfile`)).at(-1) ?? {};
+    expect(instructions.filter((line) => /^USER\b/i.test(line)).at(-1)).toBe(
+      'USER nodejs'
+    );
   });
 
   it.each(
-    Object.keys(RUNS_ON).filter((app) => RUNS_ON[app as keyof typeof RUNS_ON] === DISTROLESS)
+    Object.keys(RUNS_ON).filter(
+      (app) => RUNS_ON[app as keyof typeof RUNS_ON] === DISTROLESS
+    )
   )('%s runs nothing through a shell, which its base has not', (app) => {
-    const { instructions = [] } = stagesOf(read(`apps/${app}/Dockerfile`)).at(-1) ?? {};
+    const { instructions = [] } =
+      stagesOf(read(`apps/${app}/Dockerfile`)).at(-1) ?? {};
     const commands = instructions.filter((line) =>
       /^(RUN|HEALTHCHECK|ENTRYPOINT|CMD)\b/i.test(line)
     );
@@ -103,7 +118,10 @@ describe('the bases of the images (#1550)', () => {
     for (const command of commands) {
       expect(command).toMatch(/^(HEALTHCHECK\s.*\bCMD|ENTRYPOINT|CMD)\s+\[/);
       // An exec form that is not JSON is run through a shell as well.
-      expect(() => JSON.parse(command.slice(command.indexOf('['))), command).not.toThrow();
+      expect(
+        () => JSON.parse(command.slice(command.indexOf('['))),
+        command
+      ).not.toThrow();
     }
     // The probe and any command of an operator's own name `node`.
     expect(instructions).toContain('ENV PATH=/nodejs/bin:${PATH}');

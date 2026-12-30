@@ -48,10 +48,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, who is signed in, Sign out and the dark mode switch)
     menu: Sections
-    source: apps/account-console/src/components/console-shell.tsx:89
+    source: apps/account-console/src/components/console-shell.tsx:101
   bare:
     title: The console's name and the dark mode switch alone (the signed-out page and the error pages)
-    source: apps/account-console/src/components/console-shell.tsx:89
+    source: apps/account-console/src/components/console-shell.tsx:101
   realm:
     title: The realm's own pages, outside the console
 
@@ -67,86 +67,86 @@ pages:
     title: Nav.overview
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/index.tsx:13
+    source: apps/account-console/src/routes/_signed-in/index.tsx:18
   profile:
     route: /profile
     title: Nav.profile
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/profile.tsx:69
+    source: apps/account-console/src/routes/_signed-in/profile.tsx:77
   address:
     route: /profile/address
     title: Nav.address
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/profile_.address.tsx:157
+    source: apps/account-console/src/routes/_signed-in/profile_.address.tsx:181
   security:
     route: /security
     title: Nav.security
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security.tsx:62
+    source: apps/account-console/src/routes/_signed-in/security.tsx:72
   passkeys:
     route: /security/passkeys
     title: Nav.passkeys
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:81
+    source: apps/account-console/src/routes/_signed-in/security_.passkeys.tsx:86
   authenticatorApp:
     route: /security/authenticator-app
     title: Nav.authenticatorApp
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.authenticator-app.tsx:137
+    source: apps/account-console/src/routes/_signed-in/security_.authenticator-app.tsx:149
   recoveryCodes:
     route: /security/recovery-codes
     title: Nav.recoveryCodes
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.recovery-codes.tsx:82
+    source: apps/account-console/src/routes/_signed-in/security_.recovery-codes.tsx:93
   linkedSignIns:
     route: /security/linked-sign-ins
     title: Nav.linkedSignIns
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx:89
+    source: apps/account-console/src/routes/_signed-in/security_.linked-sign-ins.tsx:95
   deleteAccount:
     route: /security/delete-account
     title: Nav.deleteAccount
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:107
+    source: apps/account-console/src/routes/_signed-in/security_.delete-account.tsx:119
   sessions:
     route: /sessions
     title: Nav.sessions
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/sessions.tsx:63
+    source: apps/account-console/src/routes/_signed-in/sessions.tsx:81
   securityLog:
     route: /security-log
     title: Nav.securityLog
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/security-log.tsx:108
+    source: apps/account-console/src/routes/_signed-in/security-log.tsx:128
   connectedApps:
     route: /connected-apps
     title: Nav.connectedApps
     kind: screen
     frame: shell
-    source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:77
+    source: apps/account-console/src/routes/_signed-in/connected-apps.tsx:90
   signedOut:
     route: /signed-out
     title: Nav.signedOut
     kind: screen
     frame: bare
     byAddress: true
-    source: apps/account-console/src/routes/signed-out.tsx:20
+    source: apps/account-console/src/routes/signed-out.tsx:24
   signIn:
     route: /auth/login
     title: Nav.signInRoute
     kind: redirect
     frame: bare
-    source: apps/account-console/src/server/console-auth.ts:289
+    source: apps/account-console/src/server/console-auth.ts:310
   realmSignIn:
     route: "the realm's /oauth/authorize and its sign-in page"
     title: Nav.realmSignIn
@@ -157,7 +157,7 @@ pages:
     title: Nav.signOutRoute
     kind: redirect
     frame: bare
-    source: apps/account-console/src/server/console-auth.ts:345
+    source: apps/account-console/src/server/console-auth.ts:390
   realmEndSession:
     route: "the realm's end-session endpoint"
     title: Nav.realmEndSession
@@ -169,187 +169,187 @@ pages:
     kind: missing
     frame: bare
     byAddress: true
-    source: apps/account-console/src/routes/__root.tsx:84
+    source: apps/account-console/src/routes/__root.tsx:101
 
 entries:
   - from: frame:shell
     to: start
     how: menu
     label: Nav.overview
-    source: apps/account-console/src/components/console-shell.tsx:108
+    source: apps/account-console/src/components/console-shell.tsx:120
   - from: frame:shell
     to: profile
     how: menu
     label: Nav.profile
-    source: apps/account-console/src/components/console-shell.tsx:108
+    source: apps/account-console/src/components/console-shell.tsx:120
   - from: frame:shell
     to: security
     how: menu
     label: Nav.security
-    source: apps/account-console/src/components/console-shell.tsx:108
+    source: apps/account-console/src/components/console-shell.tsx:120
   - from: frame:shell
     to: sessions
     how: menu
     label: Nav.sessions
-    source: apps/account-console/src/components/console-shell.tsx:108
+    source: apps/account-console/src/components/console-shell.tsx:120
   - from: frame:shell
     to: securityLog
     how: menu
     label: Nav.securityLog
-    source: apps/account-console/src/components/console-shell.tsx:108
+    source: apps/account-console/src/components/console-shell.tsx:120
   - from: frame:shell
     to: connectedApps
     how: menu
     label: Nav.connectedApps
-    source: apps/account-console/src/components/console-shell.tsx:108
+    source: apps/account-console/src/components/console-shell.tsx:120
   # The overview lists the sections again, each with its line, as links.
   - from: start
     to: profile
     how: link
     label: Nav.profile
-    source: apps/account-console/src/routes/_signed-in/index.tsx:34
+    source: apps/account-console/src/routes/_signed-in/index.tsx:45
   - from: start
     to: security
     how: link
     label: Nav.security
-    source: apps/account-console/src/routes/_signed-in/index.tsx:34
+    source: apps/account-console/src/routes/_signed-in/index.tsx:45
   - from: start
     to: sessions
     how: link
     label: Nav.sessions
-    source: apps/account-console/src/routes/_signed-in/index.tsx:34
+    source: apps/account-console/src/routes/_signed-in/index.tsx:45
   - from: start
     to: securityLog
     how: link
     label: Nav.securityLog
-    source: apps/account-console/src/routes/_signed-in/index.tsx:34
+    source: apps/account-console/src/routes/_signed-in/index.tsx:45
   - from: start
     to: connectedApps
     how: link
     label: Nav.connectedApps
-    source: apps/account-console/src/routes/_signed-in/index.tsx:34
+    source: apps/account-console/src/routes/_signed-in/index.tsx:45
   - from: frame:shell
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/account-console/src/components/console-shell.tsx:137
+    source: apps/account-console/src/components/console-shell.tsx:156
   # The profile section's way to its address page, and back (#690). An account whose realm lets only an admin change
   # its sign-in address has no link there.
   - from: profile # "Change your email address", or for a passkey-only account "Change your contact address" or "Add a contact address"
     to: address
     how: link
     label: Nav.addressLink
-    source: apps/account-console/src/components/profile.tsx:66
+    source: apps/account-console/src/components/profile.tsx:76
   - from: address
     to: profile
     how: link
     label: Nav.backToProfile
-    source: apps/account-console/src/components/address-change.tsx:535
+    source: apps/account-console/src/components/address-change.tsx:599
   # The sign-in and security section's ways to each method's page, and back (#685).
   - from: security # "Add a passkey" with none where the realm offers them, "Manage passkeys" with some
     to: passkeys
     how: link
     label: Nav.passkeysLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:204
+    source: apps/account-console/src/components/sign-in-methods.tsx:242
   - from: security # "Set up an authenticator app" without one, "Manage the authenticator app" with one
     to: authenticatorApp
     how: link
     label: Nav.authenticatorAppLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:218
+    source: apps/account-console/src/components/sign-in-methods.tsx:266
   - from: security # once the account has a passkey, an app or codes left
     to: recoveryCodes
     how: link
     label: Nav.recoveryCodesLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:229
+    source: apps/account-console/src/components/sign-in-methods.tsx:279
   - from: security # once something is linked, or the realm offers a provider or wallet sign-in (#1507)
     to: linkedSignIns
     how: link
     label: Nav.linkedSignInsLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:239
+    source: apps/account-console/src/components/sign-in-methods.tsx:291
   - from: passkeys
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:507
+    source: apps/account-console/src/components/sign-in-methods.tsx:599
   - from: authenticatorApp
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:507
+    source: apps/account-console/src/components/sign-in-methods.tsx:599
   - from: recoveryCodes
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:507
+    source: apps/account-console/src/components/sign-in-methods.tsx:599
   - from: linkedSignIns
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:507
+    source: apps/account-console/src/components/sign-in-methods.tsx:599
   # The sign-in and security section's way to the account deletion page, and back (#692).
   - from: security
     to: deleteAccount
     how: link
     label: Nav.deleteAccountLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:449
+    source: apps/account-console/src/components/sign-in-methods.tsx:541
   - from: deleteAccount
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/account-deletion.tsx:284
+    source: apps/account-console/src/components/account-deletion.tsx:353
   - from: deleteAccount # once the account is deleted, with ?deleted=true: the console's session went with it
     to: signedOut
     how: auto
-    source: apps/account-console/src/server/account-deletion.ts:74
+    source: apps/account-console/src/server/account-deletion.ts:76
   # An account with no passkey and no authenticator app has no recovery codes: its first ones come with either (#687).
   - from: recoveryCodes
     to: passkeys
     how: link
     label: Nav.addPasskey
-    source: apps/account-console/src/components/recovery-codes.tsx:167
+    source: apps/account-console/src/components/recovery-codes.tsx:200
   - from: recoveryCodes
     to: authenticatorApp
     how: link
     label: Nav.setUpAuthenticatorApp
-    source: apps/account-console/src/components/recovery-codes.tsx:168
+    source: apps/account-console/src/components/recovery-codes.tsx:203
   # An account that signs in with linked sign-ins alone is told to add a passkey first (#1507).
   - from: linkedSignIns
     to: passkeys
     how: link
     label: Nav.addPasskey
-    source: apps/account-console/src/components/linked-sign-ins.tsx:627
+    source: apps/account-console/src/components/linked-sign-ins.tsx:763
   - from: signOut
     to: realmEndSession
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:350
+    source: apps/account-console/src/server/console-auth.ts:396
   - from: signOut # a realm with no end-session endpoint
     to: signedOut
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:350
+    source: apps/account-console/src/server/console-auth.ts:396
   - { from: realmEndSession, to: signedOut, how: auto } # its post_logout_redirect_uri
   - from: signedOut
     to: signIn
     how: button
     label: Nav.signIn
-    source: apps/account-console/src/routes/signed-out.tsx:79
+    source: apps/account-console/src/routes/signed-out.tsx:93
   - from: passkeys # the console's sign-in that asks the realm for the passkey set-up, back to the page
     to: signIn
     how: button
     label: Nav.addPasskey
-    source: apps/account-console/src/components/passkeys.tsx:479
+    source: apps/account-console/src/components/passkeys.tsx:569
   - from: linkedSignIns # the console's sign-in that asks the realm for the link, back to the page
     to: signIn
     how: button
     label: Nav.linkSignIn
-    source: apps/account-console/src/components/linked-sign-ins.tsx:472
+    source: apps/account-console/src/components/linked-sign-ins.tsx:568
   - from: signIn
     to: realmSignIn
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:294
+    source: apps/account-console/src/server/console-auth.ts:315
   - from: realmSignIn # back to returnTo, / by default
     to: start
     how: auto
-    source: apps/account-console/src/server/console-auth.ts:342
+    source: apps/account-console/src/server/console-auth.ts:387
 
 goals:
   - id: person-reaches-the-security

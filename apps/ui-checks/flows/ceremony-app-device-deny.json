@@ -3,7 +3,9 @@
   "description": "A device denied with JavaScript off (#661): the confirmation of an app nothing is verified about says so, and \"Deny\", a submit button of the same plain form as \"Continue\", ends on the page that says the device is not signed in.",
   "steps": [
     { "goto": "/ui/interaction/ZGV2aWNlLWNvbmZpcm0tdW5rbm93bi1pbnRlcmFjdGk" },
-    { "expect": { "heading": "Is this your device?", "text": "Unverified app" } },
+    {
+      "expect": { "heading": "Is this your device?", "text": "Unverified app" }
+    },
     { "submit": "Deny" },
     {
       "expect": {

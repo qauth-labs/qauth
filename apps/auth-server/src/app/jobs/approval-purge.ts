@@ -26,7 +26,10 @@ export const APPROVAL_PURGE_BATCH = 500;
 export const APPROVAL_RETENTION_DAYS = 90;
 
 /** The repository the purge writes. */
-export type ApprovalPurgeRepositories = Pick<FastifyInstance['repositories'], 'adminApprovals'>;
+export type ApprovalPurgeRepositories = Pick<
+  FastifyInstance['repositories'],
+  'adminApprovals'
+>;
 
 /** The role whose nodes run the purge: `admin`, beside the approval expiry job. */
 export const APPROVAL_PURGE_ROLE = 'admin';
@@ -45,7 +48,9 @@ export const APPROVAL_PURGE_ROLE = 'admin';
  * Repeating it deletes nothing new, so a run cut short is finished by the
  * next one.
  */
-export function createApprovalPurgeJob(repositories: ApprovalPurgeRepositories): JobDefinition {
+export function createApprovalPurgeJob(
+  repositories: ApprovalPurgeRepositories
+): JobDefinition {
   return defineJob({
     name: APPROVAL_PURGE_JOB_NAME,
     role: APPROVAL_PURGE_ROLE,

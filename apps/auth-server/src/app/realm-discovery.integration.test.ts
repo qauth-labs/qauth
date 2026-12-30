@@ -1,8 +1,21 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  type JSONWebKeySet,
+  jwtVerify,
+} from 'jose';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -62,7 +75,11 @@ const CLIENT_SECRET = 'discovery-machine-secret-of-sufficient-length';
 const JWT_BEARER_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 
 /** Settings a test here sets that `bootAuthServer` does not clear between boots. */
-const UNCLEARED_SETTINGS = ['CIMD_ENABLED', 'ID_JAG_ENABLED', 'ID_JAG_TRUSTED_ISSUERS'] as const;
+const UNCLEARED_SETTINGS = [
+  'CIMD_ENABLED',
+  'ID_JAG_ENABLED',
+  'ID_JAG_TRUSTED_ISSUERS',
+] as const;
 
 /** A JSON document as the server sent it. */
 type Document = Record<string, unknown>;
@@ -72,7 +89,8 @@ function maxAge(response: LightMyRequestResponse): number {
   const header = String(response.headers['cache-control']);
   expect(header).toMatch(/^public,/);
   const match = /(?:^|,)\s*max-age=(\d+)\s*(?:,|$)/.exec(header);
-  if (match?.[1] === undefined) throw new Error(`no max-age in Cache-Control: ${header}`);
+  if (match?.[1] === undefined)
+    throw new Error(`no max-age in Cache-Control: ${header}`);
   return Number(match[1]);
 }
 
@@ -103,7 +121,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
   });
 
   /** The deployment's settings, plus `extra`. */
-  function variables(extra: Record<string, string> = {}): Record<string, string> {
+  function variables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     return { ...baseEnvironment(infra, jwt), ...extra };
   }
@@ -113,20 +133,27 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
    * (#495): no KEK and no private key, but the signer service's address. It
    * serves the JWKS from the published keys.
    */
-  function withoutSigner(environment: Record<string, string>): Record<string, string> {
+  function withoutSigner(
+    environment: Record<string, string>
+  ): Record<string, string> {
     const rest = { ...environment };
     delete rest['KEK'];
     delete rest['JWT_PRIVATE_KEY'];
     return { ...rest, ...SIGNER_SERVICE, SERVICE_ROLES: 'api' };
   }
 
-  async function boot(environment: Record<string, string>): Promise<FastifyInstance> {
+  async function boot(
+    environment: Record<string, string>
+  ): Promise<FastifyInstance> {
     const server = await bootAuthServer(environment);
     booted.push(server);
     return server.app;
   }
 
-  async function realmIdOf(app: FastifyInstance, name: string): Promise<string> {
+  async function realmIdOf(
+    app: FastifyInstance,
+    name: string
+  ): Promise<string> {
     const realm = await app.repositories.realms.findByName(name);
     if (!realm) throw new Error(`no realm ${name}`);
     return realm.id;
@@ -136,7 +163,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
    * The first node of the deployment, on an empty state: the default realm on
    * HOST_A, `beta` on HOST_B with its own keys, and a machine client in each.
    */
-  async function firstNode(environment: Record<string, string>): Promise<FastifyInstance> {
+  async function firstNode(
+    environment: Record<string, string>
+  ): Promise<FastifyInstance> {
     const app = await boot(environment);
     await resetE2eState(app);
     const { realm } = await app.repositories.realms.createWithPrimaryHost(
@@ -160,17 +189,28 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     return app;
   }
 
-  function get(app: FastifyInstance, path: string, host: string): Promise<LightMyRequestResponse> {
+  function get(
+    app: FastifyInstance,
+    path: string,
+    host: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({ method: 'GET', url: path, headers: { host } });
   }
 
-  async function documentAt(app: FastifyInstance, path: string, host: string): Promise<Document> {
+  async function documentAt(
+    app: FastifyInstance,
+    path: string,
+    host: string
+  ): Promise<Document> {
     const response = await get(app, path, host);
     expect(response.statusCode, response.body).toBe(200);
     return response.json<Document>();
   }
 
-  async function jwksAt(app: FastifyInstance, host: string): Promise<JSONWebKeySet> {
+  async function jwksAt(
+    app: FastifyInstance,
+    host: string
+  ): Promise<JSONWebKeySet> {
     const response = await get(app, JWKS, host);
     expect(response.statusCode, response.body).toBe(200);
     return response.json<JSONWebKeySet>();
@@ -180,7 +220,10 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     return jwks.keys.map((key) => String(key.kid));
   }
 
-  async function accessToken(app: FastifyInstance, host: string): Promise<string> {
+  async function accessToken(
+    app: FastifyInstance,
+    host: string
+  ): Promise<string> {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -197,7 +240,10 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
   }
 
   /** The `kid` of the realm's active `token_signing` key of `algorithm`. */
-  async function activeKid(app: FastifyInstance, algorithm: string): Promise<string> {
+  async function activeKid(
+    app: FastifyInstance,
+    algorithm: string
+  ): Promise<string> {
     const { rows } = await app.dbPool.query<{ kid: string }>(
       `SELECT kid FROM realm_keys
         WHERE realm_id = $1 AND purpose = 'token_signing' AND status = 'active' AND algorithm = $2`,
@@ -213,7 +259,11 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
   it("gives each realm its own issuer, jwks_uri and kid; each realm's JWKS verifies only its own tokens", async () => {
     const app = await firstNode(variables());
 
-    const realms: { issuer: string; jwks: JSONWebKeySet; algorithms: unknown }[] = [];
+    const realms: {
+      issuer: string;
+      jwks: JSONWebKeySet;
+      algorithms: unknown;
+    }[] = [];
     for (const [host, issuer] of [
       [HOST_A, ISSUER_A],
       [HOST_B, ISSUER_B],
@@ -241,7 +291,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     if (!a || !b) throw new Error('two realms expected');
 
     // No key is shared: each realm publishes its own.
-    expect(kidsOf(a.jwks).filter((kid) => kidsOf(b.jwks).includes(kid))).toEqual([]);
+    expect(
+      kidsOf(a.jwks).filter((kid) => kidsOf(b.jwks).includes(kid))
+    ).toEqual([]);
     // The ID-token algorithms are the realm's, not the process's: the default
     // realm imported only an Ed25519 key, while `beta` has generated keys: an
     // RS256 key and, since #1195, a P-384 token key.
@@ -254,8 +306,12 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     expect(kidsOf(b.jwks)).toContain(decodeProtectedHeader(tokenB).kid);
     const keysA = createLocalJWKSet(a.jwks);
     const keysB = createLocalJWKSet(b.jwks);
-    await expect(jwtVerify(tokenA, keysA, { issuer: ISSUER_A })).resolves.toBeDefined();
-    await expect(jwtVerify(tokenB, keysB, { issuer: ISSUER_B })).resolves.toBeDefined();
+    await expect(
+      jwtVerify(tokenA, keysA, { issuer: ISSUER_A })
+    ).resolves.toBeDefined();
+    await expect(
+      jwtVerify(tokenB, keysB, { issuer: ISSUER_B })
+    ).resolves.toBeDefined();
     await expect(jwtVerify(tokenA, keysB)).rejects.toMatchObject({
       code: 'ERR_JWKS_NO_MATCHING_KEY',
     });
@@ -265,7 +321,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
   }, 120_000);
 
   it('answers byte-identical discovery and JWKS for a realm from every node over one database', async () => {
-    const environment = variables({ DEFAULT_REALM_ENDPOINT_HOSTS: ENDPOINT_HOST });
+    const environment = variables({
+      DEFAULT_REALM_ENDPOINT_HOSTS: ENDPOINT_HOST,
+    });
     const first = await firstNode(environment);
     // The default realm publishes a retired, an active and a next key, so
     // every node applies the publication windows, not only the active keys.
@@ -287,16 +345,24 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
         for (const answer of others) {
           expect(answer.statusCode, answer.body).toBe(200);
           expect(answer.body).toBe(reference.body);
-          expect(answer.headers['cache-control']).toBe(reference.headers['cache-control']);
-          expect(answer.headers['content-type']).toBe(reference.headers['content-type']);
+          expect(answer.headers['cache-control']).toBe(
+            reference.headers['cache-control']
+          );
+          expect(answer.headers['content-type']).toBe(
+            reference.headers['content-type']
+          );
         }
       }
     }
 
-    const published = kidsOf((await get(second, JWKS, HOST_A)).json<JSONWebKeySet>());
+    const published = kidsOf(
+      (await get(second, JWKS, HOST_A)).json<JSONWebKeySet>()
+    );
     expect(published).toEqual(
       expect.arrayContaining(
-        [...rotation.retired, ...rotation.activated, ...prepublished].map((key) => key.kid)
+        [...rotation.retired, ...rotation.activated, ...prepublished].map(
+          (key) => key.kid
+        )
       )
     );
 
@@ -312,7 +378,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
       }
     }
     for (const path of DISCOVERY_DOCUMENTS) {
-      expect((await documentAt(second, path, ENDPOINT_HOST))['issuer']).toBe(ISSUER_A);
+      expect((await documentAt(second, path, ENDPOINT_HOST))['issuer']).toBe(
+        ISSUER_A
+      );
     }
   }, 180_000);
 
@@ -320,7 +388,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     const first = await firstNode(variables());
     const oldKid = await activeKid(first, 'EdDSA');
     const { prepublished } = await prepublishRealmKeys(first, E2E_REALM_NAME);
-    expect(prepublished).toEqual([expect.objectContaining({ algorithm: 'EdDSA' })]);
+    expect(prepublished).toEqual([
+      expect.objectContaining({ algorithm: 'EdDSA' }),
+    ]);
     const { kid: nextKid } = defined(prepublished[0]);
 
     // A node that reads the keys after the publication: the next key is in
@@ -336,7 +406,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     // The rotation activates the pre-published key, not a new one.
     const rotation = await rotateRealmKeys(first, E2E_REALM_NAME);
     expect(rotation.activated).toEqual([{ kid: nextKid, algorithm: 'EdDSA' }]);
-    expect(rotation.retired).toEqual([expect.objectContaining({ kid: oldKid })]);
+    expect(rotation.retired).toEqual([
+      expect.objectContaining({ kid: oldKid }),
+    ]);
 
     // A node that reads the keys after the switch signs with it, and the
     // relying party's JWKS from before the switch verifies the token.
@@ -347,7 +419,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
       jwtVerify(after, createLocalJWKSet(cached), { issuer: ISSUER_A })
     ).resolves.toBeDefined();
     // The retired key stays published beside it until its retention ends.
-    expect(kidsOf(await jwksAt(third, HOST_A))).toEqual(expect.arrayContaining([oldKid, nextKid]));
+    expect(kidsOf(await jwksAt(third, HOST_A))).toEqual(
+      expect.arrayContaining([oldKid, nextKid])
+    );
   }, 180_000);
 
   it("advertises an ID-token algorithm only once the realm's key for it is active", async () => {
@@ -369,11 +443,15 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     await rotateRealmKeys(first, E2E_REALM_NAME, { algorithm: 'RS256' });
     const third = await boot(variables());
     expect(
-      (await documentAt(third, OIDC_CONFIGURATION, HOST_A))['id_token_signing_alg_values_supported']
+      (await documentAt(third, OIDC_CONFIGURATION, HOST_A))[
+        'id_token_signing_alg_values_supported'
+      ]
     ).toEqual(['RS256', 'EdDSA']);
     // The other realm's document never moved.
     expect(
-      (await documentAt(third, OIDC_CONFIGURATION, HOST_B))['id_token_signing_alg_values_supported']
+      (await documentAt(third, OIDC_CONFIGURATION, HOST_B))[
+        'id_token_signing_alg_values_supported'
+      ]
     ).toEqual(['RS256', 'ES384']);
   }, 180_000);
 
@@ -383,29 +461,42 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     const withoutSignerNode = await boot(withoutSigner(environment));
 
     for (const node of [first, withoutSignerNode]) {
-      for (const host of ['unknown.example', 'example.com', `${HOST_A}.evil.example`]) {
+      for (const host of [
+        'unknown.example',
+        'example.com',
+        `${HOST_A}.evil.example`,
+      ]) {
         for (const path of DOCUMENTS) {
           const response = await get(node, path, host);
           expect(response.statusCode, `${host}${path}`).toBe(421);
-          expect(response.json()).toMatchObject({ status: 421, code: 'misdirected_request' });
+          expect(response.json()).toMatchObject({
+            status: 421,
+            code: 'misdirected_request',
+          });
           // No realm's document, no fallback to the default realm.
           expect(response.json()).not.toHaveProperty('issuer');
           expect(response.json()).not.toHaveProperty('keys');
           expect(response.body).not.toContain(ISSUER_A);
           expect(response.body).not.toContain(ISSUER_B);
-          expect(String(response.headers['cache-control'])).not.toMatch(/public/);
+          expect(String(response.headers['cache-control'])).not.toMatch(
+            /public/
+          );
         }
       }
     }
   }, 120_000);
 
   it('lets the JWKS be cached for at most five minutes, and the discovery documents longer', async () => {
-    const app = await firstNode(variables({ DEFAULT_REALM_ENDPOINT_HOSTS: ENDPOINT_HOST }));
+    const app = await firstNode(
+      variables({ DEFAULT_REALM_ENDPOINT_HOSTS: ENDPOINT_HOST })
+    );
 
     for (const host of [HOST_A, HOST_B, ENDPOINT_HOST]) {
       const jwks = await get(app, JWKS, host);
       expect(jwks.statusCode, jwks.body).toBe(200);
-      expect(jwks.headers['content-type']).toBe('application/jwk-set+json; charset=utf-8');
+      expect(jwks.headers['content-type']).toBe(
+        'application/jwk-set+json; charset=utf-8'
+      );
       const jwksMaxAge = maxAge(jwks);
       expect(jwksMaxAge).toBeGreaterThan(0);
       expect(jwksMaxAge).toBeLessThanOrEqual(300);
@@ -421,7 +512,10 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     // CIMD_ENABLED is on by default and seeds both realms; ID-JAG is
     // advertised once an issuer is trusted.
     const app = await firstNode(
-      variables({ ID_JAG_ENABLED: 'true', ID_JAG_TRUSTED_ISSUERS: 'https://idp.example.com' })
+      variables({
+        ID_JAG_ENABLED: 'true',
+        ID_JAG_TRUSTED_ISSUERS: 'https://idp.example.com',
+      })
     );
 
     for (const path of DISCOVERY_DOCUMENTS) {
@@ -429,7 +523,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
       const b = await documentAt(app, path, HOST_B);
       for (const document of [a, b]) {
         expect(document['client_id_metadata_document_supported']).toBe(true);
-        expect(document['grant_types_supported']).toContain(JWT_BEARER_GRANT_TYPE);
+        expect(document['grant_types_supported']).toContain(
+          JWT_BEARER_GRANT_TYPE
+        );
       }
       expect(b['grant_types_supported']).toEqual(a['grant_types_supported']);
       expect(b['authorization_grant_profiles_supported']).toEqual(
@@ -449,9 +545,11 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     );
     app.realmHostCache.clear();
     for (const path of DISCOVERY_DOCUMENTS) {
-      expect((await documentAt(app, path, HOST_A))['client_id_metadata_document_supported']).toBe(
-        true
-      );
+      expect(
+        (await documentAt(app, path, HOST_A))[
+          'client_id_metadata_document_supported'
+        ]
+      ).toBe(true);
       expect(await documentAt(app, path, HOST_B)).not.toHaveProperty(
         'client_id_metadata_document_supported'
       );
@@ -468,12 +566,18 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     for (const path of DISCOVERY_DOCUMENTS) {
       for (const host of [HOST_A, HOST_B]) {
         const document = await documentAt(off, path, host);
-        expect(document).not.toHaveProperty('authorization_grant_profiles_supported');
-        expect(document['grant_types_supported']).not.toContain(JWT_BEARER_GRANT_TYPE);
+        expect(document).not.toHaveProperty(
+          'authorization_grant_profiles_supported'
+        );
+        expect(document['grant_types_supported']).not.toContain(
+          JWT_BEARER_GRANT_TYPE
+        );
       }
-      expect((await documentAt(off, path, HOST_A))['client_id_metadata_document_supported']).toBe(
-        true
-      );
+      expect(
+        (await documentAt(off, path, HOST_A))[
+          'client_id_metadata_document_supported'
+        ]
+      ).toBe(true);
       expect(await documentAt(off, path, HOST_B)).not.toHaveProperty(
         'client_id_metadata_document_supported'
       );

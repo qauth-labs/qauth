@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { createPeerAddressList } from './peer-address-list';
 
 describe('createPeerAddressList', () => {
-  const list = createPeerAddressList(['198.51.100.7', '10.0.4.0/28', '2001:db8:1:2::/64']);
+  const list = createPeerAddressList([
+    '198.51.100.7',
+    '10.0.4.0/28',
+    '2001:db8:1:2::/64',
+  ]);
 
   it('lists an address entry and the addresses of a range entry', () => {
     expect(list.has('198.51.100.7')).toBe(true);
@@ -46,7 +50,10 @@ describe('createPeerAddressList', () => {
   });
 
   it('reads an IPv4-mapped entry as its IPv4 address or range', () => {
-    const mapped = createPeerAddressList(['::ffff:198.51.100.9', '::ffff:10.0.4.0/120']);
+    const mapped = createPeerAddressList([
+      '::ffff:198.51.100.9',
+      '::ffff:10.0.4.0/120',
+    ]);
     expect(mapped.has('198.51.100.9')).toBe(true);
     expect(mapped.has('::ffff:198.51.100.9')).toBe(true);
     expect(mapped.has('10.0.4.200')).toBe(true);
@@ -55,6 +62,8 @@ describe('createPeerAddressList', () => {
 
   it('refuses an entry that is not an address or a range, or carries a zone id', () => {
     expect(() => createPeerAddressList(['uniquelocal'])).toThrow(/uniquelocal/);
-    expect(() => createPeerAddressList(['fe80::1%eth0'])).toThrow(/fe80::1%eth0/);
+    expect(() => createPeerAddressList(['fe80::1%eth0'])).toThrow(
+      /fe80::1%eth0/
+    );
   });
 });

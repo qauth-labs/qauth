@@ -16,7 +16,8 @@ export const ACCOUNT_API_MAJOR = 1;
 export const ACCOUNT_API_RC = 1;
 
 /** `v1-rc.1`: the version label of the path, the audience and the published files. */
-export const ACCOUNT_API_VERSION = `v${ACCOUNT_API_MAJOR}-rc.${ACCOUNT_API_RC}` as const;
+export const ACCOUNT_API_VERSION =
+  `v${ACCOUNT_API_MAJOR}-rc.${ACCOUNT_API_RC}` as const;
 
 /** The path prefix every operation of this version is served under. */
 export const ACCOUNT_API_PREFIX = `/account/${ACCOUNT_API_VERSION}`;
@@ -65,7 +66,8 @@ export const FRESH_AUTHENTICATION_RULES = [
   'strongest-factor-or-recovery-code',
 ] as const;
 
-export type FreshAuthenticationRule = (typeof FRESH_AUTHENTICATION_RULES)[number];
+export type FreshAuthenticationRule =
+  (typeof FRESH_AUTHENTICATION_RULES)[number];
 
 /**
  * Whether an operation takes an act-chain token (RFC 8693 `act`), as its

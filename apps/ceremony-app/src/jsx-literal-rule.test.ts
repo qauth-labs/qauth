@@ -1,10 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import * as ts from 'typescript';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -19,6 +25,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * them and the local plugin that implements the rule.
  */
 
+/** The TypeScript compiler, a process of its own: it reads `.oxlintrc.json`, which has comments. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(import.meta.dirname, '../../..');
 const OXLINT = join(
   dirname(createRequire(import.meta.url).resolve('oxlint/package.json')),
@@ -32,7 +42,11 @@ interface OxlintConfig {
   plugins?: string[];
   jsPlugins?: string[];
   rules?: Record<string, unknown>;
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
 }
 
 interface Diagnostic {
@@ -45,8 +59,11 @@ interface Diagnostic {
 /** `.oxlintrc.json`, which has comments, read the way TypeScript reads a tsconfig. */
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
+  if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
 
@@ -82,7 +99,11 @@ interface Sample {
 const HEAD = `declare const t: (key: string) => string;\ndeclare const ok: boolean;\ndeclare const n: number;\ndeclare const Card: (props: Record<string, unknown>) => null;\ndeclare const ui: { Card: typeof Card };\n`;
 
 const SAMPLES: readonly Sample[] = [
-  { kind: 'refused', what: 'text between tags', code: 'export const A = () => <p>Sign in</p>;\n' },
+  {
+    kind: 'refused',
+    what: 'text between tags',
+    code: 'export const A = () => <p>Sign in</p>;\n',
+  },
   {
     kind: 'refused',
     what: 'text spelled with character references',
@@ -213,14 +234,18 @@ beforeAll(() => {
       .filter((plugin) => plugin.startsWith('.'))
       .map((plugin) => join(WORKSPACE_ROOT, plugin)),
     categories: { correctness: 'off' },
-    overrides: (config.overrides ?? []).filter((override) => configures(override.rules)),
+    overrides: (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    ),
   };
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-jsx-no-literals-'));
   writeFileSync(join(sandbox, '.oxlintrc.json'), JSON.stringify(sandboxConfig));
 
   const paths: string[] = [];
   SAMPLES.forEach((sample, index) => {
-    for (const path of [...GUARDED, ...WARNED, ...UNGUARDED].map((p) => samplePath(p, index))) {
+    for (const path of [...GUARDED, ...WARNED, ...UNGUARDED].map((p) =>
+      samplePath(p, index)
+    )) {
       mkdirSync(dirname(join(sandbox, path)), { recursive: true });
       writeFileSync(join(sandbox, path), HEAD + sample.code);
       found.set(`${index}|${path}`, []);
@@ -252,11 +277,20 @@ afterAll(() => {
 });
 
 /** `[path, what, key]` rows for `it.each`, for the samples of `kind` linted at `paths`. */
-function cases(paths: readonly string[], kind: Sample['kind']): [string, string, string][] {
+function cases(
+  paths: readonly string[],
+  kind: Sample['kind']
+): [string, string, string][] {
   return paths.flatMap((path) =>
     SAMPLES.flatMap((sample, index) =>
       sample.kind === kind
-        ? [[path, sample.what, `${index}|${samplePath(path, index)}`] as [string, string, string]]
+        ? [
+            [path, sample.what, `${index}|${samplePath(path, index)}`] as [
+              string,
+              string,
+              string,
+            ],
+          ]
         : []
     )
   );
@@ -265,10 +299,14 @@ function cases(paths: readonly string[], kind: Sample['kind']): [string, string,
 describe('the text-literal lint guard', () => {
   it('is two blocks of the workspace configuration: an error, and the portal’s warning', () => {
     const config = workspaceConfig();
-    const blocks = (config.overrides ?? []).filter((override) => configures(override.rules));
+    const blocks = (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    );
 
     expect(configures(config.rules)).toBe(false);
-    expect(blocks.map((block) => [block.files, block.rules?.[GUARD_RULE]])).toEqual([
+    expect(
+      blocks.map((block) => [block.files, block.rules?.[GUARD_RULE]])
+    ).toEqual([
       [
         [
           'libs/ui/src/**',
@@ -286,26 +324,36 @@ describe('the text-literal lint guard', () => {
     expect([...reportedRules]).toEqual([GUARD_RULE]);
   });
 
-  it.each(cases(GUARDED, 'refused'))('fails lint in %s for %s', (_p, _w, key) => {
-    const diagnostics = found.get(key) ?? [];
-    expect(diagnostics.length).toBeGreaterThan(0);
-    for (const diagnostic of diagnostics) {
-      expect(diagnostic.severity).toBe('error');
-      expect(diagnostic.message).toContain('is text written into the JSX');
+  it.each(cases(GUARDED, 'refused'))(
+    'fails lint in %s for %s',
+    (_p, _w, key) => {
+      const diagnostics = found.get(key) ?? [];
+      expect(diagnostics.length).toBeGreaterThan(0);
+      for (const diagnostic of diagnostics) {
+        expect(diagnostic.severity).toBe('error');
+        expect(diagnostic.message).toContain('is text written into the JSX');
+      }
     }
-  });
+  );
 
   it.each(cases(WARNED, 'refused'))('warns in %s for %s', (_p, _w, key) => {
     const diagnostics = found.get(key) ?? [];
     expect(diagnostics.length).toBeGreaterThan(0);
-    for (const diagnostic of diagnostics) expect(diagnostic.severity).toBe('warning');
+    for (const diagnostic of diagnostics)
+      expect(diagnostic.severity).toBe('warning');
   });
 
-  it.each(cases([...GUARDED, ...WARNED], 'allowed'))('lets %s have %s', (_p, _w, key) => {
-    expect(found.get(key)).toEqual([]);
-  });
+  it.each(cases([...GUARDED, ...WARNED], 'allowed'))(
+    'lets %s have %s',
+    (_p, _w, key) => {
+      expect(found.get(key)).toEqual([]);
+    }
+  );
 
-  it.each(cases(UNGUARDED, 'refused'))('leaves %s alone for %s', (_p, _w, key) => {
-    expect(found.get(key)).toEqual([]);
-  });
+  it.each(cases(UNGUARDED, 'refused'))(
+    'leaves %s alone for %s',
+    (_p, _w, key) => {
+      expect(found.get(key)).toEqual([]);
+    }
+  );
 });

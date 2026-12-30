@@ -21,7 +21,9 @@ export function parsePeerAddressList(
       .split(',')
       .map((entry) => entry.trim())
       .filter((entry) => entry.length > 0);
-    const invalid = entries.filter((entry) => entry.includes('%') || !isAddressOrCidr(entry));
+    const invalid = entries.filter(
+      (entry) => entry.includes('%') || !isAddressOrCidr(entry)
+    );
     if (invalid.length > 0) {
       ctx.addIssue({
         code: 'custom',
@@ -99,7 +101,8 @@ export const rateLimitEnvSchema = z.object({
   CEREMONY_APP_PEER_RATE_LIMIT: z.preprocess(
     // Blank is unset, as an empty CEREMONY_APP_PEERS is, so a blank value
     // meets the set-together check rather than a bare range error.
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.coerce.number().int().min(1).optional()
   ),
 });
@@ -129,7 +132,9 @@ export interface CeremonyAppPeerProblem {
  * to no address, while the operator believes the ceremony app's server is
  * listed. An empty list counts as unset.
  */
-export function ceremonyAppPeerProblems(env: CeremonyAppPeerEnv): CeremonyAppPeerProblem[] {
+export function ceremonyAppPeerProblems(
+  env: CeremonyAppPeerEnv
+): CeremonyAppPeerProblem[] {
   const listed = env.CEREMONY_APP_PEERS.length > 0;
   const capped = env.CEREMONY_APP_PEER_RATE_LIMIT !== undefined;
   if (listed === capped) return [];

@@ -50,7 +50,10 @@ import { profileFieldsOf } from './user-profile';
  * tokens are all reserved.
  */
 
-type ClaimServer = Pick<FastifyInstance, 'repositories' | 'policyStore' | 'log'>;
+type ClaimServer = Pick<
+  FastifyInstance,
+  'repositories' | 'policyStore' | 'log'
+>;
 
 /** The claims and audiences the mappers give one issuance. */
 export interface MappedClaims {
@@ -111,7 +114,12 @@ export async function resolveMappedClaims(
     accessToken: output.claims.access_token,
     idToken: output.claims.id_token,
     userinfo: output.claims.userinfo,
-    audiences: fittingAudiences(output.audiences, resources, client.clientId, request.scopes),
+    audiences: fittingAudiences(
+      output.audiences,
+      resources,
+      client.clientId,
+      request.scopes
+    ),
   };
 }
 
@@ -146,19 +154,27 @@ export async function resolveClientRoleClaims(
   request: ClientRoleClaimsRequest
 ): Promise<Pick<MappedClaims, 'accessToken'>> {
   const { realmId, client } = request;
-  const roles = await server.repositories.roles.listOfClient(realmId, client.id);
+  const roles = await server.repositories.roles.listOfClient(
+    realmId,
+    client.id
+  );
   if (roles.length === 0) return NO_MAPPED_CLAIMS;
   const rows = await server.repositories.tokenMappers.listForToken(realmId, {
     oauthClientId: client.id,
     scopes: [...request.scopes],
   });
   const output = applyTokenMappers(
-    rows.filter(isRoleMapper).map((row) => ({ id: row.id, definition: row.definition })),
+    rows
+      .filter(isRoleMapper)
+      .map((row) => ({ id: row.id, definition: row.definition })),
     {
       attribute: () => undefined,
-      realmRoles: () => roles.filter((role) => role.clientId === null).map((role) => role.name),
+      realmRoles: () =>
+        roles.filter((role) => role.clientId === null).map((role) => role.name),
       clientRoles: (clientId) =>
-        roles.filter((role) => role.clientId === clientId).map((role) => role.name),
+        roles
+          .filter((role) => role.clientId === clientId)
+          .map((role) => role.name),
       groups: () => [],
     },
     // Read by the audience mappers alone, which are not applied here.
@@ -169,7 +185,9 @@ export async function resolveClientRoleClaims(
 }
 
 /** The transaction a read of the claim step takes, when it runs in one. */
-type ClaimTransaction = Parameters<FastifyInstance['repositories']['tokenMappers']['findById']>[2];
+type ClaimTransaction = Parameters<
+  FastifyInstance['repositories']['tokenMappers']['findById']
+>[2];
 
 /** What {@link applyMappersFor} applies, and to whom. */
 export interface MapperApplicationRequest {
@@ -217,7 +235,9 @@ export async function applyMappersFor(
   );
   const [fields, attributeRows, access] = await Promise.all([
     readsAttributes ? profileFieldsOf(server, realmId, tx) : [],
-    readsAttributes ? server.repositories.userAttributes.listForAccount(realmId, userId, tx) : [],
+    readsAttributes
+      ? server.repositories.userAttributes.listForAccount(realmId, userId, tx)
+      : [],
     readsAccess(mappers)
       ? server.repositories.roles.effectiveAccessOf(realmId, userId, tx)
       : { groups: [], roles: [] },
@@ -228,17 +248,25 @@ export async function applyMappersFor(
       const field = fields.find((candidate) => candidate.name === name);
       // Only the word of the field's editor now, or an import's nobody has
       // edited since (`assertedProfileValue`), as the `name` claim reads it.
-      return field === undefined ? undefined : assertedProfileValue(field, attributeRows);
+      return field === undefined
+        ? undefined
+        : assertedProfileValue(field, attributeRows);
     },
     realmRoles: () =>
-      access.roles.filter((role) => role.clientId === null).map((role) => role.name),
+      access.roles
+        .filter((role) => role.clientId === null)
+        .map((role) => role.name),
     clientRoles: (clientId) =>
-      access.roles.filter((role) => role.clientId === clientId).map((role) => role.name),
+      access.roles
+        .filter((role) => role.clientId === clientId)
+        .map((role) => role.name),
     groups: () => access.groups.map((group) => group.name),
   };
 
   const output = applyTokenMappers(mappers, subject, {
-    registeredResources: new Set(resources.map((resource) => resource.resource)),
+    registeredResources: new Set(
+      resources.map((resource) => resource.resource)
+    ),
   });
   return { output, resources };
 }
@@ -294,6 +322,8 @@ export function withMappedAudiences<A extends string | string[] | undefined>(
   if (grant.resources.length > 0) return aud;
   const base = aud === undefined ? [clientId] : [aud].flat();
   if (base.some(isQauthAudience)) return aud;
-  const added = mapped.audiences.filter((indicator) => !base.includes(indicator));
+  const added = mapped.audiences.filter(
+    (indicator) => !base.includes(indicator)
+  );
   return added.length === 0 ? aud : [...base, ...added];
 }

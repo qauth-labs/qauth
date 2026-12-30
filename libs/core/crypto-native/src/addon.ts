@@ -16,14 +16,26 @@ export interface NativeMlDsaAddon {
   /** ML-DSA-44 (#1241): `aws_lc_rs::signature::ML_DSA_44_SIGNING` from the seed. */
   mldsa44PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
   mldsa44Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
-  mldsa44Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
+  mldsa44Verify(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): boolean;
   mldsa65PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
   mldsa65Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
-  mldsa65Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
+  mldsa65Verify(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): boolean;
   /** ML-DSA-87 (#1198): `aws_lc_rs::signature::ML_DSA_87_SIGNING` from the seed. */
   mldsa87PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
   mldsa87Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
-  mldsa87Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
+  mldsa87Verify(
+    publicKey: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): boolean;
 }
 
 /**
@@ -89,7 +101,9 @@ export function libcOfReport(report: unknown): 'gnu' | 'musl' {
 /** This process's C library, read once from its diagnostic report. */
 function hostLibc(): 'gnu' | 'musl' {
   // `excludeNetwork` (Node.js 20.13 and later) is missing from the typings.
-  const report = process.report as NodeJS.ProcessReport & { excludeNetwork: boolean };
+  const report = process.report as NodeJS.ProcessReport & {
+    excludeNetwork: boolean;
+  };
   // The report would otherwise list the network interfaces, which costs a
   // lookup per interface; restore the setting for whoever reads a report later.
   const excludeNetwork = report.excludeNetwork;
@@ -108,7 +122,11 @@ function hostLibc(): 'gnu' | 'musl' {
  */
 export function addonFileNames(host: AddonHost): readonly string[] {
   const abi =
-    host.platform === 'linux' ? (host.libc ?? 'gnu') : host.platform === 'win32' ? 'msvc' : '';
+    host.platform === 'linux'
+      ? (host.libc ?? 'gnu')
+      : host.platform === 'win32'
+        ? 'msvc'
+        : '';
   const triple = `${host.platform}-${host.arch}`;
   return [
     `qauth-crypto-native.${triple}${abi ? `-${abi}` : ''}.node`,
@@ -124,7 +142,9 @@ function addonCandidates(names: readonly string[]): readonly string[] {
   // layout may sit one level deeper: `../..`. A binding that is not found
   // degrades to the pure-TS backend, so every layout is searched; each costs
   // one resolve attempt on the miss path.
-  return ['.', '..', '../..'].flatMap((dir) => names.map((name) => `${dir}/${name}`));
+  return ['.', '..', '../..'].flatMap((dir) =>
+    names.map((name) => `${dir}/${name}`)
+  );
 }
 
 /** How {@link loadNativeAddon} finds and loads a candidate; tests give their own. */

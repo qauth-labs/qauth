@@ -987,16 +987,15 @@ How a run is placed:
   per clock hour. Each node wakes at a random point in the first 10% of the
   interval, at most 5 minutes in, so the nodes do not query the database
   together.
-- The first node to wake takes a Postgres advisory lock named after the job, on
-  a connection of its own, and runs the job. It keeps the lock until twice that
+- The first node to wake takes a Postgres advisory lock named after the job, and runs the job. It keeps the lock until twice that
   wake window has passed (10 minutes past the hour for `purge-expired`), so the
   nodes that wake after it skip that interval. The second window allows for
   clock skew between nodes: keep their clocks synchronised (NTP). A node that
   only gets the lock after that time skips the interval too.
-- The lock's connection comes from the server's pool (`DB_POOL_MAX`, 20 by
-  default). Each job holds one from the moment it takes the lock until it
-  releases it, and the job's own queries use others. A node that finds the lock
-  held gives its connection back at once. The server refuses to start with
+- The locks a node holds share one connection of the server's pool
+  (`DB_POOL_MAX`, 20 by default), from the first lock taken until the last is
+  released. The jobs' own queries use others. If that connection drops, every
+  job running on it stops and runs again at its next interval. The server refuses to start with
   `DB_POOL_MAX` below 2, where the lock would leave no connection for requests.
 - The lock is a session-level lock, so a connection pooler in transaction mode
   between QAuth and Postgres (for example PgBouncer with

@@ -56,7 +56,8 @@ function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`first-party store contract: ${message}`);
 }
 
-const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+const same = (left: unknown, right: unknown) =>
+  JSON.stringify(left) === JSON.stringify(right);
 
 export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
   {
@@ -64,12 +65,24 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
     async run({ makeStore }) {
       const store = await makeStore();
       const key = newKey();
-      assert((await store.get(key)) === undefined, 'an unknown key reads undefined');
+      assert(
+        (await store.get(key)) === undefined,
+        'an unknown key reads undefined'
+      );
       await store.set(key, record(), 60);
-      assert(same(await store.get(key), record()), 'the record reads back whole');
-      assert((await store.get(newKey())) === undefined, 'another key stays empty');
+      assert(
+        same(await store.get(key), record()),
+        'the record reads back whole'
+      );
+      assert(
+        (await store.get(newKey())) === undefined,
+        'another key stays empty'
+      );
       await store.set(key, record('access-token-2'), 60);
-      assert(same(await store.get(key), record('access-token-2')), 'set replaces');
+      assert(
+        same(await store.get(key), record('access-token-2')),
+        'set replaces'
+      );
     },
   },
   {
@@ -78,10 +91,19 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
       const store = await makeStore();
       const key = newKey();
       assert(!(await store.replace(key, record(), 60)), 'nothing to replace');
-      assert((await store.get(key)) === undefined, 'a refused replace writes nothing');
+      assert(
+        (await store.get(key)) === undefined,
+        'a refused replace writes nothing'
+      );
       await store.set(key, record(), 60);
-      assert(await store.replace(key, record('access-token-2'), 60), 'the record is replaced');
-      assert(same(await store.get(key), record('access-token-2')), 'the new record reads back');
+      assert(
+        await store.replace(key, record('access-token-2'), 60),
+        'the record is replaced'
+      );
+      assert(
+        same(await store.get(key), record('access-token-2')),
+        'the new record reads back'
+      );
     },
   },
   {
@@ -90,10 +112,19 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
       const store = await makeStore();
       const key = newKey();
       await store.set(key, record(), 60);
-      assert(same(await store.delete(key), record()), 'delete returns what it removed');
-      assert((await store.delete(key)) === undefined, 'and nothing the second time');
+      assert(
+        same(await store.delete(key), record()),
+        'delete returns what it removed'
+      );
+      assert(
+        (await store.delete(key)) === undefined,
+        'and nothing the second time'
+      );
       assert((await store.get(key)) === undefined, 'the record is gone');
-      assert(!(await store.replace(key, record(), 60)), 'replace does not revive it');
+      assert(
+        !(await store.replace(key, record(), 60)),
+        'replace does not revive it'
+      );
     },
   },
   {
@@ -104,7 +135,10 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
       await store.set(key, record(), 1);
       await elapse(1200);
       assert((await store.get(key)) === undefined, 'the record expired');
-      assert(!(await store.replace(key, record(), 60)), 'an expired record is not replaced');
+      assert(
+        !(await store.replace(key, record(), 60)),
+        'an expired record is not replaced'
+      );
     },
   },
   {
@@ -112,15 +146,30 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
     async run({ makeStore }) {
       const store = await makeStore();
       const key = newKey();
-      const [first, second] = await Promise.all([store.lock(key, 5000), store.lock(key, 5000)]);
-      assert((first === undefined) !== (second === undefined), 'exactly one of two takes it');
+      const [first, second] = await Promise.all([
+        store.lock(key, 5000),
+        store.lock(key, 5000),
+      ]);
+      assert(
+        (first === undefined) !== (second === undefined),
+        'exactly one of two takes it'
+      );
       const token = (first ?? second) as string;
-      assert((await store.lock(newKey(), 5000)) !== undefined, 'another key is free');
+      assert(
+        (await store.lock(newKey(), 5000)) !== undefined,
+        'another key is free'
+      );
       await store.unlock(key, 'not-the-token');
-      assert((await store.lock(key, 5000)) === undefined, 'only its holder releases it');
+      assert(
+        (await store.lock(key, 5000)) === undefined,
+        'only its holder releases it'
+      );
       await store.unlock(key, token);
       const next = await store.lock(key, 5000);
-      assert(next !== undefined && next !== token, 'released, it goes to the next one');
+      assert(
+        next !== undefined && next !== token,
+        'released, it goes to the next one'
+      );
     },
   },
   {
@@ -132,7 +181,10 @@ export const firstPartyStoreContract: readonly FirstPartyStoreContractCase[] = [
       await elapse(300);
       assert((await store.lock(key, 5000)) !== undefined, 'the lock ended');
       await store.unlock(key, old);
-      assert((await store.lock(key, 5000)) === undefined, 'the next holder still has it');
+      assert(
+        (await store.lock(key, 5000)) === undefined,
+        'the next holder still has it'
+      );
     },
   },
 ];

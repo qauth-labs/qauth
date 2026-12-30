@@ -74,7 +74,10 @@ interface LogLine {
   readonly level: number;
   readonly msg?: string;
   readonly statusCode?: number;
-  readonly err?: { readonly type?: string; readonly details?: Record<string, unknown> };
+  readonly err?: {
+    readonly type?: string;
+    readonly details?: Record<string, unknown>;
+  };
 }
 
 type Endpoint = 'token' | 'introspect' | 'revoke';
@@ -92,7 +95,11 @@ function secretRequest(
   const credentials = { client_id: clientId, client_secret: MACHINE_SECRET };
   const body =
     endpoint === 'token'
-      ? { grant_type: 'client_credentials', scope: MACHINE_SCOPE, ...credentials }
+      ? {
+          grant_type: 'client_credentials',
+          scope: MACHINE_SCOPE,
+          ...credentials,
+        }
       : { token: 'not-a-token-this-server-issued', ...credentials };
   return app.inject({
     method: 'POST',
@@ -107,14 +114,22 @@ function burst(
   app: FastifyInstance,
   clientId = MACHINE_CLIENT_ID
 ): Promise<{ endpoint: Endpoint; response: LightMyRequestResponse }>[] {
-  return Array.from({ length: BURST_PER_ENDPOINT * ENDPOINTS.length }, (_, i) => {
-    const endpoint = ENDPOINTS[i % ENDPOINTS.length] as Endpoint;
-    return secretRequest(app, endpoint, clientId).then((response) => ({ endpoint, response }));
-  });
+  return Array.from(
+    { length: BURST_PER_ENDPOINT * ENDPOINTS.length },
+    (_, i) => {
+      const endpoint = ENDPOINTS[i % ENDPOINTS.length] as Endpoint;
+      return secretRequest(app, endpoint, clientId).then((response) => ({
+        endpoint,
+        response,
+      }));
+    }
+  );
 }
 
 /** Time one request, in milliseconds. */
-async function timed<T>(request: () => Promise<T>): Promise<{ result: T; ms: number }> {
+async function timed<T>(
+  request: () => Promise<T>
+): Promise<{ result: T; ms: number }> {
   const start = performance.now();
   const result = await request();
   return { result, ms: performance.now() - start };
@@ -149,7 +164,8 @@ describe('client-secret checks under a burst (real containers)', () => {
   async function withDeployment<T>(
     body: (app: FastifyInstance, log: () => LogLine[]) => Promise<T>
   ): Promise<T> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     // Parsed after the run, so the parsing does not compete with the burst.
     const raw: string[] = [];
     const log = (): LogLine[] => raw.map((line) => JSON.parse(line) as LogLine);
@@ -203,10 +219,16 @@ describe('client-secret checks under a burst (real containers)', () => {
 
   /** The developer portal's access token of a user, which userinfo takes. */
   async function userAccessToken(app: FastifyInstance): Promise<string> {
-    return developerPortalToken(app, await registerPasswordAccount(app, USER_EMAIL));
+    return developerPortalToken(
+      app,
+      await registerPasswordAccount(app, USER_EMAIL)
+    );
   }
 
-  function userinfo(app: FastifyInstance, accessToken: string): Promise<LightMyRequestResponse> {
+  function userinfo(
+    app: FastifyInstance,
+    accessToken: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'GET',
       url: '/oauth/userinfo',
@@ -219,7 +241,9 @@ describe('client-secret checks under a burst (real containers)', () => {
       await seedMachineClient(app);
       const accessToken = await userAccessToken(app);
       // Opens the database pool; an unknown client is refused before any hash.
-      for (const { response } of await Promise.all(burst(app, 'no-such-client'))) {
+      for (const { response } of await Promise.all(
+        burst(app, 'no-such-client')
+      )) {
         expect(response.statusCode).toBe(401);
       }
 
@@ -235,7 +259,9 @@ describe('client-secret checks under a burst (real containers)', () => {
       // One client-secret check alone: about one Argon2 job.
       const checks: number[] = [];
       for (let i = 0; i < CHECK_SAMPLES; i++) {
-        const { result, ms } = await timed(() => secretRequest(app, 'introspect'));
+        const { result, ms } = await timed(() =>
+          secretRequest(app, 'introspect')
+        );
         expect(result.statusCode).toBe(200);
         checks.push(ms);
       }
@@ -245,9 +271,10 @@ describe('client-secret checks under a burst (real containers)', () => {
       const timings = `idle ${idleLatency.toFixed(1)} ms, one check ${checkLatency.toFixed(1)} ms, bound ${bound.toFixed(1)} ms`;
       // What a JWT request held behind a single check would take must break
       // the bound, or the assertion below could not catch one.
-      expect(idleLatency + checkLatency, `held behind one check (${timings})`).toBeGreaterThan(
-        bound
-      );
+      expect(
+        idleLatency + checkLatency,
+        `held behind one check (${timings})`
+      ).toBeGreaterThan(bound);
 
       // The burst, every request in flight at once, then the JWT request
       // behind it.
@@ -256,14 +283,21 @@ describe('client-secret checks under a burst (real containers)', () => {
       const answers = await Promise.all(inFlight);
 
       expect(during.result.statusCode).toBe(200);
-      expect(during.ms, `JWT request during the burst (${timings})`).toBeLessThan(bound);
+      expect(
+        during.ms,
+        `JWT request during the burst (${timings})`
+      ).toBeLessThan(bound);
 
       // Every check either ran (the secret is right) or was shed; none timed
       // out, failed or was refused as a wrong secret.
-      const shed = answers.filter(({ response }) => response.statusCode === 503);
-      expect(answers.filter(({ response }) => ![200, 503].includes(response.statusCode))).toEqual(
-        []
+      const shed = answers.filter(
+        ({ response }) => response.statusCode === 503
       );
+      expect(
+        answers.filter(
+          ({ response }) => ![200, 503].includes(response.statusCode)
+        )
+      ).toEqual([]);
       expect(shed.length).toBeGreaterThan(0);
       expect(shed.length).toBeLessThan(answers.length);
       for (const endpoint of ENDPOINTS) {
@@ -293,7 +327,10 @@ describe('client-secret checks under a burst (real containers)', () => {
         });
       }
 
-      const events = await app.dbPool.query<{ type: string; data: { error?: string } }>(
+      const events = await app.dbPool.query<{
+        type: string;
+        data: { error?: string };
+      }>(
         `SELECT type, data FROM events
          WHERE type IN (
            'urn:qauth:event:token.request_failed:v1-rc.0',
@@ -301,7 +338,9 @@ describe('client-secret checks under a burst (real containers)', () => {
            'urn:qauth:event:token.revocation_failed:v1-rc.0'
          )`
       );
-      const shedEvents = events.rows.filter((row) => row.data.error === 'temporarily_unavailable');
+      const shedEvents = events.rows.filter(
+        (row) => row.data.error === 'temporarily_unavailable'
+      );
       expect(shedEvents).toHaveLength(shed.length);
     });
   }, 180_000);

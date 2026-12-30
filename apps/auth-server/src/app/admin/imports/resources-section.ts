@@ -12,7 +12,11 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import type { ChangeDirection } from '../change-preview';
-import { clientsDirection, scopesDirection, statusDirection } from '../resource-servers/directions';
+import {
+  clientsDirection,
+  scopesDirection,
+  statusDirection,
+} from '../resource-servers/directions';
 import {
   defineSection,
   type EnvironmentBoundPath,
@@ -59,7 +63,8 @@ import {
  */
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** A scope of a resource as the plan compares it: every member, each default filled. */
 export interface StoredResourceScope {
@@ -96,12 +101,16 @@ export function storedResourceOf(entry: RealmFileResource): StoredResource {
     scopes: entry.scopes
       .map((scope) => ({
         scope: scope.scope,
-        text: Object.fromEntries(Object.entries(scope.text).sort(([a], [b]) => byCodeUnit(a, b))),
+        text: Object.fromEntries(
+          Object.entries(scope.text).sort(([a], [b]) => byCodeUnit(a, b))
+        ),
         sensitive: scope.sensitive === true,
       }))
       .sort((a, b) => byCodeUnit(a.scope, b.scope)),
     clients:
-      entry.clients === ANY_CLIENT ? ANY_CLIENT : [...new Set(entry.clients)].sort(byCodeUnit),
+      entry.clients === ANY_CLIENT
+        ? ANY_CLIENT
+        : [...new Set(entry.clients)].sort(byCodeUnit),
     access_token_signing_alg: entry.access_token_signing_alg ?? null,
     name: entry.name ?? null,
     status: entry.status ?? 'approved',
@@ -138,7 +147,8 @@ function directionOf(
   before: StoredResource,
   after: StoredResource
 ): ChangeDirection {
-  if (member === 'scopes') return scopesDirection([...before.scopes], [...after.scopes]);
+  if (member === 'scopes')
+    return scopesDirection([...before.scopes], [...after.scopes]);
   if (member === 'clients') {
     return clientsDirection(
       before.clients === ANY_CLIENT ? ANY_CLIENT : [...before.clients],
@@ -168,7 +178,10 @@ export function isEnvironmentBoundResource(resource: string): boolean {
 
 /** A security change of a registration, with the effect the resource server operations declare. */
 const securityChange = (
-  draft: Pick<ImportChangeDraft, 'key' | 'path' | 'op' | 'before' | 'after' | 'direction'>,
+  draft: Pick<
+    ImportChangeDraft,
+    'key' | 'path' | 'op' | 'before' | 'after' | 'direction'
+  >,
   environmentBound: boolean
 ): ImportChangeDraft => ({
   ...draft,
@@ -202,7 +215,9 @@ export function resourceUpdateDrafts(
       false
     );
     // A name is what the consoles show: it decides nothing about a token.
-    return member === 'name' ? { ...draft, class: 'write' as const, effects: [] } : draft;
+    return member === 'name'
+      ? { ...draft, class: 'write' as const, effects: [] }
+      : draft;
   });
 }
 
@@ -220,16 +235,26 @@ function assertManaged(state: ImportState, file: RealmFile): void {
   if (issues.length > 0) throw new ImportPlanError(issues);
 }
 
-function diffResourceSection({ state, file, prune }: ImportSectionContext): ImportSectionDiff {
+function diffResourceSection({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportSectionDiff {
   if (file.resources === undefined) return { changes: [] };
   assertManaged(state, file);
   const current = new Map(
-    state.resources.map((entry) => [entry.resource, storedResourceOf(entry)] as const)
+    state.resources.map(
+      (entry) => [entry.resource, storedResourceOf(entry)] as const
+    )
   );
   const wanted = new Map(
-    file.resources.map((entry) => [entry.resource, storedResourceOf(entry)] as const)
+    file.resources.map(
+      (entry) => [entry.resource, storedResourceOf(entry)] as const
+    )
   );
-  const keys = [...new Set([...wanted.keys(), ...(prune ? current.keys() : [])])].sort(byCodeUnit);
+  const keys = [
+    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+  ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
     const before = current.get(key);
@@ -237,7 +262,14 @@ function diffResourceSection({ state, file, prune }: ImportSectionContext): Impo
     if (after !== undefined && before === undefined) {
       changes.push(
         securityChange(
-          { key, path: '', op: 'create', before: null, after, direction: 'loosening' },
+          {
+            key,
+            path: '',
+            op: 'create',
+            before: null,
+            after,
+            direction: 'loosening',
+          },
           isEnvironmentBoundResource(key)
         )
       );
@@ -246,7 +278,14 @@ function diffResourceSection({ state, file, prune }: ImportSectionContext): Impo
       // client may then be given one of them for any audience.
       changes.push(
         securityChange(
-          { key, path: '', op: 'delete', before, after: null, direction: 'loosening' },
+          {
+            key,
+            path: '',
+            op: 'delete',
+            before,
+            after: null,
+            direction: 'loosening',
+          },
           isEnvironmentBoundResource(key)
         )
       );
@@ -261,7 +300,9 @@ function diffResourceSection({ state, file, prune }: ImportSectionContext): Impo
  * The registrations a promotion withholds unless selected: each one the
  * plan would register or remove whose indicator describes the environment.
  */
-function environmentBoundResources(context: ImportSectionContext): EnvironmentBoundPath[] {
+function environmentBoundResources(
+  context: ImportSectionContext
+): EnvironmentBoundPath[] {
   return diffResourceSection(context)
     .changes.filter((change) => change.environmentBound && change.key !== null)
     .map((change) => ({
@@ -282,12 +323,21 @@ function withheldResources(
 ): RealmFileResource[] | undefined {
   if (file.resources === undefined) return undefined;
   const entries = new Map(
-    file.resources.map((entry) => [entry.resource, structuredClone(entry)] as const)
+    file.resources.map(
+      (entry) => [entry.resource, structuredClone(entry)] as const
+    )
   );
-  const held = new Map(state.resources.map((entry) => [entry.resource, entry] as const));
+  const held = new Map(
+    state.resources.map((entry) => [entry.resource, entry] as const)
+  );
   for (const path of withheld) {
     const segments = promotionPathSegments(path);
-    if (segments === undefined || segments[0] !== 'resources' || segments.length !== 2) continue;
+    if (
+      segments === undefined ||
+      segments[0] !== 'resources' ||
+      segments.length !== 2
+    )
+      continue;
     const [, key] = segments;
     if (key === undefined) continue;
     const realm = held.get(key);

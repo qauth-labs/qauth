@@ -8,9 +8,20 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -83,16 +94,20 @@ const AUTHORIZE_REQUEST = {
 
 /** Start an interaction at the identifier step, as the authorization endpoint does (#628). */
 async function startRoute(app: FastifyInstance): Promise<void> {
-  app.post('/test/interactions', { config: { surface: 'browser' } }, async (request, reply) => {
-    // Imported here, after the boot reset the module registry, so this is the
-    // instance the app loaded.
-    const { startInteraction } = await import('./helpers/interaction');
-    const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
-    return startInteraction(request, reply, {
-      request: AUTHORIZE_REQUEST,
-      step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-    });
-  });
+  app.post(
+    '/test/interactions',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      // Imported here, after the boot reset the module registry, so this is the
+      // instance the app loaded.
+      const { startInteraction } = await import('./helpers/interaction');
+      const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
+      return startInteraction(request, reply, {
+        request: AUTHORIZE_REQUEST,
+        step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
+      });
+    }
+  );
 }
 
 /** An HTTP response, as the browser sees it. */
@@ -120,7 +135,11 @@ class Browser {
   }
 
   absorb(header: string | string[] | undefined): void {
-    for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
+    for (const line of header === undefined
+      ? []
+      : Array.isArray(header)
+        ? header
+        : [header]) {
       const [pair] = line.split(';');
       assert.isDefined(pair);
       const eq = pair.indexOf('=');
@@ -134,7 +153,9 @@ class Browser {
     path: string,
     options: { body?: string; headers?: Record<string, string> } = {}
   ): Promise<Answer> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     return new Promise((resolve, reject) => {
       const req = httpRequest(
         {
@@ -181,13 +202,20 @@ class Browser {
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async read(id: string): Promise<StepRead> {
-    const read = await new Browser(this.port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    const read = await new Browser(this.port).send(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}`
+    );
     expect(read.status, read.body).toBe(200);
     return JSON.parse(read.body) as StepRead;
   }
 
   /** Answer the current step with a form post from a page of the realm origin. */
-  async answer(id: string, type: string, fields: Record<string, string>): Promise<Answer> {
+  async answer(
+    id: string,
+    type: string,
+    fields: Record<string, string>
+  ): Promise<Answer> {
     const { csrf } = await this.read(id);
     return this.send('POST', `${INTERACTION_API_PREFIX}/${id}/answer`, {
       body: new URLSearchParams({ type, csrf, ...fields }).toString(),
@@ -199,7 +227,9 @@ class Browser {
 /** Assert that an answer completed the sign-in: the leave page, on to the client with a code. */
 function expectCompleted(answer: Answer): void {
   const location = new URL(leavePageTarget(answer));
-  expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+  expect(`${location.origin}${location.pathname}`).toBe(
+    AUTHORIZE_REQUEST.redirect_uri
+  );
   expect(location.searchParams.get('code')).toMatch(/.+/);
 }
 
@@ -217,7 +247,10 @@ function totpCodeNow(secret: Buffer): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / STEP_MS)));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const at = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 interface RequiredActionJob {
@@ -254,8 +287,14 @@ describe('required actions, one account’s and a group’s (#700, real containe
     );
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if (mail.template === 'code')
+        codes.set(to, [...(codes.get(to) ?? []), mail.code]);
       return original(realm, to, mail, context);
     };
     await booted.app.listen({ port: 0, host: '127.0.0.1' });
@@ -297,7 +336,10 @@ describe('required actions, one account’s and a group’s (#700, real containe
   async function adminWith(role: 'viewer' | 'editor', scope: string) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -326,7 +368,9 @@ describe('required actions, one account’s and a group’s (#700, real containe
       method,
       url,
       headers: await adminCallHeaders(token, method, proofUrl),
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -335,7 +379,10 @@ describe('required actions, one account’s and a group’s (#700, real containe
   const jobsPath = (realmId: string, groupId: string) =>
     `/admin/v1-rc.0/realms/${realmId}/groups/${groupId}/required-action-jobs`;
 
-  async function group(realmId: string, name = `group-${randomUUID().slice(0, 8)}`) {
+  async function group(
+    realmId: string,
+    name = `group-${randomUUID().slice(0, 8)}`
+  ) {
     const created = await app().repositories.groups.create(realmId, {
       name,
       description: null,
@@ -347,7 +394,11 @@ describe('required actions, one account’s and a group’s (#700, real containe
   }
 
   /** `count` accounts of the realm, members of `groupId`, written in two statements. */
-  async function members(realmId: string, groupId: string, count: number): Promise<string[]> {
+  async function members(
+    realmId: string,
+    groupId: string,
+    count: number
+  ): Promise<string[]> {
     const { rows } = await app().dbPool.query<{ id: string }>(
       `INSERT INTO users (realm_id) SELECT $1::uuid FROM generate_series(1, $2::int) RETURNING id`,
       [realmId, count]
@@ -370,7 +421,11 @@ describe('required actions, one account’s and a group’s (#700, real containe
   ): Promise<RequiredActionJob> {
     const deadline = performance.now() + 60_000;
     for (;;) {
-      const read = await send('GET', `${jobsPath(realmId, groupId)}/${jobId}`, token);
+      const read = await send(
+        'GET',
+        `${jobsPath(realmId, groupId)}/${jobId}`,
+        token
+      );
       expect(read.statusCode, read.body).toBe(200);
       const job = read.json<RequiredActionJob>();
       if (job.state !== 'running' || performance.now() >= deadline) return job;
@@ -384,7 +439,10 @@ describe('required actions, one account’s and a group’s (#700, real containe
    */
   async function changesOf(realmId: string, operationId: string) {
     const { rows } = await app().dbPool.query<{
-      masked_diff: { before: unknown; after: Record<string, unknown> | null } | null;
+      masked_diff: {
+        before: unknown;
+        after: Record<string, unknown> | null;
+      } | null;
     }>(
       `SELECT masked_diff FROM admin_audit_log
         WHERE realm_id = $1 AND operation_id = $2 AND outcome = 'succeeded' ORDER BY seq`,
@@ -394,7 +452,10 @@ describe('required actions, one account’s and a group’s (#700, real containe
   }
 
   /** A verified password account with the client's stored consent, so a sign-in completes at once. */
-  async function accountWithConsent(email: string, password = E2E_PASSWORD): Promise<string> {
+  async function accountWithConsent(
+    email: string,
+    password = E2E_PASSWORD
+  ): Promise<string> {
     const userId = await registerPasswordAccount(app(), email, password);
     const realm = await defaultRealm();
     const existing = await app().repositories.oauthClients.findByClientId(
@@ -416,17 +477,22 @@ describe('required actions, one account’s and a group’s (#700, real containe
         requirePkce: true,
         provisionedByOperator: true,
       }));
-    await app().repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, [
-      'openid',
-      'email',
-    ]);
+    await app().repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      ['openid', 'email']
+    );
     return userId;
   }
 
   /** Wait until `count` codes went to `to`, and return the last. */
   async function mailedCode(to: string, count: number): Promise<string> {
     const deadline = performance.now() + 5_000;
-    while ((codes.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (codes.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const mailed = codes.get(to) ?? [];
@@ -441,7 +507,9 @@ describe('required actions, one account’s and a group’s (#700, real containe
     password = E2E_PASSWORD
   ): Promise<{ id: string; answer: Answer }> {
     const id = await browser.start();
-    const identified = await browser.answer(id, IDENTIFIER, { login_hint: email });
+    const identified = await browser.answer(id, IDENTIFIER, {
+      login_hint: email,
+    });
     expect(identified.status, identified.body).toBe(303);
     return { id, answer: await browser.answer(id, PASSWORD, { password }) };
   }
@@ -458,7 +526,10 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const bound = await app().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     expect(bound).toBeDefined();
@@ -473,12 +544,19 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const crew = await group(realm.id);
     await members(realm.id, crew.id, 1_000);
 
-    const started = await send('POST', jobsPath(realm.id, crew.id), editor.token, {
-      action: 'setup_mfa',
-    });
+    const started = await send(
+      'POST',
+      jobsPath(realm.id, crew.id),
+      editor.token,
+      {
+        action: 'setup_mfa',
+      }
+    );
     expect(started.statusCode, started.body).toBe(202);
     const job = started.json<RequiredActionJob>();
-    expect(started.headers['location']).toBe(`${jobsPath(realm.id, crew.id)}/${job.id}`);
+    expect(started.headers['location']).toBe(
+      `${jobsPath(realm.id, crew.id)}/${job.id}`
+    );
     expect(job).toMatchObject({ state: 'running', total: 1_000 });
 
     const first = await finished(realm.id, crew.id, job.id, editor.token);
@@ -491,9 +569,14 @@ describe('required actions, one account’s and a group’s (#700, real containe
       skipped: 0,
     });
 
-    const again = await send('POST', jobsPath(realm.id, crew.id), editor.token, {
-      action: 'setup_mfa',
-    });
+    const again = await send(
+      'POST',
+      jobsPath(realm.id, crew.id),
+      editor.token,
+      {
+        action: 'setup_mfa',
+      }
+    );
     expect(again.statusCode, again.body).toBe(202);
     const second = await finished(
       realm.id,
@@ -517,7 +600,10 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const jobs = await changesOf(realm.id, 'groups.requiredActionJobs.create');
     expect(jobs).toHaveLength(2);
     for (const change of jobs) {
-      expect(change?.after).toMatchObject({ groupId: crew.id, action: 'setup_mfa' });
+      expect(change?.after).toMatchObject({
+        groupId: crew.id,
+        action: 'setup_mfa',
+      });
     }
   }, 120_000);
 
@@ -528,18 +614,33 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const crew = await group(realm.id);
     await members(realm.id, crew.id, 3);
 
-    const refused = await send('POST', jobsPath(realm.id, crew.id), viewer.token, {
-      action: 'update_password',
-    });
+    const refused = await send(
+      'POST',
+      jobsPath(realm.id, crew.id),
+      viewer.token,
+      {
+        action: 'update_password',
+      }
+    );
     expect(refused.statusCode, refused.body).toBe(403);
-    const profile = await send('POST', jobsPath(realm.id, crew.id), editor.token, {
-      action: 'complete_profile',
-    });
+    const profile = await send(
+      'POST',
+      jobsPath(realm.id, crew.id),
+      editor.token,
+      {
+        action: 'complete_profile',
+      }
+    );
     expect(profile.statusCode, profile.body).toBe(409);
 
-    const started = await send('POST', jobsPath(realm.id, crew.id), editor.token, {
-      action: 'update_password',
-    });
+    const started = await send(
+      'POST',
+      jobsPath(realm.id, crew.id),
+      editor.token,
+      {
+        action: 'update_password',
+      }
+    );
     expect(started.statusCode, started.body).toBe(202);
     const job = await finished(
       realm.id,
@@ -549,7 +650,11 @@ describe('required actions, one account’s and a group’s (#700, real containe
     );
     expect(job).toMatchObject({ state: 'completed', added: 3 });
     // A viewer reads the job.
-    const read = await send('GET', `${jobsPath(realm.id, crew.id)}/${job.id}`, viewer.token);
+    const read = await send(
+      'GET',
+      `${jobsPath(realm.id, crew.id)}/${job.id}`,
+      viewer.token
+    );
     expect(read.statusCode, read.body).toBe(200);
   });
 
@@ -558,17 +663,35 @@ describe('required actions, one account’s and a group’s (#700, real containe
   it('lists each pending action once, with the admin who asked first', async () => {
     const realm = await defaultRealm();
     const editor = await adminWith('editor', WRITE_SCOPES);
-    const userId = await accountWithConsent(`listed-${randomUUID().slice(0, 8)}@example.com`);
+    const userId = await accountWithConsent(
+      `listed-${randomUUID().slice(0, 8)}@example.com`
+    );
 
-    const first = await send('POST', actionsPath(realm.id, userId), editor.token, {
-      action: 'update_password',
-    });
+    const first = await send(
+      'POST',
+      actionsPath(realm.id, userId),
+      editor.token,
+      {
+        action: 'update_password',
+      }
+    );
     expect(first.statusCode, first.body).toBe(200);
-    expect(first.json()).toMatchObject({ action: 'update_password', changed: true });
-    const twice = await send('POST', actionsPath(realm.id, userId), editor.token, {
+    expect(first.json()).toMatchObject({
       action: 'update_password',
+      changed: true,
     });
-    expect(twice.json()).toMatchObject({ action: 'update_password', changed: false });
+    const twice = await send(
+      'POST',
+      actionsPath(realm.id, userId),
+      editor.token,
+      {
+        action: 'update_password',
+      }
+    );
+    expect(twice.json()).toMatchObject({
+      action: 'update_password',
+      changed: false,
+    });
     // The bulk job asks it again: still once.
     const crew = await group(realm.id);
     await app().repositories.groups.addMember(realm.id, crew.id, userId);
@@ -576,20 +699,36 @@ describe('required actions, one account’s and a group’s (#700, real containe
       action: 'update_password',
     });
     expect(
-      await finished(realm.id, crew.id, job.json<RequiredActionJob>().id, editor.token)
+      await finished(
+        realm.id,
+        crew.id,
+        job.json<RequiredActionJob>().id,
+        editor.token
+      )
     ).toMatchObject({ state: 'completed', added: 0, alreadyPending: 1 });
     // This server signs in with no passkey (WEBAUTHN_ENABLED off): no sign-in could register one.
-    const passkey = await send('POST', actionsPath(realm.id, userId), editor.token, {
-      action: 'setup_passkey',
-    });
+    const passkey = await send(
+      'POST',
+      actionsPath(realm.id, userId),
+      editor.token,
+      {
+        action: 'setup_passkey',
+      }
+    );
     expect(passkey.statusCode, passkey.body).toBe(409);
     expect(passkey.json()).toMatchObject({
       code: 'conflict',
       detail: expect.stringContaining('WEBAUTHN_ENABLED is off'),
     });
-    await send('POST', actionsPath(realm.id, userId), editor.token, { action: 'setup_mfa' });
+    await send('POST', actionsPath(realm.id, userId), editor.token, {
+      action: 'setup_mfa',
+    });
 
-    const listed = await send('GET', actionsPath(realm.id, userId), editor.token);
+    const listed = await send(
+      'GET',
+      actionsPath(realm.id, userId),
+      editor.token
+    );
     expect(listed.statusCode, listed.body).toBe(200);
     expect(listed.json()).toEqual({
       items: [
@@ -609,14 +748,20 @@ describe('required actions, one account’s and a group’s (#700, real containe
       nextCursor: null,
     });
     // An add that changed something, and one that did not, are both admin audit rows.
-    expect(await changesOf(realm.id, 'users.requiredActions.add')).toHaveLength(3);
+    expect(await changesOf(realm.id, 'users.requiredActions.add')).toHaveLength(
+      3
+    );
   });
 
   it('clears an action an admin asked for, but not one the person reported, nor an admin’s', async () => {
     const realm = await defaultRealm();
     const editor = await adminWith('editor', WRITE_SCOPES);
-    const userId = await accountWithConsent(`cleared-${randomUUID().slice(0, 8)}@example.com`);
-    await send('POST', actionsPath(realm.id, userId), editor.token, { action: 'setup_mfa' });
+    const userId = await accountWithConsent(
+      `cleared-${randomUUID().slice(0, 8)}@example.com`
+    );
+    await send('POST', actionsPath(realm.id, userId), editor.token, {
+      action: 'setup_mfa',
+    });
 
     const cleared = await send(
       'DELETE',
@@ -624,9 +769,15 @@ describe('required actions, one account’s and a group’s (#700, real containe
       editor.token
     );
     expect(cleared.statusCode, cleared.body).toBe(204);
-    const gone = await send('DELETE', `${actionsPath(realm.id, userId)}/setup_mfa`, editor.token);
+    const gone = await send(
+      'DELETE',
+      `${actionsPath(realm.id, userId)}/setup_mfa`,
+      editor.token
+    );
     expect(gone.statusCode, gone.body).toBe(404);
-    expect(await changesOf(realm.id, 'users.requiredActions.delete')).toHaveLength(1);
+    expect(
+      await changesOf(realm.id, 'users.requiredActions.delete')
+    ).toHaveLength(1);
 
     await app().repositories.userRequiredActions.add({
       realmId: realm.id,
@@ -642,8 +793,12 @@ describe('required actions, one account’s and a group’s (#700, real containe
     expect(reported.statusCode, reported.body).toBe(409);
 
     // Asked by an admin first, then reported by the person: reported as well.
-    const both = await accountWithConsent(`both-${randomUUID().slice(0, 8)}@example.com`);
-    await send('POST', actionsPath(realm.id, both), editor.token, { action: 'update_password' });
+    const both = await accountWithConsent(
+      `both-${randomUUID().slice(0, 8)}@example.com`
+    );
+    await send('POST', actionsPath(realm.id, both), editor.token, {
+      action: 'update_password',
+    });
     await app().repositories.userRequiredActions.add({
       realmId: realm.id,
       userId: both,
@@ -658,9 +813,14 @@ describe('required actions, one account’s and a group’s (#700, real containe
     expect(kept.statusCode, kept.body).toBe(409);
 
     const other = await adminWith('editor', WRITE_SCOPES);
-    const onAdmin = await send('POST', actionsPath(realm.id, other.userId), editor.token, {
-      action: 'update_password',
-    });
+    const onAdmin = await send(
+      'POST',
+      actionsPath(realm.id, other.userId),
+      editor.token,
+      {
+        action: 'update_password',
+      }
+    );
     expect(onAdmin.statusCode, onAdmin.body).toBe(409);
   });
 
@@ -671,9 +831,14 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const editor = await adminWith('editor', WRITE_SCOPES);
     const email = `renew-${randomUUID().slice(0, 8)}@example.com`;
     const userId = await accountWithConsent(email);
-    const required = await send('POST', actionsPath(realm.id, userId), editor.token, {
-      action: 'update_password',
-    });
+    const required = await send(
+      'POST',
+      actionsPath(realm.id, userId),
+      editor.token,
+      {
+        action: 'update_password',
+      }
+    );
     expect(required.statusCode, required.body).toBe(200);
 
     const browser = new Browser(port);
@@ -681,7 +846,9 @@ describe('required actions, one account’s and a group’s (#700, real containe
     expectNotCompleted(answer, id);
     // The password is the account's only factor: its mailbox first.
     expect((await browser.read(id)).step).toBe(EMAIL_CODE);
-    const proved = await browser.answer(id, EMAIL_CODE, { otp: await mailedCode(email, 1) });
+    const proved = await browser.answer(id, EMAIL_CODE, {
+      otp: await mailedCode(email, 1),
+    });
     expectNotCompleted(proved, id);
     const step = await browser.read(id);
     expect(step.step).toBe(NEW_PASSWORD);
@@ -690,12 +857,22 @@ describe('required actions, one account’s and a group’s (#700, real containe
       cause: 'admin',
     });
 
-    const done = await browser.answer(id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const done = await browser.answer(id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     expectCompleted(done);
-    const listed = await send('GET', actionsPath(realm.id, userId), editor.token);
+    const listed = await send(
+      'GET',
+      actionsPath(realm.id, userId),
+      editor.token
+    );
     expect(listed.json()).toEqual({ items: [], nextCursor: null });
 
-    const next = await signInWithPassword(new Browser(port), email, NEW_PASSWORD_VALUE);
+    const next = await signInWithPassword(
+      new Browser(port),
+      email,
+      NEW_PASSWORD_VALUE
+    );
     expectCompleted(next.answer);
   });
 
@@ -707,7 +884,9 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const email = `totp-${randomUUID().slice(0, 8)}@example.com`;
     const userId = await accountWithConsent(email);
     const secret = await bindTotp(realm.id, userId);
-    await send('POST', actionsPath(realm.id, userId), editor.token, { action: 'update_password' });
+    await send('POST', actionsPath(realm.id, userId), editor.token, {
+      action: 'update_password',
+    });
 
     const browser = new Browser(port);
     const { id, answer } = await signInWithPassword(browser, email);
@@ -732,12 +911,20 @@ describe('required actions, one account’s and a group’s (#700, real containe
     const realm = await defaultRealm();
     const editor = await adminWith('editor', WRITE_SCOPES);
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
-    const { realm: other } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
-      host
-    );
+    const { realm: other } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: `other-${randomUUID()}`,
+          issuer: `https://${host}`,
+          enabled: true,
+        },
+        host
+      );
     const foreignUser = (
-      await app().repositories.users.create({ realmId: other.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: other.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.userRequiredActions.add({
       realmId: other.id,
@@ -750,17 +937,30 @@ describe('required actions, one account’s and a group’s (#700, real containe
 
     for (const [method, url, body] of [
       ['GET', actionsPath(realm.id, foreignUser), undefined],
-      ['POST', actionsPath(realm.id, foreignUser), { action: 'update_password' }],
+      [
+        'POST',
+        actionsPath(realm.id, foreignUser),
+        { action: 'update_password' },
+      ],
       ['DELETE', `${actionsPath(realm.id, foreignUser)}/setup_mfa`, undefined],
       ['POST', jobsPath(realm.id, foreignGroup.id), { action: 'setup_mfa' }],
-      ['GET', `${jobsPath(realm.id, foreignGroup.id)}/${randomUUID()}`, undefined],
+      [
+        'GET',
+        `${jobsPath(realm.id, foreignGroup.id)}/${randomUUID()}`,
+        undefined,
+      ],
     ] as const) {
       const response = await send(method, url, editor.token, body);
-      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(404);
+      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(
+        404
+      );
     }
-    expect(await app().repositories.userRequiredActions.listForUser(other.id, foreignUser)).toEqual(
-      [expect.objectContaining({ action: 'setup_mfa' })]
-    );
+    expect(
+      await app().repositories.userRequiredActions.listForUser(
+        other.id,
+        foreignUser
+      )
+    ).toEqual([expect.objectContaining({ action: 'setup_mfa' })]);
     const { rows } = await app().dbPool.query<{ count: string }>(
       `SELECT count(*) FROM required_action_jobs WHERE group_id = $1`,
       [foreignGroup.id]

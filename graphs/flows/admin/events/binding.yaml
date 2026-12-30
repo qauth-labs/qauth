@@ -1,0 +1,193 @@
+# The event viewers of the admin console (#706) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What a page shows is what its address asks for, so each exit has the address that leads to it. The operator realm
+#   of the fake holds eight events, and Acme holds none.
+# - A place before events the retention deleted (?cursor=) is one the fake realm made up: no page links to one.
+# - The admin API's own answers (`CALL`) are no page: apps/auth-server/src/app/admin-events.flow.integration.test.ts
+#   walks them. A read of the types that fails while the events are read, and a session that ends between the two, are
+#   walked by apps/admin-console/src/events.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.events
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+
+scenarios:
+  changeOpen:
+    given:
+      {
+        operation: list,
+        token: valid,
+        caller: viewer,
+        query: valid,
+        typeCursor: issued,
+        category: admin,
+        filters: none,
+        kept: some,
+        answer: events,
+        drawer: onPage,
+        page: oldest,
+        more: caughtUp,
+        approvals: some,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/admin-events?event=e7000000-0000-4000-8000-000000000004'
+  userEvents:
+    given:
+      {
+        operation: list,
+        token: valid,
+        caller: viewer,
+        query: valid,
+        typeCursor: issued,
+        category: user,
+        filters: none,
+        kept: some,
+        answer: events,
+        drawer: closed,
+        page: oldest,
+        more: caughtUp,
+        approvals: none,
+      }
+    samples:
+      days: '90'
+      time: December 1, 2026 at 8:00 AM
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/user-events'
+  noMatch:
+    given:
+      {
+        operation: list,
+        token: valid,
+        caller: viewer,
+        query: valid,
+        typeCursor: issued,
+        category: admin,
+        filters: valid,
+        kept: some,
+        answer: none,
+        drawer: closed,
+        page: oldest,
+        more: caughtUp,
+        approvals: none,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/admin-events?type=urn:qauth:event:user.signed_in:v1-rc.0'
+  refusedFilter:
+    given:
+      {
+        operation: list,
+        token: valid,
+        caller: viewer,
+        query: valid,
+        typeCursor: issued,
+        category: admin,
+        filters: refused,
+        kept: some,
+        answer: none,
+        drawer: closed,
+        page: oldest,
+        more: caughtUp,
+        approvals: none,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/admin-events?type=yesterday'
+  emptyRealm:
+    given:
+      {
+        operation: list,
+        token: valid,
+        caller: viewer,
+        query: valid,
+        typeCursor: issued,
+        category: admin,
+        filters: none,
+        kept: none,
+        answer: none,
+        drawer: closed,
+        page: oldest,
+        more: caughtUp,
+        approvals: none,
+      }
+    samples: { realm: Acme, days: '400' }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/admin-events?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  eventElsewhere:
+    given:
+      {
+        operation: list,
+        token: valid,
+        caller: viewer,
+        query: valid,
+        typeCursor: issued,
+        category: admin,
+        filters: none,
+        kept: some,
+        answer: events,
+        drawer: notOnPage,
+        page: oldest,
+        more: caughtUp,
+        approvals: none,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/admin-events?event=e7000000-0000-4000-8000-000000000001'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.cursorLost:
+    - goto: '{adminConsole}/__checks/person?to=/admin-events?cursor=eyJyIjoiMGI5YzRmNmUtNmMzZS00Yzg0LTlkMGUtNWYzYjdkMmExYzAxIiwiaSI6LTF9'
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20event-types&status=401&code=unauthorized&to=/admin-events'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20events&status=403&code=forbidden&to=/admin-events'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20events&status=503&to=/admin-events'
+
+states:
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+
+nodes:
+  eventsPage: { role: main }
+  # One paragraph says both.
+  retentionDays:
+    { text: '/^This realm keeps its (user|admin) events for \d+ days/' }
+  retentionOldest:
+    { text: '/(The oldest it holds is from .+ \(UTC\)|It holds none yet)\.$/' }
+  # The table's columns and the filters say some of the drawer's words too.
+  drawerTitle:
+    {
+      role: heading,
+      name: Admin change applied,
+      within: { role: complementary },
+    }
+  fieldType: { text: Type, within: { role: complementary } }
+  fieldTime: { text: Time, within: { role: complementary } }
+  fieldActor: { text: Actor, within: { role: complementary } }
+  fieldOperation: { text: Operation, within: { role: complementary } }
+  fieldTarget: { text: Target, within: { role: complementary } }
+  fieldClient: { text: Client, within: { role: complementary } }
+  fieldIp: { text: IP address, within: { role: complementary } }
+  # A secret has two values, and both are masked.
+  diffMasked: { text: '(secret, masked)', nth: 0 }
+  # The first event of the page: an admin's change, or a user's sign-in.
+  eventTime:
+    { role: cell, name: '/^December 1, 2026 at (12:00 PM|8:00 AM)$/', nth: 0 }
+  eventLink:
+    { role: link, name: '/^(Admin change applied|Signed in)$/', nth: 0 }
+  eventType:
+    {
+      text: '/^urn:qauth:event:(admin.change_applied|user.signed_in):v1-rc.0$/',
+      within: { role: table, name: '/, oldest first$/' },
+      nth: 0,
+    }
+  typeSelect:
+    {
+      role: combobox,
+      name: Event type,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

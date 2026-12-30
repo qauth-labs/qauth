@@ -1,0 +1,131 @@
+# The developer portal's sign-in page and the header of its signed-in pages (#710) bound to their graph, for delurio's
+# browser replay (#568). What runs is graphs/bindings/developer-portal.binding.yaml's: who has no session signs in on
+# the fake realm's page.
+#
+# - What the portal's server refuses, and what it does when the realm or its session store fails, no browser can cause:
+#   apps/developer-portal/src/sign-in.flow.test.ts walks it.
+# - Someone with no session signs out from a page they opened while they had one: `/checks/stale-page` is such a page.
+schema: delurio-graph/0
+kind: binding
+flow: developer.portal-sign-in
+extends: ../../../bindings/developer-portal.binding.yaml
+root: ../../../..
+
+samples:
+  person: developer@example.com
+
+scenarios:
+  signsIn:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        finishes: withinLimit,
+        returnTo: ownPath,
+        callback: answered,
+        session: none,
+        origin: own,
+        failedQuery: false,
+        signUp: offered,
+      }
+    vars: { answer: Continue, address: /login, signOutAt: /checks/stale-page }
+    signIn: false
+    open: '{developerPortal}/checks/person?signIn=false&to=/login'
+  cancels:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        finishes: withinLimit,
+        returnTo: ownPath,
+        callback: realmError,
+        session: none,
+        origin: own,
+        failedQuery: true,
+        signUp: offered,
+      }
+    vars:
+      {
+        answer: Cancel,
+        address: /login?failed=true,
+        signOutAt: /checks/stale-page,
+      }
+    signIn: false
+    open: '{developerPortal}/checks/person?signIn=false&to=/login'
+  signUpClosed:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        finishes: withinLimit,
+        returnTo: ownPath,
+        callback: answered,
+        session: none,
+        origin: own,
+        failedQuery: false,
+        signUp: closed,
+      }
+    vars: { answer: Continue, address: /login, signOutAt: /checks/stale-page }
+    signIn: false
+    open: '{developerPortal}/checks/person?signIn=false&signUp=false&to=/login'
+  signedIn:
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        finishes: withinLimit,
+        returnTo: ownPath,
+        callback: answered,
+        session: live,
+        origin: own,
+        failedQuery: false,
+        signUp: offered,
+      }
+    vars: { address: /login, signOutAt: /dashboard }
+    signIn: false
+    open: '{developerPortal}/checks/person?to=/dashboard'
+
+events:
+  OPEN_PAGE:
+    - goto: '{developerPortal}/dashboard'
+  OPEN_SIGN_IN_PAGE:
+    - goto: '{developerPortal}{address}'
+  SIGN_IN:
+    - click: { role: button, name: Sign in }
+  # The link is drawn only while the realm offers sign-up; the address is there without it.
+  SIGN_UP:
+    - goto: '{developerPortal}/register'
+  # The answer comes to a sign-in that was started: where the walk did not start one, it does here.
+  CALLBACK:
+    - click: { role: button, name: Sign in }
+      optional: true
+    - click: { role: link, name: '{answer}' }
+  SIGN_OUT:
+    - goto: '{developerPortal}{signOutAt}'
+    - click: { role: button, name: Log out }
+
+states:
+  atRealm:
+    url: '{fakeRealm}/oauth/authorize?*'
+  signed_in:
+    url: '{developerPortal}/dashboard'
+  already_signed_in:
+    url: '{developerPortal}/dashboard'
+  already_signed_in.sign_up:
+    url: '{developerPortal}/dashboard'
+  sign_up_unavailable.closed:
+    url: '{developerPortal}/login'
+  sign_in_failed.realm_error:
+    url: '{developerPortal}/login?failed=true'
+  sign_in_required.no_session:
+    url: '{developerPortal}/login'
+  signed_out.no_session:
+    url: '{developerPortal}/login'
+  signed_out.end_session:
+    url: '{developerPortal}/login'
+
+nodes:
+  signInPage: { role: main }
+  shellPage: { role: banner } # the header every signed-in page is drawn under
+  searchBox: { role: link, name: '/^Search/' } # its name holds the shortcut's keys too
+  noAccount: { css: main p, hasText: have an account } # a link ends the paragraph

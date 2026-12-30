@@ -14,7 +14,11 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import type { LoginCallbackResult, LoginStartOptions, QAuthClient } from './lib/client.js';
+import type {
+  LoginCallbackResult,
+  LoginStartOptions,
+  QAuthClient,
+} from './lib/client.js';
 import { LoginError } from './lib/errors.js';
 import { webRequest } from './lib/web-request.js';
 
@@ -55,7 +59,11 @@ export interface QAuthLoginOptions {
    */
   readonly routeConfig?: Readonly<Record<string, unknown>>;
   /** A sign-in failed. Default: `error.status` with `{ "error": error.code }`. */
-  readonly onError?: (error: LoginError, request: FastifyRequest, reply: FastifyReply) => unknown;
+  readonly onError?: (
+    error: LoginError,
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => unknown;
 }
 
 /** The login and callback routes, as a Fastify plugin. */
@@ -69,13 +77,20 @@ export async function qauthLogin(
   const loginPath = options.loginPath ?? '/login';
   const callbackPath = options.callbackPath ?? redirectUri.pathname;
 
-  const refuse = async (error: unknown, request: FastifyRequest, reply: FastifyReply) => {
+  const refuse = async (
+    error: unknown,
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => {
     if (!(error instanceof LoginError)) throw error;
     if (options.onError !== undefined) {
       await options.onError(error, request, reply);
       return reply;
     }
-    return reply.code(error.status).header('cache-control', 'no-store').send({ error: error.code });
+    return reply
+      .code(error.status)
+      .header('cache-control', 'no-store')
+      .send({ error: error.code });
   };
 
   const routeOptions = { config: { ...options.routeConfig } };
@@ -103,7 +118,9 @@ export async function qauthLogin(
       reply.header('set-cookie', client.login.clearCookie());
       return refuse(error, request, reply);
     }
-    reply.header('set-cookie', result.clearCookie).header('cache-control', 'no-store');
+    reply
+      .header('set-cookie', result.clearCookie)
+      .header('cache-control', 'no-store');
     // A reply is thenable: awaiting one onLogin returned waits until it is sent.
     await options.onLogin(result, request, reply);
     if (reply.sent) return reply;

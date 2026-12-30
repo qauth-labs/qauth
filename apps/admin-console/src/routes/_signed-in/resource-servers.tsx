@@ -11,7 +11,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { FIELD_CLASS } from '../../components/realm-policy';
 import {
   ResourceServerOwner,
@@ -47,7 +51,14 @@ export const Route = createFileRoute('/_signed-in/resource-servers')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.resource-servers.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.resource-servers.title')
+          ),
+        },
+      ],
     };
   },
   component: ResourceServersPage,
@@ -59,7 +70,10 @@ function ResourceServersPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="resource-servers">
-      <section aria-labelledby="resource-servers-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="resource-servers-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="resource-servers-heading"
           heading={t('admin.resource-servers.heading')}
@@ -68,14 +82,20 @@ function ResourceServersPage() {
         {data.kind === 'shown' ? (
           <ResourceServersScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.resource-servers.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.resource-servers.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
   );
 }
 
-type ShownResourceServers = Extract<ResourceServersView, { readonly kind: 'shown' }>;
+type ShownResourceServers = Extract<
+  ResourceServersView,
+  { readonly kind: 'shown' }
+>;
 
 function ResourceServersScreen({
   data,
@@ -85,13 +105,19 @@ function ResourceServersScreen({
   readonly view: ConsoleView;
 }) {
   const { t } = useTranslator();
-  const query: Record<string, string> = data.status === null ? {} : { status: data.status };
+  const query: Record<string, string> =
+    data.status === null ? {} : { status: data.status };
   return (
     <>
       {data.done === 'deleted' ? (
-        <ChangeOutcome>{t('admin.resource-servers.done.deleted')}</ChangeOutcome>
+        <ChangeOutcome>
+          {t('admin.resource-servers.done.deleted')}
+        </ChangeOutcome>
       ) : null}
-      <p className="text-sm" data-approval-required={String(data.approvalRequired)}>
+      <p
+        className="text-sm"
+        data-approval-required={String(data.approvalRequired)}
+      >
         {data.approvalRequired === null
           ? t('admin.resource-servers.approval.unknown')
           : data.approvalRequired
@@ -101,15 +127,24 @@ function ResourceServersScreen({
           {t('admin.resource-servers.approval.change')}
         </Link>
       </p>
-      <section aria-labelledby="resource-servers-queue-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="resource-servers-queue-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="resource-servers-queue-heading">
           {t('admin.resource-servers.queue.heading')}
         </Heading>
         {data.queue.length === 0 ? (
-          <Text data-queue-empty>{t('admin.resource-servers.queue.empty')}</Text>
+          <Text data-queue-empty>
+            {t('admin.resource-servers.queue.empty')}
+          </Text>
         ) : (
           <>
-            <Text>{t('admin.resource-servers.queue.body', { count: data.queue.length })}</Text>
+            <Text>
+              {t('admin.resource-servers.queue.body', {
+                count: data.queue.length,
+              })}
+            </Text>
             <ResourceServerList
               label={t('admin.resource-servers.queue.list')}
               servers={data.queue}
@@ -117,14 +152,21 @@ function ResourceServersScreen({
               view={view}
             />
             {data.queueMore ? (
-              <Link href={usersHref(view, '/resource-servers', { status: 'pending' })}>
+              <Link
+                href={usersHref(view, '/resource-servers', {
+                  status: 'pending',
+                })}
+              >
                 {t('admin.resource-servers.queue.more')}
               </Link>
             ) : null}
           </>
         )}
       </section>
-      <section aria-labelledby="resource-servers-all-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="resource-servers-all-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="resource-servers-all-heading">
           {t('admin.resource-servers.all.heading')}
         </Heading>
@@ -143,7 +185,10 @@ function ResourceServersScreen({
             view={view}
           />
         )}
-        <nav aria-label={t('admin.resource-servers.pages')} className="flex flex-wrap gap-4">
+        <nav
+          aria-label={t('admin.resource-servers.pages')}
+          className="flex flex-wrap gap-4"
+        >
           {data.firstPage ? null : (
             <Link href={usersHref(view, '/resource-servers', query)}>
               {t('admin.resource-servers.first-page')}
@@ -151,7 +196,10 @@ function ResourceServersScreen({
           )}
           {data.nextCursor === null ? null : (
             <Link
-              href={usersHref(view, '/resource-servers', { ...query, cursor: data.nextCursor })}
+              href={usersHref(view, '/resource-servers', {
+                ...query,
+                cursor: data.nextCursor,
+              })}
             >
               {t('admin.resource-servers.next-page')}
             </Link>
@@ -185,7 +233,9 @@ function StatusFilter({
         <input type="hidden" name="realm" value={view.selected.id} />
       )}
       <div className="flex flex-col gap-1">
-        <Label htmlFor={`${id}-status`}>{t('admin.resource-servers.filter.status')}</Label>
+        <Label htmlFor={`${id}-status`}>
+          {t('admin.resource-servers.filter.status')}
+        </Label>
         <select
           id={`${id}-status`}
           name="status"
@@ -258,7 +308,9 @@ function ResourceServerList({
               view={view}
             />
             <br />
-            {t('admin.resource-servers.registered', { time: time(server.createdAt) })}
+            {t('admin.resource-servers.registered', {
+              time: time(server.createdAt),
+            })}
           </p>
         </li>
       ))}

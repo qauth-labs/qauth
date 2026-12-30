@@ -13,9 +13,15 @@ import {
 
 const REALM_HOST = 'auth.example.com';
 
-function reasonFor(settings: Partial<RelyingPartyIdSettings>): RelyingPartyIdErrorReason {
+function reasonFor(
+  settings: Partial<RelyingPartyIdSettings>
+): RelyingPartyIdErrorReason {
   try {
-    resolveRelyingPartyId({ realmHost: REALM_HOST, allowParentDomainRpId: false, ...settings });
+    resolveRelyingPartyId({
+      realmHost: REALM_HOST,
+      allowParentDomainRpId: false,
+      ...settings,
+    });
   } catch (error) {
     expect(error).toBeInstanceOf(RelyingPartyIdError);
     return (error as RelyingPartyIdError).reason;
@@ -27,7 +33,11 @@ describe('resolveRelyingPartyId', () => {
   it("defaults to the realm's exact host", () => {
     for (const configured of [undefined, '', '  ']) {
       expect(
-        resolveRelyingPartyId({ realmHost: REALM_HOST, configured, allowParentDomainRpId: false })
+        resolveRelyingPartyId({
+          realmHost: REALM_HOST,
+          configured,
+          allowParentDomainRpId: false,
+        })
       ).toEqual({ rpId: REALM_HOST, scope: 'realm-host', warning: undefined });
     }
   });
@@ -69,8 +79,13 @@ describe('resolveRelyingPartyId', () => {
       configured: 'example.com',
       allowParentDomainRpId: true,
     });
-    expect(resolved).toMatchObject({ rpId: 'example.com', scope: 'parent-domain' });
-    expect(resolved.warning).toContain('every host under "example.com" can ask for assertions');
+    expect(resolved).toMatchObject({
+      rpId: 'example.com',
+      scope: 'parent-domain',
+    });
+    expect(resolved.warning).toContain(
+      'every host under "example.com" can ask for assertions'
+    );
   });
 
   it('accepts a deeper parent domain under a multi-label public suffix', () => {
@@ -85,20 +100,27 @@ describe('resolveRelyingPartyId', () => {
 
   it('refuses a host that is not a parent of the realm host on a label boundary', () => {
     expect(reasonFor({ configured: 'login.example.com' })).toBe('unrelated');
-    expect(reasonFor({ configured: 'evil.com', allowParentDomainRpId: true })).toBe('unrelated');
-    expect(reasonFor({ configured: 'notexample.com', allowParentDomainRpId: true })).toBe(
-      'unrelated'
-    );
-    expect(reasonFor({ configured: 'sub.auth.example.com', allowParentDomainRpId: true })).toBe(
-      'unrelated'
-    );
-    expect(reasonFor({ configured: 'badexample.com', allowParentDomainRpId: true })).toBe(
-      'unrelated'
-    );
+    expect(
+      reasonFor({ configured: 'evil.com', allowParentDomainRpId: true })
+    ).toBe('unrelated');
+    expect(
+      reasonFor({ configured: 'notexample.com', allowParentDomainRpId: true })
+    ).toBe('unrelated');
+    expect(
+      reasonFor({
+        configured: 'sub.auth.example.com',
+        allowParentDomainRpId: true,
+      })
+    ).toBe('unrelated');
+    expect(
+      reasonFor({ configured: 'badexample.com', allowParentDomainRpId: true })
+    ).toBe('unrelated');
   });
 
   it('refuses a public suffix even with the opt-in, from the Public Suffix List', () => {
-    expect(reasonFor({ configured: 'com', allowParentDomainRpId: true })).toBe('public-suffix');
+    expect(reasonFor({ configured: 'com', allowParentDomainRpId: true })).toBe(
+      'public-suffix'
+    );
     expect(reasonFor({ configured: 'com' })).toBe('public-suffix');
     // ICANN section, more than one label.
     expect(
@@ -118,7 +140,11 @@ describe('resolveRelyingPartyId', () => {
     ).toBe('public-suffix');
     // A single label the list does not know falls under its default rule.
     expect(
-      reasonFor({ realmHost: 'auth.internal', configured: 'internal', allowParentDomainRpId: true })
+      reasonFor({
+        realmHost: 'auth.internal',
+        configured: 'internal',
+        allowParentDomainRpId: true,
+      })
     ).toBe('public-suffix');
   });
 
@@ -143,7 +169,9 @@ describe('resolveRelyingPartyId', () => {
   });
 
   it('refuses what is not a host name, and an IP address', () => {
-    expect(reasonFor({ configured: 'https://auth.example.com' })).toBe('not-a-host');
+    expect(reasonFor({ configured: 'https://auth.example.com' })).toBe(
+      'not-a-host'
+    );
     expect(reasonFor({ configured: '192.0.2.1' })).toBe('not-a-host');
     expect(reasonFor({ configured: '*.example.com' })).toBe('not-a-host');
   });
@@ -151,14 +179,17 @@ describe('resolveRelyingPartyId', () => {
 
 describe('assertRelyingPartyIdUnlockedOrSame', () => {
   it('passes while the realm has no passkey, and when the RP ID is the locked one', () => {
-    expect(() => assertRelyingPartyIdUnlockedOrSame(null, { rpId: 'example.com' })).not.toThrow();
+    expect(() =>
+      assertRelyingPartyIdUnlockedOrSame(null, { rpId: 'example.com' })
+    ).not.toThrow();
     expect(() =>
       assertRelyingPartyIdUnlockedOrSame(REALM_HOST, { rpId: REALM_HOST })
     ).not.toThrow();
   });
 
   it('refuses another RP ID once a passkey is enrolled, naming both and the consequence', () => {
-    const attempt = () => assertRelyingPartyIdUnlockedOrSame(REALM_HOST, { rpId: 'example.com' });
+    const attempt = () =>
+      assertRelyingPartyIdUnlockedOrSame(REALM_HOST, { rpId: 'example.com' });
     expect(attempt).toThrow(RelyingPartyIdLockedError);
     expect(attempt).toThrow(
       'The realm\'s passkeys are bound to the RP ID "auth.example.com", but the configured RP ID is "example.com".'

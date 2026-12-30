@@ -16,10 +16,19 @@ const MINUTE_MS = 60_000;
  * interaction ends with the approval (`expiresAt`), at most five minutes
  * after it was filed. The page's script counts it down from `expiresAt`.
  */
-export function expiresIn(locale: string, expiresAt: string, now = Date.now()): string {
+export function expiresIn(
+  locale: string,
+  expiresAt: string,
+  now = Date.now()
+): string {
   const left = Date.parse(expiresAt) - now;
-  const minutes = Number.isFinite(left) ? Math.max(1, Math.ceil(left / MINUTE_MS)) : 1;
-  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(minutes, 'minute');
+  const minutes = Number.isFinite(left)
+    ? Math.max(1, Math.ceil(left / MINUTE_MS))
+    : 1;
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+    minutes,
+    'minute'
+  );
 }
 
 /**
@@ -67,7 +76,10 @@ const APPROVAL_COUNTS = ['1-0', '2-0', '2-1'] as const;
  * down from its own clock's now: a browser clock set wrong then moves no deadline. Undefined
  * for a time that does not parse, where the script reads `expiresAt` itself.
  */
-export function timeLeft(expiresAt: string, now = Date.now()): number | undefined {
+export function timeLeft(
+  expiresAt: string,
+  now = Date.now()
+): number | undefined {
   const left = Date.parse(expiresAt) - now;
   return Number.isNaN(left) ? undefined : Math.max(0, left);
 }
@@ -94,7 +106,9 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
         id="approval-error"
         interaction={interaction}
         text={
-          interaction.error === 'invalid_credentials' ? t('ceremony.approval.error') : undefined
+          interaction.error === 'invalid_credentials'
+            ? t('ceremony.approval.error')
+            : undefined
         }
       />
       <Alert
@@ -142,8 +156,15 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
               dir="auto"
               data-field="label"
             />
-            <dd className="text-foreground wrap-anywhere" dir="auto" data-field="value" />
-            <dd className="text-muted-foreground text-sm wrap-anywhere" data-field="before">
+            <dd
+              className="text-foreground wrap-anywhere"
+              dir="auto"
+              data-field="value"
+            />
+            <dd
+              className="text-muted-foreground text-sm wrap-anywhere"
+              data-field="before"
+            >
               {rich('ceremony.approval.field.before', {
                 value: () => <span dir="auto" data-field="before-value" />,
               })}
@@ -151,11 +172,15 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
           </div>
         </template>
         <template data-approval-empty="">
-          <span className="text-muted-foreground italic">{t('ceremony.approval.field.empty')}</span>
+          <span className="text-muted-foreground italic">
+            {t('ceremony.approval.field.empty')}
+          </span>
         </template>
         <Text size="sm" tone="muted">
           {rich('ceremony.approval.operation.id', {
-            id: () => <code className="font-mono wrap-anywhere" data-approval-id="" />,
+            id: () => (
+              <code className="font-mono wrap-anywhere" data-approval-id="" />
+            ),
           })}
         </Text>
         {APPROVAL_COUNTS.map((count) => (
@@ -182,7 +207,11 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.approval.note.other')}
           </span>
         </figcaption>
-        <blockquote className="text-body wrap-anywhere" dir="auto" data-approval-note-text="" />
+        <blockquote
+          className="text-body wrap-anywhere"
+          dir="auto"
+          data-approval-note-text=""
+        />
       </figure>
       <Text size="sm" data-approval-expires-line="">
         {rich('ceremony.approval.expires', {
@@ -215,7 +244,12 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
         className="flex flex-col gap-2"
       >
         <input type="hidden" name="decision" value="deny" />
-        <Button type="submit" variant="outline" className="w-full" aria-describedby="decline-hint">
+        <Button
+          type="submit"
+          variant="outline"
+          className="w-full"
+          aria-describedby="decline-hint"
+        >
           {t('ceremony.approval.decline')}
         </Button>
         <Text id="decline-hint" size="sm" tone="muted">
@@ -223,7 +257,12 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
         </Text>
       </StepForm>
       <CancelForm interactionId={interactionId} interaction={interaction}>
-        <Button type="submit" variant="ghost" className="w-full" aria-describedby="later-hint">
+        <Button
+          type="submit"
+          variant="ghost"
+          className="w-full"
+          aria-describedby="later-hint"
+        >
           {t('ceremony.approval.later')}
         </Button>
         <Text id="later-hint" size="sm" tone="muted" className="text-center">

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { ValidatedIssuer } from '../trust/issuer-identity';
-import { buildWalletCredentialData, walletCredentialDataSchema } from './wallet.provider';
-import { MAX_WALLET_BINDING_LENGTH, readWalletBinding } from './wallet-credential-data';
+import {
+  buildWalletCredentialData,
+  walletCredentialDataSchema,
+} from './wallet.provider';
+import {
+  MAX_WALLET_BINDING_LENGTH,
+  readWalletBinding,
+} from './wallet-credential-data';
 
 /**
  * Reading `credential_data` back out of a `provider_type='wallet'` row
@@ -32,7 +38,9 @@ describe('readWalletBinding — the reader and the writer agree (#235/#238)', ()
     // The pairing that matters: the ONE writer and the ONE reader, checked
     // against each other rather than each against its own fixture. A key rename
     // on either side has to fail here.
-    expect(walletCredentialDataSchema.safeParse(ENROLLED_ROW).success).toBe(true);
+    expect(walletCredentialDataSchema.safeParse(ENROLLED_ROW).success).toBe(
+      true
+    );
     expect(readWalletBinding(ENROLLED_ROW)).toBe(BINDING);
   });
 
@@ -42,9 +50,9 @@ describe('readWalletBinding — the reader and the writer agree (#235/#238)', ()
     // binding: `null` means "no wallet binding", which ADR-009's second
     // bootstrap case turns into a refusal for a legitimate account.
     expect(readWalletBinding({ wallet_binding: BINDING })).toBe(BINDING);
-    expect(readWalletBinding({ ...ENROLLED_ROW, linked_at: 1, some_future_key: 'x' })).toBe(
-      BINDING
-    );
+    expect(
+      readWalletBinding({ ...ENROLLED_ROW, linked_at: 1, some_future_key: 'x' })
+    ).toBe(BINDING);
   });
 
   it('never reports holder key material or a claim value as a binding', () => {
@@ -65,13 +73,22 @@ describe('readWalletBinding — degrades to null, never to a usable value (#238)
     ['undefined', undefined],
     ['a string', 'wb1:deadbeef'],
     ['an array', [BINDING]],
-    ['a camelCase drift', { ...ENROLLED_ROW, wallet_binding: undefined, walletBinding: BINDING }],
+    [
+      'a camelCase drift',
+      { ...ENROLLED_ROW, wallet_binding: undefined, walletBinding: BINDING },
+    ],
     ['a non-string binding', { ...ENROLLED_ROW, wallet_binding: 42 }],
     ['an empty binding', { ...ENROLLED_ROW, wallet_binding: '' }],
-    ['a null binding (a strategy that stores none)', { ...ENROLLED_ROW, wallet_binding: null }],
+    [
+      'a null binding (a strategy that stores none)',
+      { ...ENROLLED_ROW, wallet_binding: null },
+    ],
     [
       'an over-long binding',
-      { ...ENROLLED_ROW, wallet_binding: 'a'.repeat(MAX_WALLET_BINDING_LENGTH + 1) },
+      {
+        ...ENROLLED_ROW,
+        wallet_binding: 'a'.repeat(MAX_WALLET_BINDING_LENGTH + 1),
+      },
     ],
   ] as const)('returns null for %s', (_label, value) => {
     expect(readWalletBinding(value)).toBeNull();

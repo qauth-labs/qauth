@@ -8,7 +8,9 @@ import { configDefaults, defineConfig } from 'vitest/config';
  */
 function onCi(): boolean {
   const ci = process.env['CI'];
-  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
+  return (
+    ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false'
+  );
 }
 
 /**

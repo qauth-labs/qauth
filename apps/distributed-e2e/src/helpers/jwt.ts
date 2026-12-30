@@ -25,7 +25,9 @@ export interface DecodedJws {
 }
 
 function decodeSegment(segment: string, what: string): Record<string, unknown> {
-  const value: unknown = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
+  const value: unknown = JSON.parse(
+    Buffer.from(segment, 'base64url').toString('utf8')
+  );
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error(`The token's ${what} is not a JSON object`);
   }
@@ -47,7 +49,10 @@ export function decodeJws(token: string): DecodedJws {
 
 /** The digest and signature encoding of each algorithm the test verifies. */
 const ALGORITHMS: Readonly<
-  Record<string, { readonly digest: string | null; readonly ieeeP1363?: boolean }>
+  Record<
+    string,
+    { readonly digest: string | null; readonly ieeeP1363?: boolean }
+  >
 > = {
   EdDSA: { digest: null },
   Ed25519: { digest: null },
@@ -66,15 +71,21 @@ const ALGORITHMS: Readonly<
 export function verifyWithJwks(
   token: string,
   jwks: Jwks
-): { readonly header: Record<string, unknown>; readonly claims: Record<string, unknown> } {
+): {
+  readonly header: Record<string, unknown>;
+  readonly claims: Record<string, unknown>;
+} {
   const decoded = decodeJws(token);
   const kid = decoded.header['kid'];
   const alg = decoded.header['alg'];
   if (typeof kid !== 'string' || typeof alg !== 'string') {
-    throw new Error(`The token's header names no kid or alg: ${JSON.stringify(decoded.header)}`);
+    throw new Error(
+      `The token's header names no kid or alg: ${JSON.stringify(decoded.header)}`
+    );
   }
   const algorithm = ALGORITHMS[alg];
-  if (algorithm === undefined) throw new Error(`The test does not verify ${alg}`);
+  if (algorithm === undefined)
+    throw new Error(`The test does not verify ${alg}`);
   const jwk = jwks.keys.find((key) => key.kid === kid);
   if (jwk === undefined) {
     throw new Error(
@@ -88,7 +99,10 @@ export function verifyWithJwks(
     algorithm.ieeeP1363 ? { key, dsaEncoding: 'ieee-p1363' } : key,
     decoded.signature
   );
-  if (!valid) throw new Error(`The token's ${alg} signature does not verify with key ${kid}`);
+  if (!valid)
+    throw new Error(
+      `The token's ${alg} signature does not verify with key ${kid}`
+    );
   return { header: decoded.header, claims: decoded.payload };
 }
 

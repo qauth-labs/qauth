@@ -11,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 /** The project's root, `apps/ui-checks`. */
-export const UI_CHECKS_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const UI_CHECKS_ROOT = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..'
+);
 
 /** The repository's root. */
 export const WORKSPACE_ROOT = join(UI_CHECKS_ROOT, '../..');
@@ -21,7 +24,10 @@ export const ALLOWLIST_FILE = join(UI_CHECKS_ROOT, 'a11y-allowlist.json');
 
 export const kebab = z
   .string()
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-case: lower-case letters, digits and dashes');
+  .regex(
+    /^[a-z0-9]+(-[a-z0-9]+)*$/,
+    'must be kebab-case: lower-case letters, digits and dashes'
+  );
 
 /** A path on the app's own origin: no scheme, no host, no `..` segment. */
 export const sitePath = z
@@ -30,12 +36,18 @@ export const sitePath = z
   .refine((path) => !path.startsWith('//'), 'must not start with `//`')
   // A URL parser reads `\` as `/`, so `/\host/x` is another host.
   .refine((path) => !path.includes('\\'), 'must not hold a backslash')
-  .refine((path) => !path.split(/[/?#]/).includes('..'), 'must not hold a `..` segment');
+  .refine(
+    (path) => !path.split(/[/?#]/).includes('..'),
+    'must not hold a `..` segment'
+  );
 
 /** A BCP 47 language tag, such as `de`, `pt-BR` or `en-XA`. */
 const languageTag = z
   .string()
-  .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/, 'must be a BCP 47 language tag, such as de-CH');
+  .regex(
+    /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/,
+    'must be a BCP 47 language tag, such as de-CH'
+  );
 
 const stateSchema = z
   .object({
@@ -47,8 +59,8 @@ const stateSchema = z
      * The language the checks ask for, as the browser's locale (its `Accept-Language`): the app
      * shows the page in it when it has the locale installed. The ceremony app's test locale `en-XA`
      * (accented and 30% longer, #574) shows that a page's text comes from the catalog and still
-     * fits a phone. Such a state has no visual baseline: its text is machine-made, and the phone
-     * check is what it is for.
+     * fits a phone. Such a state has no visual baseline, in the gallery either: its text is
+     * machine-made, and the phone check is what it is for.
      */
     locale: languageTag.optional(),
     /**
@@ -86,10 +98,14 @@ const pageSchema = z
     requiresJsFor: z.enum(REQUIRES_JS_FOR).optional(),
   })
   .strict()
-  .refine((page) => (page.requiresJs === undefined) === (page.requiresJsFor === undefined), {
-    message: `requiresJs and requiresJsFor go together: a page needs JavaScript only for ${REQUIRES_JS_FOR.join(' or ')}`,
-    path: ['requiresJs'],
-  });
+  .refine(
+    (page) =>
+      (page.requiresJs === undefined) === (page.requiresJsFor === undefined),
+    {
+      message: `requiresJs and requiresJsFor go together: a page needs JavaScript only for ${REQUIRES_JS_FOR.join(' or ')}`,
+      path: ['requiresJs'],
+    }
+  );
 
 /** A loopback origin: the checks start the app's server and drive it on this machine only. */
 const loopbackOrigin = z.url().refine((value) => {
@@ -119,7 +135,10 @@ const appSchema = z
         cwd: z
           .string()
           .regex(/^[a-z0-9._/-]+$/, 'must be a repository-relative path')
-          .refine((cwd) => !cwd.split('/').includes('..'), 'must not leave the repository'),
+          .refine(
+            (cwd) => !cwd.split('/').includes('..'),
+            'must not leave the repository'
+          ),
         url: loopbackOrigin,
       })
       .strict(),
@@ -152,11 +171,19 @@ const pagesFileSchema = z
   })
   .strict()
   .superRefine((file, ctx) => {
-    const unique = (values: string[], what: string, path: (string | number)[]) => {
+    const unique = (
+      values: string[],
+      what: string,
+      path: (string | number)[]
+    ) => {
       const seen = new Set<string>();
       for (const value of values) {
         if (seen.has(value))
-          ctx.addIssue({ code: 'custom', message: `${what} ${value} twice`, path });
+          ctx.addIssue({
+            code: 'custom',
+            message: `${what} ${value} twice`,
+            path,
+          });
         seen.add(value);
       }
     };
@@ -172,7 +199,10 @@ const pagesFileSchema = z
     );
     file.apps.forEach((app, a) => {
       for (const name of app.alsoServes ?? []) {
-        if (name === app.project || !file.apps.some((other) => other.project === name)) {
+        if (
+          name === app.project ||
+          !file.apps.some((other) => other.project === name)
+        ) {
           ctx.addIssue({
             code: 'custom',
             message: `also serves ${name}, which is not another app the file lists`,
@@ -212,20 +242,20 @@ const pagesFileSchema = z
         app.pages.flatMap((page) => [
           page.path,
           ...page.states.map((state) =>
-            state.locale === undefined ? state.path : `${state.path} in ${state.locale}`
+            state.locale === undefined
+              ? state.path
+              : `${state.path} in ${state.locale}`
           ),
         ]),
         'registers the path',
         ['apps', a, 'pages']
       );
       app.pages.forEach((page, p) =>
-        unique(['default', ...page.states.map((state) => state.name)], 'names the state', [
-          'apps',
-          a,
-          'pages',
-          p,
-          'states',
-        ])
+        unique(
+          ['default', ...page.states.map((state) => state.name)],
+          'names the state',
+          ['apps', a, 'pages', p, 'states']
+        )
       );
     });
   });
@@ -257,7 +287,8 @@ export interface PageTarget {
 /** Parses the text of `pages.json`; throws a message naming every problem. */
 export function parsePages(text: string): PagesFile {
   const result = pagesFileSchema.safeParse(JSON.parse(text));
-  if (!result.success) throw new Error(`pages.json: ${z.prettifyError(result.error)}`);
+  if (!result.success)
+    throw new Error(`pages.json: ${z.prettifyError(result.error)}`);
   return result.data;
 }
 
@@ -269,22 +300,33 @@ export function loadPages(file = PAGES_FILE): PagesFile {
  * Whether a page at `url` may answer `status`: the `status` its state in `pages.json` names, or
  * any 2xx for every other page, registered or not.
  */
-export function answersAsRegistered(file: PagesFile, url: string, status: number): boolean {
+export function answersAsRegistered(
+  file: PagesFile,
+  url: string,
+  status: number
+): boolean {
   const named = file.apps
     .flatMap((app) =>
       app.pages.flatMap((page) =>
-        page.states.map((state) => ({ ...state, url: new URL(state.path, app.server.url).href }))
+        page.states.map((state) => ({
+          ...state,
+          url: new URL(state.path, app.server.url).href,
+        }))
       )
     )
     .find((state) => state.url === url && state.status !== undefined)?.status;
-  return named === undefined ? status >= 200 && status <= 299 : status === named;
+  return named === undefined
+    ? status >= 200 && status <= 299
+    : status === named;
 }
 
 /** Every page and state of one app, each with its absolute URL. */
 export function targetsOf(app: RegisteredApp): PageTarget[] {
   return app.pages.flatMap((page) => [
     target(app, page, 'default', page.path),
-    ...page.states.map((state) => target(app, page, state.name, state.path, state.locale)),
+    ...page.states.map((state) =>
+      target(app, page, state.name, state.path, state.locale)
+    ),
   ]);
 }
 
@@ -299,22 +341,34 @@ function target(
     app: app.project,
     page: page.id,
     state,
-    id: state === 'default' ? `${app.project}/${page.id}` : `${app.project}/${page.id}/${state}`,
+    id:
+      state === 'default'
+        ? `${app.project}/${page.id}`
+        : `${app.project}/${page.id}/${state}`,
     url: new URL(path, app.server.url).href,
     path,
     ...(locale === undefined ? {} : { locale }),
     ceremony: app.ceremony === true,
-    ...(page.requiresJsFor === undefined ? {} : { requiresJsFor: page.requiresJsFor }),
+    ...(page.requiresJsFor === undefined
+      ? {}
+      : { requiresJsFor: page.requiresJsFor }),
   };
 }
 
 /**
- * Whether the visual check compares the target with a baseline: every page and state but one
- * shown in another language, whose text is machine-made (the test locale's) and is checked by
- * the phone, keyboard and accessibility checks instead.
+ * The one app the visual check keeps baselines of: libs/ui's component gallery. ADR-020 §5
+ * criterion 8 asks for visual regression tests of the components. The apps' pages are built from
+ * them and have none: one change to a shared part redrew hundreds of full-page images.
+ */
+export const BASELINE_APP = 'ui';
+
+/**
+ * Whether the visual check compares the target with a baseline: every page and state of
+ * `BASELINE_APP` but one shown in another language, whose text is machine-made (the test
+ * locale's) and is checked by the phone, keyboard and accessibility checks instead.
  */
 export function hasBaseline(target: PageTarget): boolean {
-  return target.locale === undefined;
+  return target.app === BASELINE_APP && target.locale === undefined;
 }
 
 /**
@@ -322,7 +376,10 @@ export function hasBaseline(target: PageTarget): boolean {
  * `ui-checks` target sets its own name), or none when it is unset or empty. An unknown name
  * throws, so a typo cannot pass by checking nothing.
  */
-export function selectApps(file: PagesFile, selection: string | undefined): RegisteredApp[] {
+export function selectApps(
+  file: PagesFile,
+  selection: string | undefined
+): RegisteredApp[] {
   const names = (selection ?? '')
     .split(',')
     .map((name) => name.trim())
@@ -331,7 +388,9 @@ export function selectApps(file: PagesFile, selection: string | undefined): Regi
     const app = file.apps.find((candidate) => candidate.project === name);
     if (!app) {
       const known = file.apps.map((candidate) => candidate.project).join(', ');
-      throw new Error(`UI_CHECKS_APP names ${name}, which pages.json does not list (${known})`);
+      throw new Error(
+        `UI_CHECKS_APP names ${name}, which pages.json does not list (${known})`
+      );
     }
     return app;
   });
@@ -341,8 +400,13 @@ export function selectApps(file: PagesFile, selection: string | undefined): Regi
  * The apps whose servers a run on `apps` starts: those apps, and the ones they also serve
  * (`alsoServes`), each once.
  */
-export function servedApps(file: PagesFile, apps: readonly RegisteredApp[]): RegisteredApp[] {
-  const names = new Set(apps.flatMap((app) => [app.project, ...(app.alsoServes ?? [])]));
+export function servedApps(
+  file: PagesFile,
+  apps: readonly RegisteredApp[]
+): RegisteredApp[] {
+  const names = new Set(
+    apps.flatMap((app) => [app.project, ...(app.alsoServes ?? [])])
+  );
   return file.apps.filter((app) => names.has(app.project));
 }
 
@@ -440,6 +504,7 @@ export function staleEntries(
   used: ReadonlySet<AllowlistEntry>
 ): AllowlistEntry[] {
   return entries.filter(
-    (entry) => entry.page === page && rulesRun.has(entry.rule) && !used.has(entry)
+    (entry) =>
+      entry.page === page && rulesRun.has(entry.rule) && !used.has(entry)
   );
 }

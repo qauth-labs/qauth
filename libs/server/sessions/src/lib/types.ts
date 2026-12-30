@@ -38,7 +38,12 @@ export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
  *   the sign-in's `amr` and `auth_time`, and is still never a
  *   {@link BrowserSession}.
  */
-export const SESSION_KINDS = ['browser', 'registration', 'reset', 'app_sign_in'] as const;
+export const SESSION_KINDS = [
+  'browser',
+  'registration',
+  'reset',
+  'app_sign_in',
+] as const;
 
 export type SessionKind = (typeof SESSION_KINDS)[number];
 
@@ -106,7 +111,10 @@ export interface SessionRecord {
  * What the store port inserts: every column but the id, which the database
  * makes, and the revocation pair, since a session starts live.
  */
-export type NewSessionRecord = Omit<SessionRecord, 'id' | 'revokedAt' | 'revokedReason'>;
+export type NewSessionRecord = Omit<
+  SessionRecord,
+  'id' | 'revokedAt' | 'revokedReason'
+>;
 
 /**
  * A realm's browser session lifetimes, in seconds, from its `realms` row.
@@ -280,7 +288,12 @@ export interface GetSessionInput extends SessionQuery {
  * (`ACTOR_TYPES` in `@qauth-labs/shared-events`), so a listener that emits an
  * event passes the actor on as it is. An admin is a `user`.
  */
-export const SESSION_ACTOR_TYPES = ['user', 'client', 'system', 'operator_cli'] as const;
+export const SESSION_ACTOR_TYPES = [
+  'user',
+  'client',
+  'system',
+  'operator_cli',
+] as const;
 
 export type SessionActorType = (typeof SESSION_ACTOR_TYPES)[number];
 
@@ -336,7 +349,9 @@ export interface SessionsEndedNotice {
 }
 
 /** A listener of {@link SessionService.onSessionsEnded}. */
-export type SessionsEndedListener = (notice: SessionsEndedNotice) => void | Promise<void>;
+export type SessionsEndedListener = (
+  notice: SessionsEndedNotice
+) => void | Promise<void>;
 
 /**
  * Where a listed session stands: `live`, past the realm's idle limit
@@ -431,7 +446,11 @@ export interface RevokeSessionInput extends SessionQuery {
  * session in the realm.
  */
 export type RevokeSessionResult =
-  | { outcome: 'ended'; session: SessionRecord; clients: readonly SessionClientRecord[] }
+  | {
+      outcome: 'ended';
+      session: SessionRecord;
+      clients: readonly SessionClientRecord[];
+    }
   | { outcome: 'already_ended'; session: SessionRecord }
   | { outcome: 'not_found' };
 
@@ -564,7 +583,9 @@ export interface SessionService {
    * {@link revoke}, it revokes no token and sends no signal: the caller pairs
    * it with both.
    */
-  revokeAllForRealm(input: RevokeRealmSessionsInput): Promise<RealmSessionsRevocation>;
+  revokeAllForRealm(
+    input: RevokeRealmSessionsInput
+  ): Promise<RealmSessionsRevocation>;
   /**
    * Mark every session, of every realm, past its absolute end or its realm's
    * idle limit as `expired` or `idle`, as {@link get} already treats it, so

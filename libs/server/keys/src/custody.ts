@@ -13,8 +13,14 @@ export {
   type KeyIdentity,
   SUPPORTED_KEY_AAD_VERSIONS,
 } from './lib/aad';
-export { DATA_AT_REST_VERSION, MAX_DATA_CONTEXT_LENGTH } from './lib/data-at-rest';
-export { createLocalKekProvider, LOCAL_KEK_PROVIDER } from './lib/default-kek-provider';
+export {
+  DATA_AT_REST_VERSION,
+  MAX_DATA_CONTEXT_LENGTH,
+} from './lib/data-at-rest';
+export {
+  createLocalKekProvider,
+  LOCAL_KEK_PROVIDER,
+} from './lib/default-kek-provider';
 export {
   DATA_KEY_BYTES,
   IV_BYTES,

@@ -63,8 +63,11 @@ function ipv6Prefix(canonical: string): string {
   const [head, tail] = canonical.split('::');
   const headGroups = groups(head);
   const tailGroups = groups(tail);
-  const zeros = tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
-  return [...headGroups, ...Array<string>(zeros).fill('0'), ...tailGroups].slice(0, 4).join(':');
+  const zeros =
+    tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
+  return [...headGroups, ...Array<string>(zeros).fill('0'), ...tailGroups]
+    .slice(0, 4)
+    .join(':');
 }
 
 /**
@@ -109,7 +112,9 @@ export type StepReadLimit = (address: string | undefined) => StepReadDecision;
  * when it holds `maxBrowsers` windows the oldest-started one is dropped first:
  * memory stays bounded whatever addresses arrive.
  */
-export function createStepReadLimit(options: StepReadLimitOptions = {}): StepReadLimit {
+export function createStepReadLimit(
+  options: StepReadLimitOptions = {}
+): StepReadLimit {
   const limit = options.limit ?? STEP_READS_PER_WINDOW;
   const windowMs = options.windowMs ?? STEP_READ_WINDOW_MS;
   const maxBrowsers = options.maxBrowsers ?? MAX_COUNTED_BROWSERS;
@@ -138,7 +143,10 @@ export function createStepReadLimit(options: StepReadLimitOptions = {}): StepRea
     window.refused = true;
     return {
       allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((window.start + windowMs - time) / 1000)),
+      retryAfterSeconds: Math.max(
+        1,
+        Math.ceil((window.start + windowMs - time) / 1000)
+      ),
       firstRefusal,
     };
   };

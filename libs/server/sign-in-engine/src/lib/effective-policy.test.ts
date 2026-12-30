@@ -8,7 +8,11 @@ import { MFA_MODES, type MfaMode } from './ports';
 
 describe('effectiveSignInPolicy', () => {
   it('is the realm’s own when the client sets nothing', () => {
-    const policy = signInPolicy({ methods: ['passkey'], mfa: 'required', passkeyFirst: false });
+    const policy = signInPolicy({
+      methods: ['passkey'],
+      mfa: 'required',
+      passkeyFirst: false,
+    });
     expect(effectiveSignInPolicy(policy)).toEqual(policy.realm);
   });
 
@@ -59,13 +63,19 @@ describe('effectiveSignInPolicy', () => {
 
   it('allows no method when the realm has turned off every one the client allows', () => {
     expect(
-      effectiveSignInPolicy(signInPolicy({ methods: ['password'] }, { methods: ['passkey'] }))
-        .methods
+      effectiveSignInPolicy(
+        signInPolicy({ methods: ['password'] }, { methods: ['passkey'] })
+      ).methods
     ).toEqual([]);
   });
 
   it('ranks every pair of MFA modes, whichever side sets the stricter', () => {
-    const order: MfaMode[] = ['off', 'optional', 'required_for_admins', 'required'];
+    const order: MfaMode[] = [
+      'off',
+      'optional',
+      'required_for_admins',
+      'required',
+    ];
     expect([...order].sort()).toEqual([...MFA_MODES].sort());
     for (const [i, realm] of order.entries()) {
       for (const [j, client] of order.entries()) {

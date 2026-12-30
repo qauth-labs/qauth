@@ -10,7 +10,10 @@ import { z } from 'zod';
 import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import {
   type CredentialRemovalStore,
@@ -31,8 +34,12 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
-import { type ChangeContext, INVITATION_LIFETIME_MS, lockedAccount } from './account-changes';
-import { cutSignInsAfterCommit, endEverySession } from './account-endings';
+import {
+  type ChangeContext,
+  INVITATION_LIFETIME_MS,
+  lockedAccount,
+} from './account-changes';
+import { cutSignIns, endEverySession } from './account-endings';
 import { realmCanMail } from './account-routes';
 import {
   accountEntityTag,
@@ -83,7 +90,7 @@ export { mailAfterCommit };
  *   through a link. Every session and refresh token of the account then
  *   ends and its unredeemed codes are spent, as a disablement ends them, and
  *   every sign-in in progress stops at its next round (the cutoff of
- *   `recordPasswordChange`): what the removed credential proved opens
+ *   `endSignInsInProgress`): what the removed credential proved opens
  *   nothing any longer.
  * - **The address.** A password's new address is unconfirmed until its
  *   mailbox proves it; sign-ins in progress stop, as after a removal. A send
@@ -147,14 +154,19 @@ const copiedLinkSchema = z
   })
   .meta({ id: 'AdminUserLinkCopied' });
 
-type CredentialOperations = Record<keyof typeof CREDENTIAL_OPERATION_IDS, AdminOperation>;
+type CredentialOperations = Record<
+  keyof typeof CREDENTIAL_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The credential operations in the pipeline's registry, or `undefined` when
  * it holds none: a test registry built from fixture operations alone serves
  * no credential route, and the server's own registry holds them all.
  */
-function credentialOperations(fastify: FastifyInstance): CredentialOperations | undefined {
+function credentialOperations(
+  fastify: FastifyInstance
+): CredentialOperations | undefined {
   const entries = Object.entries(CREDENTIAL_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -163,7 +175,12 @@ function credentialOperations(fastify: FastifyInstance): CredentialOperations | 
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some credential operations; it lacks ${missing
-        .map(([key]) => CREDENTIAL_OPERATION_IDS[key as keyof typeof CREDENTIAL_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            CREDENTIAL_OPERATION_IDS[
+              key as keyof typeof CREDENTIAL_OPERATION_IDS
+            ]
+        )
         .join(', ')}`
     );
   }
@@ -171,7 +188,10 @@ function credentialOperations(fastify: FastifyInstance): CredentialOperations | 
 }
 
 /** What a change of the account the path names takes of its call. */
-export function changeOf(request: FastifyRequest, operation: AdminOperation): ChangeContext {
+export function changeOf(
+  request: FastifyRequest,
+  operation: AdminOperation
+): ChangeContext {
   const { userId } = request.params as { userId: string };
   return {
     realmId: requestAdminCaller(request).targetRealm.id,
@@ -193,7 +213,11 @@ function drawLinkToken(): { readonly token: string; readonly hash: Buffer } {
 
 /** Whether a database error is a unique violation (23505), wrapped or not. */
 function isUniqueViolation(error: unknown): boolean {
-  for (let cause = error, depth = 0; cause !== undefined && depth < 4; depth++) {
+  for (
+    let cause = error, depth = 0;
+    cause !== undefined && depth < 4;
+    depth++
+  ) {
     if (typeof cause !== 'object' || cause === null) return false;
     if ((cause as { code?: unknown }).code === '23505') return true;
     cause = (cause as { cause?: unknown }).cause;
@@ -203,7 +227,11 @@ function isUniqueViolation(error: unknown): boolean {
 
 /** The constraint a database error names, wrapped or not; `undefined` for none. */
 function violatedConstraint(error: unknown): string | undefined {
-  for (let cause = error, depth = 0; cause !== undefined && depth < 4; depth++) {
+  for (
+    let cause = error, depth = 0;
+    cause !== undefined && depth < 4;
+    depth++
+  ) {
     if (typeof cause !== 'object' || cause === null) return undefined;
     const { constraint } = cause as { constraint?: unknown };
     if (typeof constraint === 'string') return constraint;
@@ -223,10 +251,14 @@ export async function removedCredentialMail(
   credential: Pick<RemovableCredential, 'providerType' | 'upstream'>
 ): Promise<EngineMail> {
   const { providerType } = credential;
-  if (providerType === 'webauthn') return { template: 'passkey_removed', by: 'admin' };
+  if (providerType === 'webauthn')
+    return { template: 'passkey_removed', by: 'admin' };
   if (providerType === 'totp') return { template: 'totp_removed', by: 'admin' };
-  if (!credential.upstream) return { template: 'admin_account_change', change: 'wallet_unlinked' };
-  const names = await upstreamProviderNames(server, realmId).catch(() => undefined);
+  if (!credential.upstream)
+    return { template: 'admin_account_change', change: 'wallet_unlinked' };
+  const names = await upstreamProviderNames(server, realmId).catch(
+    () => undefined
+  );
   return {
     template: 'upstream_unlinked',
     // A provider since removed keeps its type as its name.
@@ -247,7 +279,9 @@ export function answerChange(
     change: { before: auditedOf(before), after: auditedOf(after) },
     annotations,
   } as AdminChange);
-  reply.header('cache-control', 'no-store').header('etag', accountEntityTag(after.state));
+  reply
+    .header('cache-control', 'no-store')
+    .header('etag', accountEntityTag(after.state));
   return after.user;
 }
 
@@ -280,7 +314,8 @@ function adminCredentialStore(
   const server = request.server;
   return {
     lock: async () => true,
-    held: () => server.repositories.userCredentials.listForRemoval(realmId, userId, tx),
+    held: () =>
+      server.repositories.userCredentials.listForRemoval(realmId, userId, tx),
     remove: async (credentialId) =>
       (await server.repositories.userCredentials.removeUserCredential(
         realmId,
@@ -289,7 +324,11 @@ function adminCredentialStore(
         tx
       )) !== undefined,
     removeRecoveryCodes: () =>
-      server.repositories.userRecoveryCodes.deleteSetAsAdmin(realmId, userId, tx),
+      server.repositories.userRecoveryCodes.deleteSetAsAdmin(
+        realmId,
+        userId,
+        tx
+      ),
   };
 }
 
@@ -326,21 +365,31 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       const realm = caller.targetRealm;
       const tx = adminTransaction(request);
       const { userId } = request.params;
-      if (!(await request.server.repositories.users.lockForChange(realm.id, userId, tx))) {
+      if (
+        !(await request.server.repositories.users.lockForChange(
+          realm.id,
+          userId,
+          tx
+        ))
+      ) {
         throw new NotFoundError('User', userId);
       }
       const before = await readAccount(request.server, realm.id, userId, tx);
       refuseCredentialChange(before.state);
-      if (!before.state.enabled) throw new AccountAdministrationConflictError('account_disabled');
+      if (!before.state.enabled)
+        throw new AccountAdministrationConflictError('account_disabled');
       const address = contactAddressOf(before.state);
-      if (address === null) throw new AccountAdministrationConflictError('no_contact_address');
+      if (address === null)
+        throw new AccountAdministrationConflictError('no_contact_address');
       // A contact address the person proved themselves (#690) gets no link:
       // a link is mailed only to a password's address or as a repeat of the
       // invitation (migration 0100), as a self-service reset reaches. Such an
       // account holds a credential, so it is refused as an invitation's
       // address would be, before the function finds no address at all.
       if (
-        !before.state.credentials.some((credential) => credential.type === 'password') &&
+        !before.state.credentials.some(
+          (credential) => credential.type === 'password'
+        ) &&
         (before.state.invitation?.address ?? null) === null
       ) {
         throw new AccountAdministrationConflictError('address_unproved');
@@ -392,7 +441,10 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         'a set-up or reset link was not mailed'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);
-      return answerChange(request, reply, before, after, { delivery: 'mail', kind });
+      return answerChange(request, reply, before, after, {
+        delivery: 'mail',
+        kind,
+      });
     }
   );
 
@@ -418,16 +470,24 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       const context = changeOf(request, operations.copyLink);
       const before = await lockedAccount(request, context);
       refuseCredentialChange(before.state);
-      if (!before.state.enabled) throw new AccountAdministrationConflictError('account_disabled');
+      if (!before.state.enabled)
+        throw new AccountAdministrationConflictError('account_disabled');
       const kind = linkKindOf(before.state);
-      const minutes = request.body?.expiresInMinutes ?? COPIED_LINK_MINUTES.default;
+      const minutes =
+        request.body?.expiresInMinutes ?? COPIED_LINK_MINUTES.default;
       const now = Date.now();
       const expiresAt = now + minutes * 60_000;
       const { token, hash } = drawLinkToken();
       await request.server.repositories.users.issueSetupLink(
         realm.id,
         context.userId,
-        { address: null, delivery: 'copy', tokenHash: hash, createdAt: now, expiresAt },
+        {
+          address: null,
+          delivery: 'copy',
+          tokenHash: hash,
+          createdAt: now,
+          expiresAt,
+        },
         context.tx
       );
       await emitUserEvent(
@@ -449,8 +509,16 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         () => ({ template: 'admin_account_change', change: 'link_copied' }),
         'the notice of a copied link was not sent'
       );
-      const after = await readAccount(request.server, realm.id, context.userId, context.tx);
-      const user = answerChange(request, reply, before, after, { delivery: 'copy', kind });
+      const after = await readAccount(
+        request.server,
+        realm.id,
+        context.userId,
+        context.tx
+      );
+      const user = answerChange(request, reply, before, after, {
+        delivery: 'copy',
+        kind,
+      });
       return {
         user,
         link: {
@@ -488,19 +556,26 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       const address = normalizeEmail(request.body.email);
       const old = contactAddressOf(before.state);
       if (address === old) {
-        reply.header('cache-control', 'no-store').header('etag', accountEntityTag(before.state));
+        reply
+          .header('cache-control', 'no-store')
+          .header('etag', accountEntityTag(before.state));
         return before.user;
       }
       const actor = adminEventActor(caller);
       let credentialId: string | undefined;
-      if (before.state.credentials.some((credential) => credential.type === 'password')) {
+      if (
+        before.state.credentials.some(
+          (credential) => credential.type === 'password'
+        )
+      ) {
         try {
-          credentialId = await request.server.repositories.userCredentials.changePasswordIdentifier(
-            realm.id,
-            userId,
-            address,
-            tx
-          );
+          credentialId =
+            await request.server.repositories.userCredentials.changePasswordIdentifier(
+              realm.id,
+              userId,
+              address,
+              tx
+            );
         } catch (error) {
           if (isUniqueViolation(error)) {
             throw new AccountAdministrationConflictError('identifier_taken');
@@ -508,10 +583,13 @@ export function credentialRoutes(fastify: FastifyInstance): void {
           throw error;
         }
         if (credentialId === undefined) {
-          throw new Error('a locked password credential could not change its address');
+          throw new Error(
+            'a locked password credential could not change its address'
+          );
         }
       } else {
-        if (!before.state.enabled) throw new AccountAdministrationConflictError('account_disabled');
+        if (!before.state.enabled)
+          throw new AccountAdministrationConflictError('account_disabled');
         if (!(await realmCanMail(request, realm.id))) {
           throw new AccountAdministrationConflictError('mail_unavailable');
         }
@@ -560,12 +638,15 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         tasks,
         realm,
         old,
-        () => ({ template: 'admin_account_change', change: 'identifier_changed' }),
+        () => ({
+          template: 'admin_account_change',
+          change: 'identifier_changed',
+        }),
         'the notice of a changed address was not sent'
       );
       // A reset or a sign-in under way, a code sent to the old address
       // included, stops at its next round.
-      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId });
+      await cutSignIns(request, tasks, { realmId: realm.id, userId });
       const after = await readAccount(request.server, realm.id, userId, tx);
       return answerChange(request, reply, before, after);
     }
@@ -577,7 +658,10 @@ export function credentialRoutes(fastify: FastifyInstance): void {
    * the commit, and the notice `notice` gives for what was removed.
    */
   const removal =
-    (operation: AdminOperation, targetOf: (request: FastifyRequest) => RemovalTarget) =>
+    (
+      operation: AdminOperation,
+      targetOf: (request: FastifyRequest) => RemovalTarget
+    ) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
       const caller = requestAdminCaller(request);
       const realm = caller.targetRealm;
@@ -602,7 +686,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       }
       const ended = await endEverySession(request, context, actor);
       // A sign-in under way that proved the credential finishes nothing.
-      cutSignInsAfterCommit(request, tasks, account, { actor, ended });
+      await cutSignIns(request, tasks, account, { actor, ended });
       const { credential } = outcome;
       const server = request.server;
       mailAfterCommit(
@@ -614,7 +698,9 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         'the notice of a removed credential was not sent'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);
-      return answerChange(request, reply, before, after, { removed: credential.id });
+      return answerChange(request, reply, before, after, {
+        removed: credential.id,
+      });
     };
 
   const removalSchema = (
@@ -705,11 +791,12 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       const { userId, tx } = context;
       const before = await lockedAccount(request, context);
       refuseCredentialChange(before.state);
-      const deleted = await request.server.repositories.userRecoveryCodes.deleteSetAsAdmin(
-        realm.id,
-        userId,
-        tx
-      );
+      const deleted =
+        await request.server.repositories.userRecoveryCodes.deleteSetAsAdmin(
+          realm.id,
+          userId,
+          tx
+        );
       if (deleted === 0) throw new NotFoundError('RecoveryCodes', userId);
       const actor = adminEventActor(caller);
       await emitUserEvent(
@@ -719,13 +806,21 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         { tx, realmId: realm.id, userId, actor }
       );
       const ended = await endEverySession(request, context, actor);
-      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId }, { actor, ended });
+      await cutSignIns(
+        request,
+        tasks,
+        { realmId: realm.id, userId },
+        { actor, ended }
+      );
       mailAfterCommit(
         request,
         tasks,
         realm,
         contactAddressOf(before.state),
-        () => ({ template: 'admin_account_change', change: 'recovery_codes_removed' }),
+        () => ({
+          template: 'admin_account_change',
+          change: 'recovery_codes_removed',
+        }),
         'the notice of removed recovery codes was not sent'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);

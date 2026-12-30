@@ -55,7 +55,9 @@ export function previewScopePatch(
 ): ScopePatchPreview {
   const update = registry.get(SCOPE_OPERATION_IDS.update);
   if (update === undefined) {
-    throw new Error(`The admin operation registry holds no ${SCOPE_OPERATION_IDS.update}`);
+    throw new Error(
+      `The admin operation registry holds no ${SCOPE_OPERATION_IDS.update}`
+    );
   }
   const settings = applyScopePatch(state, body);
   const classification = classifyRequest(

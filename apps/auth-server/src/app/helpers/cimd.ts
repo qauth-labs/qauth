@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 
-import { type EgressError, isEgressError } from '@qauth-labs/fastify-plugin-egress';
+import {
+  type EgressError,
+  isEgressError,
+} from '@qauth-labs/fastify-plugin-egress';
 import { InvalidClientError } from '@qauth-labs/shared-errors';
 import {
   backchannelLogoutUriProblem,
@@ -342,7 +345,10 @@ function throwFirstError(findings: readonly CimdRuleFinding[]): void {
 export function cimdTokenEndpointAuthMethod(
   doc: Pick<
     CimdDocument,
-    'token_endpoint_auth_methods_supported' | 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'
+    | 'token_endpoint_auth_methods_supported'
+    | 'token_endpoint_auth_method'
+    | 'jwks'
+    | 'jwks_uri'
   >
 ): CimdAuthMethod {
   const { findings, method } = cimdAuthMethodFindings(doc);
@@ -360,7 +366,10 @@ export function cimdTokenEndpointAuthMethod(
  * string comparison (RFC 3986 §6.2.1), as -03 asks. `resolveClient` also
  * refuses the identifier of a protected resource registered in the realm.
  */
-export function isConfusableCimdClientId(clientId: string, realmIssuer: string | null): boolean {
+export function isConfusableCimdClientId(
+  clientId: string,
+  realmIssuer: string | null
+): boolean {
   if (clientId === realmIssuer) return true;
   if (env.ID_JAG_ENABLED !== true) return false;
   // As the ID-JAG verifier reads its trust list (`resolveIssuerIdentifier`):
@@ -388,7 +397,9 @@ export function enforceTrustPolicy(host: string, policy: CimdPolicy): void {
     throw new InvalidClientError('client_id host is on the CIMD denylist');
   }
   if (refusal === 'not_trusted') {
-    throw new InvalidClientError('client_id host is not in the CIMD trust allowlist');
+    throw new InvalidClientError(
+      'client_id host is not in the CIMD trust allowlist'
+    );
   }
 }
 
@@ -397,7 +408,9 @@ export function enforceTrustPolicy(host: string, policy: CimdPolicy): void {
  * clamp to the configured min(default)/max bounds. Returns a TTL in
  * seconds. `no-store` / `no-cache` → 0 (do not cache).
  */
-export function resolveCacheTtlSeconds(headers: Record<string, string>): number {
+export function resolveCacheTtlSeconds(
+  headers: Record<string, string>
+): number {
   const cacheControl = headers['cache-control'];
   if (cacheControl) {
     const cc = cacheControl.toLowerCase();
@@ -434,7 +447,11 @@ function cacheKey(clientId: string, prefix = CIMD_CACHE_PREFIX): string {
  * any it may never list.
  */
 export function cimdRuleOptions(): CimdDocumentRuleOptions {
-  return { allowedRedirectSchemes: allowedRedirectUriSchemes(env.REDIRECT_URI_CUSTOM_SCHEMES) };
+  return {
+    allowedRedirectSchemes: allowedRedirectUriSchemes(
+      env.REDIRECT_URI_CUSTOM_SCHEMES
+    ),
+  };
 }
 
 /**
@@ -494,9 +511,15 @@ export function toCimdClientInsert(
   const { findings, client } = cimdClientFindings(doc, cimdRuleOptions());
   throwFirstError(findings);
   if (client === undefined) throw new InvalidClientError();
-  const usesPrivateKeyJwt = client.tokenEndpointAuthMethod === 'private_key_jwt';
-  const { grantTypes, responseTypes, redirectUris, postLogoutRedirectUris, backchannelLogoutUri } =
-    client;
+  const usesPrivateKeyJwt =
+    client.tokenEndpointAuthMethod === 'private_key_jwt';
+  const {
+    grantTypes,
+    responseTypes,
+    redirectUris,
+    postLogoutRedirectUris,
+    backchannelLogoutUri,
+  } = client;
 
   return {
     realmId,
@@ -508,12 +531,14 @@ export function toCimdClientInsert(
     postLogoutRedirectUris,
     backchannelLogoutUri,
     backchannelLogoutSessionRequired:
-      backchannelLogoutUri !== null && doc.backchannel_logout_session_required === true,
+      backchannelLogoutUri !== null &&
+      doc.backchannel_logout_session_required === true,
     grantTypes,
     responseTypes,
     tokenEndpointAuthMethod: usesPrivateKeyJwt ? 'private_key_jwt' : 'none',
     jwks: usesPrivateKeyJwt && doc.jwks !== undefined ? doc.jwks : null,
-    jwksUri: usesPrivateKeyJwt && doc.jwks_uri !== undefined ? doc.jwks_uri : null,
+    jwksUri:
+      usesPrivateKeyJwt && doc.jwks_uri !== undefined ? doc.jwks_uri : null,
     requirePkce: true,
     enabled: true,
     // NOT OWNABLE, not merely unowned — ADR-012 §3. The `ON CONFLICT` set in
@@ -607,9 +632,15 @@ async function writeCache(
  * #1178), so a later transient failure cannot bring back a document that was
  * refused since.
  */
-async function dropCache(fastify: FastifyInstance, clientId: string): Promise<void> {
+async function dropCache(
+  fastify: FastifyInstance,
+  clientId: string
+): Promise<void> {
   try {
-    await fastify.redis.del(cacheKey(clientId), cacheKey(clientId, CIMD_LAST_VALID_PREFIX));
+    await fastify.redis.del(
+      cacheKey(clientId),
+      cacheKey(clientId, CIMD_LAST_VALID_PREFIX)
+    );
   } catch {
     // Best-effort: both copies expire on their own.
   }
@@ -619,7 +650,9 @@ async function dropCache(fastify: FastifyInstance, clientId: string): Promise<vo
 function isTransientEgressFailure(err: EgressError): boolean {
   return (
     err.outcome === 'failed' &&
-    (err.reason === 'timeout' || err.reason === 'network' || err.reason === 'busy')
+    (err.reason === 'timeout' ||
+      err.reason === 'network' ||
+      err.reason === 'busy')
   );
 }
 
@@ -713,7 +746,11 @@ export async function fetchAndValidateCimdDocument(
     detail: string,
     Failure: typeof CimdTransientFailure = CimdTransientFailure
   ): Promise<CimdDocument> => {
-    const lastValid = await readCache(fastify, clientId, CIMD_LAST_VALID_PREFIX);
+    const lastValid = await readCache(
+      fastify,
+      clientId,
+      CIMD_LAST_VALID_PREFIX
+    );
     if (lastValid) {
       fastify.log.warn(
         { clientId, reason: detail },
@@ -744,8 +781,15 @@ export async function fetchAndValidateCimdDocument(
       return transient(`CIMD document fetch failed: ${err.reason}`);
     // The address of a name is what the answer must not tell. One written in
     // the `client_id` itself is no news to the caller: it is refused for good.
-    if (err.outcome === 'blocked' && err.reason === 'address' && !isAddressLiteral(host)) {
-      return transient(`CIMD fetch blocked: ${err.message}`, CimdAddressFailure);
+    if (
+      err.outcome === 'blocked' &&
+      err.reason === 'address' &&
+      !isAddressLiteral(host)
+    ) {
+      return transient(
+        `CIMD fetch blocked: ${err.message}`,
+        CimdAddressFailure
+      );
     }
     // Distinguish in the error chain for the caller's audit log, but still
     // present invalid_client to the client.
@@ -762,7 +806,9 @@ export async function fetchAndValidateCimdDocument(
     if (isTransientStatus(result.status)) {
       return transient(`CIMD document fetch returned ${result.status}`);
     }
-    return terminal(new InvalidClientError(`CIMD document fetch returned ${result.status}`));
+    return terminal(
+      new InvalidClientError(`CIMD document fetch returned ${result.status}`)
+    );
   }
 
   let json: unknown;
@@ -784,10 +830,15 @@ export async function fetchAndValidateCimdDocument(
     return terminal(new CimdClientIdMismatchError());
   }
   if (read.document === undefined) {
-    return terminal(new InvalidClientError('CIMD document is missing required fields'));
+    return terminal(
+      new InvalidClientError('CIMD document is missing required fields')
+    );
   }
 
-  const document = await withRegistrableBackchannelLogoutUri(fastify, read.document);
+  const document = await withRegistrableBackchannelLogoutUri(
+    fastify,
+    read.document
+  );
   // A document QAuth cannot materialise is invalid, and an invalid document
   // is never cached (CIMD -03 §6.2): its redirect URIs, its grant and
   // response types and its authentication method (-03 §5) are checked before

@@ -48,14 +48,21 @@ export const LIST_UNSHOWABLE_USAGE =
  * database unreachable or failing, the realm not found). An upgrade script
  * can so stop on `1`.
  */
-export const LIST_UNSHOWABLE_EXIT = { none: 0, found: 1, usage: 2, cannotRun: 3 } as const;
+export const LIST_UNSHOWABLE_EXIT = {
+  none: 0,
+  found: 1,
+  usage: 2,
+  cannotRun: 3,
+} as const;
 
 /**
  * Parse `[--realm=<name>]` from `process.argv`. Returns null on an unknown
  * flag or an empty realm name, so the caller prints the usage instead of
  * guessing.
  */
-export function parseListUnshowableArgs(argv: readonly string[]): ListUnshowableArgs | null {
+export function parseListUnshowableArgs(
+  argv: readonly string[]
+): ListUnshowableArgs | null {
   let realm: string | undefined;
   for (const arg of argv.slice(2)) {
     if (arg.startsWith('--realm=')) {
@@ -124,7 +131,8 @@ export const REDIRECT_URI_FIXES: Readonly<Record<RedirectUriSource, string>> = {
     'operator-provisioned: replace the URI in its seed manifest entry and run ' +
     'db:seed-oauth-clients with --sync (or --rotate, which also issues a new secret), or update ' +
     'oauth_clients.redirect_uris by hand. Until then a manifest that names the URI is refused whole.',
-  developer: 'owned by a developer: its owner replaces the URI through PATCH /api/clients/:id.',
+  developer:
+    'owned by a developer: its owner replaces the URI through PATCH /api/clients/:id.',
   dynamic:
     'registered dynamically: such a client cannot change its redirect URIs, so it registers ' +
     'again with URIs registration accepts.',
@@ -156,7 +164,9 @@ function plural(count: number, one: string, many: string): string {
 }
 
 /** The report the CLI prints: one block per realm, one entry per client. */
-export function describeUnshowableRedirectUris(scan: UnshowableRedirectUriScan): string {
+export function describeUnshowableRedirectUris(
+  scan: UnshowableRedirectUriScan
+): string {
   if (scan.clients.length === 0) {
     return `No client holds ${LISTED} (${plural(scan.scanned, 'client', 'clients')} read).`;
   }
@@ -185,7 +195,9 @@ export function describeUnshowableRedirectUris(scan: UnshowableRedirectUriScan):
 function describeClient(client: ClientWithUnshowableRedirectUris): string[] {
   return [
     `  client ${quoted(client.clientId)} (${REGISTRATIONS[client.source]})`,
-    ...client.redirectUris.map((entry) => `    ${quoted(entry.uri)}: ${REASONS[entry.reason]}`),
+    ...client.redirectUris.map(
+      (entry) => `    ${quoted(entry.uri)}: ${REASONS[entry.reason]}`
+    ),
     `    To fix: ${REDIRECT_URI_FIXES[client.source]}`,
   ];
 }

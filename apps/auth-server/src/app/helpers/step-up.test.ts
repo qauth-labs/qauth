@@ -74,9 +74,9 @@ describe('isReservedAdminScope', () => {
 
 describe('elevatedScopes', () => {
   it('returns scopes not covered by prior consent, deduped + order-preserving', () => {
-    expect(elevatedScopes(['mcp:read', 'mcp:write', 'mcp:write'], ['mcp:read'])).toEqual([
-      'mcp:write',
-    ]);
+    expect(
+      elevatedScopes(['mcp:read', 'mcp:write', 'mcp:write'], ['mcp:read'])
+    ).toEqual(['mcp:write']);
   });
 
   it('returns empty when the request is fully within the prior grant', () => {
@@ -84,7 +84,10 @@ describe('elevatedScopes', () => {
   });
 
   it('treats an empty prior consent as everything being elevated', () => {
-    expect(elevatedScopes(['mcp:read', 'mcp:write'], [])).toEqual(['mcp:read', 'mcp:write']);
+    expect(elevatedScopes(['mcp:read', 'mcp:write'], [])).toEqual([
+      'mcp:read',
+      'mcp:write',
+    ]);
   });
 });
 
@@ -175,7 +178,11 @@ describe('evaluateStepUp', () => {
     });
     expect(stale.requiresFreshLogin).toBe(true);
 
-    const fresh = evaluateStepUp({ ...base, prompt: 'login', authTimeMs: NOW - 1000 });
+    const fresh = evaluateStepUp({
+      ...base,
+      prompt: 'login',
+      authTimeMs: NOW - 1000,
+    });
     expect(fresh.requiresFreshLogin).toBe(false);
   });
 
@@ -221,7 +228,11 @@ describe('evaluateStepUp', () => {
     });
     expect(exceeded.requiresFreshLogin).toBe(true);
 
-    const within = evaluateStepUp({ ...base, maxAgeSeconds: 60, authTimeMs: NOW - 30 * 1000 });
+    const within = evaluateStepUp({
+      ...base,
+      maxAgeSeconds: 60,
+      authTimeMs: NOW - 30 * 1000,
+    });
     expect(within.requiresFreshLogin).toBe(false);
   });
 
@@ -307,12 +318,18 @@ describe('evaluateStepUp', () => {
     });
 
     it('enforced (staging/production): dangerous scope forces fresh login', () => {
-      const d = evaluateStepUp({ ...staleDangerous, enforceDangerousStepUp: true });
+      const d = evaluateStepUp({
+        ...staleDangerous,
+        enforceDangerousStepUp: true,
+      });
       expect(d.requiresFreshLogin).toBe(true);
     });
 
     it('relaxed (development): the AUTOMATIC dangerous-scope step-up is not forced', () => {
-      const d = evaluateStepUp({ ...staleDangerous, enforceDangerousStepUp: false });
+      const d = evaluateStepUp({
+        ...staleDangerous,
+        enforceDangerousStepUp: false,
+      });
       // The scope is still classified dangerous (for audit), but the server no
       // longer forces a fresh login off that classification in development.
       expect(d.dangerous).toEqual(['agent:exec']);
@@ -344,13 +361,21 @@ describe('evaluateStepUp', () => {
     const stale = { ...base, authTimeMs: NOW - 10 * 60_000 };
 
     it('asks for a fresh login on a sign-in older than the window, as prompt=login does', () => {
-      expect(evaluateStepUp({ ...stale, forceFreshLogin: true }).requiresFreshLogin).toBe(true);
-      expect(evaluateStepUp({ ...stale, forceFreshLogin: false }).requiresFreshLogin).toBe(false);
+      expect(
+        evaluateStepUp({ ...stale, forceFreshLogin: true }).requiresFreshLogin
+      ).toBe(true);
+      expect(
+        evaluateStepUp({ ...stale, forceFreshLogin: false }).requiresFreshLogin
+      ).toBe(false);
       expect(evaluateStepUp(stale).requiresFreshLogin).toBe(false);
     });
 
     it('accepts a sign-in within the window, so the return trip ends', () => {
-      const d = evaluateStepUp({ ...base, authTimeMs: NOW - 60_000, forceFreshLogin: true });
+      const d = evaluateStepUp({
+        ...base,
+        authTimeMs: NOW - 60_000,
+        forceFreshLogin: true,
+      });
       expect(d.requiresFreshLogin).toBe(false);
     });
 
@@ -367,7 +392,11 @@ describe('evaluateStepUp', () => {
     });
 
     it('holds for a development client too, unlike the dangerous-scope rule', () => {
-      const d = evaluateStepUp({ ...stale, enforceDangerousStepUp: false, forceFreshLogin: true });
+      const d = evaluateStepUp({
+        ...stale,
+        enforceDangerousStepUp: false,
+        forceFreshLogin: true,
+      });
       expect(d.requiresFreshLogin).toBe(true);
     });
   });
@@ -386,12 +415,16 @@ describe('stepUpErrorForPromptNone', () => {
 
   it('returns login_required when a fresh login is needed (takes precedence)', () => {
     expect(
-      stepUpErrorForPromptNone(decision({ requiresFreshLogin: true, requiresConsent: true }))
+      stepUpErrorForPromptNone(
+        decision({ requiresFreshLogin: true, requiresConsent: true })
+      )
     ).toBe('login_required');
   });
 
   it('returns consent_required when only consent is needed', () => {
-    expect(stepUpErrorForPromptNone(decision({ requiresConsent: true }))).toBe('consent_required');
+    expect(stepUpErrorForPromptNone(decision({ requiresConsent: true }))).toBe(
+      'consent_required'
+    );
   });
 
   it('returns null when no interaction is required (request may proceed)', () => {

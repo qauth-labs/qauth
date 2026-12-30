@@ -20,7 +20,11 @@ import {
   UPSTREAM_FAILURE_REASONS,
   type UpstreamFailureReason,
 } from './contract.js';
-import type { AssuranceLevel, UserAttribute, VerifiedIdentity } from './credential-provider.js';
+import type {
+  AssuranceLevel,
+  UserAttribute,
+  VerifiedIdentity,
+} from './credential-provider.js';
 import { AuthMethodFaultError } from './errors.js';
 
 /**
@@ -46,8 +50,9 @@ const ASSURANCE_LEVELS: readonly [AssuranceLevel, ...AssuranceLevel[]] = [
  * `text` refuses) and the other C0 controls and DEL, but tab, line feed and
  * carriage return, which a postal address may hold.
  */
-// eslint-disable-next-line no-control-regex -- matching control characters is the point
-const VALUE_CONTROL_CHARACTER = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const VALUE_CONTROL_CHARACTER =
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 /** A C0 or C1 control character, or DEL. */
 // eslint-disable-next-line no-control-regex -- matching control characters is the point
@@ -59,7 +64,9 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
  *
  * @experimental
  */
-export type UpstreamStepFailureReason = UpstreamFailureReason | 'verification_refused';
+export type UpstreamStepFailureReason =
+  | UpstreamFailureReason
+  | 'verification_refused';
 
 /**
  * How the upstream step ended, as the sign-in flow acts on it:
@@ -105,17 +112,28 @@ export async function startUpstreamStep<TConfig, TTransaction>(
 ): Promise<UpstreamStart<TTransaction>> {
   const answer: unknown = await method.start(request, context);
   if (typeof answer !== 'object' || answer === null) {
-    throw new AuthMethodFaultError(method.type, 'start() did not answer an object');
+    throw new AuthMethodFaultError(
+      method.type,
+      'start() did not answer an object'
+    );
   }
-  const { redirectTo, transaction, binding } = answer as Record<string, unknown>;
+  const { redirectTo, transaction, binding } = answer as Record<
+    string,
+    unknown
+  >;
   const redirectProblem = upstreamRedirectProblem(redirectTo);
   if (redirectProblem !== undefined) {
-    throw new AuthMethodFaultError(method.type, `start() answered ${redirectProblem}`);
+    throw new AuthMethodFaultError(
+      method.type,
+      `start() answered ${redirectProblem}`
+    );
   }
   // An object: the host tells "no transaction" apart by its absence, so a
   // transaction that is null, a string or a list could read as none.
   const stored =
-    typeof transaction === 'object' && transaction !== null && !Array.isArray(transaction)
+    typeof transaction === 'object' &&
+    transaction !== null &&
+    !Array.isArray(transaction)
       ? storableTransaction(transaction)
       : undefined;
   if (stored === undefined) {
@@ -133,13 +151,20 @@ export async function startUpstreamStep<TConfig, TTransaction>(
       `start() answered a redirect longer than ${MAX_UPSTREAM_REDIRECT_LENGTH} characters`
     );
   }
-  if (typeof binding !== 'string' || !AUTH_METHOD_BINDING_PATTERN.test(binding)) {
+  if (
+    typeof binding !== 'string' ||
+    !AUTH_METHOD_BINDING_PATTERN.test(binding)
+  ) {
     throw new AuthMethodFaultError(
       method.type,
       'start() answered a binding that is not 22 to 512 base64url characters'
     );
   }
-  return Object.freeze({ redirectTo: href, transaction: stored as TTransaction, binding });
+  return Object.freeze({
+    redirectTo: href,
+    transaction: stored as TTransaction,
+    binding,
+  });
 }
 
 /**
@@ -172,7 +197,10 @@ export function presentedUpstreamBinding(
  *
  * @experimental
  */
-export function upstreamBindingMatches(expected: unknown, presented: unknown): boolean {
+export function upstreamBindingMatches(
+  expected: unknown,
+  presented: unknown
+): boolean {
   return (
     typeof expected === 'string' &&
     typeof presented === 'string' &&
@@ -199,7 +227,8 @@ function constantTimeEquals(left: string, right: string): boolean {
  *
  * @experimental
  */
-export const DEFAULT_UPSTREAM_MAX_ASSURANCE: AssuranceLevel = ASSURANCE_LEVELS[0];
+export const DEFAULT_UPSTREAM_MAX_ASSURANCE: AssuranceLevel =
+  ASSURANCE_LEVELS[0];
 
 /**
  * Options of {@link completeUpstreamStep}.
@@ -244,7 +273,9 @@ export async function completeUpstreamStep(
 ): Promise<UpstreamStepCompletion> {
   const maxAssurance = options.maxAssurance ?? DEFAULT_UPSTREAM_MAX_ASSURANCE;
   if (!ASSURANCE_LEVELS.includes(maxAssurance)) {
-    throw new TypeError(`maxAssurance must be one of ${ASSURANCE_LEVELS.join(', ')}`);
+    throw new TypeError(
+      `maxAssurance must be one of ${ASSURANCE_LEVELS.join(', ')}`
+    );
   }
   // A fault the route mount caught (a handler that threw, a bounce that went
   // wrong, a context that could not be built) arrives as the outcome, so it
@@ -252,12 +283,19 @@ export async function completeUpstreamStep(
   if (outcome instanceof AuthMethodFaultError) {
     throw outcome.methodType === method.type
       ? outcome
-      : new AuthMethodFaultError(method.type, 'the callback answered a fault of another method', {
-          cause: outcome,
-        });
+      : new AuthMethodFaultError(
+          method.type,
+          'the callback answered a fault of another method',
+          {
+            cause: outcome,
+          }
+        );
   }
   if (typeof outcome !== 'object' || outcome === null) {
-    throw new AuthMethodFaultError(method.type, 'the callback did not answer an outcome');
+    throw new AuthMethodFaultError(
+      method.type,
+      'the callback did not answer an outcome'
+    );
   }
   const { kind } = outcome as Record<string, unknown>;
   if (kind === 'declined') return Object.freeze({ kind: 'declined' });
@@ -269,7 +307,10 @@ export async function completeUpstreamStep(
         `the callback failed with a reason outside ${UPSTREAM_FAILURE_REASONS.join(', ')}`
       );
     }
-    return Object.freeze({ kind: 'failed', reason: reason as UpstreamFailureReason });
+    return Object.freeze({
+      kind: 'failed',
+      reason: reason as UpstreamFailureReason,
+    });
   }
   if (kind !== 'result' || !('result' in outcome)) {
     throw new AuthMethodFaultError(
@@ -282,7 +323,11 @@ export async function completeUpstreamStep(
   try {
     identity = await method.verify((outcome as { result: unknown }).result);
   } catch (cause) {
-    return Object.freeze({ kind: 'failed', reason: 'verification_refused', cause } as const);
+    return Object.freeze({
+      kind: 'failed',
+      reason: 'verification_refused',
+      cause,
+    } as const);
   }
   const checked = checkedIdentity(method.type, identity, maxAssurance);
 
@@ -290,7 +335,9 @@ export async function completeUpstreamStep(
   try {
     attributes = method.extractAttributes(checked);
   } catch (cause) {
-    throw new AuthMethodFaultError(method.type, 'extractAttributes() threw', { cause });
+    throw new AuthMethodFaultError(method.type, 'extractAttributes() threw', {
+      cause,
+    });
   }
   return Object.freeze({
     kind: 'identity',
@@ -317,7 +364,8 @@ export function upstreamRedirectProblem(value: unknown): string | undefined {
     return 'a redirect that is not an absolute URL';
   }
   if (url.protocol !== 'https:') return 'a redirect that is not https';
-  if (url.username !== '' || url.password !== '') return 'a redirect with credentials';
+  if (url.username !== '' || url.password !== '')
+    return 'a redirect with credentials';
   if (value.includes('#')) return 'a redirect with a fragment';
   return undefined;
 }
@@ -343,9 +391,11 @@ function frozenJsonCopy(value: unknown, maxBytes: number): unknown {
 
 function isJsonData(value: unknown, depth: number): boolean {
   if (depth > 16) return false;
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return true;
   if (typeof value === 'number') return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every((item) => isJsonData(item, depth + 1));
+  if (Array.isArray(value))
+    return value.every((item) => isJsonData(item, depth + 1));
   if (typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value) as unknown;
   if (prototype !== Object.prototype && prototype !== null) return false;
@@ -366,12 +416,12 @@ function checkedIdentity(
   identity: unknown,
   maxAssurance: AssuranceLevel
 ): VerifiedIdentity {
-  const fault = (problem: string) => new AuthMethodFaultError(type, `verify() resolved ${problem}`);
-  if (typeof identity !== 'object' || identity === null) throw fault('something not an object');
-  const { externalSub, assuranceLevel, rawClaims, authenticatedAt } = identity as Record<
-    string,
-    unknown
-  >;
+  const fault = (problem: string) =>
+    new AuthMethodFaultError(type, `verify() resolved ${problem}`);
+  if (typeof identity !== 'object' || identity === null)
+    throw fault('something not an object');
+  const { externalSub, assuranceLevel, rawClaims, authenticatedAt } =
+    identity as Record<string, unknown>;
   if (
     typeof externalSub !== 'string' ||
     externalSub.length === 0 ||
@@ -387,7 +437,9 @@ function checkedIdentity(
     throw fault(`an assuranceLevel outside ${ASSURANCE_LEVELS.join(', ')}`);
   }
   const claims =
-    typeof rawClaims === 'object' && rawClaims !== null && !Array.isArray(rawClaims)
+    typeof rawClaims === 'object' &&
+    rawClaims !== null &&
+    !Array.isArray(rawClaims)
       ? frozenJsonCopy(rawClaims, MAX_AUTH_METHOD_RAW_CLAIMS_BYTES)
       : undefined;
   if (claims === undefined) {
@@ -403,18 +455,31 @@ function checkedIdentity(
   }
   return Object.freeze({
     externalSub,
-    assuranceLevel: lowerAssurance(assuranceLevel as AssuranceLevel, maxAssurance),
+    assuranceLevel: lowerAssurance(
+      assuranceLevel as AssuranceLevel,
+      maxAssurance
+    ),
     rawClaims: claims as Record<string, unknown>,
-    ...(authenticatedAt === undefined ? {} : { authenticatedAt: authenticatedAt as number }),
+    ...(authenticatedAt === undefined
+      ? {}
+      : { authenticatedAt: authenticatedAt as number }),
   });
 }
 
 /** The lower of two assurance levels. */
-function lowerAssurance(level: AssuranceLevel, ceiling: AssuranceLevel): AssuranceLevel {
-  return ASSURANCE_LEVELS.indexOf(level) <= ASSURANCE_LEVELS.indexOf(ceiling) ? level : ceiling;
+function lowerAssurance(
+  level: AssuranceLevel,
+  ceiling: AssuranceLevel
+): AssuranceLevel {
+  return ASSURANCE_LEVELS.indexOf(level) <= ASSURANCE_LEVELS.indexOf(ceiling)
+    ? level
+    : ceiling;
 }
 
-function checkedAttributes(type: string, attributes: unknown): readonly UserAttribute[] {
+function checkedAttributes(
+  type: string,
+  attributes: unknown
+): readonly UserAttribute[] {
   const fault = (problem: string) =>
     new AuthMethodFaultError(type, `extractAttributes() returned ${problem}`);
   if (!Array.isArray(attributes)) throw fault('something not a list');
@@ -423,12 +488,21 @@ function checkedAttributes(type: string, attributes: unknown): readonly UserAttr
   // the method controls, so a list whose species hands back other objects
   // (an attribute under `wallet`, say) would skip every check below.
   const length: unknown = attributes.length;
-  if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0) {
+  if (
+    typeof length !== 'number' ||
+    !Number.isSafeInteger(length) ||
+    length < 0
+  ) {
     throw fault('a list whose length is not a count');
   }
   const checked: UserAttribute[] = [];
   for (let index = 0; index < length; index += 1) {
-    checked[index] = checkedAttribute(type, attributes[index] as unknown, index, fault);
+    checked[index] = checkedAttribute(
+      type,
+      attributes[index] as unknown,
+      index,
+      fault
+    );
   }
   return Object.freeze(checked);
 }
@@ -442,12 +516,17 @@ function checkedAttribute(
   if (typeof attribute !== 'object' || attribute === null) {
     throw fault(`an attribute [${index}] that is not an object`);
   }
-  const { source, attrKey, attrValue, verified, expiresAt } = attribute as Record<string, unknown>;
+  const { source, attrKey, attrValue, verified, expiresAt } =
+    attribute as Record<string, unknown>;
   // The source must be the method's own type: a method cannot write
   // attributes under another source, such as `wallet`, which outranks every
   // other in claim resolution.
-  if (source !== type) throw fault(`an attribute [${index}] whose source is not ${type}`);
-  if (typeof attrKey !== 'string' || !AUTH_METHOD_ATTRIBUTE_KEY_PATTERN.test(attrKey)) {
+  if (source !== type)
+    throw fault(`an attribute [${index}] whose source is not ${type}`);
+  if (
+    typeof attrKey !== 'string' ||
+    !AUTH_METHOD_ATTRIBUTE_KEY_PATTERN.test(attrKey)
+  ) {
     throw fault(
       `an attribute [${index}] whose key does not match ${AUTH_METHOD_ATTRIBUTE_KEY_PATTERN.source}`
     );
@@ -501,7 +580,7 @@ function dateTime(value: unknown): number {
  * ill-formed strings could be stored as one: two subjects, one account.
  */
 function isWellFormed(value: string): boolean {
-  return (String.prototype as unknown as { isWellFormed(this: string): boolean }).isWellFormed.call(
-    value
-  );
+  return (
+    String.prototype as unknown as { isWellFormed(this: string): boolean }
+  ).isWellFormed.call(value);
 }

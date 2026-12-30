@@ -1,6 +1,10 @@
 import { asDpopKey, type DpopKey } from '../dpop.js';
 import { randomToken } from '../encoding.js';
-import { LOCK_SCRIPT, type SessionRedisClient, UNLOCK_SCRIPT } from '../session-store.js';
+import {
+  LOCK_SCRIPT,
+  type SessionRedisClient,
+  UNLOCK_SCRIPT,
+} from '../session-store.js';
 import { isStepName, type StepView } from './steps.js';
 
 /**
@@ -109,39 +113,58 @@ export interface FirstPartyRecord {
  */
 export interface FirstPartyStore {
   /** The record under `key`, or `undefined` when there is none or it expired. */
-  get(key: string): Promise<FirstPartyRecord | undefined> | FirstPartyRecord | undefined;
+  get(
+    key: string
+  ): Promise<FirstPartyRecord | undefined> | FirstPartyRecord | undefined;
   /** Keep `record` under `key` for `ttlSeconds`, in place of any record there. */
-  set(key: string, record: FirstPartyRecord, ttlSeconds: number): Promise<void> | void;
+  set(
+    key: string,
+    record: FirstPartyRecord,
+    ttlSeconds: number
+  ): Promise<void> | void;
   /**
    * Replace the record under `key` only while one is there, in one step:
    * `true` when it wrote, `false` when it is gone. A round writes its result
    * with it, so it never brings back a session that was signed out meanwhile.
    */
-  replace(key: string, record: FirstPartyRecord, ttlSeconds: number): Promise<boolean> | boolean;
+  replace(
+    key: string,
+    record: FirstPartyRecord,
+    ttlSeconds: number
+  ): Promise<boolean> | boolean;
   /**
    * Remove the record under `key` and return it, in one step, so a sign-out
    * sees every token it drops; `undefined` when there was none.
    */
-  delete(key: string): Promise<FirstPartyRecord | undefined> | FirstPartyRecord | undefined;
+  delete(
+    key: string
+  ): Promise<FirstPartyRecord | undefined> | FirstPartyRecord | undefined;
   /**
    * Take the lock of `key` for `ttlMs`, unless another holder has it: a token
    * to release it with, or `undefined`. A round holds it, so one round at a
    * time presents a session's handle, on every instance.
    */
-  lock(key: string, ttlMs: number): Promise<string | undefined> | string | undefined;
+  lock(
+    key: string,
+    ttlMs: number
+  ): Promise<string | undefined> | string | undefined;
   /** Release the lock of `key` if `token` still holds it. */
   unlock(key: string, token: string): Promise<void> | void;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const isString = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const isOptionalString = (value: unknown): boolean => value === undefined || isString(value);
+const isString = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '';
+const isOptionalString = (value: unknown): boolean =>
+  value === undefined || isString(value);
 const isTime = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
 /** `value` with its DPoP key read, or `undefined` when the key is not one. */
-function withKey(value: Record<string, unknown>): Record<string, unknown> | undefined {
+function withKey(
+  value: Record<string, unknown>
+): Record<string, unknown> | undefined {
   if (value['dpop'] === undefined) return value;
   const dpop = asDpopKey(value['dpop']);
   return dpop === undefined ? undefined : { ...value, dpop };
@@ -173,7 +196,9 @@ function asSignIn(value: unknown): PendingSignIn | undefined {
     isObject(step) &&
     isStepName(step['type']) &&
     Array.isArray(step['alternatives']) &&
-    step['alternatives'].every((entry) => isObject(entry) && isStepName(entry['type']))
+    step['alternatives'].every(
+      (entry) => isObject(entry) && isStepName(entry['type'])
+    )
     ? (pending as unknown as PendingSignIn)
     : undefined;
 }
@@ -194,7 +219,8 @@ function asTokens(value: unknown): FirstPartyTokens | undefined {
     (value['scope'] !== undefined && typeof value['scope'] !== 'string') ||
     (value['expiresAt'] !== undefined && !isTime(value['expiresAt'])) ||
     // Bound tokens with their key, and unbound ones without.
-    (value['tokenType'].toLowerCase() === 'dpop') !== (value['dpop'] !== undefined)
+    (value['tokenType'].toLowerCase() === 'dpop') !==
+      (value['dpop'] !== undefined)
   ) {
     return undefined;
   }
@@ -298,7 +324,8 @@ export function createMemoryFirstPartyStore(
     if (entries.size < maxEntries) return;
     if (entries === signedIn) {
       const now = Date.now();
-      for (const [key, entry] of entries) if (entry.until <= now) entries.delete(key);
+      for (const [key, entry] of entries)
+        if (entry.until <= now) entries.delete(key);
     }
     while (entries.size >= maxEntries) {
       const oldest = entries.keys().next().value;
@@ -387,7 +414,13 @@ export function createRedisFirstPartyStore(
       return parsed(await client.get(recordKey(key)));
     },
     async set(key, record, ttlSeconds) {
-      await client.eval(SET_SCRIPT, 1, recordKey(key), JSON.stringify(record), whole(ttlSeconds));
+      await client.eval(
+        SET_SCRIPT,
+        1,
+        recordKey(key),
+        JSON.stringify(record),
+        whole(ttlSeconds)
+      );
     },
     async replace(key, record, ttlSeconds) {
       const reply = await client.eval(
@@ -404,7 +437,13 @@ export function createRedisFirstPartyStore(
     },
     async lock(key, ttlMs) {
       const token = randomToken(16);
-      const reply = await client.eval(LOCK_SCRIPT, 1, lockKey(key), token, whole(ttlMs));
+      const reply = await client.eval(
+        LOCK_SCRIPT,
+        1,
+        lockKey(key),
+        token,
+        whole(ttlMs)
+      );
       return reply === 'OK' ? token : undefined;
     },
     async unlock(key, token) {

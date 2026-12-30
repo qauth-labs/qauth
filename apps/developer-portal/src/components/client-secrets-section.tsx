@@ -33,12 +33,18 @@ function formatTimestamp(value: number | string): string {
  * which the admin console shows too (#701), on the developer API's calls. A 409 of an add names
  * the two-secret limit, and one of a retire the client's only secret.
  */
-export function ClientSecretsSection({ client, onUnauthenticated }: ClientSecretsSectionProps) {
+export function ClientSecretsSection({
+  client,
+  onUnauthenticated,
+}: ClientSecretsSectionProps) {
   const { t } = useTranslator();
   const [state, setState] = useState<ClientSecretsState>({ status: 'loading' });
 
   /** A refused call as the panel takes it: a lapsed sign-in leaves the page, anything else is a message. */
-  function refused(error: ApiError, conflict: string): ClientAccessOutcome<never> {
+  function refused(
+    error: ApiError,
+    conflict: string
+  ): ClientAccessOutcome<never> {
     if (error.code === 'UNAUTHENTICATED') {
       onUnauthenticated();
       return { ok: false };
@@ -80,9 +86,16 @@ export function ClientSecretsSection({ client, onUnauthenticated }: ClientSecret
           onChanged={() => void refresh()}
           add={async (label) => {
             const result = await addClientSecretFn({
-              data: { clientId: client.id, ...(label === undefined ? {} : { label }) },
+              data: {
+                clientId: client.id,
+                ...(label === undefined ? {} : { label }),
+              },
             });
-            if (result.ok) return { ok: true, value: { clientSecret: result.data.clientSecret } };
+            if (result.ok)
+              return {
+                ok: true,
+                value: { clientSecret: result.data.clientSecret },
+              };
             return refused(result.error, t('ui.client-secrets.error.full'));
           }}
           retire={async (secret) => {

@@ -36,48 +36,50 @@ export interface DataAtRestConsumer {
 const OID4VP_REQUEST_STATE_LIFETIME_MS = 15 * 60 * 1000;
 
 /** Every consumer of the `data_at_rest` key. */
-export const DATA_AT_REST_CONSUMERS: readonly DataAtRestConsumer[] = Object.freeze(
-  [
-    {
-      contextPrefix: REALM_MAIL_SECRET_CONTEXT_PREFIX,
-      description: "A realm's mail transport secret, such as its SMTP password.",
-      longestLifetimeMs: null,
-    },
-    {
-      contextPrefix: UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
-      description: "An upstream OpenID Provider's client secret.",
-      longestLifetimeMs: null,
-    },
-    {
-      contextPrefix: AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
-      description: "A secret member of an AuthMethod plugin's configuration.",
-      longestLifetimeMs: null,
-    },
-    {
-      contextPrefix: TOTP_SECRET_CONTEXT_PREFIX,
-      description: "The shared secret of an account's authenticator app.",
-      longestLifetimeMs: null,
-    },
-    {
-      contextPrefix: DELIVERY_SECRET_CONTEXT_PREFIX,
-      description:
-        "A delivery destination's secret, such as an SSF receiver's Authorization header.",
-      longestLifetimeMs: null,
-    },
-    {
-      contextPrefix: ADMIN_SEALED_VALUE_CONTEXT_PREFIX,
-      description:
-        'A secret member of an admin operation, sealed before the request is filed; a filed request has no fixed end.',
-      longestLifetimeMs: null,
-    },
-    {
-      contextPrefix: OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
-      description:
-        "An OID4VP request state's ephemeral response key, which lives as long as the request.",
-      longestLifetimeMs: OID4VP_REQUEST_STATE_LIFETIME_MS,
-    },
-  ].map((consumer) => Object.freeze(consumer))
-);
+export const DATA_AT_REST_CONSUMERS: readonly DataAtRestConsumer[] =
+  Object.freeze(
+    [
+      {
+        contextPrefix: REALM_MAIL_SECRET_CONTEXT_PREFIX,
+        description:
+          "A realm's mail transport secret, such as its SMTP password.",
+        longestLifetimeMs: null,
+      },
+      {
+        contextPrefix: UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
+        description: "An upstream OpenID Provider's client secret.",
+        longestLifetimeMs: null,
+      },
+      {
+        contextPrefix: AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
+        description: "A secret member of an AuthMethod plugin's configuration.",
+        longestLifetimeMs: null,
+      },
+      {
+        contextPrefix: TOTP_SECRET_CONTEXT_PREFIX,
+        description: "The shared secret of an account's authenticator app.",
+        longestLifetimeMs: null,
+      },
+      {
+        contextPrefix: DELIVERY_SECRET_CONTEXT_PREFIX,
+        description:
+          "A delivery destination's secret, such as an SSF receiver's Authorization header.",
+        longestLifetimeMs: null,
+      },
+      {
+        contextPrefix: ADMIN_SEALED_VALUE_CONTEXT_PREFIX,
+        description:
+          'A secret member of an admin operation, sealed before the request is filed; a filed request has no fixed end.',
+        longestLifetimeMs: null,
+      },
+      {
+        contextPrefix: OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
+        description:
+          "An OID4VP request state's ephemeral response key, which lives as long as the request.",
+        longestLifetimeMs: OID4VP_REQUEST_STATE_LIFETIME_MS,
+      },
+    ].map((consumer) => Object.freeze(consumer))
+  );
 
 /**
  * How long a retired `data_at_rest` key must be kept, in ms: the longest

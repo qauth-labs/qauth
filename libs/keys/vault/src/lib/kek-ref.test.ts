@@ -4,12 +4,12 @@ import { formatKekRef, parseKekRef, transitKeyPath } from './kek-ref';
 
 describe('kekRef', () => {
   it('names the Transit key path and the version', () => {
-    expect(formatKekRef(transitKeyPath(undefined, 'transit', 'qauth-kek'), 3)).toBe(
-      'vault:transit/keys/qauth-kek#v3'
-    );
-    expect(formatKekRef(transitKeyPath('org/team-a', 'kek/transit', 'k@1'), 12)).toBe(
-      'vault:org/team-a/kek/transit/keys/k@1#v12'
-    );
+    expect(
+      formatKekRef(transitKeyPath(undefined, 'transit', 'qauth-kek'), 3)
+    ).toBe('vault:transit/keys/qauth-kek#v3');
+    expect(
+      formatKekRef(transitKeyPath('org/team-a', 'kek/transit', 'k@1'), 12)
+    ).toBe('vault:org/team-a/kek/transit/keys/k@1#v12');
   });
 
   it('reads back what it formats', () => {

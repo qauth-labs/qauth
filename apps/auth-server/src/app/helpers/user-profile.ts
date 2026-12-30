@@ -19,7 +19,10 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import { joinedNameOf } from './account-name';
-import { UnprocessableContentError, type UnprocessableField } from './api-request-errors';
+import {
+  UnprocessableContentError,
+  type UnprocessableField,
+} from './api-request-errors';
 
 /**
  * AN ACCOUNT'S PROFILE VALUES (ADR-020 fork E, issue #697): the values of the
@@ -55,7 +58,8 @@ type Transaction = Parameters<
 >[5];
 
 /** The message of a profile change the schema refuses. */
-export const PROFILE_CHANGE_REFUSED_MESSAGE = 'The profile change is not valid.';
+export const PROFILE_CHANGE_REFUSED_MESSAGE =
+  'The profile change is not valid.';
 
 /** What each refusal of a value says, after the member's path. */
 const REASON_TEXT: Readonly<Record<ProfileValueReason, string>> = {
@@ -72,7 +76,8 @@ const REASON_TEXT: Readonly<Record<ProfileValueReason, string>> = {
 export type RealmProfileField = RealmPolicies['userProfile']['fields'][number];
 
 /** A field of the realm's schema with its value on one account. */
-export type AccountProfileField<F extends ProfileField = RealmProfileField> = F & ProfileValue;
+export type AccountProfileField<F extends ProfileField = RealmProfileField> =
+  F & ProfileValue;
 
 /**
  * The realm's user profile schema: its fields, in the order a form shows
@@ -95,8 +100,12 @@ export async function profileFieldsOf(
  * a person registers is a `self_reported` row of `email`, which is the
  * address's, not a profile value.
  */
-export function profileRowsOf(rows: readonly ProfileAttributeRow[]): ProfileAttributeRow[] {
-  return rows.filter((row) => isProfileSource(row.source) && !isServerSetClaim(row.key));
+export function profileRowsOf(
+  rows: readonly ProfileAttributeRow[]
+): ProfileAttributeRow[] {
+  return rows.filter(
+    (row) => isProfileSource(row.source) && !isServerSetClaim(row.key)
+  );
 }
 
 /** Each field of the schema with its value among an account's attribute rows. */
@@ -126,13 +135,22 @@ export async function personalValuesOf(
   const values: [string, string][] = [];
   for (const field of fields) {
     const isName = field.name === DISPLAY_NAME_FIELD;
-    const value = isName ? assertedProfileValue(field, rows) : profileValueOf(field, rows).value;
+    const value = isName
+      ? assertedProfileValue(field, rows)
+      : profileValueOf(field, rows).value;
     if (typeof value === 'string') {
       values.push([field.name, value]);
     } else if (isName) {
-      const user = await server.repositories.users.findById(account.realmId, account.userId, tx);
+      const user = await server.repositories.users.findById(
+        account.realmId,
+        account.userId,
+        tx
+      );
       const given = user === undefined ? undefined : joinedNameOf(user);
-      if (given !== undefined && profileValueProblem(field, given) === undefined) {
+      if (
+        given !== undefined &&
+        profileValueProblem(field, given) === undefined
+      ) {
         values.push([field.name, given]);
       }
     }
@@ -141,7 +159,8 @@ export async function personalValuesOf(
 }
 
 /** A JSON Pointer segment (RFC 6901). */
-const pointerSegment = (segment: string) => segment.replaceAll('~', '~0').replaceAll('/', '~1');
+const pointerSegment = (segment: string) =>
+  segment.replaceAll('~', '~0').replaceAll('/', '~1');
 
 /**
  * A refused profile change as the `unprocessable_content` problem document
@@ -193,7 +212,11 @@ export async function changeProfile(
   const fields = await profileFieldsOf(server, realmId, tx);
   const { values, errors } = validateProfileChange(fields, change, editor);
   if (errors.length > 0) throw profileChangeRefusal(errors);
-  const rows = await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
+  const rows = await server.repositories.userAttributes.listForAccount(
+    realmId,
+    userId,
+    tx
+  );
   const changed = await writeProfileValues(server, {
     realmId,
     userId,
@@ -239,7 +262,9 @@ export async function writeProfileValues(
     const field = byName.get(name);
     if (field === undefined) continue;
     const held =
-      value === null ? profileValueOf(field, rows).value : assertedProfileValue(field, rows);
+      value === null
+        ? profileValueOf(field, rows).value
+        : assertedProfileValue(field, rows);
     if (held === value) continue;
     const written = await server.repositories.userAttributes.setProfileValue(
       realmId,

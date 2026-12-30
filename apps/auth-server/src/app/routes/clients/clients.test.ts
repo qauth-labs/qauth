@@ -7,7 +7,15 @@ import {
   NotFoundError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 
 // The routes import `config/env` (directly and through their helpers), which
 // validates required env at module load. Stub it so the unit run needs no real
@@ -20,7 +28,12 @@ vi.mock('../../../config/env', () => ({
     DEFAULT_REALM_NAME: 'master',
     REGISTER_CLIENT_RATE_LIMIT: 30,
     REGISTER_CLIENT_RATE_WINDOW: 60,
-    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: ['openid', 'profile', 'email', 'offline_access'],
+    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+    ],
     MAX_CLIENTS_PER_DEVELOPER: 3,
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
   },
@@ -34,14 +47,20 @@ const { managementGuards } = vi.hoisted(() => ({
   managementGuards: { read: vi.fn(), write: vi.fn() },
 }));
 vi.mock('../../helpers/management-token', () => ({
-  createRequireManagementJwt: (_fastify: unknown, operationClass: 'read' | 'write') =>
-    managementGuards[operationClass],
+  createRequireManagementJwt: (
+    _fastify: unknown,
+    operationClass: 'read' | 'write'
+  ) => managementGuards[operationClass],
 }));
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 import { defined } from '@qauth-labs/shared-testing/defined';
@@ -58,7 +77,10 @@ beforeEach(() => {
   emitUserEventMock.mockClear();
 });
 
-type RouteHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+type RouteHandler = (
+  request: FastifyRequest,
+  reply: FastifyReply
+) => Promise<unknown>;
 interface RouteOptions {
   preHandler?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   config?: {
@@ -104,11 +126,20 @@ const REALM = testRealm({
   id: 'realm-1',
   name: 'default',
   maxEnvironmentLaxity: 'development',
-  dynamicRegistrationAllowedScopes: ['openid', 'profile', 'email', 'offline_access'],
+  dynamicRegistrationAllowedScopes: [
+    'openid',
+    'profile',
+    'email',
+    'offline_access',
+  ],
 });
 
 function createReply() {
-  const state: { statusCode?: number; body?: unknown; headers: Record<string, string> } = {
+  const state: {
+    statusCode?: number;
+    body?: unknown;
+    headers: Record<string, string>;
+  } = {
     headers: {},
   };
   const reply: FastifyReply = {
@@ -154,9 +185,13 @@ function makeFastify() {
     withTypeProvider: () => chain,
     requireJwt: vi.fn(),
     // A transaction runs its work with a marker for the transaction (#606).
-    db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)) },
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)),
+    },
     passwordHasher: {
-      hashPassword: vi.fn(async (secret: string) => `argon2id$hash-of-${secret.slice(0, 8)}`),
+      hashPassword: vi.fn(
+        async (secret: string) => `argon2id$hash-of-${secret.slice(0, 8)}`
+      ),
       unmatchableHash: vi.fn(() => 'argon2id$unmatchable'),
     },
     repositories: {
@@ -187,7 +222,11 @@ function makeFastify() {
     // A realm with no policies yet is capped with its fill's list (#516).
     policyStore: {
       ofRealm: vi.fn(() => ({
-        policies: { registration: { dynamicRegistrationAllowedScopes: ['openid', 'profile'] } },
+        policies: {
+          registration: {
+            dynamicRegistrationAllowedScopes: ['openid', 'profile'],
+          },
+        },
       })),
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -202,7 +241,9 @@ function route(ctx: TestContext, key: string): RegisteredRoute {
   return r;
 }
 
-function authedRequest(overrides: Record<string, unknown> = {}): FastifyRequest {
+function authedRequest(
+  overrides: Record<string, unknown> = {}
+): FastifyRequest {
   return {
     jwtPayload: { sub: DEV_A },
     headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -265,7 +306,9 @@ describe('GET /api/clients route', () => {
     expect(ctx.routes.size).toBeGreaterThan(0);
     for (const [key, registered] of ctx.routes) {
       // A read needs the developer read scope, every other route the write one.
-      const expected = key.startsWith('GET ') ? managementGuards.read : managementGuards.write;
+      const expected = key.startsWith('GET ')
+        ? managementGuards.read
+        : managementGuards.write;
       expect(registered.options.preHandler, key).toBe(expected);
     }
   });
@@ -274,9 +317,9 @@ describe('GET /api/clients route', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.listByDeveloper as unknown as Mock).mockResolvedValue([
-      makeClientRow(),
-    ]);
+    (
+      fastify.repositories.oauthClients.listByDeveloper as unknown as Mock
+    ).mockResolvedValue([makeClientRow()]);
 
     const request = {
       jwtPayload: { sub: DEV_A },
@@ -288,10 +331,9 @@ describe('GET /api/clients route', () => {
     await defined(ctx.handler)(request, reply);
 
     // The caller's clients in the request's realm (#489).
-    expect(fastify.repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(
-      'realm-1',
-      DEV_A
-    );
+    expect(
+      fastify.repositories.oauthClients.listByDeveloper
+    ).toHaveBeenCalledWith('realm-1', DEV_A);
     expect(state.body).toEqual({
       clients: [
         {
@@ -326,7 +368,9 @@ describe('GET /api/clients route', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.listByDeveloper as unknown as Mock).mockResolvedValue([]);
+    (
+      fastify.repositories.oauthClients.listByDeveloper as unknown as Mock
+    ).mockResolvedValue([]);
 
     const request = {
       jwtPayload: { sub: DEV_A },
@@ -346,9 +390,10 @@ describe('GET /api/clients route', () => {
 
     // The repository is the isolation boundary: it is queried with the
     // caller's own developer id and returns only that developer's rows.
-    (fastify.repositories.oauthClients.listByDeveloper as unknown as Mock).mockImplementation(
-      async (_realmId: string, developerId: string) =>
-        developerId === DEV_A ? [makeClientRow({ developerId: DEV_A })] : []
+    (
+      fastify.repositories.oauthClients.listByDeveloper as unknown as Mock
+    ).mockImplementation(async (_realmId: string, developerId: string) =>
+      developerId === DEV_A ? [makeClientRow({ developerId: DEV_A })] : []
     );
 
     // Developer B is authenticated and must not receive developer A's client.
@@ -361,14 +406,12 @@ describe('GET /api/clients route', () => {
 
     await defined(ctx.handler)(request, reply);
 
-    expect(fastify.repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(
-      'realm-1',
-      DEV_B
-    );
-    expect(fastify.repositories.oauthClients.listByDeveloper).not.toHaveBeenCalledWith(
-      'realm-1',
-      DEV_A
-    );
+    expect(
+      fastify.repositories.oauthClients.listByDeveloper
+    ).toHaveBeenCalledWith('realm-1', DEV_B);
+    expect(
+      fastify.repositories.oauthClients.listByDeveloper
+    ).not.toHaveBeenCalledWith('realm-1', DEV_A);
     expect(state.body).toEqual({ clients: [] });
   });
 
@@ -390,7 +433,9 @@ describe('GET /api/clients route', () => {
     await defined(ctx.handler)(request, reply);
 
     expect(state.body).toEqual({ clients: [] });
-    expect(fastify.repositories.oauthClients.listByDeveloper).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.oauthClients.listByDeveloper
+    ).not.toHaveBeenCalled();
   });
 
   it('throws JWTInvalidError when the jwt payload is missing a sub', async () => {
@@ -403,8 +448,12 @@ describe('GET /api/clients route', () => {
     } as unknown as FastifyRequest;
     const { reply } = createReply();
 
-    await expect(defined(ctx.handler)(request, reply)).rejects.toThrow(JWTInvalidError);
-    expect(fastify.repositories.oauthClients.listByDeveloper).not.toHaveBeenCalled();
+    await expect(defined(ctx.handler)(request, reply)).rejects.toThrow(
+      JWTInvalidError
+    );
+    expect(
+      fastify.repositories.oauthClients.listByDeveloper
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -412,19 +461,22 @@ describe('POST /api/clients (create) — #86', () => {
   it('requires a developer Bearer access token', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    expect(route(ctx, 'POST /').options.preHandler).toBe(managementGuards.write);
+    expect(route(ctx, 'POST /').options.preHandler).toBe(
+      managementGuards.write
+    );
   });
 
   it('generates client_id + secret, hashes the secret, persists, and returns the plaintext once', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) =>
-        makeClientRow({
-          ...data,
-          id: '0190a000-0000-7000-8000-0000000000c1',
-        })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({
+        ...data,
+        id: '0190a000-0000-7000-8000-0000000000c1',
+      })
     );
 
     const request = authedRequest({
@@ -437,7 +489,10 @@ describe('POST /api/clients (create) — #86', () => {
     });
     const { reply, state } = createReply();
 
-    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
+    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<
+      string,
+      unknown
+    >;
 
     // 201 + plaintext secret present exactly here.
     expect(state.statusCode).toBe(201);
@@ -446,7 +501,8 @@ describe('POST /api/clients (create) — #86', () => {
 
     // developer_id is taken from the token subject, never the body.
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.developerId).toBe(DEV_A);
     expect(created.clientId).toMatch(/^[0-9a-f-]{36}$/);
@@ -468,8 +524,10 @@ describe('POST /api/clients (create) — #86', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -483,7 +541,8 @@ describe('POST /api/clients (create) — #86', () => {
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.provisionedByOperator).toBe(false);
   });
@@ -494,8 +553,10 @@ describe('POST /api/clients (create) — #86', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -512,7 +573,8 @@ describe('POST /api/clients (create) — #86', () => {
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created).toMatchObject({
       firstPartyProfile: null,
@@ -525,8 +587,10 @@ describe('POST /api/clients (create) — #86', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -542,7 +606,8 @@ describe('POST /api/clients (create) — #86', () => {
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.idJagTargets).toEqual([]);
   });
@@ -551,8 +616,10 @@ describe('POST /api/clients (create) — #86', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -567,7 +634,8 @@ describe('POST /api/clients (create) — #86', () => {
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.dpopBoundAccessTokens).toBe(false);
   });
@@ -576,11 +644,16 @@ describe('POST /api/clients (create) — #86', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
-    const grantTypes = ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'];
+    const grantTypes = [
+      'urn:ietf:params:oauth:grant-type:device_code',
+      'refresh_token',
+    ];
     expect(grantTypeSchema.array().safeParse(grantTypes).success).toBe(true);
     const request = authedRequest({
       body: {
@@ -594,7 +667,8 @@ describe('POST /api/clients (create) — #86', () => {
     await route(ctx, 'POST /').handler(request, createReply().reply);
 
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.grantTypes).toEqual(grantTypes);
     expect(created.redirectUris).toEqual([]);
@@ -613,17 +687,19 @@ describe('POST /api/clients (create) — #86', () => {
         responseTypes: [],
       },
     });
-    await expect(route(ctx, 'POST /').handler(request, createReply().reply)).rejects.toBeInstanceOf(
-      InvalidRedirectUriError
-    );
+    await expect(
+      route(ctx, 'POST /').handler(request, createReply().reply)
+    ).rejects.toBeInstanceOf(InvalidRedirectUriError);
   });
 
   it('omits client_secret for a public client (token_endpoint_auth_method=none)', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -635,13 +711,17 @@ describe('POST /api/clients (create) — #86', () => {
     });
     const { reply } = createReply();
 
-    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
+    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<
+      string,
+      unknown
+    >;
 
     expect(body['clientSecret']).toBeUndefined();
     // A sentinel hash is still stored so the NOT NULL column is satisfied,
     // and none is computed for it.
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.clientSecretHash).toBe('argon2id$unmatchable');
     expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
@@ -651,8 +731,10 @@ describe('POST /api/clients (create) — #86', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -664,13 +746,17 @@ describe('POST /api/clients (create) — #86', () => {
     });
     const { reply } = createReply();
 
-    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
+    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<
+      string,
+      unknown
+    >;
 
     expect(body['clientSecret']).toBeUndefined();
     // The stored hash is of a value no one was given: a later switch to a
     // secret method needs a secret made on the client's secrets route.
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.clientSecretHash).toContain('argon2id$');
   });
@@ -684,43 +770,44 @@ describe('POST /api/clients (create) — #86', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'POST /').handler(request, reply)).rejects.toBeInstanceOf(
-      InvalidRedirectUriError
-    );
+    await expect(
+      route(ctx, 'POST /').handler(request, reply)
+    ).rejects.toBeInstanceOf(InvalidRedirectUriError);
     expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
   });
 
   // Found while fixing the findings of scan qauth-20261015-005: any
   // syntactically valid scheme used to be stored.
-  it.each(['javascript:alert(document.domain)', 'data:text/html,hi', 'myapp:/callback'])(
-    'rejects the redirect_uri %s on create and on update',
-    async (uri) => {
-      const { fastify, ctx } = makeFastify();
-      await clientsRoute(fastify);
+  it.each([
+    'javascript:alert(document.domain)',
+    'data:text/html,hi',
+    'myapp:/callback',
+  ])('rejects the redirect_uri %s on create and on update', async (uri) => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
 
-      await expect(
-        route(ctx, 'POST /').handler(
-          authedRequest({ body: { name: 'Bad', redirectUris: [uri] } }),
-          createReply().reply
-        )
-      ).rejects.toBeInstanceOf(InvalidRedirectUriError);
-      expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
+    await expect(
+      route(ctx, 'POST /').handler(
+        authedRequest({ body: { name: 'Bad', redirectUris: [uri] } }),
+        createReply().reply
+      )
+    ).rejects.toBeInstanceOf(InvalidRedirectUriError);
+    expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
 
-      (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-        makeClientRow({ developerId: DEV_A })
-      );
-      await expect(
-        route(ctx, 'PATCH /:id').handler(
-          authedRequest({
-            params: { id: '0190a000-0000-7000-8000-000000000001' },
-            body: { redirectUris: ['https://app.example.com/cb', uri] },
-          }),
-          createReply().reply
-        )
-      ).rejects.toBeInstanceOf(InvalidRedirectUriError);
-      expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
-    }
-  );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+    await expect(
+      route(ctx, 'PATCH /:id').handler(
+        authedRequest({
+          params: { id: '0190a000-0000-7000-8000-000000000001' },
+          body: { redirectUris: ['https://app.example.com/cb', uri] },
+        }),
+        createReply().reply
+      )
+    ).rejects.toBeInstanceOf(InvalidRedirectUriError);
+    expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
+  });
 
   describe('REDIRECT_URI_CUSTOM_SCHEMES (#774)', () => {
     const cursorCallback = 'cursor://anysphere.cursor-mcp/oauth/callback';
@@ -732,13 +819,17 @@ describe('POST /api/clients (create) — #86', () => {
     async function createAndUpdate(uri: string) {
       const { fastify, ctx } = makeFastify();
       await clientsRoute(fastify);
-      (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-        async (data: Record<string, unknown>) => makeClientRow({ ...data })
+      (
+        fastify.repositories.oauthClients.create as unknown as Mock
+      ).mockImplementation(async (data: Record<string, unknown>) =>
+        makeClientRow({ ...data })
       );
-      (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-        makeClientRow({ developerId: DEV_A })
-      );
-      (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+      (
+        fastify.repositories.oauthClients.findById as unknown as Mock
+      ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+      (
+        fastify.repositories.oauthClients.update as unknown as Mock
+      ).mockImplementation(
         async (_realmId: string, _id: string, data: Record<string, unknown>) =>
           makeClientRow({ developerId: DEV_A, ...data })
       );
@@ -772,18 +863,24 @@ describe('POST /api/clients (create) — #86', () => {
       await create();
       await update();
       const created = defined(
-        (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+        (fastify.repositories.oauthClients.create as unknown as Mock).mock
+          .calls[0]
       )[0];
       expect(created.redirectUris).toEqual([cursorCallback]);
       const updateArg = defined(
-        (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+        (fastify.repositories.oauthClients.update as unknown as Mock).mock
+          .calls[0]
       )[2];
-      expect(updateArg.redirectUris).toEqual(['https://app.example.com/cb', cursorCallback]);
+      expect(updateArg.redirectUris).toEqual([
+        'https://app.example.com/cb',
+        cursorCallback,
+      ]);
     });
 
     it('still refuses a bare scheme that is not listed', async () => {
       env.REDIRECT_URI_CUSTOM_SCHEMES = ['cursor'];
-      const { fastify, create, update } = await createAndUpdate('myapp:/callback');
+      const { fastify, create, update } =
+        await createAndUpdate('myapp:/callback');
       await expect(create()).rejects.toBeInstanceOf(InvalidRedirectUriError);
       await expect(update()).rejects.toBeInstanceOf(InvalidRedirectUriError);
       expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
@@ -841,7 +938,9 @@ describe('POST /api/clients (create) — #86', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'POST /').handler(request, reply)).rejects.toThrow(JWTInvalidError);
+    await expect(route(ctx, 'POST /').handler(request, reply)).rejects.toThrow(
+      JWTInvalidError
+    );
     expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
   });
 });
@@ -851,14 +950,19 @@ describe('GET /api/clients/:id (get one) — #87', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({
+      params: { id: '0190a000-0000-7000-8000-000000000001' },
+    });
     const { reply } = createReply();
 
-    const body = (await route(ctx, 'GET /:id').handler(request, reply)) as Record<string, unknown>;
+    const body = (await route(ctx, 'GET /:id').handler(
+      request,
+      reply
+    )) as Record<string, unknown>;
 
     // Looked up in the request's realm (#489).
     expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith(
@@ -875,26 +979,36 @@ describe('GET /api/clients/:id (get one) — #87', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_B })
-    );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_B }));
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({
+      params: { id: '0190a000-0000-7000-8000-000000000001' },
+    });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'GET /:id').handler(request, reply)).rejects.toThrow(NotFoundError);
+    await expect(
+      route(ctx, 'GET /:id').handler(request, reply)
+    ).rejects.toThrow(NotFoundError);
   });
 
   it('returns 404 for a non-existent client', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(undefined);
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(undefined);
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000099' } });
+    const request = authedRequest({
+      params: { id: '0190a000-0000-7000-8000-000000000099' },
+    });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'GET /:id').handler(request, reply)).rejects.toThrow(NotFoundError);
+    await expect(
+      route(ctx, 'GET /:id').handler(request, reply)
+    ).rejects.toThrow(NotFoundError);
   });
 
   it("answers another realm's client id with the same 404 as an unknown id (#489)", async () => {
@@ -908,19 +1022,29 @@ describe('GET /api/clients/:id (get one) — #87', () => {
       realmId: 'realm-2',
       developerId: DEV_A,
     });
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockImplementation(
-      async (realmId: string, id: string) =>
-        realmId === otherRealmClient.realmId && id === otherRealmClient.id
-          ? otherRealmClient
-          : undefined
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockImplementation(async (realmId: string, id: string) =>
+      realmId === otherRealmClient.realmId && id === otherRealmClient.id
+        ? otherRealmClient
+        : undefined
     );
 
     const answer = (id: string) =>
-      route(ctx, 'GET /:id').handler(authedRequest({ params: { id } }), createReply().reply);
-    const notFound = { name: 'NotFoundError', statusCode: 404, code: 'NOT_FOUND' };
+      route(ctx, 'GET /:id').handler(
+        authedRequest({ params: { id } }),
+        createReply().reply
+      );
+    const notFound = {
+      name: 'NotFoundError',
+      statusCode: 404,
+      code: 'NOT_FOUND',
+    };
 
     await expect(answer(otherRealmClient.id)).rejects.toMatchObject(notFound);
-    await expect(answer('0190a000-0000-7000-8000-000000000099')).rejects.toMatchObject(notFound);
+    await expect(
+      answer('0190a000-0000-7000-8000-000000000099')
+    ).rejects.toMatchObject(notFound);
     expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith(
       'realm-1',
       otherRealmClient.id
@@ -937,7 +1061,9 @@ describe('GET /api/clients/:id (get one) — #87', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'GET /:id').handler(request, reply)).rejects.toThrow(NotFoundError);
+    await expect(
+      route(ctx, 'GET /:id').handler(request, reply)
+    ).rejects.toThrow(NotFoundError);
     expect(fastify.repositories.oauthClients.findById).not.toHaveBeenCalled();
   });
 });
@@ -947,10 +1073,12 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ developerId: DEV_A, ...data })
     );
@@ -961,10 +1089,10 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     });
     const { reply } = createReply();
 
-    const body = (await route(ctx, 'PATCH /:id').handler(request, reply)) as Record<
-      string,
-      unknown
-    >;
+    const body = (await route(ctx, 'PATCH /:id').handler(
+      request,
+      reply
+    )) as Record<string, unknown>;
 
     // Looked up in the request's realm, written in the client's (#489).
     expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith(
@@ -978,7 +1106,8 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       TX
     );
     const updateArg = defined(
-      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
     )[2];
     expect(updateArg).toEqual({ name: 'Renamed', enabled: false });
     expect(body['name']).toBe('Renamed');
@@ -989,10 +1118,12 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A, enabled: false })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A, enabled: false }));
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ developerId: DEV_A, ...data })
     );
@@ -1001,13 +1132,14 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       params: { id: '0190a000-0000-7000-8000-000000000001' },
       body: { enabled: true },
     });
-    const body = (await route(ctx, 'PATCH /:id').handler(request, createReply().reply)) as Record<
-      string,
-      unknown
-    >;
+    const body = (await route(ctx, 'PATCH /:id').handler(
+      request,
+      createReply().reply
+    )) as Record<string, unknown>;
 
     const updateArg = defined(
-      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
     )[2];
     expect(updateArg).toEqual({ enabled: true });
     expect(body['enabled']).toBe(true);
@@ -1020,9 +1152,17 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    const suspendedRow = makeClientRow({ developerId: DEV_A, enabled: false, suspended: true });
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(suspendedRow);
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    const suspendedRow = makeClientRow({
+      developerId: DEV_A,
+      enabled: false,
+      suspended: true,
+    });
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(suspendedRow);
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) => ({
         ...suspendedRow,
         ...data,
@@ -1033,13 +1173,14 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
       params: { id: '0190a000-0000-7000-8000-000000000001' },
       body: { enabled: true, suspended: false, suspendedAt: null },
     });
-    const body = (await route(ctx, 'PATCH /:id').handler(request, createReply().reply)) as Record<
-      string,
-      unknown
-    >;
+    const body = (await route(ctx, 'PATCH /:id').handler(
+      request,
+      createReply().reply
+    )) as Record<string, unknown>;
 
     const updateArg = defined(
-      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
     )[2];
     expect(updateArg).toEqual({ enabled: true });
     expect(updateArg).not.toHaveProperty('suspended');
@@ -1053,9 +1194,16 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     await clientsRoute(fastify);
 
     const row = makeClientRow({ developerId: DEV_A });
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
-      async (_realmId: string, _id: string, data: Record<string, unknown>) => ({ ...row, ...data })
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
+      async (_realmId: string, _id: string, data: Record<string, unknown>) => ({
+        ...row,
+        ...data,
+      })
     );
 
     const request = authedRequest({
@@ -1065,7 +1213,8 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     await route(ctx, 'PATCH /:id').handler(request, createReply().reply);
 
     const updateArg = defined(
-      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
     )[2];
     expect(updateArg).toEqual({ name: 'Renamed' });
   });
@@ -1077,7 +1226,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     // Persisted client uses authorization_code + code. Dropping the grant to
     // refresh_token only while keeping the persisted `code` response type is
     // inconsistent and must be rejected.
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(
       makeClientRow({
         developerId: DEV_A,
         grantTypes: ['authorization_code', 'refresh_token'],
@@ -1091,9 +1242,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'PATCH /:id').handler(request, reply)).rejects.toThrow(
-      InvalidClientMetadataError
-    );
+    await expect(
+      route(ctx, 'PATCH /:id').handler(request, reply)
+    ).rejects.toThrow(InvalidClientMetadataError);
     expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
   });
 
@@ -1101,9 +1252,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_B })
-    );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_B }));
 
     const request = authedRequest({
       params: { id: '0190a000-0000-7000-8000-000000000001' },
@@ -1111,7 +1262,9 @@ describe('PATCH /api/clients/:id (update) — #88', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'PATCH /:id').handler(request, reply)).rejects.toThrow(NotFoundError);
+    await expect(
+      route(ctx, 'PATCH /:id').handler(request, reply)
+    ).rejects.toThrow(NotFoundError);
     expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
   });
 });
@@ -1121,12 +1274,16 @@ describe('DELETE /api/clients/:id — #89', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
-    (fastify.repositories.oauthClients.delete as unknown as Mock).mockResolvedValue(true);
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+    (
+      fastify.repositories.oauthClients.delete as unknown as Mock
+    ).mockResolvedValue(true);
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({
+      params: { id: '0190a000-0000-7000-8000-000000000001' },
+    });
     const { reply, state } = createReply();
 
     await route(ctx, 'DELETE /:id').handler(request, reply);
@@ -1146,14 +1303,18 @@ describe('DELETE /api/clients/:id — #89', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_B })
-    );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_B }));
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({
+      params: { id: '0190a000-0000-7000-8000-000000000001' },
+    });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'DELETE /:id').handler(request, reply)).rejects.toThrow(NotFoundError);
+    await expect(
+      route(ctx, 'DELETE /:id').handler(request, reply)
+    ).rejects.toThrow(NotFoundError);
     expect(fastify.repositories.oauthClients.delete).not.toHaveBeenCalled();
   });
 });
@@ -1170,19 +1331,32 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     createdAt: 1_000,
     lastUsedAt: 2_000 as number | null,
   };
-  const OTHER_SECRET = { ...OLD_SECRET, id: '0190a000-0000-7000-8000-0000000000a2', slot: 2 };
+  const OTHER_SECRET = {
+    ...OLD_SECRET,
+    id: '0190a000-0000-7000-8000-0000000000a2',
+    slot: 2,
+  };
 
   /** The developer's confidential client, holding `secrets`, newest first. */
-  function ownClient(fastify: FastifyInstance, secrets: readonly (typeof OLD_SECRET)[]) {
+  function ownClient(
+    fastify: FastifyInstance,
+    secrets: readonly (typeof OLD_SECRET)[]
+  ) {
     const row = makeClientRow({
       developerId: DEV_A,
       tokenEndpointAuthMethod: 'client_secret_post',
     });
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.findByIdForUpdate as unknown as Mock).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findByIdForUpdate as unknown as Mock
+    ).mockResolvedValue(row);
     const held = [...secrets];
     const store = fastify.repositories.oauthClientSecrets;
-    (store.listByClient as unknown as Mock).mockImplementation(async () => [...held]);
+    (store.listByClient as unknown as Mock).mockImplementation(async () => [
+      ...held,
+    ]);
     (store.add as unknown as Mock).mockImplementation(
       async (data: { secretHash: string; label: string }) => {
         const added = {
@@ -1213,7 +1387,10 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     await clientsRoute(fastify);
     const store = ownClient(fastify, [OLD_SECRET]);
 
-    const request = authedRequest({ params: { id: CLIENT_ROW_ID }, body: { retireOlder: false } });
+    const request = authedRequest({
+      params: { id: CLIENT_ROW_ID },
+      body: { retireOlder: false },
+    });
     const { reply, state } = createReply();
     const body = (await route(ctx, 'POST /:id/regenerate-secret').handler(
       request,
@@ -1223,7 +1400,10 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     expect(typeof body['clientSecret']).toBe('string');
     expect((body['clientSecret'] as string).length).toBe(64);
     const added = defined((store.add as unknown as Mock).mock.calls[0]);
-    expect(added[0]).toMatchObject({ realmId: 'realm-1', clientId: CLIENT_ROW_ID });
+    expect(added[0]).toMatchObject({
+      realmId: 'realm-1',
+      clientId: CLIENT_ROW_ID,
+    });
     expect(added[0].secretHash).toContain('argon2id$');
     // Only the hash is persisted, never the plaintext.
     expect(added[0].secretHash).not.toBe(body['clientSecret']);
@@ -1243,10 +1423,18 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
       const store = ownClient(fastify, [OLD_SECRET]);
 
       const request = authedRequest({ params: { id: CLIENT_ROW_ID }, body });
-      await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+      await route(ctx, 'POST /:id/regenerate-secret').handler(
+        request,
+        createReply().reply
+      );
 
       expect(store.retire).toHaveBeenCalledTimes(1);
-      expect(store.retire).toHaveBeenCalledWith('realm-1', CLIENT_ROW_ID, OLD_SECRET.id, TX);
+      expect(store.retire).toHaveBeenCalledWith(
+        'realm-1',
+        CLIENT_ROW_ID,
+        OLD_SECRET.id,
+        TX
+      );
     }
   });
 
@@ -1260,9 +1448,14 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
       params: { id: CLIENT_ROW_ID },
       body: { retireOlder: true },
     });
-    await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+    await route(ctx, 'POST /:id/regenerate-secret').handler(
+      request,
+      createReply().reply
+    );
 
-    const retired = (store.retire as unknown as Mock).mock.calls.map((call) => call[2]);
+    const retired = (store.retire as unknown as Mock).mock.calls.map(
+      (call) => call[2]
+    );
     expect(retired).toEqual([OLD_SECRET.id, OTHER_SECRET.id]);
     expect(store.add).toHaveBeenCalledTimes(1);
   });
@@ -1272,10 +1465,19 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     await clientsRoute(fastify);
     const store = ownClient(fastify, [OTHER_SECRET, OLD_SECRET]);
 
-    const request = authedRequest({ params: { id: CLIENT_ROW_ID }, body: { retireOlder: false } });
+    const request = authedRequest({
+      params: { id: CLIENT_ROW_ID },
+      body: { retireOlder: false },
+    });
     await expect(
-      route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply)
-    ).rejects.toMatchObject({ statusCode: 409, name: 'ClientSecretLimitError' });
+      route(ctx, 'POST /:id/regenerate-secret').handler(
+        request,
+        createReply().reply
+      )
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      name: 'ClientSecretLimitError',
+    });
     expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
     expect(store.add).not.toHaveBeenCalled();
   });
@@ -1284,16 +1486,18 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(
       makeClientRow({ developerId: DEV_A, tokenEndpointAuthMethod: 'none' })
     );
 
     const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'POST /:id/regenerate-secret').handler(request, reply)).rejects.toThrow(
-      BadRequestError
-    );
+    await expect(
+      route(ctx, 'POST /:id/regenerate-secret').handler(request, reply)
+    ).rejects.toThrow(BadRequestError);
     expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
     expect(fastify.repositories.oauthClientSecrets.add).not.toHaveBeenCalled();
   });
@@ -1302,16 +1506,21 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_B, tokenEndpointAuthMethod: 'client_secret_post' })
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(
+      makeClientRow({
+        developerId: DEV_B,
+        tokenEndpointAuthMethod: 'client_secret_post',
+      })
     );
 
     const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'POST /:id/regenerate-secret').handler(request, reply)).rejects.toThrow(
-      NotFoundError
-    );
+    await expect(
+      route(ctx, 'POST /:id/regenerate-secret').handler(request, reply)
+    ).rejects.toThrow(NotFoundError);
     expect(fastify.repositories.oauthClientSecrets.add).not.toHaveBeenCalled();
   });
 
@@ -1324,7 +1533,10 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
       params: { id: CLIENT_ROW_ID },
       body: { retireOlder: true },
     });
-    await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+    await route(ctx, 'POST /:id/regenerate-secret').handler(
+      request,
+      createReply().reply
+    );
 
     const options = {
       tx: TX,
@@ -1358,7 +1570,10 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
 
     const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
     await expect(
-      route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply)
+      route(ctx, 'POST /:id/regenerate-secret').handler(
+        request,
+        createReply().reply
+      )
     ).rejects.toThrow('event store down');
   });
 });
@@ -1381,7 +1596,8 @@ describe('per-route rate limiting on argon2id endpoints', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    const rl = route(ctx, 'POST /:id/regenerate-secret').options.config?.rateLimit;
+    const rl = route(ctx, 'POST /:id/regenerate-secret').options.config
+      ?.rateLimit;
     expect(rl).toBeDefined();
     expect(rl?.max).toBe(30);
     expect(rl?.timeWindow).toBe(60 * 1000);
@@ -1426,7 +1642,10 @@ describe('scope allowlist enforcement (#86/#88)', () => {
   it('rejects a qauth: scope as not permitted, even when the realm list holds it', async () => {
     const { fastify, ctx } = makeFastify();
     (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
-      testRealm({ id: 'realm-1', dynamicRegistrationAllowedScopes: ['openid', 'qauth:admin:read'] })
+      testRealm({
+        id: 'realm-1',
+        dynamicRegistrationAllowedScopes: ['openid', 'qauth:admin:read'],
+      })
     );
     await clientsRoute(fastify);
 
@@ -1440,7 +1659,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'POST /').handler(request, reply)).rejects.toMatchObject({
+    await expect(
+      route(ctx, 'POST /').handler(request, reply)
+    ).rejects.toMatchObject({
       name: 'InvalidClientMetadataError',
       message: 'invalid_client_metadata',
       errorDescription: 'scope not permitted: qauth:admin:read',
@@ -1452,8 +1673,10 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -1473,27 +1696,41 @@ describe('scope allowlist enforcement (#86/#88)', () => {
   it("creates the client in the request's realm, under that realm's allowlist (#487)", async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    const realm = testRealm({ id: 'realm-2', dynamicRegistrationAllowedScopes: ['openid'] });
-    (fastify.repositories.realms.findById as unknown as Mock).mockImplementation(
-      async (id: string) => (id === realm.id ? realm : undefined)
+    const realm = testRealm({
+      id: 'realm-2',
+      dynamicRegistrationAllowedScopes: ['openid'],
+    });
+    (
+      fastify.repositories.realms.findById as unknown as Mock
+    ).mockImplementation(async (id: string) =>
+      id === realm.id ? realm : undefined
     );
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const { reply, state } = createReply();
     await route(ctx, 'POST /').handler(
       authedRequest({
         realm,
-        body: { name: 'Realm 2', redirectUris: ['https://app.example.com/cb'], scopes: ['openid'] },
+        body: {
+          name: 'Realm 2',
+          redirectUris: ['https://app.example.com/cb'],
+          scopes: ['openid'],
+        },
       }),
       reply
     );
 
     expect(state.statusCode).toBe(201);
-    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-2');
+    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith(
+      'realm-2'
+    );
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.realmId).toBe('realm-2');
   });
@@ -1506,7 +1743,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
       dynamicRegistrationAllowedScopes: [],
       policiesVersion: 2,
     });
-    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(realm);
+    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
+      realm
+    );
 
     const { reply } = createReply();
     await expect(
@@ -1533,18 +1772,32 @@ describe('scope allowlist enforcement (#86/#88)', () => {
       dynamicRegistrationAllowedScopes: [],
       policiesVersion: 0,
     });
-    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(realm);
+    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
+      realm
+    );
     const create = fastify.repositories.oauthClients.create as unknown as Mock;
-    create.mockImplementation(async (row: Record<string, unknown>) => makeClientRow(row));
+    create.mockImplementation(async (row: Record<string, unknown>) =>
+      makeClientRow(row)
+    );
 
     const request = (scopes: string[]) =>
       authedRequest({
         realm,
-        body: { name: 'Realm 2', redirectUris: ['https://app.example.com/cb'], scopes },
+        body: {
+          name: 'Realm 2',
+          redirectUris: ['https://app.example.com/cb'],
+          scopes,
+        },
       });
-    await route(ctx, 'POST /').handler(request(['openid', 'profile']), createReply().reply);
+    await route(ctx, 'POST /').handler(
+      request(['openid', 'profile']),
+      createReply().reply
+    );
     await expect(
-      route(ctx, 'POST /').handler(request(['openid', 'email']), createReply().reply)
+      route(ctx, 'POST /').handler(
+        request(['openid', 'email']),
+        createReply().reply
+      )
     ).rejects.toThrow(InvalidClientMetadataError);
 
     expect(fastify.policyStore.ofRealm).toHaveBeenCalledWith(realm);
@@ -1556,9 +1809,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
 
     const request = authedRequest({
       params: { id: '0190a000-0000-7000-8000-000000000001' },
@@ -1566,9 +1819,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'PATCH /:id').handler(request, reply)).rejects.toThrow(
-      InvalidClientMetadataError
-    );
+    await expect(
+      route(ctx, 'PATCH /:id').handler(request, reply)
+    ).rejects.toThrow(InvalidClientMetadataError);
     expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
   });
 
@@ -1583,9 +1836,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     );
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
 
     const request = authedRequest({
       params: { id: '0190a000-0000-7000-8000-000000000001' },
@@ -1593,7 +1846,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'PATCH /:id').handler(request, reply)).rejects.toMatchObject({
+    await expect(
+      route(ctx, 'PATCH /:id').handler(request, reply)
+    ).rejects.toMatchObject({
       name: 'InvalidClientMetadataError',
       message: 'invalid_client_metadata',
       errorDescription: 'scope not permitted: QAuth:Admin:Write',
@@ -1607,21 +1862,34 @@ describe('scope allowlist enforcement (#86/#88)', () => {
   it('lets a PATCH keep scopes the realm no longer allows, and checks only the ones it adds', async () => {
     const { fastify, ctx } = makeFastify();
     (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
-      testRealm({ id: 'realm-1', dynamicRegistrationAllowedScopes: ['openid', 'profile'] })
+      testRealm({
+        id: 'realm-1',
+        dynamicRegistrationAllowedScopes: ['openid', 'profile'],
+      })
     );
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A, scopes: ['openid', 'legacy:read', 'qauth:admin:read'] })
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(
+      makeClientRow({
+        developerId: DEV_A,
+        scopes: ['openid', 'legacy:read', 'qauth:admin:read'],
+      })
     );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ ...data })
     );
 
     const kept = authedRequest({
       params: { id: '0190a000-0000-7000-8000-000000000001' },
-      body: { name: 'Renamed', scopes: ['openid', 'legacy:read', 'qauth:admin:read'] },
+      body: {
+        name: 'Renamed',
+        scopes: ['openid', 'legacy:read', 'qauth:admin:read'],
+      },
     });
     await route(ctx, 'PATCH /:id').handler(kept, createReply().reply);
     expect(fastify.repositories.oauthClients.update).toHaveBeenCalledWith(
@@ -1654,7 +1922,9 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     });
     await expect(
       route(ctx, 'PATCH /:id').handler(widened, createReply().reply)
-    ).rejects.toMatchObject({ errorDescription: 'scope not permitted: tenant-a:write' });
+    ).rejects.toMatchObject({
+      errorDescription: 'scope not permitted: tenant-a:write',
+    });
     expect(fastify.repositories.oauthClients.update).toHaveBeenCalledTimes(2);
   });
 
@@ -1664,13 +1934,17 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     // request loaded it again. Dynamic registration already de-duplicates.
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ ...data })
     );
@@ -1694,11 +1968,13 @@ describe('scope allowlist enforcement (#86/#88)', () => {
     );
 
     const created = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(created.scopes).toEqual(['openid', 'email']);
     const updated = defined(
-      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
     )[2];
     expect(updated.scopes).toEqual(['email', 'openid']);
   });
@@ -1718,16 +1994,17 @@ describe('clients per developer (MAX_CLIENTS_PER_DEVELOPER)', () => {
   it('refuses a create once the developer owns the maximum, before hashing or persisting', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.countByDeveloper as unknown as Mock).mockResolvedValue(3);
+    (
+      fastify.repositories.oauthClients.countByDeveloper as unknown as Mock
+    ).mockResolvedValue(3);
 
     await expect(
       route(ctx, 'POST /').handler(createRequest(), createReply().reply)
     ).rejects.toThrow(ForbiddenError);
     // Counted in the request's realm (#489).
-    expect(fastify.repositories.oauthClients.countByDeveloper).toHaveBeenCalledWith(
-      'realm-1',
-      DEV_A
-    );
+    expect(
+      fastify.repositories.oauthClients.countByDeveloper
+    ).toHaveBeenCalledWith('realm-1', DEV_A);
     expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
     expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
   });
@@ -1735,9 +2012,13 @@ describe('clients per developer (MAX_CLIENTS_PER_DEVELOPER)', () => {
   it('allows a create below the maximum', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.countByDeveloper as unknown as Mock).mockResolvedValue(2);
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.countByDeveloper as unknown as Mock
+    ).mockResolvedValue(2);
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const { reply, state } = createReply();
@@ -1772,7 +2053,9 @@ describe('redirect_uris required for user-involving grants (#86/#88)', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(
       makeClientRow({
         developerId: DEV_A,
         grantTypes: ['authorization_code', 'refresh_token'],
@@ -1787,9 +2070,9 @@ describe('redirect_uris required for user-involving grants (#86/#88)', () => {
     });
     const { reply } = createReply();
 
-    await expect(route(ctx, 'PATCH /:id').handler(request, reply)).rejects.toThrow(
-      InvalidRedirectUriError
-    );
+    await expect(
+      route(ctx, 'PATCH /:id').handler(request, reply)
+    ).rejects.toThrow(InvalidRedirectUriError);
     expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
   });
 
@@ -1797,8 +2080,10 @@ describe('redirect_uris required for user-involving grants (#86/#88)', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -1834,8 +2119,10 @@ describe('client-management events', () => {
   it('records client.created with the registration facts, never the secret', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
 
     const request = authedRequest({
@@ -1846,10 +2133,10 @@ describe('client-management events', () => {
         tokenEndpointAuthMethod: 'client_secret_post',
       },
     });
-    const body = (await route(ctx, 'POST /').handler(request, createReply().reply)) as Record<
-      string,
-      unknown
-    >;
+    const body = (await route(ctx, 'POST /').handler(
+      request,
+      createReply().reply
+    )) as Record<string, unknown>;
 
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       request,
@@ -1870,10 +2157,12 @@ describe('client-management events', () => {
   it('records client.updated with the names of the settings written, never their values', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ developerId: DEV_A, ...data })
     );
@@ -1896,8 +2185,13 @@ describe('client-management events', () => {
   it('records client.deleted against the client', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A, tokenEndpointAuthMethod: 'client_secret_post' })
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(
+      makeClientRow({
+        developerId: DEV_A,
+        tokenEndpointAuthMethod: 'client_secret_post',
+      })
     );
 
     const remove = authedRequest({ params: { id: CLIENT_ROW_ID } });
@@ -1919,8 +2213,10 @@ describe('client-management events are best-effort (one-time secret must survive
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
-      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    (
+      fastify.repositories.oauthClients.create as unknown as Mock
+    ).mockImplementation(async (data: Record<string, unknown>) =>
+      makeClientRow({ ...data })
     );
     emitUserEventMock.mockRejectedValueOnce(new Error('event store down'));
 
@@ -1933,7 +2229,10 @@ describe('client-management events are best-effort (one-time secret must survive
     });
     const { reply, state } = createReply();
 
-    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
+    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<
+      string,
+      unknown
+    >;
 
     expect(state.statusCode).toBe(201);
     expect(typeof body['clientSecret']).toBe('string');
@@ -1943,26 +2242,40 @@ describe('client-management events are best-effort (one-time secret must survive
 });
 
 describe('PATCH and the operator-provisioned marker (ANT-2026-O8U3P920)', () => {
-  async function patch(existing: Record<string, unknown>, body: Record<string, unknown>) {
+  async function patch(
+    existing: Record<string, unknown>,
+    body: Record<string, unknown>
+  ) {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A, ...existing })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A, ...existing }));
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ developerId: DEV_A, ...existing, ...data })
     );
     await route(ctx, 'PATCH /:id').handler(
-      authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' }, body }),
+      authedRequest({
+        params: { id: '0190a000-0000-7000-8000-000000000001' },
+        body,
+      }),
       createReply().reply
     );
-    return defined((fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0])[2];
+    return defined(
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
+    )[2];
   }
 
   it('clears the marker when the owner changes the redirect URIs the operator vouched for', async () => {
     const updateArg = await patch(
-      { provisionedByOperator: true, redirectUris: ['https://app.example.com/cb'] },
+      {
+        provisionedByOperator: true,
+        redirectUris: ['https://app.example.com/cb'],
+      },
       { redirectUris: ['https://login-qauth.attacker.example/sign-in'] }
     );
     expect(updateArg.provisionedByOperator).toBe(false);
@@ -1970,7 +2283,10 @@ describe('PATCH and the operator-provisioned marker (ANT-2026-O8U3P920)', () => 
 
   it('keeps the marker when the redirect URIs are unchanged', async () => {
     const updateArg = await patch(
-      { provisionedByOperator: true, redirectUris: ['https://app.example.com/cb'] },
+      {
+        provisionedByOperator: true,
+        redirectUris: ['https://app.example.com/cb'],
+      },
       { name: 'Renamed', redirectUris: ['https://app.example.com/cb'] }
     );
     expect(updateArg).not.toHaveProperty('provisionedByOperator');
@@ -2006,10 +2322,12 @@ describe('PATCH silently drops immutable fields (#88, Nit 8)', () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue(makeClientRow({ developerId: DEV_A }));
+    (
+      fastify.repositories.oauthClients.update as unknown as Mock
+    ).mockImplementation(
       async (_realmId: string, _id: string, data: Record<string, unknown>) =>
         makeClientRow({ developerId: DEV_A, ...data })
     );
@@ -2032,7 +2350,8 @@ describe('PATCH silently drops immutable fields (#88, Nit 8)', () => {
     await route(ctx, 'PATCH /:id').handler(request, reply);
 
     const updateArg = defined(
-      (fastify.repositories.oauthClients.update as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.update as unknown as Mock).mock
+        .calls[0]
     )[2];
     expect(updateArg).toEqual({ name: 'Renamed' });
     expect(updateArg.developerId).toBeUndefined();

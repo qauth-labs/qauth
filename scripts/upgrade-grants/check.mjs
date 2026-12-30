@@ -20,7 +20,13 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,10 +44,18 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUIDE = 'apps/docs-site/src/content/docs/operate/upgrades.md';
 const DB_LIB = 'libs/infra/db/src/lib';
 /** The grants map and what it imports, `role-grants.ts` for its types. */
-const MAP_FILES = ['role-grants.ts', 'database-users/roles.ts', 'database-users/grants-map.ts'];
+const MAP_FILES = [
+  'role-grants.ts',
+  'database-users/roles.ts',
+  'database-users/grants-map.ts',
+];
 
 const git = (...args) =>
-  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  execFileSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
 /** The grants map whose files `read` gives, and its roles. */
 async function loadMap(read) {
@@ -49,7 +63,10 @@ async function loadMap(read) {
   try {
     mkdirSync(join(dir, 'database-users'));
     for (const file of MAP_FILES) {
-      writeFileSync(join(dir, file), withFileImports(read(`${DB_LIB}/${file}`)));
+      writeFileSync(
+        join(dir, file),
+        withFileImports(read(`${DB_LIB}/${file}`))
+      );
     }
     const load = (file) => import(pathToFileURL(join(dir, file)).href);
     const map = await load('database-users/grants-map.ts');
@@ -61,8 +78,13 @@ async function loadMap(read) {
 }
 
 try {
-  const tag = selectBaselineTag(git('tag', '--list', 'v*', '--merged', 'HEAD').split('\n'));
-  if (tag === null) throw new Error('no release tag is reachable from HEAD; run git fetch --tags');
+  const tag = selectBaselineTag(
+    git('tag', '--list', 'v*', '--merged', 'HEAD').split('\n')
+  );
+  if (tag === null)
+    throw new Error(
+      'no release tag is reachable from HEAD; run git fetch --tags'
+    );
   const read = (path) => readFileSync(join(ROOT, path), 'utf8');
   const released = await loadMap((path) => git('show', `${tag}:${path}`));
   const current = await loadMap(read);

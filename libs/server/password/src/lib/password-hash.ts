@@ -3,7 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { hash, hashRaw, verify } from '@node-rs/argon2';
 import { z } from 'zod';
 
-import { type Pbkdf2HashFormat, readPbkdf2Hash, verifyPbkdf2 } from './pbkdf2-hash';
+import {
+  type Pbkdf2HashFormat,
+  readPbkdf2Hash,
+  verifyPbkdf2,
+} from './pbkdf2-hash';
 
 /**
  * Password hashing configuration schema
@@ -40,7 +44,10 @@ export const passwordHashConfigSchema = z.object({
    */
   queueLimit: z.number().int().min(0, 'Queue limit must not be negative'),
   /** The same for the sign-in checks of the `sign_in` queue (default: 64). */
-  signInQueueLimit: z.number().int().min(0, 'Sign-in queue limit must not be negative'),
+  signInQueueLimit: z
+    .number()
+    .int()
+    .min(0, 'Sign-in queue limit must not be negative'),
 });
 
 /**
@@ -67,7 +74,10 @@ export interface PasswordHasher {
    * @throws {Argon2QueueFullError} Only with `queue`, when that queue is full
    * @throws Error if hashing fails
    */
-  hashPassword(password: string, options?: HashPasswordOptions): Promise<string>;
+  hashPassword(
+    password: string,
+    options?: HashPasswordOptions
+  ): Promise<string>;
 
   /**
    * Verify a password against a hash: an Argon2id one, or a PBKDF2 one an
@@ -193,11 +203,17 @@ export const DEFAULT_PASSWORD_CONFIG: PasswordHashConfig = {
  * libuv reads at startup, not application configuration.
  */
 const LIBUV_THREADPOOL_SIZE = Number(process.env['UV_THREADPOOL_SIZE']) || 4;
-const MAX_CONCURRENT_ARGON2_JOBS = Math.max(1, Math.floor(LIBUV_THREADPOOL_SIZE / 2));
+const MAX_CONCURRENT_ARGON2_JOBS = Math.max(
+  1,
+  Math.floor(LIBUV_THREADPOOL_SIZE / 2)
+);
 let runningArgon2Jobs = 0;
 type QueueName = PasswordQueue | 'other';
 /** The waiting jobs, the queue whose turn is next first. */
-const waitingArgon2Jobs: { readonly name: QueueName; readonly jobs: Array<() => void> }[] = [
+const waitingArgon2Jobs: {
+  readonly name: QueueName;
+  readonly jobs: Array<() => void>;
+}[] = [
   { name: 'client_secret', jobs: [] },
   { name: 'sign_in', jobs: [] },
   { name: 'registration', jobs: [] },
@@ -230,7 +246,9 @@ async function withArgon2Slot<T>(
     runningArgon2Jobs++;
   } else {
     const name: QueueName = bounded?.queue ?? 'other';
-    const waiting = waitingArgon2Jobs.find((queue) => queue.name === name)?.jobs;
+    const waiting = waitingArgon2Jobs.find(
+      (queue) => queue.name === name
+    )?.jobs;
     if (waiting === undefined) throw new Error('not an Argon2 queue');
     if (bounded !== undefined && waiting.length >= bounded.limit) {
       throw new Argon2QueueFullError(waiting.length, bounded.limit);
@@ -257,7 +275,9 @@ const ARGON2ID_PARAMETERS = /^\$argon2id\$v=\d+\$m=(\d+),t=(\d+),p=(\d+)\$/;
  * The format of a stored password hash, or `undefined` for one QAuth does not
  * read. It says nothing about whether a password matches it.
  */
-export function passwordHashFormat(storedHash: string): PasswordHashFormat | undefined {
+export function passwordHashFormat(
+  storedHash: string
+): PasswordHashFormat | undefined {
   if (ARGON2ID_PARAMETERS.test(storedHash)) return 'argon2id';
   return readPbkdf2Hash(storedHash)?.format;
 }
@@ -295,7 +315,9 @@ function randomBase64(bytes: number): string {
  * const isValid = await hasher.verifyPassword(hashed, 'mySecurePassword123');
  * ```
  */
-export function createPasswordHasher(config?: Partial<PasswordHashConfig>): PasswordHasher {
+export function createPasswordHasher(
+  config?: Partial<PasswordHashConfig>
+): PasswordHasher {
   // Merge with defaults and validate configuration
   const finalConfig = { ...DEFAULT_PASSWORD_CONFIG, ...config };
   const validatedConfig = passwordHashConfigSchema.parse(finalConfig);
@@ -307,7 +329,10 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
   const boundedBy = (queue: PasswordQueue | undefined) =>
     queue === undefined ? undefined : { queue, limit: limits[queue] };
   return {
-    async hashPassword(password: string, options?: HashPasswordOptions): Promise<string> {
+    async hashPassword(
+      password: string,
+      options?: HashPasswordOptions
+    ): Promise<string> {
       try {
         return await withArgon2Slot(
           () =>
@@ -353,11 +378,9 @@ export function createPasswordHasher(config?: Partial<PasswordHashConfig>): Pass
     needsRehash(storedHash: string): boolean {
       const argon2id = ARGON2ID_PARAMETERS.exec(storedHash);
       if (argon2id === null) return readPbkdf2Hash(storedHash) !== undefined;
-      const [memoryCost, timeCost, parallelism] = argon2id.slice(1).map(Number) as [
-        number,
-        number,
-        number,
-      ];
+      const [memoryCost, timeCost, parallelism] = argon2id
+        .slice(1)
+        .map(Number) as [number, number, number];
       return (
         memoryCost < validatedConfig.memoryCost ||
         timeCost < validatedConfig.timeCost ||
@@ -402,8 +425,14 @@ export const ARGON2ID_DIGEST_PREFIX = `argon2id$m=${ARGON2ID_DIGEST_PARAMS.memor
  * @param salt - At least 16 bytes, the same for every secret one lookup may find.
  * @returns `argon2id$m=19456,t=2,p=1$` and the digest, base64url.
  */
-export async function argon2idDigest(secret: string, salt: Uint8Array): Promise<string> {
-  if (salt.length < 16) throw new RangeError('an Argon2id digest needs a salt of 16 bytes or more');
-  const raw = await withArgon2Slot(() => hashRaw(secret, { ...ARGON2ID_DIGEST_PARAMS, salt }));
+export async function argon2idDigest(
+  secret: string,
+  salt: Uint8Array
+): Promise<string> {
+  if (salt.length < 16)
+    throw new RangeError('an Argon2id digest needs a salt of 16 bytes or more');
+  const raw = await withArgon2Slot(() =>
+    hashRaw(secret, { ...ARGON2ID_DIGEST_PARAMS, salt })
+  );
   return `${ARGON2ID_DIGEST_PREFIX}${Buffer.from(raw).toString('base64url')}`;
 }

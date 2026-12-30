@@ -24,7 +24,10 @@ export const NOTICES = {
     description: 'A sign-in from a device QAuth had not seen for the account.',
     mandatory: false,
   },
-  password_changed: { description: 'The password was changed.', mandatory: true },
+  password_changed: {
+    description: 'The password was changed.',
+    mandatory: true,
+  },
   credential_disabled: {
     description:
       'The password or the authenticator app was disabled after too many wrong attempts. It carries a reset pass.',
@@ -35,10 +38,14 @@ export const NOTICES = {
     mandatory: true,
   },
   credential_removed: {
-    description: 'A passkey, an authenticator app or the recovery codes were removed.',
+    description:
+      'A passkey, an authenticator app or the recovery codes were removed.',
     mandatory: true,
   },
-  recovery_code_used: { description: 'A recovery code was used.', mandatory: true },
+  recovery_code_used: {
+    description: 'A recovery code was used.',
+    mandatory: true,
+  },
   recovery_codes_regenerated: {
     description: 'The recovery codes were regenerated.',
     mandatory: true,
@@ -48,7 +55,8 @@ export const NOTICES = {
     mandatory: false,
   },
   send_ceiling_reached: {
-    description: 'Codes were requested past the per-address send ceiling. It carries a reset pass.',
+    description:
+      'Codes were requested past the per-address send ceiling. It carries a reset pass.',
     mandatory: true,
   },
   second_factor_failed: {
@@ -56,7 +64,8 @@ export const NOTICES = {
     mandatory: true,
   },
   identifier_changed: {
-    description: 'The sign-in address or the contact address changed; sent to the old address.',
+    description:
+      'The sign-in address or the contact address changed; sent to the old address.',
     mandatory: true,
   },
   setup_link_issued: {

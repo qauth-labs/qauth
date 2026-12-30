@@ -8,6 +8,8 @@ describe('defined', () => {
   });
 
   it('throws for undefined', () => {
-    expect(() => defined(undefined)).toThrow('The test expected a value here and got undefined');
+    expect(() => defined(undefined)).toThrow(
+      'The test expected a value here and got undefined'
+    );
   });
 });

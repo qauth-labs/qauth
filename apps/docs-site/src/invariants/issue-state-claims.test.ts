@@ -58,7 +58,9 @@ const STATES = new Map<number, 'open' | 'closed'>([
 describe('findOpenWorkIssueRefs — what counts as a claim about an issue', () => {
   it('picks up every issue named after an "Open:" trigger', () => {
     const refs = findOpenWorkIssueRefs([fixture('closed-listed-as-open.md')]);
-    expect(refs.map((r) => r.issue).sort((a, b) => a - b)).toEqual([231, 376, 377, 379]);
+    expect(refs.map((r) => r.issue).sort((a, b) => a - b)).toEqual([
+      231, 376, 377, 379,
+    ]);
   });
 
   it('ignores issue numbers used as ATTRIBUTION, not as open work', () => {
@@ -95,7 +97,10 @@ describe('findOpenWorkIssueRefs — what counts as a claim about an issue', () =
   });
 
   it('honours the page-scoped unbuiltClaims escape hatch', () => {
-    const page = { ...fixture('closed-listed-as-open.md'), unbuiltClaims: true };
+    const page = {
+      ...fixture('closed-listed-as-open.md'),
+      unbuiltClaims: true,
+    };
     expect(findOpenWorkIssueRefs([page])).toEqual([]);
   });
 });
@@ -122,7 +127,9 @@ describe('findClosedIssuesNamedAsOpen — the gate', () => {
     // that `#379` is gone from the "Open:" list. This pair is the proof the
     // gate is load-bearing rather than incidentally green.
     const refs = findOpenWorkIssueRefs([fixture('open-only.md')]);
-    expect(refs.map((r) => r.issue).sort((a, b) => a - b)).toEqual([231, 376, 377]);
+    expect(refs.map((r) => r.issue).sort((a, b) => a - b)).toEqual([
+      231, 376, 377,
+    ]);
     expect(findClosedIssuesNamedAsOpen(refs, STATES)).toEqual([]);
   });
 
@@ -159,7 +166,9 @@ describe('REGRESSION: the real #396 defect this check exists for', () => {
 
     expect(violations.map((v) => v.issue)).toEqual([379]);
     // The still-open siblings in the same sentence must NOT be flagged.
-    expect(refs.map((r) => r.issue).sort((a, b) => a - b)).toEqual([231, 376, 377, 379]);
+    expect(refs.map((r) => r.issue).sort((a, b) => a - b)).toEqual([
+      231, 376, 377, 379,
+    ]);
   });
 
   it('flags #379 in MVP-PRD.md — the file the evidence-path scan set excludes', () => {
@@ -190,12 +199,21 @@ describe('REGRESSION: the real #396 defect this check exists for', () => {
  * `REPO_ROOT_PAGES` in `scripts/check-issue-state-claims.mts`.
  */
 function buildIssueStateScanSet(): ScannablePage[] {
-  const contentDir = join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs');
-  const sitePages: ScannablePage[] = loadContentTree(contentDir).map((page) => ({
-    id: page.slug,
-    content: page.body,
-    unbuiltClaims: page.frontmatter['unbuiltClaims'] === true,
-  }));
+  const contentDir = join(
+    REPO_ROOT,
+    'apps',
+    'docs-site',
+    'src',
+    'content',
+    'docs'
+  );
+  const sitePages: ScannablePage[] = loadContentTree(contentDir).map(
+    (page) => ({
+      id: page.slug,
+      content: page.body,
+      unbuiltClaims: page.frontmatter['unbuiltClaims'] === true,
+    })
+  );
 
   const repoFiles = ['README.md', 'docs/README.md', 'AGENTS.md'].map((rel) => ({
     id: rel,
@@ -210,7 +228,9 @@ describe('issue-state claims — real tree', () => {
     const ids = buildIssueStateScanSet().map((page) => page.id);
     // Non-vacuity: zero violations looks identical whether this scanned
     // everything or nothing.
-    expect(ids).toEqual(expect.arrayContaining(['README.md', 'docs/README.md', 'AGENTS.md']));
+    expect(ids).toEqual(
+      expect.arrayContaining(['README.md', 'docs/README.md', 'AGENTS.md'])
+    );
     expect(ids.length).toBeGreaterThanOrEqual(10);
   });
 

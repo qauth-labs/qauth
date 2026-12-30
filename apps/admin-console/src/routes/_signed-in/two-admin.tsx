@@ -18,10 +18,17 @@ import {
   ruleMovedSince,
   setChangeNeeds,
 } from '../../components/approvals';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { RealmSettingRow } from '../../components/settings';
 import { previewOperation } from '../../components/step-up';
-import { loadTwoAdminRule, type TwoAdminRuleView } from '../../server/approvals';
+import {
+  loadTwoAdminRule,
+  type TwoAdminRuleView,
+} from '../../server/approvals';
 import type { ConsoleView } from '../../server/console-data';
 import { useConsoleView } from '../_signed-in';
 
@@ -52,7 +59,11 @@ export const Route = createFileRoute('/_signed-in/two-admin')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.two-admin.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.two-admin.title')) },
+      ],
+    };
   },
   component: TwoAdminPage,
 });
@@ -63,7 +74,10 @@ function TwoAdminPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="two-admin">
-      <section aria-labelledby="two-admin-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="two-admin-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="two-admin-heading"
           heading={t('admin.two-admin.heading')}
@@ -72,7 +86,10 @@ function TwoAdminPage() {
         {data.kind === 'shown' ? (
           <TwoAdminScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.two-admin.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.two-admin.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -89,7 +106,9 @@ function TwoAdminScreen({
   const { t } = useTranslator();
   const realmId = data.realm.id;
   const [saved, setSaved] = useState<readonly string[]>(data.mandatory);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(data.mandatory));
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(
+    () => new Set(data.mandatory)
+  );
   const [review, setReview] = useState<{
     readonly change: ProposedChange;
     readonly next: readonly string[];
@@ -102,7 +121,10 @@ function TwoAdminScreen({
   const whichId = useId();
 
   // The server's operations, then any the set names that the server no longer lists.
-  const listed = useMemo(() => new Set(data.operations.map((entry) => entry.operation)), [data]);
+  const listed = useMemo(
+    () => new Set(data.operations.map((entry) => entry.operation)),
+    [data]
+  );
   const retired = saved.filter((operation) => !listed.has(operation));
   const needs = setChangeNeeds(saved, chosen);
 
@@ -119,14 +141,21 @@ function TwoAdminScreen({
   const startReview = async () => {
     setPreviewError(null);
     setOutcome(false);
-    const next = [...data.operations.map((entry) => entry.operation), ...retired].filter(
-      (operation) => chosen.has(operation)
-    );
-    const request = { path: { realmId }, body: { admin: { twoAdminMandatoryOperations: next } } };
+    const next = [
+      ...data.operations.map((entry) => entry.operation),
+      ...retired,
+    ].filter((operation) => chosen.has(operation));
+    const request = {
+      path: { realmId },
+      body: { admin: { twoAdminMandatoryOperations: next } },
+    };
     setPreviewing(true);
     const answer = await previewOperation(
       { operation: 'realms.policies.update', request },
-      { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+      {
+        csrf: view.csrf,
+        returnTo: `${window.location.pathname}${window.location.search}`,
+      }
     ).finally(() => setPreviewing(false));
     if (answer === undefined) {
       setPreviewError(t('admin.step-up.lost'));
@@ -176,8 +205,12 @@ function TwoAdminScreen({
     <>
       <ApproversNotice count={data.approvers} realm={data.realm.name} />
       <Text>{t('admin.two-admin.rule')}</Text>
-      {outcome ? <ChangeOutcome>{t('admin.two-admin.saved')}</ChangeOutcome> : null}
-      {previewError === null ? null : <Alert variant="error">{previewError}</Alert>}
+      {outcome ? (
+        <ChangeOutcome>{t('admin.two-admin.saved')}</ChangeOutcome>
+      ) : null}
+      {previewError === null ? null : (
+        <Alert variant="error">{previewError}</Alert>
+      )}
       {review === null ? null : (
         <ChangeReview
           heading={t('admin.two-admin.review-heading')}
@@ -192,7 +225,11 @@ function TwoAdminScreen({
         label={t('admin.two-admin.setting')}
         value={saved}
         control={(field) => (
-          <output {...field} data-mandatory={saved.join(' ')} className="text-sm wrap-anywhere">
+          <output
+            {...field}
+            data-mandatory={saved.join(' ')}
+            className="text-sm wrap-anywhere"
+          >
             {saved.length === 0
               ? t('admin.two-admin.none')
               : saved.map((operation, index) => (
@@ -216,9 +253,12 @@ function TwoAdminScreen({
               key={entry.operation}
               checked={chosen.has(entry.operation)}
               onChange={(on) => toggle(entry.operation, on)}
-              description={`${entry.description} ${t('admin.two-admin.effects', {
-                effects: entry.effects.join(', '),
-              })}`}
+              description={`${entry.description} ${t(
+                'admin.two-admin.effects',
+                {
+                  effects: entry.effects.join(', '),
+                }
+              )}`}
             >
               <code className="font-mono" data-operation={entry.operation}>
                 {entry.operation}
@@ -238,7 +278,12 @@ function TwoAdminScreen({
             </NativeCheckbox>
           ))}
         </fieldset>
-        <p id={whichId} role="status" data-needs={needs} className="text-foreground text-sm">
+        <p
+          id={whichId}
+          role="status"
+          data-needs={needs}
+          className="text-foreground text-sm"
+        >
           {needs === 'none'
             ? t('admin.two-admin.which.none')
             : needs === 'one'

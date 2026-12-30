@@ -18,8 +18,16 @@ import {
   SANDBOX_SOURCE,
   sandboxRealmFile,
 } from './promotion';
-import { ImportPlanError, type ImportPlanIssue, type ImportState } from './section';
-import { type ImportReadTransaction, readImportState, TooManyClientsError } from './state';
+import {
+  ImportPlanError,
+  type ImportPlanIssue,
+  type ImportState,
+} from './section';
+import {
+  type ImportReadTransaction,
+  readImportState,
+  TooManyClientsError,
+} from './state';
 
 /**
  * THE PLAN AN IMPORT REQUEST ASKS FOR (issues #518 and #531): its realm file
@@ -38,7 +46,8 @@ import { type ImportReadTransaction, readImportState, TooManyClientsError } from
  */
 
 /** What a refused file is answered with. */
-export const REALM_FILE_REFUSED_MESSAGE = 'The realm file cannot be imported into this realm.';
+export const REALM_FILE_REFUSED_MESSAGE =
+  'The realm file cannot be imported into this realm.';
 
 /** The members of an import request the plan reads: a file, or a promotion's source. */
 export interface ImportRequestBody {
@@ -95,7 +104,8 @@ function holdsTooManyItems(file: unknown): boolean {
       const members = Object.keys(value).length;
       if (members > MAX_FIXED_MEMBERS) items += members;
       const { text } = value as { readonly text?: unknown };
-      if (typeof text === 'object' && text !== null) items += Object.keys(text).length;
+      if (typeof text === 'object' && text !== null)
+        items += Object.keys(text).length;
     }
     if (items > MAX_IMPORT_ITEMS) return true;
     for (const member of Object.values(value)) pending.push(member);
@@ -165,7 +175,10 @@ export function parsedFileOf(body: ImportRequestBody): RealmFile {
   }
   const parsed = safeParseRealmFile(body.file);
   if (!parsed.success) {
-    throw new UnprocessableContentError(parsed.issues.map(fieldOf), REALM_FILE_REFUSED_MESSAGE);
+    throw new UnprocessableContentError(
+      parsed.issues.map(fieldOf),
+      REALM_FILE_REFUSED_MESSAGE
+    );
   }
   return parsed.file;
 }
@@ -222,7 +235,9 @@ async function stateOf(
     if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
       // A later release's policies, during a rolling upgrade: a node of
       // that release plans the import.
-      throw new TemporarilyUnavailableError(30, { operation: options.operationId });
+      throw new TemporarilyUnavailableError(30, {
+        operation: options.operationId,
+      });
     }
     if (error instanceof TooManyClientsError) {
       // The realm's fault, not the file's.
@@ -268,12 +283,19 @@ async function promotionPlanOf(
   } catch (error) {
     if (error instanceof TooManyClientsError) {
       throw new UnprocessableContentError(
-        [{ pointer: '/source/realmId', message: `the sandbox: ${error.message}` }],
+        [
+          {
+            pointer: '/source/realmId',
+            message: `the sandbox: ${error.message}`,
+          },
+        ],
         PROMOTION_REFUSED_MESSAGE
       );
     }
     if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
-      throw new TemporarilyUnavailableError(30, { operation: options.operationId });
+      throw new TemporarilyUnavailableError(30, {
+        operation: options.operationId,
+      });
     }
     throw error;
   }
@@ -281,7 +303,10 @@ async function promotionPlanOf(
   const fileRefusal = (planned: RealmFile) => (error: unknown) =>
     promotionRefusal(
       error instanceof ImportPlanError
-        ? new UnprocessableContentError(error.issues.map(fieldOf), PROMOTION_REFUSED_MESSAGE)
+        ? new UnprocessableContentError(
+            error.issues.map(fieldOf),
+            PROMOTION_REFUSED_MESSAGE
+          )
         : error,
       planned
     );
@@ -302,7 +327,11 @@ async function promotionPlanOf(
       planImport(state, file, {
         prune,
         permissions: request.server.adminApi.registry.permissions,
-        source: { type: SANDBOX_SOURCE, realmId: sandbox.id, select: selection.select },
+        source: {
+          type: SANDBOX_SOURCE,
+          realmId: sandbox.id,
+          select: selection.select,
+        },
         withheld: selection.withheld,
       })
     );
@@ -337,7 +366,13 @@ export async function planOfRequest(
   }
   const file = parsedFileOf(body);
   // The realm's fault, not the file's: the pointer names the whole request.
-  const state = await stateOf(request, realm, await reservedClientIds(), options, '');
+  const state = await stateOf(
+    request,
+    realm,
+    await reservedClientIds(),
+    options,
+    ''
+  );
   try {
     const plan = boundedPlan(
       planImport(state, file, {
@@ -349,7 +384,10 @@ export async function planOfRequest(
     return { file, state, plan, refusal: asItIs };
   } catch (error) {
     if (error instanceof ImportPlanError) {
-      throw new UnprocessableContentError(error.issues.map(fieldOf), REALM_FILE_REFUSED_MESSAGE);
+      throw new UnprocessableContentError(
+        error.issues.map(fieldOf),
+        REALM_FILE_REFUSED_MESSAGE
+      );
     }
     throw error;
   }

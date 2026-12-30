@@ -101,6 +101,10 @@ export function findInexactNumericBindingClaims(
   return names.filter((name) => {
     if (typeof name !== 'string' || !Object.hasOwn(claims, name)) return false;
     const value = claims[name];
-    return typeof value === 'number' && Number.isFinite(value) && !Number.isSafeInteger(value);
+    return (
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      !Number.isSafeInteger(value)
+    );
   });
 }

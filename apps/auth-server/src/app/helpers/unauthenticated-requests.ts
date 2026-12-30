@@ -3,7 +3,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { isSelfRegisteredClient } from './admin-audience';
 import type { OAuthClientLike } from './client-auth';
-import { firstPartyBackendPeers, isFirstPartyBackendPeer } from './first-party-peer-rate-limit';
+import {
+  firstPartyBackendPeers,
+  isFirstPartyBackendPeer,
+} from './first-party-peer-rate-limit';
 import { realmRateLimitKey } from './realm-rate-limit';
 
 /**
@@ -82,15 +85,26 @@ export function authenticatedRequestMax(max: number): number {
 }
 
 /** Whether `error` refuses what the caller sent, or its sender never completed the body. */
-export function refusesCaller(request: FastifyRequest, error: unknown): boolean {
+export function refusesCaller(
+  request: FastifyRequest,
+  error: unknown
+): boolean {
   if (!request.raw.complete && request.raw.destroyed) return true;
-  const status = (error as { statusCode?: unknown } | null | undefined)?.statusCode;
-  return typeof status === 'number' && status >= 400 && status < 500 && status !== 429;
+  const status = (error as { statusCode?: unknown } | null | undefined)
+    ?.statusCode;
+  return (
+    typeof status === 'number' &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 429
+  );
 }
 
 /** Whether `client` proved a credential an operator or a developer gave it. */
 function provedCredential(client: OAuthClientLike): boolean {
-  return client.tokenEndpointAuthMethod !== 'none' && !isSelfRegisteredClient(client);
+  return (
+    client.tokenEndpointAuthMethod !== 'none' && !isSelfRegisteredClient(client)
+  );
 }
 
 /** The narrow count of a route. It counts nothing where rate limiting is off. */
@@ -126,13 +140,20 @@ export function createUnauthenticatedRequests(
       .header('x-ratelimit-reset', String(count.ttlInSeconds));
   }
 
-  function refuse(request: FastifyRequest, reply: FastifyReply, ttlInSeconds: number): never {
+  function refuse(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    ttlInSeconds: number
+  ): never {
     settled.add(request);
     reply.header('retry-after', String(ttlInSeconds));
     throw new TooManyRequestsError();
   }
 
-  async function count(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  async function count(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
     if (byAddress === undefined || settled.has(request)) return;
     settled.add(request);
     if (isFirstPartyBackendPeer(request, peers)) return;
@@ -142,8 +163,12 @@ export function createUnauthenticatedRequests(
     if (counted.isExceeded) refuse(request, reply, counted.ttlInSeconds);
   }
 
-  async function admit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    if (byAddress === undefined || isFirstPartyBackendPeer(request, peers)) return;
+  async function admit(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
+    if (byAddress === undefined || isFirstPartyBackendPeer(request, peers))
+      return;
     const read = await byAddress(request, { increment: false });
     if (read.isAllowed || read.remaining > 0) return;
     describe(reply, read);

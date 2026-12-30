@@ -4,7 +4,11 @@ import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env', () => ({
-  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400, NODE_ENV: 'test' },
+  env: {
+    DYNAMIC_CLIENT_BADGE_DAYS: 30,
+    SESSION_COOKIE_TTL: 86_400,
+    NODE_ENV: 'test',
+  },
 }));
 
 const { readAccount } = vi.hoisted(() => ({ readAccount: vi.fn() }));
@@ -13,7 +17,10 @@ vi.mock('./accounts', async (importOriginal) => ({
   readAccount,
 }));
 
-import { OPERATION_REGISTRY, type RenderInput } from '../../helpers/admin-operations';
+import {
+  OPERATION_REGISTRY,
+  type RenderInput,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import {
   adminConsentOf,
@@ -63,23 +70,31 @@ const STATE: AccountState = {
   operatorVerifiedAt: null,
   notValidBefore: null,
   credentials: [
-    { id: 'pw', type: 'password', primary: true, disabled: false, identifier: 'ada@example.com' },
+    {
+      id: 'pw',
+      type: 'password',
+      primary: true,
+      disabled: false,
+      identifier: 'ada@example.com',
+    },
   ],
   invitation: null,
   recoveryCodes: null,
 };
 
 const definition = (id: string) => {
-  const found = ACCOUNT_DATA_OPERATION_DEFINITIONS.find((operation) => operation.id === id);
+  const found = ACCOUNT_DATA_OPERATION_DEFINITIONS.find(
+    (operation) => operation.id === id
+  );
   if (found === undefined) throw new Error(`no ${id}`);
   return found;
 };
 
 describe('the operations on an account’s sessions, consents, links and data (#699)', () => {
   it('makes the lists and the export reads, one end and one revocation writes, and the sign-out everywhere a bulk revocation', () => {
-    expect(ACCOUNT_DATA_OPERATION_DEFINITIONS.map((operation) => operation.id)).toEqual(
-      Object.values(ACCOUNT_DATA_OPERATION_IDS)
-    );
+    expect(
+      ACCOUNT_DATA_OPERATION_DEFINITIONS.map((operation) => operation.id)
+    ).toEqual(Object.values(ACCOUNT_DATA_OPERATION_IDS));
     const classes = Object.fromEntries(
       ACCOUNT_DATA_OPERATION_DEFINITIONS.map((operation) => [
         operation.id,
@@ -89,7 +104,11 @@ describe('the operations on an account’s sessions, consents, links and data (#
     expect(classes).toEqual({
       'users.sessions.list': ['read', [], ['users.read']],
       'users.sessions.delete': ['write', [], ['users.write']],
-      'users.sessions.revokeAll': ['security', ['bulk-revocation'], ['users.security']],
+      'users.sessions.revokeAll': [
+        'security',
+        ['bulk-revocation'],
+        ['users.security'],
+      ],
       'users.consents.list': ['read', [], ['users.read']],
       'users.consents.delete': ['write', [], ['users.write']],
       'users.linkedAccounts.list': ['read', [], ['users.read']],
@@ -104,7 +123,9 @@ describe('the operations on an account’s sessions, consents, links and data (#
   });
 
   it('takes the reserved entry of the sign-out everywhere, which no later change may file under qauth:admin:write', () => {
-    const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === 'users.sessions.revokeAll');
+    const reserved = RESERVED_OPERATIONS.find(
+      (entry) => entry.id === 'users.sessions.revokeAll'
+    );
     expect(reserved).toMatchObject({ effects: ['bulk-revocation'] });
     expect(reserved?.requestDependent).toBeUndefined();
     expect(OPERATION_REGISTRY.get('users.sessions.revokeAll')).toMatchObject({
@@ -116,24 +137,38 @@ describe('the operations on an account’s sessions, consents, links and data (#
   it('records an admin’s end of one session and of every one as user.session_revoked reasons', () => {
     const type = getEventType('urn:qauth:event:user.session_revoked:v1-rc.0');
     for (const reason of ['admin_revoked', 'admin_signed_out']) {
-      expect(type?.data.safeParse({ sid: SID, reason }).success, reason).toBe(true);
+      expect(type?.data.safeParse({ sid: SID, reason }).success, reason).toBe(
+        true
+      );
     }
   });
 
   it('shows the approver of a sign-out everywhere the account and what it ends', () => {
-    const render = definition(ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll).render;
+    const render = definition(
+      ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll
+    ).render;
     const rendered = render?.({
       params: { userId: USER },
       body: null,
       state: STATE,
     } as RenderInput);
     expect(rendered?.title).toBe('Sign an account out everywhere');
-    const fields = Object.fromEntries((rendered?.fields ?? []).map((f) => [f.label, f.value]));
-    expect(fields).toMatchObject({ account: USER, now: 'enabled', effect: SIGN_OUT_EFFECT });
+    const fields = Object.fromEntries(
+      (rendered?.fields ?? []).map((f) => [f.label, f.value])
+    );
+    expect(fields).toMatchObject({
+      account: USER,
+      now: 'enabled',
+      effect: SIGN_OUT_EFFECT,
+    });
     // The address masked, never whole.
     expect(fields['contact address']).not.toContain('ada@example.com');
     expect(() =>
-      render?.({ params: { userId: USER }, body: null, state: undefined } as RenderInput)
+      render?.({
+        params: { userId: USER },
+        body: null,
+        state: undefined,
+      } as RenderInput)
     ).toThrow();
   });
 });
@@ -141,10 +176,15 @@ describe('the operations on an account’s sessions, consents, links and data (#
 describe('the account a sign-out everywhere is filed against (#699)', () => {
   const request = {
     server: {},
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: TX },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: TX,
+    },
   } as unknown as FastifyRequest;
   const load = (params: Record<string, unknown>) => {
-    const loadState = definition(ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll).loadState;
+    const loadState = definition(
+      ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll
+    ).loadState;
     if (loadState === undefined) throw new Error('loads nothing');
     return loadState(request, { params } as never);
   };
@@ -323,7 +363,11 @@ describe('an account’s linked accounts (#699)', () => {
 });
 
 /** A session row as `listLiveForUser` returns it. */
-const sessionRow = (id: string, lastSeenAt: number, clients: Record<string, unknown>[] = []) => ({
+const sessionRow = (
+  id: string,
+  lastSeenAt: number,
+  clients: Record<string, unknown>[] = []
+) => ({
   session: {
     id,
     realmId: REALM,
@@ -370,18 +414,28 @@ function serverWith(options: {
         ),
       },
       adminGrants: {
-        listByUser: record('adminGrants.listByUser', () => options.adminGrants ?? []),
+        listByUser: record(
+          'adminGrants.listByUser',
+          () => options.adminGrants ?? []
+        ),
       },
       sessions: {
-        listLiveForUser: record('sessions.listLiveForUser', (...args: never[]) => {
-          const page = args[2] as unknown as { limit: number; after?: { id: string } };
-          const rows = options.sessions ?? [];
-          const start =
-            page.after === undefined
-              ? 0
-              : rows.findIndex((row) => row.session.id === page.after?.id) + 1;
-          return rows.slice(start, start + page.limit);
-        }),
+        listLiveForUser: record(
+          'sessions.listLiveForUser',
+          (...args: never[]) => {
+            const page = args[2] as unknown as {
+              limit: number;
+              after?: { id: string };
+            };
+            const rows = options.sessions ?? [];
+            const start =
+              page.after === undefined
+                ? 0
+                : rows.findIndex((row) => row.session.id === page.after?.id) +
+                  1;
+            return rows.slice(start, start + page.limit);
+          }
+        ),
       },
       oauthClients: {
         findById: record('oauthClients.findById', (...args: never[]) =>
@@ -455,7 +509,9 @@ function serverWith(options: {
 }
 
 /** Every repository call named the admin call's transaction. */
-function expectEveryCallInTransaction(calls: readonly { method: string; args: unknown[] }[]) {
+function expectEveryCallInTransaction(
+  calls: readonly { method: string; args: unknown[] }[]
+) {
   expect(calls.length).toBeGreaterThan(0);
   for (const call of calls) expect(call.args, call.method).toContain(TX);
 }
@@ -463,22 +519,31 @@ function expectEveryCallInTransaction(calls: readonly { method: string; args: un
 describe('the account a write ends a session or a consent of (#699)', () => {
   it('is the realm’s, and holds no live admin grant', async () => {
     const plain = serverWith({});
-    await expect(requireEndableAccount(plain.server, REALM, USER, TX)).resolves.toBeUndefined();
+    await expect(
+      requireEndableAccount(plain.server, REALM, USER, TX)
+    ).resolves.toBeUndefined();
     expectEveryCallInTransaction(plain.calls);
 
     const missing = serverWith({ user: false });
-    await expect(requireEndableAccount(missing.server, REALM, USER, TX)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      requireEndableAccount(missing.server, REALM, USER, TX)
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     const administrator = serverWith({ adminGrants: [{ revokedAt: null }] });
     await expect(
       requireEndableAccount(administrator.server, REALM, USER, TX)
-    ).rejects.toMatchObject({ statusCode: 409, refusal: 'administrator_sessions' });
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      refusal: 'administrator_sessions',
+    });
 
     // A revoked grant leaves an account an admin no longer.
-    const former = serverWith({ adminGrants: [{ revokedAt: new Date('2026-11-01T00:00:00Z') }] });
-    await expect(requireEndableAccount(former.server, REALM, USER, TX)).resolves.toBeUndefined();
+    const former = serverWith({
+      adminGrants: [{ revokedAt: new Date('2026-11-01T00:00:00Z') }],
+    });
+    await expect(
+      requireEndableAccount(former.server, REALM, USER, TX)
+    ).resolves.toBeUndefined();
   });
 });
 
@@ -556,7 +621,9 @@ describe('an account’s sessions in the admin API (#699)', () => {
       },
     ]);
     expect(first.nextCursor).toEqual(expect.any(String));
-    const listed = calls.find((call) => call.method === 'sessions.listLiveForUser');
+    const listed = calls.find(
+      (call) => call.method === 'sessions.listLiveForUser'
+    );
     expect(listed?.args.slice(0, 3)).toEqual([
       REALM,
       USER,
@@ -575,16 +642,28 @@ describe('an account’s sessions in the admin API (#699)', () => {
   });
 
   it('refuses an account the realm does not hold, another realm’s included, with 404', async () => {
-    const { server, calls } = serverWith({ user: false, sessions: [sessionRow(SID, 1)] });
+    const { server, calls } = serverWith({
+      user: false,
+      sessions: [sessionRow(SID, 1)],
+    });
     await expect(
-      pageAccountSessionsForAdmin(server, { realmId: REALM, userId: USER }, page, TX)
+      pageAccountSessionsForAdmin(
+        server,
+        { realmId: REALM, userId: USER },
+        page,
+        TX
+      )
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(calls.map((call) => call.method)).toEqual(['users.findById']);
   });
 });
 
 describe('an account’s consents and linked accounts in the admin API (#699)', () => {
-  const page = { list: `admin.users.${USER}.consents`, limit: 50, cursor: undefined };
+  const page = {
+    list: `admin.users.${USER}.consents`,
+    limit: 50,
+    cursor: undefined,
+  };
 
   it('pages the consents in the call’s transaction', async () => {
     const { server, calls } = serverWith({ consents: [consentRow()] });
@@ -601,7 +680,13 @@ describe('an account’s consents and linked accounts in the admin API (#699)', 
   it('pages the linked accounts, naming a switched-off provider too', async () => {
     const { server, calls } = serverWith({
       credentials: [
-        { id: 'pw', providerType: 'password', isPrimary: true, disabledAt: null, createdAt: 1 },
+        {
+          id: 'pw',
+          providerType: 'password',
+          isPrimary: true,
+          disabledAt: null,
+          createdAt: 1,
+        },
         {
           id: UPSTREAM,
           providerType: 'oidc_example',
@@ -634,10 +719,20 @@ describe('an account’s consents and linked accounts in the admin API (#699)', 
   it('refuses an account the realm does not hold with 404', async () => {
     const { server } = serverWith({ user: false });
     await expect(
-      pageAccountConsentsForAdmin(server, { realmId: REALM, userId: USER }, page, TX)
+      pageAccountConsentsForAdmin(
+        server,
+        { realmId: REALM, userId: USER },
+        page,
+        TX
+      )
     ).rejects.toBeInstanceOf(NotFoundError);
     await expect(
-      pageLinkedAccountsForAdmin(server, { realmId: REALM, userId: USER }, page, TX)
+      pageLinkedAccountsForAdmin(
+        server,
+        { realmId: REALM, userId: USER },
+        page,
+        TX
+      )
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 });
@@ -717,10 +812,22 @@ describe('an account’s export (#699)', () => {
         recoveryCodes: { issuedAt: '2026-01-02T00:00:00.000Z', unused: 9 },
         attributes: [
           { key: 'email', value: 'ada@example.com', verified: true },
-          { key: 'nickname', value: 'Countess', source: 'self_reported', verified: false },
+          {
+            key: 'nickname',
+            value: 'Countess',
+            source: 'self_reported',
+            verified: false,
+          },
         ],
         // The realm's profile schema, each field with the account's value (#697).
-        profile: [{ name: 'nickname', editor: 'user', value: 'Countess', source: 'self_reported' }],
+        profile: [
+          {
+            name: 'nickname',
+            editor: 'user',
+            value: 'Countess',
+            source: 'self_reported',
+          },
+        ],
       },
       consents: [{ id: CONSENT, client: { kind: 'cimd' } }],
       linkedAccounts: [{ id: UPSTREAM, providerName: 'Example ID' }],
@@ -731,7 +838,9 @@ describe('an account’s export (#699)', () => {
   });
 
   it('carries no member a secret could sit in', async () => {
-    const shape = JSON.stringify(adminUserExportSchema.toJSONSchema({ unrepresentable: 'any' }));
+    const shape = JSON.stringify(
+      adminUserExportSchema.toJSONSchema({ unrepresentable: 'any' })
+    );
     for (const member of [
       'credentialData',
       'passwordHash',

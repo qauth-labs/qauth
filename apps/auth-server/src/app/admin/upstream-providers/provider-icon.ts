@@ -28,7 +28,8 @@ export const PROVIDER_ICON_MAX_UPLOAD_BYTES = 64 * 1024;
 export const PROVIDER_ICON_MAX_DIMENSION = UPSTREAM_PROVIDER_ICON_MAX_DIMENSION;
 
 /** The base64 of the largest upload: four characters for every three bytes, padded. */
-export const PROVIDER_ICON_MAX_BASE64_LENGTH = Math.ceil(PROVIDER_ICON_MAX_UPLOAD_BYTES / 3) * 4;
+export const PROVIDER_ICON_MAX_BASE64_LENGTH =
+  Math.ceil(PROVIDER_ICON_MAX_UPLOAD_BYTES / 3) * 4;
 
 const PROVIDER_ICON_RULES: PngImageRules = Object.freeze({
   noun: 'icon',
@@ -38,7 +39,9 @@ const PROVIDER_ICON_RULES: PngImageRules = Object.freeze({
 });
 
 /** What an upload came to: the picture, or its refusal. */
-type IconOutcome = { readonly picture: ReencodedPng } | { readonly refusal: PngImageError };
+type IconOutcome =
+  | { readonly picture: ReencodedPng }
+  | { readonly refusal: PngImageError };
 
 /** The outcomes kept, each an icon of at most {@link PROVIDER_ICON_RULES}' stored bytes. */
 const MAX_KEPT_OUTCOMES = 64;
@@ -50,7 +53,8 @@ const MAX_KEPT_OUTCOMES = 64;
  */
 const outcomes = new Map<string, IconOutcome>();
 
-const outcomeKey = (base64: string): string => createHash('sha256').update(base64).digest('hex');
+const outcomeKey = (base64: string): string =>
+  createHash('sha256').update(base64).digest('hex');
 
 function keep(key: string, outcome: IconOutcome): IconOutcome {
   outcomes.delete(key);
@@ -69,9 +73,12 @@ const refusalOf = (error: unknown): IconOutcome => {
 
 /** The base64 of the icon `body` uploads, a provider's body or a patch of one. */
 function uploadIn(body: unknown): string | undefined {
-  const icon = (body as { icon?: { image?: unknown } | null } | null | undefined)?.icon;
+  const icon = (
+    body as { icon?: { image?: unknown } | null } | null | undefined
+  )?.icon;
   const image = icon?.image;
-  return typeof image === 'string' && image.length <= PROVIDER_ICON_MAX_BASE64_LENGTH
+  return typeof image === 'string' &&
+    image.length <= PROVIDER_ICON_MAX_BASE64_LENGTH
     ? image
     : undefined;
 }
@@ -83,8 +90,13 @@ function uploadIn(body: unknown): string | undefined {
  *
  * @throws TemporarilyUnavailableError when the realm has too many in work
  */
-export async function prepareIconUpload(realmId: string, body: unknown): Promise<void> {
-  const image = uploadIn(body) ?? uploadIn((body as { body?: unknown } | null | undefined)?.body);
+export async function prepareIconUpload(
+  realmId: string,
+  body: unknown
+): Promise<void> {
+  const image =
+    uploadIn(body) ??
+    uploadIn((body as { body?: unknown } | null | undefined)?.body);
   if (image === undefined) return;
   const key = outcomeKey(image);
   const known = outcomes.get(key);
@@ -95,7 +107,9 @@ export async function prepareIconUpload(realmId: string, body: unknown): Promise
   let outcome: IconOutcome;
   try {
     const bytes = decodePngUpload(image, PROVIDER_ICON_RULES);
-    outcome = { picture: await reencodePngAside(realmId, bytes, PROVIDER_ICON_RULES) };
+    outcome = {
+      picture: await reencodePngAside(realmId, bytes, PROVIDER_ICON_RULES),
+    };
   } catch (error) {
     outcome = refusalOf(error);
   }
@@ -116,7 +130,10 @@ export function reencodedIcon(base64: string): ReencodedPng {
   if (outcome === undefined) {
     try {
       outcome = {
-        picture: reencodePng(decodePngUpload(base64, PROVIDER_ICON_RULES), PROVIDER_ICON_RULES),
+        picture: reencodePng(
+          decodePngUpload(base64, PROVIDER_ICON_RULES),
+          PROVIDER_ICON_RULES
+        ),
       };
     } catch (error) {
       outcome = refusalOf(error);

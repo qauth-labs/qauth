@@ -1,7 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import { CeremonyPage } from '../components/ceremony-page';
-import { CEREMONY_PAGE_PREFIX, INTERACTION_API_PREFIX, WALLET_STEP } from '../contract';
+import {
+  CEREMONY_PAGE_PREFIX,
+  INTERACTION_API_PREFIX,
+  WALLET_STEP,
+} from '../contract';
 import walletPollScript from '../enhance/wallet-poll.js?url';
 import { readStep } from '../server/read-step';
 

@@ -14,29 +14,43 @@ import { describe, expect, it } from 'vitest';
 import { importProblem } from './module-boundaries-check.mjs';
 
 type Edge = { target: string; type?: 'static' | 'dynamic' };
-type Project = { type?: 'lib' | 'app' | 'e2e'; root?: string; tags?: string[]; build?: string };
+type Project = {
+  type?: 'lib' | 'app' | 'e2e';
+  root?: string;
+  tags?: string[];
+  build?: string;
+};
 
 const NPM = { 'npm:react-aria': 'react-aria', 'npm:zod': 'zod' };
 
 /** What the rule reads from Nx, for the given projects and their dependencies. */
-function workspace(projects: Record<string, Project>, edges: Record<string, Edge[]> = {}) {
+function workspace(
+  projects: Record<string, Project>,
+  edges: Record<string, Edge[]> = {}
+) {
   const nodes = Object.fromEntries(
-    Object.entries(projects).map(([name, { type = 'lib', root, tags = [], build }]) => [
-      name,
-      {
+    Object.entries(projects).map(
+      ([name, { type = 'lib', root, tags = [], build }]) => [
         name,
-        type,
-        data: {
-          root: root ?? `libs/${name}`,
-          tags,
-          targets: build === undefined ? {} : { build: { executor: build } },
+        {
+          name,
+          type,
+          data: {
+            root: root ?? `libs/${name}`,
+            tags,
+            targets: build === undefined ? {} : { build: { executor: build } },
+          },
         },
-      },
-    ])
+      ]
+    )
   );
   const packages: Record<string, string> = {
-    ...Object.fromEntries(Object.keys(projects).map((name) => [`@qauth-labs/${name}`, name])),
-    ...Object.fromEntries(Object.entries(NPM).map(([node, name]) => [name, node])),
+    ...Object.fromEntries(
+      Object.keys(projects).map((name) => [`@qauth-labs/${name}`, name])
+    ),
+    ...Object.fromEntries(
+      Object.entries(NPM).map(([node, name]) => [name, node])
+    ),
   };
   return {
     graph: {
@@ -50,7 +64,11 @@ function workspace(projects: Record<string, Project>, edges: Record<string, Edge
       dependencies: Object.fromEntries(
         Object.keys(nodes).map((source) => [
           source,
-          (edges[source] ?? []).map((edge) => ({ source, type: 'static', ...edge })),
+          (edges[source] ?? []).map((edge) => ({
+            source,
+            type: 'static',
+            ...edge,
+          })),
         ])
       ),
     },
@@ -63,7 +81,9 @@ function workspace(projects: Record<string, Project>, edges: Record<string, Edge
         })),
       ])
     ),
-    projectRoots: new Map(Object.values(nodes).map(({ name, data }) => [data.root, name])),
+    projectRoots: new Map(
+      Object.values(nodes).map(({ name, data }) => [data.root, name])
+    ),
     locator: {
       // `@scope/name/sub/path` belongs to the package `@scope/name`, `name/sub` to `name`.
       findProjectFromImport: (specifier: string) =>
@@ -77,7 +97,11 @@ function workspace(projects: Record<string, Project>, edges: Record<string, Edge
   };
 }
 
-const importOf = (specifier: string, sourceFile = 'libs/a/src/index.ts', isStatic = true) => ({
+const importOf = (
+  specifier: string,
+  sourceFile = 'libs/a/src/index.ts',
+  isStatic = true
+) => ({
   sourceFile,
   specifier,
   isStatic,
@@ -118,7 +142,11 @@ describe('imports by path', () => {
 
   it('checks nothing in a file of no project', () => {
     expect(
-      importProblem(known, OPEN, importOf('libs/b/src/index', 'scripts/check.ts'))
+      importProblem(
+        known,
+        OPEN,
+        importOf('libs/b/src/index', 'scripts/check.ts')
+      )
     ).toBeUndefined();
   });
 });
@@ -128,7 +156,11 @@ describe('imports by path', () => {
 describe('imports of the own package by its name', () => {
   const known = workspace({ 'infra-db': { root: 'libs/infra/db' } });
   const from = (file: string, specifier: string) =>
-    importProblem(known, OPEN, importOf(specifier, `libs/infra/db/src/${file}`));
+    importProblem(
+      known,
+      OPEN,
+      importOf(specifier, `libs/infra/db/src/${file}`)
+    );
 
   it('refuses the entry point the importing file is reached through', () => {
     expect(from('lib/sample.ts', '@qauth-labs/infra-db')).toEqual({
@@ -138,7 +170,9 @@ describe('imports of the own package by its name', () => {
   });
 
   it('allows another entry point', () => {
-    expect(from('lib/sample.ts', '@qauth-labs/infra-db/migrations')).toBeUndefined();
+    expect(
+      from('lib/sample.ts', '@qauth-labs/infra-db/migrations')
+    ).toBeUndefined();
     expect(from('migrations.ts', '@qauth-labs/infra-db')).toBeUndefined();
   });
 });
@@ -148,21 +182,31 @@ describe('npm packages', () => {
   const options = {
     depConstraints: [
       { sourceTag: '*' },
-      { sourceTag: 'type:static', bannedExternalImports: ['react-aria', 'react-aria/*'] },
+      {
+        sourceTag: 'type:static',
+        bannedExternalImports: ['react-aria', 'react-aria/*'],
+      },
     ],
   };
 
-  it.each(['react-aria', 'react-aria/focus'])('refuses the banned %s', (specifier) => {
-    expect(importProblem(known, options, importOf(specifier))).toEqual({
-      messageId: 'bannedExternalImportsViolation',
-      data: { sourceTag: 'type:static', imp: specifier },
-    });
-  });
+  it.each(['react-aria', 'react-aria/focus'])(
+    'refuses the banned %s',
+    (specifier) => {
+      expect(importProblem(known, options, importOf(specifier))).toEqual({
+        messageId: 'bannedExternalImportsViolation',
+        data: { sourceTag: 'type:static', imp: specifier },
+      });
+    }
+  );
 
   it('allows any other package, and the banned one elsewhere', () => {
     expect(importProblem(known, options, importOf('zod'))).toBeUndefined();
     expect(
-      importProblem(known, options, importOf('react-aria', 'libs/b/src/index.ts'))
+      importProblem(
+        known,
+        options,
+        importOf('react-aria', 'libs/b/src/index.ts')
+      )
     ).toBeUndefined();
   });
 });
@@ -180,7 +224,8 @@ describe('the shape of the graph', () => {
         sourceProjectName: 'a',
         targetProjectName: 'b',
         path: 'a -> b -> c -> a',
-        filePaths: '- libs/a/src/index.ts\n- libs/b/src/uses-c.ts\n- libs/c/src/uses-a.ts',
+        filePaths:
+          '- libs/a/src/index.ts\n- libs/b/src/uses-c.ts\n- libs/c/src/uses-a.ts',
       },
     });
   });
@@ -191,7 +236,9 @@ describe('the shape of the graph', () => {
   ] as const)('refuses an import of an %s project', (type, messageId) => {
     const known = workspace({ a: {}, b: { type } });
 
-    expect(importProblem(known, OPEN, importOf('@qauth-labs/b'))).toEqual({ messageId });
+    expect(importProblem(known, OPEN, importOf('@qauth-labs/b'))).toEqual({
+      messageId,
+    });
   });
 
   it('refuses a buildable library an import of one that is not, when told to', () => {
@@ -201,19 +248,30 @@ describe('the shape of the graph', () => {
     expect(importProblem(known, options, importOf('@qauth-labs/b'))).toEqual({
       messageId: 'noImportOfNonBuildableLibraries',
     });
-    expect(importProblem(known, options, importOf('@qauth-labs/c'))).toBeUndefined();
-    expect(importProblem(known, OPEN, importOf('@qauth-labs/b'))).toBeUndefined();
+    expect(
+      importProblem(known, options, importOf('@qauth-labs/c'))
+    ).toBeUndefined();
+    expect(
+      importProblem(known, OPEN, importOf('@qauth-labs/b'))
+    ).toBeUndefined();
   });
 
   it('refuses a static import of a library that is loaded lazily', () => {
-    const known = workspace({ a: {}, b: {} }, { a: [{ target: 'b', type: 'dynamic' }] });
+    const known = workspace(
+      { a: {}, b: {} },
+      { a: [{ target: 'b', type: 'dynamic' }] }
+    );
 
     expect(importProblem(known, OPEN, importOf('@qauth-labs/b'))).toEqual({
       messageId: 'noImportsOfLazyLoadedLibraries',
       data: { targetProjectName: 'b', filePaths: '- libs/a/src/uses-b.ts' },
     });
     expect(
-      importProblem(known, OPEN, importOf('@qauth-labs/b', 'libs/a/src/index.ts', false))
+      importProblem(
+        known,
+        OPEN,
+        importOf('@qauth-labs/b', 'libs/a/src/index.ts', false)
+      )
     ).toBeUndefined();
   });
 });
@@ -232,18 +290,25 @@ describe('tags', () => {
   );
   const options = {
     depConstraints: [
-      { sourceTag: 'scope:app', onlyDependOnLibsWithTags: ['scope:shared', 'scope:ui'] },
+      {
+        sourceTag: 'scope:app',
+        onlyDependOnLibsWithTags: ['scope:shared', 'scope:ui'],
+      },
       { sourceTag: 'scope:leaf', onlyDependOnLibsWithTags: [] },
       { sourceTag: '*', notDependOnLibsWithTags: ['type:adapter'] },
     ],
   };
 
   it('allows a target with one of the tags', () => {
-    expect(importProblem(known, options, importOf('@qauth-labs/shared'))).toBeUndefined();
+    expect(
+      importProblem(known, options, importOf('@qauth-labs/shared'))
+    ).toBeUndefined();
   });
 
   it('refuses a target with none of them', () => {
-    expect(importProblem(known, options, importOf('@qauth-labs/server'))).toEqual({
+    expect(
+      importProblem(known, options, importOf('@qauth-labs/server'))
+    ).toEqual({
       messageId: 'onlyTagsConstraintViolation',
       data: { sourceTag: 'scope:app', tags: '"scope:shared", "scope:ui"' },
     });
@@ -251,7 +316,11 @@ describe('tags', () => {
 
   it('refuses a leaf every tagged target', () => {
     expect(
-      importProblem(known, options, importOf('@qauth-labs/shared', 'libs/leaf/src/index.ts'))
+      importProblem(
+        known,
+        options,
+        importOf('@qauth-labs/shared', 'libs/leaf/src/index.ts')
+      )
     ).toEqual({
       messageId: 'emptyOnlyTagsConstraintViolation',
       data: { sourceTag: 'scope:leaf' },
@@ -259,11 +328,15 @@ describe('tags', () => {
   });
 
   it('refuses a target with a tag no project may depend on, also through another', () => {
-    expect(importProblem(known, options, importOf('@qauth-labs/adapter'))).toEqual({
+    expect(
+      importProblem(known, options, importOf('@qauth-labs/adapter'))
+    ).toEqual({
       messageId: 'notTagsConstraintViolation',
       data: { sourceTag: '*', tags: '"type:adapter"', projects: '- adapter' },
     });
-    expect(importProblem(known, options, importOf('@qauth-labs/wrapper'))).toMatchObject({
+    expect(
+      importProblem(known, options, importOf('@qauth-labs/wrapper'))
+    ).toMatchObject({
       data: { projects: '- wrapper -> adapter' },
     });
   });
@@ -271,7 +344,9 @@ describe('tags', () => {
   it('refuses a project that no constraint covers any workspace import', () => {
     const uncovered = { depConstraints: [{ sourceTag: 'scope:leaf' }] };
 
-    expect(importProblem(known, uncovered, importOf('@qauth-labs/shared'))).toEqual({
+    expect(
+      importProblem(known, uncovered, importOf('@qauth-labs/shared'))
+    ).toEqual({
       messageId: 'projectWithoutTagsCannotHaveDependencies',
     });
   });
@@ -287,7 +362,9 @@ describe('options', () => {
       it: (text: string, fn: () => void) => void;
     };
   };
-  const { enforceModuleBoundaries } = requireFromHere('./module-boundaries.mjs') as {
+  const { enforceModuleBoundaries } = requireFromHere(
+    './module-boundaries.mjs'
+  ) as {
     enforceModuleBoundaries: unknown;
   };
 
@@ -296,7 +373,9 @@ describe('options', () => {
     RuleTester.describe = (_text, fn) => fn();
     RuleTester.it = (_text, fn) => fn();
     new RuleTester().run('enforce-module-boundaries', enforceModuleBoundaries, {
-      valid: [{ name: 'sample', code: '', filename: 'sample.ts', options: [options] }],
+      valid: [
+        { name: 'sample', code: '', filename: 'sample.ts', options: [options] },
+      ],
       invalid: [],
     });
   }
@@ -307,7 +386,11 @@ describe('options', () => {
         enforceBuildableLibDependency: true,
         depConstraints: [
           { sourceTag: '*', notDependOnLibsWithTags: ['scope:a'] },
-          { sourceTag: 'scope:a', onlyDependOnLibsWithTags: [], bannedExternalImports: ['x/*'] },
+          {
+            sourceTag: 'scope:a',
+            onlyDependOnLibsWithTags: [],
+            bannedExternalImports: ['x/*'],
+          },
         ],
       })
     ).not.toThrow();
@@ -315,13 +398,19 @@ describe('options', () => {
 
   it.each([
     ['an exemption list', { allow: ['@qauth-labs/b'] }],
-    ['a constraint on two tags', { depConstraints: [{ allSourceTags: ['scope:a', 'scope:b'] }] }],
+    [
+      'a constraint on two tags',
+      { depConstraints: [{ allSourceTags: ['scope:a', 'scope:b'] }] },
+    ],
     [
       'an allowlist of packages',
       { depConstraints: [{ sourceTag: '*', allowedExternalImports: ['zod'] }] },
     ],
     ['a tag written as a glob', { depConstraints: [{ sourceTag: 'scope:*' }] }],
-    ['a tag written as a regular expression', { depConstraints: [{ sourceTag: '/^scope/' }] }],
+    [
+      'a tag written as a regular expression',
+      { depConstraints: [{ sourceTag: '/^scope/' }] },
+    ],
   ])('refuses %s', (_label, options) => {
     expect(() => runWith(options)).toThrow();
   });
@@ -348,9 +437,13 @@ it('loads Nx only when the rule runs', () => {
     };
     console.log(JSON.stringify([await count('${plugin}'), await count('${check}')]));
   `;
-  const run = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
-    encoding: 'utf8',
-  });
+  const run = spawnSync(
+    process.execPath,
+    ['--input-type=module', '--eval', script],
+    {
+      encoding: 'utf8',
+    }
+  );
   expect(run.stderr).toBe('');
   const [withPlugin, withChecks] = JSON.parse(run.stdout) as [number, number];
 

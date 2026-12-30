@@ -53,7 +53,9 @@ const PER_REQUEST_HEADERS = new Set([
   'retry-after',
 ]);
 
-function stableHeaders(response: LightMyRequestResponse): Record<string, unknown> {
+function stableHeaders(
+  response: LightMyRequestResponse
+): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(response.headers)
       .filter(([name]) => !PER_REQUEST_HEADERS.has(name))
@@ -107,8 +109,16 @@ describe('a refused sign-in does not reveal whether an address is registered (re
     const jar = new CookieJar();
     const opened = await app.inject({ method: 'GET', url: '/device' });
     jar.absorb(opened.headers['set-cookie']);
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-    const answered = await answerPasswordSignIn(app, browser, email, NOBODYS_PASSWORD);
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
+    const answered = await answerPasswordSignIn(
+      app,
+      browser,
+      email,
+      NOBODYS_PASSWORD
+    );
     const { step, params, alternatives, error } = await readInteractionStep(
       app,
       browser.interactionId
@@ -122,7 +132,9 @@ describe('a refused sign-in does not reveal whether an address is registered (re
 
   it('answers a verified, an unverified and an unknown address identically', async () => {
     await registerPasswordAccount(server(), VERIFIED, OWN_PASSWORD);
-    await registerPasswordAccount(server(), UNVERIFIED, OWN_PASSWORD, { emailVerified: false });
+    await registerPasswordAccount(server(), UNVERIFIED, OWN_PASSWORD, {
+      emailVerified: false,
+    });
 
     const verified = await refusedSignIn(VERIFIED);
     const unverified = await refusedSignIn(UNVERIFIED);

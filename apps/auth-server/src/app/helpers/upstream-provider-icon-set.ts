@@ -31,4 +31,5 @@ export const BUILT_IN_UPSTREAM_PROVIDER_ICONS = Object.freeze({
 } as const);
 
 /** The name of a built-in icon. */
-export type BuiltInUpstreamProviderIcon = keyof typeof BUILT_IN_UPSTREAM_PROVIDER_ICONS;
+export type BuiltInUpstreamProviderIcon =
+  keyof typeof BUILT_IN_UPSTREAM_PROVIDER_ICONS;

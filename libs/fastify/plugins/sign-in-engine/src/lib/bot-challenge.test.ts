@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { EgressError, type EgressRequest, type EgressResponse } from '@qauth-labs/server-egress';
+import {
+  EgressError,
+  type EgressRequest,
+  type EgressResponse,
+} from '@qauth-labs/server-egress';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -21,7 +25,11 @@ const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
 const VERIFY_URL = 'https://challenges.example.com/siteverify';
 const SECRET = 'SECRET-0x4AAAAAAAAAAAAAAAAAAA';
 const TOKEN = 'TOKEN-XXXXXXXXXXXXXXXXXXXXXXXXXXXX.yyyy_zzz';
-const PARAMS = { provider: 'hosted', name: 'turnstile', site_key: '0x4AAAAAAA' } as const;
+const PARAMS = {
+  provider: 'hosted',
+  name: 'turnstile',
+  site_key: '0x4AAAAAAA',
+} as const;
 
 function answering(response: Partial<EgressResponse> | Error) {
   const sent: EgressRequest[] = [];
@@ -64,16 +72,26 @@ describe('the hosted bot challenge', () => {
   it('offers its name and site key, the same for every challenge', async () => {
     const { egress } = answering(json({ success: true }));
     const hosted = provider(egress);
-    expect(await hosted.params({ realmId: REALM, clientId: 'web' })).toEqual(PARAMS);
-    expect(await hosted.params({ realmId: REALM, clientId: 'other' })).toEqual(PARAMS);
+    expect(await hosted.params({ realmId: REALM, clientId: 'web' })).toEqual(
+      PARAMS
+    );
+    expect(await hosted.params({ realmId: REALM, clientId: 'other' })).toEqual(
+      PARAMS
+    );
     expect(egress.request).not.toHaveBeenCalled();
   });
 
   it('checks a token with one POST to the configured host, through the egress client', async () => {
-    const { egress, sent } = answering(json({ success: true, hostname: 'example.com' }));
-    expect(await provider(egress).verify({ realmId: REALM, params: PARAMS, token: TOKEN })).toBe(
-      true
+    const { egress, sent } = answering(
+      json({ success: true, hostname: 'example.com' })
     );
+    expect(
+      await provider(egress).verify({
+        realmId: REALM,
+        params: PARAMS,
+        token: TOKEN,
+      })
+    ).toBe(true);
     expect(sent).toHaveLength(1);
     const [request] = sent;
     expect(request).toMatchObject({
@@ -85,7 +103,9 @@ describe('the hosted bot challenge', () => {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
     });
     expect(BOT_CHALLENGE_LIMITS.maxRedirects).toBe(0);
-    expect(Object.fromEntries(new URLSearchParams(String(request?.body)))).toEqual({
+    expect(
+      Object.fromEntries(new URLSearchParams(String(request?.body)))
+    ).toEqual({
       secret: SECRET,
       response: TOKEN,
     });
@@ -99,7 +119,9 @@ describe('the hosted bot challenge', () => {
       realmId === REALM ? 'acme' : 'other'
     );
     const hosted = provider(egress, { realmName });
-    expect(await hosted.verify({ realmId: REALM, params: PARAMS, token: TOKEN })).toBe(true);
+    expect(
+      await hosted.verify({ realmId: REALM, params: PARAMS, token: TOKEN })
+    ).toBe(true);
     expect(realmName).toHaveBeenCalledWith({ realmId: REALM });
     expect(sent[0]).toMatchObject({ source: 'operator', realm: 'acme' });
     // A realm that cannot be named refuses the round, unchecked.
@@ -108,31 +130,47 @@ describe('the hosted bot challenge', () => {
         throw new Error('no realm');
       },
     });
-    await expect(unnamed.verify({ realmId: REALM, params: PARAMS, token: TOKEN })).rejects.toThrow(
-      'no realm'
-    );
+    await expect(
+      unnamed.verify({ realmId: REALM, params: PARAMS, token: TOKEN })
+    ).rejects.toThrow('no realm');
     expect(sent).toHaveLength(1);
   });
 
   it('refuses a token the provider does not take, and one for other params unchecked', async () => {
-    const { egress } = answering(json({ success: false, 'error-codes': ['invalid-input'] }));
+    const { egress } = answering(
+      json({ success: false, 'error-codes': ['invalid-input'] })
+    );
     const hosted = provider(egress);
-    expect(await hosted.verify({ realmId: REALM, params: PARAMS, token: TOKEN })).toBe(false);
+    expect(
+      await hosted.verify({ realmId: REALM, params: PARAMS, token: TOKEN })
+    ).toBe(false);
     for (const params of [
       { ...PARAMS, name: 'hcaptcha' },
       { ...PARAMS, site_key: 'another' },
       { provider: 'pow', challenge: 'a'.repeat(43), difficulty: 4 },
     ] as const) {
-      expect(await hosted.verify({ realmId: REALM, params, token: TOKEN })).toBe(false);
+      expect(
+        await hosted.verify({ realmId: REALM, params, token: TOKEN })
+      ).toBe(false);
     }
     expect(egress.request).toHaveBeenCalledTimes(1);
   });
 
   it('takes a false that blames the token as a wrong token, and one that blames the request as an outage', async () => {
-    for (const codes of [['invalid-input-response'], ['timeout-or-duplicate'], ['unknown-code']]) {
-      const { egress } = answering(json({ success: false, 'error-codes': codes }));
+    for (const codes of [
+      ['invalid-input-response'],
+      ['timeout-or-duplicate'],
+      ['unknown-code'],
+    ]) {
+      const { egress } = answering(
+        json({ success: false, 'error-codes': codes })
+      );
       expect(
-        await provider(egress).verify({ realmId: REALM, params: PARAMS, token: TOKEN }),
+        await provider(egress).verify({
+          realmId: REALM,
+          params: PARAMS,
+          token: TOKEN,
+        }),
         codes.join()
       ).toBe(false);
     }
@@ -143,15 +181,29 @@ describe('the hosted bot challenge', () => {
       ['bad-request'],
       ['internal-error'],
     ]) {
-      const { egress } = answering(json({ success: false, 'error-codes': codes }));
-      const verdict = provider(egress).verify({ realmId: REALM, params: PARAMS, token: TOKEN });
-      await expect(verdict, codes.join()).rejects.toThrow(/refused the request itself/);
+      const { egress } = answering(
+        json({ success: false, 'error-codes': codes })
+      );
+      const verdict = provider(egress).verify({
+        realmId: REALM,
+        params: PARAMS,
+        token: TOKEN,
+      });
+      await expect(verdict, codes.join()).rejects.toThrow(
+        /refused the request itself/
+      );
     }
     // A success is a success, whatever else the answer says.
-    const { egress } = answering(json({ success: true, 'error-codes': ['internal-error'] }));
-    expect(await provider(egress).verify({ realmId: REALM, params: PARAMS, token: TOKEN })).toBe(
-      true
+    const { egress } = answering(
+      json({ success: true, 'error-codes': ['internal-error'] })
     );
+    expect(
+      await provider(egress).verify({
+        realmId: REALM,
+        params: PARAMS,
+        token: TOKEN,
+      })
+    ).toBe(true);
   });
 
   it('throws on an outage, naming neither the token nor the secret', async () => {
@@ -161,7 +213,8 @@ describe('the hosted bot challenge', () => {
         outcome: 'blocked',
         purpose: BOT_CHALLENGE_PURPOSE,
         host: 'challenges.example.com',
-        message: 'egress blocked: challenges.example.com resolves to a private address',
+        message:
+          'egress blocked: challenges.example.com resolves to a private address',
       }),
       new EgressError({
         reason: 'timeout',
@@ -188,7 +241,10 @@ describe('the hosted bot challenge', () => {
           (thrown: unknown) => thrown
         );
       expect(error, JSON.stringify(outage)).toBeInstanceOf(Error);
-      const told = JSON.stringify(error, Object.getOwnPropertyNames(error as Error));
+      const told = JSON.stringify(
+        error,
+        Object.getOwnPropertyNames(error as Error)
+      );
       expect(told).not.toContain(TOKEN);
       expect(told).not.toContain(SECRET);
       expect(String((error as Error).message)).not.toContain(TOKEN);
@@ -210,7 +266,10 @@ describe('the hosted bot challenge', () => {
       { verifyUrl: 'https://challenges.example.com/siteverify#x' },
       { verifyUrl: '/siteverify' },
     ]) {
-      expect(() => provider(egress, overrides), JSON.stringify(overrides)).toThrow(TypeError);
+      expect(
+        () => provider(egress, overrides),
+        JSON.stringify(overrides)
+      ).toThrow(TypeError);
     }
     expect(() => provider(egress)).not.toThrow();
   });

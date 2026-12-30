@@ -10,15 +10,16 @@
  *
  * While another open pull request has the same branch, the runs of the branch
  * may be that one's too, and only CodeQL's runs of the closed one, which carry
- * its number, are ended.
+ * its number, are ended. The same holds for a pull request from the default
+ * branch, whose runs are the branch's own.
  *
  * Exit codes:
  *   0  none is left
  *   1  one did not end; each is printed
  *   2  the environment is wrong, or GitHub's API refused to list the runs
  *
- * Environment: `PR_NUMBER`, `HEAD_REF`, `CLOSED_AT`, `GITHUB_TOKEN` (with
- * `actions: write` and `pull-requests: read`), and what GitHub sets in every
+ * Environment: `PR_NUMBER`, `HEAD_REF`, `DEFAULT_BRANCH`, `CLOSED_AT`,
+ * `GITHUB_TOKEN` (with `actions: write` and `pull-requests: read`), and what GitHub sets in every
  * job. `CANCEL_WAIT_MS` shortens the wait in tests.
  */
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -37,6 +38,7 @@ const PAGE_SIZE = 100;
 const REQUIRED = [
   'PR_NUMBER',
   'HEAD_REF',
+  'DEFAULT_BRANCH',
   'CLOSED_AT',
   'GITHUB_TOKEN',
   'GITHUB_API_URL',
@@ -59,18 +61,28 @@ function api({ GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN }) {
 
 async function read(request, path) {
   const response = await request(path);
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
+  if (!response.ok)
+    throw new Error(`GitHub answered ${response.status} to ${path}`);
   return response.json();
 }
 
 /** The names the pull request's runs carry as their branch, and no other pull request's. */
-async function branchesOf(request, { PR_NUMBER, HEAD_REF, GITHUB_REPOSITORY }) {
+async function branchesOf(
+  request,
+  { PR_NUMBER, HEAD_REF, DEFAULT_BRANCH, GITHUB_REPOSITORY }
+) {
   const own = `refs/pull/${PR_NUMBER}/head`;
+  if (HEAD_REF === DEFAULT_BRANCH) return [own];
   const [owner] = GITHUB_REPOSITORY.split('/');
-  const query = new URLSearchParams({ state: 'open', head: `${owner}:${HEAD_REF}` });
+  const query = new URLSearchParams({
+    state: 'open',
+    head: `${owner}:${HEAD_REF}`,
+  });
   const open = await read(request, `/pulls?${query}`);
   if (open.length === 0) return [own, HEAD_REF];
-  console.log(`ci-gate: #${open[0].number} is open on the same branch, whose runs are left alone`);
+  console.log(
+    `ci-gate: #${open[0].number} is open on the same branch, whose runs are left alone`
+  );
   return [own];
 }
 
@@ -83,7 +95,10 @@ async function runsOf(request, branches) {
         per_page: String(PAGE_SIZE),
         page: String(page),
       });
-      const { workflow_runs: listed } = await read(request, `/actions/runs?${query}`);
+      const { workflow_runs: listed } = await read(
+        request,
+        `/actions/runs?${query}`
+      );
       runs.push(...listed);
       if (listed.length < PAGE_SIZE) break;
     }

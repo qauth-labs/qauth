@@ -1,8 +1,24 @@
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { decodeProtectedHeader, importPKCS8, type JSONWebKeySet, SignJWT } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  decodeProtectedHeader,
+  importPKCS8,
+  type JSONWebKeySet,
+  SignJWT,
+} from 'jose';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -88,20 +104,26 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
   });
 
   /** The variables of a deployment from before the key store, plus `extra`. */
-  function variables(extra: Record<string, string> = {}): Record<string, string> {
+  function variables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     return { ...baseEnvironment(infra, jwt), ...extra };
   }
 
   /** A deployment that sets no key variable: the store holds the keys. */
-  function noKeyVariables(extra: Record<string, string> = {}): Record<string, string> {
+  function noKeyVariables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     const environment = variables(extra);
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     return environment;
   }
 
-  async function boot(environment: Record<string, string>): Promise<FastifyInstance> {
+  async function boot(
+    environment: Record<string, string>
+  ): Promise<FastifyInstance> {
     const server = await bootAuthServer(environment);
     booted.push(server);
     return server.app;
@@ -129,7 +151,9 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     return realm.id;
   }
 
-  async function storedTokenKeys(app: FastifyInstance): Promise<StoredTokenKey[]> {
+  async function storedTokenKeys(
+    app: FastifyInstance
+  ): Promise<StoredTokenKey[]> {
     const { rows } = await app.dbPool.query<StoredTokenKey>(
       `SELECT kid, algorithm, status FROM realm_keys
         WHERE realm_id = $1 AND purpose = 'token_signing' ORDER BY algorithm, kid`,
@@ -138,7 +162,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     return rows;
   }
 
-  async function activeKid(app: FastifyInstance, algorithm: string): Promise<string> {
+  async function activeKid(
+    app: FastifyInstance,
+    algorithm: string
+  ): Promise<string> {
     const key = (await storedTokenKeys(app)).find(
       (row) => row.algorithm === algorithm && row.status === 'active'
     );
@@ -180,7 +207,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
   async function introspect(
     app: FastifyInstance,
     token: string,
-    client: { id: string; secret: string } = { id: MACHINE_ID, secret: MACHINE_SECRET }
+    client: { id: string; secret: string } = {
+      id: MACHINE_ID,
+      secret: MACHINE_SECRET,
+    }
   ): Promise<Record<string, unknown>> {
     const response = await app.inject({
       method: 'POST',
@@ -196,7 +226,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     return response.json<Record<string, unknown>>();
   }
 
-  function userinfo(app: FastifyInstance, token: string): Promise<LightMyRequestResponse> {
+  function userinfo(
+    app: FastifyInstance,
+    token: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'GET',
       url: '/oauth/userinfo',
@@ -205,7 +238,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
   }
 
   async function jwksKids(app: FastifyInstance): Promise<unknown[]> {
-    const response = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(response.statusCode).toBe(200);
     return response.json<JSONWebKeySet>().keys.map((key) => key.kid);
   }
@@ -239,7 +275,12 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm, userId, client.id, AGENT_SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm,
+      userId,
+      client.id,
+      AGENT_SCOPES
+    );
 
     return {
       userId,
@@ -248,7 +289,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     };
   }
 
-  async function codeFlowAccessToken(app: FastifyInstance, jar: CookieJar): Promise<string> {
+  async function codeFlowAccessToken(
+    app: FastifyInstance,
+    jar: CookieJar
+  ): Promise<string> {
     const pkce = pkcePair();
     const authorize = await app.inject({
       method: 'GET',
@@ -269,7 +313,8 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
       location = await allowConsentStep(app, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     const token = await app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -290,7 +335,11 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
   /** A token as a release before tokens named their key signed one: no `kid`. */
   async function kidlessToken(privateKeyPem: string): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
-    return new SignJWT({ sub: MACHINE_ID, client_id: MACHINE_ID, scope: 'reports:read' })
+    return new SignJWT({
+      sub: MACHINE_ID,
+      client_id: MACHINE_ID,
+      scope: 'reports:read',
+    })
       .setProtectedHeader({ alg: 'EdDSA' })
       .setIssuer(ISSUER)
       .setAudience(MACHINE_ID)
@@ -333,9 +382,15 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     expect(claims.json()).toMatchObject({ sub: userId });
 
     // Introspection, by the client the token was issued to.
-    expect(await introspect(after, machine)).toMatchObject({ active: true, client_id: MACHINE_ID });
+    expect(await introspect(after, machine)).toMatchObject({
+      active: true,
+      client_id: MACHINE_ID,
+    });
     expect(
-      await introspect(after, accessToken, { id: AGENT_ID, secret: AGENT_SECRET })
+      await introspect(after, accessToken, {
+        id: AGENT_ID,
+        secret: AGENT_SECRET,
+      })
     ).toMatchObject({ active: true, sub: userId });
 
     // Token exchange: the old key's token is a valid subject_token.
@@ -356,7 +411,9 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     // Tokens issued after the rotation name the new key.
     const exchanged = exchange.json<{ access_token: string }>().access_token;
     expect(decodeProtectedHeader(exchanged)['kid']).toBe(newKid);
-    expect(decodeProtectedHeader(await machineToken(after))['kid']).toBe(newKid);
+    expect(decodeProtectedHeader(await machineToken(after))['kid']).toBe(
+      newKid
+    );
 
     // Revocation verifies the token before it denylists it: introspection
     // then reports it inactive.
@@ -382,7 +439,9 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     expect(clients.statusCode, clients.body).toBe(200);
 
     // The JWKS lists both keys, each under its own kid.
-    expect(await jwksKids(after)).toEqual(expect.arrayContaining([oldKid, newKid]));
+    expect(await jwksKids(after)).toEqual(
+      expect.arrayContaining([oldKid, newKid])
+    );
   }, 120_000);
 
   it('verifies every signature of a hybrid token signed before a rotation of its set', async () => {
@@ -395,7 +454,10 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     const oldHeader = decodeProtectedHeader(token);
     // The set the realm's ES384 key leads: its RS256 key leads another, with
     // partners of the same algorithms (#1235).
-    const { rows: set } = await before.dbPool.query<{ kid: string; algorithm: string }>(
+    const { rows: set } = await before.dbPool.query<{
+      kid: string;
+      algorithm: string;
+    }>(
       `SELECT partner.kid, partner.algorithm FROM realm_keys partner
          JOIN realm_keys lead ON lead.pair_id = partner.pair_id
         WHERE lead.realm_id = $1 AND lead.purpose = 'token_signing'
@@ -403,14 +465,17 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
           AND partner.status = 'active'`,
       [await realmId(before)]
     );
-    const kidOf = (algorithm: string) => set.find((key) => key.algorithm === algorithm)?.kid;
+    const kidOf = (algorithm: string) =>
+      set.find((key) => key.algorithm === algorithm)?.kid;
     expect(oldHeader).toMatchObject({
       kid: await activeKid(before, 'ES384'),
       pqc_kid: kidOf('ML-DSA-87'),
       pqc_hbs_kid: kidOf('SLH-DSA-SHA2-128f'),
     });
 
-    const rotation = await rotateRealmKeys(before, E2E_REALM_NAME, { algorithm: 'ES384' });
+    const rotation = await rotateRealmKeys(before, E2E_REALM_NAME, {
+      algorithm: 'ES384',
+    });
     expect(rotation.retired.map((key) => key.kid).sort()).toEqual(
       [oldHeader['kid'], oldHeader['pqc_kid'], oldHeader['pqc_hbs_kid']].sort()
     );
@@ -475,9 +540,17 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
 
     const legacy = await kidlessToken(jwt.privateKey);
     expect(decodeProtectedHeader(legacy)).not.toHaveProperty('kid');
-    expect(await introspect(app, legacy)).toMatchObject({ active: true, client_id: MACHINE_ID });
+    expect(await introspect(app, legacy)).toMatchObject({
+      active: true,
+      client_id: MACHINE_ID,
+    });
     // A key no variable imported verifies no token without a kid.
-    expect(await introspect(app, await kidlessToken((await generateJwtPem()).privateKey))).toEqual({
+    expect(
+      await introspect(
+        app,
+        await kidlessToken((await generateJwtPem()).privateKey)
+      )
+    ).toEqual({
       active: false,
     });
 
@@ -532,7 +605,9 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
               WHERE realm_id = $1 AND kid = $2`
           : `UPDATE realm_keys SET status = 'compromised', compromised_at = $3
               WHERE realm_id = $1 AND kid = $2`,
-        status === 'next' ? [await realmId(before), kid] : [await realmId(before), kid, Date.now()]
+        status === 'next'
+          ? [await realmId(before), kid]
+          : [await realmId(before), kid, Date.now()]
       );
       await closeAll();
 

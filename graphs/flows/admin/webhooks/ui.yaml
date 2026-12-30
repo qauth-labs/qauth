@@ -3,7 +3,7 @@
 #
 # - The page is rendered on the server and needs no script: each step of it is a link.
 # - A row of the table is drawn once, by its link and its cells.
-# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and what the page says when the webhooks could not be read.
+# - Not drawn: the shell but one link of its navigation (flows/admin/server-info/ui.yaml), and what the page says when the webhooks could not be read.
 schema: delurio-graph/0
 kind: ui
 id: admin.webhooks
@@ -28,20 +28,20 @@ nodes:
     in: [listShown, emptyShown]
     script: optional
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:51
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:67
   listHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Webhooks.heading }
     in: [listShown, emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:54
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:73
   listBody:
     type: text
     component: Text
     text: { key: Webhooks.body, params: { realm: realm } }
     in: [listShown, emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:55
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:74
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -51,7 +51,7 @@ nodes:
     text: { key: Webhooks.deleted }
     when: deleted
     in: [listShown, emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:116
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:140
   addLink:
     type: action
     component: LinkButton
@@ -60,7 +60,7 @@ nodes:
     text: { key: Webhooks.add }
     emits: ADD
     in: [listShown, emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:122
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:148
   docsLink:
     type: action
     component: LinkButton
@@ -69,25 +69,37 @@ nodes:
     text: { key: Webhooks.docs }
     emits: NAVIGATE
     in: [listShown, emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:124
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:150
+  # One link of the console's navigation, the other way out of the list.
+  usersLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Webhooks.users }
+    text: { key: Webhooks.users }
+    emits: NAVIGATE
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/components/console-shell.tsx:318
   webhookTable:
     type: list
     component: List
     role: table
     name: { key: Webhooks.table }
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:140
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:166
   # A row's name: a link to the webhook's page.
   webhookLink:
     type: action
     component: LinkButton
     role: link
-    name: { key: Webhooks.destinationValue, params: { destination: destination } }
-    text: { key: Webhooks.destinationValue, params: { destination: destination } }
+    name:
+      { key: Webhooks.destinationValue, params: { destination: destination } }
+    text:
+      { key: Webhooks.destinationValue, params: { destination: destination } }
     emits: OPEN_WEBHOOK
     when: hasRows
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:87
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:109
   eventsCell:
     type: text
     component: Text
@@ -104,14 +116,15 @@ nodes:
       }
     when: hasRows
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:101
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:125
   stateCell:
     type: text
     component: Text
-    text: { oneOf: [Webhooks.stateOn, Webhooks.stateOff, Webhooks.stateFailing] }
+    text:
+      { oneOf: [Webhooks.stateOn, Webhooks.stateOff, Webhooks.stateFailing] }
     when: hasRows
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:106
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:130
   lastCell:
     type: text
     component: Text
@@ -129,7 +142,7 @@ nodes:
       }
     when: hasRows
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:111
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:135
   nextLink:
     type: action
     component: LinkButton
@@ -139,7 +152,7 @@ nodes:
     emits: NEXT
     when: hasMore
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:148
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:174
   # A realm with no webhook: what one is for, and the next step.
   emptyHeading:
     type: text
@@ -147,19 +160,19 @@ nodes:
     role: heading
     text: { key: Webhooks.emptyHeading }
     in: [emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:133
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:159
   emptyBody:
     type: text
     component: Text
     text: { key: Webhooks.emptyBody }
     in: [emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:135
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:161
   emptyNext:
     type: text
     component: Text
     text: { key: Webhooks.emptyNext }
     in: [emptyShown]
-    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:136
+    source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:162
 
 rules:
   - id: a-failure-says-why

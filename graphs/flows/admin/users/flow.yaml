@@ -47,6 +47,12 @@ scope:
       chosen by its id, as does a role past the roles read; an answer there that the session ended signs the admin
       out, as the list's own does"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users
+  admin-console:
+    - /users
+
 context:
   answer:
     values: [accounts, emptyRealm, noMatch]
@@ -78,12 +84,12 @@ initial: idle
 states:
   idle:
     title: Wait for the users page to open
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:51
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:68
     on:
       OPEN_PAGE:
         target: readingUsers
         say: "a signed-in admin opens the console's /users, with a search, filters or a cursor in its query or none"
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:52
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:69
 
   readingUsers:
     title: Read the realm's accounts through the admin API, as the admin
@@ -92,48 +98,48 @@ states:
       the address names, each checked as the admin API takes it; a day is sent as the start of that day in UTC, and
       "on or before" as before the next day. Then the realm's roles, of which the role filter offers the realm roles
       alone, never a client's.
-    source: apps/admin-console/src/server/users.ts:413
+    source: apps/admin-console/src/server/users.ts:453
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers a page of accounts'
-        source: apps/admin-console/src/server/users.ts:422
+        source: apps/admin-console/src/server/users.ts:462
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:155
+        source: apps/admin-console/src/server/administration.ts:166
       FAIL.refused:
         target: users_page.refused
         say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:157
+        source: apps/admin-console/src/server/administration.ts:168
       FAIL.failed:
         target: users_page.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:158
+        source: apps/admin-console/src/server/administration.ts:169
 
   choosingView:
     title: Choose what the page shows
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:217
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:265
     always:
       - guard: realmEmpty
         target: users_page.empty
         say: 'no account, and nothing narrowed the list: the realm holds none'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:217
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:265
       - guard: nothingMatches
         target: users_page.no_match
         say: 'no account matches the search and the filters, or the page is past the last'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:616
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:703
       - target: users_page.listed
         say: 'accounts to list'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:621
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:710
 
   # The loader's answers, as the page shows them.
 
   users_page.listed:
     type: final
     title: List the realm's accounts
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:622
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:711
     response:
       status: 200
       headers:
@@ -147,7 +153,7 @@ states:
   users_page.empty:
     type: final
     title: Say the realm holds no account yet, and offer to invite one
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:218
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:269
     response:
       status: 200
       headers:
@@ -158,7 +164,7 @@ states:
   users_page.no_match:
     type: final
     title: Say no account matches the search and the filters
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:618
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:705
     response:
       status: 200
       headers:
@@ -171,7 +177,7 @@ states:
   users_page.refused:
     type: final
     title: Tell an admin their role does not let them see the accounts
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:76
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:97
     response:
       status: 200
       headers:
@@ -182,7 +188,7 @@ states:
   users_page.failed:
     type: final
     title: Say the accounts could not be read
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:76
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:97
     response:
       status: 200
       headers:
@@ -193,7 +199,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:155
+    source: apps/admin-console/src/server/administration.ts:166
     response:
       status: 307
       headers:
@@ -205,4 +211,4 @@ assertions:
     never: "state == 'users_page.empty' and answer != 'emptyRealm'"
     say: >-
       The page says the realm holds no account only when the list, with no search, no filter and no cursor, holds none
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:217
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:265

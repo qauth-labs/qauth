@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render, renderHook } from 'vitest-browser-react';
 
-import { groupMemberOf, MemberMarks, memberPhrase, useMemberFields } from './group-members';
+import {
+  groupMemberOf,
+  MemberMarks,
+  memberPhrase,
+  useMemberFields,
+} from './group-members';
 
 /** WHO A GROUP'S MEMBER IS: two accounts of one name, told apart. */
 
@@ -36,14 +41,20 @@ describe('a member of a group', () => {
       groupMemberOf(SECOND, account(SECOND, 'other@example.com')),
     ];
     expect(first.label).toBe(second.label);
-    expect(memberPhrase(first)).toBe(`Grace Hopper, grace@example.com, ${FIRST}`);
+    expect(memberPhrase(first)).toBe(
+      `Grace Hopper, grace@example.com, ${FIRST}`
+    );
 
     await render(<MemberMarks member={second} />, { wrapper: Providers });
     await expect.element(page.getByText('other@example.com')).toBeVisible();
     await expect.element(page.getByText(SECOND)).toBeVisible();
 
-    const { result } = await renderHook(() => useMemberFields(), { wrapper: Providers });
-    expect(result.current(second, true).map(({ before, after }) => [before, after])).toEqual([
+    const { result } = await renderHook(() => useMemberFields(), {
+      wrapper: Providers,
+    });
+    expect(
+      result.current(second, true).map(({ before, after }) => [before, after])
+    ).toEqual([
       [null, 'Grace Hopper'],
       [null, 'other@example.com'],
       [null, SECOND],

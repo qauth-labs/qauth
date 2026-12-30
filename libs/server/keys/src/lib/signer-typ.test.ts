@@ -24,7 +24,13 @@ describe('JWS_TYP_BY_PURPOSE', () => {
       event_signing: ['secevent+jwt'],
     });
     expect(JWS_SIGNING_PURPOSES).toEqual(['token_signing', 'event_signing']);
-    expect(JWS_TYPS).toEqual(['at+jwt', 'JWT', 'oauth-id-jag+jwt', 'logout+jwt', 'secevent+jwt']);
+    expect(JWS_TYPS).toEqual([
+      'at+jwt',
+      'JWT',
+      'oauth-id-jag+jwt',
+      'logout+jwt',
+      'secevent+jwt',
+    ]);
     expect(Object.isFrozen(JWS_TYPS)).toBe(true);
   });
 
@@ -45,7 +51,10 @@ describe('JWS_TYP_BY_PURPOSE', () => {
 
   it('keeps the event signing keys out of the realm JWKS (#865)', () => {
     // The keys of plain ML-DSA tokens are token keys too (#1241).
-    expect(REALM_JWKS_PURPOSES).toEqual(['token_signing', 'ml_dsa_token_signing']);
+    expect(REALM_JWKS_PURPOSES).toEqual([
+      'token_signing',
+      'ml_dsa_token_signing',
+    ]);
     expect(Object.isFrozen(REALM_JWKS_PURPOSES)).toBe(true);
   });
 
@@ -75,12 +84,15 @@ describe('isTypAllowed', () => {
 });
 
 describe('isJwsSigningPurpose', () => {
-  it.each(['cookie_hmac', 'federation_entity', 'toString', '__proto__', undefined])(
-    'refuses %s',
-    (purpose) => {
-      expect(isJwsSigningPurpose(purpose)).toBe(false);
-    }
-  );
+  it.each([
+    'cookie_hmac',
+    'federation_entity',
+    'toString',
+    '__proto__',
+    undefined,
+  ])('refuses %s', (purpose) => {
+    expect(isJwsSigningPurpose(purpose)).toBe(false);
+  });
 });
 
 describe('the OID4VP request key (#546)', () => {
@@ -88,7 +100,9 @@ describe('the OID4VP request key (#546)', () => {
     expect(OID4VP_REQUEST_OBJECT_TYP).toBe('oauth-authz-req+jwt');
     expect(OID4VP_REQUEST_OBJECT_TYP).not.toBe(CLIENT_ASSERTION_TYP);
     for (const purpose of JWS_SIGNING_PURPOSES) {
-      expect(isTypAllowed(purpose, OID4VP_REQUEST_OBJECT_TYP), purpose).toBe(false);
+      expect(isTypAllowed(purpose, OID4VP_REQUEST_OBJECT_TYP), purpose).toBe(
+        false
+      );
     }
     expect(isJwsSigningPurpose('oid4vp_request_signing')).toBe(false);
   });

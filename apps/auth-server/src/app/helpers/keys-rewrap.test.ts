@@ -95,7 +95,10 @@ async function run(
 
 describe('parseKeysRewrapArguments', () => {
   it('reads --from, and --to when given', () => {
-    expect(parseKeysRewrapArguments([`--from=${OLD}`])).toEqual({ mode: 'rewrap', from: OLD });
+    expect(parseKeysRewrapArguments([`--from=${OLD}`])).toEqual({
+      mode: 'rewrap',
+      from: OLD,
+    });
     expect(parseKeysRewrapArguments(['--from', OLD, '--to', NEW])).toEqual({
       mode: 'rewrap',
       from: OLD,
@@ -136,10 +139,12 @@ describe('hostKekRotationApproval', () => {
     expect(approval.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(isOperationNonce(approval.nonce)).toBe(true);
     expect(other.nonce).not.toBe(approval.nonce);
-    await expect(approval.consume(Buffer.alloc(32), undefined as never)).resolves.toBeUndefined();
-    await expect(approval.consume(Buffer.alloc(32), undefined as never)).rejects.toThrow(
-      'used once'
-    );
+    await expect(
+      approval.consume(Buffer.alloc(32), undefined as never)
+    ).resolves.toBeUndefined();
+    await expect(
+      approval.consume(Buffer.alloc(32), undefined as never)
+    ).rejects.toThrow('used once');
   });
 });
 
@@ -149,7 +154,13 @@ describe('formatKekRefCounts', () => {
       formatKekRefCounts([
         { kekRef: OLD, rows: 7, current: false, opens: true },
         { kekRef: NEW, rows: 104, current: true, opens: true },
-        { kekRef: STRANGER, rows: 2, current: false, opens: false, reason: 'KEK_UNKNOWN_REF' },
+        {
+          kekRef: STRANGER,
+          rows: 2,
+          current: false,
+          opens: false,
+          reason: 'KEK_UNKNOWN_REF',
+        },
         { kekRef: 'vanished', rows: 1, current: false, opens: null },
       ])
     ).toEqual([
@@ -164,9 +175,15 @@ describe('formatKekRefCounts', () => {
 });
 
 describe('recordHostKekRotation', () => {
-  type AuditEntry = Parameters<KekRotationAuditLog['adminAuditLog']['appendAdminAudit']>[1];
+  type AuditEntry = Parameters<
+    KekRotationAuditLog['adminAuditLog']['appendAdminAudit']
+  >[1];
   /** An event as the fake store keeps it. */
-  type Event = { readonly type: string; readonly realm: string; readonly data: unknown };
+  type Event = {
+    readonly type: string;
+    readonly realm: string;
+    readonly data: unknown;
+  };
 
   /** The log over fakes; `failOn` names a realm whose event the store refuses. */
   function auditLog(realms: readonly string[], failOn?: string) {
@@ -184,7 +201,8 @@ describe('recordHostKekRotation', () => {
       },
       events: {
         emit: async (tx, event) => {
-          if (event.realm === failOn) throw new Error('the event store refused the event');
+          if (event.realm === failOn)
+            throw new Error('the event store refused the event');
           events.push({ tx, event });
           writes.push(`event ${event.realm}`);
           return 'event-id';
@@ -202,10 +220,15 @@ describe('recordHostKekRotation', () => {
   }
 
   it("announces the run and writes its row in every realm that holds a key, naming the host's user, the references and the digest", async () => {
-    const realms = ['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01', '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02'];
+    const realms = [
+      '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01',
+      '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02',
+    ];
     const { log, entries, events, writes } = auditLog(realms);
 
-    await expect(recordHostKekRotation(log, START, TX as never)).resolves.toBe(2);
+    await expect(recordHostKekRotation(log, START, TX as never)).resolves.toBe(
+      2
+    );
 
     // Realm by realm, the event first, then the row: the order the admin
     // API's pipeline takes a realm's two chain locks in.
@@ -227,7 +250,10 @@ describe('recordHostKekRotation', () => {
         approvalId: START.approvalId,
       },
     });
-    expect(events[1]?.event).toEqual({ ...defined(events[0]).event, realm: realms[1] });
+    expect(events[1]?.event).toEqual({
+      ...defined(events[0]).event,
+      realm: realms[1],
+    });
     expect(entries.map(({ tx }) => tx)).toEqual([TX, TX]);
     expect(entries.map(({ entry }) => entry.realmId)).toEqual(realms);
     expect(entries[0]?.entry).toEqual({
@@ -240,7 +266,10 @@ describe('recordHostKekRotation', () => {
       operationClass: 'security',
       effects: ['key-custody'],
       outcome: 'succeeded',
-      diff: { change: { before: { kekRef: OLD }, after: { kekRef: NEW } }, annotations: {} },
+      diff: {
+        change: { before: { kekRef: OLD }, after: { kekRef: NEW } },
+        annotations: {},
+      },
       approvals: [],
       requestDigest: START.operationDigest,
       traceId: START.approvalId,
@@ -250,14 +279,19 @@ describe('recordHostKekRotation', () => {
   it('pages through the realms, and records nothing in a store without keys', async () => {
     const many = Array.from(
       { length: 1001 },
-      (_, index) => `0190d7a2-6f4e-7c1a-9b3e-${index.toString(16).padStart(12, '0')}`
+      (_, index) =>
+        `0190d7a2-6f4e-7c1a-9b3e-${index.toString(16).padStart(12, '0')}`
     );
     const paged = auditLog(many);
-    await expect(recordHostKekRotation(paged.log, START, TX as never)).resolves.toBe(1001);
+    await expect(
+      recordHostKekRotation(paged.log, START, TX as never)
+    ).resolves.toBe(1001);
     expect(paged.pages).toEqual([null, many[499], many[999]]);
 
     const empty = auditLog([]);
-    await expect(recordHostKekRotation(empty.log, START, TX as never)).resolves.toBe(0);
+    await expect(
+      recordHostKekRotation(empty.log, START, TX as never)
+    ).resolves.toBe(0);
     expect(empty.entries).toEqual([]);
   });
 
@@ -265,20 +299,29 @@ describe('recordHostKekRotation', () => {
     const { log, writes } = auditLog(['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01']);
     const human: KekRotationRecord = {
       ...START,
-      actor: { kind: 'human', realmId: REALM, accountId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6ecc' },
+      actor: {
+        kind: 'human',
+        realmId: REALM,
+        accountId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6ecc',
+      },
     };
 
-    await expect(recordHostKekRotation(log, human, TX as never)).rejects.toThrow(TypeError);
+    await expect(
+      recordHostKekRotation(log, human, TX as never)
+    ).rejects.toThrow(TypeError);
     expect(writes).toEqual([]);
   });
 
   it('stops at the first event the store refuses, so the transaction rolls back with the rows before it', async () => {
-    const realms = ['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01', '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02'];
+    const realms = [
+      '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01',
+      '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02',
+    ];
     const { log, writes } = auditLog(realms, realms[1]);
 
-    await expect(recordHostKekRotation(log, START, TX as never)).rejects.toThrow(
-      'the event store refused the event'
-    );
+    await expect(
+      recordHostKekRotation(log, START, TX as never)
+    ).rejects.toThrow('the event store refused the event');
     // Nothing is written for the realm whose event failed; what was written
     // before it is in the same transaction, which the throw rolls back.
     expect(writes).toEqual([`event ${realms[0]}`, `audit ${realms[0]}`]);
@@ -321,13 +364,17 @@ describe('describeKeysRewrapError', () => {
       'the database refused a query: Error: canceling statement due to statement timeout'
     );
     expect(printed).not.toContain(wrapped);
-    expect(describeKeysRewrapError(new TypeError('bad'))).toBe('TypeError: bad');
+    expect(describeKeysRewrapError(new TypeError('bad'))).toBe(
+      'TypeError: bad'
+    );
   });
 });
 
 describe('the keys:rewrap command', () => {
   it('prints the start record, the per-kek_ref counts and that KEK_PREVIOUS can go', async () => {
-    const { code, out, err, rotateKek, recordRotation } = await run([`--from=${OLD}`]);
+    const { code, out, err, rotateKek, recordRotation } = await run([
+      `--from=${OLD}`,
+    ]);
 
     expect(code).toBe(0);
     expect(err).toEqual([]);
@@ -357,20 +404,31 @@ describe('the keys:rewrap command', () => {
   });
 
   it('passes --to on, and prints what keeps KEK_PREVIOUS, exiting 3', async () => {
-    const { code, out, rotateKek } = await run([`--from=${OLD}`, `--to=${NEW}`], {
-      rotate: async () =>
-        report({
-          rewrapped: 98,
-          moved: 0,
-          complete: false,
-          failures: [{ realmId: REALM, kid: 'kid-9', code: 'KEY_DECRYPTION_FAILED' }],
-          kekRefs: [
-            { kekRef: OLD, rows: 1, current: false, opens: true },
-            { kekRef: NEW, rows: 98, current: true, opens: true },
-            { kekRef: STRANGER, rows: 5, current: false, opens: false, reason: 'KEK_UNKNOWN_REF' },
-          ],
-        }),
-    });
+    const { code, out, rotateKek } = await run(
+      [`--from=${OLD}`, `--to=${NEW}`],
+      {
+        rotate: async () =>
+          report({
+            rewrapped: 98,
+            moved: 0,
+            complete: false,
+            failures: [
+              { realmId: REALM, kid: 'kid-9', code: 'KEY_DECRYPTION_FAILED' },
+            ],
+            kekRefs: [
+              { kekRef: OLD, rows: 1, current: false, opens: true },
+              { kekRef: NEW, rows: 98, current: true, opens: true },
+              {
+                kekRef: STRANGER,
+                rows: 5,
+                current: false,
+                opens: false,
+                reason: 'KEK_UNKNOWN_REF',
+              },
+            ],
+          }),
+      }
+    );
 
     expect(code).toBe(KEYS_REWRAP_INCOMPLETE);
     expect(rotateKek.mock.calls[0]?.[0]).toMatchObject({ from: OLD, to: NEW });
@@ -383,7 +441,9 @@ describe('the keys:rewrap command', () => {
         'deadbeefdeadbeef     5  cannot open (KEK_UNKNOWN_REF)',
         'Do not remove KEK_PREVIOUS yet:',
         `- 1 stored keys are still wrapped under ${OLD}.`,
-        expect.stringContaining(`- 5 stored keys are wrapped under ${STRANGER}, which this host`),
+        expect.stringContaining(
+          `- 5 stored keys are wrapped under ${STRANGER}, which this host`
+        ),
         `- 1 keys did not open under ${OLD}; they stay wrapped under it.`,
       ])
     );
@@ -436,7 +496,15 @@ describe('the keys:rewrap command', () => {
           `This node holds no KEK named '${OLD}'`
         );
       },
-      census: [{ kekRef: OLD, rows: 4, current: false, opens: false, reason: 'KEK_UNKNOWN_REF' }],
+      census: [
+        {
+          kekRef: OLD,
+          rows: 4,
+          current: false,
+          opens: false,
+          reason: 'KEK_UNKNOWN_REF',
+        },
+      ],
     });
 
     expect(code).toBe(1);
@@ -473,7 +541,9 @@ describe('the keys:rewrap command', () => {
     expect(code).toBe(1);
     expect(movedAnyKey).toBe(false);
     expect(out).toEqual([]);
-    expect(err[0]).toBe('keys:rewrap: Error: permission denied for table admin_audit_log');
+    expect(err[0]).toBe(
+      'keys:rewrap: Error: permission denied for table admin_audit_log'
+    );
   });
 
   it('exits 2 with the usage on a usage error, touching nothing', async () => {

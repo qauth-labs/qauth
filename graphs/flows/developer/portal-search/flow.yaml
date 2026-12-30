@@ -40,6 +40,12 @@ scope:
     - 'the limit of each group (5 for the palette, 20 for the page, 20 at most) and the groups the Authority Tree adds
       later (#723), which a client that does not know them ignores'
 
+claims:
+  api:
+    - GET /developer/v1-rc.1/search
+  developer-portal:
+    - /search
+
 context:
   caller:
     values: [developer, anonymous]
@@ -93,18 +99,18 @@ states:
       JavaScript and a result is a link; the page's loader searches on the portal's server as the page loads. The
       header's search box is the same search: its trigger is a link to /search, and with a script it opens a palette
       that searches once the typing pauses.
-    source: apps/developer-portal/src/routes/_authed/search.tsx:62
+    source: apps/developer-portal/src/routes/_authed/search.tsx:71
     on:
       SUBMIT:
         target: readingQuery
         effect: [clearResults]
         say: 'the developer presses Search: GET /search?q=…'
-        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+        source: apps/developer-portal/src/routes/_authed/search.tsx:76
       TYPE:
         target: readingQuery
         effect: [clearResults]
         say: "the developer types into the header's search box and pauses: the palette calls the portal's search function"
-        source: apps/developer-portal/src/components/portal-search.tsx:15
+        source: apps/developer-portal/src/components/portal-search.tsx:18
       CALL:
         target: checkingCaller
         effect: [clearResults]
@@ -120,27 +126,27 @@ states:
       - guard: tokenQuery
         target: tokenPointed
         say: 'the text reads as a JWT: nothing is sent, and the page and the palette point to the token inspector'
-        source: apps/developer-portal/src/routes/_authed/search.tsx:35
+        source: apps/developer-portal/src/routes/_authed/search.tsx:40
       - guard: unusableQuery
         target: page
         say: 'the text is empty or too long: nothing is sent, and the page opens with its form'
-        source: apps/developer-portal/src/routes/_authed/search.tsx:35
+        source: apps/developer-portal/src/routes/_authed/search.tsx:40
       - target: checkingCaller
         say: "the portal's server function sends GET /developer/v1-rc.1/search with the session's token"
-        source: apps/developer-portal/src/server/actions/search.server.ts:34
+        source: apps/developer-portal/src/server/actions/search.server.ts:38
 
   tokenPointed:
     title: 'Say that a token is never searched, and point to the token inspector'
     description: >-
       The page says the text looks like a token and links to the token inspector; the palette shows one row, Open the
       token inspector. Nothing was sent, and nothing of the token is shown again.
-    source: apps/developer-portal/src/routes/_authed/search.tsx:117
+    source: apps/developer-portal/src/routes/_authed/search.tsx:130
     on:
       SUBMIT:
         target: readingQuery
         effect: [clearResults]
         say: 'the developer searches for other text'
-        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+        source: apps/developer-portal/src/routes/_authed/search.tsx:76
 
   checkingCaller:
     title: "Check the caller's token"
@@ -148,15 +154,15 @@ states:
       The token guard runs first, before the query is validated: a token whose only audience is the developer API, of
       an enabled user of the realm, with qauth:developer:read. The portal's server has no token for a visitor with no
       session: it answers UNAUTHENTICATED without calling, and the page sends the browser to /login.
-    source: apps/auth-server/src/app/routes/developer/search.ts:96
+    source: apps/auth-server/src/app/routes/developer/search.ts:97
     always:
       - guard: anonymous
         target: unauthorized.token
         say: 'the request carries no access token'
-        source: apps/auth-server/src/app/helpers/family-token.ts:264
+        source: apps/auth-server/src/app/helpers/family-token.ts:289
       - target: checkingQuery
         say: 'the developer may search'
-        source: apps/auth-server/src/app/routes/developer/search.ts:111
+        source: apps/auth-server/src/app/routes/developer/search.ts:112
 
   checkingQuery:
     title: "Hold the query to the API's schema"
@@ -171,7 +177,7 @@ states:
         source: apps/auth-server/src/app/helpers/search.ts:63
       - target: searching
         say: 'the query passes'
-        source: apps/auth-server/src/app/routes/developer/search.ts:115
+        source: apps/auth-server/src/app/routes/developer/search.ts:116
 
   searching:
     title: "Search the developer's own clients, then the session and the token the query names"
@@ -180,17 +186,17 @@ states:
       query is, for a UUID, when it is live and signed in to one of those clients; the revoked access token whose jti
       the query is, when the denylist names one of those clients as its owner. A sid and a jti are matched whole, never
       by a part. What belongs to another developer is filtered out before anything is answered, so it is not found.
-    source: apps/auth-server/src/app/helpers/search.ts:332
+    source: apps/auth-server/src/app/helpers/search.ts:373
     always:
       - guard: nothingOfTheirs
         target: showingNothing
         effect: [search]
         say: "the query names nothing of the developer's: every group is empty"
-        source: apps/auth-server/src/app/helpers/search.ts:332
+        source: apps/auth-server/src/app/helpers/search.ts:373
       - target: showingGroups
         effect: [search, list]
         say: "the query names the developer's own client, session or revoked token"
-        source: apps/auth-server/src/app/helpers/search.ts:371
+        source: apps/auth-server/src/app/helpers/search.ts:417
 
   showingGroups:
     title: 'Show the groups, each row leading to its client'
@@ -198,33 +204,33 @@ states:
       The developer API answers 200 with the groups, Cache-Control no-store. The page and the palette show the groups
       that hold a result, in the order the API gives them: Clients, Sessions, Revoked tokens. A client's row leads to
       its page, and a session's or a token's to the page of the client it names.
-    source: apps/developer-portal/src/components/search-groups.ts:31
+    source: apps/developer-portal/src/components/search-groups.ts:32
     on:
       SUBMIT:
         target: readingQuery
         effect: [clearResults]
         say: 'the developer searches again'
-        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+        source: apps/developer-portal/src/routes/_authed/search.tsx:76
 
   showingNothing:
     title: 'Say that nothing of the developer matches'
     description: >-
       The page says "Nothing of yours matches" the query; the palette says there are no results. It does not say
       whether the query names something of another developer's.
-    source: apps/developer-portal/src/routes/_authed/search.tsx:152
+    source: apps/developer-portal/src/routes/_authed/search.tsx:173
     on:
       SUBMIT:
         target: readingQuery
         effect: [clearResults]
         say: 'the developer searches again'
-        source: apps/developer-portal/src/routes/_authed/search.tsx:67
+        source: apps/developer-portal/src/routes/_authed/search.tsx:76
 
   # The answers.
 
   unauthorized.token:
     type: final
     title: Refuse a request without an access token
-    source: apps/auth-server/src/app/helpers/family-token.ts:264
+    source: apps/auth-server/src/app/helpers/family-token.ts:289
     response:
       status: 401
       headers:
@@ -258,8 +264,8 @@ assertions:
   - id: an-anonymous-caller-searches-nothing
     never: "searched and caller == 'anonymous'"
     say: 'A caller without an access token never makes the realm search'
-    source: apps/auth-server/src/app/routes/developer/search.ts:96
+    source: apps/auth-server/src/app/routes/developer/search.ts:97
   - id: only-their-own-is-listed
     never: "listed and match != 'own'"
     say: "A result is listed only when it is one of the developer's own clients, a session of one, or a token issued to one: another developer's is never found"
-    source: apps/auth-server/src/app/helpers/search.ts:332
+    source: apps/auth-server/src/app/helpers/search.ts:373

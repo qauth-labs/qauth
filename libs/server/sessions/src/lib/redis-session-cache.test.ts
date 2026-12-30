@@ -59,8 +59,12 @@ beforeEach(() => {
 
 describe('the Redis session cache', () => {
   it('keys an entry by realm and sid, with the sid as the hash tag', () => {
-    expect(sessionCacheKey(REALM, SID)).toBe(`browser-session:${REALM}:{${SID}}`);
-    expect(sessionTombstoneKey(REALM, SID)).toBe(`browser-session:${REALM}:{${SID}}:revoked`);
+    expect(sessionCacheKey(REALM, SID)).toBe(
+      `browser-session:${REALM}:{${SID}}`
+    );
+    expect(sessionTombstoneKey(REALM, SID)).toBe(
+      `browser-session:${REALM}:{${SID}}:revoked`
+    );
   });
 
   it('writes an entry with its time to live and reads it back', async () => {
@@ -68,8 +72,13 @@ describe('the Redis session cache', () => {
 
     await cache.write(ENTRY, 60_000);
 
-    expect(redis.calls).toEqual([`SET ${sessionCacheKey(REALM, SID)} PX 60000`]);
-    expect(await cache.read(REALM, SID)).toEqual({ kind: 'entry', entry: ENTRY });
+    expect(redis.calls).toEqual([
+      `SET ${sessionCacheKey(REALM, SID)} PX 60000`,
+    ]);
+    expect(await cache.read(REALM, SID)).toEqual({
+      kind: 'entry',
+      entry: ENTRY,
+    });
     expect(redis.calls[1]).toBe(
       `MGET ${sessionCacheKey(REALM, SID)} ${sessionTombstoneKey(REALM, SID)}`
     );
@@ -82,11 +91,15 @@ describe('the Redis session cache', () => {
     await cache.markRevoked(REALM, SID, 1500.5);
 
     expect(redis.calls).toContain(`SET ${sessionCacheKey(REALM, SID)} PX 1`);
-    expect(redis.calls).toContain(`SET ${sessionTombstoneKey(REALM, SID)} PX 1501`);
+    expect(redis.calls).toContain(
+      `SET ${sessionTombstoneKey(REALM, SID)} PX 1501`
+    );
   });
 
   it('reads nothing for a session it does not hold', async () => {
-    expect(await createRedisSessionCache(redis.client).read(REALM, SID)).toEqual({
+    expect(
+      await createRedisSessionCache(redis.client).read(REALM, SID)
+    ).toEqual({
       kind: 'empty',
     });
   });
@@ -116,7 +129,10 @@ describe('the Redis session cache', () => {
 
     await cache.write(upstream, 60_000);
 
-    expect(await cache.read(REALM, SID)).toEqual({ kind: 'entry', entry: upstream });
+    expect(await cache.read(REALM, SID)).toEqual({
+      kind: 'entry',
+      entry: upstream,
+    });
   });
 
   it.each([
@@ -125,31 +141,56 @@ describe('the Redis session cache', () => {
     // The previous release's layout, which holds no upstream provider (#1176).
     [
       'an entry of the previous layout',
-      JSON.stringify({ ...ENTRY, v: 1, record: { ...ENTRY.record, upstream: undefined } }),
+      JSON.stringify({
+        ...ENTRY,
+        v: 1,
+        record: { ...ENTRY.record, upstream: undefined },
+      }),
     ],
     // A layout that does not say whether the sign-in was silent.
     [
       'an entry with no silent member',
-      JSON.stringify({ ...ENTRY, v: 3, record: { ...ENTRY.record, silentSignIn: undefined } }),
+      JSON.stringify({
+        ...ENTRY,
+        v: 3,
+        record: { ...ENTRY.record, silentSignIn: undefined },
+      }),
     ],
     [
       'an entry with no upstream member',
-      JSON.stringify({ ...ENTRY, v: 3, record: { ...ENTRY.record, upstream: undefined } }),
+      JSON.stringify({
+        ...ENTRY,
+        v: 3,
+        record: { ...ENTRY.record, upstream: undefined },
+      }),
     ],
     [
       'a malformed upstream provider',
-      JSON.stringify({ ...ENTRY, v: 3, record: { ...ENTRY.record, upstream: 'OIDC corp' } }),
+      JSON.stringify({
+        ...ENTRY,
+        v: 3,
+        record: { ...ENTRY.record, upstream: 'OIDC corp' },
+      }),
     ],
     ['no version', JSON.stringify(ENTRY)],
-    ['a wrong-shaped record', JSON.stringify({ ...ENTRY, v: 2, record: { id: SID } })],
+    [
+      'a wrong-shaped record',
+      JSON.stringify({ ...ENTRY, v: 2, record: { id: SID } }),
+    ],
     [
       'an unknown assurance level',
-      JSON.stringify({ ...ENTRY, v: 2, record: { ...ENTRY.record, assuranceLevel: 'low' } }),
+      JSON.stringify({
+        ...ENTRY,
+        v: 2,
+        record: { ...ENTRY.record, assuranceLevel: 'low' },
+      }),
     ],
   ])('reads %s as a miss', async (_name, raw) => {
     redis.values.set(sessionCacheKey(REALM, SID), { value: raw, px: 1 });
 
-    expect(await createRedisSessionCache(redis.client).read(REALM, SID)).toEqual({
+    expect(
+      await createRedisSessionCache(redis.client).read(REALM, SID)
+    ).toEqual({
       kind: 'empty',
     });
   });
@@ -158,8 +199,18 @@ describe('the Redis session cache', () => {
     const cache = createRedisSessionCache(redis.client);
     await cache.write({ ...ENTRY, csrfToken: 'x' } as CachedSession, 60_000);
 
-    const stored = JSON.parse(redis.values.get(sessionCacheKey(REALM, SID))?.value ?? '{}');
-    expect(Object.keys(stored).sort()).toEqual(['freshUntil', 'lifetimes', 'record', 'v']);
-    expect(await cache.read(REALM, SID)).toEqual({ kind: 'entry', entry: ENTRY });
+    const stored = JSON.parse(
+      redis.values.get(sessionCacheKey(REALM, SID))?.value ?? '{}'
+    );
+    expect(Object.keys(stored).sort()).toEqual([
+      'freshUntil',
+      'lifetimes',
+      'record',
+      'v',
+    ]);
+    expect(await cache.read(REALM, SID)).toEqual({
+      kind: 'entry',
+      entry: ENTRY,
+    });
   });
 });

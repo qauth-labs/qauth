@@ -1,4 +1,8 @@
-import { consentTextFor, isReservedQauthScope, SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
+import {
+  consentTextFor,
+  isReservedQauthScope,
+  SYSTEM_SCOPES,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import { isShowableConsentText } from './consent-text';
@@ -110,9 +114,13 @@ export function catalogOf(rows: readonly CatalogScope[]): ScopeCatalog {
 export async function scopeCatalogOf(
   fastify: Pick<FastifyInstance, 'repositories'>,
   realmId: string,
-  tx?: Parameters<FastifyInstance['repositories']['realmScopes']['listByRealm']>[1]
+  tx?: Parameters<
+    FastifyInstance['repositories']['realmScopes']['listByRealm']
+  >[1]
 ): Promise<ScopeCatalog> {
-  return catalogOf(await fastify.repositories.realmScopes.listByRealm(realmId, tx));
+  return catalogOf(
+    await fastify.repositories.realmScopes.listByRealm(realmId, tx)
+  );
 }
 
 /**
@@ -120,7 +128,11 @@ export async function scopeCatalogOf(
  * catalog does not hold (the client's own list decides it), a system scope,
  * or one open to every client or to this one. Matched exactly.
  */
-export function catalogOpens(scope: string, clientId: string, catalog: ScopeCatalog): boolean {
+export function catalogOpens(
+  scope: string,
+  clientId: string,
+  catalog: ScopeCatalog
+): boolean {
   const entry = catalog.get(scope);
   if (entry === undefined) return true;
   return entry.system || entry.anyClient || entry.clientIds.includes(clientId);
@@ -153,7 +165,8 @@ export function withCatalogCeiling<
   return {
     ...client,
     scopes: scopesTheCatalogOpens(client.scopes, client.clientId, catalog),
-    catalogOpens: (scope: string) => catalogOpens(scope, client.clientId, catalog),
+    catalogOpens: (scope: string) =>
+      catalogOpens(scope, client.clientId, catalog),
   };
 }
 
@@ -168,7 +181,9 @@ export function catalogScopeDisplay(
   scope: string,
   catalog: ScopeCatalog,
   locales: readonly string[]
-): { readonly text: string | undefined; readonly sensitive: boolean } | undefined {
+):
+  | { readonly text: string | undefined; readonly sensitive: boolean }
+  | undefined {
   const entry = catalog.get(scope);
   if (entry === undefined) return undefined;
   const text = consentTextFor(entry.text, locales);
@@ -190,12 +205,15 @@ export function catalogScopeDisplay(
  * `offline_access`, the list discovery gave before the catalog.
  */
 export function scopesSupportedOf(catalog: ScopeCatalog): string[] {
-  const system = SYSTEM_SCOPES.map(({ scope }) => scope).filter((scope) => catalog.has(scope));
+  const system = SYSTEM_SCOPES.map(({ scope }) => scope).filter((scope) =>
+    catalog.has(scope)
+  );
   const custom = [...catalog.values()]
     .filter((entry) => !entry.system && entry.anyClient)
     .map(({ scope }) => scope)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return [...system, ...custom].filter(
-    (scope) => !scope.startsWith(AGENT_SCOPE_PREFIX) && !isReservedQauthScope(scope)
+    (scope) =>
+      !scope.startsWith(AGENT_SCOPE_PREFIX) && !isReservedQauthScope(scope)
   );
 }

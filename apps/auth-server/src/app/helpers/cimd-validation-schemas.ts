@@ -27,7 +27,9 @@ export const validateCimdRequestSchema = z.strictObject({
 
 export const cimdFindingSchema = z.object({
   code: z
-    .enum(CIMD_FINDING_CODES as unknown as [CimdFindingCode, ...CimdFindingCode[]])
+    .enum(
+      CIMD_FINDING_CODES as unknown as [CimdFindingCode, ...CimdFindingCode[]]
+    )
     .describe('What was found, as a stable name.'),
   severity: z
     .enum(['error', 'warning', 'info'])
@@ -40,7 +42,9 @@ export const cimdFindingSchema = z.object({
     .describe(
       'The member the finding is about, such as `redirect_uris[1]`; `url` for the URL; `null` for the document or the fetch as a whole.'
     ),
-  message: z.string().describe('What QAuth found. It quotes nothing of the document.'),
+  message: z
+    .string()
+    .describe('What QAuth found. It quotes nothing of the document.'),
   hint: z.string().describe('How to fix it.'),
 });
 

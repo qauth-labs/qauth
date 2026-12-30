@@ -66,7 +66,8 @@ const NAMED_CHARACTER_REFERENCES: ReadonlyMap<string, string> = new Map([
  * One HTML character reference: hexadecimal numeric, decimal numeric, or named.
  * The trailing `;` is optional because HTML parsers accept it missing.
  */
-const HTML_CHARACTER_REFERENCE = /&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z][a-zA-Z0-9]*));?/g;
+const HTML_CHARACTER_REFERENCE =
+  /&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z][a-zA-Z0-9]*));?/g;
 
 /**
  * ASCII whitespace, C0 controls and DEL. HTML strips TAB/LF/CR from attribute
@@ -96,13 +97,21 @@ function decodeCharacterReferences(value: string): string {
     (match: string, hex?: string, dec?: string, name?: string) => {
       if (hex !== undefined) {
         const code = Number.parseInt(hex, 16);
-        return Number.isNaN(code) || code > MAX_CODE_POINT ? match : String.fromCodePoint(code);
+        return Number.isNaN(code) || code > MAX_CODE_POINT
+          ? match
+          : String.fromCodePoint(code);
       }
       if (dec !== undefined) {
         const code = Number.parseInt(dec, 10);
-        return Number.isNaN(code) || code > MAX_CODE_POINT ? match : String.fromCodePoint(code);
+        return Number.isNaN(code) || code > MAX_CODE_POINT
+          ? match
+          : String.fromCodePoint(code);
       }
-      return (name !== undefined ? NAMED_CHARACTER_REFERENCES.get(name) : undefined) ?? match;
+      return (
+        (name !== undefined
+          ? NAMED_CHARACTER_REFERENCES.get(name)
+          : undefined) ?? match
+      );
     }
   );
 }
@@ -128,7 +137,10 @@ function decodeCharacterReferences(value: string): string {
 export function extractUrlScheme(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length === 0) return undefined;
 
-  const normalized = decodeCharacterReferences(value).replace(IGNORABLE_CHARACTERS, '');
+  const normalized = decodeCharacterReferences(value).replace(
+    IGNORABLE_CHARACTERS,
+    ''
+  );
   const colon = normalized.indexOf(':');
   if (colon <= 0) return undefined;
 

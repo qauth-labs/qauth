@@ -62,7 +62,9 @@ describe('parseSpecPinTable', () => {
     expect(rows.map((r) => r.spec).join(' ')).toContain('SD-JWT VC');
     for (const row of rows) {
       expect(row.basis, `${row.spec} has no basis`).toBeTruthy();
-      expect(row.recheckBy, `${row.spec} has no re-check date`).toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(row.recheckBy, `${row.spec} has no re-check date`).toMatch(
+        /\d{4}-\d{2}-\d{2}/
+      );
     }
   });
 
@@ -119,9 +121,13 @@ describe('findStaleSpecPins — the gate', () => {
 
   it('FAILS on a row with no consumers at all', () => {
     const rows = parseSpecPinTable(
-      table('| Orphan | `-01` | `latest` | `2026-08-06` | `2026-11-22` | Current |  |')
+      table(
+        '| Orphan | `-01` | `latest` | `2026-08-06` | `2026-11-22` | Current |  |'
+      )
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain('no consumers');
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain(
+      'no consumers'
+    );
   });
 
   it('FAILS on a pin basis outside the three the log defines', () => {
@@ -133,17 +139,27 @@ describe('findStaleSpecPins — the gate', () => {
         '| ID-JAG | `-04` | `current-ish` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
       )
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain('pin basis');
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain(
+      'pin basis'
+    );
   });
 
   it('FAILS on a malformed date rather than reading it as "not yet due"', () => {
     const rows = parseSpecPinTable(
-      table('| ID-JAG | `-04` | `latest` | `soon` | `whenever` | Current | `package.json` |')
+      table(
+        '| ID-JAG | `-04` | `latest` | `soon` | `whenever` | Current | `package.json` |'
+      )
     );
-    const reasons = findStaleSpecPins(rows, REPO_ROOT, TODAY).map((v) => v.reason);
+    const reasons = findStaleSpecPins(rows, REPO_ROOT, TODAY).map(
+      (v) => v.reason
+    );
 
-    expect(reasons.some((r) => r.includes('"Re-check by" is not an ISO date'))).toBe(true);
-    expect(reasons.some((r) => r.includes('"Last verified" is not an ISO date'))).toBe(true);
+    expect(
+      reasons.some((r) => r.includes('"Re-check by" is not an ISO date'))
+    ).toBe(true);
+    expect(
+      reasons.some((r) => r.includes('"Last verified" is not an ISO date'))
+    ).toBe(true);
   });
 
   it('names the line, so a failure points at the row to edit', () => {
@@ -164,27 +180,29 @@ describe('docs/spec-pin-log.md — real tree', () => {
     // parsed ten rows or none. A reformatted table that stopped parsing would
     // otherwise report a clean bill forever.
     expect(rows.length).toBeGreaterThanOrEqual(8);
-    expect(rows.flatMap((row) => row.consumers).length).toBeGreaterThanOrEqual(10);
+    expect(rows.flatMap((row) => row.consumers).length).toBeGreaterThanOrEqual(
+      10
+    );
 
     // `realToday()`, not the pinned TODAY — this assertion is the gate.
     expect(findStaleSpecPins(rows, REPO_ROOT, realToday())).toEqual([]);
   });
 
-  it('stays in date through 2027-01-01, the day before the next fuse (#465, #466, #666)', () => {
+  it('stays in date through 2027-01-28, the day before the next fuse (#465, #466, #666)', () => {
     // The rfc7523bis row used to fall due on 2026-10-30, the date Datatracker
     // computes for `-11`; it left the RFC Editor queue as RFC 10070, and the
     // 2026-12-03 pass took the row out. The ID-JAG row is `derived` (#466), so
     // `-04`'s expiry on 2026-11-22 was never its re-check date. The next fuse
-    // is security-topics-update `-03`, a `latest` row whose revision expires on
-    // 2027-01-07, before the quarterly pass on 2027-02-28; the two watched
-    // lattice rows (#1190) fall due the same day. The FiPA row (#666) is
-    // `latest` too, and `-04` expires on 2027-01-02, so it is now the next
-    // fuse. A row added later that falls due sooner fails here first; then
-    // move this date to the day before that row's `Re-check by`.
+    // is 2027-01-29, the monthly re-check of four rows: security-topics-update
+    // `-03` and the FiPA draft `-04` (#666), which expire on 2027-01-07 and
+    // 2027-01-02 with no successor, and the two watched lattice rows (#1190).
+    // The quarterly pass follows on 2027-02-28. A row added later that falls
+    // due sooner fails here first; then move this date to the day before that
+    // row's `Re-check by`.
     const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8'));
 
     expect(rows.length).toBeGreaterThanOrEqual(8);
-    expect(findStaleSpecPins(rows, REPO_ROOT, '2027-01-01')).toEqual([]);
+    expect(findStaleSpecPins(rows, REPO_ROOT, '2027-01-28')).toEqual([]);
   });
 
   it('pins ID-JAG on a DERIVED basis and re-checks it at the quarterly pass (#466)', () => {
@@ -202,8 +220,8 @@ describe('docs/spec-pin-log.md — real tree', () => {
 
   it('keeps the ID-JAG row in date past the draft expiry, to the day before the pass (#466)', () => {
     // Only the ID-JAG row: another row falling due first is that row's pass.
-    const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8')).filter((row) =>
-      row.spec.includes('ID-JAG')
+    const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8')).filter(
+      (row) => row.spec.includes('ID-JAG')
     );
 
     expect(rows).toHaveLength(1);

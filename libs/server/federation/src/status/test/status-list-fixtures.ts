@@ -34,7 +34,10 @@ function b64url(input: Buffer | string): string {
  * @param bits - 1, 2, 4 or 8.
  * @returns the `status_list.lst` value: base64url of a ZLIB stream.
  */
-export function encodeStatusList(entries: readonly number[], bits: 1 | 2 | 4 | 8): string {
+export function encodeStatusList(
+  entries: readonly number[],
+  bits: 1 | 2 | 4 | 8
+): string {
   const entriesPerByte = 8 / bits;
   const byteLength = Math.ceil(entries.length / entriesPerByte);
   const bytes = Buffer.alloc(byteLength);
@@ -42,7 +45,8 @@ export function encodeStatusList(entries: readonly number[], bits: 1 | 2 | 4 | 8
   entries.forEach((value, index) => {
     const byteIndex = Math.floor(index / entriesPerByte);
     const shift = (index % entriesPerByte) * bits;
-    bytes[byteIndex] = (bytes[byteIndex] as number) | ((value & ((1 << bits) - 1)) << shift);
+    bytes[byteIndex] =
+      (bytes[byteIndex] as number) | ((value & ((1 << bits) - 1)) << shift);
   });
 
   return b64url(deflateSync(bytes));
@@ -66,7 +70,9 @@ export interface SignStatusListTokenOptions {
  * @param options - see {@link SignStatusListTokenOptions}.
  * @returns the compact JWS.
  */
-export function signStatusListToken(options: SignStatusListTokenOptions): string {
+export function signStatusListToken(
+  options: SignStatusListTokenOptions
+): string {
   const header = { alg: 'ES256', ...options.header };
   const signingInput = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(options.claims))}`;
 

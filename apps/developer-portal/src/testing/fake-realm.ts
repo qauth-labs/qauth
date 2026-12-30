@@ -89,7 +89,10 @@ export interface FakeRealm {
   /** Every request the portal sent, in order. */
   readonly requests: RecordedRequest[];
   /** The `fetch` to hand the portal. */
-  readonly fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch: (
+    input: string | URL | Request,
+    init?: RequestInit
+  ) => Promise<Response>;
   /** Answer one request. */
   handle(request: Request): Promise<Response>;
   /** The authorization endpoint's answer to `authorizationUrl`: the portal's callback URL. */
@@ -109,8 +112,13 @@ export interface FakeRealm {
 }
 
 /** A private JWK and its public half, for the system client. */
-export async function createClientKeyPair(): Promise<{ privateJwk: JWK; publicJwk: JWK }> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+export async function createClientKeyPair(): Promise<{
+  privateJwk: JWK;
+  publicJwk: JWK;
+}> {
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const kid = 'developer-portal-test-key';
   return {
     privateJwk: { ...(await exportJWK(privateKey)), alg: 'ES256', kid },
@@ -125,12 +133,18 @@ const json = (status: number, body: unknown) =>
   });
 
 /** Create the realm and its signing key. */
-export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRealm> {
+export async function createFakeRealm(
+  options: FakeRealmOptions
+): Promise<FakeRealm> {
   const { issuer } = options;
   const clientId = options.clientId ?? FAKE_CLIENT_ID;
   const accessTokenSeconds = options.accessTokenSeconds ?? 900;
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const signingJwk = { ...(await exportJWK(publicKey)), kid: 'fake-realm-key', alg: 'ES256' };
+  const signingJwk = {
+    ...(await exportJWK(publicKey)),
+    kid: 'fake-realm-key',
+    alg: 'ES256',
+  };
   const clientKey = (await importJWK(options.clientKey, 'ES256')) as CryptoKey;
   const metadata: Record<string, unknown> = {
     issuer,
@@ -155,8 +169,14 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
 
   const requests: RecordedRequest[] = [];
   const codes = new Map<string, IssuedCode>();
-  const accessTokens = new Map<string, { subject: string; expiresAt: number }>();
-  const refreshTokens = new Map<string, { subject: string; scope: string; used: boolean }>();
+  const accessTokens = new Map<
+    string,
+    { subject: string; expiresAt: number }
+  >();
+  const refreshTokens = new Map<
+    string,
+    { subject: string; scope: string; used: boolean }
+  >();
   const usedAssertions = new Set<string>();
   const issued: string[] = [];
   const testClients = new Set(options.testClients ?? []);
@@ -170,7 +190,8 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     const assertion = body.get('client_assertion');
     if (
       assertion === null ||
-      body.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+      body.get('client_assertion_type') !==
+        'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
     ) {
       return false;
     }
@@ -180,7 +201,8 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
         subject: clientId,
         audience: issuer,
       });
-      if (typeof payload.jti !== 'string' || usedAssertions.has(payload.jti)) return false;
+      if (typeof payload.jti !== 'string' || usedAssertions.has(payload.jti))
+        return false;
       usedAssertions.add(payload.jti);
       return true;
     } catch {
@@ -188,7 +210,10 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     }
   }
 
-  function issueTokens(subject: string, scope: string): Record<string, unknown> {
+  function issueTokens(
+    subject: string,
+    scope: string
+  ): Record<string, unknown> {
     counter += 1;
     const accessToken = `fake-access-token-${counter}-${crypto.randomUUID()}`;
     const refreshToken = `fake-refresh-token-${counter}-${crypto.randomUUID()}`;
@@ -213,7 +238,12 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     const code = codes.get(body.get('code') ?? '');
     const verifier = body.get('code_verifier') ?? '';
     const challenge = base64url.encode(
-      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+      new Uint8Array(
+        await crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(verifier)
+        )
+      )
     );
     if (
       body.get('grant_type') !== 'authorization_code' ||
@@ -227,7 +257,11 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     }
     code.used = true;
     const now = Math.floor(Date.now() / 1000);
-    const sign = (claims: Record<string, unknown>, audience: string, typ: string) =>
+    const sign = (
+      claims: Record<string, unknown>,
+      audience: string,
+      typ: string
+    ) =>
       new SignJWT(claims)
         .setProtectedHeader({ alg: 'ES256', typ, kid: 'fake-realm-key' })
         .setIssuer(issuer)
@@ -259,20 +293,30 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
 
   async function token(text: string): Promise<Response> {
     const body = new URLSearchParams(text);
-    if (body.get('client_assertion') === null && testClients.has(body.get('client_id') ?? '')) {
+    if (
+      body.get('client_assertion') === null &&
+      testClients.has(body.get('client_id') ?? '')
+    ) {
       return testToken(body);
     }
-    if (!(await clientAuthenticated(body))) return json(401, { error: 'invalid_client' });
+    if (!(await clientAuthenticated(body)))
+      return json(401, { error: 'invalid_client' });
     if (body.get('grant_type') === 'refresh_token') {
       const presented = refreshTokens.get(body.get('refresh_token') ?? '');
-      if (presented === undefined || presented.used) return json(400, { error: 'invalid_grant' });
+      if (presented === undefined || presented.used)
+        return json(400, { error: 'invalid_grant' });
       presented.used = true;
       return json(200, issueTokens(presented.subject, presented.scope));
     }
     const code = codes.get(body.get('code') ?? '');
     const verifier = body.get('code_verifier') ?? '';
     const challenge = base64url.encode(
-      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+      new Uint8Array(
+        await crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(verifier)
+        )
+      )
     );
     if (
       code === undefined ||
@@ -301,7 +345,10 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
       .setExpirationTime(now + 900)
       .sign(privateKey);
     issued.push(idToken);
-    return json(200, { ...issueTokens(DEVELOPER_SUBJECT, code.scope), id_token: idToken });
+    return json(200, {
+      ...issueTokens(DEVELOPER_SUBJECT, code.scope),
+      id_token: idToken,
+    });
   }
 
   function authorize(authorizationUrl: string): string {
@@ -325,7 +372,10 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
   }
 
   async function handle(request: Request): Promise<Response> {
-    const text = request.method === 'GET' || request.method === 'HEAD' ? '' : await request.text();
+    const text =
+      request.method === 'GET' || request.method === 'HEAD'
+        ? ''
+        : await request.text();
     requests.push({
       method: request.method,
       url: request.url,
@@ -334,11 +384,18 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     });
     const url = new URL(request.url);
     const href = `${url.origin}${url.pathname}`;
-    if (href === `${issuer}/.well-known/openid-configuration`) return json(200, metadata);
+    if (href === `${issuer}/.well-known/openid-configuration`)
+      return json(200, metadata);
     if (href === metadata['jwks_uri']) return json(200, { keys: [signingJwk] });
-    if (href === metadata['authorization_endpoint'] && request.method === 'GET') {
+    if (
+      href === metadata['authorization_endpoint'] &&
+      request.method === 'GET'
+    ) {
       const redirectUri = url.searchParams.get('redirect_uri') ?? '';
-      if (options.redirectUris !== undefined && !options.redirectUris.includes(redirectUri)) {
+      if (
+        options.redirectUris !== undefined &&
+        !options.redirectUris.includes(redirectUri)
+      ) {
         return json(400, {
           error: 'invalid_request',
           error_description: 'unregistered redirect_uri',
@@ -351,21 +408,35 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
         callback.searchParams.set('error', 'login_required');
         callback.searchParams.set('state', url.searchParams.get('state') ?? '');
         callback.searchParams.set('iss', issuer);
-        return new Response(null, { status: 302, headers: { location: callback.href } });
+        return new Response(null, {
+          status: 302,
+          headers: { location: callback.href },
+        });
       }
-      if (url.searchParams.get('prompt') === 'create' && options.signUp !== true) {
+      if (
+        url.searchParams.get('prompt') === 'create' &&
+        options.signUp !== true
+      ) {
         const callback = new URL(redirectUri);
         callback.searchParams.set('error', 'invalid_request');
         callback.searchParams.set('state', url.searchParams.get('state') ?? '');
         callback.searchParams.set('iss', issuer);
-        return new Response(null, { status: 302, headers: { location: callback.href } });
+        return new Response(null, {
+          status: 302,
+          headers: { location: callback.href },
+        });
       }
-      return new Response(null, { status: 302, headers: { location: authorize(request.url) } });
+      return new Response(null, {
+        status: 302,
+        headers: { location: authorize(request.url) },
+      });
     }
-    if (href === metadata['token_endpoint'] && request.method === 'POST') return token(text);
+    if (href === metadata['token_endpoint'] && request.method === 'POST')
+      return token(text);
     if (href === metadata['revocation_endpoint'] && request.method === 'POST') {
       const body = new URLSearchParams(text);
-      if (!(await clientAuthenticated(body))) return json(401, { error: 'invalid_client' });
+      if (!(await clientAuthenticated(body)))
+        return json(401, { error: 'invalid_client' });
       const presented = refreshTokens.get(body.get('token') ?? '');
       if (presented !== undefined) {
         presented.used = true;
@@ -386,7 +457,9 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
   return {
     requests,
     fetch: (input, init) =>
-      handle(input instanceof Request ? input : new Request(String(input), init)),
+      handle(
+        input instanceof Request ? input : new Request(String(input), init)
+      ),
     handle,
     authorize,
     issuedTokens: () => [...issued],
@@ -394,7 +467,9 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     revokedTokens: () => [...revoked],
     liveAccessToken(presented) {
       const held = accessTokens.get(presented);
-      return held !== undefined && held.expiresAt > Date.now() / 1000 ? held.subject : undefined;
+      return held !== undefined && held.expiresAt > Date.now() / 1000
+        ? held.subject
+        : undefined;
     },
     refuseRefreshTokens() {
       for (const value of refreshTokens.values()) value.used = true;

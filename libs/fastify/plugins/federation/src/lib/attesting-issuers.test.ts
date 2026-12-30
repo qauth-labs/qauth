@@ -58,10 +58,19 @@ describe('keyStorageAssuranceProvisioningOf (#308/#379)', () => {
     // Fail-closed, and the honest answer: a deployment recording no attesting
     // issuer and holding no key-attestation anchors can establish key storage by
     // no path at all, so a mandating profile must not start here.
-    for (const configured of [undefined, null, {}, Object.create(null), 'x', 3]) {
-      expect(keyStorageAssuranceProvisioningOf(configured as ConfiguredAttestingIssuers)).toEqual(
-        {}
-      );
+    for (const configured of [
+      undefined,
+      null,
+      {},
+      Object.create(null),
+      'x',
+      3,
+    ]) {
+      expect(
+        keyStorageAssuranceProvisioningOf(
+          configured as ConfiguredAttestingIssuers
+        )
+      ).toEqual({});
     }
   });
 
@@ -90,7 +99,9 @@ describe('keyStorageAssuranceProvisioningOf (#308/#379)', () => {
   });
 
   it('reports the weak grade as-is, so the gate can refuse it against a higher floor', () => {
-    expect(keyStorageAssuranceProvisioningOf({ [ISSUER]: 'iso_18045_basic' })).toEqual({
+    expect(
+      keyStorageAssuranceProvisioningOf({ [ISSUER]: 'iso_18045_basic' })
+    ).toEqual({
       strongestAttestedKeyStorage: 'iso_18045_basic',
     });
   });
@@ -99,14 +110,17 @@ describe('keyStorageAssuranceProvisioningOf (#308/#379)', () => {
     // `assertAttestingIssuersUsable` refuses those loudly at boot, naming the
     // position and the value. This must not reach a SECOND, differently-worded
     // refusal for the same typo — so it returns the same value an empty map does.
-    expect(keyStorageAssuranceProvisioningOf({ [ISSUER]: 'ISO_18045_HIGH' })).toEqual({});
+    expect(
+      keyStorageAssuranceProvisioningOf({ [ISSUER]: 'ISO_18045_HIGH' })
+    ).toEqual({});
   });
 
   it('never claims the DIRECT path, which has no configuration surface yet', () => {
     // Stating `false` explicitly would read as a fact established rather than a
     // path not built, and the boot gate's `=== true` treats both alike.
     expect(
-      keyStorageAssuranceProvisioningOf({ [ISSUER]: HIGH }).hasKeyAttestationAnchors
+      keyStorageAssuranceProvisioningOf({ [ISSUER]: HIGH })
+        .hasKeyAttestationAnchors
     ).toBeUndefined();
   });
 
@@ -129,16 +143,24 @@ describe('createConfiguredKeyStorageAssuranceResolver (#308/#379)', () => {
     // deny-all — the posture is kept and the evidence refused.
     for (const configured of [undefined, null, {}]) {
       expect(
-        createConfiguredKeyStorageAssuranceResolver(configured as ConfiguredAttestingIssuers)
+        createConfiguredKeyStorageAssuranceResolver(
+          configured as ConfiguredAttestingIssuers
+        )
       ).toBeUndefined();
     }
   });
 
   it('establishes issuer-attested evidence for an issuer the operator recorded', async () => {
-    const resolver = createConfiguredKeyStorageAssuranceResolver({ [ISSUER]: HIGH });
-    if (resolver === undefined) throw new Error('a configured record must build a resolver');
+    const resolver = createConfiguredKeyStorageAssuranceResolver({
+      [ISSUER]: HIGH,
+    });
+    if (resolver === undefined)
+      throw new Error('a configured record must build a resolver');
 
-    const decision = await resolver.resolveKeyStorageAssurance(inputFor(ISSUER), PERMISSIVE_POLICY);
+    const decision = await resolver.resolveKeyStorageAssurance(
+      inputFor(ISSUER),
+      PERMISSIVE_POLICY
+    );
 
     // The acceptance criterion, at this layer: an issuer the operator recorded
     // produces evidence that is NOT `'none'`.
@@ -150,8 +172,11 @@ describe('createConfiguredKeyStorageAssuranceResolver (#308/#379)', () => {
   });
 
   it('establishes nothing for an issuer the operator did NOT record', async () => {
-    const resolver = createConfiguredKeyStorageAssuranceResolver({ [ISSUER]: HIGH });
-    if (resolver === undefined) throw new Error('a configured record must build a resolver');
+    const resolver = createConfiguredKeyStorageAssuranceResolver({
+      [ISSUER]: HIGH,
+    });
+    if (resolver === undefined)
+      throw new Error('a configured record must build a resolver');
 
     const decision = await resolver.resolveKeyStorageAssurance(
       inputFor('https://someone-else.example'),
@@ -161,21 +186,31 @@ describe('createConfiguredKeyStorageAssuranceResolver (#308/#379)', () => {
     // Trusting an issuer's claims about a PERSON is a different decision from
     // trusting its claims about a DEVICE. An unrecorded issuer attests nothing,
     // however trusted it is for issuing credentials.
-    expect(decision.outcome === 'accepted' && decision.evidence).toEqual(NO_KEY_STORAGE_ASSURANCE);
+    expect(decision.outcome === 'accepted' && decision.evidence).toEqual(
+      NO_KEY_STORAGE_ASSURANCE
+    );
   });
 
   it('establishes nothing under the base profile posture, whatever is recorded', async () => {
-    const resolver = createConfiguredKeyStorageAssuranceResolver({ [ISSUER]: HIGH });
-    if (resolver === undefined) throw new Error('a configured record must build a resolver');
-
-    const decision = await resolver.resolveKeyStorageAssurance(inputFor(ISSUER), {
-      posture: VERIFIER_PROFILES['oid4vp-1.0-base'].keyStorageAssurance,
+    const resolver = createConfiguredKeyStorageAssuranceResolver({
+      [ISSUER]: HIGH,
     });
+    if (resolver === undefined)
+      throw new Error('a configured record must build a resolver');
+
+    const decision = await resolver.resolveKeyStorageAssurance(
+      inputFor(ISSUER),
+      {
+        posture: VERIFIER_PROFILES['oid4vp-1.0-base'].keyStorageAssurance,
+      }
+    );
 
     // `oid4vp-1.0-base` forbids key-storage evaluation, so configuring
     // `OID4VP_ATTESTING_ISSUERS` on it changes nothing at all — the "unchanged
     // end to end" criterion, asserted where the record is actually read.
-    expect(decision.outcome === 'accepted' && decision.evidence).toEqual(NO_KEY_STORAGE_ASSURANCE);
+    expect(decision.outcome === 'accepted' && decision.evidence).toEqual(
+      NO_KEY_STORAGE_ASSURANCE
+    );
   });
 
   it('throws rather than dropping an entry the runtime cannot use', () => {
@@ -184,9 +219,13 @@ describe('createConfiguredKeyStorageAssuranceResolver (#308/#379)', () => {
     // would leave the operator believing an ecosystem is recognised when it is
     // not — every user of that wallet silently failing to reach the assurance
     // their credential should carry.
-    expect(() => createConfiguredKeyStorageAssuranceResolver({ 'not-a-url': HIGH })).toThrow();
     expect(() =>
-      createConfiguredKeyStorageAssuranceResolver({ [ISSUER]: 'iso_18045_supreme' })
+      createConfiguredKeyStorageAssuranceResolver({ 'not-a-url': HIGH })
+    ).toThrow();
+    expect(() =>
+      createConfiguredKeyStorageAssuranceResolver({
+        [ISSUER]: 'iso_18045_supreme',
+      })
     ).toThrow();
   });
 });

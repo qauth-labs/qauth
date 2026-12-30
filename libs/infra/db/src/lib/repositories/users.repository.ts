@@ -20,7 +20,11 @@ import {
 } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { KeysetPage, RealmScopedRepository, UserCredential } from '../../types';
+import type {
+  KeysetPage,
+  RealmScopedRepository,
+  UserCredential,
+} from '../../types';
 import type { DbClient } from '../db';
 import { oauthClients, users } from '../schema/core';
 import { events } from '../schema/events';
@@ -163,9 +167,13 @@ const SETUP_LINK_TOKEN_FORM = /^[A-Za-z0-9_-]{43}$/;
  * another spelling of the same bytes is refused, so one token has one form.
  */
 export function setupLinkTokenHash(token: string): Buffer | undefined {
-  if (typeof token !== 'string' || !SETUP_LINK_TOKEN_FORM.test(token)) return undefined;
+  if (typeof token !== 'string' || !SETUP_LINK_TOKEN_FORM.test(token))
+    return undefined;
   const bytes = Buffer.from(token, 'base64url');
-  if (bytes.length !== SETUP_LINK_TOKEN_BYTES || bytes.toString('base64url') !== token) {
+  if (
+    bytes.length !== SETUP_LINK_TOKEN_BYTES ||
+    bytes.toString('base64url') !== token
+  ) {
     return undefined;
   }
   return createHash('sha256').update(bytes).digest();
@@ -236,7 +244,10 @@ function existsRow(query: SQL): SQL {
 }
 
 /** The conditions of {@link AdminUserFilter} on `users`, realm-scoped. */
-function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | undefined {
+function adminUserConditions(
+  realmId: string,
+  filter: AdminUserFilter
+): SQL | undefined {
   const conditions: (SQL | undefined)[] = [eq(users.realmId, realmId)];
   const search = filter.search;
   if (search !== undefined && search !== '') {
@@ -255,13 +266,16 @@ function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | un
       )
     );
   }
-  if (filter.enabled !== undefined) conditions.push(eq(users.enabled, filter.enabled));
+  if (filter.enabled !== undefined)
+    conditions.push(eq(users.enabled, filter.enabled));
   if (filter.attribute !== undefined) {
     const { key, value } = filter.attribute;
     conditions.push(
       existsRow(
         sql`select 1 from ${userAttributes} where ${userAttributes.userId} = ${users.id} and ${userAttributes.attrKey} = ${key}${
-          value === undefined ? sql`` : sql` and ${userAttributes.attrValue} = ${value}`
+          value === undefined
+            ? sql``
+            : sql` and ${userAttributes.attrValue} = ${value}`
         }`
       )
     );
@@ -282,7 +296,8 @@ function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | un
       )
     );
   }
-  if (filter.createdAfter !== undefined) conditions.push(gte(users.createdAt, filter.createdAfter));
+  if (filter.createdAfter !== undefined)
+    conditions.push(gte(users.createdAt, filter.createdAfter));
   if (filter.createdBefore !== undefined)
     conditions.push(lt(users.createdAt, filter.createdBefore));
   if (filter.lastSignInAfter !== undefined) {
@@ -339,7 +354,11 @@ export interface UsersRepository extends Omit<
    * {@link USER_ID_CONSTRAINT}, when an account of any realm has the id:
    * nothing is created
    */
-  create(data: NewUser, primary: NewPrimaryCredential, tx?: DbClient): Promise<CreatedUser>;
+  create(
+    data: NewUser,
+    primary: NewPrimaryCredential,
+    tx?: DbClient
+  ): Promise<CreatedUser>;
   /**
    * Those of `ids` that no new account of the realm may take (#1341):
    *
@@ -354,7 +373,11 @@ export interface UsersRepository extends Omit<
    * It reads `events` itself, which only the owner of the tables may: it is
    * for the import, which runs on the server host, never for a service role.
    */
-  idsInUse(realmId: string, ids: readonly string[], tx?: DbClient): Promise<ReadonlySet<string>>;
+  idsInUse(
+    realmId: string,
+    ids: readonly string[],
+    tx?: DbClient
+  ): Promise<ReadonlySet<string>>;
   /**
    * Update the last login timestamp for a user of the realm
    */
@@ -414,7 +437,11 @@ export interface UsersRepository extends Omit<
    * @returns `false` for an unknown or malformed id and another realm's
    *   account as well
    */
-  selfDeletionAllowed(realmId: string, id: string, tx?: DbClient): Promise<boolean>;
+  selfDeletionAllowed(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Delete the account `id` of the realm at its person's own request (#692)
    * through `users_delete_own_account` (migration 0120): the API keys and
@@ -443,7 +470,12 @@ export interface UsersRepository extends Omit<
    *   unknown or malformed id, another realm's account, and an account that
    *   is not unclaimed alike
    */
-  lockUnclaimed(realmId: string, id: string, identifier: string, tx: DbClient): Promise<boolean>;
+  lockUnclaimed(
+    realmId: string,
+    id: string,
+    identifier: string,
+    tx: DbClient
+  ): Promise<boolean>;
   /**
    * End the unclaimed account `id` of the realm (#641; ADR-017 Decision 8)
    * through `users_end_unclaimed` (migration 0104): the API keys and clients
@@ -492,7 +524,11 @@ export interface UsersRepository extends Omit<
    * (migration 0119), which the web and api roles, with no grant on
    * `user_invitations`, may call.
    */
-  ownContactAddress(realmId: string, userId: string, tx?: DbClient): Promise<string | null>;
+  ownContactAddress(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<string | null>;
   /**
    * Replace the contact address `from` of the realm's account `userId`, one
    * without a password, by `to`, which its mailbox just proved: the person's
@@ -543,7 +579,10 @@ export interface UsersRepository extends Omit<
   updateProfile(
     realmId: string,
     id: string,
-    profile: { readonly firstName: string | null; readonly lastName: string | null },
+    profile: {
+      readonly firstName: string | null;
+      readonly lastName: string | null;
+    },
     tx: DbClient
   ): Promise<boolean>;
   /**
@@ -567,7 +606,12 @@ export interface UsersRepository extends Omit<
    * @throws a `check_violation` (23514) of `users_issue_setup_link` when the
    * account may not get the link; the caller's transaction is then aborted
    */
-  issueSetupLink(realmId: string, id: string, link: NewSetupLink, tx: DbClient): Promise<void>;
+  issueSetupLink(
+    realmId: string,
+    id: string,
+    link: NewSetupLink,
+    tx: DbClient
+  ): Promise<void>;
   /**
    * The set-up or reset link `token` names in the realm while it may be
    * redeemed at `now` (#1388): unused, made at or before `now`, expiring
@@ -618,7 +662,9 @@ export interface UsersRepository extends Omit<
     now: number,
     passwordCredentialId: string,
     tx: DbClient
-  ): Promise<{ readonly id: string; readonly delivery: SetupLinkDelivery } | undefined>;
+  ): Promise<
+    { readonly id: string; readonly delivery: SetupLinkDelivery } | undefined
+  >;
   /**
    * Delete the unused set-up or reset link of the account `userId` of the
    * realm, when it holds a password, through `user_invitations_end`
@@ -637,7 +683,12 @@ export interface UsersRepository extends Omit<
    *
    * @returns whether it changed the account
    */
-  setEnabled(realmId: string, id: string, enabled: boolean, tx: DbClient): Promise<boolean>;
+  setEnabled(
+    realmId: string,
+    id: string,
+    enabled: boolean,
+    tx: DbClient
+  ): Promise<boolean>;
 }
 
 /** The verification {@link UsersRepository.recordOperatorVerification} wrote. */
@@ -653,9 +704,13 @@ export interface RecordedOperatorVerification {
  */
 async function insertUser(invoker: DbClient, data: NewUser): Promise<User> {
   try {
-    return returnedRow(await invoker.insert(users).values(data).returning(), 'users.create');
+    return returnedRow(
+      await invoker.insert(users).values(data).returning(),
+      'users.create'
+    );
   } catch (error) {
-    if (isUniqueConstraintError(error)) throw new UniqueConstraintError(USER_ID_CONSTRAINT, error);
+    if (isUniqueConstraintError(error))
+      throw new UniqueConstraintError(USER_ID_CONSTRAINT, error);
     throw error;
   }
 }
@@ -714,7 +769,12 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       const clients = await invoker
         .select({ id: oauthClients.clientId })
         .from(oauthClients)
-        .where(and(eq(oauthClients.realmId, realmId), inArray(oauthClients.clientId, asked)));
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            inArray(oauthClients.clientId, asked)
+          )
+        );
       const former = await invoker
         .selectDistinct({ id: events.subjectId })
         .from(events)
@@ -725,7 +785,9 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
             inArray(events.subjectId, asked)
           )
         );
-      return new Set([...holders, ...clients, ...former].flatMap(({ id }) => id ?? []));
+      return new Set(
+        [...holders, ...clients, ...former].flatMap(({ id }) => id ?? [])
+      );
     },
 
     /**
@@ -738,12 +800,20 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
      * another realm, and for an id that is not a uuid, which is answered
      * without querying
      */
-    async findById(realmId: string, id: string, tx?: DbClient): Promise<User | undefined> {
+    async findById(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<User | undefined> {
       if (!isUserIdShape(id)) {
         return undefined;
       }
       const invoker = tx ?? defaultDb;
-      const [user] = await invoker.select().from(users).where(userOfRealm(realmId, id)).limit(1);
+      const [user] = await invoker
+        .select()
+        .from(users)
+        .where(userOfRealm(realmId, id))
+        .limit(1);
       return user;
     },
 
@@ -756,7 +826,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
      * @returns User
      * @throws NotFoundError if the realm has no such user
      */
-    async findByIdOrThrow(realmId: string, id: string, tx?: DbClient): Promise<User> {
+    async findByIdOrThrow(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<User> {
       const user = await this.findById(realmId, id, tx);
       if (!user) {
         throw new NotFoundError('User', id);
@@ -774,7 +848,12 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
      * @returns Updated user
      * @throws NotFoundError if the realm has no such user
      */
-    async update(realmId: string, id: string, data: UpdateUser, tx?: DbClient): Promise<User> {
+    async update(
+      realmId: string,
+      id: string,
+      data: UpdateUser,
+      tx?: DbClient
+    ): Promise<User> {
       if (!isUserIdShape(id)) {
         throw new NotFoundError('User', id);
       }
@@ -808,7 +887,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
      * @returns Updated user
      * @throws NotFoundError if the realm has no such user
      */
-    async updateLastLogin(realmId: string, id: string, tx?: DbClient): Promise<User> {
+    async updateLastLogin(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<User> {
       if (!isUserIdShape(id)) {
         throw new NotFoundError('User', id);
       }
@@ -837,7 +920,8 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       operatorAccountId: string,
       tx?: DbClient
     ): Promise<RecordedOperatorVerification | undefined> {
-      if (!isUserIdShape(id) || !isUserIdShape(operatorAccountId)) return undefined;
+      if (!isUserIdShape(id) || !isUserIdShape(operatorAccountId))
+        return undefined;
       const invoker = tx ?? defaultDb;
       const { rows } = await invoker.execute<{
         // node-postgres reads a bigint as a string.
@@ -855,7 +939,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       };
     },
 
-    async lockForDeletion(realmId: string, id: string, tx: DbClient): Promise<boolean> {
+    async lockForDeletion(
+      realmId: string,
+      id: string,
+      tx: DbClient
+    ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_lock_for_deletion"(${realmId}::uuid, ${id}::uuid)`
@@ -863,7 +951,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       return rows.length > 0;
     },
 
-    async deleteAccount(realmId: string, id: string, tx: DbClient): Promise<boolean> {
+    async deleteAccount(
+      realmId: string,
+      id: string,
+      tx: DbClient
+    ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_delete_account"(${realmId}::uuid, ${id}::uuid)`
@@ -871,7 +963,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       return rows.length > 0;
     },
 
-    async selfDeletionAllowed(realmId: string, id: string, tx?: DbClient): Promise<boolean> {
+    async selfDeletionAllowed(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
       const { rows } = await (tx ?? defaultDb).execute<{ allowed: boolean }>(
         sql`select "users_self_deletion_allowed"(${realmId}::uuid, ${id}::uuid) as "allowed"`
@@ -879,7 +975,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       return rows[0]?.allowed === true;
     },
 
-    async deleteOwnAccount(realmId: string, id: string, tx: DbClient): Promise<boolean> {
+    async deleteOwnAccount(
+      realmId: string,
+      id: string,
+      tx: DbClient
+    ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_delete_own_account"(${realmId}::uuid, ${id}::uuid)`
@@ -941,7 +1041,9 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
 
     async ownContactAddress(realmId, userId, tx) {
       if (!isUserIdShape(realmId) || !isUserIdShape(userId)) return null;
-      const { rows } = await (tx ?? defaultDb).execute<{ address: string | null }>(
+      const { rows } = await (tx ?? defaultDb).execute<{
+        address: string | null;
+      }>(
         sql`select "users_own_contact_address"(${realmId}::uuid, ${userId}::uuid) as "address"`
       );
       return rows[0]?.address ?? null;
@@ -973,7 +1075,12 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
           usedAt: userInvitations.usedAt,
         })
         .from(userInvitations)
-        .where(and(eq(userInvitations.realmId, realmId), inArray(userInvitations.userId, shaped)));
+        .where(
+          and(
+            eq(userInvitations.realmId, realmId),
+            inArray(userInvitations.userId, shaped)
+          )
+        );
     },
 
     async findProfileNames(
@@ -984,7 +1091,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       const shaped = [...new Set(ids.filter(isUserIdShape))];
       if (shaped.length === 0) return [];
       return (tx ?? defaultDb)
-        .select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
+        .select({
+          id: users.id,
+          firstName: users.firstName,
+          lastName: users.lastName,
+        })
         .from(users)
         .where(and(eq(users.realmId, realmId), inArray(users.id, shaped)));
     },
@@ -1009,7 +1120,10 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
     async updateProfile(
       realmId: string,
       id: string,
-      profile: { readonly firstName: string | null; readonly lastName: string | null },
+      profile: {
+        readonly firstName: string | null;
+        readonly lastName: string | null;
+      },
       tx: DbClient
     ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
@@ -1019,7 +1133,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       return rows.length > 0;
     },
 
-    async lockForChange(realmId: string, id: string, tx: DbClient): Promise<boolean> {
+    async lockForChange(
+      realmId: string,
+      id: string,
+      tx: DbClient
+    ): Promise<boolean> {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ account_id: string }>(
         sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
@@ -1045,7 +1163,11 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       tx?: DbClient
     ): Promise<RedeemableSetupLink | undefined> {
       const tokenHash = setupLinkTokenHash(token);
-      if (tokenHash === undefined || !isUserIdShape(realmId) || !Number.isSafeInteger(now)) {
+      if (
+        tokenHash === undefined ||
+        !isUserIdShape(realmId) ||
+        !Number.isSafeInteger(now)
+      ) {
         return undefined;
       }
       const { rows } = await (tx ?? defaultDb).execute<{
@@ -1060,7 +1182,10 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         sql`select "link_id", "user_id", "address", "delivery", "created_at", "expires_at" from "user_invitations_find_redeemable"(${realmId}::uuid, ${tokenHash}::bytea, ${now}::bigint)`
       );
       const [row] = rows;
-      if (row === undefined || (row.delivery !== 'mail' && row.delivery !== 'copy')) {
+      if (
+        row === undefined ||
+        (row.delivery !== 'mail' && row.delivery !== 'copy')
+      ) {
         return undefined;
       }
       return {
@@ -1098,7 +1223,10 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         sql`select "link_id", "address", "delivery" from "user_invitations_redeem"(${realmId}::uuid, ${id}::uuid, ${userId}::uuid, ${now}::bigint, ${newCredentialId}::uuid)`
       );
       const [row] = rows;
-      if (row === undefined || (row.delivery !== 'mail' && row.delivery !== 'copy')) {
+      if (
+        row === undefined ||
+        (row.delivery !== 'mail' && row.delivery !== 'copy')
+      ) {
         return undefined;
       }
       return { id: row.link_id, address: row.address, delivery: row.delivery };
@@ -1111,7 +1239,9 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       now: number,
       passwordCredentialId: string,
       tx: DbClient
-    ): Promise<{ readonly id: string; readonly delivery: SetupLinkDelivery } | undefined> {
+    ): Promise<
+      { readonly id: string; readonly delivery: SetupLinkDelivery } | undefined
+    > {
       if (
         !isUserIdShape(realmId) ||
         !isUserIdShape(id) ||
@@ -1125,15 +1255,24 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         sql`select "link_id", "delivery" from "user_invitations_redeem_reset"(${realmId}::uuid, ${id}::uuid, ${userId}::uuid, ${now}::bigint, ${passwordCredentialId}::uuid)`
       );
       const [row] = rows;
-      if (row === undefined || (row.delivery !== 'mail' && row.delivery !== 'copy')) {
+      if (
+        row === undefined ||
+        (row.delivery !== 'mail' && row.delivery !== 'copy')
+      ) {
         return undefined;
       }
       return { id: row.link_id, delivery: row.delivery };
     },
 
-    async endSetupLink(realmId: string, userId: string, tx: DbClient): Promise<void> {
+    async endSetupLink(
+      realmId: string,
+      userId: string,
+      tx: DbClient
+    ): Promise<void> {
       if (!isUserIdShape(realmId) || !isUserIdShape(userId)) return;
-      await tx.execute(sql`select "user_invitations_end"(${realmId}::uuid, ${userId}::uuid)`);
+      await tx.execute(
+        sql`select "user_invitations_end"(${realmId}::uuid, ${userId}::uuid)`
+      );
     },
 
     async setEnabled(
@@ -1162,7 +1301,10 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         return false;
       }
       const invoker = tx ?? defaultDb;
-      const [user] = await invoker.delete(users).where(userOfRealm(realmId, id)).returning();
+      const [user] = await invoker
+        .delete(users)
+        .where(userOfRealm(realmId, id))
+        .returning();
       return !!user;
     },
   };

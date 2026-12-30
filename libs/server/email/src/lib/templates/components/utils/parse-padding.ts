@@ -118,7 +118,8 @@ export function parsePadding(properties: PaddingProperties) {
 
   for (const [key, value] of Object.entries(properties)) {
     if (key === 'padding') {
-      ({ paddingTop, paddingBottom, paddingLeft, paddingRight } = parsePaddingValue(value));
+      ({ paddingTop, paddingBottom, paddingLeft, paddingRight } =
+        parsePaddingValue(value));
     } else if (key === 'paddingTop') {
       paddingTop = value;
     } else if (key === 'paddingRight') {

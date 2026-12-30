@@ -20,9 +20,21 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
-import type { AdminAuditEntry, AdminAuditLogRepository, Database } from '../../types';
+import type {
+  AdminAuditEntry,
+  AdminAuditLogRepository,
+  Database,
+} from '../../types';
 import { adminAuditLogWriterGrantStatements } from '../admin-audit/grants';
 import { ADMIN_AUDIT_SECRET_MARKER } from '../admin-audit/mask-secrets';
 import { computeAdminAuditRowHash } from '../admin-audit/row-hash';
@@ -70,7 +82,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
     return ctx.database.pool;
   }
 
-  function entry(realmId: string, overrides: Partial<AdminAuditEntry> = {}): AdminAuditEntry {
+  function entry(
+    realmId: string,
+    overrides: Partial<AdminAuditEntry> = {}
+  ): AdminAuditEntry {
     return {
       realmId,
       actorKind: 'human_admin',
@@ -80,7 +95,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
       operationClass: 'write',
       outcome: 'succeeded',
       diff: {
-        change: { before: { passwordMinScore: 2 }, after: { passwordMinScore: 3 } },
+        change: {
+          before: { passwordMinScore: 2 },
+          after: { passwordMinScore: 3 },
+        },
         annotations: {},
       },
       traceId: randomUUID(),
@@ -137,9 +155,19 @@ describe('admin_audit_log integration (real Postgres)', () => {
     } catch (error) {
       let current: unknown = error;
       while (current && typeof current === 'object') {
-        const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
-        if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
-          return { code: candidate.code, constraint: candidate.constraint as string | undefined };
+        const candidate = current as {
+          code?: unknown;
+          constraint?: unknown;
+          cause?: unknown;
+        };
+        if (
+          typeof candidate.code === 'string' &&
+          /^[0-9A-Z]{5}$/.test(candidate.code)
+        ) {
+          return {
+            code: candidate.code,
+            constraint: candidate.constraint as string | undefined,
+          };
         }
         current = candidate.cause;
       }
@@ -155,14 +183,19 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await expect(
         db().transaction(async (tx) => {
           // The change the row records, and the row, in one transaction.
-          await tx.insert(realms).values({ id: realmId, name: `realm-${realmId}` });
+          await tx
+            .insert(realms)
+            .values({ id: realmId, name: `realm-${realmId}` });
           await auditLog.appendAdminAudit(tx, entry(realmId));
           throw new Error('the operation failed after the append');
         })
       ).rejects.toThrow('the operation failed after the append');
 
       expect(await chainRows(realmId)).toEqual([]);
-      const { rows } = await pool().query(`SELECT 1 FROM realms WHERE id = $1`, [realmId]);
+      const { rows } = await pool().query(
+        `SELECT 1 FROM realms WHERE id = $1`,
+        [realmId]
+      );
       expect(rows).toEqual([]);
 
       // The rolled-back row used no seq.
@@ -200,22 +233,31 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const otherRealmId = randomUUID();
       const appends = Array.from({ length: 40 }, (_, i) =>
         db().transaction((tx) =>
-          auditLog.appendAdminAudit(tx, entry(i % 4 === 0 ? otherRealmId : realmId))
+          auditLog.appendAdminAudit(
+            tx,
+            entry(i % 4 === 0 ? otherRealmId : realmId)
+          )
         )
       );
 
       await Promise.all(appends);
 
       const rows = await chainRows(realmId);
-      expect(rows.map((row) => row.seq)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+      expect(rows.map((row) => row.seq)).toEqual(
+        Array.from({ length: 30 }, (_, i) => i + 1)
+      );
       for (let i = 1; i < rows.length; i += 1) {
-        expect(rows[i]?.prev_hash.equals(defined(rows[i - 1]).row_hash)).toBe(true);
+        expect(rows[i]?.prev_hash.equals(defined(rows[i - 1]).row_hash)).toBe(
+          true
+        );
       }
       expect((await chainRows(otherRealmId)).map((row) => row.seq)).toEqual(
         Array.from({ length: 10 }, (_, i) => i + 1)
       );
 
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 30,
         checkpoint: null,
@@ -223,9 +265,13 @@ describe('admin_audit_log integration (real Postgres)', () => {
       });
       // Paging through the chain a few rows at a time finds the same.
       await expect(
-        createAdminAuditLogRepository(db(), { verifyBatchSize: 7 }).verifyAdminAuditChain(realmId)
+        createAdminAuditLogRepository(db(), {
+          verifyBatchSize: 7,
+        }).verifyAdminAuditChain(realmId)
       ).resolves.toMatchObject({ ok: true, rowsChecked: 30 });
-      await expect(auditLog.verifyAdminAuditChain(otherRealmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(otherRealmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 10,
       });
@@ -238,7 +284,11 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const userId = randomUUID();
       const actChain = {
         sub: userId,
-        act: { sub: 'admin-1', iss: 'https://operator.example.test', act: { sub: 'console' } },
+        act: {
+          sub: 'admin-1',
+          iss: 'https://operator.example.test',
+          act: { sub: 'console' },
+        },
       };
 
       await db().transaction((tx) =>
@@ -252,7 +302,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
             diff: {
               change: {
                 before: null,
-                after: { userId, setupLink: 'https://auth.example.test/setup?code=s3cr3t-code' },
+                after: {
+                  userId,
+                  setupLink: 'https://auth.example.test/setup?code=s3cr3t-code',
+                },
               },
               annotations: { setupLink: 'secret' },
             },
@@ -281,11 +334,18 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const sparse = [1, , 3] as unknown as number[];
 
       for (const overrides of [
-        { diff: { change: { before: null, after: { list: sparse } }, annotations: {} } },
+        {
+          diff: {
+            change: { before: null, after: { list: sparse } },
+            annotations: {},
+          },
+        },
         { traceId: `${'a'.repeat(128)}   ` },
       ] as Partial<AdminAuditEntry>[]) {
         await expect(
-          db().transaction((tx) => auditLog.appendAdminAudit(tx, entry(realmId, overrides)))
+          db().transaction((tx) =>
+            auditLog.appendAdminAudit(tx, entry(realmId, overrides))
+          )
         ).rejects.toThrow(TypeError);
       }
       expect(await chainRows(realmId)).toEqual([]);
@@ -352,7 +412,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
           'admin_audit_log_checkpoint_valid',
           'admin_audit_log_follows_head',
           'admin_audit_log_prune',
-        ].map((proname) => ({ proname, proconfig: ['search_path=pg_catalog, pg_temp'] }))
+        ].map((proname) => ({
+          proname,
+          proconfig: ['search_path=pg_catalog, pg_temp'],
+        }))
       );
     });
 
@@ -361,7 +424,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(
         realmId,
         2,
-        createAdminAuditLogRepository(db(), { now: () => Date.now() - 100 * DAY_MS })
+        createAdminAuditLogRepository(db(), {
+          now: () => Date.now() - 100 * DAY_MS,
+        })
       );
       await pool().query(`SELECT admin_audit_log_prune($1, 1)`, [realmId]);
 
@@ -429,10 +494,14 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const writerDb = drizzle(writerPool());
 
       for (let i = 0; i < 3; i += 1) {
-        await writerDb.transaction((tx) => writerLog.appendAdminAudit(tx, entry(realmId)));
+        await writerDb.transaction((tx) =>
+          writerLog.appendAdminAudit(tx, entry(realmId))
+        );
       }
 
-      await expect(writerLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        writerLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 3,
       });
@@ -443,7 +512,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(realmId, 1);
 
       for (const [statement, values] of [
-        [`UPDATE admin_audit_log SET outcome = 'denied' WHERE realm_id = $1`, [realmId]],
+        [
+          `UPDATE admin_audit_log SET outcome = 'denied' WHERE realm_id = $1`,
+          [realmId],
+        ],
         [`DELETE FROM admin_audit_log WHERE realm_id = $1`, [realmId]],
         [`TRUNCATE admin_audit_log`, []],
         [
@@ -453,7 +525,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
         [`SELECT admin_audit_log_prune($1, 1)`, [realmId]],
       ] as [string, unknown[]][]) {
         // 42501 = insufficient_privilege: the grants stop it before any trigger runs.
-        await expect(pgError(writerPool().query(statement, values))).resolves.toMatchObject({
+        await expect(
+          pgError(writerPool().query(statement, values))
+        ).resolves.toMatchObject({
           code: '42501',
         });
       }
@@ -488,7 +562,8 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const client = await dml.connect();
       try {
         await client.query('BEGIN');
-        for (const [text, values] of statements) await client.query(text, values);
+        for (const [text, values] of statements)
+          await client.query(text, values);
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
@@ -507,8 +582,15 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(realmId, 2);
 
       await expect(
-        pgError(asDml([[`DELETE FROM admin_audit_log WHERE realm_id = $1`, [realmId]]]))
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_audit_log_append_only' });
+        pgError(
+          asDml([
+            [`DELETE FROM admin_audit_log WHERE realm_id = $1`, [realmId]],
+          ])
+        )
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_audit_log_append_only',
+      });
       expect(await chainRows(realmId)).toHaveLength(2);
     });
 
@@ -519,12 +601,20 @@ describe('admin_audit_log integration (real Postgres)', () => {
         pgError(
           asDml([
             [COPY_CHECKPOINT, [realmId, 3]],
-            [`DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq <= 3`, [realmId]],
+            [
+              `DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq <= 3`,
+              [realmId],
+            ],
           ])
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_audit_log_retention_floor' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_audit_log_retention_floor',
+      });
       expect(await chainRows(realmId)).toHaveLength(5);
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 5,
       });
@@ -535,7 +625,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(
         realmId,
         4,
-        createAdminAuditLogRepository(db(), { now: () => Date.now() - 100 * DAY_MS })
+        createAdminAuditLogRepository(db(), {
+          now: () => Date.now() - 100 * DAY_MS,
+        })
       );
       await pool().query(`SELECT admin_audit_log_prune($1, 2)`, [realmId]);
 
@@ -548,7 +640,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
             ],
           ])
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_audit_log_checkpoints_match' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_audit_log_checkpoints_match',
+      });
       await expect(
         pgError(
           asDml([
@@ -558,7 +653,10 @@ describe('admin_audit_log integration (real Postgres)', () => {
             ],
           ])
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_audit_log_checkpoints_forward' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_audit_log_checkpoints_forward',
+      });
     });
   });
 
@@ -567,12 +665,16 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const realmId = randomUUID();
       await appendRows(realmId, 3);
 
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 3,
         head: { seq: 3 },
       });
-      await expect(auditLog.verifyAdminAuditChain(randomUUID())).resolves.toEqual({
+      await expect(
+        auditLog.verifyAdminAuditChain(randomUUID())
+      ).resolves.toEqual({
         ok: true,
         realmId: expect.any(String),
         rowsChecked: 0,
@@ -593,7 +695,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
         ],
       ]);
 
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: false,
         rowsChecked: 2,
         break: { seq: 3, reason: 'row_hash_mismatch' },
@@ -606,9 +710,14 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const [row] = await db()
         .select()
         .from(adminAuditLog)
-        .where(and(eq(adminAuditLog.realmId, realmId), eq(adminAuditLog.seq, 2)));
+        .where(
+          and(eq(adminAuditLog.realmId, realmId), eq(adminAuditLog.seq, 2))
+        );
       assert.isDefined(row);
-      const forged = computeAdminAuditRowHash(row.prevHash, { ...row, outcome: 'denied' });
+      const forged = computeAdminAuditRowHash(row.prevHash, {
+        ...row,
+        outcome: 'denied',
+      });
 
       await tamper([
         [
@@ -618,7 +727,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
       ]);
 
       // Row 2 now hashes right; row 3 still carries the hash it was chained to.
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: false,
         rowsChecked: 2,
         break: { seq: 3, reason: 'prev_hash_mismatch' },
@@ -629,9 +740,16 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const realmId = randomUUID();
       await appendRows(realmId, 5);
 
-      await tamper([[`DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq = 3`, [realmId]]]);
+      await tamper([
+        [
+          `DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq = 3`,
+          [realmId],
+        ],
+      ]);
 
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: false,
         rowsChecked: 2,
         break: { seq: 4, reason: 'sequence_mismatch', expectedSeq: 3 },
@@ -642,9 +760,16 @@ describe('admin_audit_log integration (real Postgres)', () => {
       const realmId = randomUUID();
       await appendRows(realmId, 4);
 
-      await tamper([[`DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq <= 2`, [realmId]]]);
+      await tamper([
+        [
+          `DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq <= 2`,
+          [realmId],
+        ],
+      ]);
 
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: false,
         rowsChecked: 0,
         break: { seq: 3, reason: 'sequence_mismatch', expectedSeq: 1 },
@@ -654,7 +779,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
 
   describe('admin_audit_log_prune', () => {
     const oldLog = (): AdminAuditLogRepository =>
-      createAdminAuditLogRepository(db(), { now: () => Date.now() - 100 * DAY_MS });
+      createAdminAuditLogRepository(db(), {
+        now: () => Date.now() - 100 * DAY_MS,
+      });
 
     it('removes the oldest rows, records a checkpoint, and the chain still verifies', async () => {
       const realmId = randomUUID();
@@ -662,23 +789,31 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(realmId, 2);
       const before = await chainRows(realmId);
 
-      const { rows } = await pool().query(`SELECT admin_audit_log_prune($1, 3)::int AS deleted`, [
-        realmId,
-      ]);
+      const { rows } = await pool().query(
+        `SELECT admin_audit_log_prune($1, 3)::int AS deleted`,
+        [realmId]
+      );
       expect(rows[0].deleted).toBe(3);
 
-      expect((await chainRows(realmId)).map((row) => row.seq)).toEqual([4, 5, 6, 7]);
+      expect((await chainRows(realmId)).map((row) => row.seq)).toEqual([
+        4, 5, 6, 7,
+      ]);
       await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toEqual({
         ok: true,
         realmId,
         rowsChecked: 4,
-        checkpoint: { seq: 3, rowHash: defined(before[2]).row_hash.toString('hex') },
+        checkpoint: {
+          seq: 3,
+          rowHash: defined(before[2]).row_hash.toString('hex'),
+        },
         head: { seq: 7, rowHash: defined(before[6]).row_hash.toString('hex') },
       });
 
       // The chain goes on after the prune.
       await appendRows(realmId, 1);
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 5,
         head: { seq: 8 },
@@ -690,7 +825,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(realmId, 3, oldLog());
 
       await pool().query(`SELECT admin_audit_log_prune($1, 3)`, [realmId]);
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 0,
         checkpoint: { seq: 3 },
@@ -699,7 +836,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
 
       await appendRows(realmId, 2);
       expect((await chainRows(realmId)).map((row) => row.seq)).toEqual([4, 5]);
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: true,
         rowsChecked: 2,
       });
@@ -711,12 +850,17 @@ describe('admin_audit_log integration (real Postgres)', () => {
       await appendRows(
         realmId,
         1,
-        createAdminAuditLogRepository(db(), { now: () => Date.now() - 89 * DAY_MS })
+        createAdminAuditLogRepository(db(), {
+          now: () => Date.now() - 89 * DAY_MS,
+        })
       );
 
       await expect(
         pgError(pool().query(`SELECT admin_audit_log_prune($1, 3)`, [realmId]))
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_audit_log_retention_floor' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_audit_log_retention_floor',
+      });
       expect(await chainRows(realmId)).toHaveLength(3);
     });
 
@@ -728,7 +872,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
       // P0002 = no_data_found: already pruned, or never written.
       for (const seq of [1, 2, 9]) {
         await expect(
-          pgError(pool().query(`SELECT admin_audit_log_prune($1, $2)`, [realmId, seq]))
+          pgError(
+            pool().query(`SELECT admin_audit_log_prune($1, $2)`, [realmId, seq])
+          )
         ).resolves.toMatchObject({ code: 'P0002' });
       }
     });
@@ -736,7 +882,12 @@ describe('admin_audit_log integration (real Postgres)', () => {
     it('refuses to prune over a row removed or relinked outside the rules', async () => {
       const removed = randomUUID();
       await appendRows(removed, 5, oldLog());
-      await tamper([[`DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq = 2`, [removed]]]);
+      await tamper([
+        [
+          `DELETE FROM admin_audit_log WHERE realm_id = $1 AND seq = 2`,
+          [removed],
+        ],
+      ]);
 
       const relinked = randomUUID();
       await appendRows(relinked, 5, oldLog());
@@ -749,10 +900,17 @@ describe('admin_audit_log integration (real Postgres)', () => {
 
       for (const realmId of [removed, relinked]) {
         await expect(
-          pgError(pool().query(`SELECT admin_audit_log_prune($1, 3)`, [realmId]))
-        ).resolves.toEqual({ code: '23514', constraint: 'admin_audit_log_checkpoints_unbroken' });
+          pgError(
+            pool().query(`SELECT admin_audit_log_prune($1, 3)`, [realmId])
+          )
+        ).resolves.toEqual({
+          code: '23514',
+          constraint: 'admin_audit_log_checkpoints_unbroken',
+        });
         // The prune left the evidence where verification finds it.
-        await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+        await expect(
+          auditLog.verifyAdminAuditChain(realmId)
+        ).resolves.toMatchObject({
           ok: false,
         });
       }
@@ -770,7 +928,9 @@ describe('admin_audit_log integration (real Postgres)', () => {
         ],
       ]);
 
-      await expect(auditLog.verifyAdminAuditChain(realmId)).resolves.toMatchObject({
+      await expect(
+        auditLog.verifyAdminAuditChain(realmId)
+      ).resolves.toMatchObject({
         ok: false,
         rowsChecked: 0,
         break: { seq: 3, reason: 'prev_hash_mismatch' },

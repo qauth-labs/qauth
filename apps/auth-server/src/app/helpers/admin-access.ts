@@ -31,7 +31,10 @@
  */
 import type { AdminActSession } from '@qauth-labs/fastify-plugin-db';
 import type { JWTPayload } from '@qauth-labs/fastify-plugin-jwt';
-import { JWTInvalidError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  JWTInvalidError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { FamilyOperationClass } from '../api-conventions/families';
@@ -61,7 +64,11 @@ export interface AdminActChainOperation {
 interface AdminActChainCall {
   readonly session: AdminActSession;
   readonly user: string;
-  readonly act: { readonly sub: string; readonly iss: string; readonly client_id: string };
+  readonly act: {
+    readonly sub: string;
+    readonly iss: string;
+    readonly client_id: string;
+  };
   readonly operation: AdminActChainOperation;
   audited: boolean;
 }
@@ -89,12 +96,24 @@ function noLongerValid(): JWTInvalidError {
 /** The single actor of an admin's act chain, or `undefined` for any other shape. */
 function adminActorOf(
   claims: JWTPayload
-): { readonly sub: string; readonly iss: string; readonly client_id: string } | undefined {
+):
+  | { readonly sub: string; readonly iss: string; readonly client_id: string }
+  | undefined {
   const act: unknown = claims.act;
-  if (typeof act !== 'object' || act === null || Array.isArray(act)) return undefined;
-  const { sub, iss, client_id: clientId, ...rest } = act as Record<string, unknown>;
+  if (typeof act !== 'object' || act === null || Array.isArray(act))
+    return undefined;
+  const {
+    sub,
+    iss,
+    client_id: clientId,
+    ...rest
+  } = act as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return undefined;
-  if (typeof sub !== 'string' || typeof iss !== 'string' || typeof clientId !== 'string') {
+  if (
+    typeof sub !== 'string' ||
+    typeof iss !== 'string' ||
+    typeof clientId !== 'string'
+  ) {
     return undefined;
   }
   return { sub, iss, client_id: clientId };
@@ -126,7 +145,11 @@ export async function checkAdminActChain(
     throw new DelegatedTokenRefusedError();
   }
   const act = adminActorOf(claims);
-  if (act === undefined || typeof claims.jti !== 'string' || typeof claims.sub !== 'string') {
+  if (
+    act === undefined ||
+    typeof claims.jti !== 'string' ||
+    typeof claims.sub !== 'string'
+  ) {
     throw noLongerValid();
   }
   const realm = requestRealm(request);
@@ -143,30 +166,46 @@ export async function checkAdminActChain(
     throw noLongerValid();
   }
   // From here the call is this token's: audited, whether it is admitted or not.
-  calls.set(request, { session, user: claims.sub, act, operation, audited: false });
+  calls.set(request, {
+    session,
+    user: claims.sub,
+    act,
+    operation,
+    audited: false,
+  });
   if (live === undefined) throw noLongerValid();
 
   // The admin, as the admin API's authority stage reads one (#510): an
   // enabled account of an enabled realm whose issuer the actor names.
-  const adminRealm = await request.server.repositories.realms.findById(session.adminRealmId);
-  if (adminRealm === undefined || !adminRealm.enabled || adminRealm.issuer !== act.iss) {
+  const adminRealm = await request.server.repositories.realms.findById(
+    session.adminRealmId
+  );
+  if (
+    adminRealm === undefined ||
+    !adminRealm.enabled ||
+    adminRealm.issuer !== act.iss
+  ) {
     throw noLongerValid();
   }
   const admin = await request.server.repositories.users.findById(
     adminRealm.id,
     session.adminUserId
   );
-  if (admin === undefined || accountCredentialRefusal(admin, session.createdAt) !== null) {
+  if (
+    admin === undefined ||
+    accountCredentialRefusal(admin, session.createdAt) !== null
+  ) {
     throw noLongerValid();
   }
   // The token is the admin's client's, in the admin's realm: a client
   // suspended since the act session began ends it, also once the suspension
   // is lifted (#1111), and so does one suspended now, and one the realm no
   // longer holds, as `tokenClientRefusal` refuses its tokens.
-  const adminClient = await request.server.repositories.oauthClients.findByClientId(
-    adminRealm.id,
-    session.adminClientId
-  );
+  const adminClient =
+    await request.server.repositories.oauthClients.findByClientId(
+      adminRealm.id,
+      session.adminClientId
+    );
   if (
     adminClient === undefined ||
     clientCredentialRefusal(adminClient, session.createdAt) !== null
@@ -175,14 +214,20 @@ export async function checkAdminActChain(
   }
   // Every permission the minting operation needed, still held through a live
   // grant on this realm: a revoked grant stops the token here.
-  const grants = await request.server.repositories.adminGrants.listLive(adminRealm.id, admin.id);
+  const grants = await request.server.repositories.adminGrants.listLive(
+    adminRealm.id,
+    admin.id
+  );
   const held = effectivePermissions(
     grants
       .filter((grant) => grantCoversRealm(grant, adminRealm, realm.id))
       .flatMap((grant) => grantedPermissionIds(grant)),
     ADMIN_SCOPE_LIST
   );
-  if (session.permissionIds.length === 0 || !session.permissionIds.every((id) => held.has(id))) {
+  if (
+    session.permissionIds.length === 0 ||
+    !session.permissionIds.every((id) => held.has(id))
+  ) {
     throw noLongerValid();
   }
 }
@@ -200,7 +245,10 @@ function outcomeOf(statusCode: number): 'succeeded' | 'denied' | 'failed' {
  * @throws {TemporarilyUnavailableError} when the row of a call that would
  *   succeed cannot be written: its answer is withheld
  */
-async function auditAdminActChainCall(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+async function auditAdminActChainCall(
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<void> {
   const call = calls.get(request);
   if (call === undefined || call.audited) return;
   call.audited = true;
@@ -213,7 +261,10 @@ async function auditAdminActChainCall(request: FastifyRequest, reply: FastifyRep
         tokenJti: session.tokenJti,
         actorId: session.adminUserId,
         actorRealmId: session.adminRealmId,
-        actChain: { sub: call.user, act: { sub: act.sub, iss: act.iss, client_id: act.client_id } },
+        actChain: {
+          sub: call.user,
+          act: { sub: act.sub, iss: act.iss, client_id: act.client_id },
+        },
         operationId: operation.operationId,
         operationClass: operation.operationClass,
         outcome,
@@ -226,9 +277,12 @@ async function auditAdminActChainCall(request: FastifyRequest, reply: FastifyRep
       'the call made with an act-chain token could not be audited'
     );
     if (outcome === 'succeeded') {
-      throw new TemporarilyUnavailableError(ADMIN_ACT_CHAIN_AUDIT_RETRY_SECONDS, {
-        reason: 'act-chain audit unavailable',
-      });
+      throw new TemporarilyUnavailableError(
+        ADMIN_ACT_CHAIN_AUDIT_RETRY_SECONDS,
+        {
+          reason: 'act-chain audit unavailable',
+        }
+      );
     }
   }
 }
@@ -277,7 +331,11 @@ export async function listAdminAccess(
   userId: string,
   options: { readonly limit?: number } = {}
 ): Promise<AdminAccessEntry[]> {
-  const rows = await fastify.repositories.adminActSessions.listForUser(realmId, userId, options);
+  const rows = await fastify.repositories.adminActSessions.listForUser(
+    realmId,
+    userId,
+    options
+  );
   return rows.map((row) =>
     Object.freeze({
       id: row.id,

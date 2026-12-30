@@ -64,7 +64,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:375
+    source: apps/account-console/src/components/sessions.tsx:420
   heading:
     type: text
     component: Heading
@@ -88,7 +88,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:389
+    source: apps/account-console/src/components/sessions.tsx:434
   intro:
     type: text
     component: Text
@@ -111,7 +111,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:390
+    source: apps/account-console/src/components/sessions.tsx:435
   listHeading:
     type: text
     component: Heading
@@ -135,7 +135,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:217
+    source: apps/account-console/src/components/sessions.tsx:231
   sessionList:
     type: list
     component: List
@@ -158,7 +158,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:232
+    source: apps/account-console/src/components/sessions.tsx:251
   deviceName:
     type: text
     component: Heading
@@ -182,7 +182,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:108
+    source: apps/account-console/src/components/sessions.tsx:111
   thisSessionMark:
     type: text
     component: Text
@@ -205,7 +205,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:113
+    source: apps/account-console/src/components/sessions.tsx:116
   locationLabel:
     type: text
     component: Text
@@ -228,7 +228,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:121
+    source: apps/account-console/src/components/sessions.tsx:124
   locationValue:
     type: text
     component: Text
@@ -274,7 +274,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:126
+    source: apps/account-console/src/components/sessions.tsx:129
   lastSeenLabel:
     type: text
     component: Text
@@ -297,7 +297,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:131
+    source: apps/account-console/src/components/sessions.tsx:134
   thisSessionNote:
     type: text
     component: Text
@@ -320,7 +320,8 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:138
+    source: apps/account-console/src/components/sessions.tsx:141
+  # This browser's own session has none, so once every other ended, no button is left.
   endButton:
     type: action
     component: Button
@@ -345,9 +346,8 @@ nodes:
         everywhereSignedOut,
         everywhereRefused,
         everywhereUndecided,
-        othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:142
+    source: apps/account-console/src/components/sessions.tsx:145
   endedStatus:
     type: status
     component: Status
@@ -355,7 +355,7 @@ nodes:
     tone: success
     text: { key: Sessions.ended, params: { device: device } }
     in: [sessionEnded]
-    source: apps/account-console/src/components/sessions.tsx:169
+    source: apps/account-console/src/components/sessions.tsx:172
   alreadyEndedStatus:
     type: status
     component: Status
@@ -363,7 +363,7 @@ nodes:
     tone: info
     text: { key: Sessions.alreadyEnded, params: { device: device } }
     in: [sessionAlreadyEnded]
-    source: apps/account-console/src/components/sessions.tsx:172
+    source: apps/account-console/src/components/sessions.tsx:177
   endSignedOutAlert:
     type: alert
     component: Alert
@@ -371,7 +371,7 @@ nodes:
     tone: warning
     text: { key: Sessions.signedOut }
     in: [endSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:347
+    source: apps/account-console/src/components/account-action.tsx:369
   endRefusedAlert:
     type: alert
     component: Alert
@@ -379,7 +379,7 @@ nodes:
     tone: danger
     text: { key: Sessions.refused, params: { errorCode: errorCode } }
     in: [endRefused]
-    source: apps/account-console/src/components/account-action.tsx:352
+    source: apps/account-console/src/components/account-action.tsx:376
   endUndecidedAlert:
     type: alert
     component: Alert
@@ -387,7 +387,7 @@ nodes:
     tone: warning
     text: { key: Sessions.undecided, params: { errorCode: errorCode } }
     in: [endUndecided]
-    source: apps/account-console/src/components/account-action.tsx:350
+    source: apps/account-console/src/components/account-action.tsx:372
   everywhereHeading:
     type: text
     component: Heading
@@ -411,7 +411,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:265
+    source: apps/account-console/src/components/sessions.tsx:289
   everywhereLead:
     type: text
     component: Text
@@ -434,7 +434,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:268
+    source: apps/account-console/src/components/sessions.tsx:292
   everywhereOpen:
     type: action
     component: Button
@@ -462,7 +462,7 @@ nodes:
         everywhereUndecided,
         othersSignedOut,
       ]
-    source: apps/account-console/src/components/sessions.tsx:270
+    source: apps/account-console/src/components/sessions.tsx:294
   othersStatus:
     type: status
     component: Status
@@ -470,7 +470,7 @@ nodes:
     tone: success
     text: { key: Sessions.othersDone }
     in: [othersSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:305
+    source: apps/account-console/src/components/account-action.tsx:325
   dialog:
     type: page
     component: Page
@@ -486,7 +486,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    source: apps/account-console/src/components/sessions.tsx:325
+    source: apps/account-console/src/components/sessions.tsx:358
   dialogTitle:
     type: text
     component: Heading
@@ -502,7 +502,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    source: apps/account-console/src/components/sessions.tsx:327
+    source: apps/account-console/src/components/sessions.tsx:360
   dialogBody:
     type: text
     component: Text
@@ -517,7 +517,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    source: apps/account-console/src/components/sessions.tsx:343
+    source: apps/account-console/src/components/sessions.tsx:386
   keepBox:
     type: field
     component: Checkbox
@@ -537,7 +537,7 @@ nodes:
         everywhereUndecided,
       ]
     disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
-    source: apps/account-console/src/components/sessions.tsx:344
+    source: apps/account-console/src/components/sessions.tsx:387
   keepDescription:
     type: text
     component: Text
@@ -552,7 +552,7 @@ nodes:
         everywhereRefused,
         everywhereUndecided,
       ]
-    source: apps/account-console/src/components/sessions.tsx:349
+    source: apps/account-console/src/components/sessions.tsx:392
   cancelButton:
     type: action
     component: Button
@@ -572,7 +572,7 @@ nodes:
         everywhereUndecided,
       ]
     disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
-    source: apps/account-console/src/components/sessions.tsx:332
+    source: apps/account-console/src/components/sessions.tsx:365
   confirmButton:
     type: action
     component: Button
@@ -593,7 +593,7 @@ nodes:
         everywhereUndecided,
       ]
     disabledIn: [endingEverywhere, endingOthers, signedOutEverywhere]
-    source: apps/account-console/src/components/sessions.tsx:335
+    source: apps/account-console/src/components/sessions.tsx:373
   signingOutStatus:
     type: status
     component: Status
@@ -601,7 +601,7 @@ nodes:
     tone: info
     text: { key: Sessions.dialog.signingOut }
     in: [signedOutEverywhere]
-    source: apps/account-console/src/components/sessions.tsx:354
+    source: apps/account-console/src/components/sessions.tsx:397
   dialogSignedOutAlert:
     type: alert
     component: Alert
@@ -609,7 +609,7 @@ nodes:
     tone: warning
     text: { key: Sessions.signedOut }
     in: [everywhereSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:347
+    source: apps/account-console/src/components/account-action.tsx:369
   dialogRefusedAlert:
     type: alert
     component: Alert
@@ -617,7 +617,7 @@ nodes:
     tone: danger
     text: { key: Sessions.refused, params: { errorCode: errorCode } }
     in: [everywhereRefused]
-    source: apps/account-console/src/components/account-action.tsx:352
+    source: apps/account-console/src/components/account-action.tsx:376
   dialogUndecidedAlert:
     type: alert
     component: Alert
@@ -625,12 +625,11 @@ nodes:
     tone: warning
     text: { key: Sessions.undecided, params: { errorCode: errorCode } }
     in: [everywhereUndecided]
-    source: apps/account-console/src/components/account-action.tsx:350
+    source: apps/account-console/src/components/account-action.tsx:372
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
-  # By Cancel and Escape. After a confirm, the browser goes through the console's sign-in and the page opens anew.
-  - { returnsFocus: [dialog, everywhereOpen] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-everywhere

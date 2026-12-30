@@ -20,7 +20,11 @@ another provider is `imported` until somebody edits it here.
 ```ts
 import { validateProfileChange } from '@qauth-labs/shared-user-profile';
 
-const { values, errors } = validateProfileChange(fields, { department: 'research' }, 'admin');
+const { values, errors } = validateProfileChange(
+  fields,
+  { department: 'research' },
+  'admin'
+);
 // errors: [{ field: 'department', reason: 'read_only' }] when the person edits it
 ```
 

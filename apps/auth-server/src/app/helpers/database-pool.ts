@@ -2,7 +2,9 @@ import type { DatabasePluginOptions } from '@qauth-labs/fastify-plugin-db';
 import type { DatabaseEnv } from '@qauth-labs/server-config';
 
 /** The settings of the server's Postgres pool, from its configuration. */
-export type DatabasePoolSettings = NonNullable<DatabasePluginOptions['config']['pool']>;
+export type DatabasePoolSettings = NonNullable<
+  DatabasePluginOptions['config']['pool']
+>;
 
 /**
  * The pool settings of the environment (#1548), for the app's pool and for
@@ -16,7 +18,8 @@ export function databasePoolSettings(env: DatabaseEnv): DatabasePoolSettings {
     connectionTimeoutMillis: env.DB_POOL_CONNECTION_TIMEOUT,
     statementTimeoutMillis: env.DB_STATEMENT_TIMEOUT,
     lockTimeoutMillis: env.DB_LOCK_TIMEOUT,
-    idleInTransactionSessionTimeoutMillis: env.DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT,
+    idleInTransactionSessionTimeoutMillis:
+      env.DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT,
     applicationName: env.DB_APPLICATION_NAME,
   };
 }

@@ -10,7 +10,11 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
-import { digestStateVersion, readRole, roleLabel } from '../roles-groups/operations';
+import {
+  digestStateVersion,
+  readRole,
+  roleLabel,
+} from '../roles-groups/operations';
 import type { AdminRoleReference } from '../roles-groups/representation';
 import { readClientState } from './operations';
 import type { AdminClient } from './representation';
@@ -47,7 +51,9 @@ export const CLIENT_ROLE_OPERATION_IDS = Object.freeze({
 
 /** The repositories the state reads, with the transaction they read in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['roles']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['roles']['findById']
+>[2];
 
 /** What an assignment to a client's service account, or a removal, acts on. */
 export interface ClientRoleState {
@@ -75,7 +81,12 @@ export async function readClientRoleState(
 }> {
   const client = await readClientState(server, realmId, clientId, tx);
   const role = await readRole(server, realmId, roleId, tx);
-  const held = await server.repositories.roles.clientHolds(realmId, client.id, role.id, tx);
+  const held = await server.repositories.roles.clientHolds(
+    realmId,
+    client.id,
+    role.id,
+    tx
+  );
   return {
     state: {
       client: { id: client.id, client_id: client.client_id, name: client.name },
@@ -94,22 +105,33 @@ async function serviceAccountRoleRefusal(
   tx?: Transaction
 ): Promise<ServiceAccountRoleRefusal | undefined> {
   if (client.metadataDocument !== null) return 'metadata_document';
-  if (!client.grantTypes.includes('client_credentials')) return 'no_client_credentials_grant';
-  const bound = await server.repositories.serviceAccounts.findByClient(realmId, client.id, tx);
+  if (!client.grantTypes.includes('client_credentials'))
+    return 'no_client_credentials_grant';
+  const bound = await server.repositories.serviceAccounts.findByClient(
+    realmId,
+    client.id,
+    tx
+  );
   return bound === undefined ? undefined : 'admin_service_account';
 }
 
 /** The version of the state: the digest of all of it. */
-export const clientRoleStateVersion = (state: ClientRoleState): string => digestStateVersion(state);
+export const clientRoleStateVersion = (state: ClientRoleState): string =>
+  digestStateVersion(state);
 
 /** The state of the request's client and role, an assignment a client may not take refused first. */
 const loadClientRoleState =
   (operationId: string, assign: boolean) =>
-  async (request: FastifyRequest, input: ClassifyInput): Promise<ClientRoleState> => {
+  async (
+    request: FastifyRequest,
+    input: ClassifyInput
+  ): Promise<ClientRoleState> => {
     // Not through the pipeline module, which imports the registry.
     const caller = request.adminPipeline?.authority;
     if (caller === undefined) {
-      throw new Error(`${operationId} reads its state only behind the admin pipeline`);
+      throw new Error(
+        `${operationId} reads its state only behind the admin pipeline`
+      );
     }
     const params = input.params as Record<string, unknown> | null | undefined;
     const param = (name: string) => {
@@ -123,7 +145,8 @@ const loadClientRoleState =
       param('roleId'),
       request.adminPipeline?.transaction
     );
-    if (assign && refused !== undefined) throw new ServiceAccountRolesConflictError(refused);
+    if (assign && refused !== undefined)
+      throw new ServiceAccountRolesConflictError(refused);
     return state;
   };
 
@@ -131,7 +154,9 @@ const loadClientRoleState =
 function renderClientRole(title: string, effect: string) {
   return (input: RenderInput): RenderedOperation => {
     if (input.state === undefined) {
-      throw new Error(`${title} is shown against the state it was filed against`);
+      throw new Error(
+        `${title} is shown against the state it was filed against`
+      );
     }
     const { client, role, held } = input.state as ClientRoleState;
     return {
@@ -149,8 +174,8 @@ function renderClientRole(title: string, effect: string) {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const CLIENT_ROLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze(
-  [
+export const CLIENT_ROLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
     {
       id: CLIENT_ROLE_OPERATION_IDS.list,
       class: 'read',
@@ -167,7 +192,8 @@ export const CLIENT_ROLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
       description:
         'Assign a role of the realm, a realm role or a client role, to the service account of a client that may use the client_credentials grant. A role of another realm cannot be assigned.',
       loadState: loadClientRoleState(CLIENT_ROLE_OPERATION_IDS.assign, true),
-      stateVersion: (state: unknown) => clientRoleStateVersion(state as ClientRoleState),
+      stateVersion: (state: unknown) =>
+        clientRoleStateVersion(state as ClientRoleState),
       render: renderClientRole(
         'Assign a role to a client’s service account',
         'The client holds the role from its next client_credentials token on: a mapper may carry it into the token as a claim.'
@@ -180,11 +206,11 @@ export const CLIENT_ROLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
       permissions: ['roles.security'],
       description: 'Remove a role from the service account of a client.',
       loadState: loadClientRoleState(CLIENT_ROLE_OPERATION_IDS.remove, false),
-      stateVersion: (state: unknown) => clientRoleStateVersion(state as ClientRoleState),
+      stateVersion: (state: unknown) =>
+        clientRoleStateVersion(state as ClientRoleState),
       render: renderClientRole(
         'Remove a role from a client’s service account',
         'No client_credentials token of the client carries the role from its next one on.'
       ),
     } as AdminOperationDefinition,
-  ]
-);
+  ]);

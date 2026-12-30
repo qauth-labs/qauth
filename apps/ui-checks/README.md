@@ -1,8 +1,9 @@
 # ui-checks
 
 The browser checks of QAuth's user interfaces (#557, #572; ADR-020 §5 criteria 5, 6, 7 and 8;
-ADR-021 §3). Each UI project registers its pages in [`pages.json`](./pages.json), and six suites
-run on every page and state there, in Chromium, and three more on the ceremony pages:
+ADR-021 §3). Each UI project registers its pages in [`pages.json`](./pages.json), and five suites
+run on every page and state there, in Chromium, one more on the component gallery and three more
+on the ceremony pages:
 
 | Suite      | What fails it                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10,7 +11,7 @@ run on every page and state there, in Chromium, and three more on the ceremony p
 | `keyboard` | An interactive element Tab never reaches; an element whose focus changes nothing on the screen; Tab staying on one element (a trap; the parts of a native date or time field each take one); focus never leaving the page.                                                                                                                                                         |
 | `phone`    | At 360 and 320 CSS px: a page wider than the screen (WCAG 1.4.10); a target under 24 by 24 px that no exception covers (axe `target-size`, WCAG 2.5.8); text cut off at twice the browser's text size.                                                                                                                                                                             |
 | `mirror`   | At 1280 px, laid out right to left (`dir="rtl"`): a block, a cell or a line of text that is not where its mirror image is, because a style names the left or the right (#1559).                                                                                                                                                                                                    |
-| `visual`   | A full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/`.                                                                                                                                                                                                                                                                        |
+| `visual`   | On libs/ui's component gallery only: a full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/ui/`.                                                                                                                                                                                                                                |
 | `links`    | A same-origin link on a registered page that leads to a page `pages.json` does not list, so no screen escapes the checks.                                                                                                                                                                                                                                                          |
 | `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work; every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below); and text no page may show: a stack frame, an error's raw message, SQL, a database error, a client secret, a private key or a token (#708).                                                      |
 | `size`     | Ceremony pages, JavaScript on and a cold cache: more bytes, script bytes or requests than `size-budget.json` allows; a request to another origin; inline script.                                                                                                                                                                                                                   |
@@ -25,9 +26,13 @@ that catches the same faults in the editor is Oxlint's `jsx-a11y` plugin on libs
 
 Every registered project has a `ui-checks` target. CI lists the projects whose target is affected
 (`nx show projects --affected -t ui-checks`) and runs each one's checks in a job of its own,
-`ui-checks (<project>)`, side by side; the `ui-checks` check passes when all of them did. So a
+`ui-checks (<project>)`, side by side. A project whose checks take long is split into parts by
+suite (`scripts/ci-parts.mts`), each a job: `ui-checks (admin-console 1/3)`. A new suite goes into
+a part of every split project, which `src/ci-parts.test.ts` requires. The `ui-checks` check passes
+when all of the jobs did. So a
 change to a project, to anything it depends on, or to this directory runs its checks. Each job
-uploads `dist/ui-checks/` as the artifact `ui-checks-<project>`: the HTML report, and for each
+uploads `dist/ui-checks/` as the artifact `ui-checks-<project>`, or
+`ui-checks-<project>-<part>`: the HTML report, and for each
 failed comparison the expected, actual and diff images.
 
 ```bash
@@ -49,7 +54,11 @@ origin, send the browser to one, run inline script, are drawn or shown by a scri
 JavaScript and hide a form that posts elsewhere in a `<noscript>`, or show a stack, SQL, a secret
 or an error's raw message.
 
-The `visual` suite passes only in CI's container, where the baselines were made: another machine's
+The `visual` suite compares libs/ui's component gallery only: ADR-020 §5 criterion 8 asks for visual
+regression tests of the components. The apps' pages have no baselines, since one change to a shared
+part redrew hundreds of full-page images and grew the repository by about 50 MB a day. The state
+gallery ([below](#the-state-gallery)) captures those pages and keeps no picture of them. The suite
+passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
 the CI artifact.
 
@@ -83,7 +92,8 @@ An app adds itself to `pages.json`:
 ```
 
 Then it adds a `ui-checks` target like `libs/ui/project.json`'s, with its own name in
-`UI_CHECKS_APP`, and runs `nx run ui-checks:update-snapshots` for its baselines. A state is a URL
+`UI_CHECKS_APP`. A new page or state of the gallery (`ui`) also needs its baselines
+(`nx run ui-checks:update-snapshots`). A state is a URL
 that opens the page in that state, so every check reaches it without a script. A state with a
 `locale` is the page asked for in that language: every check opens it in a browser set to that
 locale, which sends it as `Accept-Language`, and an app that has the locale installed shows the
@@ -92,8 +102,7 @@ the checks expect that status of it, and 2xx of every other page. (A header set 
 the page alone loses to the browser's own locale.) The ceremony
 app's pages are registered in its test locale `en-XA` too (accented and 30% longer, #574), so
 the phone, keyboard, accessibility and link checks show that their text comes from the catalog
-and still fits 320 and 360 px. Such a state has no visual baseline: its text is machine-made. delurio's state
-gallery (UIP-06, #572) reads the same file.
+and still fits 320 and 360 px.
 
 ## Ceremony pages
 
@@ -108,7 +117,12 @@ that needs JavaScript says so, and why; nothing but a passkey, a wallet or a bot
 may (`requiresJsFor`: `passkey`, `wallet` or `bot-challenge`):
 
 ```jsonc
-{ "id": "passkey", "path": "/ui/interaction/…", "requiresJs": true, "requiresJsFor": "passkey" }
+{
+  "id": "passkey",
+  "path": "/ui/interaction/…",
+  "requiresJs": true,
+  "requiresJsFor": "passkey",
+}
 ```
 
 The `no-js` suite opens every other ceremony page and state with JavaScript off, in a context of
@@ -151,9 +165,17 @@ lead off the origin.
   "description": "What the flow walks through, and why.",
   "steps": [
     { "goto": "/ui/interaction/…" },
-    { "fill": { "label": "Password", "value": "correct horse battery staple" } },
+    {
+      "fill": { "label": "Password", "value": "correct horse battery staple" }
+    },
     { "submit": "Sign in" },
-    { "expect": { "url": "/ui/interaction/…", "heading": "Enter your code", "text": "…" } }
+    {
+      "expect": {
+        "url": "/ui/interaction/…",
+        "heading": "Enter your code",
+        "text": "…"
+      }
+    }
   ]
 }
 ```
@@ -178,7 +200,13 @@ for each of its states, save a state that has a budget of its own, `<app>/<page>
 
 ```json
 {
-  "pages": { "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 } }
+  "pages": {
+    "ceremony-app/start": {
+      "transferBytes": 128000,
+      "scriptBytes": 1024,
+      "requests": 6
+    }
+  }
 }
 ```
 
@@ -206,7 +234,10 @@ a page costs once it does.
 A UI graph (`graphs/README.md`) says what each state of a flow shows. A replay holds the app to it: it
 walks the flow in a browser, finds each node by the role and the accessible name the graph gives it,
 and checks what the graph says is shown, disabled and focused. The flow's `binding.yaml` ties the two
-together and extends [`graphs/bindings/apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml).
+together and extends [`graphs/bindings/apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml), or
+[`effects.binding.yaml`](../../graphs/bindings/effects.binding.yaml) beside it where the effect stub
+(below) answers the page. The replay starts the check server (`pages.json`) of every app a flow's own
+binding names, such as `{ceremonyApp}`, and refuses to start where something else holds its port.
 
 ### The effect stub
 
@@ -220,9 +251,10 @@ answers each action of a domain graph that has a `route`:
 | `fail` | A problem document: a refusal of the action with its status, or a 500 where no code is given | `control.ts fail Consent.revoke not_found` |
 | `hold` | Nothing, until `control.ts release` answers it, or `release --fail <code>` fails it          | `control.ts hold Consent.revoke`           |
 
-A binding runs these commands: `hold` in a scenario's `setup`, so the state that invokes the action
-stays on the screen, and `release` in the events `DONE` and `FAIL.<class>`. `release` waits up to ten
-seconds for a request that is still on its way, and the action stays on hold for the next one.
+A binding can run these commands, in a scenario's `setup` for one. `release` waits up to ten seconds for a
+request that is still on its way, and the action stays on hold for the next one. A request the browser itself
+makes needs no `hold`: the state's `call` names it, and delurio holds it while it checks the screen, then asks
+for the answer before it goes on, so an action on hold as well is never answered.
 
 It is a server and not a route in the browser, since the consoles call their API from their own
 server. Started alone, it runs until it is stopped:
@@ -260,6 +292,7 @@ does not come back after Cancel, and a button with the wrong name.
 ```bash
 pnpm exec delurio login                                        # once
 DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay              # every UI graph with a binding
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --here              # the same, walked on this machine
 DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --copy wrong-name   # a broken copy: it must fail
 ```
 
@@ -272,12 +305,94 @@ prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets eac
 `replay.json` and `coverage.json`, and `coverage.txt`, which names each state and transition no walk
 reached.
 
-CI does not run it yet (#568), and delurio takes no pull request from a fork
+With `--here` the engine walks the pages on this machine, in a Chromium that is already on it: the one
+`CHROME` names, one on the `PATH`, or Playwright's. delurio fetches the engine once and checks its
+signature at every start. It still needs the project and the sign-in, and sends the report alone: what
+each step expected and showed, with the secrets masked, and no picture. The runs wait for no place at
+delur.io. delurio gives its engine to QAuth's workspace and a few others so far, for Linux on x86-64;
+elsewhere, leave `--here` out.
+
+CI's `ui-checks-replay` job runs it with `--here` whenever this project is affected, as by any change to
+a graph, and its `graphs-coverage` job then names each state and transition no replay reached (`graphs/README.md`,
+"What CI runs"). delurio takes no pull request from a fork
 ([ADR-021](../../docs/adr/021-flows-and-ui-as-semantic-graphs.md) Decision 3). So on every pull request
 [`e2e/self-test-replay.e2e.ts`](./e2e/self-test-replay.e2e.ts), one of the checks' own tests, walks the
 fixture page and its copies in the pinned Chromium: delurio's published module says which walks to take
 and what each state shows, and the test presses, runs the binding's commands and compares. It reads
 only what this fixture uses, so it is no replay of another flow.
+
+## The state gallery
+
+A picture of each state of the flows, for a reviewer to look at: the states of a flow as the running
+app shows them, not the components of `libs/ui` (that is the component gallery, `libs/ui/gallery`).
+
+```bash
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery                              # every UI graph with a binding
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent    # the fixture page alone
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent --copy other-danger
+```
+
+delurio's engine takes it (`delurio replay --gallery`), so it needs what a
+[replay](#running-a-replay) needs, and the same is sent. More of the page is seen, too: delur.io's own
+browser opens every state, captures it there and hands the pictures over, and gets each baseline its
+capture differs from. By delurio's README it keeps neither. So this too is for made-up data only. Each state with a screen is reached
+through the flow's binding and captured in light and dark, 360 and 1280 px wide (`gallery` in
+[`apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml)), and scanned with the WCAG 2.2 AA rules.
+`dist/ui-checks/gallery/` gets:
+
+- `<graph id>/index.html`, delurio's page of the flow's captures, with its reports and the pictures in
+  `captures/<state>/<theme>-<width>.png`; beside one that changed, its baseline (`.expected.png`) and the
+  difference (`.diff.png`);
+- `a11y.json`, the accessibility findings by graph id and state;
+- `summary.md`, the job's summary in CI: how many states, how many changed, how many findings.
+
+The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
+baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
+
+**In CI**, the job `ui-checks-replay` takes the gallery before the replay, whenever this project is affected, as by any
+change to a graph. It uploads the folder as the artifact `graphs-gallery`, and `summary.md` is on the run's page. A
+pull request from a fork gets no gallery, and the summary says so. The step in `ci.yml` names the flows it takes, so
+far the fixture page's alone. A flow whose gallery passes whole is added there, and one that gets baselines must be: a
+test of this project fails until it is.
+
+**A run of every flow does not pass today.** The fixture page's gallery is whole, and passes. Of the others:
+
+- **delurio's service refuses some flows.** At 0.31.0 it takes no gallery of a flow with a state named
+  `<error>.<cause>`, such as `sign_in_started.account_ended`, says that the report "is not one the panel keeps",
+  and stops there. Name the flows that have none until delurio mends it.
+- **Some states are led to by no scenario.** A state is reached only from a scenario its binding has, and many of
+  the apps' bindings have none that leads to, say, a refused password: a replay walks the main story and the way
+  to each end it can, and needs no more. The exits of a flow count too. A scenario that leads to the state mends it.
+- **Some pages have a check server that answers otherwise than the graph.** The ceremony app's signs in as soon as
+  the password is right, so `offeringPasskey` of `core.passkey`, the passkey asked for after it, shows another page.
+
+The run names each of those states and fails. The ones it reaches are captured and scanned all the same.
+
+A state is captured once, on the shortest way to it: one that can show an error too has no picture of the error.
+A state that waits for the server is captured only where its binding names the request, which delurio holds
+while it looks. Without that the report leaves the state out:
+
+```yaml
+states:
+  pending:
+    call: { url: '**/revoke', method: POST }
+```
+
+**Which flows have baselines.** Those whose own binding names the folder, as the fixture page's does:
+
+```yaml
+gallery:
+  baseline: ../../../../baselines/graph-states/fixture.revoke-consent # from the binding's folder
+```
+
+A baseline is `baselines/graph-states/<graph id>/<state>/<theme>-<width>.png`. The flows of the apps name
+none, for the reason their pages have no baselines in the `visual` suite: 21 flows are about 600 pictures,
+drawn again with each change to a shared part. A binding that gets the key and its pictures is held to them
+from then on.
+
+The fixture page has three more copies for the gallery: one with another danger colour, one whose last state
+is too faint to read, and one without that state's markup. `e2e/self-test-replay.e2e.ts` holds each to the
+states it is meant for, on every pull request and with no account.
 
 ## Known exceptions
 
@@ -306,21 +421,28 @@ list only holds what still fails.
 ## Updating the baselines
 
 ```bash
-pnpm nx run ui-checks:update-snapshots                 # every app in pages.json
-pnpm nx run ui-checks:update-snapshots -- --app ui     # one app
+pnpm nx run ui-checks:update-snapshots
 ```
 
-It needs Docker. The working tree (tracked files and new ones git does not ignore, but no key or
+This rewrites both kinds. `-- --only components` and `-- --only graph-states` rewrite one.
+
+**The state gallery's**, `baselines/graph-states/`, are what delurio's engine captured, so they need
+`DELURIO_PROJECT` and a sign-in, and no Docker. Without the variable they stay as they are, and the run says so.
+delurio writes them once every flow is walked, and takes away those of a state that is gone. Without a project, take
+CI's: the artifact `graphs-gallery` has each capture as `<graph id>/captures/<state>/<theme>-<width>.png`. Look at the
+ones you meant to change, and copy those files alone.
+
+**The component gallery's**, `snapshots/ui/`, need Docker. The working tree (tracked files and new ones git does not ignore, but no key or
 `.env` file) goes into a fresh container of the image CI's UI checks run in, as x86-64 like
 CI's runners (emulated on another CPU, since another CPU's Chromium draws other pixels). It
 installs the workspace, runs the `visual` suite with `--update-snapshots=all` and sends the new
-PNGs back; then that app's directory under `snapshots/` is replaced with them. Read
-`git diff --stat apps/ui-checks/snapshots` and look at every image that changed before you commit
+PNGs back; then `snapshots/ui/` is replaced with them. Read
+`git diff --stat apps/ui-checks` and look at every image that changed before you commit
 it.
 
-Without Docker, take CI's: when a project's checks fail, its job runs the `visual` suite again
+Without Docker, take CI's: when the gallery's checks fail, the job `ui-checks (ui)` runs the `visual` suite again
 with `--update-snapshots=changed` and uploads the result as the artifact
-`ui-checks-snapshots-<project>`, in the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
+`ui-checks-snapshots-ui`, in the layout of `snapshots/`. Copy in the PNGs of the components you meant to change, and only PNGs.
 
 ## Moving Playwright
 

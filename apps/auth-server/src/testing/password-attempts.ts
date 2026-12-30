@@ -36,20 +36,24 @@ export interface FakeReservation extends ReservedPasswordAttempt {
 /** A fake gate: every attempt reserved, the hard action unarmed, no failure at the ceiling. */
 export function createFakePasswordAttempts(): FakePasswordAttempts {
   const reserved: FakeReservation[] = [];
-  const reserve = vi.fn<PasswordAttempts['reserve']>(async (): Promise<PasswordAttempt> => {
-    const reservation: FakeReservation = {
-      kind: 'reserved',
-      failed: vi.fn(async (account) => {
-        if (gate.atCeiling) reservation.account = await account();
-      }),
-      succeeded: vi.fn(async () => undefined),
-    };
-    reserved.push(reservation);
-    return reservation;
-  });
+  const reserve = vi.fn<PasswordAttempts['reserve']>(
+    async (): Promise<PasswordAttempt> => {
+      const reservation: FakeReservation = {
+        kind: 'reserved',
+        failed: vi.fn(async (account) => {
+          if (gate.atCeiling) reservation.account = await account();
+        }),
+        succeeded: vi.fn(async () => undefined),
+      };
+      reserved.push(reservation);
+      return reservation;
+    }
+  );
   const gate: FakePasswordAttempts = {
     reserve,
-    hardActionArmed: vi.fn<PasswordAttempts['hardActionArmed']>(async () => false),
+    hardActionArmed: vi.fn<PasswordAttempts['hardActionArmed']>(
+      async () => false
+    ),
     reserved,
     atCeiling: false,
   };

@@ -44,7 +44,7 @@ actions:
   User.findById:
     # internal: read by the auth server's admin and account routes, which no flow draws as this action, with no route
     # and no actor policy
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:253
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:287
     body:
       type: object
       required: [realmId, id]
@@ -59,7 +59,7 @@ actions:
   User.updateLastLogin:
     # internal: called by the record of a completed sign-in (helpers/sign-in-record.ts), which no flow draws as an
     # action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:323
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:387
     body:
       type: object
       required: [realmId, id]
@@ -72,6 +72,6 @@ actions:
         note: >-
           the id is not a UUID, or names no row in the realm, as for a user deleted while signing in; NotFoundError
           declares a 404
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:340
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:404
     sideEffects:
       - 'the User gets lastLoginAt = now and updatedAt = now'

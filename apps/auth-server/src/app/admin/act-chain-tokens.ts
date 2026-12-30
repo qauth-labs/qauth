@@ -24,17 +24,25 @@
  */
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from '../api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from '../api-conventions/families';
 import { accountCredentialRefusal } from '../helpers/account-validity';
 import { issueAccessToken } from '../helpers/hybrid-token';
-import { type AuthorizedOperation, spendAuthorizedOperation } from './authorized-operation';
+import {
+  type AuthorizedOperation,
+  spendAuthorizedOperation,
+} from './authorized-operation';
 import { recordAdminChange } from './pipeline';
 
 /** The longest an act-chain token lives, and its lifetime by default: ten minutes. */
 export const ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS = 600;
 
 /** The scopes an act-chain token may carry: the account API's. */
-const ACCOUNT_SCOPES: readonly string[] = Object.freeze(Object.values(API_FAMILY_SCOPES.account));
+const ACCOUNT_SCOPES: readonly string[] = Object.freeze(
+  Object.values(API_FAMILY_SCOPES.account)
+);
 
 /** What an act-chain token carries unless its approval names more: reading the account. */
 const ACCOUNT_READ_SCOPE = API_FAMILY_SCOPES.account.read;
@@ -73,20 +81,28 @@ export interface MintedActChainToken {
 
 /** The scopes the approved request's body names, if any (`body.scopes`). */
 function approvedScopesOf(body: unknown): readonly string[] {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return [];
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    return [];
   const scopes = (body as Record<string, unknown>)['scopes'];
-  return Array.isArray(scopes) ? scopes.filter((scope) => typeof scope === 'string') : [];
+  return Array.isArray(scopes)
+    ? scopes.filter((scope) => typeof scope === 'string')
+    : [];
 }
 
 /** The token's scopes, as {@link ActChainTokenParams.scopes} rules them. */
-function tokenScopes(asked: readonly string[] | undefined, body: unknown): string[] {
+function tokenScopes(
+  asked: readonly string[] | undefined,
+  body: unknown
+): string[] {
   const scopes = [...(asked ?? [ACCOUNT_READ_SCOPE])];
   if (
     scopes.length === 0 ||
     scopes.some((scope) => !ACCOUNT_SCOPES.includes(scope)) ||
     new Set(scopes).size !== scopes.length
   ) {
-    throw new RangeError('An act-chain token carries account API scopes only, each once');
+    throw new RangeError(
+      'An act-chain token carries account API scopes only, each once'
+    );
   }
   const approved = approvedScopesOf(body);
   const unapproved = scopes.filter(
@@ -142,11 +158,18 @@ export async function mintActChainToken(
   const context = spendAuthorizedOperation(operation, 'issue-for-other');
   const { request, transaction, caller, adminToken } = context;
   if (caller.kind !== 'human' || caller.serviceAccount !== null) {
-    throw new ForbiddenError('Only a person who is an admin may act for a user');
+    throw new ForbiddenError(
+      'Only a person who is an admin may act for a user'
+    );
   }
-  if (typeof params.userId !== 'string' || context.params['userId'] !== params.userId) {
+  if (
+    typeof params.userId !== 'string' ||
+    context.params['userId'] !== params.userId
+  ) {
     // The handler's error: the approvers saw the request's user, no other.
-    throw new Error('An act-chain token acts for the user the approved request names');
+    throw new Error(
+      'An act-chain token acts for the user the approved request names'
+    );
   }
   const scopes = tokenScopes(params.scopes, context.body);
   const lifetime = tokenLifetime(params.lifetimeSeconds);
@@ -157,7 +180,10 @@ export async function mintActChainToken(
     params.userId,
     transaction
   );
-  if (user === undefined || accountCredentialRefusal(user, Date.now()) !== null) {
+  if (
+    user === undefined ||
+    accountCredentialRefusal(user, Date.now()) !== null
+  ) {
     throw new NotFoundError('User', params.userId);
   }
 
@@ -167,29 +193,41 @@ export async function mintActChainToken(
     clientId: adminToken.clientId,
     aud: API_FAMILY_AUDIENCES.account,
     scope,
-    act: { sub: caller.userId, iss: adminToken.issuer, client_id: adminToken.clientId },
+    act: {
+      sub: caller.userId,
+      iss: adminToken.issuer,
+      client_id: adminToken.clientId,
+    },
     cnf: { jkt: adminToken.jkt },
     expiresInOverride: lifetime,
   });
-  const { jti, iat, exp } = request.server.jwtUtils.decodeTokenUnsafe(accessToken);
-  if (typeof jti !== 'string' || !Number.isSafeInteger(iat) || !Number.isSafeInteger(exp)) {
+  const { jti, iat, exp } =
+    request.server.jwtUtils.decodeTokenUnsafe(accessToken);
+  if (
+    typeof jti !== 'string' ||
+    !Number.isSafeInteger(iat) ||
+    !Number.isSafeInteger(exp)
+  ) {
     throw new Error('The signed act-chain token has no jti, iat or exp');
   }
-  const session = await request.server.repositories.adminActSessions.create(transaction, {
-    realmId: realm.id,
-    userId: user.id,
-    adminRealmId: caller.issuerRealm.id,
-    adminUserId: caller.userId,
-    adminClientId: adminToken.clientId,
-    approvalId: context.approvalId,
-    operationId: context.operationId,
-    permissionIds: context.permissions,
-    tokenJti: jti,
-    scopes,
-    // The token's own times, so the row's lifetime is the token's.
-    createdAt: (iat as number) * 1000,
-    expiresAt: (exp as number) * 1000,
-  });
+  const session = await request.server.repositories.adminActSessions.create(
+    transaction,
+    {
+      realmId: realm.id,
+      userId: user.id,
+      adminRealmId: caller.issuerRealm.id,
+      adminUserId: caller.userId,
+      adminClientId: adminToken.clientId,
+      approvalId: context.approvalId,
+      operationId: context.operationId,
+      permissionIds: context.permissions,
+      tokenJti: jti,
+      scopes,
+      // The token's own times, so the row's lifetime is the token's.
+      createdAt: (iat as number) * 1000,
+      expiresAt: (exp as number) * 1000,
+    }
+  );
   recordAdminChange(request, {
     change: {
       before: null,

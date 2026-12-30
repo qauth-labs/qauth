@@ -59,7 +59,10 @@ interface Exemption {
   [key: string]: unknown;
 }
 
-function exemption(operation: string, overrides: Partial<Exemption> = {}): Exemption {
+function exemption(
+  operation: string,
+  overrides: Partial<Exemption> = {}
+): Exemption {
   return {
     operation,
     reason: 'No wire test yet: the fixture says why.',
@@ -79,7 +82,10 @@ interface FixtureTest {
 }
 
 /** A Vitest JSON report with one wire test file, in the shape the reporter writes. */
-function report(tests: FixtureTest[], file = '/fixture/apps/wire-suite/src/suites/a.wire.test.ts') {
+function report(
+  tests: FixtureTest[],
+  file = '/fixture/apps/wire-suite/src/suites/a.wire.test.ts'
+) {
   return {
     numTotalTests: tests.length,
     testResults: [
@@ -122,7 +128,8 @@ function workspace(fixture: Fixture): {
   if (fixture.exempt !== undefined) {
     writeFileSync(paths.exempt, `${JSON.stringify(fixture.exempt, null, 2)}\n`);
   }
-  if (fixture.report !== undefined) writeFileSync(paths.report, JSON.stringify(fixture.report));
+  if (fixture.report !== undefined)
+    writeFileSync(paths.report, JSON.stringify(fixture.report));
   return paths;
 }
 
@@ -132,11 +139,17 @@ function run(args: readonly string[], cwd = HERE) {
     encoding: 'utf8',
     env: { ...process.env, NODE_OPTIONS: '' },
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 /** Run the coverage gate over a full fixture. */
-function gate(fixture: Required<Pick<Fixture, 'document' | 'report'>> & Fixture) {
+function gate(
+  fixture: Required<Pick<Fixture, 'document' | 'report'>> & Fixture
+) {
   const paths = workspace({ exempt: exemptList([]), ...fixture });
   return run([
     '--openapi',
@@ -173,7 +186,10 @@ function repository(document: unknown, baseEntries: unknown[] | null) {
   writeFileSync(join(paths.dir, 'README'), 'fixture\n');
   git(paths.dir, ['add', 'README']);
   if (baseEntries) {
-    writeFileSync(paths.exempt, `${JSON.stringify(exemptList(baseEntries), null, 2)}\n`);
+    writeFileSync(
+      paths.exempt,
+      `${JSON.stringify(exemptList(baseEntries), null, 2)}\n`
+    );
     git(paths.dir, ['add', 'exempt-operations.json']);
   }
   git(paths.dir, ['commit', '--quiet', '-m', 'base']);
@@ -182,11 +198,13 @@ function repository(document: unknown, baseEntries: unknown[] | null) {
 
 describe('operation tags — the title grammar', () => {
   it('reads the [METHOD /path] form, path templates included', () => {
-    expect(operationTags('reads one client [GET /a/{id}]')).toEqual(['GET /a/{id}']);
-    expect(operationTags('[GET /] the root')).toEqual(['GET /']);
-    expect(operationTags('[DELETE /a/{id}/keys/{keyId}] removes a key')).toEqual([
-      'DELETE /a/{id}/keys/{keyId}',
+    expect(operationTags('reads one client [GET /a/{id}]')).toEqual([
+      'GET /a/{id}',
     ]);
+    expect(operationTags('[GET /] the root')).toEqual(['GET /']);
+    expect(
+      operationTags('[DELETE /a/{id}/keys/{keyId}] removes a key')
+    ).toEqual(['DELETE /a/{id}/keys/{keyId}']);
   });
 
   it('reads every tag of a title, in order', () => {
@@ -197,7 +215,9 @@ describe('operation tags — the title grammar', () => {
   });
 
   it('reads no lower-case method, no missing slash and no space inside the path', () => {
-    expect(operationTags('[get /a] [GET a] [GET /a b] [GET  /a] [FETCH /a] GET /a')).toEqual([]);
+    expect(
+      operationTags('[get /a] [GET a] [GET /a b] [GET  /a] [FETCH /a] GET /a')
+    ).toEqual([]);
   });
 
   it('blanks a tag with as many spaces, so the rest of the title keeps its positions', () => {
@@ -216,15 +236,31 @@ describe('wire-coverage — a stable operation needs a passing wire test', () =>
       report: report([{ titles: ['clients', 'reads one [GET /a/{id}]'] }]),
     });
     expect(result.status, result.stderr).toBe(EXIT_OK);
-    expect(result.stdout).toMatch(/1 stable operations .* 1 with a passing wire test/);
+    expect(result.stdout).toMatch(
+      /1 stable operations .* 1 with a passing wire test/
+    );
   });
 
   it('carries a tag in a describe title down to every test inside it', () => {
     const result = gate({
-      document: openapi({ 'POST /oauth/token': 'stable', 'POST /oauth/revoke': 'stable' }),
+      document: openapi({
+        'POST /oauth/token': 'stable',
+        'POST /oauth/revoke': 'stable',
+      }),
       report: report([
-        { titles: ['[POST /oauth/token] RFC 6749 §4.4', 'issues a token (§4.4.3)'] },
-        { titles: ['[POST /oauth/revoke] RFC 7009 §2', 'nested', 'answers 200 (§2.2)'] },
+        {
+          titles: [
+            '[POST /oauth/token] RFC 6749 §4.4',
+            'issues a token (§4.4.3)',
+          ],
+        },
+        {
+          titles: [
+            '[POST /oauth/revoke] RFC 7009 §2',
+            'nested',
+            'answers 200 (§2.2)',
+          ],
+        },
       ]),
     });
     expect(result.status, result.stderr).toBe(EXIT_OK);
@@ -232,12 +268,19 @@ describe('wire-coverage — a stable operation needs a passing wire test', () =>
 
   it('exits 1 on an untested stable operation, and names it', () => {
     const result = gate({
-      document: openapi({ 'POST /oauth/token': 'stable', 'POST /oauth/revoke': 'stable' }),
+      document: openapi({
+        'POST /oauth/token': 'stable',
+        'POST /oauth/revoke': 'stable',
+      }),
       report: report([{ titles: ['[POST /oauth/token] issues a token'] }]),
     });
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toMatch(/::error file=.*openapi\.json,line=\d+,title=Stable operation/);
-    expect(result.stderr).toContain('POST /oauth/revoke is stable and has no wire test');
+    expect(result.stderr).toMatch(
+      /::error file=.*openapi\.json,line=\d+,title=Stable operation/
+    );
+    expect(result.stderr).toContain(
+      'POST /oauth/revoke is stable and has no wire test'
+    );
     expect(result.stderr).not.toContain('POST /oauth/token is stable');
   });
 
@@ -247,7 +290,9 @@ describe('wire-coverage — a stable operation needs a passing wire test', () =>
       report: report([{ titles: ['revokes through POST /oauth/revoke'] }]),
     });
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toContain('POST /oauth/revoke is stable and has no wire test');
+    expect(result.stderr).toContain(
+      'POST /oauth/revoke is stable and has no wire test'
+    );
   });
 
   it.each(['skipped', 'failed', 'todo', 'pending'])(
@@ -265,7 +310,10 @@ describe('wire-coverage — a stable operation needs a passing wire test', () =>
 
   it('counts a tagged test only in a *.wire.test.ts file of the report', () => {
     const tests = report([{ titles: ['[GET /a] reads it'] }]);
-    const unit = report([{ titles: ['[GET /b] reads it'] }], '/fixture/apps/x/src/b.test.ts');
+    const unit = report(
+      [{ titles: ['[GET /b] reads it'] }],
+      '/fixture/apps/x/src/b.test.ts'
+    );
     const result = gate({
       document: openapi({ 'GET /a': 'stable', 'GET /b': 'stable' }),
       report: { testResults: [...tests.testResults, ...unit.testResults] },
@@ -277,17 +325,27 @@ describe('wire-coverage — a stable operation needs a passing wire test', () =>
 
   it('exempts an experimental operation by its stability alone', () => {
     const result = gate({
-      document: openapi({ 'GET /a': 'stable', 'POST /ssf/stream': 'experimental' }),
+      document: openapi({
+        'GET /a': 'stable',
+        'POST /ssf/stream': 'experimental',
+      }),
       report: report([{ titles: ['[GET /a] reads it'] }]),
     });
     expect(result.status, result.stderr).toBe(EXIT_OK);
-    expect(result.stdout).toContain('1 experimental, exempt by their stability');
+    expect(result.stdout).toContain(
+      '1 experimental, exempt by their stability'
+    );
   });
 
   it('holds an operation with no x-qauth-stability to the stable rule', () => {
-    const document = openapi({ 'GET /a': 'stable' }) as { paths: Record<string, unknown> };
+    const document = openapi({ 'GET /a': 'stable' }) as {
+      paths: Record<string, unknown>;
+    };
     document.paths['/b'] = { get: { responses: {} } };
-    const result = gate({ document, report: report([{ titles: ['[GET /a] reads it'] }]) });
+    const result = gate({
+      document,
+      report: report([{ titles: ['[GET /a] reads it'] }]),
+    });
     expect(result.status).toBe(EXIT_GATE);
     expect(result.stderr).toContain('GET /b is stable and has no wire test');
   });
@@ -295,7 +353,10 @@ describe('wire-coverage — a stable operation needs a passing wire test', () =>
   it('exits 1 on a tag that names no operation of the document', () => {
     const result = gate({
       document: openapi({ 'GET /a': 'stable' }),
-      report: report([{ titles: ['[GET /a] reads it'] }, { titles: ['[GET /a/{ID}] typo'] }]),
+      report: report([
+        { titles: ['[GET /a] reads it'] },
+        { titles: ['[GET /a/{ID}] typo'] },
+      ]),
     });
     expect(result.status).toBe(EXIT_GATE);
     expect(result.stderr).toContain('the tag [GET /a/{ID}] names no operation');
@@ -330,7 +391,9 @@ describe('wire-coverage — the exempt list', () => {
       report: report([{ titles: ['[GET /a] reads it'] }]),
     });
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toContain('GET /gone is not an operation of the OpenAPI document');
+    expect(result.stderr).toContain(
+      'GET /gone is not an operation of the OpenAPI document'
+    );
   });
 
   it('exits 1 on an entry for an experimental operation, which its stability already exempts', () => {
@@ -355,9 +418,21 @@ describe('wire-coverage — the exempt list', () => {
 
   it.each([
     ['no reason', exemption('GET /a', { reason: '  ' }), '"reason"'],
-    ['an issue that is not a reference', exemption('GET /a', { issue: '535' }), '"issue"'],
-    ['an operation not in METHOD /path form', exemption('get /a'), '"operation"'],
-    ['an unknown member', exemption('GET /a', { until: '2027' }), 'unknown member(s) "until"'],
+    [
+      'an issue that is not a reference',
+      exemption('GET /a', { issue: '535' }),
+      '"issue"',
+    ],
+    [
+      'an operation not in METHOD /path form',
+      exemption('get /a'),
+      '"operation"',
+    ],
+    [
+      'an unknown member',
+      exemption('GET /a', { until: '2027' }),
+      'unknown member(s) "until"',
+    ],
     ['an entry that is not an object', 'GET /a', 'is not an object'],
   ])('exits 1 on an entry with %s', (_name, entry, expected) => {
     const result = gate({
@@ -376,49 +451,81 @@ describe('wire-coverage — the exempt list', () => {
     });
     const result = run(['--openapi', paths.openapi, '--exempt', paths.exempt]);
     expect(result.status, result.stderr).toBe(EXIT_OK);
-    expect(result.stdout).toContain('Coverage is not checked without --vitest-report');
+    expect(result.stdout).toContain(
+      'Coverage is not checked without --vitest-report'
+    );
   });
 });
 
 describe('wire-coverage — the exempt list may only shrink (--base-ref)', () => {
-  const document = openapi({ 'GET /a': 'stable', 'GET /b': 'stable', 'GET /c': 'stable' });
+  const document = openapi({
+    'GET /a': 'stable',
+    'GET /b': 'stable',
+    'GET /c': 'stable',
+  });
 
   function compare(paths: { openapi: string; exempt: string }, ref = 'main') {
-    return run(['--openapi', paths.openapi, '--exempt', paths.exempt, '--base-ref', ref]);
+    return run([
+      '--openapi',
+      paths.openapi,
+      '--exempt',
+      paths.exempt,
+      '--base-ref',
+      ref,
+    ]);
   }
 
   it('exits 1 when the working copy adds an entry the base does not have, and names it', () => {
     const paths = repository(document, [exemption('GET /a')]);
     writeFileSync(
       paths.exempt,
-      JSON.stringify(exemptList([exemption('GET /a'), exemption('GET /c')]), null, 2)
+      JSON.stringify(
+        exemptList([exemption('GET /a'), exemption('GET /c')]),
+        null,
+        2
+      )
     );
     const result = compare(paths);
     expect(result.status).toBe(EXIT_GATE);
-    expect(result.stderr).toContain('GET /c is a new exemption: the list at main does not name it');
+    expect(result.stderr).toContain(
+      'GET /c is a new exemption: the list at main does not name it'
+    );
     expect(result.stderr).not.toContain('GET /a is a new exemption');
   });
 
   it('exits 0 when the working copy removes an entry', () => {
-    const paths = repository(document, [exemption('GET /a'), exemption('GET /b')]);
-    writeFileSync(paths.exempt, JSON.stringify(exemptList([exemption('GET /b')]), null, 2));
+    const paths = repository(document, [
+      exemption('GET /a'),
+      exemption('GET /b'),
+    ]);
+    writeFileSync(
+      paths.exempt,
+      JSON.stringify(exemptList([exemption('GET /b')]), null, 2)
+    );
     const result = compare(paths);
     expect(result.status, result.stderr).toBe(EXIT_OK);
-    expect(result.stdout).toContain('names 1 operations and named 2 at main; 0 added');
+    expect(result.stdout).toContain(
+      'names 1 operations and named 2 at main; 0 added'
+    );
   });
 
   it('accepts a changed reason or issue for an entry the base has', () => {
     const paths = repository(document, [exemption('GET /a')]);
     writeFileSync(
       paths.exempt,
-      JSON.stringify(exemptList([exemption('GET /a', { reason: 'Reworded.', issue: '#1' })]))
+      JSON.stringify(
+        exemptList([exemption('GET /a', { reason: 'Reworded.', issue: '#1' })])
+      )
     );
     expect(compare(paths).status).toBe(EXIT_OK);
   });
 
   it('exits 0 and says so when the base has no list yet: the change that introduces it', () => {
     const paths = repository(document, null);
-    writeFileSync(paths.exempt, JSON.stringify(exemptList([exemption('GET /a')])));
+    writeFileSync(
+      paths.exempt,
+      JSON.stringify(exemptList([exemption('GET /a')]))
+    );
     const result = compare(paths);
     expect(result.status, result.stderr).toBe(EXIT_OK);
     expect(result.stdout).toContain('does not exist at main');
@@ -428,14 +535,20 @@ describe('wire-coverage — the exempt list may only shrink (--base-ref)', () =>
     const paths = repository(document, [exemption('GET /a')]);
     const result = compare(paths, 'no-such-branch');
     expect(result.status).toBe(EXIT_INPUT);
-    expect(result.stderr).toContain('cannot resolve the base ref "no-such-branch"');
+    expect(result.stderr).toContain(
+      'cannot resolve the base ref "no-such-branch"'
+    );
   });
 
   it('exits 2 when git cannot read the base commit’s tree — a failed read never passes as "no list yet"', () => {
     const paths = repository(document, [exemption('GET /a')]);
     writeFileSync(
       paths.exempt,
-      JSON.stringify(exemptList([exemption('GET /a'), exemption('GET /c')]), null, 2)
+      JSON.stringify(
+        exemptList([exemption('GET /a'), exemption('GET /c')]),
+        null,
+        2
+      )
     );
     // The commit stays resolvable while its tree is gone, as in a partial
     // clone whose on-demand fetch fails.
@@ -443,7 +556,9 @@ describe('wire-coverage — the exempt list may only shrink (--base-ref)', () =>
     rmSync(join(paths.dir, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
     const result = compare(paths);
     expect(result.status).toBe(EXIT_INPUT);
-    expect(result.stderr).toContain('cannot read the tree of the base ref "main"');
+    expect(result.stderr).toContain(
+      'cannot read the tree of the base ref "main"'
+    );
     expect(result.stdout).not.toContain('does not exist at main');
   });
 
@@ -495,7 +610,10 @@ describe('wire-coverage — fail-closed on its inputs', () => {
   it('exits 2 on a report with no wire test file: not the wire suite’s report', () => {
     const result = gate({
       document,
-      report: report([{ titles: ['[GET /a] reads it'] }], '/fixture/apps/x/src/a.test.ts'),
+      report: report(
+        [{ titles: ['[GET /a] reads it'] }],
+        '/fixture/apps/x/src/a.test.ts'
+      ),
     });
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.stderr).toContain('not the wire suite');
@@ -509,14 +627,18 @@ describe('wire-coverage — fail-closed on its inputs', () => {
 
   it('exits 2 when an assertion lost its status — the reporter shape changed', () => {
     const shape = report([{ titles: ['[GET /a] reads it'] }]);
-    delete (shape.testResults[0].assertionResults[0] as { status?: string }).status;
+    delete (shape.testResults[0].assertionResults[0] as { status?: string })
+      .status;
     const result = gate({ document, report: shape });
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.stderr).toContain('the reporter shape changed');
   });
 
   it('exits 2 when the exempt list is missing or has no exemptions array', () => {
-    const missing = workspace({ document, report: report([{ titles: ['[GET /a] x'] }]) });
+    const missing = workspace({
+      document,
+      report: report([{ titles: ['[GET /a] x'] }]),
+    });
     expect(
       run([
         '--openapi',
@@ -528,20 +650,29 @@ describe('wire-coverage — fail-closed on its inputs', () => {
       ]).status
     ).toBe(EXIT_INPUT);
 
-    const result = gate({ document, exempt: ['GET /a'], report: report([{ titles: ['x'] }]) });
+    const result = gate({
+      document,
+      exempt: ['GET /a'],
+      report: report([{ titles: ['x'] }]),
+    });
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.stderr).toContain('"exemptions" array');
   });
 
   it('exits 2 on a document that lists no operation', () => {
-    const result = gate({ document: { openapi: '3.1.0', paths: {} }, report: report([]) });
+    const result = gate({
+      document: { openapi: '3.1.0', paths: {} },
+      report: report([]),
+    });
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.stderr).toContain('lists no operation');
   });
 
   it('exits 2 on an unknown argument and on --vitest-report given twice', () => {
     expect(run(['--nope']).status).toBe(EXIT_INPUT);
-    expect(run(['--vitest-report', 'a.json', '--vitest-report', 'b.json']).status).toBe(EXIT_INPUT);
+    expect(
+      run(['--vitest-report', 'a.json', '--vitest-report', 'b.json']).status
+    ).toBe(EXIT_INPUT);
   });
 });
 

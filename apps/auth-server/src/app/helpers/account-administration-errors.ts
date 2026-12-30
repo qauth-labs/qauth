@@ -86,38 +86,40 @@ export type AccountAdministrationRefusal =
   | 'account_unclaimed'
   | 'invitation_open';
 
-const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.freeze({
-  service_account:
-    "The account is a service account's: change the service account through its own operations instead.",
-  administrator:
-    'The account holds an admin grant: an admin is disabled or enabled through the admin operations, under the two-admin rule.',
-  administrator_credentials:
-    "The account holds an admin grant: an admin's credentials, identifier and contact address change through admins.credentials.update, under the two-admin rule.",
-  administrator_sessions:
-    'The account holds an admin grant: an admin is signed out through users.sessions.revokeAll, a security operation that needs an approval.',
-  administrator_required_actions:
-    "The account holds an admin grant: what an admin must do at the next sign-in, and an admin's credentials, change through the admin operations, under the two-admin rule.",
-  profile_schema_missing:
-    'The realm’s user profile schema has no field the person edits, so a profile completion would ask for nothing: add one first.',
-  passkey_sign_in_off:
-    'This server signs in with no passkey (WEBAUTHN_ENABLED is off), or the realm does not allow passkeys (signIn.methods), so no sign-in could register the passkey this action asks for.',
-  required_action_reported:
-    'The person reported a sign-in that was not theirs, so their password must be replaced: only a new password clears this action.',
-  mail_unavailable:
-    'The realm cannot send mail from this server, so the mail would reach no one: set its mail transport first.',
-  account_disabled: 'The account is disabled: enable it before it gets a set-up or reset link.',
-  no_contact_address:
-    'The account has no contact address to send a link to: copy a link instead (users.links.copy), or give it an address (users.identifiers.update).',
-  address_unproved:
-    'No mailbox has proved the contact address, so a self-service reset would not reach it either: copy a link instead (users.links.copy).',
-  identifier_taken: "Another account's password signs in with this address.",
-  id_jag_subject_taken:
-    'Another account of the realm is linked to this enterprise subject: unlink it there first (users.idJagSubjects.delete).',
-  account_unclaimed:
-    "No mailbox has proved the account's address and no operator verified it, so the address's first mailbox proof would end it: verify it first (users.verify), or link once its owner confirms the address.",
-  invitation_open:
-    "The account's mailed invitation is still open, and it would open nothing once a subject is linked: link once the invitation is used, or replace it with a copied link (users.links.copy) first.",
-});
+const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> =
+  Object.freeze({
+    service_account:
+      "The account is a service account's: change the service account through its own operations instead.",
+    administrator:
+      'The account holds an admin grant: an admin is disabled or enabled through the admin operations, under the two-admin rule.',
+    administrator_credentials:
+      "The account holds an admin grant: an admin's credentials, identifier and contact address change through admins.credentials.update, under the two-admin rule.",
+    administrator_sessions:
+      'The account holds an admin grant: an admin is signed out through users.sessions.revokeAll, a security operation that needs an approval.',
+    administrator_required_actions:
+      "The account holds an admin grant: what an admin must do at the next sign-in, and an admin's credentials, change through the admin operations, under the two-admin rule.",
+    profile_schema_missing:
+      'The realm’s user profile schema has no field the person edits, so a profile completion would ask for nothing: add one first.',
+    passkey_sign_in_off:
+      'This server signs in with no passkey (WEBAUTHN_ENABLED is off), or the realm does not allow passkeys (signIn.methods), so no sign-in could register the passkey this action asks for.',
+    required_action_reported:
+      'The person reported a sign-in that was not theirs, so their password must be replaced: only a new password clears this action.',
+    mail_unavailable:
+      'The realm cannot send mail from this server, so the mail would reach no one: set its mail transport first.',
+    account_disabled:
+      'The account is disabled: enable it before it gets a set-up or reset link.',
+    no_contact_address:
+      'The account has no contact address to send a link to: copy a link instead (users.links.copy), or give it an address (users.identifiers.update).',
+    address_unproved:
+      'No mailbox has proved the contact address, so a self-service reset would not reach it either: copy a link instead (users.links.copy).',
+    identifier_taken: "Another account's password signs in with this address.",
+    id_jag_subject_taken:
+      'Another account of the realm is linked to this enterprise subject: unlink it there first (users.idJagSubjects.delete).',
+    account_unclaimed:
+      "No mailbox has proved the account's address and no operator verified it, so the address's first mailbox proof would end it: verify it first (users.verify), or link once its owner confirms the address.",
+    invitation_open:
+      "The account's mailed invitation is still open, and it would open nothing once a subject is linked: link once the invitation is used, or replace it with a copied link (users.links.copy) first.",
+  });
 
 /**
  * An account change the admin API does not make as the account or the realm

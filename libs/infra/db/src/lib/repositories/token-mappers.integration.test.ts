@@ -14,7 +14,15 @@
  */
 import { MAX_TOKEN_MAPPERS_PER_ATTACHMENT } from '@qauth-labs/shared-claim-mappers';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -27,7 +35,11 @@ import {
 } from './token-mappers.repository';
 
 const RESOURCE = 'https://api.example.com/orders';
-const ROLES = { type: 'role', claim: ['roles'], tokens: ['access_token', 'id_token'] };
+const ROLES = {
+  type: 'role',
+  claim: ['roles'],
+  tokens: ['access_token', 'id_token'],
+};
 const GROUPS = { type: 'group', claim: ['groups'], tokens: ['userinfo'] };
 
 describe('token mappers (real Postgres, #703)', () => {
@@ -68,7 +80,10 @@ describe('token mappers (real Postgres, #703)', () => {
     return row.id;
   }
 
-  async function client(realmId: string, clientId = 'orders-app'): Promise<string> {
+  async function client(
+    realmId: string,
+    clientId = 'orders-app'
+  ): Promise<string> {
     const created = await createOAuthClientsRepository(database().db).create({
       realmId,
       clientId,
@@ -82,12 +97,16 @@ describe('token mappers (real Postgres, #703)', () => {
   }
 
   async function scope(realmId: string, value: string): Promise<string> {
-    const created = await createRealmScopesRepository(database().db).create(realmId, value, {
-      text: { en: value },
-      sensitive: false,
-      anyClient: true,
-      clientIds: [],
-    });
+    const created = await createRealmScopesRepository(database().db).create(
+      realmId,
+      value,
+      {
+        text: { en: value },
+        sensitive: false,
+        anyClient: true,
+        clientIds: [],
+      }
+    );
     if (created === undefined) throw new Error('scope not created');
     return created.id;
   }
@@ -102,7 +121,11 @@ describe('token mappers (real Postgres, #703)', () => {
       { oauthClientId: orders },
       {
         name: 'Roles',
-        definition: { tokens: ['id_token', 'access_token'], claim: ['roles'], type: 'role' },
+        definition: {
+          tokens: ['id_token', 'access_token'],
+          claim: ['roles'],
+          type: 'role',
+        },
       }
     );
     if (!created.ok) throw new Error(JSON.stringify(created));
@@ -114,10 +137,16 @@ describe('token mappers (real Postgres, #703)', () => {
       definition: ROLES,
       version: 1,
     });
-    expect(await repo.findById(alpha, created.mapper.id)).toMatchObject({ id: created.mapper.id });
+    expect(await repo.findById(alpha, created.mapper.id)).toMatchObject({
+      id: created.mapper.id,
+    });
     expect(await repo.findById(beta, created.mapper.id)).toBeUndefined();
-    expect(await repo.listByAttachment(alpha, { oauthClientId: orders })).toHaveLength(1);
-    expect(await repo.listByAttachment(beta, { oauthClientId: orders })).toEqual([]);
+    expect(
+      await repo.listByAttachment(alpha, { oauthClientId: orders })
+    ).toHaveLength(1);
+    expect(
+      await repo.listByAttachment(beta, { oauthClientId: orders })
+    ).toEqual([]);
   });
 
   it('refuses a mapper that writes a reserved claim, and stores nothing', async () => {
@@ -128,7 +157,12 @@ describe('token mappers (real Postgres, #703)', () => {
       { oauthClientId: orders },
       {
         name: 'Subject',
-        definition: { type: 'constant', claim: ['sub'], tokens: ['access_token'], value: 'x' },
+        definition: {
+          type: 'constant',
+          claim: ['sub'],
+          tokens: ['access_token'],
+          value: 'x',
+        },
       }
     );
     expect(result).toMatchObject({
@@ -136,15 +170,22 @@ describe('token mappers (real Postgres, #703)', () => {
       reason: 'invalid',
       problems: [{ path: ['definition', 'claim', 0], code: 'reserved_claim' }],
     });
-    expect(await repo.listByAttachment(alpha, { oauthClientId: orders })).toEqual([]);
+    expect(
+      await repo.listByAttachment(alpha, { oauthClientId: orders })
+    ).toEqual([]);
   });
 
   it('adds an audience mapper only for a resource the realm registered and approved', async () => {
     const alpha = await realm('alpha');
     const beta = await realm('beta');
     const orders = await client(alpha);
-    const audience = { name: 'Orders API', definition: { type: 'audience', resource: RESOURCE } };
-    expect(await repo.create(alpha, { oauthClientId: orders }, audience)).toMatchObject({
+    const audience = {
+      name: 'Orders API',
+      definition: { type: 'audience', resource: RESOURCE },
+    };
+    expect(
+      await repo.create(alpha, { oauthClientId: orders }, audience)
+    ).toMatchObject({
       ok: false,
       reason: 'invalid',
       problems: [{ code: 'unregistered_resource' }],
@@ -164,7 +205,9 @@ describe('token mappers (real Postgres, #703)', () => {
       accessTokenSigningAlg: null,
       status: 'pending',
     });
-    expect(await repo.create(alpha, { oauthClientId: orders }, audience)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: orders }, audience)
+    ).toMatchObject({
       ok: false,
       reason: 'invalid',
     });
@@ -183,7 +226,9 @@ describe('token mappers (real Postgres, #703)', () => {
       pending.version
     );
     expect(await repo.registeredResources(alpha)).toEqual(new Set([RESOURCE]));
-    expect(await repo.create(alpha, { oauthClientId: orders }, audience)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: orders }, audience)
+    ).toMatchObject({
       ok: true,
     });
   });
@@ -194,15 +239,21 @@ describe('token mappers (real Postgres, #703)', () => {
     const betaClient = await client(beta);
     const betaScope = await scope(beta, 'orders');
     const settings = { name: 'Roles', definition: ROLES };
-    expect(await repo.create(alpha, { oauthClientId: betaClient }, settings)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: betaClient }, settings)
+    ).toMatchObject({
       ok: false,
       reason: 'not_found',
     });
-    expect(await repo.create(alpha, { realmScopeId: betaScope }, settings)).toMatchObject({
+    expect(
+      await repo.create(alpha, { realmScopeId: betaScope }, settings)
+    ).toMatchObject({
       ok: false,
       reason: 'not_found',
     });
-    expect(await repo.create(alpha, { oauthClientId: 'not-a-uuid' }, settings)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: 'not-a-uuid' }, settings)
+    ).toMatchObject({
       ok: false,
       reason: 'not_found',
     });
@@ -213,14 +264,20 @@ describe('token mappers (real Postgres, #703)', () => {
     const orders = await client(alpha);
     const other = await client(alpha, 'other-app');
     const settings = { name: 'Roles', definition: ROLES };
-    expect(await repo.create(alpha, { oauthClientId: orders }, settings)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: orders }, settings)
+    ).toMatchObject({
       ok: true,
     });
-    expect(await repo.create(alpha, { oauthClientId: orders }, settings)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: orders }, settings)
+    ).toMatchObject({
       ok: false,
       reason: 'name_taken',
     });
-    expect(await repo.create(alpha, { oauthClientId: other }, settings)).toMatchObject({
+    expect(
+      await repo.create(alpha, { oauthClientId: other }, settings)
+    ).toMatchObject({
       ok: true,
     });
     for (let index = 1; index < MAX_TOKEN_MAPPERS_PER_ATTACHMENT; index += 1) {
@@ -232,7 +289,11 @@ describe('token mappers (real Postgres, #703)', () => {
       expect(result.ok).toBe(true);
     }
     expect(
-      await repo.create(alpha, { oauthClientId: orders }, { ...settings, name: 'One too many' })
+      await repo.create(
+        alpha,
+        { oauthClientId: orders },
+        { ...settings, name: 'One too many' }
+      )
     ).toMatchObject({ ok: false, reason: 'limit_reached' });
   });
 
@@ -243,14 +304,28 @@ describe('token mappers (real Postgres, #703)', () => {
     const files = await scope(alpha, 'files:read');
     const names = ['Roles', 'Groups', 'Tier'];
     for (const name of names) {
-      const made = await repo.create(alpha, { oauthClientId: orders }, { name, definition: ROLES });
+      const made = await repo.create(
+        alpha,
+        { oauthClientId: orders },
+        { name, definition: ROLES }
+      );
       expect(made.ok, name).toBe(true);
     }
     expect(
-      (await repo.create(alpha, { realmScopeId: files }, { name: 'Groups', definition: GROUPS })).ok
+      (
+        await repo.create(
+          alpha,
+          { realmScopeId: files },
+          { name: 'Groups', definition: GROUPS }
+        )
+      ).ok
     ).toBe(true);
 
-    const first = await repo.pageByAttachment(alpha, { oauthClientId: orders }, { limit: 2 });
+    const first = await repo.pageByAttachment(
+      alpha,
+      { oauthClientId: orders },
+      { limit: 2 }
+    );
     expect(first.map((row) => row.name)).toEqual(['Roles', 'Groups']);
     const last = first.at(-1);
     if (last === undefined) throw new Error('no row');
@@ -261,11 +336,21 @@ describe('token mappers (real Postgres, #703)', () => {
     );
     expect(next.map((row) => row.name)).toEqual(['Tier']);
     expect(
-      (await repo.pageByAttachment(alpha, { realmScopeId: files }, { limit: 10 })).map(
-        (row) => row.name
-      )
+      (
+        await repo.pageByAttachment(
+          alpha,
+          { realmScopeId: files },
+          { limit: 10 }
+        )
+      ).map((row) => row.name)
     ).toEqual(['Groups']);
-    expect(await repo.pageByAttachment(beta, { oauthClientId: orders }, { limit: 10 })).toEqual([]);
+    expect(
+      await repo.pageByAttachment(
+        beta,
+        { oauthClientId: orders },
+        { limit: 10 }
+      )
+    ).toEqual([]);
     expect(
       await repo.pageByAttachment(
         alpha,
@@ -286,10 +371,14 @@ describe('token mappers (real Postgres, #703)', () => {
       [alpha, { realmScopeId: files }, 'Groups'],
       [beta, { oauthClientId: other }, 'Roles'],
     ] as const) {
-      expect((await repo.create(realmId, attachment, { name, definition: ROLES })).ok).toBe(true);
+      expect(
+        (await repo.create(realmId, attachment, { name, definition: ROLES })).ok
+      ).toBe(true);
     }
     const rows = await repo.listByRealm(alpha);
-    expect(rows.map((row) => [row.name, row.oauthClientId, row.realmScopeId])).toEqual(
+    expect(
+      rows.map((row) => [row.name, row.oauthClientId, row.realmScopeId])
+    ).toEqual(
       expect.arrayContaining([
         ['Roles', orders, null],
         ['Groups', null, files],
@@ -316,7 +405,11 @@ describe('token mappers (real Postgres, #703)', () => {
       { oauthClientId: orders },
       { name: 'Roles', definition: ROLES }
     );
-    await repo.create(alpha, { oauthClientId: other }, { name: 'Roles', definition: ROLES });
+    await repo.create(
+      alpha,
+      { oauthClientId: other },
+      { name: 'Roles', definition: ROLES }
+    );
     await repo.create(
       alpha,
       { realmScopeId: billingScope },
@@ -325,15 +418,23 @@ describe('token mappers (real Postgres, #703)', () => {
     if (!scoped.ok || !own.ok) throw new Error('not created');
 
     const ids = async (scopes: string[]) =>
-      (await repo.listForToken(alpha, { oauthClientId: orders, scopes })).map((row) => row.id);
-    expect(await ids(['openid', 'orders'])).toEqual([own.mapper.id, scoped.mapper.id]);
+      (await repo.listForToken(alpha, { oauthClientId: orders, scopes })).map(
+        (row) => row.id
+      );
+    expect(await ids(['openid', 'orders'])).toEqual([
+      own.mapper.id,
+      scoped.mapper.id,
+    ]);
     // The scope not granted: its mapper does not apply.
     expect(await ids(['openid'])).toEqual([own.mapper.id]);
     // Another realm's catalog is never read.
     const beta = await realm('beta');
-    expect(await repo.listForToken(beta, { oauthClientId: orders, scopes: ['orders'] })).toEqual(
-      []
-    );
+    expect(
+      await repo.listForToken(beta, {
+        oauthClientId: orders,
+        scopes: ['orders'],
+      })
+    ).toEqual([]);
   });
 
   it('updates and deletes only at the version the caller read, checking the mapper again', async () => {
@@ -344,7 +445,11 @@ describe('token mappers (real Postgres, #703)', () => {
       { oauthClientId: orders },
       { name: 'Roles', definition: ROLES }
     );
-    await repo.create(alpha, { oauthClientId: orders }, { name: 'Groups', definition: GROUPS });
+    await repo.create(
+      alpha,
+      { oauthClientId: orders },
+      { name: 'Groups', definition: GROUPS }
+    );
     if (!created.ok) throw new Error('not created');
     const { id, version } = created.mapper;
 
@@ -357,7 +462,12 @@ describe('token mappers (real Postgres, #703)', () => {
       )
     ).toMatchObject({ ok: false, reason: 'invalid' });
     expect(
-      await repo.update(alpha, id, { name: 'Groups', definition: ROLES }, version)
+      await repo.update(
+        alpha,
+        id,
+        { name: 'Groups', definition: ROLES },
+        version
+      )
     ).toMatchObject({
       ok: false,
       reason: 'name_taken',
@@ -368,9 +478,17 @@ describe('token mappers (real Postgres, #703)', () => {
       { name: 'Realm roles', definition: ROLES },
       version
     );
-    expect(updated).toMatchObject({ ok: true, mapper: { name: 'Realm roles', version: 2 } });
+    expect(updated).toMatchObject({
+      ok: true,
+      mapper: { name: 'Realm roles', version: 2 },
+    });
     expect(
-      await repo.update(alpha, id, { name: 'Stale', definition: ROLES }, version)
+      await repo.update(
+        alpha,
+        id,
+        { name: 'Stale', definition: ROLES },
+        version
+      )
     ).toMatchObject({
       ok: false,
       reason: 'not_found',
@@ -383,14 +501,26 @@ describe('token mappers (real Postgres, #703)', () => {
     const alpha = await realm('alpha');
     const orders = await client(alpha);
     const ordersScope = await scope(alpha, 'orders');
-    await repo.create(alpha, { oauthClientId: orders }, { name: 'Roles', definition: ROLES });
-    await repo.create(alpha, { realmScopeId: ordersScope }, { name: 'Groups', definition: GROUPS });
+    await repo.create(
+      alpha,
+      { oauthClientId: orders },
+      { name: 'Roles', definition: ROLES }
+    );
+    await repo.create(
+      alpha,
+      { realmScopeId: ordersScope },
+      { name: 'Groups', definition: GROUPS }
+    );
     await createOAuthClientsRepository(database().db).delete(alpha, orders);
-    expect(await repo.listByAttachment(alpha, { oauthClientId: orders })).toEqual([]);
+    expect(
+      await repo.listByAttachment(alpha, { oauthClientId: orders })
+    ).toEqual([]);
     const scopes = createRealmScopesRepository(database().db);
     const row = await scopes.findById(alpha, ordersScope);
     if (row === undefined) throw new Error('scope gone');
     await scopes.delete(alpha, ordersScope, row.version);
-    expect(await repo.listByAttachment(alpha, { realmScopeId: ordersScope })).toEqual([]);
+    expect(
+      await repo.listByAttachment(alpha, { realmScopeId: ordersScope })
+    ).toEqual([]);
   });
 });

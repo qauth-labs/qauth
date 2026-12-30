@@ -36,7 +36,9 @@ describe('exportPublicJwk', () => {
   });
 
   it('produces a JWK that verifies tokens signed by the matching private key', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
+    const { privateKey, publicKey } = await generateKeyPair('EdDSA', {
+      extractable: true,
+    });
 
     const token = await new SignJWT({ scope: 'openid' })
       .setProtectedHeader({ alg: 'EdDSA' })
@@ -98,13 +100,19 @@ describe('exportRs256PublicJwk (#309)', () => {
   it('fails closed when handed a private key rather than silently leaking it', async () => {
     // A misconfigured caller passing the PRIVATE key must be rejected, not
     // published — `exportJWK` on an extractable private RSA key exposes `d`/… .
-    const { privateKey } = await generateKeyPair('RS256', { extractable: true });
+    const { privateKey } = await generateKeyPair('RS256', {
+      extractable: true,
+    });
 
-    await expect(exportRs256PublicJwk(privateKey)).rejects.toThrow(/private RSA members/i);
+    await expect(exportRs256PublicJwk(privateKey)).rejects.toThrow(
+      /private RSA members/i
+    );
   });
 
   it('produces a JWK that verifies tokens signed by the matching RS256 private key', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true });
+    const { privateKey, publicKey } = await generateKeyPair('RS256', {
+      extractable: true,
+    });
 
     const token = await new SignJWT({ scope: 'openid' })
       .setProtectedHeader({ alg: 'RS256' })

@@ -8,15 +8,27 @@ import {
 } from '@qauth-labs/shared-errors';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 
 import { testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 const emitUserEventMock = vi.mocked(emitUserEvent);
@@ -34,7 +46,12 @@ vi.mock('../../../config/env', () => ({
     DEFAULT_REALM_NAME: 'master',
     REGISTER_CLIENT_RATE_LIMIT: 30,
     REGISTER_CLIENT_RATE_WINDOW: 60,
-    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: ['openid', 'profile', 'email', 'offline_access'],
+    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+    ],
     MAX_CLIENTS_PER_DEVELOPER: 3,
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
   },
@@ -55,7 +72,9 @@ vi.mock('../../helpers/registration-attribution', () => ({
 const { assertOwner } = vi.hoisted(() => ({
   assertOwner: vi.fn(async (): Promise<void> => undefined),
 }));
-vi.mock('../../helpers/verified-owner', () => ({ assertVerifiedOwner: assertOwner }));
+vi.mock('../../helpers/verified-owner', () => ({
+  assertVerifiedOwner: assertOwner,
+}));
 
 import { env } from '../../../config/env';
 import { dynamicClientRegistrationRequestSchema } from '../../schemas/oauth';
@@ -68,14 +87,20 @@ type Handler = (
 ) => Promise<unknown>;
 
 /** The row the route hands to `oauthClients.create`. */
-type NewClient = Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0];
+type NewClient = Parameters<
+  FastifyInstance['repositories']['oauthClients']['create']
+>[0];
 
 interface TestContext {
   handler?: Handler;
 }
 
 function createReply() {
-  const state: { statusCode: number; body: unknown; headers: Record<string, string> } = {
+  const state: {
+    statusCode: number;
+    body: unknown;
+    headers: Record<string, string>;
+  } = {
     statusCode: 200,
     body: undefined,
     headers: {},
@@ -118,12 +143,13 @@ function createFastifyStub(
 
   const realm = testRealm({
     id: 'realm-1',
-    dynamicRegistrationAllowedScopes: realmOverrides.dynamicRegistrationAllowedScopes ?? [
-      'openid',
-      'profile',
-      'email',
-      'offline_access',
-    ],
+    dynamicRegistrationAllowedScopes:
+      realmOverrides.dynamicRegistrationAllowedScopes ?? [
+        'openid',
+        'profile',
+        'email',
+        'offline_access',
+      ],
   });
 
   const createdClients: NewClient[] = [];
@@ -183,7 +209,8 @@ function createFastifyStub(
       ofRealm: vi.fn(() => ({
         policies: {
           registration: {
-            dynamicRegistrationEnabled: realmOverrides.dynamicRegistrationEnabled ?? true,
+            dynamicRegistrationEnabled:
+              realmOverrides.dynamicRegistrationEnabled ?? true,
             dynamicRegistrationAllowedScopes: ['openid', 'profile'],
           },
         },
@@ -296,9 +323,12 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         createReply().reply
       )
     ).rejects.toMatchObject({ statusCode: 503 });
-    expect(fastify.passwordHasher.hashPassword).toHaveBeenCalledWith(expect.any(String), {
-      queue: 'registration',
-    });
+    expect(fastify.passwordHasher.hashPassword).toHaveBeenCalledWith(
+      expect.any(String),
+      {
+        queue: 'registration',
+      }
+    );
     expect(state.createdClients).toEqual([]);
   });
 
@@ -324,12 +354,16 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
     expect(result['token_endpoint_auth_method']).toBe('client_secret_basic');
     expect(typeof result['client_secret']).toBe('string');
-    expect((result['client_secret'] as string).length).toBeGreaterThanOrEqual(32);
+    expect((result['client_secret'] as string).length).toBeGreaterThanOrEqual(
+      32
+    );
     expect(result['client_secret_expires_at']).toBe(0);
   });
 
   it('refuses every registration, before it hashes or stores anything, in a realm that switched it off (#696)', async () => {
-    const { fastify, ctx, state } = createFastifyStub({ dynamicRegistrationEnabled: false });
+    const { fastify, ctx, state } = createFastifyStub({
+      dynamicRegistrationEnabled: false,
+    });
     await registerRoute(fastify);
     const { reply } = createReply();
 
@@ -405,7 +439,11 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
   });
 
   // Found while fixing the findings of scan qauth-20261015-005.
-  it.each(['javascript:alert(document.domain)', 'data:text/html,hi', 'myapp:/callback'])(
+  it.each([
+    'javascript:alert(document.domain)',
+    'data:text/html,hi',
+    'myapp:/callback',
+  ])(
     'rejects the redirect_uri %s: only https, loopback http and private-use schemes',
     async (uri) => {
       const { fastify, ctx, state } = createFastifyStub();
@@ -449,21 +487,29 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       'https://app.example/cb?state=a',
       'https://app.example/cb?iss=x',
       'https://app.example/cb?error=e',
-    ])('refuses %s with invalid_redirect_uri and stores nothing', async (uri) => {
-      const { run, state } = await registerWith(uri);
-      await expect(run()).rejects.toMatchObject({
-        name: InvalidRedirectUriError.name,
-        errorDescription: expect.stringContaining(
-          'must not carry the authorization response parameter'
-        ),
-      });
-      expect(state.createdClients).toHaveLength(0);
-    });
+    ])(
+      'refuses %s with invalid_redirect_uri and stores nothing',
+      async (uri) => {
+        const { run, state } = await registerWith(uri);
+        await expect(run()).rejects.toMatchObject({
+          name: InvalidRedirectUriError.name,
+          errorDescription: expect.stringContaining(
+            'must not carry the authorization response parameter'
+          ),
+        });
+        expect(state.createdClients).toHaveLength(0);
+      }
+    );
 
     it('registers a URI whose query carries other parameters', async () => {
-      const { run, state, replyState } = await registerWith('https://app.example/cb?tab=1');
+      const { run, state, replyState } = await registerWith(
+        'https://app.example/cb?tab=1'
+      );
       await expect(run()).resolves.toMatchObject({
-        redirect_uris: ['https://app.example/cb', 'https://app.example/cb?tab=1'],
+        redirect_uris: [
+          'https://app.example/cb',
+          'https://app.example/cb?tab=1',
+        ],
       });
       expect(replyState.statusCode).toBe(201);
       expect(state.createdClients).toHaveLength(1);
@@ -484,7 +530,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const run = () =>
         defined(ctx.handler)(
           {
-            body: { client_name: 'Native MCP Client', redirect_uris: [redirectUri] },
+            body: {
+              client_name: 'Native MCP Client',
+              redirect_uris: [redirectUri],
+            },
             ip: '127.0.0.1',
             headers: {},
           },
@@ -502,7 +551,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     it('registers a client whose redirect URI uses a listed bare scheme', async () => {
       env.REDIRECT_URI_CUSTOM_SCHEMES = ['cursor'];
       const { run, state, replyState } = await registerWith(cursorCallback);
-      await expect(run()).resolves.toMatchObject({ redirect_uris: [cursorCallback] });
+      await expect(run()).resolves.toMatchObject({
+        redirect_uris: [cursorCallback],
+      });
       expect(replyState.statusCode).toBe(201);
       expect(state.createdClients).toHaveLength(1);
       expect(state.createdClients[0]?.redirectUris).toEqual([cursorCallback]);
@@ -619,8 +670,13 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     };
 
     it('stores the list and echoes it in the response (RFC 7591 §3.2.1)', async () => {
-      const uris = ['https://app.example/signed-out', 'com.example.app:/signed-out'];
-      const { result, state } = await registerWith({ post_logout_redirect_uris: uris });
+      const uris = [
+        'https://app.example/signed-out',
+        'com.example.app:/signed-out',
+      ];
+      const { result, state } = await registerWith({
+        post_logout_redirect_uris: uris,
+      });
       expect(state.createdClients[0]?.postLogoutRedirectUris).toEqual(uris);
       expect(result['post_logout_redirect_uris']).toEqual(uris);
     });
@@ -639,7 +695,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
           {
             body: {
               redirect_uris: ['https://app.example/cb'],
-              post_logout_redirect_uris: ['https://app.example/bye', 'http://app.example/bye'],
+              post_logout_redirect_uris: [
+                'https://app.example/bye',
+                'http://app.example/bye',
+              ],
             },
             ip: '127.0.0.1',
             headers: {},
@@ -654,12 +713,14 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const uris = (count: number) =>
         Array.from({ length: count }, (_, i) => `https://app.example/bye/${i}`);
       expect(
-        dynamicClientRegistrationRequestSchema.safeParse({ post_logout_redirect_uris: uris(20) })
-          .success
+        dynamicClientRegistrationRequestSchema.safeParse({
+          post_logout_redirect_uris: uris(20),
+        }).success
       ).toBe(true);
       expect(
-        dynamicClientRegistrationRequestSchema.safeParse({ post_logout_redirect_uris: uris(21) })
-          .success
+        dynamicClientRegistrationRequestSchema.safeParse({
+          post_logout_redirect_uris: uris(21),
+        }).success
       ).toBe(false);
     });
   });
@@ -688,7 +749,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         id_token_signed_response_alg: 'ML-DSA-65',
       });
       const result = await run();
-      expect(state.createdClients[0]).toMatchObject({ idTokenSignedResponseAlg: 'ML-DSA-65' });
+      expect(state.createdClients[0]).toMatchObject({
+        idTokenSignedResponseAlg: 'ML-DSA-65',
+      });
       expect(result['id_token_signed_response_alg']).toBe('ML-DSA-65');
       expect(fastify.jwtUtils.getIdTokenSigningAlgorithms).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'realm-1' })
@@ -698,15 +761,21 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     it("stores none and echoes nothing when the request names none: the realm's rule", async () => {
       const { run, state, fastify } = await registerWith({});
       const result = await run();
-      expect(state.createdClients[0]).toMatchObject({ idTokenSignedResponseAlg: null });
+      expect(state.createdClients[0]).toMatchObject({
+        idTokenSignedResponseAlg: null,
+      });
       expect(result).not.toHaveProperty('id_token_signed_response_alg');
-      expect(fastify.jwtUtils.getIdTokenSigningAlgorithms).not.toHaveBeenCalled();
+      expect(
+        fastify.jwtUtils.getIdTokenSigningAlgorithms
+      ).not.toHaveBeenCalled();
     });
 
     it.each(['ML-DSA-87', 'ES384', 'RS256'])(
       'refuses %s, which the realm does not sign ID tokens with, as invalid_client_metadata',
       async (alg) => {
-        const { run, state } = await registerWith({ id_token_signed_response_alg: alg });
+        const { run, state } = await registerWith({
+          id_token_signed_response_alg: alg,
+        });
         const error = await run().catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(InvalidClientMetadataError);
         expect((error as { errorDescription?: string }).errorDescription).toBe(
@@ -735,13 +804,19 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       refuse?: (url: string) => Error | undefined
     ) => {
       const { fastify, ctx, state } = createFastifyStub();
-      const validateDestination = (fastify as unknown as { egress: { validateDestination: Mock } })
-        .egress.validateDestination;
+      const validateDestination = (
+        fastify as unknown as { egress: { validateDestination: Mock } }
+      ).egress.validateDestination;
       if (refuse) {
         validateDestination.mockImplementation(async (url: string) => {
           const error = refuse(url);
           if (error) throw error;
-          return { url, host: new URL(url).hostname, port: 443, addresses: ['203.0.113.10'] };
+          return {
+            url,
+            host: new URL(url).hostname,
+            port: 443,
+            addresses: ['203.0.113.10'],
+          };
         });
       }
       await registerRoute(fastify);
@@ -771,14 +846,19 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         backchannelLogoutUriSource: 'client',
         backchannelLogoutSessionRequired: true,
       });
-      expect(result['backchannel_logout_uri']).toBe('https://app.example/backchannel');
+      expect(result['backchannel_logout_uri']).toBe(
+        'https://app.example/backchannel'
+      );
       expect(result['backchannel_logout_session_required']).toBe(true);
       // A client-registered destination: never the allowlist (ADR-019 Decision 8).
-      expect(validateDestination).toHaveBeenCalledWith('https://app.example/backchannel', {
-        purpose: 'backchannel-logout',
-        source: 'client',
-        realm: expect.any(String),
-      });
+      expect(validateDestination).toHaveBeenCalledWith(
+        'https://app.example/backchannel',
+        {
+          purpose: 'backchannel-logout',
+          source: 'client',
+          realm: expect.any(String),
+        }
+      );
     });
 
     it('stores none and echoes nothing when the request names none', async () => {
@@ -798,20 +878,26 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     it.each([
       ['http://app.example/backchannel', 'must use https'],
       ['https://app.example/backchannel#x', 'must not include a fragment'],
-      ['https://user:pw@app.example/backchannel', 'must not carry a user name or password'],
+      [
+        'https://user:pw@app.example/backchannel',
+        'must not carry a user name or password',
+      ],
       ['/backchannel', 'is not an absolute URI'],
-    ])('refuses %s as invalid_client_metadata and stores nothing', async (uri, problem) => {
-      const { run, state, validateDestination } = await registerWith({
-        backchannel_logout_uri: uri,
-      });
-      const error = await run().catch((caught: unknown) => caught);
-      expect(error).toBeInstanceOf(InvalidClientMetadataError);
-      expect((error as { errorDescription?: string }).errorDescription).toBe(
-        `backchannel_logout_uri ${problem}`
-      );
-      expect(state.createdClients).toHaveLength(0);
-      expect(validateDestination).not.toHaveBeenCalled();
-    });
+    ])(
+      'refuses %s as invalid_client_metadata and stores nothing',
+      async (uri, problem) => {
+        const { run, state, validateDestination } = await registerWith({
+          backchannel_logout_uri: uri,
+        });
+        const error = await run().catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(InvalidClientMetadataError);
+        expect((error as { errorDescription?: string }).errorDescription).toBe(
+          `backchannel_logout_uri ${problem}`
+        );
+        expect(state.createdClients).toHaveLength(0);
+        expect(validateDestination).not.toHaveBeenCalled();
+      }
+    );
 
     it.each([
       'https://127.0.0.1/backchannel',
@@ -819,8 +905,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       'https://[::1]/backchannel',
       'https://internal.example/backchannel',
     ])('refuses %s, whose address the egress client refuses', async (uri) => {
-      const { run, state } = await registerWith({ backchannel_logout_uri: uri }, () =>
-        egressRefusal()
+      const { run, state } = await registerWith(
+        { backchannel_logout_uri: uri },
+        () => egressRefusal()
       );
       const error = await run().catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(InvalidClientMetadataError);
@@ -921,7 +1008,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
           client_name: 'Claims to be ours',
           redirect_uris: ['https://app.example.com/cb'],
           first_party_profile: 'native_backend',
-          first_party_policy: { flows: ['login', 'register'], pkce_required: false },
+          first_party_policy: {
+            flows: ['login', 'register'],
+            pkce_required: false,
+          },
           first_party_reason: 'trust me',
           firstPartyProfile: 'web_redirect',
         },
@@ -1003,7 +1093,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       dynamicRegistrationAllowedScopes: [],
       policiesVersion: 0,
     });
-    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(current);
+    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
+      current
+    );
     await registerRoute(fastify);
 
     const { reply } = createReply();
@@ -1025,16 +1117,25 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
   });
 
   it('keeps the empty allowlist of a realm that has its policies: the environment only seeds (#516)', async () => {
-    const { fastify, ctx } = createFastifyStub({ dynamicRegistrationAllowedScopes: [] });
+    const { fastify, ctx } = createFastifyStub({
+      dynamicRegistrationAllowedScopes: [],
+    });
     (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
-      testRealm({ id: 'realm-1', dynamicRegistrationAllowedScopes: [], policiesVersion: 3 })
+      testRealm({
+        id: 'realm-1',
+        dynamicRegistrationAllowedScopes: [],
+        policiesVersion: 3,
+      })
     );
     await registerRoute(fastify);
 
     const { reply } = createReply();
     const result = (await defined(ctx.handler)(
       {
-        body: { redirect_uris: ['https://app.example/cb'], scope: 'openid profile' },
+        body: {
+          redirect_uris: ['https://app.example/cb'],
+          scope: 'openid profile',
+        },
         ip: '127.0.0.1',
         headers: {},
       },
@@ -1051,7 +1152,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     // operator set since must not be overwritten by the first-use seed.
     const { fastify, ctx, state } = createFastifyStub();
     (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
-      testRealm({ id: 'realm-tenant', dynamicRegistrationAllowedScopes: ['openid'] })
+      testRealm({
+        id: 'realm-tenant',
+        dynamicRegistrationAllowedScopes: ['openid'],
+      })
     );
     await registerRoute(fastify);
 
@@ -1066,12 +1170,17 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         },
         ip: '127.0.0.1',
         headers: {},
-        realm: testRealm({ id: 'realm-tenant', dynamicRegistrationAllowedScopes: [] }),
+        realm: testRealm({
+          id: 'realm-tenant',
+          dynamicRegistrationAllowedScopes: [],
+        }),
       },
       reply
     )) as Record<string, unknown>;
 
-    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-tenant');
+    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith(
+      'realm-tenant'
+    );
     expect(fastify.repositories.realms.update).not.toHaveBeenCalled();
     expect(result['scope']).toBe('openid');
     expect(state.createdClients[0]?.realmId).toBe('realm-tenant');
@@ -1081,7 +1190,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     // The resolver can still hand out the row of a realm deleted since it
     // cached it; the database no longer has it, so no client may be made.
     const { fastify, ctx, state } = createFastifyStub();
-    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(undefined);
+    (fastify.repositories.realms.findById as unknown as Mock).mockResolvedValue(
+      undefined
+    );
     await registerRoute(fastify);
 
     const handler = ctx.handler;
@@ -1160,7 +1271,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     // list `POST /api/clients` does, so it counts against the same maximum.
     const DEVELOPER = '0190a000-0000-7000-8000-00000000000a';
     const registration = {
-      body: { client_name: 'One more', redirect_uris: ['https://client.example/cb'] },
+      body: {
+        client_name: 'One more',
+        redirect_uris: ['https://client.example/cb'],
+      },
       ip: '127.0.0.1',
       headers: {},
     };
@@ -1175,26 +1289,31 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
     it('refuses an attributed registration once the developer owns the maximum', async () => {
       const { fastify, ctx, state } = createFastifyStub();
-      (fastify.repositories.oauthClients.countByDeveloper as unknown as Mock).mockResolvedValue(3);
+      (
+        fastify.repositories.oauthClients.countByDeveloper as unknown as Mock
+      ).mockResolvedValue(3);
       resolveDeveloperId.mockResolvedValueOnce(DEVELOPER);
 
       await expect(register(fastify, ctx)).rejects.toThrow(ForbiddenError);
       // Counted in the request's realm (#489): the developer's clients of
       // another realm are not this realm's maximum.
-      expect(fastify.repositories.oauthClients.countByDeveloper).toHaveBeenCalledWith(
-        'realm-1',
-        DEVELOPER
-      );
+      expect(
+        fastify.repositories.oauthClients.countByDeveloper
+      ).toHaveBeenCalledWith('realm-1', DEVELOPER);
       expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
       expect(state.createdClients).toHaveLength(0);
     });
 
     it('does not count an anonymous registration, which belongs to no developer', async () => {
       const { fastify, ctx, state } = createFastifyStub();
-      (fastify.repositories.oauthClients.countByDeveloper as unknown as Mock).mockResolvedValue(3);
+      (
+        fastify.repositories.oauthClients.countByDeveloper as unknown as Mock
+      ).mockResolvedValue(3);
 
       await register(fastify, ctx);
-      expect(fastify.repositories.oauthClients.countByDeveloper).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oauthClients.countByDeveloper
+      ).not.toHaveBeenCalled();
       expect(state.createdClients).toHaveLength(1);
     });
   });
@@ -1202,7 +1321,11 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
   describe('an agent owner is a verified account (ADR-015 Decision 8, #846)', () => {
     const DEVELOPER = '0190a000-0000-7000-8000-00000000000b';
 
-    async function register(fastify: FastifyInstance, ctx: TestContext, isAgent: boolean) {
+    async function register(
+      fastify: FastifyInstance,
+      ctx: TestContext,
+      isAgent: boolean
+    ) {
       await registerRoute(fastify);
       const handler = ctx.handler;
       if (!handler) throw new Error('Handler missing');
@@ -1230,7 +1353,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
         { realmId: 'realm-1', userId: DEVELOPER },
         'client_registration'
       );
-      expect(state.createdClients[0]).toMatchObject({ isAgent: true, developerId: DEVELOPER });
+      expect(state.createdClients[0]).toMatchObject({
+        isAgent: true,
+        developerId: DEVELOPER,
+      });
     });
 
     it('writes nothing for an owner the rule refuses', async () => {
@@ -1242,7 +1368,9 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
 
       const { result } = await register(fastify, ctx, true);
       await expect(result).rejects.toBeInstanceOf(ForbiddenError);
-      expect(fastify.repositories.oauthClients.countByDeveloper).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oauthClients.countByDeveloper
+      ).not.toHaveBeenCalled();
       expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
       expect(state.createdClients).toHaveLength(0);
       // The refusal's own event is the rule's (user.agent_ownership_refused);
@@ -1256,7 +1384,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const { result } = await register(fastify, ctx, true);
       await result;
       expect(assertOwner).not.toHaveBeenCalled();
-      expect(state.createdClients[0]).toMatchObject({ isAgent: true, developerId: null });
+      expect(state.createdClients[0]).toMatchObject({
+        isAgent: true,
+        developerId: null,
+      });
     });
 
     it('checks no one for an attributed client that is no agent', async () => {
@@ -1266,7 +1397,10 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
       const { result } = await register(fastify, ctx, false);
       await result;
       expect(assertOwner).not.toHaveBeenCalled();
-      expect(state.createdClients[0]).toMatchObject({ isAgent: false, developerId: DEVELOPER });
+      expect(state.createdClients[0]).toMatchObject({
+        isAgent: false,
+        developerId: DEVELOPER,
+      });
     });
   });
 });

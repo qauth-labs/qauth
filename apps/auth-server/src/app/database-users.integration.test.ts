@@ -6,7 +6,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -14,7 +22,10 @@ import {
   adminCallHeaders,
   signBoundAccessToken,
 } from '../testing/admin-dpop';
-import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
+import {
+  fixturePluginMethod,
+  fixturePluginPackages,
+} from '../testing/auth-method-plugins';
 import {
   createDatabaseUsers,
   databaseUrlAs,
@@ -44,7 +55,10 @@ import {
   signInWithPassword,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER, SIGNER_SERVICE } from '../testing/service-role-env';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 import { serverJobs } from './jobs';
 import { SERVICE_ROLE_NAMES, type ServiceRole } from './service-roles';
@@ -119,7 +133,9 @@ const DEPLOYMENT_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
 });
 
 /** The plugin package's stand-in, for every process that loads plugins. */
-function authMethodPlugins(): NonNullable<BootAuthServerOptions['authMethodPlugins']> {
+function authMethodPlugins(): NonNullable<
+  BootAuthServerOptions['authMethodPlugins']
+> {
   return {
     ...fixturePluginPackages({
       [PLUGIN_PACKAGE]: {
@@ -176,8 +192,16 @@ describe('each service role on a database user of its own (#498)', () => {
     // grants. The last two give a role's user and the signer's one user.
     const owner = infra.postgres.connectionString;
     await grantDatabaseUsers(owner, USERS);
-    await grantDatabaseUsers(owner, { ...USERS, web: WEB_SIGNER, signer: WEB_SIGNER });
-    await grantDatabaseUsers(owner, { ...USERS, api: API_SIGNER, signer: API_SIGNER });
+    await grantDatabaseUsers(owner, {
+      ...USERS,
+      web: WEB_SIGNER,
+      signer: WEB_SIGNER,
+    });
+    await grantDatabaseUsers(owner, {
+      ...USERS,
+      api: API_SIGNER,
+      signer: API_SIGNER,
+    });
 
     // The signer first, as a deployment starts it. One at a time: each boot
     // sets the process environment its app reads.
@@ -185,14 +209,22 @@ describe('each service role on a database user of its own (#498)', () => {
     await boot('web', ['web'], USERS.web);
     await boot('api', ['api'], USERS.api);
     // With its admin API's listener (#511).
-    await boot('admin', ['admin'], USERS.admin, {}, { adminListener: async () => ({}) });
+    await boot(
+      'admin',
+      ['admin'],
+      USERS.admin,
+      {},
+      { adminListener: async () => ({}) }
+    );
     await boot('delivery', ['delivery'], USERS.delivery);
     await boot('web+signer', ['web', 'signer'], WEB_SIGNER);
     await boot('api+signer', ['api', 'signer'], API_SIGNER);
   }, 300_000);
 
   afterAll(async () => {
-    await Promise.all([...processes.values()].map(async ({ server }) => server.close()));
+    await Promise.all(
+      [...processes.values()].map(async ({ server }) => server.close())
+    );
     await fixture?.close();
     await infra?.teardown();
   });
@@ -223,7 +255,9 @@ describe('each service role on a database user of its own (#498)', () => {
       SERVICE_ROLES: roles.join(','),
     };
     const withoutKeys = Object.fromEntries(
-      Object.entries(base).filter(([key]) => key !== 'KEK' && key !== 'JWT_PRIVATE_KEY')
+      Object.entries(base).filter(
+        ([key]) => key !== 'KEK' && key !== 'JWT_PRIVATE_KEY'
+      )
     );
     const environment = roles.includes('signer')
       ? { ...base, ...SIGNER_LISTENER }
@@ -246,7 +280,8 @@ describe('each service role on a database user of its own (#498)', () => {
   /** The default realm, as the owner's fixture process reads it. */
   async function defaultRealm(): Promise<{ id: string; issuer: string }> {
     if (!fixture) throw new Error('no fixture');
-    const realm = await fixture.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await fixture.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('the default realm was not booted');
     return { id: realm.id, issuer: realm.issuer };
   }
@@ -278,30 +313,35 @@ describe('each service role on a database user of its own (#498)', () => {
     expectNoPermissionError();
   });
 
-  it.each(SERVICE_ROLE_NAMES)('runs each job of %s once on its own user', async (name) => {
-    const app = role(name);
-    const jobs = serverJobs(app, {}, [name]);
-    for (const job of jobs) {
-      await expect(
-        job.run({
-          signal: new AbortController().signal,
-          now: () => Date.now(),
-          log: app.log.child({ job: job.name }),
-        }),
-        job.name
-      ).resolves.toBeUndefined();
+  it.each(SERVICE_ROLE_NAMES)(
+    'runs each job of %s once on its own user',
+    async (name) => {
+      const app = role(name);
+      const jobs = serverJobs(app, {}, [name]);
+      for (const job of jobs) {
+        await expect(
+          job.run({
+            signal: new AbortController().signal,
+            now: () => Date.now(),
+            log: app.log.child({ job: job.name }),
+          }),
+          job.name
+        ).resolves.toBeUndefined();
+      }
+      expectNoPermissionError();
     }
-    expectNoPermissionError();
-  });
+  );
 
   it('signs a person in, runs the code flow and uses its tokens, each step on the users of its roles', async () => {
     if (!fixture) throw new Error('no fixture');
-    const realm = await fixture.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await fixture.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('the default realm was not booted');
     await fixture.app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: CLIENT_ID,
-      clientSecretHash: await fixture.app.passwordHasher.hashPassword(CLIENT_SECRET),
+      clientSecretHash:
+        await fixture.app.passwordHasher.hashPassword(CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Roles app',
       redirectUris: [REDIRECT_URI],
@@ -310,7 +350,10 @@ describe('each service role on a database user of its own (#498)', () => {
       enabled: true,
       requirePkce: true,
     });
-    const clientCredentials = { client_id: CLIENT_ID, client_secret: CLIENT_SECRET };
+    const clientCredentials = {
+      client_id: CLIENT_ID,
+      client_secret: CLIENT_SECRET,
+    };
 
     // web writes the account, with the rows a hosted registration writes.
     const web = role('web+signer');
@@ -334,12 +377,14 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = authorize.headers['location'];
-    if (typeof location !== 'string') throw new Error('authorize did not redirect');
+    if (typeof location !== 'string')
+      throw new Error('authorize did not redirect');
     if (leadsToCeremonyPage(authorize)) {
       location = await allowConsentStep(web, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
 
     // api redeems the code and refreshes the tokens.
     const api = role('api+signer');
@@ -356,7 +401,9 @@ describe('each service role on a database user of its own (#498)', () => {
       }),
     });
     expect(redeemed.statusCode, redeemed.body).toBe(200);
-    const first = json<{ access_token: string; refresh_token: string }>(redeemed);
+    const first = json<{ access_token: string; refresh_token: string }>(
+      redeemed
+    );
     const refreshed = await api.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -368,7 +415,9 @@ describe('each service role on a database user of its own (#498)', () => {
       }),
     });
     expect(refreshed.statusCode, refreshed.body).toBe(200);
-    const tokens = json<{ access_token: string; refresh_token: string }>(refreshed);
+    const tokens = json<{ access_token: string; refresh_token: string }>(
+      refreshed
+    );
 
     // api alone, on its own user: introspection, userinfo and revocation.
     const apiAlone = role('api');
@@ -443,11 +492,17 @@ describe('each service role on a database user of its own (#498)', () => {
     const registered = await api.inject({
       method: 'POST',
       url: '/oauth/register',
-      payload: { client_name: 'Roles DCR', redirect_uris: ['https://dcr.example.com/callback'] },
+      payload: {
+        client_name: 'Roles DCR',
+        redirect_uris: ['https://dcr.example.com/callback'],
+      },
     });
     expect(registered.statusCode, registered.body).toBe(201);
 
-    for (const url of ['/.well-known/openid-configuration', '/.well-known/jwks.json']) {
+    for (const url of [
+      '/.well-known/openid-configuration',
+      '/.well-known/jwks.json',
+    ]) {
       const response = await api.inject({ method: 'GET', url });
       expect(response.statusCode, `${url}: ${response.body}`).toBe(200);
     }
@@ -484,7 +539,9 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     expect(created.statusCode, created.body).toBe(201);
     const clientRowId = json<{ id: string }>(created).id;
-    expect((await call('GET', `${DEVELOPER}/clients`, portal)).statusCode).toBe(200);
+    expect((await call('GET', `${DEVELOPER}/clients`, portal)).statusCode).toBe(
+      200
+    );
 
     // Static API keys are for a development client in a development realm.
     await fixture.app.dbPool.query(
@@ -500,13 +557,20 @@ describe('each service role on a database user of its own (#498)', () => {
     const minted = await call('POST', keys, portal, { name: 'roles key' });
     expect(minted.statusCode, minted.body).toBe(201);
     expect((await call('GET', keys, portal)).statusCode).toBe(200);
-    const revoked = await call('DELETE', `${keys}/${json<{ id: string }>(minted).id}`, portal);
+    const revoked = await call(
+      'DELETE',
+      `${keys}/${json<{ id: string }>(minted).id}`,
+      portal
+    );
     expect(revoked.statusCode, revoked.body).toBe(200);
 
     // The account API, with a token the account console's backend holds.
-    await fixture.app.repositories.oauthConsents.upsertGrant(realm.id, userId, clientRowId, [
-      'openid',
-    ]);
+    await fixture.app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      clientRowId,
+      ['openid']
+    );
     const account = await signTestAccessToken(
       fixture.app,
       { id: realm.id },
@@ -521,8 +585,13 @@ describe('each service role on a database user of its own (#498)', () => {
     const consents = await call('GET', `${ACCOUNT}/consents`, account);
     expect(consents.statusCode, consents.body).toBe(200);
     const [consent] = json<{ items: { id: string }[] }>(consents).items;
-    if (consent === undefined) throw new Error('the account API listed no consent');
-    const withdrawn = await call('DELETE', `${ACCOUNT}/consents/${consent.id}`, account);
+    if (consent === undefined)
+      throw new Error('the account API listed no consent');
+    const withdrawn = await call(
+      'DELETE',
+      `${ACCOUNT}/consents/${consent.id}`,
+      account
+    );
     expect(withdrawn.statusCode, withdrawn.body).toBe(204);
 
     // The sign-in methods, and the password change (#1107): its current
@@ -547,7 +616,9 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
     const session = {
-      sid: await signedInSession(fixture.app, realm.id, userId, { authTime: signedInAt }),
+      sid: await signedInSession(fixture.app, realm.id, userId, {
+        authTime: signedInAt,
+      }),
     };
     const freshlySignedIn = await signTestAccessToken(
       fixture.app,
@@ -566,7 +637,10 @@ describe('each service role on a database user of its own (#498)', () => {
       method: 'POST',
       url: `${ACCOUNT}/password/change`,
       headers: { authorization: `Bearer ${freshlySignedIn}` },
-      payload: { currentPassword: E2E_PASSWORD, newPassword: 'Copper-Heron-Lattice-Orchard-81' },
+      payload: {
+        currentPassword: E2E_PASSWORD,
+        newPassword: 'Copper-Heron-Lattice-Orchard-81',
+      },
     });
     expect(changed.statusCode, changed.body).toBe(204);
 
@@ -595,15 +669,15 @@ describe('each service role on a database user of its own (#498)', () => {
         sign_counter_regressed_at: null,
       },
     });
-    await fixture.app.dbPool.query('UPDATE user_credentials SET new_until = $2 WHERE id = $1', [
-      passkey.id,
-      Date.now() + 86_400_000,
-    ]);
+    await fixture.app.dbPool.query(
+      'UPDATE user_credentials SET new_until = $2 WHERE id = $1',
+      [passkey.id, Date.now() + 86_400_000]
+    );
     const passkeys = await call('GET', `${ACCOUNT}/passkeys`, account);
     expect(passkeys.statusCode, passkeys.body).toBe(200);
-    expect(json<{ items: { id: string }[] }>(passkeys).items.map((item) => item.id)).toEqual([
-      passkey.id,
-    ]);
+    expect(
+      json<{ items: { id: string }[] }>(passkeys).items.map((item) => item.id)
+    ).toEqual([passkey.id]);
     const one = await call('GET', `${ACCOUNT}/passkeys/${passkey.id}`, account);
     expect(one.statusCode, one.body).toBe(200);
     const renamed = await api.inject({
@@ -617,7 +691,11 @@ describe('each service role on a database user of its own (#498)', () => {
       payload: JSON.stringify({ nickname: 'Pixel' }),
     });
     expect(renamed.statusCode, renamed.body).toBe(200);
-    const removed = await call('DELETE', `${ACCOUNT}/passkeys/${passkey.id}`, freshlySignedIn);
+    const removed = await call(
+      'DELETE',
+      `${ACCOUNT}/passkeys/${passkey.id}`,
+      freshlySignedIn
+    );
     expect(removed.statusCode, removed.body).toBe(204);
 
     // The linked accounts (#670): the list, which names the provider, and the
@@ -627,12 +705,22 @@ describe('each service role on a database user of its own (#498)', () => {
       realmId: realm.id,
       providerType: UPSTREAM_TYPE,
       externalSub: 'roles-upstream-subject',
-      credentialData: { kind: 'upstream', iss: 'https://work.example', verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: 'https://work.example',
+        verified: true,
+      },
     });
     const accounts = await call('GET', `${ACCOUNT}/linked-accounts`, account);
     expect(accounts.statusCode, accounts.body).toBe(200);
     expect(json(accounts)).toMatchObject({
-      items: [{ id: upstream.id, provider: UPSTREAM_TYPE, providerName: 'Example Work' }],
+      items: [
+        {
+          id: upstream.id,
+          provider: UPSTREAM_TYPE,
+          providerName: 'Example Work',
+        },
+      ],
     });
     const removedAccount = await call(
       'DELETE',
@@ -640,7 +728,10 @@ describe('each service role on a database user of its own (#498)', () => {
       freshlySignedIn
     );
     expect(removedAccount.statusCode, removedAccount.body).toBe(204);
-    await fixture.app.repositories.realmUpstreamProviders.delete(realm.id, UPSTREAM_TYPE);
+    await fixture.app.repositories.realmUpstreamProviders.delete(
+      realm.id,
+      UPSTREAM_TYPE
+    );
 
     // The wallets (#1507): the list, and the removal of one, on api alone.
     const wallet = await fixture.app.repositories.userCredentials.create({
@@ -660,10 +751,14 @@ describe('each service role on a database user of its own (#498)', () => {
     });
     const wallets = await call('GET', `${ACCOUNT}/wallets`, account);
     expect(wallets.statusCode, wallets.body).toBe(200);
-    expect(json<{ items: { id: string }[] }>(wallets).items.map((item) => item.id)).toEqual([
-      wallet.id,
-    ]);
-    const unlinked = await call('DELETE', `${ACCOUNT}/wallets/${wallet.id}`, freshlySignedIn);
+    expect(
+      json<{ items: { id: string }[] }>(wallets).items.map((item) => item.id)
+    ).toEqual([wallet.id]);
+    const unlinked = await call(
+      'DELETE',
+      `${ACCOUNT}/wallets/${wallet.id}`,
+      freshlySignedIn
+    );
     expect(unlinked.statusCode, unlinked.body).toBe(204);
 
     // The deletion and its preview (#692), last: the api role's user may
@@ -693,12 +788,18 @@ describe('each service role on a database user of its own (#498)', () => {
       amr: ['pwd'],
       sid: signedIn.id,
     };
-    const deleting = await signTestAccessToken(fixture.app, { id: realm.id }, claims);
+    const deleting = await signTestAccessToken(
+      fixture.app,
+      { id: realm.id },
+      claims
+    );
     const deleted = await call('POST', `${ACCOUNT}/deletion`, deleting, {
       confirmation: 'delete-account',
     });
     expect(deleted.statusCode, deleted.body).toBe(204);
-    expect(await fixture.app.repositories.users.findById(realm.id, userId)).toBeUndefined();
+    expect(
+      await fixture.app.repositories.users.findById(realm.id, userId)
+    ).toBeUndefined();
     expectNoPermissionError();
   });
 
@@ -706,11 +807,15 @@ describe('each service role on a database user of its own (#498)', () => {
     if (!fixture) throw new Error('no fixture');
     const realm = await defaultRealm();
     const adminApi = processes.get('admin')?.server.admin;
-    if (adminApi === undefined) throw new Error('the admin listener was not booted');
+    if (adminApi === undefined)
+      throw new Error('the admin listener was not booted');
     // An administrator of the realm, and a DPoP-bound admin token the
     // signer minted for them (#520).
     const userId = (
-      await fixture.app.repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await fixture.app.repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await fixture.app.repositories.adminGrants.create({
       userId,
@@ -733,7 +838,10 @@ describe('each service role on a database user of its own (#498)', () => {
       adminApi.inject({
         method,
         url,
-        headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
+        headers: {
+          ...(await adminCallHeaders(token, method, url)),
+          ...headers,
+        },
         ...(payload === undefined ? {} : { payload }),
       });
 
@@ -753,9 +861,14 @@ describe('each service role on a database user of its own (#498)', () => {
     const approvalId = json<{ id: string }>(filed).id;
     const read = await send('GET', `${approvals}/${approvalId}`);
     expect(read.statusCode, read.body).toBe(200);
-    const cancelled = await send('POST', `${approvals}/${approvalId}/cancel`, undefined, {
-      'if-match': '"pending.0"',
-    });
+    const cancelled = await send(
+      'POST',
+      `${approvals}/${approvalId}/cancel`,
+      undefined,
+      {
+        'if-match': '"pending.0"',
+      }
+    );
     expect(cancelled.statusCode, cancelled.body).toBe(200);
     expect(cancelled.json()).toMatchObject({ status: 'cancelled' });
 
@@ -765,7 +878,10 @@ describe('each service role on a database user of its own (#498)', () => {
     // (it holds no SELECT on user_credentials and no UPDATE on users), and
     // records user.verified in the event store.
     const account = (
-      await fixture.app.repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await fixture.app.repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     const verifyFiled = await send('POST', approvals, {
       operation: 'users.verify',
@@ -775,7 +891,8 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(verifyFiled.statusCode, verifyFiled.body).toBe(201);
     const verifyApproval = json<{ id: string }>(verifyFiled).id;
     // Imported once the boots reset the modules.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     const engine = await import('./admin/approvals/engine');
     const test = createTestApprovalFactor();
     const approver = { realmId: realm.id, accountId: userId };
@@ -788,7 +905,11 @@ describe('each service role on a database user of its own (#498)', () => {
     // Approved as the approval page approves (#617): on the web process, on
     // its own user, which reads and decides the approval and appends its
     // audit row through the functions of migration 0093 alone.
-    const { challenge } = await engine.startApproval(role('web'), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      role('web'),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(role('web'), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
@@ -814,7 +935,10 @@ describe('each service role on a database user of its own (#498)', () => {
     // unredeemed code spent, its registry row deleted and a back-channel
     // logout notice written for the client with a logout URI.
     const doomed = (
-      await fixture.app.repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await fixture.app.repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     const { rows: rp } = await fixture.app.dbPool.query<{ id: string }>(
       `INSERT INTO oauth_clients
@@ -847,7 +971,11 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(deleteFiled.statusCode, deleteFiled.body).toBe(201);
     const deleteApproval = json<{ id: string }>(deleteFiled).id;
     const deleteDecision = { ...decision, approvalId: deleteApproval };
-    const deleteChallenge = await engine.startApproval(role('web'), test.factor, deleteDecision);
+    const deleteChallenge = await engine.startApproval(
+      role('web'),
+      test.factor,
+      deleteDecision
+    );
     await engine.completeApproval(role('web'), test.factor, {
       ...deleteDecision,
       response: test.answer(deleteChallenge.challenge, approver),
@@ -866,15 +994,23 @@ describe('each service role on a database user of its own (#498)', () => {
       },
     });
     expect(deleted.statusCode, deleted.body).toBe(204);
-    expect(await fixture.app.repositories.users.findById(realm.id, doomed)).toBeUndefined();
-    const notices = await fixture.app.dbPool.query<{ client_id: string; data: { sid: string } }>(
+    expect(
+      await fixture.app.repositories.users.findById(realm.id, doomed)
+    ).toBeUndefined();
+    const notices = await fixture.app.dbPool.query<{
+      client_id: string;
+      data: { sid: string };
+    }>(
       `SELECT client_id, data FROM events
         WHERE realm_id = $1 AND subject_id = $2
           AND type = 'urn:qauth:event:user.client_session_ended:v1-rc.0'`,
       [realm.id, doomed]
     );
     expect(notices.rows).toEqual([
-      { client_id: 'roles-rp', data: expect.objectContaining({ sid: defined(session[0]).id }) },
+      {
+        client_id: 'roles-rp',
+        data: expect.objectContaining({ sid: defined(session[0]).id }),
+      },
     ]);
 
     // The realm's keys (#1510): the admin user reads what they are, from
@@ -886,7 +1022,12 @@ describe('each service role on a database user of its own (#498)', () => {
          FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS right_name`,
       [USERS.admin]
     );
-    expect(rights.map(({ held }) => held)).toEqual([false, false, false, false]);
+    expect(rights.map(({ held }) => held)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(role('admin').keyRotation).toBeNull();
     const keys = await send('GET', `/admin/v1-rc.0/realms/${realm.id}/keys`);
     expect(keys.statusCode, keys.body).toBe(200);
@@ -895,15 +1036,27 @@ describe('each service role on a database user of its own (#498)', () => {
     }>(keys)
       .purposes.find(({ purpose }) => purpose === 'token_signing')
       ?.keys.find(({ status }) => status === 'active');
-    if (signing === undefined) throw new Error('the realm has no active token key');
+    if (signing === undefined)
+      throw new Error('the realm has no active token key');
     const keyUrl = `/admin/v1-rc.0/realms/${realm.id}/keys/${signing.kid}`;
     /** File `operation` as the admin, approved by them alone on the web process. */
-    const approved = async (operation: string, params?: Record<string, string>) => {
-      const request = await send('POST', approvals, { operation, params, body: {} });
+    const approved = async (
+      operation: string,
+      params?: Record<string, string>
+    ) => {
+      const request = await send('POST', approvals, {
+        operation,
+        params,
+        body: {},
+      });
       expect(request.statusCode, request.body).toBe(201);
       const { id } = json<{ id: string }>(request);
       const asked = { ...decision, approvalId: id };
-      const started = await engine.startApproval(role('web'), test.factor, asked);
+      const started = await engine.startApproval(
+        role('web'),
+        test.factor,
+        asked
+      );
       await engine.completeApproval(role('web'), test.factor, {
         ...asked,
         response: test.answer(started.challenge, approver),
@@ -928,7 +1081,10 @@ describe('each service role on a database user of its own (#498)', () => {
     // The realm-wide sign-out (#1510), run to its end as the admin user: the
     // tokens and codes in the call, the sessions after it.
     const signedIn = (
-      await fixture.app.repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await fixture.app.repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await fixture.app.dbPool.query(
       `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at) VALUES ($1, $2, $3, $4)`,
@@ -959,9 +1115,9 @@ describe('each service role on a database user of its own (#498)', () => {
         headers: await adminCallHeaders(token, 'GET', sessions),
       });
       expect(listedSessions.statusCode, listedSessions.body).toBe(200);
-      const own = json<{ items: { user: { id: string } }[] }>(listedSessions).items.filter(
-        ({ user }) => user.id === signedIn
-      );
+      const own = json<{ items: { user: { id: string } }[] }>(
+        listedSessions
+      ).items.filter(({ user }) => user.id === signedIn);
       expect(own, state).toHaveLength(count);
     }
 
@@ -979,7 +1135,10 @@ describe('each service role on a database user of its own (#498)', () => {
       const preflight = await role(name).inject({
         method: 'OPTIONS',
         url: '/oauth/token',
-        headers: { origin: 'https://app.example.com', 'access-control-request-method': 'POST' },
+        headers: {
+          origin: 'https://app.example.com',
+          'access-control-request-method': 'POST',
+        },
       });
       expect(preflight.statusCode, `${name}: ${preflight.body}`).toBe(404);
     }
@@ -988,12 +1147,14 @@ describe('each service role on a database user of its own (#498)', () => {
 
   it('answers what needs the signer on a process without it with 503, not a database error', async () => {
     if (!fixture) throw new Error('no fixture');
-    const realm = await fixture.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await fixture.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('the default realm was not booted');
     await fixture.app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: MACHINE_CLIENT_ID,
-      clientSecretHash: await fixture.app.passwordHasher.hashPassword(CLIENT_SECRET),
+      clientSecretHash:
+        await fixture.app.passwordHasher.hashPassword(CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Roles machine client',
       redirectUris: [],
@@ -1015,10 +1176,15 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(token.statusCode, token.body).toBe(503);
     // The failure ladder, which the password change counts on, needs a key
     // derived from the realm's cookie key.
-    const userId = await registerPasswordAccount(role('web+signer'), 'no-signer@example.test');
+    const userId = await registerPasswordAccount(
+      role('web+signer'),
+      'no-signer@example.test'
+    );
     const signedInAt = (Math.floor(Date.now() / 1000) - 5) * 1000;
     const session = {
-      sid: await signedInSession(fixture.app, realm.id, userId, { authTime: signedInAt }),
+      sid: await signedInSession(fixture.app, realm.id, userId, {
+        authTime: signedInAt,
+      }),
     };
     const freshlySignedIn = await signTestAccessToken(
       fixture.app,
@@ -1037,21 +1203,29 @@ describe('each service role on a database user of its own (#498)', () => {
       method: 'POST',
       url: `${ACCOUNT}/password/change`,
       headers: { authorization: `Bearer ${freshlySignedIn}` },
-      payload: { currentPassword: E2E_PASSWORD, newPassword: 'Copper-Heron-Lattice-Orchard-81' },
+      payload: {
+        currentPassword: E2E_PASSWORD,
+        newPassword: 'Copper-Heron-Lattice-Orchard-81',
+      },
     });
     expect(changed.statusCode, changed.body).toBe(503);
 
     const web = role('web');
     // A session cookie is checked with the realm's cookie key too: one that
     // cannot be checked is not answered as an invalid one.
-    const jar = await signInWithPassword(role('web+signer'), 'no-signer@example.test');
+    const jar = await signInWithPassword(
+      role('web+signer'),
+      'no-signer@example.test'
+    );
     const unchecked = await web.inject({
       method: 'GET',
       url: '/device',
       headers: { cookie: jar.header() as string },
     });
     expect(unchecked.statusCode, unchecked.body).toBe(503);
-    expect((await probeBrowserSession(web, new CookieJar())).signedIn).toBe(false);
+    expect((await probeBrowserSession(web, new CookieJar())).signedIn).toBe(
+      false
+    );
     expectNoPermissionError();
   });
 });

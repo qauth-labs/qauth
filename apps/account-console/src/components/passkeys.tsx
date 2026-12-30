@@ -1,11 +1,23 @@
-import { Alert, Button, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction, useResumedResult } from './account-action';
+import {
+  ActionOutcome,
+  useAccountAction,
+  useResumedResult,
+} from './account-action';
 import {
   type ConsolePasskey,
   type ConsolePasskeys,
@@ -68,7 +80,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * zone once the page runs in their browser, in UTC in the server's render
  * (which knows no reader's zone), so the two renders agree when it hydrates.
  */
-function PasskeyTime({ at, withTime }: { readonly at: string; readonly withTime: boolean }) {
+function PasskeyTime({
+  at,
+  withTime,
+}: {
+  readonly at: string;
+  readonly withTime: boolean;
+}) {
   const { formatDate } = useTranslator();
   const hydrated = useHydrated();
   return (
@@ -77,7 +95,9 @@ function PasskeyTime({ at, withTime }: { readonly at: string; readonly withTime:
         year: 'numeric',
         month: 'short',
         day: 'numeric',
-        ...(withTime ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}),
+        ...(withTime
+          ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }
+          : {}),
         ...(hydrated ? {} : { timeZone: 'UTC' }),
       })}
     </time>
@@ -90,15 +110,25 @@ function RefusalMessage({ result }: { readonly result: ActionResult }) {
   if (result.kind === 'refused') {
     switch (result.code) {
       case 'last_credential':
-        return <Alert variant="error">{t('account.passkeys.last-credential')}</Alert>;
+        return (
+          <Alert variant="error">{t('account.passkeys.last-credential')}</Alert>
+        );
       case 'second_factor_required':
-        return <Alert variant="error">{t('account.passkeys.second-factor-required')}</Alert>;
+        return (
+          <Alert variant="error">
+            {t('account.passkeys.second-factor-required')}
+          </Alert>
+        );
       case 'not_found':
-        return <Alert variant="info">{t('account.passkeys.already-removed')}</Alert>;
+        return (
+          <Alert variant="info">{t('account.passkeys.already-removed')}</Alert>
+        );
       case 'precondition_failed':
         return <Alert variant="warning">{t('account.passkeys.changed')}</Alert>;
       case 'passkeys_unavailable':
-        return <Alert variant="error">{t('account.passkeys.unavailable')}</Alert>;
+        return (
+          <Alert variant="error">{t('account.passkeys.unavailable')}</Alert>
+        );
       default:
         break;
     }
@@ -114,9 +144,15 @@ function OutcomeMessage({ outcome }: { readonly outcome: PasskeyOutcome }) {
       return (
         <Alert variant="success">
           {outcome.nicknames.length === 1
-            ? t('account.passkeys.added', { passkey: outcome.nicknames[0] ?? '' })
-            : t('account.passkeys.added-several', { count: outcome.nicknames.length })}
-          {outcome.firstFactor ? <> {t('account.passkeys.added.recovery-codes')}</> : null}
+            ? t('account.passkeys.added', {
+                passkey: outcome.nicknames[0] ?? '',
+              })
+            : t('account.passkeys.added-several', {
+                count: outcome.nicknames.length,
+              })}
+          {outcome.firstFactor ? (
+            <> {t('account.passkeys.added.recovery-codes')}</>
+          ) : null}
         </Alert>
       );
     case 'none-added':
@@ -145,7 +181,9 @@ function idIn(data: unknown, member: 'removed'): string | undefined {
 }
 
 /** The passkey a rename's answer names: its id and new name. */
-function renamedIn(data: unknown): { readonly id: string; readonly nickname: string } | undefined {
+function renamedIn(
+  data: unknown
+): { readonly id: string; readonly nickname: string } | undefined {
   const renamed = isRecord(data) ? data['renamed'] : undefined;
   if (!isRecord(renamed)) return undefined;
   const { id } = renamed;
@@ -192,17 +230,27 @@ function resumedOutcome(
     const done = renamedIn(renamed.data);
     return done === undefined
       ? {}
-      : { outcome: { kind: 'renamed', nickname: done.nickname }, renamed: done };
+      : {
+          outcome: { kind: 'renamed', nickname: done.nickname },
+          renamed: done,
+        };
   }
   if (removed?.kind === 'done') {
     const id = idIn(removed.data, 'removed');
     const passkey = items.find((candidate) => candidate.id === id);
     return id === undefined || passkey === undefined
       ? {}
-      : { outcome: { kind: 'removed', nickname: passkey.nickname }, removedId: id };
+      : {
+          outcome: { kind: 'removed', nickname: passkey.nickname },
+          removedId: id,
+        };
   }
-  const refused = [added, renamed, removed].find((result) => result?.kind === 'refused');
-  return refused === undefined ? {} : { outcome: { kind: 'result', result: refused } };
+  const refused = [added, renamed, removed].find(
+    (result) => result?.kind === 'refused'
+  );
+  return refused === undefined
+    ? {}
+    : { outcome: { kind: 'result', result: refused } };
 }
 
 /** One passkey: its name, its facts, and its Rename and Remove. */
@@ -307,7 +355,10 @@ function RenameDialog({
   readonly passkey: ConsolePasskey;
   readonly csrf: string;
   readonly onClose: () => void;
-  readonly onRenamed: (renamed: { readonly id: string; readonly nickname: string }) => void;
+  readonly onRenamed: (renamed: {
+    readonly id: string;
+    readonly nickname: string;
+  }) => void;
 }) {
   const { t } = useTranslator();
   const { state, run } = useAccountAction(csrf);
@@ -316,27 +367,32 @@ function RenameDialog({
   const result = state.kind === 'finished' ? state.result : undefined;
   const leaving = result?.kind === 'signInAgain';
   const pending = state.kind === 'running' || leaving;
-  const refusedName = result?.kind === 'refused' && result.code === 'validation_error';
+  const refusedName =
+    result?.kind === 'refused' && result.code === 'validation_error';
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nickname = nicknameOf(new FormData(event.currentTarget).get('nickname'));
+    const nickname = nicknameOf(
+      new FormData(event.currentTarget).get('nickname')
+    );
     if (nickname === undefined) {
       setInvalid(true);
       fieldRef.current?.focus();
       return;
     }
     setInvalid(false);
-    void run(PASSKEY_RENAME_ACTION, { passkeyId: passkey.id, nickname }).then((answer) => {
-      if (answer.kind !== 'done') {
-        if (answer.kind === 'refused' && answer.code === 'validation_error') {
-          fieldRef.current?.focus();
+    void run(PASSKEY_RENAME_ACTION, { passkeyId: passkey.id, nickname }).then(
+      (answer) => {
+        if (answer.kind !== 'done') {
+          if (answer.kind === 'refused' && answer.code === 'validation_error') {
+            fieldRef.current?.focus();
+          }
+          return;
         }
-        return;
+        const renamed = renamedIn(answer.data);
+        if (renamed !== undefined) onRenamed(renamed);
       }
-      const renamed = renamedIn(answer.data);
-      if (renamed !== undefined) onRenamed(renamed);
-    });
+    );
   };
 
   const showInvalid = invalid || refusedName;
@@ -347,7 +403,12 @@ function RenameDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.passkeys.rename.cancel')}
           </Button>
           <Button type="submit" form="passkey-rename" loading={pending}>
@@ -363,7 +424,9 @@ function RenameDialog({
         className="flex flex-col gap-1.5"
         data-passkey-rename=""
       >
-        <Label htmlFor="passkey-nickname">{t('account.passkeys.rename.label')}</Label>
+        <Label htmlFor="passkey-nickname">
+          {t('account.passkeys.rename.label')}
+        </Label>
         <Input
           ref={fieldRef}
           id="passkey-nickname"
@@ -375,7 +438,9 @@ function RenameDialog({
           required
           disabled={pending}
           aria-describedby={
-            showInvalid ? 'passkey-nickname-help passkey-nickname-error' : 'passkey-nickname-help'
+            showInvalid
+              ? 'passkey-nickname-help passkey-nickname-error'
+              : 'passkey-nickname-help'
           }
           {...(showInvalid ? { 'aria-invalid': true } : {})}
         />
@@ -383,7 +448,11 @@ function RenameDialog({
           {t('account.passkeys.rename.help')}
         </Text>
         {showInvalid ? (
-          <Text id="passkey-nickname-error" size="sm" className="text-destructive">
+          <Text
+            id="passkey-nickname-error"
+            size="sm"
+            className="text-destructive"
+          >
             {t('account.passkeys.rename.invalid')}
           </Text>
         ) : null}
@@ -420,10 +489,13 @@ function RemoveDialog({
   const pending = state.kind === 'running' || leaving;
 
   const confirm = () => {
-    void run(PASSKEY_REMOVE_ACTION, { passkeyId: passkey.id }).then((answer) => {
-      if (answer.kind === 'done') onRemoved(true);
-      else if (answer.kind === 'refused' && answer.code === 'not_found') onRemoved(false);
-    });
+    void run(PASSKEY_REMOVE_ACTION, { passkeyId: passkey.id }).then(
+      (answer) => {
+        if (answer.kind === 'done') onRemoved(true);
+        else if (answer.kind === 'refused' && answer.code === 'not_found')
+          onRemoved(false);
+      }
+    );
   };
 
   return (
@@ -434,23 +506,41 @@ function RemoveDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.passkeys.remove.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={confirm}
+            loading={pending}
+          >
             {t('account.passkeys.remove.confirm')}
           </Button>
         </>
       }
     >
       <p>{t('account.passkeys.remove.body')}</p>
-      {result === undefined || result.kind === 'done' ? null : <RefusalMessage result={result} />}
+      {result === undefined || result.kind === 'done' ? null : (
+        <RefusalMessage result={result} />
+      )}
     </Dialog>
   );
 }
 
 /** "Add a passkey": the button, which needs JavaScript, or why there is none. */
-function AddPasskey({ csrf, available }: { readonly csrf: string; readonly available: boolean }) {
+function AddPasskey({
+  csrf,
+  available,
+}: {
+  readonly csrf: string;
+  readonly available: boolean;
+}) {
   const { t } = useTranslator();
   const hydrated = useHydrated();
   const { state, run } = useAccountAction(csrf);
@@ -524,7 +614,9 @@ function PasskeyList({
   );
   const [dialog, setDialog] = useState<OpenDialog | undefined>(undefined);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(
+    () => new Map()
+  );
   const [outcome, setOutcome] = useState<PasskeyOutcome | undefined>(undefined);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const focusOutcome = useRef(false);
@@ -539,11 +631,15 @@ function PasskeyList({
 
   const shownOutcome = outcome ?? resumed.outcome ?? preview;
   const shown = passkeys.items
-    .filter((passkey) => !removed.has(passkey.id) && passkey.id !== resumed.removedId)
+    .filter(
+      (passkey) => !removed.has(passkey.id) && passkey.id !== resumed.removedId
+    )
     .map((passkey) => {
       const nickname =
         names.get(passkey.id) ??
-        (resumed.renamed?.id === passkey.id ? resumed.renamed.nickname : undefined);
+        (resumed.renamed?.id === passkey.id
+          ? resumed.renamed.nickname
+          : undefined);
       return nickname === undefined ? passkey : { ...passkey, nickname };
     });
   const onlyWayIn = !passkeys.passwordSet && shown.length === 1;
@@ -552,11 +648,20 @@ function PasskeyList({
   return (
     <>
       {shownOutcome === undefined ? null : (
-        <div ref={outcomeRef} tabIndex={-1} data-passkey-outcome="" className="outline-none">
+        <div
+          ref={outcomeRef}
+          tabIndex={-1}
+          data-passkey-outcome=""
+          className="outline-none"
+        >
           <OutcomeMessage outcome={shownOutcome} />
         </div>
       )}
-      <section aria-labelledby={headingId} className="flex flex-col gap-3" data-passkey-list="">
+      <section
+        aria-labelledby={headingId}
+        className="flex flex-col gap-3"
+        data-passkey-list=""
+      >
         <Heading level={2} id={headingId}>
           {t('account.passkeys.list.heading')}
         </Heading>
@@ -569,8 +674,12 @@ function PasskeyList({
                 key={passkey.id}
                 passkey={passkey}
                 onlyWayIn={onlyWayIn}
-                onRename={(chosen) => setDialog({ kind: 'rename', passkey: chosen })}
-                onRemove={(chosen) => setDialog({ kind: 'remove', passkey: chosen })}
+                onRename={(chosen) =>
+                  setDialog({ kind: 'rename', passkey: chosen })
+                }
+                onRemove={(chosen) =>
+                  setDialog({ kind: 'remove', passkey: chosen })
+                }
               />
             ))}
           </ul>
@@ -589,7 +698,9 @@ function PasskeyList({
           onRenamed={(renamed) => {
             // Closed first, so the focus returns to Rename; then the page says the new name.
             flushSync(close);
-            setNames((all) => new Map([...all, [renamed.id, renamed.nickname]]));
+            setNames(
+              (all) => new Map([...all, [renamed.id, renamed.nickname]])
+            );
             setOutcome({ kind: 'renamed', nickname: renamed.nickname });
           }}
         />

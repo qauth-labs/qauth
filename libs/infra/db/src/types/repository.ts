@@ -18,7 +18,11 @@ import type {
 import type { EventPosition } from '../lib/events/position';
 import type { adminAuditLog } from '../lib/schema/admin-audit';
 import type { oauthConsents } from '../lib/schema/consents';
-import type { apiKeys, oauthClients, oauthClientSecrets } from '../lib/schema/core';
+import type {
+  apiKeys,
+  oauthClients,
+  oauthClientSecrets,
+} from '../lib/schema/core';
 import type {
   AdminActorKind,
   AdminAuditOutcome,
@@ -27,9 +31,17 @@ import type {
 } from '../lib/schema/enums';
 import type { EventDeliveryStatus } from '../lib/schema/event-deliveries';
 import type { userAttributes, userCredentials } from '../lib/schema/identity';
-import type { realmKeyDenylist, realmKeys, realmPublicKeys } from '../lib/schema/keys';
+import type {
+  realmKeyDenylist,
+  realmKeys,
+  realmPublicKeys,
+} from '../lib/schema/keys';
 import type { oid4vpRequestStates } from '../lib/schema/oid4vp';
-import type { sessionClients, SessionRevokedReason, sessions } from '../lib/schema/sessions';
+import type {
+  sessionClients,
+  SessionRevokedReason,
+  sessions,
+} from '../lib/schema/sessions';
 import type {
   authorizationCodes,
   emailVerificationTokens,
@@ -227,8 +239,12 @@ export type NewApiKey = InferInsertModel<typeof apiKeys>;
 /**
  * Email verification token types
  */
-export type EmailVerificationToken = InferSelectModel<typeof emailVerificationTokens>;
-export type NewEmailVerificationToken = InferInsertModel<typeof emailVerificationTokens>;
+export type EmailVerificationToken = InferSelectModel<
+  typeof emailVerificationTokens
+>;
+export type NewEmailVerificationToken = InferInsertModel<
+  typeof emailVerificationTokens
+>;
 
 /**
  * Identity-model types (ADR-002, #228). The attribute row types carry a `Row`
@@ -240,7 +256,10 @@ export type UserCredential = InferSelectModel<typeof userCredentials>;
  * A credential for an account that exists. Never its primary identity: the
  * users repository writes that one with the account (#846).
  */
-export type NewUserCredential = Omit<InferInsertModel<typeof userCredentials>, 'isPrimary'>;
+export type NewUserCredential = Omit<
+  InferInsertModel<typeof userCredentials>,
+  'isPrimary'
+>;
 export type UserAttributeRow = InferSelectModel<typeof userAttributes>;
 export type NewUserAttributeRow = InferInsertModel<typeof userAttributes>;
 
@@ -303,7 +322,11 @@ export interface UserCredentialsRepository {
     tx?: DbClient
   ): Promise<UserCredential | undefined>;
   /** A credential of the realm by id; another realm's is answered as unknown (#489). */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<UserCredential | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<UserCredential | undefined>;
   findByRealmProviderSub(
     realmId: string,
     providerType: string,
@@ -340,7 +363,11 @@ export interface UserCredentialsRepository {
    * (migration 0070), so a role that may not read the table, the admin
    * role, reads what each proves and nothing secret. In no set order.
    */
-  findProofsByUserId(realmId: string, userId: string, tx?: DbClient): Promise<CredentialProofRow[]>;
+  findProofsByUserId(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<CredentialProofRow[]>;
 
   /**
    * The credentials of the realm's accounts `userIds`, each as the admin
@@ -413,7 +440,11 @@ export interface UserCredentialsRepository {
    * `user_credentials_for_removal` (migration 0100): the admin role holds no
    * `SELECT` on `credential_data`, and reads here nothing secret of it.
    */
-  listForRemoval(realmId: string, userId: string, tx?: DbClient): Promise<CredentialRemovalRow[]>;
+  listForRemoval(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<CredentialRemovalRow[]>;
   /**
    * Remove one passkey, authenticator app, upstream identity or wallet
    * binding of the realm's account `userId` (`users.passkeys.delete`,
@@ -428,7 +459,9 @@ export interface UserCredentialsRepository {
     userId: string,
     credentialId: string,
     tx: DbClient
-  ): Promise<{ readonly id: string; readonly providerType: string } | undefined>;
+  ): Promise<
+    { readonly id: string; readonly providerType: string } | undefined
+  >;
   /**
    * Link the enterprise ID-JAG subject `subject` of the issuer `issuer` (the
    * identifier the allowlist canonicalised) to the realm's account `userId`
@@ -461,7 +494,12 @@ export interface UserCredentialsRepository {
     credentialId: string,
     tx: DbClient
   ): Promise<
-    { readonly id: string; readonly providerType: string; readonly externalSub: string } | undefined
+    | {
+        readonly id: string;
+        readonly providerType: string;
+        readonly externalSub: string;
+      }
+    | undefined
   >;
   /**
    * The realm's links of the enterprise ID-JAG subjects `pairs`, each
@@ -471,7 +509,10 @@ export interface UserCredentialsRepository {
    */
   findIdJagSubjectLinks(
     realmId: string,
-    pairs: readonly { readonly providerType: string; readonly externalSub: string }[],
+    pairs: readonly {
+      readonly providerType: string;
+      readonly externalSub: string;
+    }[],
     tx?: DbClient
   ): Promise<IdJagSubjectLinkRow[]>;
   /**
@@ -608,25 +649,51 @@ export interface UserCredentialsRepository {
   /**
    * Set the hard action's disabled mark on the credential `(realm,
    * provider type, external_sub)` names (ADR-017 Decision 7, #615), only
-   * when it has none.
+   * when it has none. The mark starts with its owner not told
+   * ({@link recordDisabledNotice}).
+   *
+   * With `expectedPasswordHash`, only while the credential's
+   * `credential_data.password_hash` still is that hash: a password that
+   * replaced the one the caller judged stays usable.
    *
    * @returns the credential when this call set the mark; `undefined` when no
-   *   such credential exists or it was marked already
+   *   such credential exists, it was marked already, or its hash is not
+   *   `expectedPasswordHash`
    */
   setDisabledAt(
     realmId: string,
     providerType: string,
     externalSub: string,
     disabledAt: number,
-    tx?: DbClient
+    tx?: DbClient,
+    options?: { readonly expectedPasswordHash?: string }
   ): Promise<UserCredential | undefined>;
+  /**
+   * Record that the owner was told at `at` of the mark set at `disabledAt` on
+   * the credential `id`. A mark cleared or set again meanwhile is another one,
+   * whose owner was not told.
+   *
+   * @returns whether that mark still stood
+   */
+  recordDisabledNotice(
+    realmId: string,
+    id: string,
+    disabledAt: number,
+    at: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Take the TOTP time step `step` for the account (#653): `true` when this
    * call moved the last accepted step of the account's enabled TOTP up to
    * `step`; `false` when it was at `step` or later already, the TOTP is
    * disabled, or the account holds none.
    */
-  acceptTotpStep(realmId: string, userId: string, step: number, tx?: DbClient): Promise<boolean>;
+  acceptTotpStep(
+    realmId: string,
+    userId: string,
+    step: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Bind a TOTP to the account (#653), replacing the one it holds and
    * clearing its disabled mark, in one statement.
@@ -674,7 +741,11 @@ export interface UserCredentialsRepository {
    *
    * @returns the deleted credential, or `undefined` when there was none
    */
-  deleteById(realmId: string, id: string, tx?: DbClient): Promise<UserCredential | undefined>;
+  deleteById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<UserCredential | undefined>;
   /**
    * Who holds each of `externalSubs` under one provider type in the realm,
    * as `external_sub` to user id; one nobody holds is absent. One query for
@@ -775,7 +846,11 @@ export interface UserAttributesRepository {
    * (#1322): what the admin API's read of an account shows. An account of
    * another realm, and an id that is not a UUID, hold none.
    */
-  listForAccount(realmId: string, userId: string, tx?: DbClient): Promise<AccountAttributeRow[]>;
+  listForAccount(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<AccountAttributeRow[]>;
   upsertMany(
     userId: string,
     attrs: readonly UpsertUserAttributeInput[],
@@ -787,7 +862,11 @@ export interface UserAttributesRepository {
     tx?: DbClient
   ): Promise<UserAttributeRow[]>;
   /** Every row one source holds for a user, verified or not. */
-  findByUserIdAndSource(userId: string, source: string, tx?: DbClient): Promise<UserAttributeRow[]>;
+  findByUserIdAndSource(
+    userId: string,
+    source: string,
+    tx?: DbClient
+  ): Promise<UserAttributeRow[]>;
   setVerified(
     userId: string,
     source: string,
@@ -903,11 +982,20 @@ export interface RealmScopedRepository<TSelect, TInsert, TUpdate> {
   /** Create a new entity; its realm is in `data` */
   create(data: TInsert, tx?: DbClient): Promise<TSelect>;
   /** Find an entity of the realm by ID @returns Entity if found, undefined otherwise */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<TSelect | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<TSelect | undefined>;
   /** Find an entity of the realm by ID @throws NotFoundError if the realm has no such entity */
   findByIdOrThrow(realmId: string, id: string, tx?: DbClient): Promise<TSelect>;
   /** Update an entity of the realm by ID @throws NotFoundError if the realm has no such entity */
-  update(realmId: string, id: string, data: TUpdate, tx?: DbClient): Promise<TSelect>;
+  update(
+    realmId: string,
+    id: string,
+    data: TUpdate,
+    tx?: DbClient
+  ): Promise<TSelect>;
   /** Delete an entity of the realm by ID @returns True if deleted, false if not found */
   delete(realmId: string, id: string, tx?: DbClient): Promise<boolean>;
 }
@@ -924,7 +1012,12 @@ export interface RealmScopedRepository<TSelect, TInsert, TUpdate> {
  * - `other` — none of these marks: a row written by hand, or a developer's
  *   client whose developer was deleted.
  */
-export type RedirectUriSource = 'cimd' | 'operator' | 'developer' | 'dynamic' | 'other';
+export type RedirectUriSource =
+  | 'cimd'
+  | 'operator'
+  | 'developer'
+  | 'dynamic'
+  | 'other';
 
 /**
  * Why the operator's listing names a stored redirect URI: the consent screen
@@ -933,7 +1026,9 @@ export type RedirectUriSource = 'cimd' | 'operator' | 'developer' | 'dynamic' | 
  * which every registration path refuses since OAuth 2.1
  * (draft-ietf-oauth-v2-1@17 §2.3) forbids it.
  */
-export type UnshowableRedirectUriReason = RedirectTargetRefusal | 'response_parameter';
+export type UnshowableRedirectUriReason =
+  | RedirectTargetRefusal
+  | 'response_parameter';
 
 /**
  * A stored redirect URI the consent screen cannot show, or whose query
@@ -1005,7 +1100,11 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * open dynamic registration (RFC 7591) have a null `developer_id` and are
    * therefore never returned here.
    */
-  listByDeveloper(realmId: string, developerId: string, tx?: DbClient): Promise<OAuthClient[]>;
+  listByDeveloper(
+    realmId: string,
+    developerId: string,
+    tx?: DbClient
+  ): Promise<OAuthClient[]>;
 
   /**
    * One page of the OAuth clients a developer owns, newest first: the rows
@@ -1037,7 +1136,11 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * transaction `tx` ends (`SELECT … FOR UPDATE`), for a write that is
    * conditional on what it read (#524, `If-Match`).
    */
-  findByIdForUpdate(realmId: string, id: string, tx: DbClient): Promise<OAuthClient | undefined>;
+  findByIdForUpdate(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<OAuthClient | undefined>;
 
   /**
    * Find an OAuth client of the realm by ID and lock its row
@@ -1108,7 +1211,11 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * {@link listByDeveloper} would return, without loading them. Used to
    * enforce the per-developer client ceiling before a create.
    */
-  countByDeveloper(realmId: string, developerId: string, tx?: DbClient): Promise<number>;
+  countByDeveloper(
+    realmId: string,
+    developerId: string,
+    tx?: DbClient
+  ): Promise<number>;
 
   /**
    * Whether a client of the realm that `developerId` does not own names
@@ -1180,7 +1287,10 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
    * fields `resolveFirstPartyProfile` reads, so the caller names only a
    * client whose profile resolves. Never called with a value from a request.
    */
-  findPkceWaivingClients(limit: number, tx?: DbClient): Promise<NativeBackendClient[]>;
+  findPkceWaivingClients(
+    limit: number,
+    tx?: DbClient
+  ): Promise<NativeBackendClient[]>;
 
   /**
    * The `native_backend` clients whose access tokens are not DPoP-bound
@@ -1221,7 +1331,10 @@ export interface EmailVerificationTokensRepository {
   /**
    * Create a new email verification token
    */
-  create(data: NewEmailVerificationToken, tx?: DbClient): Promise<EmailVerificationToken>;
+  create(
+    data: NewEmailVerificationToken,
+    tx?: DbClient
+  ): Promise<EmailVerificationToken>;
   /**
    * Find an unused, unexpired token by its token hash, among the tokens of the
    * realm's credentials (#489): the table has no realm column, its credential
@@ -1236,11 +1349,17 @@ export interface EmailVerificationTokensRepository {
    * Mark a token as used
    */
   /** CAS single-use (#258): undefined when the token was already used. */
-  markUsed(id: string, tx?: DbClient): Promise<EmailVerificationToken | undefined>;
+  markUsed(
+    id: string,
+    tx?: DbClient
+  ): Promise<EmailVerificationToken | undefined>;
   /**
    * Invalidate all active tokens for a credential (#230: credential-keyed)
    */
-  invalidateCredentialTokens(credentialId: string, tx?: DbClient): Promise<number>;
+  invalidateCredentialTokens(
+    credentialId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Delete expired tokens
    */
@@ -1349,6 +1468,18 @@ export interface RefreshTokensRepository {
     tx?: DbClient
   ): Promise<FamilySession | undefined>;
   /**
+   * The logout-only session (#1144) of `realmId` that the refresh family is
+   * linked to, when the family's end leaves it nothing: it is not ended, and
+   * no family linked to it holds an unrevoked token that has not expired.
+   * `undefined` otherwise, for a browser's session too, which its cookie
+   * still holds.
+   */
+  findLogoutOnlySessionLeftBy(
+    realmId: string,
+    familyId: string,
+    tx?: DbClient
+  ): Promise<{ readonly id: string; readonly userId: string } | undefined>;
+  /**
    * Find all active tokens for a user
    * Returns tokens that are not revoked and not expired
    */
@@ -1370,7 +1501,11 @@ export interface RefreshTokensRepository {
    * @returns The revoked row, or `undefined` when the token was already
    *   revoked (or does not exist).
    */
-  revokeIfActive(id: string, reason: string, tx?: DbClient): Promise<RefreshToken | undefined>;
+  revokeIfActive(
+    id: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<RefreshToken | undefined>;
   /**
    * Revoke all tokens in a refresh-token family.
    *
@@ -1381,7 +1516,11 @@ export interface RefreshTokensRepository {
    *
    * @returns Count of rows whose state was changed by this call.
    */
-  revokeFamily(familyId: string, reason?: string, tx?: DbClient): Promise<number>;
+  revokeFamily(
+    familyId: string,
+    reason?: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Revoke the family an authorization code's redemption started, found
    * through the first token's `authorizationCodeId`.
@@ -1401,7 +1540,11 @@ export interface RefreshTokensRepository {
    * Revoke all active tokens for a user
    * Useful for "logout all sessions" functionality
    */
-  revokeAllForUser(userId: string, reason?: string, tx?: DbClient): Promise<void>;
+  revokeAllForUser(
+    userId: string,
+    reason?: string,
+    tx?: DbClient
+  ): Promise<void>;
   /**
    * Revoke the refresh families the given sign-ins of a user opened
    * (#1064): every unrevoked token, expired ones too, of each family of the
@@ -1469,7 +1612,11 @@ export interface RefreshTokensRepository {
    *
    * @returns Count of rows revoked by this call.
    */
-  revokeAllForClient(oauthClientId: string, reason: string, tx?: DbClient): Promise<number>;
+  revokeAllForClient(
+    oauthClientId: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * One page of a client's live refresh-token families in the realm (#625),
    * newest family first (`family_created_at`, then `family_id`), after
@@ -1599,7 +1746,8 @@ export interface ConsentClientColumns {
  * A consent with its client, without the resources it remembers: for a caller
  * that does not show them, since they are the large part of the row.
  */
-export type ConsentSummary = Omit<OAuthConsent, 'resourceScopes'> & ConsentClientColumns;
+export type ConsentSummary = Omit<OAuthConsent, 'resourceScopes'> &
+  ConsentClientColumns;
 
 /**
  * OAuth consents repository interface.
@@ -1634,7 +1782,11 @@ export interface OAuthConsentsRepository {
     tx: DbClient
   ): Promise<OAuthConsent | undefined>;
   /** List all active consents a user of the realm holds. */
-  listActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<OAuthConsent[]>;
+  listActiveForUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<OAuthConsent[]>;
   /**
    * The users among `userIds` whose active consent for the client includes
    * `scope` (#625): those who shared what the scope releases with it, such
@@ -1663,7 +1815,11 @@ export interface OAuthConsentsRepository {
    * {@link listActiveForUserWithClient} would return, without loading them
    * (#692).
    */
-  countActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<number>;
+  countActiveForUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * One page of {@link listActiveForUserWithClient}'s rows, by `id` alone,
    * descending: by when each consent was first given, since a re-grant
@@ -1737,7 +1893,11 @@ export interface AuthorizationCodesRepository {
    * pins the realm, so a code of another realm is answered as an unknown one
    * (`invalid_grant`).
    */
-  findByCode(realmId: string, code: string, tx?: DbClient): Promise<AuthorizationCode | undefined>;
+  findByCode(
+    realmId: string,
+    code: string,
+    tx?: DbClient
+  ): Promise<AuthorizationCode | undefined>;
   /**
    * Find an authorization code by its code value regardless of `used` and
    * `expiresAt`.
@@ -1766,13 +1926,21 @@ export interface AuthorizationCodesRepository {
    * Invalidate all unredeemed codes a user holds for one client
    * (consent revocation). Returns count of invalidated codes.
    */
-  invalidateForUserAndClient(userId: string, oauthClientId: string, tx?: DbClient): Promise<number>;
+  invalidateForUserAndClient(
+    userId: string,
+    oauthClientId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Invalidate all unredeemed codes a user holds from sign-ins through one
    * upstream provider (`upstream`, its type). Returns count of invalidated
    * codes.
    */
-  invalidateForUserAndUpstream(userId: string, upstream: string, tx?: DbClient): Promise<number>;
+  invalidateForUserAndUpstream(
+    userId: string,
+    upstream: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Invalidate every unredeemed code of one client, whatever its user
    * (#893: suspending the client ends them, so lifting the suspension brings
@@ -1787,7 +1955,11 @@ export interface AuthorizationCodesRepository {
    * waits for the realm's token lock, so the other order would deadlock with
    * it. Returns count of invalidated codes.
    */
-  invalidateForRealm(realmId: string, since: number | null, tx?: DbClient): Promise<number>;
+  invalidateForRealm(
+    realmId: string,
+    since: number | null,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Invalidate every unredeemed code of a user that one of `sessionIds`
    * minted (#1064). Returns count of invalidated codes.
@@ -1827,21 +1999,38 @@ export interface ApiKeysRepository {
    * hash verification so a revoked vs unknown prefix are indistinguishable by
    * timing. Returns undefined when no row matches.
    */
-  findByPrefix(realmId: string, prefix: string, tx?: DbClient): Promise<ApiKey | undefined>;
+  findByPrefix(
+    realmId: string,
+    prefix: string,
+    tx?: DbClient
+  ): Promise<ApiKey | undefined>;
   /**
    * List the API keys scoped to a client, newest first. Includes revoked keys
    * (callers mask them); the route projects to non-secret fields only. At most
    * `limit` rows, and a key that works is left out only when more than `limit`
    * do.
    */
-  listByClient(realmId: string, clientId: string, limit: number, tx?: DbClient): Promise<ApiKey[]>;
+  listByClient(
+    realmId: string,
+    clientId: string,
+    limit: number,
+    tx?: DbClient
+  ): Promise<ApiKey[]>;
   /** Count a client's keys that still work: not revoked. */
-  countActiveByClient(realmId: string, clientId: string, tx?: DbClient): Promise<number>;
+  countActiveByClient(
+    realmId: string,
+    clientId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Count the keys of the realm a developer owns that still work: not
    * revoked (#692).
    */
-  countActiveByDeveloper(realmId: string, developerId: string, tx?: DbClient): Promise<number>;
+  countActiveByDeveloper(
+    realmId: string,
+    developerId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * One page of {@link listByClient}'s rows, by `created_at` and then `id`,
    * both descending (#524).
@@ -1855,13 +2044,21 @@ export interface ApiKeysRepository {
   /**
    * Find a single API key of the realm by id, or undefined.
    */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<ApiKey | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<ApiKey | undefined>;
   /**
    * Revoke a key of the realm by id (idempotent soft-delete): sets `revokedAt`
    * if not already set. Returns the updated row, or undefined when no row
    * matches.
    */
-  revoke(realmId: string, id: string, tx?: DbClient): Promise<ApiKey | undefined>;
+  revoke(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<ApiKey | undefined>;
   /**
    * Best-effort touch of `lastUsedAt` after a successful authentication. Never
    * throws on a missing row.
@@ -1903,7 +2100,11 @@ export type ClientSecretRetirement =
  */
 export interface OAuthClientSecretsRepository {
   /** The client's secrets, newest first, hashes included: for authentication and the service. */
-  listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<OAuthClientSecret[]>;
+  listByClient(
+    realmId: string,
+    clientId: string,
+    tx?: DbClient
+  ): Promise<OAuthClientSecret[]>;
   /**
    * One page of {@link listByClient}'s rows, by `created_at` and then `id`,
    * both descending: the lists of the developer and admin APIs.
@@ -1920,7 +2121,10 @@ export interface OAuthClientSecretsRepository {
    * secrets already (a concurrent add included: the slot's unique constraint
    * refuses it).
    */
-  add(data: NewOAuthClientSecret, tx: DbTransaction): Promise<OAuthClientSecret | undefined>;
+  add(
+    data: NewOAuthClientSecret,
+    tx: DbTransaction
+  ): Promise<OAuthClientSecret | undefined>;
   /**
    * Retire one of the client's secrets: its row, and its hash, are deleted,
    * and the client's `client_secret_hash` becomes the newest secret left.
@@ -1945,7 +2149,9 @@ export interface OAuthClientSecretsRepository {
  * Outbound OID4VP presentation-request state types (ADR-004, issue #233).
  */
 export type Oid4vpRequestState = InferSelectModel<typeof oid4vpRequestStates>;
-export type NewOid4vpRequestState = InferInsertModel<typeof oid4vpRequestStates>;
+export type NewOid4vpRequestState = InferInsertModel<
+  typeof oid4vpRequestStates
+>;
 
 /**
  * The Response Code (#405, OID4VP 1.0 §8.2 / §14.2) as the repository is
@@ -1987,7 +2193,10 @@ export interface Oid4vpRequestStatesRepository {
    * never handed to the repository. `nonce` IS stored in the clear — #234 has to
    * compare it against the Key Binding JWT byte-for-byte.
    */
-  create(data: NewOid4vpRequestState, tx?: DbClient): Promise<Oid4vpRequestState>;
+  create(
+    data: NewOid4vpRequestState,
+    tx?: DbClient
+  ): Promise<Oid4vpRequestState>;
   /**
    * ATOMICALLY consume a request state, exactly once.
    *
@@ -2149,7 +2358,10 @@ export type RealmKey = Omit<WrappedRealmKey, RealmKeyWrappedColumn>;
  * `publicJwk` and get no public row.
  */
 export type NewRealmKeyInput =
-  | { key: NewRealmKey & { publishAt: number }; publicJwk: Record<string, unknown> }
+  | {
+      key: NewRealmKey & { publishAt: number };
+      publicJwk: Record<string, unknown>;
+    }
   | { key: NewRealmKey; publicJwk?: undefined };
 
 /**
@@ -2221,7 +2433,10 @@ export interface RealmPublicKeysRepository {
    * fewest octets (RFC 7518 §2), so it keeps longer keys out of the read; the
    * caller computes each key's exact length.
    */
-  listShortRsaKeysInUse(maxModulusBits: number, tx?: DbClient): Promise<RealmRsaKeyInUse[]>;
+  listShortRsaKeysInUse(
+    maxModulusBits: number,
+    tx?: DbClient
+  ): Promise<RealmRsaKeyInUse[]>;
   /**
    * The `kid`s emergency retirements denied (`realm_key_denylist`, #551), in
    * every realm, ordered by realm and `kid`: what each process's denylist
@@ -2235,7 +2450,11 @@ export interface RealmPublicKeysRepository {
    * How many emergency retirements the realm has had since `since` (epoch ms),
    * a hybrid set retired together counted once.
    */
-  countRetirementsSince(realmId: string, since: number, tx?: DbClient): Promise<number>;
+  countRetirementsSince(
+    realmId: string,
+    since: number,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Every key of a realm, the ones that are never published too, as an admin
    * may see it (#1510): which key, what for, its state and its dates, ordered
@@ -2290,7 +2509,10 @@ export interface RealmKeysRepository {
    * for a hybrid set's ML-DSA or SLH-DSA partner, a second `active` partner
    * of the same set and algorithm (`idx_realm_keys_one_active_partner`, #1235)
    */
-  readonly create: (input: NewRealmKeyInput, tx?: DbClient) => Promise<RealmKey>;
+  readonly create: (
+    input: NewRealmKeyInput,
+    tx?: DbClient
+  ) => Promise<RealmKey>;
   /** Find a key by `kid` within a realm, without its wrapped material. */
   readonly findByKid: (
     realmId: string,
@@ -2311,7 +2533,11 @@ export interface RealmKeysRepository {
    * order, after `afterRealmId` (from the first when `null`): the realms the
    * key rotation job (#542) pages through.
    */
-  listRealmIds(afterRealmId: string | null, limit: number, tx?: DbClient): Promise<string[]>;
+  listRealmIds(
+    afterRealmId: string | null,
+    limit: number,
+    tx?: DbClient
+  ): Promise<string[]>;
   /**
    * The keys the signer's readiness check unwraps (#500), without their
    * wrapped material: for each KEK reference that a key in use (`active` or
@@ -2480,7 +2706,8 @@ export type ClientSessionEndReason = 'admin' | 'client_owner';
  */
 export interface EndedClientSession {
   session: Session;
-  client: SessionClientDetail;
+  /** The client as the registry held it; `null` when only its unredeemed codes were spent. */
+  client: SessionClientDetail | null;
 }
 
 /** What one batch of {@link SessionsRepository.endClientSessions} did. */
@@ -2720,7 +2947,11 @@ export interface SessionsRepository {
    *
    * @returns the row, or `undefined` when the realm holds no session with that id
    */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<Session | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<Session | undefined>;
   /**
    * Set `last_seen_at` to now on a live session: one conditional `UPDATE` that
    * skips a revoked or expired row, and a row seen less than
@@ -2771,7 +3002,11 @@ export interface SessionsRepository {
    * A user's live sessions in a realm, newest first: not revoked and before
    * `expires_at`. Served by the partial index `idx_sessions_realm_user_active`.
    */
-  listActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<Session[]>;
+  listActiveForUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<Session[]>;
   /**
    * A user's sessions in a realm whose sign-in bound or proved the new
    * credential `credentialId` (#1064; `new_credential_ids`), newest first:
@@ -2838,7 +3073,11 @@ export interface SessionsRepository {
    * @returns whether the realm holds the session live (not revoked, before
    * `expires_at`)
    */
-  lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean>;
+  lockLive(
+    realmId: string,
+    sessionId: string,
+    tx: DbTransaction
+  ): Promise<boolean>;
   /**
    * The clients one live session of the realm served, oldest first. Empty for
    * a session of another realm, and for one revoked or past `expires_at`. The
@@ -2853,7 +3092,11 @@ export interface SessionsRepository {
    * The registry rows of every live session of one user in the realm (not
    * revoked, before `expires_at`), oldest first.
    */
-  listClientsForUser(realmId: string, userId: string, tx?: DbClient): Promise<SessionClient[]>;
+  listClientsForUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<SessionClient[]>;
   /**
    * The registry rows of one client (its `oauth_clients.id`) across the
    * realm's live sessions, oldest first. A session past `expires_at` keeps its
@@ -2918,7 +3161,11 @@ export interface SessionsRepository {
    * One page of the realm's ended sessions, the one that ended last first
    * (`revoked_at`, then `id`), until {@link deleteEnded} removes them (#1510).
    */
-  listEndedForRealm(realmId: string, page: EndedSessionListPage, tx?: DbClient): Promise<Session[]>;
+  listEndedForRealm(
+    realmId: string,
+    page: EndedSessionListPage,
+    tx?: DbClient
+  ): Promise<Session[]>;
   /**
    * Count the realm's live sessions at `at.now` (#1510), every row
    * {@link listLiveForRealm} would page through, or only those used at or
@@ -2970,10 +3217,13 @@ export interface SessionsRepository {
    * (`user.client_session_ended`) when it has a `backchannel_logout_uri`. A
    * sign-in in flight that holds the row for a new code of the client commits
    * first, and its code is spent here; one that starts afterwards is a new
-   * grant.
+   * grant. A session that never served the client but is behind an unredeemed
+   * code of it, such as a device's approved request not collected yet, has
+   * that code spent, with no notice; the part returned names no `client`.
    *
    * @returns the part it ended, or `undefined` when the realm holds no
-   *   unrevoked session with that id that served the client
+   *   unrevoked session with that id that served the client or is behind an
+   *   unredeemed code of it
    */
   endClientSession(
     realmId: string,
@@ -3040,7 +3290,9 @@ export interface SessionsRepository {
    * retention of {@link deleteEnded} counts from it. Otherwise as
    * {@link revokeRealmBatch}.
    */
-  revokeLapsedBatch(batch: RevokeLapsedSessionsBatch): Promise<RevokedSessionsBatch>;
+  revokeLapsedBatch(
+    batch: RevokeLapsedSessionsBatch
+  ): Promise<RevokedSessionsBatch>;
   /**
    * Delete one batch of rows, of every realm, that were revoked or passed
    * `expires_at` before `batch.before`, in id order after `batch.after`. A
@@ -3197,7 +3449,10 @@ export type AdminAuditChainReport =
  * mirrors the row in the same transaction, and an error it throws rolls back
  * the row and the change with it.
  */
-export type AdminAuditAfterAppend = (tx: DbTransaction, record: AdminAuditRecord) => Promise<void>;
+export type AdminAuditAfterAppend = (
+  tx: DbTransaction,
+  record: AdminAuditRecord
+) => Promise<void>;
 
 /** Options of `createAdminAuditLogRepository`. */
 export interface AdminAuditLogOptions {
@@ -3235,7 +3490,10 @@ export interface AdminAuditLogRepository {
    *   a text longer than its column, an act chain without a `sub`, or a JSON
    *   value outside the I-JSON model.
    */
-  appendAdminAudit(tx: DbTransaction, entry: AdminAuditEntry): Promise<AdminAuditRecord>;
+  appendAdminAudit(
+    tx: DbTransaction,
+    entry: AdminAuditEntry
+  ): Promise<AdminAuditRecord>;
 
   /**
    * Append the row of one call an admin made with an act-chain token (#523),
@@ -3255,7 +3513,10 @@ export interface AdminAuditLogRepository {
    * @throws Error when the database inserted no row: no such token in the
    *   realm, an act chain that is not its row's, or a token long gone
    */
-  appendActChainCall(tx: DbTransaction, entry: AdminActChainCallEntry): Promise<AdminAuditRecord>;
+  appendActChainCall(
+    tx: DbTransaction,
+    entry: AdminActChainCallEntry
+  ): Promise<AdminAuditRecord>;
 
   /**
    * Append the row of one decision on an approval, given on the approval page
@@ -3299,7 +3560,9 @@ export interface AdminAuditLogRepository {
  * `time` and `category`. The repository makes the id (a UUIDv7) and the time,
  * and takes the category from the type's registry entry.
  */
-export interface EmitEvent<Type extends RegisteredEventType = RegisteredEventType> {
+export interface EmitEvent<
+  Type extends RegisteredEventType = RegisteredEventType,
+> {
   /** A registered event type. */
   type: Type;
   /** The id of the realm the event happened in. */
@@ -3677,7 +3940,9 @@ export interface EventsRepository {
    * @returns the event id, a UUIDv7
    * @throws {EventValidationError} as {@link emit} does
    */
-  emitInOwnTransaction<Type extends RegisteredEventType>(event: EmitEvent<Type>): Promise<string>;
+  emitInOwnTransaction<Type extends RegisteredEventType>(
+    event: EmitEvent<Type>
+  ): Promise<string>;
 
   /**
    * Record one admin change as an `admin.change_applied` event (ADR-020 §3,
@@ -3731,7 +3996,10 @@ export interface EventsRepository {
    * @throws {TypeError} on a realm id that is not a UUID, or a point whose
    *   hash is not 64 hex digits
    */
-  verifyChain(realmId: string, from?: EventChainPoint): Promise<EventChainReport>;
+  verifyChain(
+    realmId: string,
+    from?: EventChainPoint
+  ): Promise<EventChainReport>;
 
   /**
    * Read a realm's events after a position, oldest first, in `(xid, seq)`
@@ -3837,7 +4105,11 @@ export interface EventsRepository {
    * @throws {TypeError} on a realm or user id that is not a UUID, a time
    *   that is not epoch milliseconds, or a limit out of range
    */
-  readSecurityLog(realmId: string, userId: string, read: SecurityLogRead): Promise<EventEnvelope[]>;
+  readSecurityLog(
+    realmId: string,
+    userId: string,
+    read: SecurityLogRead
+  ): Promise<EventEnvelope[]>;
 
   /**
    * One of the account's own user events of the realm, by id (#689): the
@@ -3895,5 +4167,7 @@ export interface EventsRepository {
    * It reads `events` itself, which only the owner of the tables may: it is
    * for the import, which runs on the server host, never for a service role.
    */
-  importedAccounts(realmId: string): Promise<ReadonlyMap<string, ImportedAccount>>;
+  importedAccounts(
+    realmId: string
+  ): Promise<ReadonlyMap<string, ImportedAccount>>;
 }

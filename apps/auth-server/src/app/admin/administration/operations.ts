@@ -8,7 +8,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { rfc3339 } from '../../api-conventions/time';
 import { callerPermissionsOnRealm } from '../../helpers/admin-authority';
-import { grantedPermissionIds, grantFitsRealmRule } from '../../helpers/admin-grant-rules';
+import {
+  grantedPermissionIds,
+  grantFitsRealmRule,
+} from '../../helpers/admin-grant-rules';
 import type {
   AdminOperationDefinition,
   ClassifyInput,
@@ -16,13 +19,23 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
-import { PERMISSION_REGISTRY, withinCallerRealm } from '../../helpers/admin-permissions';
-import { BUILT_IN_ROLES, builtInRoleNameOf, effectivePermissions } from '../../helpers/admin-roles';
+import {
+  PERMISSION_REGISTRY,
+  withinCallerRealm,
+} from '../../helpers/admin-permissions';
+import {
+  BUILT_IN_ROLES,
+  builtInRoleNameOf,
+  effectivePermissions,
+} from '../../helpers/admin-roles';
 import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { AdministrationConflictError } from '../../helpers/administration-errors';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import type { AdminCaller } from '../pipeline';
-import { type DeletableAccount, readMaskedCredentials } from '../users/operations';
+import {
+  type DeletableAccount,
+  readMaskedCredentials,
+} from '../users/operations';
 
 /**
  * THE ADMINISTRATION OF ADMINS IN THE ADMIN API (ADR-019 Decision 7, issue
@@ -79,19 +92,25 @@ const IDS = ADMINISTRATION_OPERATION_IDS;
 
 /** The repositories a state reads, with the transaction it reads in. */
 type StateServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['users']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['users']['findById']
+>[2];
 type Realm = AdminCaller['targetRealm'];
 
 /** The version of a state: the SHA-256 digest, base64url, of its canonical JSON. */
 export function administrationStateVersion(state: unknown): string {
-  return createHash('sha256').update(canonicalizeJson(state), 'utf8').digest('base64url');
+  return createHash('sha256')
+    .update(canonicalizeJson(state), 'utf8')
+    .digest('base64url');
 }
 
 /** The target of a grant as the API names it: a realm's id, or `*` for every realm. */
 export const EVERY_REALM = '*';
 
 /** A role a request names: a built-in one by name, or a custom role of the realm by id. */
-export type RoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
+export type RoleReference =
+  | { readonly builtIn: string }
+  | { readonly customRoleId: string };
 
 /** The role a grant gives, as its approver is shown it. */
 export type GrantRoleState =
@@ -135,21 +154,45 @@ async function readGrantRole(
       // ADR-019 Decision 7 (amended 2026-11-16): the operator grants it on
       // the host, on one named realm, as the service-accounts command does.
       throw new UnprocessableContentError(
-        [{ pointer: '/role/builtIn', message: `${UNATTENDED_ROLE} is granted on the host only` }],
+        [
+          {
+            pointer: '/role/builtIn',
+            message: `${UNATTENDED_ROLE} is granted on the host only`,
+          },
+        ],
         'The request names an admin role the admin API does not grant.'
       );
     }
-    return { kind: 'built-in', name, permissions: [...BUILT_IN_ROLES[name].permissionIds] };
+    return {
+      kind: 'built-in',
+      name,
+      permissions: [...BUILT_IN_ROLES[name].permissionIds],
+    };
   }
-  const role = await server.repositories.adminRoles.findById(realm.id, reference.customRoleId, tx);
+  const role = await server.repositories.adminRoles.findById(
+    realm.id,
+    reference.customRoleId,
+    tx
+  );
   if (role === undefined) {
     throw new UnprocessableContentError(
-      [{ pointer: '/role/customRoleId', message: 'names no custom admin role of this realm' }],
+      [
+        {
+          pointer: '/role/customRoleId',
+          message: 'names no custom admin role of this realm',
+        },
+      ],
       'The request names an admin role that does not exist.'
     );
   }
-  if (role.disabledAt !== null) throw new AdministrationConflictError('role_disabled');
-  return { kind: 'custom', id: role.id, name: role.name, permissions: [...role.permissionIds] };
+  if (role.disabledAt !== null)
+    throw new AdministrationConflictError('role_disabled');
+  return {
+    kind: 'custom',
+    id: role.id,
+    name: role.name,
+    permissions: [...role.permissionIds],
+  };
 }
 
 /**
@@ -176,7 +219,8 @@ async function readGrantTarget(
       'The grant names a realm its account cannot hold a grant on.'
     );
   };
-  if (target === undefined || target.toLowerCase() === realm.id) return realm.id;
+  if (target === undefined || target.toLowerCase() === realm.id)
+    return realm.id;
   if (!realm.isOperator) {
     return refused(
       'an account of a realm other than the operator realm holds grants on its own realm only'
@@ -213,7 +257,9 @@ async function heldPermissions(
   tx?: Transaction
 ): Promise<ReadonlySet<string>> {
   if (target !== EVERY_REALM) {
-    return callerPermissionsOnRealm(server, granter, target, ADMIN_SCOPE_LIST, { tx });
+    return callerPermissionsOnRealm(server, granter, target, ADMIN_SCOPE_LIST, {
+      tx,
+    });
   }
   if (!granter.operator) return new Set<string>();
   const live = await server.repositories.adminGrants.listLive(
@@ -225,7 +271,8 @@ async function heldPermissions(
     live
       .filter(
         (grant) =>
-          grant.grant.targetRealmId === null && grantFitsRealmRule(grant, granter.issuerRealm)
+          grant.grant.targetRealmId === null &&
+          grantFitsRealmRule(grant, granter.issuerRealm)
       )
       .flatMap((grant) => grantedPermissionIds(grant)),
     ADMIN_SCOPE_LIST
@@ -239,7 +286,8 @@ async function grantTargetOf(
   targetRealmId: string | null,
   tx?: Transaction
 ): Promise<GrantTarget | undefined> {
-  if (targetRealmId === null || targetRealmId === EVERY_REALM) return EVERY_REALM;
+  if (targetRealmId === null || targetRealmId === EVERY_REALM)
+    return EVERY_REALM;
   if (targetRealmId === realm.id) return realm;
   return server.repositories.realms.findById(targetRealmId, tx);
 }
@@ -268,10 +316,13 @@ async function refuseBeyondGranter(
   );
   if (given.size === 0) return;
   const held =
-    target === undefined ? new Set<string>() : await heldPermissions(server, granter, target, tx);
+    target === undefined
+      ? new Set<string>()
+      : await heldPermissions(server, granter, target, tx);
   const lacking = [...given].filter((id) => !held.has(id)).sort();
   if (lacking.length > 0) {
-    const where = target === EVERY_REALM ? 'on every realm' : 'on the realm it covers';
+    const where =
+      target === EVERY_REALM ? 'on every realm' : 'on the realm it covers';
     throw new ForbiddenError(
       `${what} gives permissions the caller does not hold ${where}: ${lacking.join(', ')}`
     );
@@ -326,7 +377,11 @@ export async function refuseFirstGrantBeyondGranter(
   tx?: Transaction
 ): Promise<void> {
   if (state.account.kind === 'service_account') return;
-  const grants = await server.repositories.adminGrants.listByUser(realm.id, state.account.id, tx);
+  const grants = await server.repositories.adminGrants.listByUser(
+    realm.id,
+    state.account.id,
+    tx
+  );
   if (grants.some((grant) => grant.revokedAt === null)) return;
   const held = await heldPermissions(server, granter, realm, tx);
   const lacking = ACCOUNT_AUTHORITY.filter((id) => !held.has(id));
@@ -351,10 +406,19 @@ export async function refuseCredentialsBeyondGranter(
   tx?: Transaction,
   what = "A change of this admin's credentials"
 ): Promise<void> {
-  const live = await server.repositories.adminGrants.listLive(realm.id, accountId, tx);
+  const live = await server.repositories.adminGrants.listLive(
+    realm.id,
+    accountId,
+    tx
+  );
   for (const grant of live) {
     if (!grantFitsRealmRule(grant, realm)) continue;
-    const target = await grantTargetOf(server, realm, grant.grant.targetRealmId, tx);
+    const target = await grantTargetOf(
+      server,
+      realm,
+      grant.grant.targetRealmId,
+      tx
+    );
     await refuseBeyondGranter(
       server,
       granter,
@@ -381,11 +445,15 @@ export async function refuseAdminClientBeyondGranter(
   realm: Realm,
   tx?: Transaction
 ): Promise<void> {
-  const held = await server.repositories.adminGrants.listHeldInRealm(realm.id, tx);
+  const held = await server.repositories.adminGrants.listHeldInRealm(
+    realm.id,
+    tx
+  );
   // One check per realm covered, whatever the number of admins.
   const given = new Map<string | null, Set<string>>();
   for (const grant of held) {
-    if (grant.account.isServiceAccount || !grantFitsRealmRule(grant, realm)) continue;
+    if (grant.account.isServiceAccount || !grantFitsRealmRule(grant, realm))
+      continue;
     const { targetRealmId } = grant.grant;
     const permissions = given.get(targetRealmId) ?? new Set<string>();
     for (const id of grantedPermissionIds(grant)) permissions.add(id);
@@ -432,12 +500,20 @@ export async function refuseAdminClientAuthority(
 export const WORKLOAD_ISSUERS_POLICY = 'admin.workloadIssuers';
 
 /** A change of one realm policy: its path, and the value before and after. */
-type PolicyValueChange = Readonly<{ path: string; before?: unknown; after?: unknown }>;
+type PolicyValueChange = Readonly<{
+  path: string;
+  before?: unknown;
+  after?: unknown;
+}>;
 
 /** The entries of a value of {@link WORKLOAD_ISSUERS_POLICY}, each by its canonical text. */
 function workloadIssuerEntries(value: unknown): Map<string, string> {
-  const entries = Array.isArray(value) ? (value as { serviceAccount: string }[]) : [];
-  return new Map(entries.map((entry) => [canonicalizeJson(entry), entry.serviceAccount]));
+  const entries = Array.isArray(value)
+    ? (value as { serviceAccount: string }[])
+    : [];
+  return new Map(
+    entries.map((entry) => [canonicalizeJson(entry), entry.serviceAccount])
+  );
 }
 
 /**
@@ -471,12 +547,23 @@ export async function refuseWorkloadIssuersBeyondGranter(
     }
   }
   for (const name of names) {
-    const account = await server.repositories.serviceAccounts.findByName(realm.id, name, tx);
+    const account = await server.repositories.serviceAccounts.findByName(
+      realm.id,
+      name,
+      tx
+    );
     const grants =
       account === undefined
         ? []
-        : await server.repositories.adminGrants.listLive(realm.id, account.userId, tx);
-    if (account !== undefined && grants.some((grant) => grantFitsRealmRule(grant, realm))) {
+        : await server.repositories.adminGrants.listLive(
+            realm.id,
+            account.userId,
+            tx
+          );
+    if (
+      account !== undefined &&
+      grants.some((grant) => grantFitsRealmRule(grant, realm))
+    ) {
       await refuseCredentialsBeyondGranter(
         server,
         granter,
@@ -520,9 +607,19 @@ export async function refuseRoleBeyondGranter(
   tx?: Transaction
 ): Promise<void> {
   if (after.disabled) return;
-  const gave = new Set(before === null || before.disabled ? [] : before.permissions);
+  const gave = new Set(
+    before === null || before.disabled ? [] : before.permissions
+  );
   const added = after.permissions.filter((id) => !gave.has(id));
-  await refuseBeyondGranter(server, granter, realm, added, realm, tx, 'The role');
+  await refuseBeyondGranter(
+    server,
+    granter,
+    realm,
+    added,
+    realm,
+    tx,
+    'The role'
+  );
 }
 
 /** An account of the realm, as the approver of a change of its grants is shown it. */
@@ -571,7 +668,8 @@ export async function readAdminCreationState(
 ): Promise<AdminCreationState> {
   if (realm.issuer === null) throw new AdministrationConflictError('no_issuer');
   if (!realm.enabled) throw new AdministrationConflictError('realm_disabled');
-  if (body.role === undefined) throw new Error('admins.create reads its role from the body');
+  if (body.role === undefined)
+    throw new Error('admins.create reads its role from the body');
   const role = await readGrantRole(server, realm, body.role, tx);
   const targetRealmId = await readGrantTarget(server, realm, role, body, tx);
   return { realmId: realm.id, role, targetRealmId };
@@ -589,7 +687,9 @@ function sameGrant(
 ): boolean {
   const target = targetRealmId === EVERY_REALM ? null : targetRealmId;
   if (grant.targetRealmId !== target) return false;
-  return role.kind === 'built-in' ? grant.builtInRole === role.name : grant.roleId === role.id;
+  return role.kind === 'built-in'
+    ? grant.builtInRole === role.name
+    : grant.roleId === role.id;
 }
 
 /**
@@ -607,18 +707,36 @@ export async function readGrantCreationState(
   body: GrantBody,
   tx?: Transaction
 ): Promise<GrantCreationState> {
-  const user = await server.repositories.users.findById(realm.id, accountId, tx);
+  const user = await server.repositories.users.findById(
+    realm.id,
+    accountId,
+    tx
+  );
   if (user === undefined) throw new NotFoundError('Account', accountId);
-  if (body.role === undefined) throw new Error('adminGrants.create reads its role from the body');
+  if (body.role === undefined)
+    throw new Error('adminGrants.create reads its role from the body');
   const role = await readGrantRole(server, realm, body.role, tx);
   const targetRealmId = await readGrantTarget(server, realm, role, body, tx);
-  const grants = await server.repositories.adminGrants.listByUser(realm.id, user.id, tx);
-  if (grants.some((grant) => grant.revokedAt === null && sameGrant(grant, role, targetRealmId))) {
+  const grants = await server.repositories.adminGrants.listByUser(
+    realm.id,
+    user.id,
+    tx
+  );
+  if (
+    grants.some(
+      (grant) =>
+        grant.revokedAt === null && sameGrant(grant, role, targetRealmId)
+    )
+  ) {
     throw new AdministrationConflictError('grant_exists');
   }
   const serviceAccount =
     user.isServiceAccount ||
-    (await server.repositories.serviceAccounts.findByUser(realm.id, user.id, tx)) !== undefined;
+    (await server.repositories.serviceAccounts.findByUser(
+      realm.id,
+      user.id,
+      tx
+    )) !== undefined;
   return {
     realmId: realm.id,
     account: {
@@ -665,8 +783,13 @@ async function grantStateOf(
       : {
           customRoleId: grant.roleId,
           name:
-            (await server.repositories.adminRoles.findById(realm.id, grant.roleId, tx))?.name ??
-            null,
+            (
+              await server.repositories.adminRoles.findById(
+                realm.id,
+                grant.roleId,
+                tx
+              )
+            )?.name ?? null,
         };
   return {
     role,
@@ -687,12 +810,24 @@ export async function readGrantDeletionState(
   grantId: string,
   tx?: Transaction
 ): Promise<GrantDeletionState> {
-  const ids = { accountId: accountId.toLowerCase(), grantId: grantId.toLowerCase() };
-  const user = await server.repositories.users.findById(realm.id, accountId, tx);
+  const ids = {
+    accountId: accountId.toLowerCase(),
+    grantId: grantId.toLowerCase(),
+  };
+  const user = await server.repositories.users.findById(
+    realm.id,
+    accountId,
+    tx
+  );
   if (user === undefined) return { ...ids, grant: null };
-  const grants = await server.repositories.adminGrants.listByUser(realm.id, user.id, tx);
+  const grants = await server.repositories.adminGrants.listByUser(
+    realm.id,
+    user.id,
+    tx
+  );
   const grant = grants.find((candidate) => candidate.id === ids.grantId);
-  if (grant === undefined || grant.revokedAt !== null) return { ...ids, grant: null };
+  if (grant === undefined || grant.revokedAt !== null)
+    return { ...ids, grant: null };
   return { ...ids, grant: await grantStateOf(server, realm, grant, tx) };
 }
 
@@ -709,11 +844,19 @@ async function adminAccountOfRealm(
   accountId: string,
   tx?: Transaction
 ) {
-  const user = await server.repositories.users.findById(realm.id, accountId, tx);
+  const user = await server.repositories.users.findById(
+    realm.id,
+    accountId,
+    tx
+  );
   if (user === undefined) throw new NotFoundError('Account', accountId);
   if (
     user.isServiceAccount ||
-    (await server.repositories.serviceAccounts.findByUser(realm.id, user.id, tx)) !== undefined
+    (await server.repositories.serviceAccounts.findByUser(
+      realm.id,
+      user.id,
+      tx
+    )) !== undefined
   ) {
     throw new AdministrationConflictError('service_account');
   }
@@ -734,7 +877,10 @@ export interface AdminCredentialsState {
  * and authenticator apps, the ones migration 0096's `admin_credentials_remove`
  * deletes.
  */
-const REMOVABLE_CREDENTIAL_TYPES: readonly string[] = [WEBAUTHN_PROVIDER_TYPE, TOTP_PROVIDER_TYPE];
+const REMOVABLE_CREDENTIAL_TYPES: readonly string[] = [
+  WEBAUTHN_PROVIDER_TYPE,
+  TOTP_PROVIDER_TYPE,
+];
 
 /** The body of `admins.credentials.update`. */
 export interface AdminCredentialsBody {
@@ -763,23 +909,39 @@ export async function readAdminCredentialsState(
   tx?: Transaction
 ): Promise<AdminCredentialsState> {
   const user = await adminAccountOfRealm(server, realm, accountId, tx);
-  const grants = await server.repositories.adminGrants.listByUser(realm.id, user.id, tx);
+  const grants = await server.repositories.adminGrants.listByUser(
+    realm.id,
+    user.id,
+    tx
+  );
   if (!grants.some((grant) => grant.revokedAt === null)) {
     throw new AdministrationConflictError('not_an_admin');
   }
   if (body.enrolment !== undefined) {
-    if (realm.issuer === null) throw new AdministrationConflictError('no_issuer');
+    if (realm.issuer === null)
+      throw new AdministrationConflictError('no_issuer');
     if (!realm.enabled) throw new AdministrationConflictError('realm_disabled');
     // Its person could not sign in through the link: the enrolment page
     // refuses a disabled account.
-    if (!user.enabled) throw new AdministrationConflictError('account_disabled');
+    if (!user.enabled)
+      throw new AdministrationConflictError('account_disabled');
   }
-  const credentials = await readMaskedCredentials(server, realm.id, user.id, tx);
+  const credentials = await readMaskedCredentials(
+    server,
+    realm.id,
+    user.id,
+    tx
+  );
   const held = new Set(credentials.map((credential) => credential.id));
   const unknown = (body.remove ?? []).flatMap((id, index) =>
     held.has(id.toLowerCase())
       ? []
-      : [{ pointer: `/remove/${index}`, message: 'names no credential of the account' }]
+      : [
+          {
+            pointer: `/remove/${index}`,
+            message: 'names no credential of the account',
+          },
+        ]
   );
   if (unknown.length > 0) {
     throw new UnprocessableContentError(
@@ -789,11 +951,18 @@ export async function readAdminCredentialsState(
   }
   // A password holds the account's sign-in address, and an upstream or
   // wallet credential its identity: none of them is changed here (#690).
-  const types = new Map(credentials.map((credential) => [credential.id, credential.type]));
+  const types = new Map(
+    credentials.map((credential) => [credential.id, credential.type])
+  );
   const other = (body.remove ?? []).flatMap((id, index) =>
     REMOVABLE_CREDENTIAL_TYPES.includes(types.get(id.toLowerCase()) ?? '')
       ? []
-      : [{ pointer: `/remove/${index}`, message: 'is neither a passkey nor an authenticator app' }]
+      : [
+          {
+            pointer: `/remove/${index}`,
+            message: 'is neither a passkey nor an authenticator app',
+          },
+        ]
   );
   if (other.length > 0) {
     throw new UnprocessableContentError(
@@ -801,7 +970,11 @@ export async function readAdminCredentialsState(
       'The request removes a credential other than a passkey or an authenticator app.'
     );
   }
-  const codes = await server.repositories.userRecoveryCodes.currentSet(realm.id, user.id, tx);
+  const codes = await server.repositories.userRecoveryCodes.currentSet(
+    realm.id,
+    user.id,
+    tx
+  );
   return {
     accountId: user.id,
     createdAt: user.createdAt,
@@ -840,15 +1013,25 @@ export async function readAdminDeletionState(
   tx?: Transaction
 ): Promise<AdminDeletionState> {
   const user = await server.repositories.users.findById(realmId, userId, tx);
-  if (user === undefined) return { userId: userId.toLowerCase(), account: null };
+  if (user === undefined)
+    return { userId: userId.toLowerCase(), account: null };
   if (
     user.isServiceAccount ||
-    (await server.repositories.serviceAccounts.findByUser(realmId, user.id, tx)) !== undefined
+    (await server.repositories.serviceAccounts.findByUser(
+      realmId,
+      user.id,
+      tx
+    )) !== undefined
   ) {
     throw new AdministrationConflictError('service_account');
   }
-  const grants = await server.repositories.adminGrants.listByUser(realmId, user.id, tx);
-  if (grants.length === 0) throw new AdministrationConflictError('not_an_admin');
+  const grants = await server.repositories.adminGrants.listByUser(
+    realmId,
+    user.id,
+    tx
+  );
+  if (grants.length === 0)
+    throw new AdministrationConflictError('not_an_admin');
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AdministrationConflictError('holds_grants');
   }
@@ -860,7 +1043,11 @@ export async function readAdminDeletionState(
       enabled: user.enabled,
       credentials,
       grants: grants
-        .map((grant) => ({ id: grant.id, createdAt: grant.createdAt, revokedAt: grant.revokedAt }))
+        .map((grant) => ({
+          id: grant.id,
+          createdAt: grant.createdAt,
+          revokedAt: grant.revokedAt,
+        }))
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     },
   };
@@ -891,7 +1078,11 @@ async function readRole(
   roleId: string,
   tx?: Transaction
 ): Promise<{ state: AdminRoleState; revokedGrants: number } | undefined> {
-  const role = await server.repositories.adminRoles.findById(realmId, roleId, tx);
+  const role = await server.repositories.adminRoles.findById(
+    realmId,
+    roleId,
+    tx
+  );
   if (role === undefined) return undefined;
   const grants = await server.repositories.adminGrants.countByRole(role.id, tx);
   return {
@@ -1000,10 +1191,22 @@ export async function readServiceAccountState(
   tx?: Transaction
 ): Promise<ServiceAccountOperationState> {
   assertOperatorRealm(realm);
-  const account = await server.repositories.serviceAccounts.findById(realm.id, id, tx);
+  const account = await server.repositories.serviceAccounts.findById(
+    realm.id,
+    id,
+    tx
+  );
   if (account === undefined) return { id: id.toLowerCase(), account: null };
-  const client = await server.repositories.oauthClients.findById(realm.id, account.clientId, tx);
-  const grants = await server.repositories.adminGrants.listByUser(realm.id, account.userId, tx);
+  const client = await server.repositories.oauthClients.findById(
+    realm.id,
+    account.clientId,
+    tx
+  );
+  const grants = await server.repositories.adminGrants.listByUser(
+    realm.id,
+    account.userId,
+    tx
+  );
   return {
     id: account.id,
     account: {
@@ -1016,7 +1219,10 @@ export async function readServiceAccountState(
         .filter((grant) => grant.revokedAt === null)
         .map((grant) => ({
           id: grant.id,
-          role: grant.roleId === null ? `built-in:${grant.builtInRole}` : `custom:${grant.roleId}`,
+          role:
+            grant.roleId === null
+              ? `built-in:${grant.builtInRole}`
+              : `custom:${grant.roleId}`,
           targetRealmId: grant.targetRealmId,
         }))
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
@@ -1028,7 +1234,9 @@ export async function readServiceAccountState(
 function callerOf(request: FastifyRequest, operation: string): AdminCaller {
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operation} reads its state only behind the admin pipeline`);
+    throw new Error(
+      `${operation} reads its state only behind the admin pipeline`
+    );
   }
   return caller;
 }
@@ -1048,7 +1256,10 @@ function bodyOf<Body>(input: ClassifyInput): Body {
 // body name, in the realm the authority stage resolved, read in the
 // handler's transaction inside one (`approvals.create` files from its own).
 
-const loadAdminCreation = async (request: FastifyRequest, input: ClassifyInput) => {
+const loadAdminCreation = async (
+  request: FastifyRequest,
+  input: ClassifyInput
+) => {
   const caller = callerOf(request, IDS.createAdmin);
   const tx = request.adminPipeline?.transaction;
   const state = await readAdminCreationState(
@@ -1057,7 +1268,13 @@ const loadAdminCreation = async (request: FastifyRequest, input: ClassifyInput) 
     bodyOf<AdminCreationBody>(input),
     tx
   );
-  await refuseGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
+  await refuseGrantBeyondGranter(
+    request.server,
+    caller,
+    caller.targetRealm,
+    state,
+    tx
+  );
   return state;
 };
 
@@ -1069,7 +1286,10 @@ const loadAdminDeletion = (request: FastifyRequest, input: ClassifyInput) =>
     request.adminPipeline?.transaction
   );
 
-const loadAdminCredentials = async (request: FastifyRequest, input: ClassifyInput) => {
+const loadAdminCredentials = async (
+  request: FastifyRequest,
+  input: ClassifyInput
+) => {
   const caller = callerOf(request, IDS.updateAdminCredentials);
   const tx = request.adminPipeline?.transaction;
   const state = await readAdminCredentialsState(
@@ -1089,7 +1309,10 @@ const loadAdminCredentials = async (request: FastifyRequest, input: ClassifyInpu
   return state;
 };
 
-const loadGrantCreation = async (request: FastifyRequest, input: ClassifyInput) => {
+const loadGrantCreation = async (
+  request: FastifyRequest,
+  input: ClassifyInput
+) => {
   const caller = callerOf(request, IDS.createGrant);
   const tx = request.adminPipeline?.transaction;
   const state = await readGrantCreationState(
@@ -1099,8 +1322,20 @@ const loadGrantCreation = async (request: FastifyRequest, input: ClassifyInput) 
     bodyOf<GrantBody>(input),
     tx
   );
-  await refuseGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
-  await refuseFirstGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
+  await refuseGrantBeyondGranter(
+    request.server,
+    caller,
+    caller.targetRealm,
+    state,
+    tx
+  );
+  await refuseFirstGrantBeyondGranter(
+    request.server,
+    caller,
+    caller.targetRealm,
+    state,
+    tx
+  );
   return state;
 };
 
@@ -1122,7 +1357,9 @@ const loadRole = async (request: FastifyRequest, input: ClassifyInput) => {
     pathParam(input, 'roleId'),
     tx
   );
-  const body = bodyOf<{ permissions?: readonly string[]; disabled?: boolean }>(input);
+  const body = bodyOf<{ permissions?: readonly string[]; disabled?: boolean }>(
+    input
+  );
   await refuseRoleBeyondGranter(
     request.server,
     caller,
@@ -1145,13 +1382,14 @@ const loadRoleDeletion = (request: FastifyRequest, input: ClassifyInput) =>
     request.adminPipeline?.transaction
   );
 
-const loadServiceAccount = (operation: string) => (request: FastifyRequest, input: ClassifyInput) =>
-  readServiceAccountState(
-    request.server,
-    callerOf(request, operation).targetRealm,
-    pathParam(input, 'serviceAccountId'),
-    request.adminPipeline?.transaction
-  );
+const loadServiceAccount =
+  (operation: string) => (request: FastifyRequest, input: ClassifyInput) =>
+    readServiceAccountState(
+      request.server,
+      callerOf(request, operation).targetRealm,
+      pathParam(input, 'serviceAccountId'),
+      request.adminPipeline?.transaction
+    );
 
 /**
  * Refuse to delete a service account an entry of the realm's
@@ -1175,9 +1413,15 @@ export async function refuseTrustedServiceAccountDeletion(
   }
 }
 
-const loadServiceAccountDeletion = async (request: FastifyRequest, input: ClassifyInput) => {
+const loadServiceAccountDeletion = async (
+  request: FastifyRequest,
+  input: ClassifyInput
+) => {
   const { targetRealm } = callerOf(request, IDS.deleteServiceAccount);
-  const state = await loadServiceAccount(IDS.deleteServiceAccount)(request, input);
+  const state = await loadServiceAccount(IDS.deleteServiceAccount)(
+    request,
+    input
+  );
   await refuseTrustedServiceAccountDeletion(
     request.server,
     targetRealm,
@@ -1215,16 +1459,28 @@ function publicKeyText(key: Readonly<Record<string, unknown>>): string {
   const text = (value: unknown): string =>
     typeof value === 'string' ? value : JSON.stringify(value);
   const kty = text(key['kty'] ?? '?');
-  const members = Object.hasOwn(THUMBPRINT_MEMBERS, kty) ? THUMBPRINT_MEMBERS[kty] : undefined;
-  const known = members?.every((member) => typeof key[member] === 'string') === true;
-  const hashed = known ? Object.fromEntries(members.map((name) => [name, key[name]])) : key;
-  const digest = createHash('sha256').update(canonicalizeJson(hashed), 'utf8').digest('base64url');
+  const members = Object.hasOwn(THUMBPRINT_MEMBERS, kty)
+    ? THUMBPRINT_MEMBERS[kty]
+    : undefined;
+  const known =
+    members?.every((member) => typeof key[member] === 'string') === true;
+  const hashed = known
+    ? Object.fromEntries(members.map((name) => [name, key[name]]))
+    : key;
+  const digest = createHash('sha256')
+    .update(canonicalizeJson(hashed), 'utf8')
+    .digest('base64url');
   const kid = key['kid'] === undefined ? '' : `, kid ${text(key['kid'])}`;
-  return fit(`${known ? 'thumbprint' : 'SHA-256 of the key'} ${digest}, ${kty}${kid}`);
+  return fit(
+    `${known ? 'thumbprint' : 'SHA-256 of the key'} ${digest}, ${kty}${kid}`
+  );
 }
 
 /** The fields that show a set of permissions, one per class, strictest first. */
-function permissionFields(permissions: readonly string[], prefix = ''): RenderedField[] {
+function permissionFields(
+  permissions: readonly string[],
+  prefix = ''
+): RenderedField[] {
   const byClass = new Map<string, string[]>();
   // Each once: an id a request repeats would push the others off the line.
   for (const id of new Set(permissions)) {
@@ -1235,9 +1491,13 @@ function permissionFields(permissions: readonly string[], prefix = ''): Rendered
   for (const permissionClass of ['security', 'write', 'read', 'unknown']) {
     const ids = byClass.get(permissionClass);
     if (ids === undefined) continue;
-    fields.push({ label: `${prefix}${permissionClass} permissions`, value: fit(ids.join(', ')) });
+    fields.push({
+      label: `${prefix}${permissionClass} permissions`,
+      value: fit(ids.join(', ')),
+    });
   }
-  if (fields.length === 0) fields.push({ label: `${prefix}permissions`, value: 'none' });
+  if (fields.length === 0)
+    fields.push({ label: `${prefix}permissions`, value: 'none' });
   return fields;
 }
 
@@ -1251,7 +1511,9 @@ function roleText(role: GrantRoleState): string {
 /** What the approver reads of a grant's target. */
 function targetText(targetRealmId: string, realmId: string): string {
   if (targetRealmId === EVERY_REALM) return 'every realm';
-  return targetRealmId === realmId ? 'this realm' : `the realm ${targetRealmId}`;
+  return targetRealmId === realmId
+    ? 'this realm'
+    : `the realm ${targetRealmId}`;
 }
 
 function stateOf<State>(input: RenderInput, what: string): State {
@@ -1315,7 +1577,8 @@ function renderGrantDeletion(input: RenderInput): RenderedOperation {
         { label: 'grant', value: state.grantId },
         {
           label: 'now',
-          value: 'The account holds no such grant that is not revoked: nothing is removed.',
+          value:
+            'The account holds no such grant that is not revoked: nothing is removed.',
         },
       ],
     };
@@ -1336,7 +1599,9 @@ function renderGrantDeletion(input: RenderInput): RenderedOperation {
       {
         label: 'on',
         value:
-          state.grant.targetRealmId === EVERY_REALM ? 'every realm' : state.grant.targetRealmId,
+          state.grant.targetRealmId === EVERY_REALM
+            ? 'every realm'
+            : state.grant.targetRealmId,
       },
       { label: 'granted', value: rfc3339(state.grant.createdAt) },
       {
@@ -1349,7 +1614,10 @@ function renderGrantDeletion(input: RenderInput): RenderedOperation {
 }
 
 function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
-  const state = stateOf<AdminCredentialsState>(input, 'A change of credentials');
+  const state = stateOf<AdminCredentialsState>(
+    input,
+    'A change of credentials'
+  );
   const body = (input.body ?? {}) as AdminCredentialsBody;
   const removed = new Set((body.remove ?? []).map((id) => id.toLowerCase()));
   const fields: RenderedField[] = [
@@ -1357,9 +1625,16 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
     { label: 'created', value: rfc3339(state.createdAt) },
   ];
   // Every credential removed is shown, then as many kept as the rest of 30.
-  const removing = state.credentials.filter((credential) => removed.has(credential.id));
-  const keeping = state.credentials.filter((credential) => !removed.has(credential.id));
-  const shown = [...removing, ...keeping.slice(0, Math.max(0, 30 - removing.length))];
+  const removing = state.credentials.filter((credential) =>
+    removed.has(credential.id)
+  );
+  const keeping = state.credentials.filter(
+    (credential) => !removed.has(credential.id)
+  );
+  const shown = [
+    ...removing,
+    ...keeping.slice(0, Math.max(0, 30 - removing.length)),
+  ];
   for (const credential of shown) {
     fields.push({
       label: `${removed.has(credential.id) ? 'remove' : 'keep'} credential ${credential.type}`,
@@ -1372,10 +1647,13 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
       value: `${state.credentials.length - shown.length} more`,
     });
   }
-  if (state.credentials.length === 0) fields.push({ label: 'credentials', value: 'none' });
+  if (state.credentials.length === 0)
+    fields.push({ label: 'credentials', value: 'none' });
   fields.push({
     label: 'recovery codes',
-    value: state.recoveryCodes ? 'deleted; the next sign-in shows new ones' : 'none',
+    value: state.recoveryCodes
+      ? 'deleted; the next sign-in shows new ones'
+      : 'none',
   });
   if (body.enrolment !== undefined) {
     fields.push({
@@ -1432,7 +1710,10 @@ function renderAdminDeletion(input: RenderInput): RenderedOperation {
 }
 
 function renderRoleCreation(input: RenderInput): RenderedOperation {
-  const body = (input.body ?? {}) as { name?: string; permissions?: readonly string[] };
+  const body = (input.body ?? {}) as {
+    name?: string;
+    permissions?: readonly string[];
+  };
   return {
     title: 'Create a custom admin role',
     fields: [
@@ -1449,7 +1730,10 @@ function renderRoleCreation(input: RenderInput): RenderedOperation {
 
 function renderRoleUpdate(input: RenderInput): RenderedOperation {
   const state = stateOf<AdminRoleState>(input, 'A role change');
-  const body = (input.body ?? {}) as { permissions?: readonly string[]; disabled?: boolean };
+  const body = (input.body ?? {}) as {
+    permissions?: readonly string[];
+    disabled?: boolean;
+  };
   const fields: RenderedField[] = [
     { label: 'role', value: `${state.name} (${state.id})` },
     { label: 'grants', value: `${state.liveGrants} not revoked` },
@@ -1483,7 +1767,10 @@ function renderRoleDeletion(input: RenderInput): RenderedOperation {
       title,
       fields: [
         { label: 'role', value: state.roleId },
-        { label: 'now', value: 'The realm holds no role with this id: nothing is deleted.' },
+        {
+          label: 'now',
+          value: 'The realm holds no role with this id: nothing is deleted.',
+        },
       ],
     };
   }
@@ -1511,7 +1798,10 @@ function renderServiceAccountCreation(input: RenderInput): RenderedOperation {
       { label: 'name', value: String(body.name ?? '') },
       { label: 'client_id', value: String(body.client_id ?? '') },
       ...(body.jwksUri === undefined
-        ? keys.map((key) => ({ label: 'public key', value: publicKeyText(key) }))
+        ? keys.map((key) => ({
+            label: 'public key',
+            value: publicKeyText(key),
+          }))
         : [{ label: 'public keys at', value: body.jwksUri }]),
       {
         label: 'effect',
@@ -1522,15 +1812,23 @@ function renderServiceAccountCreation(input: RenderInput): RenderedOperation {
   };
 }
 
-function serviceAccountFields(state: ServiceAccountOperationState): RenderedField[] {
+function serviceAccountFields(
+  state: ServiceAccountOperationState
+): RenderedField[] {
   if (state.account === null) {
     return [
       { label: 'service account', value: state.id },
-      { label: 'now', value: 'The operator realm holds no service account with this id.' },
+      {
+        label: 'now',
+        value: 'The operator realm holds no service account with this id.',
+      },
     ];
   }
   return [
-    { label: 'service account', value: `${state.account.name} (${state.account.id})` },
+    {
+      label: 'service account',
+      value: `${state.account.name} (${state.account.id})`,
+    },
     { label: 'client_id', value: state.account.clientId },
     { label: 'now', value: state.account.enabled ? 'enabled' : 'disabled' },
     ...(state.account.grants.length === 0
@@ -1547,7 +1845,9 @@ const renderServiceAccount =
   (input: RenderInput): RenderedOperation => ({
     title,
     fields: [
-      ...serviceAccountFields(stateOf<ServiceAccountOperationState>(input, title)),
+      ...serviceAccountFields(
+        stateOf<ServiceAccountOperationState>(input, title)
+      ),
       { label: 'effect', value: effect },
     ],
   });
@@ -1634,7 +1934,8 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       class: 'read',
       effects: [],
       permissions: ['adminRoles.read'],
-      description: "List the realm's custom admin roles, each with the permissions it lists.",
+      description:
+        "List the realm's custom admin roles, each with the permissions it lists.",
     },
     {
       id: IDS.createRole,
@@ -1666,7 +1967,8 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       description:
         'Delete a custom admin role no grant names, a revoked one included. Idempotent by id; a role a grant names is refused: disable it instead.',
       loadState: loadRoleDeletion,
-      stateVersion: (state: unknown) => roleDeletionVersion(state as AdminRoleDeletionState),
+      stateVersion: (state: unknown) =>
+        roleDeletionVersion(state as AdminRoleDeletionState),
       render: renderRoleDeletion,
     } as AdminOperationDefinition,
     {

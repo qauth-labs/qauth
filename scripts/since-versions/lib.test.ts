@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { itemsOfPages, topReleaseOfChangelog, wrongVersions } from './lib.mjs';
 
-const items = (entries: Record<string, string>) => new Map(Object.entries(entries));
+const items = (entries: Record<string, string>) =>
+  new Map(Object.entries(entries));
 
 const RELEASES = [
   { tag: 'v0.3.0', items: items({ 'key A': '0.1.0', 'key B': '0.3.0' }) },
@@ -10,7 +11,10 @@ const RELEASES = [
   { tag: 'v0.2.0', items: items({ 'key A': '0.1.0' }) },
 ];
 
-const check = (current: Record<string, string>, changelogTop: string | null = '0.3.0') =>
+const check = (
+  current: Record<string, string>,
+  changelogTop: string | null = '0.3.0'
+) =>
   wrongVersions({ current: items(current), releases: RELEASES, changelogTop });
 
 describe('the since-versions check', () => {
@@ -40,14 +44,18 @@ describe('the since-versions check', () => {
   });
 
   it('reads the topmost release of the changelog, a pre-release as its release', () => {
-    expect(topReleaseOfChangelog('## [Unreleased]\n\n## [0.4.0-rc.1] - x\n\n## [0.3.1] - y')).toBe(
-      '0.4.0'
-    );
+    expect(
+      topReleaseOfChangelog(
+        '## [Unreleased]\n\n## [0.4.0-rc.1] - x\n\n## [0.3.1] - y'
+      )
+    ).toBe('0.4.0');
     expect(topReleaseOfChangelog('## [Unreleased]\n')).toBeNull();
   });
 
   it('accepts the first release of each item and one next release', () => {
-    expect(check({ 'key A': '0.1.0', 'key B': '0.3.0', 'key C': '0.4.0' })).toEqual([]);
+    expect(
+      check({ 'key A': '0.1.0', 'key B': '0.3.0', 'key C': '0.4.0' })
+    ).toEqual([]);
   });
 
   it('refuses a change that merged after the release it names was cut', () => {

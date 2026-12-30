@@ -12,13 +12,27 @@ import { resourceChanges, settingsOf } from './protected-resource-seed';
 describe('settingsOf', () => {
   it('writes any_client as an open resource with no list, and a list as it is', () => {
     const scopes = [{ scope: 'files:read', text: { en: 'Read your files' } }];
-    expect(settingsOf({ resource: 'https://r.example', scopes, clients: 'any_client' })).toEqual({
-      scopes: [{ scope: 'files:read', text: { en: 'Read your files' }, sensitive: false }],
+    expect(
+      settingsOf({
+        resource: 'https://r.example',
+        scopes,
+        clients: 'any_client',
+      })
+    ).toEqual({
+      scopes: [
+        {
+          scope: 'files:read',
+          text: { en: 'Read your files' },
+          sensitive: false,
+        },
+      ],
       anyClient: true,
       clientIds: [],
       accessTokenSigningAlg: null,
     });
-    expect(settingsOf({ resource: 'https://r.example', scopes, clients: ['app'] })).toMatchObject({
+    expect(
+      settingsOf({ resource: 'https://r.example', scopes, clients: ['app'] })
+    ).toMatchObject({
       anyClient: false,
       clientIds: ['app'],
     });
@@ -35,8 +49,11 @@ describe('settingsOf', () => {
       }).accessTokenSigningAlg
     ).toBe('RS256');
     expect(
-      settingsOf({ resource: 'https://r.example', scopes, clients: 'any_client' })
-        .accessTokenSigningAlg
+      settingsOf({
+        resource: 'https://r.example',
+        scopes,
+        clients: 'any_client',
+      }).accessTokenSigningAlg
     ).toBeNull();
   });
 });
@@ -44,7 +61,11 @@ describe('settingsOf', () => {
 describe('resourceChanges', () => {
   const before: ProtectedResourceSettings = {
     scopes: [
-      { scope: 'files:read', text: { en: 'Read', tr: 'Oku' }, sensitive: false },
+      {
+        scope: 'files:read',
+        text: { en: 'Read', tr: 'Oku' },
+        sensitive: false,
+      },
       { scope: 'files:write', text: { en: 'Write' }, sensitive: true },
     ],
     anyClient: false,
@@ -56,7 +77,11 @@ describe('resourceChanges', () => {
     const same: ProtectedResourceSettings = {
       ...before,
       scopes: [
-        { scope: 'files:read', text: { tr: 'Oku', en: 'Read' }, sensitive: false },
+        {
+          scope: 'files:read',
+          text: { tr: 'Oku', en: 'Read' },
+          sensitive: false,
+        },
         defined(before.scopes[1]),
       ],
       clientIds: ['a', 'b'],
@@ -67,7 +92,11 @@ describe('resourceChanges', () => {
   it('names every scope added, changed or removed, and a widening of who may ask', () => {
     const after: ProtectedResourceSettings = {
       scopes: [
-        { scope: 'files:read', text: { en: 'Read your files' }, sensitive: false },
+        {
+          scope: 'files:read',
+          text: { en: 'Read your files' },
+          sensitive: false,
+        },
         { scope: 'files:share', text: { en: 'Share' }, sensitive: false },
       ],
       anyClient: true,
@@ -83,10 +112,22 @@ describe('resourceChanges', () => {
   });
 
   it('names a change of who may ask that reads like the words for it', () => {
-    const open: ProtectedResourceSettings = { ...before, anyClient: true, clientIds: [] };
-    const named: ProtectedResourceSettings = { ...before, clientIds: ['any client'] };
-    expect(resourceChanges(open, named)).toEqual(['open to: any client -> any client']);
-    const joined: ProtectedResourceSettings = { ...before, clientIds: ['a, b'] };
+    const open: ProtectedResourceSettings = {
+      ...before,
+      anyClient: true,
+      clientIds: [],
+    };
+    const named: ProtectedResourceSettings = {
+      ...before,
+      clientIds: ['any client'],
+    };
+    expect(resourceChanges(open, named)).toEqual([
+      'open to: any client -> any client',
+    ]);
+    const joined: ProtectedResourceSettings = {
+      ...before,
+      clientIds: ['a, b'],
+    };
     expect(resourceChanges(before, joined)).toEqual(['open to: a, b -> a, b']);
   });
 
@@ -99,7 +140,10 @@ describe('resourceChanges', () => {
   });
 
   it('names the access-token algorithm a registration asks for, and each change of it (#1177)', () => {
-    const rsa: ProtectedResourceSettings = { ...before, accessTokenSigningAlg: 'RS256' };
+    const rsa: ProtectedResourceSettings = {
+      ...before,
+      accessTokenSigningAlg: 'RS256',
+    };
     expect(resourceChanges(undefined, rsa)).toEqual([
       'scope added: files:read',
       'scope added: files:write',
@@ -116,14 +160,25 @@ describe('resourceChanges', () => {
   });
 
   it('names a name or a status only when the entry states it, and keeps a stored one otherwise (#605)', () => {
-    const stored: ProtectedResourceSettings = { ...before, name: 'Files', status: 'disabled' };
+    const stored: ProtectedResourceSettings = {
+      ...before,
+      name: 'Files',
+      status: 'disabled',
+    };
     expect(resourceChanges(stored, { ...before })).toEqual([]);
-    expect(resourceChanges(stored, { ...before, name: 'Files', status: 'disabled' })).toEqual([]);
-    expect(resourceChanges(stored, { ...before, name: 'Drive', status: 'approved' })).toEqual([
-      'name: Files -> Drive',
-      'status: disabled -> approved',
-    ]);
-    expect(resourceChanges(undefined, { ...before, name: 'Files', status: 'pending' })).toEqual([
+    expect(
+      resourceChanges(stored, { ...before, name: 'Files', status: 'disabled' })
+    ).toEqual([]);
+    expect(
+      resourceChanges(stored, { ...before, name: 'Drive', status: 'approved' })
+    ).toEqual(['name: Files -> Drive', 'status: disabled -> approved']);
+    expect(
+      resourceChanges(undefined, {
+        ...before,
+        name: 'Files',
+        status: 'pending',
+      })
+    ).toEqual([
       'scope added: files:read',
       'scope added: files:write',
       'open to: a, b',

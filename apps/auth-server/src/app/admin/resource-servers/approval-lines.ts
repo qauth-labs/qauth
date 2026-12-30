@@ -1,7 +1,10 @@
 import { ANY_CLIENT } from '@qauth-labs/shared-validation';
 
 import type { RenderedField } from '../../helpers/admin-operations';
-import type { AdminResourceServer, AdminResourceServerScope } from './representation';
+import type {
+  AdminResourceServer,
+  AdminResourceServerScope,
+} from './representation';
 
 /**
  * THE LINES AN APPROVER IS SHOWN OF A RESOURCE SERVER CHANGE (#1087): every
@@ -93,7 +96,8 @@ export const ANY_CLIENT_LINE =
   'any client of the realm, those registered from a metadata document and dynamically registered ones included';
 
 /** What a line shows for the realm's own access-token algorithm (#1177). */
-export const REALM_ALGORITHM_LINE = "the realm's own algorithm, that of its classical key";
+export const REALM_ALGORITHM_LINE =
+  "the realm's own algorithm, that of its classical key";
 
 /** The label of the line that shows the algorithm of the resource's access tokens (#1177). */
 const ALGORITHM_LABEL = 'access tokens signed with';
@@ -108,13 +112,15 @@ function algorithmLine(algorithm: string | null | undefined): string {
 }
 
 /** What a line shows for each status of a resource server (#605). */
-const STATUS_LINES: Readonly<Record<AdminResourceServer['status'], string>> = Object.freeze({
-  pending: 'pending: waiting for an admin, not in force',
-  approved: 'approved: in force, its scopes bound to it and tokens issued for it',
-  rejected:
-    'rejected: not in force, its scopes granted to no one; only disabled stops every token for it',
-  disabled: 'disabled: not in force, no token issued for it',
-});
+const STATUS_LINES: Readonly<Record<AdminResourceServer['status'], string>> =
+  Object.freeze({
+    pending: 'pending: waiting for an admin, not in force',
+    approved:
+      'approved: in force, its scopes bound to it and tokens issued for it',
+    rejected:
+      'rejected: not in force, its scopes granted to no one; only disabled stops every token for it',
+    disabled: 'disabled: not in force, no token issued for it',
+  });
 
 /** What a line shows for a resource server with no name (#605). */
 const NO_NAME_LINE = 'none';
@@ -145,7 +151,9 @@ class LineCollector {
   readonly problems: ResourceServerLineProblem[] = [];
 
   add(pointer: string, field: RenderedField): void {
-    const cut = [field.value, field.before].some((text) => text !== undefined && !fitsLine(text));
+    const cut = [field.value, field.before].some(
+      (text) => text !== undefined && !fitsLine(text)
+    );
     if (cut) {
       this.problems.push({
         pointer,
@@ -160,7 +168,10 @@ class LineCollector {
     const parts = partsOf(resource);
     parts.forEach((part, index) =>
       this.fields.push({
-        label: parts.length === 1 ? 'resource' : `resource, part ${index + 1} of ${parts.length}`,
+        label:
+          parts.length === 1
+            ? 'resource'
+            : `resource, part ${index + 1} of ${parts.length}`,
         value: part,
       })
     );
@@ -186,7 +197,12 @@ const textLine = (scope: string, text: string): string => `${scope} — ${text}`
 const isSensitive = (entry: ScopeEntry): boolean => entry.sensitive === true;
 
 /** A whole scope, a line for it and one for each of its consent texts. */
-function addScope(lines: LineCollector, pointer: string, entry: ScopeEntry, label: string): void {
+function addScope(
+  lines: LineCollector,
+  pointer: string,
+  entry: ScopeEntry,
+  label: string
+): void {
   lines.add(`${pointer}/scope`, {
     label: isSensitive(entry) ? `${label}, sensitive` : label,
     value: entry.scope,
@@ -200,12 +216,18 @@ function addScope(lines: LineCollector, pointer: string, entry: ScopeEntry, labe
 }
 
 /** Each listed client, a line for each. */
-function addClients(lines: LineCollector, clients: Clients, label: string): void {
+function addClients(
+  lines: LineCollector,
+  clients: Clients,
+  label: string
+): void {
   if (clients === ANY_CLIENT) {
     lines.add('/clients', { label: 'clients', value: ANY_CLIENT_LINE });
     return;
   }
-  clients.forEach((clientId, index) => lines.add(`/clients/${index}`, { label, value: clientId }));
+  clients.forEach((clientId, index) =>
+    lines.add(`/clients/${index}`, { label, value: clientId })
+  );
 }
 
 /**
@@ -213,7 +235,10 @@ function addClients(lines: LineCollector, clients: Clients, label: string): void
  * scope with its consent texts, who may ask for them, each whole, and the
  * algorithm of its access tokens when it names one (#1177).
  */
-export function resourceServerCreateLines(body: unknown, headerLines: number): ResourceServerLines {
+export function resourceServerCreateLines(
+  body: unknown,
+  headerLines: number
+): ResourceServerLines {
   const named = (typeof body === 'object' && body !== null ? body : {}) as {
     resource?: unknown;
     scopes?: unknown;
@@ -223,9 +248,14 @@ export function resourceServerCreateLines(body: unknown, headerLines: number): R
   };
   const lines = new LineCollector();
   if (typeof named.resource === 'string') lines.resource(named.resource);
-  if (typeof named.name === 'string') lines.add('/name', { label: 'name', value: named.name });
-  const scopes = Array.isArray(named.scopes) ? (named.scopes as ScopeEntry[]) : [];
-  scopes.forEach((entry, index) => addScope(lines, `/scopes/${index}`, entry, 'scope'));
+  if (typeof named.name === 'string')
+    lines.add('/name', { label: 'name', value: named.name });
+  const scopes = Array.isArray(named.scopes)
+    ? (named.scopes as ScopeEntry[])
+    : [];
+  scopes.forEach((entry, index) =>
+    addScope(lines, `/scopes/${index}`, entry, 'scope')
+  );
   if (named.clients === ANY_CLIENT || Array.isArray(named.clients)) {
     addClients(lines, named.clients as Clients, 'client');
   }
@@ -282,7 +312,9 @@ export function resourceServerChangeLines(
   if (status === 'approved' && state.status !== 'approved') {
     // An approval puts the whole resource server in force: the approver is
     // shown all it grants, as for a registration, not what changed.
-    next.scopes.forEach((entry, index) => addScope(lines, `/scopes/${index}`, entry, 'scope'));
+    next.scopes.forEach((entry, index) =>
+      addScope(lines, `/scopes/${index}`, entry, 'scope')
+    );
     addClients(lines, next.clients, 'client');
     const algorithm = next.accessTokenSigningAlg ?? null;
     if (algorithm !== null) {
@@ -298,7 +330,10 @@ export function resourceServerChangeLines(
   const after = new Map(next.scopes.map((entry) => [entry.scope, entry]));
   state.scopes.forEach((entry, index) => {
     if (!after.has(entry.scope)) {
-      lines.add(`/scopes/${index}`, { label: 'scope removed', value: entry.scope });
+      lines.add(`/scopes/${index}`, {
+        label: 'scope removed',
+        value: entry.scope,
+      });
     }
   });
   next.scopes.forEach((entry, index) => {
@@ -324,7 +359,9 @@ export function resourceServerChangeLines(
       }
     }
     for (const [locale, text] of Object.entries(entry.text)) {
-      const before = Object.hasOwn(was.text, locale) ? was.text[locale] : undefined;
+      const before = Object.hasOwn(was.text, locale)
+        ? was.text[locale]
+        : undefined;
       if (before === undefined) {
         lines.add(`${pointer}/text`, {
           label: `consent text added (${locale})`,
@@ -362,7 +399,10 @@ export function resourceServerChangeLines(
     }
     to.forEach((clientId, index) => {
       if (!from.includes(clientId)) {
-        lines.add(`/clients/${index}`, { label: 'client added', value: clientId });
+        lines.add(`/clients/${index}`, {
+          label: 'client added',
+          value: clientId,
+        });
       }
     });
   }
@@ -379,7 +419,11 @@ export function resourceServerChangeLines(
 }
 
 /** A list, whole when it fits a line, or how many entries it holds. */
-function listLine(label: string, values: readonly string[], noun: string): RenderedField {
+function listLine(
+  label: string,
+  values: readonly string[],
+  noun: string
+): RenderedField {
   const whole = values.join(' ');
   return { label, value: fitsLine(whole) ? whole : `${values.length} ${noun}` };
 }
@@ -390,7 +434,9 @@ function listLine(label: string, values: readonly string[], noun: string): Rende
  * the algorithm of its access tokens when it is not the realm's own (#1177).
  * A deletion grants nothing, so nothing it removes keeps it from being filed.
  */
-export function resourceServerDeleteLines(state: AdminResourceServer): readonly RenderedField[] {
+export function resourceServerDeleteLines(
+  state: AdminResourceServer
+): readonly RenderedField[] {
   const lines = new LineCollector();
   lines.resource(state.resource);
   return [
@@ -406,7 +452,12 @@ export function resourceServerDeleteLines(state: AdminResourceServer): readonly 
       : listLine('clients', state.clients, 'clients'),
     ...(state.accessTokenSigningAlg === null
       ? []
-      : [{ label: ALGORITHM_LABEL, value: algorithmLine(state.accessTokenSigningAlg) }]),
+      : [
+          {
+            label: ALGORITHM_LABEL,
+            value: algorithmLine(state.accessTokenSigningAlg),
+          },
+        ]),
   ];
 }
 

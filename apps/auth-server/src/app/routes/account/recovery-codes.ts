@@ -12,7 +12,7 @@ import {
 import { AccountFactorConflictError } from '../../helpers/account-operation-errors';
 import {
   accountOperation,
-  provedPasswordOnlyBesideFactor,
+  passwordOnlyBesideFactor,
 } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
@@ -42,10 +42,9 @@ const recoveryCodeStatusSchema = z.strictObject({
     .min(0)
     .max(RECOVERY_CODE_COUNT)
     .meta({ description: 'How many unused codes are left.' }),
-  issuedAt: z.iso
-    .datetime()
-    .nullable()
-    .meta({ description: 'When the current set was issued; `null` without one.' }),
+  issuedAt: z.iso.datetime().nullable().meta({
+    description: 'When the current set was issued; `null` without one.',
+  }),
 });
 
 export function registerAccountRecoveryCodeRoutes(
@@ -108,15 +107,25 @@ export function registerAccountRecoveryCodeRoutes(
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      if (await provedPasswordOnlyBesideFactor(request)) {
-        throw new AccountFactorConflictError('a second factor the sign-in did not prove');
-      }
-      const set = await regenerateAnsweredRecoveryCodes(fastify, request, factors, {
-        realmId: requestRealm(request).id,
-        userId: tokenUserIdOf(request),
-        clientId: request.jwtPayload?.clientId ?? null,
-      });
-      if (set === 'conflict') throw new AccountFactorConflictError('no second factor');
+      const set = await regenerateAnsweredRecoveryCodes(
+        fastify,
+        request,
+        factors,
+        {
+          realmId: requestRealm(request).id,
+          userId: tokenUserIdOf(request),
+          clientId: request.jwtPayload?.clientId ?? null,
+        },
+        (held) => {
+          if (passwordOnlyBesideFactor(request, held)) {
+            throw new AccountFactorConflictError(
+              'a second factor the sign-in did not prove'
+            );
+          }
+        }
+      );
+      if (set === 'conflict')
+        throw new AccountFactorConflictError('no second factor');
       return reply.send(toRecoveryCodeSet(set));
     },
   });

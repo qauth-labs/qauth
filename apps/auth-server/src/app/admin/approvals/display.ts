@@ -101,7 +101,10 @@ const MAX_COMBINING_MARKS = 3;
 
 /** `codePoint` escaped: `\u{XXXX}`. */
 function escaped(codePoint: string): string {
-  const hex = (codePoint.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
+  const hex = (codePoint.codePointAt(0) ?? 0)
+    .toString(16)
+    .toUpperCase()
+    .padStart(4, '0');
   return `\\u{${hex}}`;
 }
 
@@ -220,7 +223,9 @@ function displayField(field: unknown, index: number): DisplayField {
   return Object.freeze({
     label: displayText(label, DISPLAY_LIMITS.label),
     value: displayText(value, DISPLAY_LIMITS.value),
-    ...(before === undefined ? {} : { before: displayText(before, DISPLAY_LIMITS.value) }),
+    ...(before === undefined
+      ? {}
+      : { before: displayText(before, DISPLAY_LIMITS.value) }),
   });
 }
 
@@ -245,13 +250,16 @@ export function renderOperation(
   const operation = registry.get(approval.operationId);
   const render = operation?.render;
   if (render === undefined) {
-    throw new ApprovalRenderError(`the operation ${approval.operationId} has no renderer`);
+    throw new ApprovalRenderError(
+      `the operation ${approval.operationId} has no renderer`
+    );
   }
   const { request } = approval;
   // Only an operation that reads state binds its approval to the version it
   // read (`stateVersion`, in the canonical request): only its renderer gets
   // that state, and only it may show a `before`.
-  const rendersFromState = operation?.loadState !== undefined && approval.state !== undefined;
+  const rendersFromState =
+    operation?.loadState !== undefined && approval.state !== undefined;
   const input: RenderInput = deepFreeze(
     structuredClone({
       operationId: approval.operationId,
@@ -271,11 +279,22 @@ export function renderOperation(
       `the renderer of ${approval.operationId} threw: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-  if (typeof rendered !== 'object' || rendered === null || Array.isArray(rendered)) {
-    throw new ApprovalRenderError(`the renderer of ${approval.operationId} returned no object`);
+  if (
+    typeof rendered !== 'object' ||
+    rendered === null ||
+    Array.isArray(rendered)
+  ) {
+    throw new ApprovalRenderError(
+      `the renderer of ${approval.operationId} returned no object`
+    );
   }
   const { title, fields = [], ...rest } = rendered as Record<string, unknown>;
-  if (Object.keys(rest).length > 0 || !isString(title) || title === '' || !Array.isArray(fields)) {
+  if (
+    Object.keys(rest).length > 0 ||
+    !isString(title) ||
+    title === '' ||
+    !Array.isArray(fields)
+  ) {
     throw new ApprovalRenderError(
       `the renderer of ${approval.operationId} returns a title and a list of fields, nothing else`
     );
@@ -291,7 +310,10 @@ export function renderOperation(
   // requester sent, and show it to the approver as the stored value. Judged
   // on the fields as they would be shown, so a `before` the renderer's object
   // inherits counts, and one left undefined does not.
-  if (!rendersFromState && shownFields.some((field) => field.before !== undefined)) {
+  if (
+    !rendersFromState &&
+    shownFields.some((field) => field.before !== undefined)
+  ) {
     throw new ApprovalRenderError(
       `the renderer of ${approval.operationId} shows a value the request replaces, but the operation reads no state it is bound to; only the state read at filing gives a before`
     );
@@ -303,7 +325,9 @@ export function renderOperation(
   const sealed = sealedMembersOf(request.body, operation?.secretMembers ?? []);
   if (
     sealed.some(({ sealed: value }) =>
-      sealedValueParts(value).some((part) => part.length > 0 && shown.includes(part))
+      sealedValueParts(value).some(
+        (part) => part.length > 0 && shown.includes(part)
+      )
     )
   ) {
     throw new ApprovalRenderError(
@@ -352,7 +376,8 @@ function isShownText(value: unknown, maxLength: number): value is string {
  * @throws {ApprovalRenderError} when `value` is not display data
  */
 export function storedDisplay(value: unknown): OperationDisplay {
-  const refused = () => new ApprovalRenderError('the stored display data is not display data');
+  const refused = () =>
+    new ApprovalRenderError('the stored display data is not display data');
   if (!isRecord(value)) throw refused();
   const { operation, title, fields, reason, ...rest } = value;
   if (
@@ -376,7 +401,11 @@ export function storedDisplay(value: unknown): OperationDisplay {
     ) {
       throw refused();
     }
-    return Object.freeze({ label, value: shown, ...(before === undefined ? {} : { before }) });
+    return Object.freeze({
+      label,
+      value: shown,
+      ...(before === undefined ? {} : { before }),
+    });
   });
   let quoted: QuotedText | null = null;
   if (reason !== null) {
@@ -392,5 +421,10 @@ export function storedDisplay(value: unknown): OperationDisplay {
     }
     quoted = Object.freeze({ type, source, text });
   }
-  return Object.freeze({ operation, title, fields: Object.freeze(shownFields), reason: quoted });
+  return Object.freeze({
+    operation,
+    title,
+    fields: Object.freeze(shownFields),
+    reason: quoted,
+  });
 }

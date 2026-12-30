@@ -17,11 +17,15 @@ import { EXPORT_OPERATION_IDS } from './operations';
 describe('the export operation (#530)', () => {
   it('is a read that needs realms.export, under qauth:admin:read', () => {
     const operation = OPERATION_REGISTRY.get(EXPORT_OPERATION_IDS.export);
-    expect(operation).toMatchObject({ class: 'read', effects: [], permissions: ['realms.export'] });
+    expect(operation).toMatchObject({
+      class: 'read',
+      effects: [],
+      permissions: ['realms.export'],
+    });
     expect(PERMISSION_REGISTRY.get('realms.export')?.class).toBe('read');
-    expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual([
-      'qauth:admin:read',
-    ]);
+    expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual(
+      ['qauth:admin:read']
+    );
   });
 
   it('is open to every built-in role that reads, the viewer included', () => {
@@ -33,15 +37,21 @@ describe('the export operation (#530)', () => {
   });
 
   it('passes the API conventions in the admin OpenAPI document', async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { exportRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -49,7 +59,10 @@ describe('the export operation (#530)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -63,8 +76,12 @@ describe('the export operation (#530)', () => {
       const document = app.swagger() as unknown as {
         paths: Record<string, Record<string, Record<string, unknown>>>;
       };
-      expect(Object.keys(document.paths)).toEqual(['/admin/v1-rc.0/realms/{realmId}/realm-file']);
-      const get = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/realm-file']?.['get']);
+      expect(Object.keys(document.paths)).toEqual([
+        '/admin/v1-rc.0/realms/{realmId}/realm-file',
+      ]);
+      const get = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/realm-file']?.['get']
+      );
       expect(get).toMatchObject({
         operationId: EXPORT_OPERATION_IDS.export,
         'x-qauth-class': 'read',
@@ -72,7 +89,9 @@ describe('the export operation (#530)', () => {
         'x-qauth-stability': 'experimental',
       });
       expect(JSON.stringify(get['responses'])).toContain('AdminRealmFile');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(1);
     } finally {

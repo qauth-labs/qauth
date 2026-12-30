@@ -116,7 +116,13 @@ function useRotationText(): (plan: RotationPlan) => string {
 }
 
 /** The keys page, in the console's shell. */
-export function KeysPage({ data, view }: { readonly data: KeysView; readonly view: ConsoleView }) {
+export function KeysPage({
+  data,
+  view,
+}: {
+  readonly data: KeysView;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   return (
     <ConsoleShell view={view} current="keys">
@@ -129,7 +135,10 @@ export function KeysPage({ data, view }: { readonly data: KeysView; readonly vie
         {data.kind === 'shown' ? (
           <KeysScreen keys={data.keys} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realm-keys.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realm-keys.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -148,18 +157,28 @@ function KeysScreen({
   return (
     <>
       {keys.purposes.length === 0 ? (
-        <Text>{t('admin.realm-keys.empty', { realm: view.selected.name })}</Text>
+        <Text>
+          {t('admin.realm-keys.empty', { realm: view.selected.name })}
+        </Text>
       ) : (
         keys.purposes.map((purpose) => (
           <PurposeSection key={purpose.purpose} purpose={purpose} view={view} />
         ))
       )}
-      <section aria-labelledby="keys-jwks-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="keys-jwks-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="keys-jwks-heading">
           {t('admin.realm-keys.jwks.heading')}
         </Heading>
-        <Text>{t('admin.realm-keys.jwks.body', { count: keys.jwks.keys.length })}</Text>
-        <details className="rounded-surface border-border border p-3" data-jwks="">
+        <Text>
+          {t('admin.realm-keys.jwks.body', { count: keys.jwks.keys.length })}
+        </Text>
+        <details
+          className="rounded-surface border-border border p-3"
+          data-jwks=""
+        >
           <summary className="text-foreground cursor-pointer font-medium">
             {t('admin.realm-keys.jwks.show')}
           </summary>
@@ -168,7 +187,10 @@ function KeysScreen({
           </pre>
         </details>
       </section>
-      <section aria-labelledby="keys-signing-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="keys-signing-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="keys-signing-heading">
           {t('admin.realm-keys.signing.heading')}
         </Heading>
@@ -201,12 +223,16 @@ function KeysScreen({
             {
               key: 'period',
               label: t('admin.realm-keys.signing.period'),
-              value: t('admin.realm-keys.signing.days', { count: rotationSettings.periodDays }),
+              value: t('admin.realm-keys.signing.days', {
+                count: rotationSettings.periodDays,
+              }),
             },
             {
               key: 'prepublish',
               label: t('admin.realm-keys.signing.prepublish'),
-              value: t('admin.realm-keys.signing.days', { count: rotationSettings.prepublishDays }),
+              value: t('admin.realm-keys.signing.days', {
+                count: rotationSettings.prepublishDays,
+              }),
             },
             {
               key: 'retention',
@@ -218,7 +244,11 @@ function KeysScreen({
           ]}
         />
       </section>
-      <section aria-labelledby="keys-kek-heading" className="flex flex-col gap-3" data-kek="">
+      <section
+        aria-labelledby="keys-kek-heading"
+        className="flex flex-col gap-3"
+        data-kek=""
+      >
         <Heading level={2} id="keys-kek-heading">
           {t('admin.realm-keys.kek.heading')}
         </Heading>
@@ -290,7 +320,13 @@ function PurposeSection({
 }
 
 /** One key of the list: its kid, a link to its page, its algorithm and state, and its dates. */
-function KeyItem({ item, view }: { readonly item: RealmKey; readonly view: ConsoleView }) {
+function KeyItem({
+  item,
+  view,
+}: {
+  readonly item: RealmKey;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const keyStatus = useKeyStatus();
@@ -327,7 +363,9 @@ function KeyItem({ item, view }: { readonly item: RealmKey; readonly view: Conso
       ) : null}
       {item.status !== 'next' && item.activateAt !== null ? (
         <Text as="span" size="sm" tone="muted">
-          {t('admin.realm-keys.key.active-from', { time: time(item.activateAt) })}
+          {t('admin.realm-keys.key.active-from', {
+            time: time(item.activateAt),
+          })}
         </Text>
       ) : null}
       {item.status === 'retired' && item.retireAt !== null ? (
@@ -342,7 +380,9 @@ function KeyItem({ item, view }: { readonly item: RealmKey; readonly view: Conso
       ) : null}
       {item.compromisedAt === null ? null : (
         <Text as="span" size="sm" tone="muted">
-          {t('admin.realm-keys.key.compromised', { time: time(item.compromisedAt) })}
+          {t('admin.realm-keys.key.compromised', {
+            time: time(item.compromisedAt),
+          })}
         </Text>
       )}
     </li>
@@ -350,30 +390,49 @@ function KeyItem({ item, view }: { readonly item: RealmKey; readonly view: Conso
 }
 
 /** One key's page, in the console's shell. */
-export function KeyPage({ data, view }: { readonly data: KeyView; readonly view: ConsoleView }) {
+export function KeyPage({
+  data,
+  view,
+}: {
+  readonly data: KeyView;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   return (
     <ConsoleShell view={view} current="keys">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/keys')}>{t('admin.realm-keys.back')}</Link>
+          <Link href={usersHref(view, '/keys')}>
+            {t('admin.realm-keys.back')}
+          </Link>
         </p>
         {data.kind === 'shown' ? (
           <KeyScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="key-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="key-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="key-heading"
               heading={t('admin.realm-keys.not-found.heading')}
-              body={t('admin.realm-keys.not-found.body', { realm: view.selected.name })}
+              body={t('admin.realm-keys.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="key-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="key-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="key-heading">
               {t('admin.realm-keys.key.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.realm-keys.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.realm-keys.refused')}
+            />
           </section>
         )}
       </div>
@@ -404,13 +463,21 @@ export type KeyRefusal = 'moved' | 'no-signer';
  * words say it. A process of the admin role without the signer answers a
  * rotation and a retirement with 503, and leaves the approval unused.
  */
-export function keyRefusalOf(result: Pick<RefusedResult, 'status'>): KeyRefusal | null {
+export function keyRefusalOf(
+  result: Pick<RefusedResult, 'status'>
+): KeyRefusal | null {
   if (result.status === 412) return 'moved';
   if (result.status === 503) return 'no-signer';
   return null;
 }
 
-function KeyScreen({ data, view }: { readonly data: ShownKey; readonly view: ConsoleView }) {
+function KeyScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownKey;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const { key: held, etag } = data;
@@ -485,7 +552,9 @@ function KeyScreen({ data, view }: { readonly data: ShownKey; readonly view: Con
     const fields: DescribedField[] = [
       {
         path: 'tokens',
-        label: t('admin.realm-keys.diff.tokens', { kids: kidsText(impact.kids) }),
+        label: t('admin.realm-keys.diff.tokens', {
+          kids: kidsText(impact.kids),
+        }),
         before: t('admin.realm-keys.diff.accepted'),
         after: t('admin.realm-keys.diff.refused'),
         direction: 'tightening',
@@ -538,12 +607,18 @@ function KeyScreen({ data, view }: { readonly data: ShownKey; readonly view: Con
         className="break-all"
       />
       {data.done === null ? null : (
-        <KeyDoneNotice done={data.done} revocationId={data.revocationId} view={view} />
+        <KeyDoneNotice
+          done={data.done}
+          revocationId={data.revocationId}
+          view={view}
+        />
       )}
       {refusal === 'moved' ? (
         <Alert variant="warning">
           {t('admin.realm-keys.moved')}{' '}
-          <a href={usersHref(view, keyPath(held.kid))}>{t('admin.users.moved-action')}</a>
+          <a href={usersHref(view, keyPath(held.kid))}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : refusal === 'no-signer' ? (
         <Alert variant="warning">
@@ -569,10 +644,16 @@ function KeyScreen({ data, view }: { readonly data: ShownKey; readonly view: Con
       )}
       <KeyFacts held={held} />
       <RotationSection held={held} locked={locked} onRotate={reviewRotation} />
-      <RetirementSection held={held} locked={locked} onRetire={() => setConfirming(true)} />
+      <RetirementSection
+        held={held}
+        locked={locked}
+        onRetire={() => setConfirming(true)}
+      />
       {confirming ? (
         <ConfirmDialog
-          title={t('admin.realm-keys.retire.confirm-title', { realm: data.realm.name })}
+          title={t('admin.realm-keys.retire.confirm-title', {
+            realm: data.realm.name,
+          })}
           phrase={data.realm.name}
           confirmLabel={t('admin.realm-keys.retire.confirm')}
           onConfirm={reviewRetirement}
@@ -589,14 +670,25 @@ function KeyScreen({ data, view }: { readonly data: ShownKey; readonly view: Con
 }
 
 /** What the key is: its algorithm, purpose, state and every date it holds. */
-function KeyFacts({ held }: { readonly held: AdminSchemas.AdminRealmKeyDetail }) {
+function KeyFacts({
+  held,
+}: {
+  readonly held: AdminSchemas.AdminRealmKeyDetail;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const state = useKeyStatus()(held.status);
-  const date = (key: string, label: string, value: string | null): KeyValueListProps['items'] =>
+  const date = (
+    key: string,
+    label: string,
+    value: string | null
+  ): KeyValueListProps['items'] =>
     value === null ? [] : [{ key, label, value: time(value) }];
   return (
-    <section aria-labelledby="key-details-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="key-details-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="key-details-heading">
         {t('admin.realm-keys.details')}
       </Heading>
@@ -604,8 +696,17 @@ function KeyFacts({ held }: { readonly held: AdminSchemas.AdminRealmKeyDetail })
       <KeyValueList
         aria-labelledby="key-details-heading"
         items={[
-          { key: 'kid', label: t('admin.realm-keys.field.kid'), value: held.kid, mono: true },
-          { key: 'state', label: t('admin.realm-keys.field.state'), value: state.name },
+          {
+            key: 'kid',
+            label: t('admin.realm-keys.field.kid'),
+            value: held.kid,
+            mono: true,
+          },
+          {
+            key: 'state',
+            label: t('admin.realm-keys.field.state'),
+            value: state.name,
+          },
           {
             key: 'purpose',
             label: t('admin.realm-keys.field.purpose'),
@@ -638,12 +739,36 @@ function KeyFacts({ held }: { readonly held: AdminSchemas.AdminRealmKeyDetail })
                   mono: true,
                 },
               ]),
-          ...date('created', t('admin.realm-keys.field.created'), held.createdAt),
-          ...date('published', t('admin.realm-keys.field.published'), held.publishAt),
-          ...date('active', t('admin.realm-keys.field.active'), held.activateAt),
-          ...date('retired', t('admin.realm-keys.field.retired'), held.retireAt),
-          ...date('leaves', t('admin.realm-keys.field.leaves'), held.unpublishAt),
-          ...date('compromised', t('admin.realm-keys.field.compromised'), held.compromisedAt),
+          ...date(
+            'created',
+            t('admin.realm-keys.field.created'),
+            held.createdAt
+          ),
+          ...date(
+            'published',
+            t('admin.realm-keys.field.published'),
+            held.publishAt
+          ),
+          ...date(
+            'active',
+            t('admin.realm-keys.field.active'),
+            held.activateAt
+          ),
+          ...date(
+            'retired',
+            t('admin.realm-keys.field.retired'),
+            held.retireAt
+          ),
+          ...date(
+            'leaves',
+            t('admin.realm-keys.field.leaves'),
+            held.unpublishAt
+          ),
+          ...date(
+            'compromised',
+            t('admin.realm-keys.field.compromised'),
+            held.compromisedAt
+          ),
         ]}
       />
     </section>
@@ -664,7 +789,10 @@ function RotationSection({
   const rotationText = useRotationText();
   const waits = held.rotation !== null && held.rotation.nextKids.length > 0;
   return (
-    <section aria-labelledby="key-rotation-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="key-rotation-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="key-rotation-heading">
         {t('admin.realm-keys.rotate.heading')}
       </Heading>
@@ -683,7 +811,12 @@ function RotationSection({
         <>
           <Text>{t('admin.realm-keys.rotate.effect')}</Text>
           <div>
-            <Button type="button" variant="outline" disabled={locked} onClick={onRotate}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={locked}
+              onClick={onRotate}
+            >
               {t('admin.realm-keys.rotate.open')}
             </Button>
           </div>
@@ -761,7 +894,12 @@ function RetirementSection({
             ]}
           />
           <div>
-            <Button type="button" variant="destructive" disabled={locked} onClick={onRetire}>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={locked}
+              onClick={onRetire}
+            >
               {t('admin.realm-keys.retire.open')}
             </Button>
           </div>
@@ -784,7 +922,9 @@ function KeyDoneNotice({
   const { t } = useTranslator();
   switch (done) {
     case 'rotated':
-      return <ChangeOutcome>{t('admin.realm-keys.done.rotated')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.realm-keys.done.rotated')}</ChangeOutcome>
+      );
     case 'retired':
       return (
         <ChangeOutcome>
@@ -792,7 +932,11 @@ function KeyDoneNotice({
           {revocationId === null ? null : (
             <>
               {' '}
-              <a href={usersHref(view, '/sessions', { revocation: revocationId })}>
+              <a
+                href={usersHref(view, '/sessions', {
+                  revocation: revocationId,
+                })}
+              >
                 {t('admin.realm-keys.done.sign-out')}
               </a>
             </>

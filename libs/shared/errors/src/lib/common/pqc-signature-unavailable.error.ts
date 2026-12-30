@@ -18,7 +18,9 @@ const PQC_SIGNATURE_RETRY_SECONDS = 5;
  */
 export class PqcSignatureUnavailableError extends TemporarilyUnavailableError {
   constructor(options: { cause?: unknown } = {}) {
-    super(PQC_SIGNATURE_RETRY_SECONDS, { reason: 'pqc_signature_store_unavailable' });
+    super(PQC_SIGNATURE_RETRY_SECONDS, {
+      reason: 'pqc_signature_store_unavailable',
+    });
     this.name = 'PqcSignatureUnavailableError';
     if (options.cause !== undefined) {
       Object.defineProperty(this, 'cause', {

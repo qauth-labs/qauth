@@ -1,4 +1,9 @@
-type ApiError = { code: string; message: string; details?: string | string[]; status: number };
+type ApiError = {
+  code: string;
+  message: string;
+  details?: string | string[];
+  status: number;
+};
 
 /**
  * Map an API error from a client-management call into a single user-facing
@@ -23,7 +28,9 @@ export function clientErrorMessage(error: ApiError): string {
         return error.details.join(' ');
       }
       if (typeof error.details === 'string') return error.details;
-      return error.message || 'Some fields are invalid. Please review and try again.';
+      return (
+        error.message || 'Some fields are invalid. Please review and try again.'
+      );
     }
     case 'CONFLICT':
       // A client changed since the form read it (412 on its If-Match, #524).

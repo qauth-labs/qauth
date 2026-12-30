@@ -84,11 +84,16 @@ header (`alg`) and the registered `iat` / `exp` / `iss` / `aud` claims only —
 all business/claims shaping is the caller's responsibility.
 
 ```typescript
-const jwt = await sign({ sub: 'user-1', scope: 'openid' }, privateKey, 'EdDSA', {
-  issuer: 'https://auth.example.com',
-  expiresIn: 900,
-  audience: 'client-1',
-});
+const jwt = await sign(
+  { sub: 'user-1', scope: 'openid' },
+  privateKey,
+  'EdDSA',
+  {
+    issuer: 'https://auth.example.com',
+    expiresIn: 900,
+    audience: 'client-1',
+  }
+);
 ```
 
 ### `verify(token, publicKey, options): Promise<Record<string, unknown>>`
@@ -165,10 +170,14 @@ const pair = await generateEphemeralEncryptionKeyPair({ kid: requestId });
 const clientMetadataJwk = await exportEncryptionPublicJwk(pair);
 
 // Wallet: encrypt the Authorization Response to the published key.
-const jwe = await encryptJwe(response, await importEncryptionPublicJwk(clientMetadataJwk), {
-  enc: 'A256GCM',
-  kid: clientMetadataJwk.kid,
-});
+const jwe = await encryptJwe(
+  response,
+  await importEncryptionPublicJwk(clientMetadataJwk),
+  {
+    enc: 'A256GCM',
+    kid: clientMetadataJwk.kid,
+  }
+);
 
 // Verifier: decrypt with the algorithms PINNED — both lists are required.
 const { payload } = await decryptJwe(jwe, pair.privateKey, {

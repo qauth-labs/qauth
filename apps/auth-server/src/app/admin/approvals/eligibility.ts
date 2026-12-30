@@ -73,7 +73,9 @@ export interface EligibleApproversInput {
    */
   readonly operationId?: string;
   /** The admin handler's transaction. */
-  readonly tx: Parameters<FastifyInstance['repositories']['adminGrants']['listLiveOnTarget']>[2];
+  readonly tx: Parameters<
+    FastifyInstance['repositories']['adminGrants']['listLiveOnTarget']
+  >[2];
   /** The clock, in epoch milliseconds, and the time of the request. Defaults to `Date.now`. */
   readonly now?: number;
 }
@@ -116,7 +118,10 @@ export async function eligibleApprovers(
   const accountRealms = new Map<string, RealmRow | undefined>();
   const accountRealm = async (realmId: string) => {
     if (!accountRealms.has(realmId)) {
-      accountRealms.set(realmId, await repositories.realms.findById(realmId, tx));
+      accountRealms.set(
+        realmId,
+        await repositories.realms.findById(realmId, tx)
+      );
     }
     return accountRealms.get(realmId);
   };
@@ -133,15 +138,20 @@ export async function eligibleApprovers(
   ];
   for (const { live, visible } of seen) {
     const { account } = live;
-    if (account.realmId === requester.realmId && live.grant.userId === requester.accountId) {
+    if (
+      account.realmId === requester.realmId &&
+      live.grant.userId === requester.accountId
+    ) {
       continue;
     }
     // An account is only ever disabled from the past, so `now` stands in for
     // the time the approval page's session is issued (#748).
     if (accountCredentialRefusal(account, now) !== null) continue;
     const realm = await accountRealm(account.realmId);
-    if (realm === undefined || !realm.enabled || realm.issuer === null) continue;
-    if (!grantGivesApprove(live, realm, targetRealm, input.operationId)) continue;
+    if (realm === undefined || !realm.enabled || realm.issuer === null)
+      continue;
+    if (!grantGivesApprove(live, realm, targetRealm, input.operationId))
+      continue;
     const key = `${account.realmId}/${live.grant.userId}`;
     const candidate = candidates.get(key) ?? {
       account: {
@@ -177,7 +187,11 @@ export async function eligibleApprovers(
       candidate.account.accountId,
       tx
     );
-    const record = approverRecord(candidate.account, grants, candidate.approveGrantIds);
+    const record = approverRecord(
+      candidate.account,
+      grants,
+      candidate.approveGrantIds
+    );
     const request = { realmId: targetRealm.id, requester, createdAt: now };
     if (approverRefusal(record, request, targetRealm, now) !== null) continue;
     total += 1;
@@ -213,7 +227,9 @@ export type ApprovalUnderRule = Pick<
 >;
 
 /** The request `approval` is for, as the two-admin rule reads it. */
-export function approvalRequestOf(approval: ApprovalUnderRule): ApprovalRequestRecord {
+export function approvalRequestOf(
+  approval: ApprovalUnderRule
+): ApprovalRequestRecord {
   return {
     realmId: approval.realmId,
     requester: {
@@ -261,11 +277,22 @@ export async function approverRefusalOf(
     readonly tx?: Transaction;
   }
 ): Promise<ApproverRefusal | null> {
-  const loaded = await loadApprover(fastify, input.approver, input.targetRealm, {
-    ...(input.tx === undefined ? {} : { tx: input.tx }),
-    operationId: input.approval.operationId,
-  });
-  return refusalOfLoaded(loaded, input.approval, input.targetRealm, input.credential, input.now);
+  const loaded = await loadApprover(
+    fastify,
+    input.approver,
+    input.targetRealm,
+    {
+      ...(input.tx === undefined ? {} : { tx: input.tx }),
+      operationId: input.approval.operationId,
+    }
+  );
+  return refusalOfLoaded(
+    loaded,
+    input.approval,
+    input.targetRealm,
+    input.credential,
+    input.now
+  );
 }
 
 /**
@@ -280,7 +307,10 @@ export async function approverRefusalOf(
 export async function credentialJudgement(
   factor: Pick<ApprovalFactor, 'isRegisteredTo'>,
   credentialId: string,
-  approval: Pick<ApprovalUnderRule, 'requesterRealmId' | 'requesterId' | 'approvals'>,
+  approval: Pick<
+    ApprovalUnderRule,
+    'requesterRealmId' | 'requesterId' | 'approvals'
+  >,
   read: ApprovalFactorReadOptions = {}
 ): Promise<NonNullable<ApproverRecord['credential']>> {
   return {
@@ -314,9 +344,18 @@ async function bestCredential(
 ): Promise<NonNullable<ApproverRecord['credential']> | null> {
   let best: NonNullable<ApproverRecord['credential']> | null = null;
   for (const credentialId of credentialIds) {
-    const judged = await credentialJudgement(factor, credentialId, approval, read);
-    if (!judged.registeredToRequester && !judged.sharedWithAnEarlierApprover) return judged;
-    if (best === null || (best.registeredToRequester && !judged.registeredToRequester)) {
+    const judged = await credentialJudgement(
+      factor,
+      credentialId,
+      approval,
+      read
+    );
+    if (!judged.registeredToRequester && !judged.sharedWithAnEarlierApprover)
+      return judged;
+    if (
+      best === null ||
+      (best.registeredToRequester && !judged.registeredToRequester)
+    ) {
       best = judged;
     }
   }
@@ -343,7 +382,10 @@ export interface ApproverJudge {
    * `no-credential` when that factor holds none of the approver's, and
    * `no-factor` when it has none.
    */
-  refusal(approval: ApprovalUnderRule, now: number): Promise<JudgedRefusal | null>;
+  refusal(
+    approval: ApprovalUnderRule,
+    now: number
+  ): Promise<JudgedRefusal | null>;
 }
 
 /**
@@ -369,7 +411,8 @@ export function approverJudge(
   const { approver, targetRealm, factor } = input;
   // The factor reads in the caller's transaction too: inside an admin
   // handler, every repository call must pass it (#517).
-  const read: ApprovalFactorReadOptions = input.tx === undefined ? {} : { tx: input.tx };
+  const read: ApprovalFactorReadOptions =
+    input.tx === undefined ? {} : { tx: input.tx };
   const loads = new Map<string, Promise<LoadedApprover | undefined>>();
   const loaded = (operationId: string) => {
     let load = loads.get(operationId);
@@ -387,7 +430,13 @@ export function approverJudge(
     async refusal(approval, now) {
       const record = await loaded(approval.operationId);
       if (factor === null || record === undefined) {
-        const refusal = refusalOfLoaded(record, approval, targetRealm, null, now);
+        const refusal = refusalOfLoaded(
+          record,
+          approval,
+          targetRealm,
+          null,
+          now
+        );
         // Rules 1 to 3 first: an approver they refuse is refused for that.
         return refusal === null && factor === null ? 'no-factor' : refusal;
       }
@@ -395,10 +444,23 @@ export function approverJudge(
         { realmId: approver.realmId, accountId: approver.accountId },
         read
       );
-      const credential = await bestCredential(factor, await credentialIds, approval, read);
-      const refusal = refusalOfLoaded(record, approval, targetRealm, credential, now);
+      const credential = await bestCredential(
+        factor,
+        await credentialIds,
+        approval,
+        read
+      );
+      const refusal = refusalOfLoaded(
+        record,
+        approval,
+        targetRealm,
+        credential,
+        now
+      );
       // Rules 1 to 3 first: an approver they refuse is refused for that.
-      return refusal === null && credential === null ? 'no-credential' : refusal;
+      return refusal === null && credential === null
+        ? 'no-credential'
+        : refusal;
     },
   };
 }

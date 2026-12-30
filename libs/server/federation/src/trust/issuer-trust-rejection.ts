@@ -48,7 +48,8 @@ import { InvalidCredentialsError } from '@qauth-labs/shared-errors';
  * Deliberately says nothing about issuers, allowlists or realms. It names the
  * artefact that was rejected and stops there.
  */
-export const ISSUER_TRUST_REJECTION_MESSAGE = 'Verifiable Presentation rejected';
+export const ISSUER_TRUST_REJECTION_MESSAGE =
+  'Verifiable Presentation rejected';
 
 /**
  * Build the one refusal the wallet trust path is allowed to throw (#236).

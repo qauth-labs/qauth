@@ -86,7 +86,10 @@ const AUTHORIZE_REQUEST = {
  * scopes: the finish decides the request as the endpoint does (#628) and
  * mints the code.
  */
-async function provisionClient(app: FastifyInstance, userId: string): Promise<void> {
+async function provisionClient(
+  app: FastifyInstance,
+  userId: string
+): Promise<void> {
   const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
   if (!realm) throw new Error('default realm missing');
   const client = await app.repositories.oauthClients.create({
@@ -102,24 +105,30 @@ async function provisionClient(app: FastifyInstance, userId: string): Promise<vo
     requirePkce: true,
     provisionedByOperator: true,
   });
-  await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, [
-    'openid',
-    'email',
-  ]);
+  await app.repositories.oauthConsents.upsertGrant(
+    realm.id,
+    userId,
+    client.id,
+    ['openid', 'email']
+  );
 }
 
 /** Start an interaction at the identifier step, as the authorization endpoint does (#628). */
 async function startRoute(app: FastifyInstance): Promise<void> {
-  app.post('/test/interactions', { config: { surface: 'browser' } }, async (request, reply) => {
-    // Imported here, after the boot reset the module registry, so this is the
-    // instance the app loaded.
-    const { startInteraction } = await import('./helpers/interaction');
-    const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
-    return startInteraction(request, reply, {
-      request: AUTHORIZE_REQUEST,
-      step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-    });
-  });
+  app.post(
+    '/test/interactions',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      // Imported here, after the boot reset the module registry, so this is the
+      // instance the app loaded.
+      const { startInteraction } = await import('./helpers/interaction');
+      const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
+      return startInteraction(request, reply, {
+        request: AUTHORIZE_REQUEST,
+        step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
+      });
+    }
+  );
 }
 
 /** An HTTP response, as the browser sees it. */
@@ -142,7 +151,11 @@ class Browser {
   }
 
   absorb(header: string | string[] | undefined): void {
-    for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
+    for (const line of header === undefined
+      ? []
+      : Array.isArray(header)
+        ? header
+        : [header]) {
       const [pair] = line.split(';');
       assert.isDefined(pair);
       const eq = pair.indexOf('=');
@@ -154,9 +167,15 @@ class Browser {
   send(
     method: 'GET' | 'POST',
     path: string,
-    options: { body?: string; type?: string; headers?: Record<string, string> } = {}
+    options: {
+      body?: string;
+      type?: string;
+      headers?: Record<string, string>;
+    } = {}
   ): Promise<Answer> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     return new Promise((resolve, reject) => {
       const req = httpRequest(
         {
@@ -170,7 +189,8 @@ class Browser {
             ...(options.body === undefined
               ? {}
               : {
-                  'content-type': options.type ?? 'application/x-www-form-urlencoded',
+                  'content-type':
+                    options.type ?? 'application/x-www-form-urlencoded',
                   'content-length': String(Buffer.byteLength(options.body)),
                 }),
             ...options.headers,
@@ -202,24 +222,40 @@ class Browser {
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
-  async read(id: string): Promise<{ step: string; csrf: string; error?: string }> {
-    const read = await new Browser(this.port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+  async read(
+    id: string
+  ): Promise<{ step: string; csrf: string; error?: string }> {
+    const read = await new Browser(this.port).send(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}`
+    );
     expect(read.status, read.body).toBe(200);
-    return JSON.parse(read.body) as { step: string; csrf: string; error?: string };
+    return JSON.parse(read.body) as {
+      step: string;
+      csrf: string;
+      error?: string;
+    };
   }
 
   /** A form post to the answer endpoint, from a page of the realm origin. */
   post(
     id: string,
     fields: Record<string, string>,
-    headers: Record<string, string> = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
+    headers: Record<string, string> = {
+      origin: ORIGIN,
+      'sec-fetch-site': 'same-origin',
+    },
     operation: 'answer' | 'cancel' = 'answer',
     query = ''
   ): Promise<Answer> {
-    return this.send('POST', `${INTERACTION_API_PREFIX}/${id}/${operation}${query}`, {
-      body: new URLSearchParams(fields).toString(),
-      headers,
-    });
+    return this.send(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${id}/${operation}${query}`,
+      {
+        body: new URLSearchParams(fields).toString(),
+        headers,
+      }
+    );
   }
 }
 
@@ -254,7 +290,10 @@ describe('the Interaction API (#616, real containers)', () => {
       { routes: startRoute }
     );
     await resetE2eState(server.app);
-    await provisionClient(server.app, await registerPasswordAccount(server.app, EMAIL));
+    await provisionClient(
+      server.app,
+      await registerPasswordAccount(server.app, EMAIL)
+    );
     await server.app.listen({ port: 0, host: '127.0.0.1' });
     port = (server.app.server.address() as AddressInfo).port;
   }
@@ -278,7 +317,10 @@ describe('the Interaction API (#616, real containers)', () => {
   /** Spies on what the engine reads to check a password: neither may run before the checks pass. */
   function engineSpies() {
     return {
-      account: vi.spyOn(app().repositories.userCredentials, 'findByRealmProviderSub'),
+      account: vi.spyOn(
+        app().repositories.userCredentials,
+        'findByRealmProviderSub'
+      ),
       hash: vi.spyOn(app().passwordHasher, 'verifyPassword'),
     };
   }
@@ -319,7 +361,9 @@ describe('the Interaction API (#616, real containers)', () => {
       login_hint: EMAIL,
     });
     expect(identifier.status).toBe(303);
-    expect(identifier.headers['location']).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(identifier.headers['location']).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     expect(identifier.headers['cache-control']).toBe('no-store');
 
     const password = await browser.post(id, {
@@ -330,14 +374,19 @@ describe('the Interaction API (#616, real containers)', () => {
     // The redirect leaves the realm origin: a page of the realm origin leads
     // on to it, since `form-action 'self'` would block a 303 there (#619).
     const location = new URL(leavePageTarget(password));
-    expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      AUTHORIZE_REQUEST.redirect_uri
+    );
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
     expect(location.searchParams.get('code')).toMatch(/.+/);
     expect(browser.cookies.get(SESSION_COOKIE)).toBeTruthy();
     expect(browser.cookies.has(FLOW_COOKIE)).toBe(false);
     // The interaction is over.
-    const after = await new Browser(port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    const after = await new Browser(port).send(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}`
+    );
     expect(after.status).toBe(410);
   });
 
@@ -345,7 +394,11 @@ describe('the Interaction API (#616, real containers)', () => {
     const { browser, id } = await atPasswordStep();
     const response = await browser.post(
       id,
-      { type: PASSWORD, csrf: (await browser.read(id)).csrf, password: E2E_PASSWORD },
+      {
+        type: PASSWORD,
+        csrf: (await browser.read(id)).csrf,
+        password: E2E_PASSWORD,
+      },
       { origin: 'null', 'sec-fetch-site': 'same-origin' }
     );
     leavePageTarget(response);
@@ -395,11 +448,19 @@ describe('the Interaction API (#616, real containers)', () => {
   it('refuses a CSRF value the second time it is used', async () => {
     const { browser, id } = await atPasswordStep();
     const { csrf } = await browser.read(id);
-    const first = await browser.post(id, { type: PASSWORD, csrf, password: 'wrong once' });
+    const first = await browser.post(id, {
+      type: PASSWORD,
+      csrf,
+      password: 'wrong once',
+    });
     expect(first.status).toBe(303);
 
     const spies = engineSpies();
-    const second = await browser.post(id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
+    const second = await browser.post(id, {
+      type: PASSWORD,
+      csrf,
+      password: E2E_PASSWORD,
+    });
     expect(second.status).toBe(403);
     expect(spies.hash).not.toHaveBeenCalled();
   });
@@ -423,19 +484,26 @@ describe('the Interaction API (#616, real containers)', () => {
     ],
     ['Sec-Fetch-Site: cross-site alone', { 'sec-fetch-site': 'cross-site' }],
     ['an Origin of another site', { origin: 'https://evil.example' }],
-  ])('refuses a request with %s, before the engine runs', async (_label, headers) => {
-    const { browser, id } = await atPasswordStep();
-    const spies = engineSpies();
-    const response = await browser.post(
-      id,
-      { type: PASSWORD, csrf: (await browser.read(id)).csrf, password: E2E_PASSWORD },
-      headers
-    );
-    expect(response.status).toBe(403);
-    expect(spies.account).not.toHaveBeenCalled();
-    expect(spies.hash).not.toHaveBeenCalled();
-    expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
-  });
+  ])(
+    'refuses a request with %s, before the engine runs',
+    async (_label, headers) => {
+      const { browser, id } = await atPasswordStep();
+      const spies = engineSpies();
+      const response = await browser.post(
+        id,
+        {
+          type: PASSWORD,
+          csrf: (await browser.read(id)).csrf,
+          password: E2E_PASSWORD,
+        },
+        headers
+      );
+      expect(response.status).toBe(403);
+      expect(spies.account).not.toHaveBeenCalled();
+      expect(spies.hash).not.toHaveBeenCalled();
+      expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
+    }
+  );
 
   it('takes the redirect from the record: no request field moves it', async () => {
     const { browser, id } = await atPasswordStep();
@@ -472,7 +540,9 @@ describe('the Interaction API (#616, real containers)', () => {
       query
     );
     const location = new URL(leavePageTarget(signedIn));
-    expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      AUTHORIZE_REQUEST.redirect_uri
+    );
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
   });
@@ -500,7 +570,10 @@ describe('the Interaction API (#616, real containers)', () => {
      * two interactions: the CSRF value, the expiry and the trace id.
      */
     async function screenOf(id: string): Promise<Record<string, unknown>> {
-      const read = await new Browser(port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+      const read = await new Browser(port).send(
+        'GET',
+        `${INTERACTION_API_PREFIX}/${id}`
+      );
       expect(read.status, read.body).toBe(200);
       const view = JSON.parse(read.body) as Record<string, unknown>;
       delete view['csrf'];
@@ -550,7 +623,10 @@ describe('the Interaction API (#616, real containers)', () => {
       // same alternatives ("Not you?" included), and refused both passwords
       // with the same error.
       expect(known.afterIdentifier).toMatchObject({ step: PASSWORD });
-      expect(known.afterPassword).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+      expect(known.afterPassword).toMatchObject({
+        step: PASSWORD,
+        error: 'invalid_credentials',
+      });
       expect(known.identifier).toEqual({
         status: 303,
         location: `${ORIGIN}${CEREMONY_PAGE_PREFIX}<id>`,
@@ -577,7 +653,10 @@ describe('the Interaction API (#616, real containers)', () => {
       });
       const wrong = { type: PASSWORD, password: 'not the password of anyone' };
       await browser.post(id, { ...wrong, csrf: (await browser.read(id)).csrf });
-      const throttled = await browser.post(id, { ...wrong, csrf: (await browser.read(id)).csrf });
+      const throttled = await browser.post(id, {
+        ...wrong,
+        csrf: (await browser.read(id)).csrf,
+      });
       const screen = await screenOf(id);
       const wait = screen['retryAfter'];
       delete screen['retryAfter'];
@@ -609,8 +688,12 @@ describe('the Interaction API (#616, real containers)', () => {
         error: 'invalid_credentials',
         notice: 'throttled',
       });
-      expect(Number.isInteger(known.wait) && (known.wait as number) >= 1).toBe(true);
-      expect(Number.isInteger(unknown.wait) && (unknown.wait as number) >= 1).toBe(true);
+      expect(Number.isInteger(known.wait) && (known.wait as number) >= 1).toBe(
+        true
+      );
+      expect(
+        Number.isInteger(unknown.wait) && (unknown.wait as number) >= 1
+      ).toBe(true);
       expect(known.again).not.toHaveProperty('notice');
       expect(unknown).toEqual({ ...known, wait: unknown.wait });
     });
@@ -643,7 +726,10 @@ describe('the Interaction API (#616, real containers)', () => {
   });
 
   it("counts a listed peer's reads per interaction, each under the peer cap (#982)", async () => {
-    await boot({ CEREMONY_APP_PEERS: '127.0.0.1', CEREMONY_APP_PEER_RATE_LIMIT: '3' });
+    await boot({
+      CEREMONY_APP_PEERS: '127.0.0.1',
+      CEREMONY_APP_PEER_RATE_LIMIT: '3',
+    });
     const first = await new Browser(port).start();
     const second = await new Browser(port).start();
     for (let n = 0; n < 3; n += 1) {

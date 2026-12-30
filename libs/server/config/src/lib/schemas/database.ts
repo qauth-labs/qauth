@@ -9,7 +9,8 @@ const POSTGRES_MAX_NAME_LENGTH = 63;
 /** A blank value is unset: for a time limit it must not read as 0, which turns the limit off. */
 function blankAsUnset<T extends z.ZodType>(schema: T) {
   return z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     schema
   );
 }
@@ -17,7 +18,12 @@ function blankAsUnset<T extends z.ZodType>(schema: T) {
 /** A time limit on the database's work, in milliseconds. `0` sets none. */
 function timeLimit(defaultMs: number) {
   return blankAsUnset(
-    z.coerce.number().int().min(0).max(POSTGRES_MAX_TIMEOUT_MS).default(defaultMs)
+    z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(POSTGRES_MAX_TIMEOUT_MS)
+      .default(defaultMs)
   );
 }
 
@@ -88,7 +94,12 @@ export const databaseEnvSchema = z.object({
    * database to have every migration of its release (#474). It then exits,
    * naming the missing ones. `0` checks once; at most an hour.
    */
-  DB_MIGRATION_WAIT_MS: z.coerce.number().int().min(0).max(3_600_000).default(60_000),
+  DB_MIGRATION_WAIT_MS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(3_600_000)
+    .default(60_000),
 });
 
 /**

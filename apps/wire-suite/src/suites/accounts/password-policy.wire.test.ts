@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { wireConfig } from '../../config';
-import { type OpenInteraction, signUpAtNewPassword } from '../../fixtures/sign-up';
+import {
+  type OpenInteraction,
+  signUpAtNewPassword,
+} from '../../fixtures/sign-up';
 import { uniqueEmail } from '../../fixtures/users';
 import { expectProblem } from '../../helpers/error-shape';
 import { answerStep, postAsPage, STEPS } from '../../helpers/interaction';
@@ -31,9 +34,15 @@ async function refused(
   open: OpenInteraction,
   password: string
 ): Promise<{ reasons: unknown; open: OpenInteraction }> {
-  const answered = await answerStep(open.browser.jar, open.origin, open.id, open.view, {
-    new_password: password,
-  });
+  const answered = await answerStep(
+    open.browser.jar,
+    open.origin,
+    open.id,
+    open.view,
+    {
+      new_password: password,
+    }
+  );
   if (answered.result !== 'step') {
     throw new Error(`the password was accepted: ${answered.location.href}`);
   }
@@ -59,11 +68,17 @@ describe.skipIf(mailUrl === undefined)(
       expect(common.reasons).toEqual(['too_short', 'blocklisted', 'too_weak']);
 
       const { view } = common.open;
-      const tooLong = await postAsPage(open.browser.jar, open.origin, open.id, 'answer', {
-        type: view.step,
-        csrf: view.csrf,
-        new_password: 'a'.repeat(257),
-      });
+      const tooLong = await postAsPage(
+        open.browser.jar,
+        open.origin,
+        open.id,
+        'answer',
+        {
+          type: view.step,
+          csrf: view.csrf,
+          new_password: 'a'.repeat(257),
+        }
+      );
       await expectProblem(tooLong, { status: 400, code: 'invalid_answer' });
     });
   }

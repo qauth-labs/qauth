@@ -13,19 +13,26 @@ import { quoteRoleName } from '../role-grants';
  */
 
 /** The service roles that connect to the database, in the order the auth server lists them. */
-export const DATABASE_ROLES = Object.freeze(['web', 'api', 'admin', 'signer', 'delivery'] as const);
+export const DATABASE_ROLES = Object.freeze([
+  'web',
+  'api',
+  'admin',
+  'signer',
+  'delivery',
+] as const);
 
 /** A service role, as a holder of database grants. */
 export type DatabaseRole = (typeof DATABASE_ROLES)[number];
 
 /** The environment variable that names each role's database user. */
-export const DATABASE_USER_ENV: Readonly<Record<DatabaseRole, string>> = Object.freeze({
-  web: 'DB_USER_WEB',
-  api: 'DB_USER_API',
-  admin: 'DB_USER_ADMIN',
-  signer: 'DB_USER_SIGNER',
-  delivery: 'DB_USER_DELIVERY',
-});
+export const DATABASE_USER_ENV: Readonly<Record<DatabaseRole, string>> =
+  Object.freeze({
+    web: 'DB_USER_WEB',
+    api: 'DB_USER_API',
+    admin: 'DB_USER_ADMIN',
+    signer: 'DB_USER_SIGNER',
+    delivery: 'DB_USER_DELIVERY',
+  });
 
 /**
  * Which database user each role connects as. Two roles that run in one
@@ -55,12 +62,18 @@ export function databaseUsersFromEnv(
 ): DatabaseUsersConfig {
   const named = DATABASE_ROLES.map((role) => {
     const value = env[DATABASE_USER_ENV[role]];
-    return { role, value: value === undefined || value.trim() === '' ? undefined : value };
+    return {
+      role,
+      value: value === undefined || value.trim() === '' ? undefined : value,
+    };
   });
-  if (named.every(({ value }) => value === undefined)) return { configured: false };
+  if (named.every(({ value }) => value === undefined))
+    return { configured: false };
 
   const problems: string[] = [];
-  const missing = named.filter(({ value }) => value === undefined).map(({ role }) => role);
+  const missing = named
+    .filter(({ value }) => value === undefined)
+    .map(({ role }) => role);
   if (missing.length > 0) {
     problems.push(
       `${missing.map((role) => DATABASE_USER_ENV[role]).join(', ')} ${missing.length === 1 ? 'is' : 'are'} not set: ` +
@@ -80,7 +93,9 @@ export function databaseUsersFromEnv(
   }
   if (problems.length > 0) return { configured: 'invalid', problems };
 
-  const users = Object.fromEntries(named.map(({ role, value }) => [role, value as string]));
+  const users = Object.fromEntries(
+    named.map(({ role, value }) => [role, value as string])
+  );
   return { configured: true, users: users as DatabaseUserAssignment };
 }
 

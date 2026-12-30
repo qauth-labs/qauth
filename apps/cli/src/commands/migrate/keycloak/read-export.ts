@@ -5,7 +5,12 @@ import type { z } from 'zod';
 
 import { CliError } from '../../../errors';
 import { printable } from '../../../text';
-import { type KeycloakRealm, type KeycloakUser, realmModel, usersFileModel } from './export-model';
+import {
+  type KeycloakRealm,
+  type KeycloakUser,
+  realmModel,
+  usersFileModel,
+} from './export-model';
 
 /**
  * Reads a Keycloak export (#1337): what `kc.sh export` writes with `--file`
@@ -41,25 +46,34 @@ const MAX_NAMED_ISSUES = 5;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? 'error';
+const codeOf = (error: unknown): string =>
+  (error as NodeJS.ErrnoException).code ?? 'error';
 
 async function readJson(path: string): Promise<unknown> {
   let content: string;
   try {
     content = await readFile(path, 'utf8');
   } catch (error) {
-    throw new CliError(`The export could not be read from ${printable(path)} (${codeOf(error)}).`);
+    throw new CliError(
+      `The export could not be read from ${printable(path)} (${codeOf(error)}).`
+    );
   }
   try {
     // A file saved by an editor may start with a byte order mark.
     return JSON.parse(content.replace(/^\uFEFF/, ''));
   } catch {
-    throw new CliError(`${printable(path)} is not JSON, so it is no Keycloak export.`);
+    throw new CliError(
+      `${printable(path)} is not JSON, so it is no Keycloak export.`
+    );
   }
 }
 
 /** `value` as `model` reads it. */
-function parsed<T extends z.ZodType>(model: T, value: unknown, path: string): z.output<T> {
+function parsed<T extends z.ZodType>(
+  model: T,
+  value: unknown,
+  path: string
+): z.output<T> {
   const result = model.safeParse(value);
   if (result.success) return result.data;
   const { issues } = result.error;
@@ -72,21 +86,31 @@ function parsed<T extends z.ZodType>(model: T, value: unknown, path: string): z.
     })
     .join('\n');
   const more =
-    issues.length > MAX_NAMED_ISSUES ? `\n  and ${issues.length - MAX_NAMED_ISSUES} more` : '';
-  throw new CliError(`${printable(path)} is not a Keycloak export:\n${named}${more}`);
+    issues.length > MAX_NAMED_ISSUES
+      ? `\n  and ${issues.length - MAX_NAMED_ISSUES} more`
+      : '';
+  throw new CliError(
+    `${printable(path)} is not a Keycloak export:\n${named}${more}`
+  );
 }
 
 const namesOf = (names: readonly string[]): string =>
   names.length === 0 ? 'none' : names.map(printable).join(', ');
 
 /** The realm `name` among those the file at `path` holds. */
-function realmOf(content: unknown, name: string, path: string): Record<string, unknown> {
+function realmOf(
+  content: unknown,
+  name: string,
+  path: string
+): Record<string, unknown> {
   const realms = (Array.isArray(content) ? content : [content]).filter(
     (entry): entry is Record<string, unknown> =>
       isRecord(entry) && typeof entry['realm'] === 'string'
   );
   if (realms.length === 0) {
-    throw new CliError(`${printable(path)} holds no realm, so it is no Keycloak export.`);
+    throw new CliError(
+      `${printable(path)} holds no realm, so it is no Keycloak export.`
+    );
   }
   const found = realms.filter((entry) => entry['realm'] === name);
   const [realm] = found;
@@ -96,10 +120,16 @@ function realmOf(content: unknown, name: string, path: string): Record<string, u
     );
   }
   if (found.length > 1) {
-    throw new CliError(`${printable(path)} holds the realm ${printable(name)} more than once.`);
+    throw new CliError(
+      `${printable(path)} holds the realm ${printable(name)} more than once.`
+    );
   }
   const members = Object.keys(realm);
-  if (members.every((member) => ['realm', 'users', 'federatedUsers'].includes(member))) {
+  if (
+    members.every((member) =>
+      ['realm', 'users', 'federatedUsers'].includes(member)
+    )
+  ) {
     throw new CliError(
       `${printable(path)} holds only users of the realm: give the directory of the export, which holds the realm's file too.`
     );
@@ -115,8 +145,15 @@ function usersFilesOf(files: readonly string[], name: string): string[] {
   for (const kind of ['users', 'federated-users']) {
     const prefix = `${name}-${kind}-`;
     const found = files
-      .filter((file) => file.startsWith(prefix) && /^\d+\.json$/.test(file.slice(prefix.length)))
-      .map((file) => ({ file, page: Number.parseInt(file.slice(prefix.length), 10) }))
+      .filter(
+        (file) =>
+          file.startsWith(prefix) &&
+          /^\d+\.json$/.test(file.slice(prefix.length))
+      )
+      .map((file) => ({
+        file,
+        page: Number.parseInt(file.slice(prefix.length), 10),
+      }))
       .sort((a, b) => a.page - b.page);
     pages.push(...found);
   }
@@ -129,13 +166,18 @@ function usersFilesOf(files: readonly string[], name: string): string[] {
  * @throws CliError when the export cannot be read, is not Keycloak's, or does
  *   not hold the realm
  */
-export async function readKeycloakExport(path: string, name: string): Promise<KeycloakExport> {
+export async function readKeycloakExport(
+  path: string,
+  name: string
+): Promise<KeycloakExport> {
   let realmPath = path;
   let usersPaths: string[] = [];
   try {
     if ((await stat(path)).isDirectory()) {
       const files = await readdir(path);
-      const realmFile = files.find((file) => file === `${name}${REALM_FILE_SUFFIX}`);
+      const realmFile = files.find(
+        (file) => file === `${name}${REALM_FILE_SUFFIX}`
+      );
       if (realmFile === undefined) {
         const names = files
           .filter((file) => file.endsWith(REALM_FILE_SUFFIX))
@@ -150,7 +192,9 @@ export async function readKeycloakExport(path: string, name: string): Promise<Ke
     }
   } catch (error) {
     if (error instanceof CliError) throw error;
-    throw new CliError(`The export could not be read from ${printable(path)} (${codeOf(error)}).`);
+    throw new CliError(
+      `The export could not be read from ${printable(path)} (${codeOf(error)}).`
+    );
   }
 
   const raw = realmOf(await readJson(realmPath), name, realmPath);
@@ -160,15 +204,25 @@ export async function readKeycloakExport(path: string, name: string): Promise<Ke
     realm,
     raw,
     async *users() {
-      yield { users: realm.users ?? [], federatedUsers: realm.federatedUsers?.length ?? 0 };
+      yield {
+        users: realm.users ?? [],
+        federatedUsers: realm.federatedUsers?.length ?? 0,
+      };
       for (const usersPath of usersPaths) {
-        const file = parsed(usersFileModel, await readJson(usersPath), usersPath);
+        const file = parsed(
+          usersFileModel,
+          await readJson(usersPath),
+          usersPath
+        );
         if (file.realm !== name) {
           throw new CliError(
             `${printable(usersPath)} holds users of the realm ${printable(file.realm)}, not ${printable(name)}.`
           );
         }
-        yield { users: file.users ?? [], federatedUsers: file.federatedUsers?.length ?? 0 };
+        yield {
+          users: file.users ?? [],
+          federatedUsers: file.federatedUsers?.length ?? 0,
+        };
       }
     },
   };

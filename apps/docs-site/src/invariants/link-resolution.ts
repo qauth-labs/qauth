@@ -99,7 +99,10 @@ function stripSiteOrigin(link: string, siteOrigin: string): string {
 function splitFragment(link: string): { pathPart: string; fragment?: string } {
   const hashIndex = link.indexOf('#');
   if (hashIndex === -1) return { pathPart: link };
-  return { pathPart: link.slice(0, hashIndex), fragment: link.slice(hashIndex + 1) };
+  return {
+    pathPart: link.slice(0, hashIndex),
+    fragment: link.slice(hashIndex + 1),
+  };
 }
 
 function normalizeRoute(route: string): string {
@@ -121,7 +124,9 @@ export interface LinkResolutionContext {
   siteOrigin: string;
 }
 
-function buildRouteIndex(routedPages: LinkablePage[]): Map<string, LinkablePage> {
+function buildRouteIndex(
+  routedPages: LinkablePage[]
+): Map<string, LinkablePage> {
   const index = new Map<string, LinkablePage>();
   for (const page of routedPages) {
     if (page.route) index.set(normalizeRoute(page.route), page);
@@ -171,7 +176,10 @@ function existsUnderPublic(pathPart: string, repoRoot: string): boolean {
  *     project's one established convention for linking to un-rendered repo
  *     files (see `remark-rewrite-record-links.ts`'s bucket 3).
  */
-function unservedAbsolutePathReason(pathPart: string, repoRoot: string): string {
+function unservedAbsolutePathReason(
+  pathPart: string,
+  repoRoot: string
+): string {
   const repoRelative = pathPart.replace(/^\/+/, '');
   if (!existsSync(join(repoRoot, repoRelative))) {
     return `"${pathPart}" is not a known site route and does not exist as a file in the repository`;
@@ -234,7 +242,9 @@ export function findBrokenLinks(
 
       // Violations still report the link AS WRITTEN (below); only the
       // resolution logic works against the site-relative form.
-      const { pathPart, fragment } = splitFragment(stripSiteOrigin(link, context.siteOrigin));
+      const { pathPart, fragment } = splitFragment(
+        stripSiteOrigin(link, context.siteOrigin)
+      );
 
       if (pathPart === '') {
         const reason = checkFragment(fragment, page.content, page.id);
@@ -283,7 +293,11 @@ export function findBrokenLinks(
         continue;
       }
       const target = context.routedPages.find((p) => p.filePath === absolute);
-      const reason = checkFragment(fragment, target?.content, target?.id ?? pathPart);
+      const reason = checkFragment(
+        fragment,
+        target?.content,
+        target?.id ?? pathPart
+      );
       if (reason) violations.push({ page: page.id, link, reason });
     }
   }

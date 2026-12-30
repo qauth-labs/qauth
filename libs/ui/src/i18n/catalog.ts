@@ -32,4 +32,6 @@ export function isMessageKey(key: string): key is MessageKey {
 }
 
 /** Every message key, in the English catalog's order. */
-export const MESSAGE_KEYS = Object.keys(SOURCE_CATALOG) as readonly MessageKey[];
+export const MESSAGE_KEYS = Object.keys(
+  SOURCE_CATALOG
+) as readonly MessageKey[];

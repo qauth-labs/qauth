@@ -134,16 +134,26 @@ export function createIssuerScopedClaimStrategy(
   const issuers = new Set(normalizeIssuerScopedIssuers(config?.issuers));
   // Built here rather than injected so the fallback cannot be omitted, replaced
   // with a permissive stub, or silently left unconfigured.
-  const fallback = createAssertedLookupStrategy(config?.fallback ?? { bindingClaims: [] });
+  const fallback = createAssertedLookupStrategy(
+    config?.fallback ?? { bindingClaims: [] }
+  );
 
-  const issuerScopedSubject = (credential: ValidatedCredential): string | undefined =>
+  const issuerScopedSubject = (
+    credential: ValidatedCredential
+  ): string | undefined =>
     deriveOptedInIssuerScopedSubject(credential, subjectClaim, issuers);
 
   return Object.freeze({
     id: 'issuer-scoped-claim' as const,
 
-    deriveExternalSub(credential: ValidatedCredential, context: SubjectResolutionContext) {
-      return issuerScopedSubject(credential) ?? fallback.deriveExternalSub(credential, context);
+    deriveExternalSub(
+      credential: ValidatedCredential,
+      context: SubjectResolutionContext
+    ) {
+      return (
+        issuerScopedSubject(credential) ??
+        fallback.deriveExternalSub(credential, context)
+      );
     },
 
     async resolve(
@@ -156,7 +166,9 @@ export function createIssuerScopedClaimStrategy(
       // The account the user said they are signing in to (ADR-009 §1). No
       // usable identifier: a refusal before any lookup, as `asserted-lookup`
       // refuses one, so the subject alone never names an account.
-      const identifier = normalizeAssertedIdentifier(context?.assertedIdentifier);
+      const identifier = normalizeAssertedIdentifier(
+        context?.assertedIdentifier
+      );
       if (identifier === undefined) return REJECTED;
 
       // BOTH lookups, always, before either result is looked at: see the
@@ -180,7 +192,9 @@ export function createIssuerScopedClaimStrategy(
       // The credential resolved to an account; the asserted identifier must
       // name that same account, or the presentation is refused like any other
       // the holder is not entitled to here.
-      return identifierNamesAccount(named, selection.userId) ? matched(selection.userId) : REJECTED;
+      return identifierNamesAccount(named, selection.userId)
+        ? matched(selection.userId)
+        : REJECTED;
     },
   });
 }
@@ -206,7 +220,8 @@ function identifierNamesAccount(
   let found = false;
   for (const candidate of named) {
     if (candidate === null || typeof candidate !== 'object') return false;
-    if (typeof candidate.userId !== 'string' || candidate.userId.length === 0) return false;
+    if (typeof candidate.userId !== 'string' || candidate.userId.length === 0)
+      return false;
     found = constantTimeEquals(candidate.userId, userId) || found;
   }
   return found;

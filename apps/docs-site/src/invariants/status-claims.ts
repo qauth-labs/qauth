@@ -38,12 +38,20 @@ export const FEATURE_EVIDENCE: EvidenceEntry[] = [
   },
   {
     feature: 'Identifier abstraction (ADR-002)',
-    aliases: ['identifier abstraction', 'identifier-abstraction migration', 'adr-002'],
+    aliases: [
+      'identifier abstraction',
+      'identifier-abstraction migration',
+      'adr-002',
+    ],
     evidencePaths: ['libs/infra/db/src/lib/schema/identity.ts'],
   },
   {
     feature: 'Agent-native authorization',
-    aliases: ['agent-native authorization', 'agent-native authz', 'agent-native'],
+    aliases: [
+      'agent-native authorization',
+      'agent-native authz',
+      'agent-native',
+    ],
     evidencePaths: ['apps/auth-server/src/app/helpers/scope-modes.ts'],
   },
   {
@@ -53,7 +61,12 @@ export const FEATURE_EVIDENCE: EvidenceEntry[] = [
   },
   {
     feature: 'API keys',
-    aliases: ['api keys', 'api-keys', 'static developer api key', 'static api key'],
+    aliases: [
+      'api keys',
+      'api-keys',
+      'static developer api key',
+      'static api key',
+    ],
     evidencePaths: ['apps/auth-server/src/app/routes/clients/api-keys.ts'],
   },
 ];
@@ -194,7 +207,11 @@ function splitSegments(paragraphText: string): Segment[] {
 }
 
 /** Cut `text` at the nearest `;` on each side of the match, falling back to the text's own edges. */
-function clauseWithin(text: string, localStart: number, localEnd: number): string {
+function clauseWithin(
+  text: string,
+  localStart: number,
+  localEnd: number
+): string {
   const leftSemicolon = text.lastIndexOf(';', Math.max(0, localStart - 1));
   const rightSemicolon = text.indexOf(';', localEnd);
   const clauseStart = leftSemicolon === -1 ? 0 : leftSemicolon + 1;
@@ -236,7 +253,11 @@ function clauseWithin(text: string, localStart: number, localEnd: number): strin
  *       bullets naming what's deferred): scope WIDENS to include those
  *       bullets, because the prose introduces and governs them.
  */
-function computeScope(content: string, matchIndex: number, matchLength: number): string {
+function computeScope(
+  content: string,
+  matchIndex: number,
+  matchLength: number
+): string {
   const paragraphs = splitParagraphs(content);
   const paragraphIndex = paragraphs.findIndex(
     (paragraph, i) =>
@@ -244,7 +265,8 @@ function computeScope(content: string, matchIndex: number, matchLength: number):
       matchIndex < (paragraphs[i + 1]?.start ?? Number.POSITIVE_INFINITY)
   );
   const paragraph = paragraphs[paragraphIndex];
-  if (paragraph === undefined) throw new RangeError(`No paragraph holds offset ${matchIndex}`);
+  if (paragraph === undefined)
+    throw new RangeError(`No paragraph holds offset ${matchIndex}`);
   const localStart = matchIndex - paragraph.start;
   const localEnd = localStart + matchLength;
 
@@ -253,8 +275,13 @@ function computeScope(content: string, matchIndex: number, matchLength: number):
     .reverse()
     .find(([, candidate]) => candidate.start <= localStart) ?? [0];
   const segment = segments[segIndex];
-  if (segment === undefined) throw new RangeError('A paragraph has at least one segment');
-  const clause = clauseWithin(segment.text, localStart - segment.start, localEnd - segment.start);
+  if (segment === undefined)
+    throw new RangeError('A paragraph has at least one segment');
+  const clause = clauseWithin(
+    segment.text,
+    localStart - segment.start,
+    localEnd - segment.start
+  );
 
   if (segment.isList) return clause;
 
@@ -400,7 +427,9 @@ function scopeAfterTrigger(content: string, triggerEnd: number): string {
     rest.search(/\n\s*(?:[-*+]\s|\d+[.)]\s)/), // next list item
   ].filter((index) => index !== -1);
 
-  return boundaries.length === 0 ? rest : rest.slice(0, Math.min(...boundaries));
+  return boundaries.length === 0
+    ? rest
+    : rest.slice(0, Math.min(...boundaries));
 }
 
 function lineOf(content: string, index: number): number {
@@ -418,14 +447,19 @@ function lineOf(content: string, index: number): number {
  * `scripts/check-issue-state-claims.mjs`), so the extraction can be tested
  * exhaustively against fixtures without a network or a token.
  */
-export function findOpenWorkIssueRefs(pages: ScannablePage[]): OpenWorkIssueRef[] {
+export function findOpenWorkIssueRefs(
+  pages: ScannablePage[]
+): OpenWorkIssueRef[] {
   const refs: OpenWorkIssueRef[] = [];
 
   for (const page of pages) {
     if (page.unbuiltClaims) continue; // same page-scoped escape hatch
 
     const seen = new Set<string>();
-    const triggers = new RegExp(OPEN_WORK_TRIGGER_RE.source, OPEN_WORK_TRIGGER_RE.flags);
+    const triggers = new RegExp(
+      OPEN_WORK_TRIGGER_RE.source,
+      OPEN_WORK_TRIGGER_RE.flags
+    );
     let trigger: RegExpExecArray | null;
 
     while ((trigger = triggers.exec(page.content))) {
@@ -445,7 +479,10 @@ export function findOpenWorkIssueRefs(pages: ScannablePage[]): OpenWorkIssueRef[
           line: lineOf(page.content, absolute),
           issue,
           trigger: trigger[0],
-          excerpt: `${trigger[0]}${scope}`.replace(/\s+/g, ' ').trim().slice(0, 200),
+          excerpt: `${trigger[0]}${scope}`
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 200),
         });
       }
     }
@@ -472,9 +509,15 @@ export function findClosedIssuesNamedAsOpen(
   for (const ref of refs) {
     const state = states.get(ref.issue);
     if (state === undefined) {
-      violations.push({ ...ref, reason: `issue #${ref.issue} could not be resolved` });
+      violations.push({
+        ...ref,
+        reason: `issue #${ref.issue} could not be resolved`,
+      });
     } else if (state === 'closed') {
-      violations.push({ ...ref, reason: `issue #${ref.issue} is closed but listed as open work` });
+      violations.push({
+        ...ref,
+        reason: `issue #${ref.issue} is closed but listed as open work`,
+      });
     }
   }
 

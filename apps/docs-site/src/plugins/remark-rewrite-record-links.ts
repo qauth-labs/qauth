@@ -150,7 +150,10 @@ function contentDocsRoute(repoRelativePath: string): string | undefined {
   return route ? `/${route}/` : '/';
 }
 
-function visitLinks(node: MinimalTreeNode, visit: (link: MinimalTreeNode) => void): void {
+function visitLinks(
+  node: MinimalTreeNode,
+  visit: (link: MinimalTreeNode) => void
+): void {
   if (node.type === 'link' && typeof node.url === 'string') {
     visit(node);
   }
@@ -183,7 +186,10 @@ export function rewriteRecordLink(
   const absoluteTarget = resolve(dirname(sourcePath), pathPart);
   if (!existsSync(absoluteTarget)) return; // bucket 4: doesn't resolve to anything real
 
-  const repoRelative = relative(options.repoRoot, absoluteTarget).replace(/\\/g, '/');
+  const repoRelative = relative(options.repoRoot, absoluteTarget).replace(
+    /\\/g,
+    '/'
+  );
 
   // `recordRouteForRepoPath` is pure path-shape matching (docs/adr/*.md,
   // docs/security/*.md) — checking existence FIRST, above, is what keeps a
@@ -213,7 +219,9 @@ export function rewriteRecordLink(
  * The remark plugin (a unified "attacher"): call with options, register the
  * returned transformer via `markdown.remarkPlugins` in `astro.config.mjs`.
  */
-export function remarkRewriteRecordLinks(options: RemarkRewriteRecordLinksOptions) {
+export function remarkRewriteRecordLinks(
+  options: RemarkRewriteRecordLinksOptions
+) {
   return (tree: MinimalTreeNode, file: MinimalVFile) => {
     const sourcePath = file.path ?? file.history?.[0];
     if (!sourcePath) return;

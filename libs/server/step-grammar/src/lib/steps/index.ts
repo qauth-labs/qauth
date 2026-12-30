@@ -12,7 +12,12 @@ import {
   webauthnCreate,
 } from './account';
 import { approval } from './approval';
-import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
+import {
+  consent,
+  deviceCode,
+  deviceConfirm,
+  logoutConfirm,
+} from './authorization';
 import { profile } from './profile';
 import {
   addAccount,
@@ -85,7 +90,10 @@ export type StepName = GrammarStepUnion['name'];
 export type StepUrn = GrammarStepUnion['urn'];
 
 /** The step named `N`. */
-export type StepNamed<N extends StepName> = Extract<GrammarStepUnion, { readonly name: N }>;
+export type StepNamed<N extends StepName> = Extract<
+  GrammarStepUnion,
+  { readonly name: N }
+>;
 
 /** The steps the FiPA endpoint may serve: those ADR-017 Decision 3 lists. */
 export type FipaStepName = Extract<
@@ -100,7 +108,9 @@ export type InteractionOnlyStepName = Exclude<StepName, FipaStepName>;
 export type StepParams<N extends StepName> = z.output<StepNamed<N>['params']>;
 
 /** The personal data of step `N`. */
-export type StepPersonal<N extends StepName> = z.output<StepNamed<N>['personal']>;
+export type StepPersonal<N extends StepName> = z.output<
+  StepNamed<N>['personal']
+>;
 
 /** An answer to step `N`, as the server reads it. */
 export type StepAnswer<N extends StepName> = z.output<StepNamed<N>['answer']>;
@@ -117,7 +127,9 @@ export const STEP_GRAMMAR = Object.freeze(
 ) as { readonly [N in StepName]: StepNamed<N> };
 
 /** Every step name, in grammar order. */
-export const STEP_NAMES: readonly StepName[] = Object.freeze(STEP_LIST.map((step) => step.name));
+export const STEP_NAMES: readonly StepName[] = Object.freeze(
+  STEP_LIST.map((step) => step.name)
+);
 
 /** The URN of every step, by its short name. */
 export const STEP_URNS = Object.freeze(
@@ -141,14 +153,19 @@ export const STEP_ERROR_CODES: readonly StepErrorCode[] = Object.freeze([
 
 /** The steps the FiPA endpoint may serve, in grammar order. */
 export const FIPA_STEP_NAMES = Object.freeze(
-  STEP_LIST.filter((step): step is Extract<GrammarStepUnion, { readonly name: FipaStepName }> =>
-    (step.transports as readonly string[]).includes('fipa')
+  STEP_LIST.filter(
+    (
+      step
+    ): step is Extract<GrammarStepUnion, { readonly name: FipaStepName }> =>
+      (step.transports as readonly string[]).includes('fipa')
   ).map((step) => step.name)
 ) as readonly FipaStepName[];
 
 /** The steps only the Interaction API serves, in grammar order. */
 export const INTERACTION_ONLY_STEP_NAMES = Object.freeze(
-  STEP_NAMES.filter((name) => !(FIPA_STEP_NAMES as readonly string[]).includes(name))
+  STEP_NAMES.filter(
+    (name) => !(FIPA_STEP_NAMES as readonly string[]).includes(name)
+  )
 ) as readonly InteractionOnlyStepName[];
 
 /** Whether `name` names a step of the grammar. */
@@ -161,7 +178,9 @@ export function isFipaStepName(name: StepName): name is FipaStepName {
   return (FIPA_STEP_NAMES as readonly string[]).includes(name);
 }
 
-const BY_URN = new Map<string, StepName>(STEP_LIST.map((step) => [step.urn, step.name]));
+const BY_URN = new Map<string, StepName>(
+  STEP_LIST.map((step) => [step.urn, step.name])
+);
 
 /** The short name of the step with this URN, or `undefined` for a URN no step has. */
 export function stepNameOfUrn(urn: string): StepName | undefined {

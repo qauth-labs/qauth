@@ -11,7 +11,8 @@
  */
 
 const PRIVILEGE = /\b(SELECT|INSERT|UPDATE|DELETE)\b\s*(?:\(([^)]*)\))?/g;
-const GRANT = /^[ \t]*GRANT\s+([^;]+?)\s+ON\s+(?:(TABLE|FUNCTION)\s+)?([^;]+?)\s+TO\s+([^;]+);/gm;
+const GRANT =
+  /^[ \t]*GRANT\s+([^;]+?)\s+ON\s+(?:(TABLE|FUNCTION)\s+)?([^;]+?)\s+TO\s+([^;]+);/gm;
 const FUNCTION = /"[^"]+"\([^)]*\)/g;
 
 const unquoted = (name) => name.trim().replaceAll('"', '');
@@ -27,12 +28,14 @@ export function grantsOfMap({ TABLE_GRANTS, COLUMN_GRANTS, FUNCTION_GRANTS }) {
   const grants = new Set();
   for (const [table, roles] of Object.entries(TABLE_GRANTS)) {
     for (const [role, privileges] of Object.entries(roles)) {
-      for (const privilege of privileges) grants.add(`${privilege} ${table} ${role}`);
+      for (const privilege of privileges)
+        grants.add(`${privilege} ${table} ${role}`);
     }
   }
   for (const [table, roles] of Object.entries(COLUMN_GRANTS)) {
     for (const [role, columns] of Object.entries(roles)) {
-      for (const column of columns) grants.add(`SELECT ${table}.${column} ${role}`);
+      for (const column of columns)
+        grants.add(`SELECT ${table}.${column} ${role}`);
     }
   }
   for (const [fn, roles] of Object.entries(FUNCTION_GRANTS)) {
@@ -51,7 +54,9 @@ export function grantsOfMap({ TABLE_GRANTS, COLUMN_GRANTS, FUNCTION_GRANTS }) {
  */
 export function grantsOfGuide(markdown, allRoles) {
   const grants = new Set();
-  for (const [, privileges, kind, objects, grantees] of markdown.matchAll(GRANT)) {
+  for (const [, privileges, kind, objects, grantees] of markdown.matchAll(
+    GRANT
+  )) {
     const roles = /<role>/.test(grantees)
       ? allRoles
       : [...grantees.matchAll(/<(\w+)_role>/g)].map((match) => match[1]);
@@ -64,7 +69,8 @@ export function grantsOfGuide(markdown, allRoles) {
       }
       for (const table of objects.split(',').map(unquoted)) {
         for (const [, privilege, columns] of privileges.matchAll(PRIVILEGE)) {
-          if (columns === undefined) grants.add(`${privilege} ${table} ${role}`);
+          if (columns === undefined)
+            grants.add(`${privilege} ${table} ${role}`);
           else {
             for (const column of columns.split(',').map(unquoted)) {
               grants.add(`${privilege} ${table}.${column} ${role}`);
@@ -86,15 +92,19 @@ export function grantsOfGuide(markdown, allRoles) {
  */
 export function missingFromGuide({ released, current, guide }) {
   const held = (grants, grant) =>
-    grants.has(grant) || grants.has(grant.replace(/^SELECT (\w+)\.\w+ /, 'SELECT $1 '));
-  return [...current].filter((grant) => !held(released, grant) && !held(guide, grant));
+    grants.has(grant) ||
+    grants.has(grant.replace(/^SELECT (\w+)\.\w+ /, 'SELECT $1 '));
+  return [...current].filter(
+    (grant) => !held(released, grant) && !held(guide, grant)
+  );
 }
 
 /** A missing grant as the statement the guide needs. */
 export function statementOf(grant) {
   const role = `<${grant.slice(grant.lastIndexOf(' ') + 1)}_role>`;
   const [, privilege, object] = /^(\w+) (.*) \w+$/.exec(grant);
-  if (privilege === 'EXECUTE') return `GRANT EXECUTE ON FUNCTION ${object} TO ${role};`;
+  if (privilege === 'EXECUTE')
+    return `GRANT EXECUTE ON FUNCTION ${object} TO ${role};`;
   const [table, column] = object.split('.');
   const columns = column === undefined ? '' : ` ("${column}")`;
   return `GRANT ${privilege}${columns} ON TABLE "${table}" TO ${role};`;
@@ -105,5 +115,8 @@ export function statementOf(grant) {
  * from a folder outside the workspace.
  */
 export function withFileImports(source) {
-  return source.replace(/(from\s+['"])(\.{1,2}\/[^'"]+?)(?:\.ts)?(['"])/g, '$1$2.ts$3');
+  return source.replace(
+    /(from\s+['"])(\.{1,2}\/[^'"]+?)(?:\.ts)?(['"])/g,
+    '$1$2.ts$3'
+  );
 }

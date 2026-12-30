@@ -1,6 +1,9 @@
 import { createServerFn } from '@tanstack/react-start';
 
-import { SEARCH_PAGE_LIMIT, searchQueryOf } from '../../components/search-query';
+import {
+  SEARCH_PAGE_LIMIT,
+  searchQueryOf,
+} from '../../components/search-query';
 import type { Result, SearchResults } from '../auth-server-client';
 import { type SearchAnswer, searchHandler } from './search.server';
 
@@ -13,7 +16,9 @@ import { type SearchAnswer, searchHandler } from './search.server';
 export const searchFn = createServerFn({ method: 'POST' })
   .validator((data: unknown): { q: string; limit?: number } => {
     const input =
-      typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
+      typeof data === 'object' && data !== null
+        ? (data as Record<string, unknown>)
+        : {};
     const q = searchQueryOf(input['q']);
     const limit = input['limit'];
     if (

@@ -1,7 +1,13 @@
-import { importPublicSigningKey, verifyWithHeader } from '@qauth-labs/core-crypto';
+import {
+  importPublicSigningKey,
+  verifyWithHeader,
+} from '@qauth-labs/core-crypto';
 
 import { ValidatedIssuer } from '../trust/issuer-identity';
-import { assertIssuerTrusted, type TrustRegistry } from '../trust/trust-registry';
+import {
+  assertIssuerTrusted,
+  type TrustRegistry,
+} from '../trust/trust-registry';
 import type { CredentialStatusRejectionReason } from './credential-status-rejection';
 import { isStatusListBitWidth } from './status-list-bits';
 import {
@@ -141,7 +147,10 @@ export interface VerifiedStatusList {
 /** Outcome of {@link verifyStatusListToken}. */
 export type StatusListTokenVerification =
   | { readonly outcome: 'verified'; readonly statusList: VerifiedStatusList }
-  | { readonly outcome: 'rejected'; readonly reason: CredentialStatusRejectionReason };
+  | {
+      readonly outcome: 'rejected';
+      readonly reason: CredentialStatusRejectionReason;
+    };
 
 /** Inputs for {@link verifyStatusListToken}. */
 export interface VerifyStatusListTokenOptions {
@@ -203,7 +212,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * things — nominating a key and pinning `alg` — and re-read from the
  * authenticated header afterwards.
  */
-function decodeUnverifiedProtectedHeader(token: string): Record<string, unknown> | undefined {
+function decodeUnverifiedProtectedHeader(
+  token: string
+): Record<string, unknown> | undefined {
   const firstDot = token.indexOf('.');
   if (firstDot <= 0) return undefined;
 
@@ -217,7 +228,9 @@ function decodeUnverifiedProtectedHeader(token: string): Record<string, unknown>
   if (!/^[A-Za-z0-9_-]+$/.test(encoded)) return undefined;
 
   try {
-    const parsed: unknown = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    const parsed: unknown = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8')
+    );
     return isRecord(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -248,7 +261,10 @@ function readStatusListClaim(
  * backend-that-throws containment, which is exactly the drift that gate exists
  * to prevent.
  */
-function passesIssuerRegistry(issuer: string, registry: TrustRegistry | undefined): boolean {
+function passesIssuerRegistry(
+  issuer: string,
+  registry: TrustRegistry | undefined
+): boolean {
   if (registry === undefined) return true;
   try {
     assertIssuerTrusted(
@@ -296,7 +312,11 @@ export async function verifyStatusListToken(
     return { outcome: 'rejected', reason: 'token-unverifiable' };
   }
 
-  const chain = resolveStatusListSigningCertificate(unverifiedHeader['x5c'], anchors, now);
+  const chain = resolveStatusListSigningCertificate(
+    unverifiedHeader['x5c'],
+    anchors,
+    now
+  );
   if (chain.outcome === 'rejected') {
     // A chain that does not reach a configured anchor is an UNTRUSTED status
     // issuer, not a broken token; the audit stream distinguishes them even
@@ -311,7 +331,10 @@ export async function verifyStatusListToken(
   let claims: Record<string, unknown>;
   let protectedHeader: Record<string, unknown>;
   try {
-    const key = await importPublicSigningKey(chain.publicKeyPem, REQUIRED_STATUS_LIST_ALG);
+    const key = await importPublicSigningKey(
+      chain.publicKeyPem,
+      REQUIRED_STATUS_LIST_ALG
+    );
     const verified = await verifyWithHeader(token, key, {
       algorithms: [REQUIRED_STATUS_LIST_ALG],
       currentDate: now,
@@ -372,7 +395,13 @@ export async function verifyStatusListToken(
   if (!certificateBindsIssuer(chain.leaf, issuer)) {
     return { outcome: 'rejected', reason: 'issuer-untrusted' };
   }
-  if (!certificateSpeaksForList(chain.leaf, expectedUri, options.signerDelegations)) {
+  if (
+    !certificateSpeaksForList(
+      chain.leaf,
+      expectedUri,
+      options.signerDelegations
+    )
+  ) {
     return { outcome: 'rejected', reason: 'issuer-untrusted' };
   }
   if (!passesIssuerRegistry(issuer, options.issuerTrustRegistry)) {

@@ -2,9 +2,16 @@ import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
-import { exportedUserOf, exportFileName, userExportPath } from './server/user-export-path';
+import {
+  exportedUserOf,
+  exportFileName,
+  userExportPath,
+} from './server/user-export-path';
 import { userTabOf } from './server/users';
-import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   ALAN_USER_ID,
   ANNIE_LINKED_ID,
@@ -32,7 +39,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * file the console serves to its own pages alone.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -40,12 +49,18 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -57,7 +72,9 @@ async function signedIn() {
   const page = async (path: string) => (await setup.browser.fetch(path)).text();
   /** The account's `tab`. */
   const tab = (realmId: string, userId: string, name: string) =>
-    page(`/users/${userId}?${realmId === OPERATOR_REALM_ID ? '' : `realm=${realmId}&`}tab=${name}`);
+    page(
+      `/users/${userId}?${realmId === OPERATOR_REALM_ID ? '' : `realm=${realmId}&`}tab=${name}`
+    );
   /** The account's ETag, as its page holds it for the changes it sends. */
   const etagOf = async (realmId: string, userId: string) => {
     const version = new RegExp(`user-${userId}-(\\d+)`).exec(
@@ -72,7 +89,9 @@ async function signedIn() {
 describe('the account’s data tabs', () => {
   it('are the tabs ?tab= names, in the page’s order', async () => {
     for (const name of ['sessions', 'consents', 'linked-accounts']) {
-      expect(userTabOf(new URL(`https://console.example/users/x?tab=${name}`))).toBe(name);
+      expect(
+        userTabOf(new URL(`https://console.example/users/x?tab=${name}`))
+      ).toBe(name);
     }
     const { tab } = await signedIn();
     const html = await tab(OPERATOR_REALM_ID, GRACE_USER_ID, 'consents');
@@ -92,7 +111,9 @@ describe('the account’s data tabs', () => {
     );
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain(`<a href="/users/${GRACE_USER_ID}?tab=consents" aria-current="page"`);
+    expect(html).toContain(
+      `<a href="/users/${GRACE_USER_ID}?tab=consents" aria-current="page"`
+    );
   });
 
   it('says what the change before the page load did, on its tab', async () => {
@@ -102,7 +123,9 @@ describe('the account’s data tabs', () => {
       ['sessions', 'signed-out'],
       ['consents', 'consent-revoked'],
     ] as const) {
-      const html = await page(`/users/${GRACE_USER_ID}?tab=${name}&done=${done}`);
+      const html = await page(
+        `/users/${GRACE_USER_ID}?tab=${name}&done=${done}`
+      );
       expect(html, done).toContain(escaped(en.t(`admin.users.done.${done}`)));
     }
   });
@@ -151,12 +174,18 @@ describe('the Sessions tab', () => {
       action: 'start',
       operation: 'users.sessions.delete',
       request: {
-        path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID, sessionId: GRACE_SESSION_ID },
+        path: {
+          realmId: OPERATOR_REALM_ID,
+          userId: GRACE_USER_ID,
+          sessionId: GRACE_SESSION_ID,
+        },
       },
     });
     expect(done).toMatchObject({ kind: 'done', status: 204 });
     expect(realm.approvals()).toEqual(
-      expect.not.arrayContaining([expect.objectContaining({ status: 'pending' })])
+      expect.not.arrayContaining([
+        expect.objectContaining({ status: 'pending' }),
+      ])
     );
     const html = await tab(OPERATOR_REALM_ID, GRACE_USER_ID, 'sessions');
     expect(html).not.toContain(`data-session="${GRACE_SESSION_ID}"`);
@@ -167,7 +196,11 @@ describe('the Sessions tab', () => {
         action: 'start',
         operation: 'users.sessions.delete',
         request: {
-          path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID, sessionId: GRACE_SESSION_ID },
+          path: {
+            realmId: OPERATOR_REALM_ID,
+            userId: GRACE_USER_ID,
+            sessionId: GRACE_SESSION_ID,
+          },
         },
       })
     ).toMatchObject({ kind: 'refused', status: 404 });
@@ -192,7 +225,11 @@ describe('the Sessions tab', () => {
       headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) },
       body: {},
     };
-    const started = await post({ action: 'start', operation: 'users.sessions.revokeAll', request });
+    const started = await post({
+      action: 'start',
+      operation: 'users.sessions.revokeAll',
+      request,
+    });
     expect(started).toMatchObject({
       kind: 'approval',
       approval: { title: 'Sign an account out everywhere' },
@@ -201,7 +238,8 @@ describe('the Sessions tab', () => {
     expect(await tab(OPERATOR_REALM_ID, GRACE_USER_ID, 'sessions')).toContain(
       `data-session="${GRACE_SESSION_ID}"`
     );
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     realm.decide(approvalId, 'approved');
     expect(await post({ action: 'continue', approvalId })).toMatchObject({
       kind: 'done',
@@ -220,7 +258,9 @@ describe('the Consents tab', () => {
     const html = await tab(OPERATOR_REALM_ID, GRACE_USER_ID, 'consents');
     expect(html).toContain(`data-consent="${GRACE_CONSENT_ID}"`);
     expect(html).toContain(`data-consent="${GRACE_UNVERIFIED_CONSENT_ID}"`);
-    expect(html).toContain(en.t('admin.users.consents.scopes', { scopes: 'openid profile email' }));
+    expect(html).toContain(
+      en.t('admin.users.consents.scopes', { scopes: 'openid profile email' })
+    );
     expect(html).toContain(
       en.t('admin.users.consents.resource', {
         resourceUri: 'https://api.notes.example.com',
@@ -289,20 +329,32 @@ describe('the Linked accounts tab', () => {
     expect(html).toContain(`data-linked-account="${ANNIE_LINKED_ID}"`);
     expect(html.match(/data-linked-account="/g)).toHaveLength(1);
     expect(html).toContain(
-      en.t('admin.users.linked.provider', { provider: 'Acme SSO', type: 'oidc_acme-sso' })
+      en.t('admin.users.linked.provider', {
+        provider: 'Acme SSO',
+        type: 'oidc_acme-sso',
+      })
     );
-    expect(html).toContain(
-      `href="/users/${ANNIE_USER_ID}?realm=${TENANT_REALM_ID}&amp;tab=credentials"`
+    // The tab, and the link in the text: the same account in the same realm, and the same words.
+    const toCredentials = html.matchAll(
+      /<a href="([^"]*tab=credentials)"[^>]*>([^<]*)<\/a>/g
     );
+    const credentials = [
+      `/users/${ANNIE_USER_ID}?realm=${TENANT_REALM_ID}&amp;tab=credentials`,
+      en.t('admin.users.tab.credentials'),
+    ];
+    expect([...toCredentials].map(([, href, name]) => [href, name])).toEqual([
+      credentials,
+      credentials,
+    ]);
     // Read only: nothing here unlinks one.
     expect(html).not.toMatch(/data-linked-account="(?:(?!<\/li>).)*<button/s);
   });
 
   it('says an account with none has none', async () => {
     const { tab } = await signedIn();
-    expect(await tab(OPERATOR_REALM_ID, GRACE_USER_ID, 'linked-accounts')).toContain(
-      en.t('admin.users.linked.none')
-    );
+    expect(
+      await tab(OPERATOR_REALM_ID, GRACE_USER_ID, 'linked-accounts')
+    ).toContain(en.t('admin.users.linked.none'));
   });
 });
 
@@ -325,7 +377,9 @@ describe('the export', () => {
       { headers: { 'sec-fetch-site': 'same-origin' } }
     );
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(response.headers.get('content-type')).toBe(
+      'application/json; charset=utf-8'
+    );
     expect(response.headers.get('content-disposition')).toBe(
       `attachment; filename="${exportFileName(ANNIE_USER_ID)}"`
     );
@@ -348,9 +402,11 @@ describe('the export', () => {
       });
       expect(response.status, String(site)).toBe(403);
     }
-    expect(realm.requests.slice(sent).some((request) => request.url.includes('/export'))).toBe(
-      false
-    );
+    expect(
+      realm.requests
+        .slice(sent)
+        .some((request) => request.url.includes('/export'))
+    ).toBe(false);
   });
 
   it('answers the not-found page for an account the realm does not hold', async () => {

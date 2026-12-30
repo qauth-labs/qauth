@@ -31,7 +31,9 @@ describe('the realm policy settings the admin console renders', () => {
   );
 
   it('each have an explanation and a docs link in the metadata', () => {
-    expect(checkRenderedSettings(extraction, REALM_POLICY_SETTINGS)).toEqual([]);
+    expect(checkRenderedSettings(extraction, REALM_POLICY_SETTINGS)).toEqual(
+      []
+    );
   });
 
   it('each have a literal path, so the check can read it', () => {
@@ -55,7 +57,8 @@ describe('the settings check', () => {
   function screens(files: Record<string, string>) {
     const root = join(directory, crypto.randomUUID());
     mkdirSync(join(root, 'routes'), { recursive: true });
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(root, name), text);
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(root, name), text);
     return { root, extraction: extractRenderedSettings([root], root) };
   }
 
@@ -153,7 +156,9 @@ export function Mail(props) {
 );`,
       'routes/password.test.tsx': `render(<RealmSettingRow path="mail.fromName" />);`,
     });
-    expect(extraction.paths.map((use) => use.path)).toEqual(['password.minLength']);
+    expect(extraction.paths.map((use) => use.path)).toEqual([
+      'password.minLength',
+    ]);
     expect(checkRenderedSettings(extraction, METADATA)).toEqual([]);
   });
 });

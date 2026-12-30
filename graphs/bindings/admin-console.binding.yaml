@@ -1,0 +1,19 @@
+# The admin console's pages for delurio's browser replay (#568): apps.binding.yaml, and what every flow of the console
+# shares. What runs is the console's check server (apps/admin-console/checks/serve.mts): the built console, signed in to a
+# fake operator realm. Each walk is an admin of its own at a realm of its own, whom `/__checks/person` signs in, so what a
+# walk changes is nobody else's; that page's parameters say what the realm is like and which call of the admin API fails.
+schema: delurio-graph/0
+kind: binding
+extends: apps.binding.yaml
+root: ../..
+
+# The replay reaches the addresses named here and no other. A sign-in and the approval page are the fake realm's.
+apps:
+  fakeRealm: http://127.0.0.1:4452
+
+events:
+  DONE: [] # the console's own answer, which the replay lets through
+
+# No walk shares anything with another here, so delurio may walk two of a flow's at once. apps.binding.yaml says no for the
+# flows on the effect stub, whose modes are the machine's.
+parallel: 2

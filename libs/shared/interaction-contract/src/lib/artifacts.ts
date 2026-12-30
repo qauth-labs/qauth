@@ -21,7 +21,8 @@ export const OPENAPI_PATH = `${CONTRACT_DIR}/openapi.json`;
 export const STEP_SCHEMA_DIR = `${CONTRACT_DIR}/steps`;
 
 /** The generated docs page. */
-export const INTERACTION_PAGE_PATH = 'apps/docs-site/src/content/docs/reference/interaction-api.md';
+export const INTERACTION_PAGE_PATH =
+  'apps/docs-site/src/content/docs/reference/interaction-api.md';
 
 /** The command that writes the artifacts; the stable-surface registry names it. */
 export const EXPORT_COMMAND =
@@ -50,6 +51,9 @@ export function contractFiles(): Artifact[] {
 export function contractArtifacts(): Artifact[] {
   return [
     ...contractFiles(),
-    { path: INTERACTION_PAGE_PATH, content: renderInteractionPage(buildInteractionOpenApi()) },
+    {
+      path: INTERACTION_PAGE_PATH,
+      content: renderInteractionPage(buildInteractionOpenApi()),
+    },
   ];
 }

@@ -49,6 +49,14 @@ scope:
     - 'the other tab, the status filter and the next page of the list, each a link or a GET form that opens the page
       again'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/approvals
+    - POST /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}/cancel
+    - GET /admin/v1-rc.0/realms/{realmId}/admins
+  admin-console:
+    - /approvals
+
 context:
   tab:
     values: [mine, waiting]
@@ -116,12 +124,12 @@ initial: idle
 states:
   idle:
     title: Wait for the approvals page to open
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:43
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:51
     on:
       OPEN_PAGE:
         target: readingApprovals
         say: "a signed-in admin opens the console's /approvals, on a tab"
-        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:44
+        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:52
 
   readingApprovals:
     title: Read the realm's approval requests through the admin API, as the admin
@@ -132,25 +140,25 @@ states:
       realm's admins (admins.list), and for a realm other than the operator realm the operator-realm admins whose
       grants cover it with a built-in role that approves, to count those who may approve now; a refusal leaves the
       count unknown.
-    source: apps/admin-console/src/server/approvals.ts:254
+    source: apps/admin-console/src/server/approvals.ts:272
     invoke: { external: adminApi }
     on:
       DONE:
         target: listing
         say: 'the admin API answers the requests'
-        source: apps/admin-console/src/server/approvals.ts:276
+        source: apps/admin-console/src/server/approvals.ts:302
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:155
+        source: apps/admin-console/src/server/administration.ts:166
       FAIL.refused:
         target: approvals_page.refused
         say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:157
+        source: apps/admin-console/src/server/administration.ts:168
       FAIL.failed:
         target: approvals_page.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:158
+        source: apps/admin-console/src/server/administration.ts:169
 
   listing:
     title: Show the approval requests
@@ -162,13 +170,13 @@ states:
       approve it, with Approve, which opens its approval page in a new tab; or why they may not. Withdraw on the
       admin's own pending request. Details shows the operation as rendered, each line with the value it replaces, and
       the requester's note as quoted text. On the waiting tab, under the list, the requests the admin cannot approve.
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:188
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:218
     on:
       WITHDRAW:
         target: reviewing
         guard: withdrawable
         say: 'the admin presses Withdraw on their own pending request'
-        source: apps/admin-console/src/components/approvals.tsx:216
+        source: apps/admin-console/src/components/approvals.tsx:238
 
   reviewing:
     title: Review the withdrawal before saving it
@@ -178,58 +186,58 @@ states:
       approval. The
       save names the request's version as the list read it (If-Match "<status>.<approvals given>"): a request that
       moved on since is refused. Withdraw is disabled on every card while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:173
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:201
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: no step-up dialog opens, and the withdrawal runs at once'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:177
+        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:205
 
   steppingUp:
     title: Run the withdrawal through the step-up
     description: >-
       The page's security operation posts approvals.cancel to the console's step-up function. It asks for no approval
       of its own: the admin API runs it at once, for the requester, on a sign-in from the last five minutes.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: withdrawn
         say: 'the request was withdrawn: the step-up function answers the admin API answer'
-        source: apps/admin-console/src/components/administration.tsx:132
+        source: apps/admin-console/src/components/administration.tsx:134
       FAIL.notRun:
         target: notMade
         say: >-
           the admin API refuses it: the request moved on or closed since the list read it, the admin did not file it,
           or the sign-in is older than five minutes; or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
 
   notMade:
     title: Say the request was not withdrawn
     description: >-
       Under the diff, what the step-up answered: the refusal with its code and trace id, a link to sign in again, or
       that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:177
+        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:205
 
   # The outcome of a withdrawal, which takes the focus.
 
   withdrawn:
     type: final
     title: Say the request was withdrawn
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:171
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:197
     response:
       body:
         outcome: >-
@@ -241,7 +249,7 @@ states:
   approvals_page.refused:
     type: final
     title: Tell an admin their role does not let them read the approval requests
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:83
     response:
       status: 200
       headers:
@@ -254,7 +262,7 @@ states:
   approvals_page.failed:
     type: final
     title: Say the approval requests could not be read
-    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:83
     response:
       status: 200
       headers:
@@ -265,7 +273,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:155
+    source: apps/admin-console/src/server/administration.ts:166
     response:
       status: 307
       headers:
@@ -276,4 +284,4 @@ assertions:
   - id: withdraw-only-ones-own-pending-request
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'withdrawn'] and requests != 'ownPending'"
     say: "The page withdraws only the admin's own request, and only while it still waits"
-    source: apps/admin-console/src/components/approvals.tsx:208
+    source: apps/admin-console/src/components/approvals.tsx:230

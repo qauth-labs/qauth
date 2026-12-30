@@ -1,4 +1,9 @@
-import { type ClaimPath, isClaimPath, isJsonObject, readClaimPath } from './claim-path';
+import {
+  type ClaimPath,
+  isClaimPath,
+  isJsonObject,
+  readClaimPath,
+} from './claim-path';
 import { foldClaimName, isReservedClaim } from './reserved-claims';
 import { ATTRIBUTE_NAME_PATTERN } from './token-mappers';
 import {
@@ -60,18 +65,24 @@ export interface UpstreamClaimMapperProblem {
 /** A mapper that passed, in its canonical form, or every problem found. */
 export type UpstreamClaimMapperCheck =
   | { readonly ok: true; readonly mapper: UpstreamClaimMapper }
-  | { readonly ok: false; readonly problems: readonly UpstreamClaimMapperProblem[] };
+  | {
+      readonly ok: false;
+      readonly problems: readonly UpstreamClaimMapperProblem[];
+    };
 
 const MESSAGES: Readonly<Record<UpstreamClaimMapperProblemCode, string>> = {
-  not_a_mapper: 'is a mapper: an object with claim, attribute and, optionally, transform',
+  not_a_mapper:
+    'is a mapper: an object with claim, attribute and, optionally, transform',
   unknown_member: 'is not a member of a mapper',
   missing: 'is required',
   invalid_claim:
     'is a claim path: a list of member names, each printable ASCII with no space, quote, angle bracket, backslash or backquote',
-  invalid_attribute: 'is an attribute: a field name of the user profile schema, in lower camelCase',
+  invalid_attribute:
+    'is an attribute: a field name of the user profile schema, in lower camelCase',
   reserved_attribute:
     'is an attribute no upstream claim writes: an identifier such as sub or email, a role, a group or a verified flag',
-  unknown_attribute: 'is an attribute: a field the realm’s user profile schema holds',
+  unknown_attribute:
+    'is an attribute: a field the realm’s user profile schema holds',
   invalid_transform: `is one of ${CLAIM_TRANSFORMS.join(', ')}`,
 };
 
@@ -135,8 +146,10 @@ export function checkUpstreamClaimMapper(
   context: UpstreamClaimMapperContext = {}
 ): UpstreamClaimMapperCheck {
   const problems: UpstreamClaimMapperProblem[] = [];
-  const add = (path: readonly (string | number)[], code: UpstreamClaimMapperProblemCode) =>
-    problems.push({ path, code, message: MESSAGES[code] });
+  const add = (
+    path: readonly (string | number)[],
+    code: UpstreamClaimMapperProblemCode
+  ) => problems.push({ path, code, message: MESSAGES[code] });
   if (!isJsonObject(input)) {
     add([], 'not_a_mapper');
     return { ok: false, problems };
@@ -148,11 +161,17 @@ export function checkUpstreamClaimMapper(
   if (claim === undefined) add(['claim'], 'missing');
   else if (!isClaimPath(claim)) add(['claim'], 'invalid_claim');
   if (attribute === undefined) add(['attribute'], 'missing');
-  else if (typeof attribute !== 'string' || !ATTRIBUTE_NAME_PATTERN.test(attribute)) {
+  else if (
+    typeof attribute !== 'string' ||
+    !ATTRIBUTE_NAME_PATTERN.test(attribute)
+  ) {
     add(['attribute'], 'invalid_attribute');
   } else if (isReservedAttribute(attribute)) {
     add(['attribute'], 'reserved_attribute');
-  } else if (context.profileFields !== undefined && !context.profileFields.has(attribute)) {
+  } else if (
+    context.profileFields !== undefined &&
+    !context.profileFields.has(attribute)
+  ) {
     add(['attribute'], 'unknown_attribute');
   }
   if (transform !== undefined && !isClaimTransform(transform)) {
@@ -164,7 +183,9 @@ export function checkUpstreamClaimMapper(
     mapper: {
       claim: [...(claim as ClaimPath)],
       attribute: attribute as string,
-      ...(transform === undefined ? {} : { transform: transform as ClaimTransform }),
+      ...(transform === undefined
+        ? {}
+        : { transform: transform as ClaimTransform }),
     },
   };
 }
@@ -180,15 +201,21 @@ export function applyUpstreamClaimMapper(
   claims: unknown,
   mapper: UpstreamClaimMapper
 ): string | undefined {
-  const value = applyClaimTransform(readClaimPath(claims, mapper.claim), mapper.transform);
+  const value = applyClaimTransform(
+    readClaimPath(claims, mapper.claim),
+    mapper.transform
+  );
   const text =
     typeof value === 'string'
       ? value
-      : typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
+      : typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value))
         ? String(value)
         : undefined;
   if (text === undefined || text.length === 0) return undefined;
-  return Array.from(text).length <= MAX_UPSTREAM_VALUE_LENGTH ? text : undefined;
+  return Array.from(text).length <= MAX_UPSTREAM_VALUE_LENGTH
+    ? text
+    : undefined;
 }
 
 /** The most mappers one upstream provider holds, the defaults not counted. */
@@ -200,17 +227,20 @@ export const MAX_UPSTREAM_MAPPERS_PER_PROVIDER = 50;
  * them. One applies only where the realm's profile schema has the field, and
  * a provider's own mapper to the same attribute takes its place.
  */
-export const DEFAULT_UPSTREAM_CLAIM_MAPPERS: readonly UpstreamClaimMapper[] = Object.freeze(
-  (
-    [
-      { claim: ['name'], attribute: 'name', transform: 'trim' },
-      { claim: ['given_name'], attribute: 'givenName', transform: 'trim' },
-      { claim: ['family_name'], attribute: 'familyName', transform: 'trim' },
-      { claim: ['picture'], attribute: 'picture' },
-      { claim: ['locale'], attribute: 'locale' },
-    ] satisfies UpstreamClaimMapper[]
-  ).map((mapper) => Object.freeze({ ...mapper, claim: Object.freeze([...mapper.claim]) }))
-);
+export const DEFAULT_UPSTREAM_CLAIM_MAPPERS: readonly UpstreamClaimMapper[] =
+  Object.freeze(
+    (
+      [
+        { claim: ['name'], attribute: 'name', transform: 'trim' },
+        { claim: ['given_name'], attribute: 'givenName', transform: 'trim' },
+        { claim: ['family_name'], attribute: 'familyName', transform: 'trim' },
+        { claim: ['picture'], attribute: 'picture' },
+        { claim: ['locale'], attribute: 'locale' },
+      ] satisfies UpstreamClaimMapper[]
+    ).map((mapper) =>
+      Object.freeze({ ...mapper, claim: Object.freeze([...mapper.claim]) })
+    )
+  );
 
 /** One attribute a provider's mappers give a sign-in. */
 export interface MappedAttribute {
@@ -242,7 +272,9 @@ export function mapUpstreamClaims(
     return check.ok ? [check.mapper] : [];
   });
   const named = new Set(own.map((mapper) => mapper.attribute));
-  const defaults = DEFAULT_UPSTREAM_CLAIM_MAPPERS.filter((mapper) => !named.has(mapper.attribute));
+  const defaults = DEFAULT_UPSTREAM_CLAIM_MAPPERS.filter(
+    (mapper) => !named.has(mapper.attribute)
+  );
   const mapped = new Map<string, string>();
   for (const mapper of [...own, ...defaults]) {
     if (mapped.has(mapper.attribute)) continue;

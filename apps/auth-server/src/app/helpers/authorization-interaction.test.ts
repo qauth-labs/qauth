@@ -35,7 +35,10 @@ const {
 vi.mock('../../config/env', () => ({
   env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400 },
 }));
-vi.mock('./authorization-request', () => ({ checkAuthorizationRequest, decideAuthorization }));
+vi.mock('./authorization-request', () => ({
+  checkAuthorizationRequest,
+  decideAuthorization,
+}));
 vi.mock('./authorization-code', () => ({ mintAuthorizationCode }));
 vi.mock('./browser-session', () => ({ liveBrowserSession }));
 vi.mock('./interaction', () => ({ continueInteraction }));
@@ -45,7 +48,10 @@ vi.mock('./wallet-login-request', () => ({ resolveWalletLoginCapabilityIn }));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
-import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
+import {
+  testPolicyStore,
+  testSignInPolicy,
+} from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import { MINT_TRANSACTION } from '../constants';
 import {
@@ -132,7 +138,11 @@ function targetOf(client: Partial<TestClient> = {}) {
     client: { ...CLIENT, ...client },
     policy: { agentStepUpEnforced: true },
     dpopJkt: null as string | null,
-    clientEvent: { realmId: REALM.id, clientId: CLIENT.clientId, actor: 'client' },
+    clientEvent: {
+      realmId: REALM.id,
+      clientId: CLIENT.clientId,
+      actor: 'client',
+    },
   };
 }
 
@@ -179,14 +189,19 @@ const fastify = {
     userRequiredActions: { listForUser: async () => [] },
     userSessionEpochs: { find: findEpoch },
     // The realm's upstream providers (#639): none.
-    realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
+    realmUpstreamProviders: {
+      listByRealm: async () => [],
+      find: async () => undefined,
+    },
   },
   log: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() },
 } as unknown as FastifyInstance;
 const request = {} as FastifyRequest;
 const reply = {} as FastifyReply;
 
-function finished(transaction: FinishedAuthorization['transaction']): FinishedAuthorization {
+function finished(
+  transaction: FinishedAuthorization['transaction']
+): FinishedAuthorization {
   return {
     request: REQUEST,
     transaction,
@@ -196,9 +211,15 @@ function finished(transaction: FinishedAuthorization['transaction']): FinishedAu
 
 beforeEach(() => {
   vi.clearAllMocks();
-  checkAuthorizationRequest.mockResolvedValue({ kind: 'checked', target: TARGET });
+  checkAuthorizationRequest.mockResolvedValue({
+    kind: 'checked',
+    target: TARGET,
+  });
   liveBrowserSession.mockResolvedValue(SESSION);
-  continueInteraction.mockResolvedValue({ id: NEXT_ID, expiresAt: 1_700_000_900_000 });
+  continueInteraction.mockResolvedValue({
+    id: NEXT_ID,
+    expiresAt: 1_700_000_900_000,
+  });
   readSessionSideRecord.mockResolvedValue({});
   mintAuthorizationCode.mockResolvedValue({ code: 'c0de' });
   upsertGrant.mockResolvedValue({});
@@ -212,16 +233,26 @@ beforeEach(() => {
 });
 
 /** A consent step's subject for a client that is no agent and has no audience. */
-const SUBJECT: ConsentStepSubject = { clientAudience: [], agent: false, ssoMaxLifespan: null };
+const SUBJECT: ConsentStepSubject = {
+  clientAudience: [],
+  agent: false,
+  ssoMaxLifespan: null,
+};
 
 describe('identifierPrefill', () => {
   it('pre-fills the identifier with the hint', () => {
-    expect(identifierPrefill('alice@example.com')).toEqual({ login_hint: 'alice@example.com' });
+    expect(identifierPrefill('alice@example.com')).toEqual({
+      login_hint: 'alice@example.com',
+    });
   });
 
   it('pre-fills nothing without a hint, or with one the screen must not show', () => {
     expect(identifierPrefill(undefined)).toEqual({});
-    for (const hint of ['<b>alice</b>@example.com', ' alice@example.com', 'alice‮@x.com']) {
+    for (const hint of [
+      '<b>alice</b>@example.com',
+      ' alice@example.com',
+      'alice‮@x.com',
+    ]) {
       expect(identifierPrefill(hint), hint).toEqual({});
     }
   });
@@ -229,11 +260,22 @@ describe('identifierPrefill', () => {
 
 describe('consentStep', () => {
   it('lists the scopes, marks the dangerous ones, and lists the resources', () => {
-    expect(consentStep(['email', 'write:notes'], ['https://api.example.com/v1'], SUBJECT)).toEqual({
+    expect(
+      consentStep(
+        ['email', 'write:notes'],
+        ['https://api.example.com/v1'],
+        SUBJECT
+      )
+    ).toEqual({
       name: CONSENT_STEP,
       params: {
         scopes: [
-          { scope: 'email', text: 'View your email address', sensitive: false, dangerous: false },
+          {
+            scope: 'email',
+            text: 'View your email address',
+            sensitive: false,
+            dangerous: false,
+          },
           { scope: 'write:notes', sensitive: false, dangerous: true },
         ],
         resources: ['https://api.example.com/v1'],
@@ -244,7 +286,9 @@ describe('consentStep', () => {
   });
 
   it('shows a request that asks for no scope', () => {
-    expect(consentStep([], [], SUBJECT)).toMatchObject({ params: { scopes: [], resources: [] } });
+    expect(consentStep([], [], SUBJECT)).toMatchObject({
+      params: { scopes: [], resources: [] },
+    });
   });
 
   it('carries QAuth’s own text for the scopes it defines, and none for any other (#629)', () => {
@@ -253,19 +297,37 @@ describe('consentStep', () => {
     // value. A scope named after an Object.prototype member is no defined
     // scope either.
     const step = consentStep(
-      ['openid', 'profile', 'email', 'offline_access', 'read:notes', 'constructor', 'toString'],
+      [
+        'openid',
+        'profile',
+        'email',
+        'offline_access',
+        'read:notes',
+        'constructor',
+        'toString',
+      ],
       [],
       SUBJECT
     ) as InteractionStep;
     expect(step.params['scopes']).toEqual([
-      { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+      {
+        scope: 'openid',
+        text: 'Verify your identity',
+        sensitive: false,
+        dangerous: false,
+      },
       {
         scope: 'profile',
         text: 'View your basic profile information',
         sensitive: false,
         dangerous: false,
       },
-      { scope: 'email', text: 'View your email address', sensitive: false, dangerous: false },
+      {
+        scope: 'email',
+        text: 'View your email address',
+        sensitive: false,
+        dangerous: false,
+      },
       {
         scope: 'offline_access',
         text: 'Keep you signed in when you are not using the app',
@@ -305,12 +367,18 @@ describe('consentStep', () => {
         system: false,
       },
     ]);
-    const step = consentStep(['email', 'read:notes', 'write:notes', 'agent:readonly'], [], {
-      ...SUBJECT,
-      catalogScope: (scope) => catalogScopeDisplay(scope, catalog, ['de-AT']),
-      resourceScope: (scope) =>
-        scope === 'write:notes' ? { text: 'Edit notes at the API', sensitive: false } : undefined,
-    }) as InteractionStep;
+    const step = consentStep(
+      ['email', 'read:notes', 'write:notes', 'agent:readonly'],
+      [],
+      {
+        ...SUBJECT,
+        catalogScope: (scope) => catalogScopeDisplay(scope, catalog, ['de-AT']),
+        resourceScope: (scope) =>
+          scope === 'write:notes'
+            ? { text: 'Edit notes at the API', sensitive: false }
+            : undefined,
+      }
+    ) as InteractionStep;
     expect(step.params['scopes']).toEqual([
       // A system scope's text is the realm's.
       {
@@ -320,9 +388,19 @@ describe('consentStep', () => {
         dangerous: false,
       },
       // In the interaction's language, and flagged as the realm flags it.
-      { scope: 'read:notes', text: 'Ihre Notizen lesen', sensitive: true, dangerous: false },
+      {
+        scope: 'read:notes',
+        text: 'Ihre Notizen lesen',
+        sensitive: true,
+        dangerous: false,
+      },
       // The registered resource's text comes first.
-      { scope: 'write:notes', text: 'Edit notes at the API', sensitive: false, dangerous: true },
+      {
+        scope: 'write:notes',
+        text: 'Edit notes at the API',
+        sensitive: false,
+        dangerous: true,
+      },
       // A system scope the realm left alone keeps QAuth's text.
       {
         scope: 'agent:readonly',
@@ -335,7 +413,9 @@ describe('consentStep', () => {
 
   it('names the client’s configured audience only when the request names no resource', () => {
     const audience = ['https://api.example.com/', 'urn:example:notes'];
-    expect(consentStep(['email'], [], { ...SUBJECT, clientAudience: audience })).toMatchObject({
+    expect(
+      consentStep(['email'], [], { ...SUBJECT, clientAudience: audience })
+    ).toMatchObject({
       params: { resources: [], audience },
     });
     // The resources are the tokens' audience then: the client's is not shown.
@@ -349,7 +429,12 @@ describe('consentStep', () => {
     ).not.toHaveProperty('audience');
     // Tokens for the client itself (no audience, or only QAuth API ones): none shown.
     expect(
-      (consentStep(['email'], [], { ...SUBJECT, clientAudience: [] }) as InteractionStep).params
+      (
+        consentStep(['email'], [], {
+          ...SUBJECT,
+          clientAudience: [],
+        }) as InteractionStep
+      ).params
     ).not.toHaveProperty('audience');
   });
 
@@ -359,13 +444,18 @@ describe('consentStep', () => {
     for (const clientAudience of [
       ['urn:example:a b'],
       ['https://api.example.com/"x"'],
-      [`https://api.example.com/${'a'.repeat(256 - 'https://api.example.com/'.length)}`],
+      [
+        `https://api.example.com/${'a'.repeat(256 - 'https://api.example.com/'.length)}`,
+      ],
       Array.from({ length: 20 }, (_, i) => `https://api${i}.example.com/`),
     ]) {
       expect(
-        (consentStep(['email'], [], { ...SUBJECT, clientAudience }) as InteractionStep).params[
-          'audience'
-        ],
+        (
+          consentStep(['email'], [], {
+            ...SUBJECT,
+            clientAudience,
+          }) as InteractionStep
+        ).params['audience'],
         clientAudience.join(' ').slice(0, 80)
       ).toEqual(clientAudience);
     }
@@ -388,7 +478,12 @@ describe('consentStep', () => {
 
   it('names an AI agent client as one, with the realm’s maximum lifespan when it sets one', () => {
     expect(
-      (consentStep(['email'], [], { ...SUBJECT, agent: true }) as InteractionStep).params['agent']
+      (
+        consentStep(['email'], [], {
+          ...SUBJECT,
+          agent: true,
+        }) as InteractionStep
+      ).params['agent']
     ).toEqual({});
     expect(
       (
@@ -401,7 +496,12 @@ describe('consentStep', () => {
     ).toEqual({ max_lifespan: 86_400 });
     // Any other client: no agent member, whatever the realm sets.
     expect(
-      (consentStep(['email'], [], { ...SUBJECT, ssoMaxLifespan: 86_400 }) as InteractionStep).params
+      (
+        consentStep(['email'], [], {
+          ...SUBJECT,
+          ssoMaxLifespan: 86_400,
+        }) as InteractionStep
+      ).params
     ).not.toHaveProperty('agent');
   });
 
@@ -418,7 +518,10 @@ describe('consentStep', () => {
   });
 
   it('is invalid_target for resources the step cannot show', () => {
-    const resources = Array.from({ length: 17 }, (_, i) => `https://api${i}.example.com/`);
+    const resources = Array.from(
+      { length: 17 },
+      (_, i) => `https://api${i}.example.com/`
+    );
     expect(consentStep(['email'], resources, SUBJECT)).toBe('invalid_target');
   });
 });
@@ -440,7 +543,9 @@ describe('authorizationInteractionStart', () => {
   });
 
   describe('the switch to a registration (#1079)', () => {
-    const REGISTERING = targetOf({ hostedFlows: ['register'] } as Partial<TestClient>);
+    const REGISTERING = targetOf({
+      hostedFlows: ['register'],
+    } as Partial<TestClient>);
 
     function withSignUp(allowSignUp: boolean): FastifyInstance {
       return Object.assign(Object.create(fastify), {
@@ -457,7 +562,11 @@ describe('authorizationInteractionStart', () => {
         null
       );
       expect(start).toEqual({
-        step: { name: stepUrn('identifier'), params: {}, alternatives: [stepUrn('register')] },
+        step: {
+          name: stepUrn('identifier'),
+          params: {},
+          alternatives: [stepUrn('register')],
+        },
         personal: {},
       });
     });
@@ -465,8 +574,20 @@ describe('authorizationInteractionStart', () => {
     it.each([
       ['the realm’s sign-up is off', false, REGISTERING, REQUEST, {}],
       ['the client names no register flow', true, TARGET, REQUEST, {}],
-      ['the request has a max_age', true, REGISTERING, { ...REQUEST, max_age: 300 }, {}],
-      ['the request has prompt=login', true, REGISTERING, { ...REQUEST, prompt: 'login' }, {}],
+      [
+        'the request has a max_age',
+        true,
+        REGISTERING,
+        { ...REQUEST, max_age: 300 },
+        {},
+      ],
+      [
+        'the request has prompt=login',
+        true,
+        REGISTERING,
+        { ...REQUEST, prompt: 'login' },
+        {},
+      ],
       [
         'the sign-in links an upstream account (#670)',
         true,
@@ -474,19 +595,22 @@ describe('authorizationInteractionStart', () => {
         REQUEST,
         { linking: true },
       ],
-    ])('does not offer it when %s', async (_, allowSignUp, target, query, options) => {
-      const start = await authorizationInteractionStart(
-        withSignUp(allowSignUp),
-        { kind: 'sign_in' },
-        query as InteractionRequest,
-        target as never,
-        null,
-        options
-      );
-      expect(start).toMatchObject({
-        step: { name: stepUrn('identifier'), alternatives: [] },
-      });
-    });
+    ])(
+      'does not offer it when %s',
+      async (_, allowSignUp, target, query, options) => {
+        const start = await authorizationInteractionStart(
+          withSignUp(allowSignUp),
+          { kind: 'sign_in' },
+          query as InteractionRequest,
+          target as never,
+          null,
+          options
+        );
+        expect(start).toMatchObject({
+          step: { name: stepUrn('identifier'), alternatives: [] },
+        });
+      }
+    );
   });
 
   it('starts a sign-in asked for again over the session the browser holds, and records it as carried in (#964)', async () => {
@@ -509,7 +633,9 @@ describe('authorizationInteractionStart', () => {
 
   describe('the account a sign-in asked for again pre-selects (#619)', () => {
     it('pre-fills the identifier the carried session signed in with, from its side record', async () => {
-      readSessionSideRecord.mockResolvedValue({ identifier: 'alice@example.com' });
+      readSessionSideRecord.mockResolvedValue({
+        identifier: 'alice@example.com',
+      });
       const start = await authorizationInteractionStart(
         fastify,
         { kind: 'sign_in' },
@@ -551,7 +677,9 @@ describe('authorizationInteractionStart', () => {
     });
 
     it('pre-fills the request’s own login_hint instead, and reads no side record', async () => {
-      readSessionSideRecord.mockResolvedValue({ identifier: 'alice@example.com' });
+      readSessionSideRecord.mockResolvedValue({
+        identifier: 'alice@example.com',
+      });
       const start = await authorizationInteractionStart(
         fastify,
         { kind: 'sign_in' },
@@ -559,12 +687,16 @@ describe('authorizationInteractionStart', () => {
         TARGET as never,
         SESSION as never
       );
-      expect(start).toMatchObject({ personal: { login_hint: 'bob@example.com' } });
+      expect(start).toMatchObject({
+        personal: { login_hint: 'bob@example.com' },
+      });
       expect(readSessionSideRecord).not.toHaveBeenCalled();
     });
 
     it('pre-fills nothing when the step’s personal data cannot hold the identifier', async () => {
-      readSessionSideRecord.mockResolvedValue({ identifier: ' <b>not a display value' });
+      readSessionSideRecord.mockResolvedValue({
+        identifier: ' <b>not a display value',
+      });
       const start = await authorizationInteractionStart(
         fastify,
         { kind: 'sign_in' },
@@ -577,16 +709,28 @@ describe('authorizationInteractionStart', () => {
 
     it.each([
       ['a browser that is not signed in', REQUEST, null, {}],
-      ['a sign-in to link an upstream account (#670)', REQUEST, SESSION, { linking: true }],
+      [
+        'a sign-in to link an upstream account (#670)',
+        REQUEST,
+        SESSION,
+        { linking: true },
+      ],
       [
         'a request that asks for a set-up (#1108)',
         { ...REQUEST, qauth_action: 'setup_passkey' },
         SESSION,
         {},
       ],
-      ['the account chooser (#658)', { ...REQUEST, prompt: 'select_account' }, SESSION, {}],
+      [
+        'the account chooser (#658)',
+        { ...REQUEST, prompt: 'select_account' },
+        SESSION,
+        {},
+      ],
     ])('pre-fills nothing for %s', async (_, query, session, options) => {
-      readSessionSideRecord.mockResolvedValue({ identifier: 'alice@example.com' });
+      readSessionSideRecord.mockResolvedValue({
+        identifier: 'alice@example.com',
+      });
       const start = await authorizationInteractionStart(
         fastify,
         { kind: 'sign_in' },
@@ -601,16 +745,27 @@ describe('authorizationInteractionStart', () => {
   });
 
   describe('the first step of the interaction a user switch starts (#619)', () => {
+    const REPLY = {} as FastifyReply;
+
     it('is the identifier step the endpoint starts the request with, with no prefill and no session', async () => {
-      const step = await switchedSignInStep(fastify, realmRequest, {
-        ...REQUEST,
-        login_hint: 'alice@example.com',
-      } as InteractionRequest);
-      expect(step).toEqual({ name: stepUrn('identifier'), params: {}, alternatives: [] });
-      expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, realmRequest, {
-        ...REQUEST,
-        login_hint: 'alice@example.com',
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        { ...REQUEST, login_hint: 'alice@example.com' } as InteractionRequest,
+        undefined
+      );
+      expect(start).toEqual({
+        step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
       });
+      expect(checkAuthorizationRequest).toHaveBeenCalledWith(
+        fastify,
+        realmRequest,
+        {
+          ...REQUEST,
+          login_hint: 'alice@example.com',
+        }
+      );
       expect(readSessionSideRecord).not.toHaveBeenCalled();
     });
 
@@ -620,15 +775,67 @@ describe('authorizationInteractionStart', () => {
         client: CLIENT,
         params: { error: 'invalid_request' },
       });
-      const step = await switchedSignInStep(fastify, realmRequest, REQUEST);
-      expect(step).toMatchObject({ name: stepUrn('identifier') });
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        REQUEST,
+        undefined
+      );
+      expect(start).toMatchObject({ step: { name: stepUrn('identifier') } });
+    });
+
+    it('is the engine’s first round, as at the endpoint, while passkey sign-in is on (#651)', async () => {
+      const first = {
+        step: {
+          name: stepUrn('webauthn_get'),
+          params: {},
+          alternatives: [stepUrn('identifier')],
+        },
+        personal: {},
+        signInTransaction: { v: 1 },
+      };
+      const passkeyFirst = vi.fn(async () => first as never);
+      const held = {
+        ...REQUEST,
+        login_hint: 'alice@example.com',
+      } as InteractionRequest;
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        held,
+        passkeyFirst
+      );
+      expect(start).toBe(first);
+      // The switch pre-fills nothing, whatever the request's `login_hint`.
+      expect(passkeyFirst).toHaveBeenCalledWith(
+        realmRequest,
+        REPLY,
+        expect.anything(),
+        held,
+        false
+      );
+    });
+
+    it('is the identifier step when that round offers none', async () => {
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        REQUEST,
+        async () => null
+      );
+      expect(start).toMatchObject({ step: { name: stepUrn('identifier') } });
     });
 
     it('fails, changing nothing, when the client no longer qualifies', async () => {
-      checkAuthorizationRequest.mockRejectedValueOnce(new InvalidRequestError('gone'));
-      await expect(switchedSignInStep(fastify, realmRequest, REQUEST)).rejects.toBeInstanceOf(
-        InvalidRequestError
+      checkAuthorizationRequest.mockRejectedValueOnce(
+        new InvalidRequestError('gone')
       );
+      await expect(
+        switchedSignInStep(fastify, realmRequest, REPLY, REQUEST, undefined)
+      ).rejects.toBeInstanceOf(InvalidRequestError);
     });
   });
 
@@ -643,7 +850,12 @@ describe('authorizationInteractionStart', () => {
     expect(start).toMatchObject({
       step: { name: CONSENT_STEP },
       personal: {},
-      transaction: { userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: [] },
+      transaction: {
+        userId: 'user-1',
+        sid: 'sid-1',
+        authTime: SESSION.authTime,
+        amr: [],
+      },
       carriedSession: { userId: 'user-1', sid: 'sid-1' },
     });
   });
@@ -660,7 +872,10 @@ describe('authorizationInteractionStart', () => {
   });
 
   it('starts a consent with the identifier the user signed in with, from the session’s side record (#230)', async () => {
-    readSessionSideRecord.mockResolvedValue({ identifier: 'alice@example.com', csrfToken: 'x' });
+    readSessionSideRecord.mockResolvedValue({
+      identifier: 'alice@example.com',
+      csrfToken: 'x',
+    });
     const start = await authorizationInteractionStart(
       fastify,
       { kind: 'consent', scopes: ['email'], resources: [] },
@@ -670,10 +885,16 @@ describe('authorizationInteractionStart', () => {
     );
     expect(readSessionSideRecord).toHaveBeenCalledWith(fastify, SESSION);
     // The identifier only: nothing else of the side record.
-    expect(start).toMatchObject({ personal: { identifier: 'alice@example.com' } });
-    expect((start as { personal: unknown }).personal).toEqual({ identifier: 'alice@example.com' });
+    expect(start).toMatchObject({
+      personal: { identifier: 'alice@example.com' },
+    });
+    expect((start as { personal: unknown }).personal).toEqual({
+      identifier: 'alice@example.com',
+    });
     // Personal data, never in the step's params.
-    expect(JSON.stringify((start as { step: unknown }).step)).not.toContain('alice');
+    expect(JSON.stringify((start as { step: unknown }).step)).not.toContain(
+      'alice'
+    );
   });
 
   it('starts a consent with no personal data when the side record holds no identifier, or one the step cannot show', async () => {
@@ -691,7 +912,10 @@ describe('authorizationInteractionStart', () => {
         TARGET as never,
         SESSION as never
       );
-      expect((start as { personal: unknown }).personal, JSON.stringify(side)).toEqual({});
+      expect(
+        (start as { personal: unknown }).personal,
+        JSON.stringify(side)
+      ).toEqual({});
     }
   });
 
@@ -702,7 +926,10 @@ describe('authorizationInteractionStart', () => {
       authorizationInteractionStart(
         fastify,
         { kind: 'consent', scopes: ['email'], resources: [] },
-        { ...REQUEST, redirect_uri: 'https://under_score.example.com/callback' },
+        {
+          ...REQUEST,
+          redirect_uri: 'https://under_score.example.com/callback',
+        },
         TARGET as never,
         SESSION as never
       )
@@ -719,7 +946,11 @@ describe('authorizationInteractionStart', () => {
         SESSION as never
       )
     ).toEqual({
-      error: expect.objectContaining({ error: 'invalid_scope', state: REQUEST.state, iss: ISS }),
+      error: expect.objectContaining({
+        error: 'invalid_scope',
+        state: REQUEST.state,
+        iss: ISS,
+      }),
     });
   });
 
@@ -733,7 +964,11 @@ describe('authorizationInteractionStart', () => {
         SESSION as never
       )
     ).toEqual({
-      error: expect.objectContaining({ error: 'invalid_target', state: REQUEST.state, iss: ISS }),
+      error: expect.objectContaining({
+        error: 'invalid_target',
+        state: REQUEST.state,
+        iss: ISS,
+      }),
     });
   });
 
@@ -746,7 +981,10 @@ describe('authorizationInteractionStart', () => {
         targetOf({ audience }) as never,
         SESSION as never
       ) as Promise<{ step: InteractionStep }>;
-    const mixed = await startFor(['urn:qauth:aud:account:v1-rc.1', 'https://api.example.com/']);
+    const mixed = await startFor([
+      'urn:qauth:aud:account:v1-rc.1',
+      'https://api.example.com/',
+    ]);
     expect(mixed.step.params['audience']).toEqual(['https://api.example.com/']);
     // Only QAuth API audiences: the token's `aud` is the client id, and none is shown.
     const reserved = await startFor(['urn:qauth:aud:account:v1-rc.1']);
@@ -764,7 +1002,9 @@ describe('authorizationInteractionStart', () => {
       } as never,
       SESSION as never
     );
-    expect(start).toMatchObject({ step: { params: { agent: { max_lifespan: 3600 } } } });
+    expect(start).toMatchObject({
+      step: { params: { agent: { max_lifespan: 3600 } } },
+    });
   });
 });
 
@@ -795,14 +1035,21 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
   const CIMD_ID = `${CIMD_URL}#frag`;
 
   const HOSTILE_CLIENTS: readonly (readonly [string, Partial<TestClient>])[] = [
-    ['an operator-provisioned client', { name: HOSTILE_NAME, metadata: { ...CLIENT_URLS } }],
+    [
+      'an operator-provisioned client',
+      { name: HOSTILE_NAME, metadata: { ...CLIENT_URLS } },
+    ],
     [
       'a CIMD client',
       {
         clientId: CIMD_ID,
         name: HOSTILE_NAME,
         provisionedByOperator: false,
-        metadata: { registrationType: 'cimd', client_id_metadata_url: CIMD_ID, ...CLIENT_URLS },
+        metadata: {
+          registrationType: 'cimd',
+          client_id_metadata_url: CIMD_ID,
+          ...CLIENT_URLS,
+        },
       },
     ],
     [
@@ -827,7 +1074,8 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
     ],
   ];
 
-  const validateInteraction = componentValidator(INTERACTION_OPENAPI).schema('Interaction');
+  const validateInteraction =
+    componentValidator(INTERACTION_OPENAPI).schema('Interaction');
 
   /** The step read as the Interaction API builds it (`stepRead`), and the personal read. */
   async function startOf(
@@ -836,10 +1084,16 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
     resources: readonly string[],
     server: FastifyInstance = fastify
   ) {
-    readSessionSideRecord.mockResolvedValue({ identifier: 'alice@example.com' });
+    readSessionSideRecord.mockResolvedValue({
+      identifier: 'alice@example.com',
+    });
     const start = await authorizationInteractionStart(
       server,
-      { kind: 'consent', scopes: ['openid', 'email', 'write:notes'], resources: [...resources] },
+      {
+        kind: 'consent',
+        scopes: ['openid', 'email', 'write:notes'],
+        resources: [...resources],
+      },
       { ...REQUEST, ...query },
       targetOf(client) as never,
       SESSION as never
@@ -860,33 +1114,50 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
     if (typeof value === 'string') return [value];
     if (Array.isArray(value)) return value.flatMap(stringsOf);
     if (value !== null && typeof value === 'object') {
-      return [...Object.keys(value), ...Object.values(value).flatMap(stringsOf)];
+      return [
+        ...Object.keys(value),
+        ...Object.values(value).flatMap(stringsOf),
+      ];
     }
     return [];
   }
 
   for (const [label, client] of HOSTILE_CLIENTS) {
     for (const [where, redirectUri] of [
-      ['a web redirect', 'https://notes.example.com/callback?from=https%3A%2F%2Fevil.example'],
+      [
+        'a web redirect',
+        'https://notes.example.com/callback?from=https%3A%2F%2Fevil.example',
+      ],
       ['a loopback redirect', 'http://127.0.0.1:53124/callback'],
       ['an app scheme', 'com.example.notes:/oauth/callback'],
     ] as const) {
       it(`carries no markup and no client URL: ${label}, ${where}`, async () => {
-        const resources = client.audience === undefined ? ['https://api.example.com/v1'] : [];
-        const { read, personal } = await startOf(client, { redirect_uri: redirectUri }, resources);
+        const resources =
+          client.audience === undefined ? ['https://api.example.com/v1'] : [];
+        const { read, personal } = await startOf(
+          client,
+          { redirect_uri: redirectUri },
+          resources
+        );
         const whole = JSON.stringify({ read, personal });
 
-        expect(validateInteraction(read), describeErrors(validateInteraction)).toBe(true);
+        expect(
+          validateInteraction(read),
+          describeErrors(validateInteraction)
+        ).toBe(true);
         expect(whole).not.toMatch(/[<>]/);
         expect(whole).not.toMatch(/[\u200b\u202a-\u202e\u2066-\u2069]/);
-        for (const url of Object.values(CLIENT_URLS)) expect(whole).not.toContain(url);
+        for (const url of Object.values(CLIENT_URLS))
+          expect(whole).not.toContain(url);
 
         // The declared name is the one member a client writes: plain text,
         // which the contract marks as declared and a screen never links. A
         // CIMD client's is also its client id URL. Any other member holds
         // nothing the client supplied.
         const { declaredName, clientIdUrl, ...verified } = read.client ?? {};
-        expect(clientIdUrl).toBe(client.clientId === CIMD_ID ? CIMD_URL : undefined);
+        expect(clientIdUrl).toBe(
+          client.clientId === CIMD_ID ? CIMD_URL : undefined
+        );
         const rest = { read: { ...read, client: verified }, personal };
         const restJson = JSON.stringify(rest);
         // Nothing else of the client's own URLs: a CIMD client id beyond its
@@ -896,13 +1167,17 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
         expect(restJson).not.toContain('callback');
         expect(restJson).not.toContain('53124');
         expect(restJson).not.toContain('evil.example');
-        expect(typeof declaredName === 'string' ? declaredName : '').not.toMatch(/[<>]/);
+        expect(
+          typeof declaredName === 'string' ? declaredName : ''
+        ).not.toMatch(/[<>]/);
 
         // The only URL-shaped values: the request's own resources, which the
         // step names as where the tokens may be used, and the client's
         // configured audience an operator set.
         const urls = stringsOf(rest).filter((value) => value.includes('://'));
-        expect(urls.sort()).toEqual([...resources, ...(client.audience ?? [])].sort());
+        expect(urls.sort()).toEqual(
+          [...resources, ...(client.audience ?? [])].sort()
+        );
         // Where the code goes, as a host, "this device" or a scheme only.
         expect(read.client).toHaveProperty('redirect');
       });
@@ -915,15 +1190,21 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
     // screen as text under the verified data, marked as declared; no other
     // member of the step carries anything of it.
     const { read } = await startOf(
-      { name: '<a href="https://evil.example/login">https://evil.example/login</a>' },
+      {
+        name: '<a href="https://evil.example/login">https://evil.example/login</a>',
+      },
       {},
       []
     );
     expect(read.client?.declaredName).toBe(
       'a href="https://evil.example/login"https://evil.example/login/a'
     );
-    const verified = Object.entries(read.client ?? {}).filter(([key]) => key !== 'declaredName');
-    expect(JSON.stringify({ ...read, client: verified })).not.toContain('evil.example');
+    const verified = Object.entries(read.client ?? {}).filter(
+      ([key]) => key !== 'declaredName'
+    );
+    expect(JSON.stringify({ ...read, client: verified })).not.toContain(
+      'evil.example'
+    );
   });
 
   it('shows a CIMD client by the host of its client id URL, and nothing else of it, when the realm’s allowlist holds the host', async () => {
@@ -942,10 +1223,18 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
         }
       ),
     }) as FastifyInstance;
-    const { read } = await startOf(defined(HOSTILE_CLIENTS[1])[1], {}, [], server);
+    const { read } = await startOf(
+      defined(HOSTILE_CLIENTS[1])[1],
+      {},
+      [],
+      server
+    );
     expect(read.client).toMatchObject({
       kind: 'cimd',
-      verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
+      verifiedDomain: {
+        host: 'notes.example.com',
+        registrableDomain: 'example.com',
+      },
     });
     expect(read.client).not.toHaveProperty('clientIdUrl');
     expect(JSON.stringify(read)).not.toContain('client-metadata.json');
@@ -955,7 +1244,10 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
     const { read } = await startOf(defined(HOSTILE_CLIENTS[1])[1], {}, []);
     expect(read.client).toMatchObject({
       kind: 'cimd',
-      verifiedDomain: { host: 'notes.example.com', registrableDomain: 'example.com' },
+      verifiedDomain: {
+        host: 'notes.example.com',
+        registrableDomain: 'example.com',
+      },
       clientIdUrl: CIMD_URL,
     });
   });
@@ -968,7 +1260,10 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
       'http://[::1]:8080/cb',
       'com.example.notes:/oauth/callback',
     ]) {
-      targets.push((await startOf({}, { redirect_uri: redirectUri }, [])).read.client?.redirect);
+      targets.push(
+        (await startOf({}, { redirect_uri: redirectUri }, [])).read.client
+          ?.redirect
+      );
     }
     expect(targets).toEqual([
       { target: 'host', host: 'notes.example.com' },
@@ -988,21 +1283,44 @@ describe('finishAuthorization', () => {
   it('decides the request again for the live session the interaction holds, and redirects with the code', async () => {
     decideAuthorization.mockResolvedValue({
       kind: 'code',
-      location: 'https://notes.example.com/callback?code=c0de&state=af0ifjsldkj&iss=x',
+      location:
+        'https://notes.example.com/callback?code=c0de&state=af0ifjsldkj&iss=x',
     });
 
     const location = await finishAuthorization(
       fastify,
       request,
       reply,
-      finished({ userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: ['pwd'] })
+      finished({
+        userId: 'user-1',
+        sid: 'sid-1',
+        authTime: SESSION.authTime,
+        amr: ['pwd'],
+      })
     );
 
-    expect(location).toBe('https://notes.example.com/callback?code=c0de&state=af0ifjsldkj&iss=x');
+    expect(location).toBe(
+      'https://notes.example.com/callback?code=c0de&state=af0ifjsldkj&iss=x'
+    );
     // The request as the record holds it, checked as the endpoint checks it.
-    expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, request, REQUEST);
-    expect(liveBrowserSession).toHaveBeenCalledWith(fastify, REALM.id, 'sid-1', 'user-1');
-    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, SESSION);
+    expect(checkAuthorizationRequest).toHaveBeenCalledWith(
+      fastify,
+      request,
+      REQUEST
+    );
+    expect(liveBrowserSession).toHaveBeenCalledWith(
+      fastify,
+      REALM.id,
+      'sid-1',
+      'user-1'
+    );
+    expect(decideAuthorization).toHaveBeenCalledWith(
+      fastify,
+      request,
+      TARGET,
+      REQUEST,
+      SESSION
+    );
     expect(continueInteraction).not.toHaveBeenCalled();
   });
 
@@ -1011,7 +1329,12 @@ describe('finishAuthorization', () => {
       kind: 'code',
       location: 'https://notes.example.com/cb',
     });
-    const chosen = { userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: [] };
+    const chosen = {
+      userId: 'user-1',
+      sid: 'sid-1',
+      authTime: SESSION.authTime,
+      amr: [],
+    };
 
     await finishAuthorization(fastify, request, reply, {
       ...finished(chosen),
@@ -1020,14 +1343,32 @@ describe('finishAuthorization', () => {
 
     // A next interaction of the request (a consent, a sign-in asked for
     // again) is not the chooser's.
-    expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, request, REQUEST);
-    expect(liveBrowserSession).toHaveBeenCalledWith(fastify, REALM.id, 'sid-1', 'user-1');
-    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, SESSION);
+    expect(checkAuthorizationRequest).toHaveBeenCalledWith(
+      fastify,
+      request,
+      REQUEST
+    );
+    expect(liveBrowserSession).toHaveBeenCalledWith(
+      fastify,
+      REALM.id,
+      'sid-1',
+      'user-1'
+    );
+    expect(decideAuthorization).toHaveBeenCalledWith(
+      fastify,
+      request,
+      TARGET,
+      REQUEST,
+      SESSION
+    );
   });
 
   it('drops prompt=select_account and nothing else (#657)', () => {
     expect(
-      withoutSelectAccountPrompt({ ...REQUEST, prompt: 'select_account' } as InteractionRequest)
+      withoutSelectAccountPrompt({
+        ...REQUEST,
+        prompt: 'select_account',
+      } as InteractionRequest)
     ).toEqual(REQUEST);
     for (const prompt of ['login', 'consent', 'create', 'none'] as const) {
       const held = { ...REQUEST, prompt } as InteractionRequest;
@@ -1038,18 +1379,32 @@ describe('finishAuthorization', () => {
   it('decides with no session when nobody signed in, or the session is no longer live', async () => {
     decideAuthorization.mockResolvedValue({ kind: 'sign_in' });
     liveBrowserSession.mockResolvedValue(null);
-    for (const transaction of [{ amr: [] }, { userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }]) {
+    for (const transaction of [
+      { amr: [] },
+      { userId: 'user-1', sid: 'sid-1', amr: ['pwd'] },
+    ]) {
       decideAuthorization.mockClear();
       await finishAuthorization(fastify, request, reply, finished(transaction));
-      expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, null);
+      expect(decideAuthorization).toHaveBeenCalledWith(
+        fastify,
+        request,
+        TARGET,
+        REQUEST,
+        null
+      );
     }
   });
 
   it('gives no code when another account than the hinted one signed in', async () => {
     const held = { ...REQUEST, hinted_sub: 'user-alice' } as InteractionRequest;
-    const bob = { ...finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }), request: held };
+    const bob = {
+      ...finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] }),
+      request: held,
+    };
 
-    const location = new URL(await finishAuthorization(fastify, request, reply, bob));
+    const location = new URL(
+      await finishAuthorization(fastify, request, reply, bob)
+    );
 
     expect(`${location.origin}${location.pathname}`).toBe(REQUEST.redirect_uri);
     expect(location.searchParams.get('error')).toBe('login_required');
@@ -1060,7 +1415,12 @@ describe('finishAuthorization', () => {
       request,
       'urn:qauth:event:step_up.required:v1-rc.0',
       { reason: 'id_token_hint_other_account', error: 'login_required' },
-      { realmId: REALM.id, userId: 'user-1', clientId: 'notes-app', actor: 'user' }
+      {
+        realmId: REALM.id,
+        userId: 'user-1',
+        clientId: 'notes-app',
+        actor: 'user',
+      }
     );
   });
 
@@ -1122,7 +1482,10 @@ describe('finishAuthorization', () => {
       () => {
         checkAuthorizationRequest.mockResolvedValue({
           kind: 'checked',
-          target: { ...TARGET, client: { ...TARGET.client, provisionedByOperator: false } },
+          target: {
+            ...TARGET,
+            client: { ...TARGET.client, provisionedByOperator: false },
+          },
         });
         decideAuthorization.mockResolvedValue({
           kind: 'error',
@@ -1146,7 +1509,9 @@ describe('finishAuthorization', () => {
 
       const id = location.slice(location.lastIndexOf('/') + 1);
       expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect(location).toBe(`${ISS}/interaction/v1-rc.0/authorization-error/${id}`);
+      expect(location).toBe(
+        `${ISS}/interaction/v1-rc.0/authorization-error/${id}`
+      );
       const [key, kept, unit, ttl] = set.mock.calls[0] ?? [];
       expect(key).toBe(`authorization-error:${REALM.id}:${id}`);
       expect([unit, ttl]).toEqual(['EX', 600]);
@@ -1161,29 +1526,43 @@ describe('finishAuthorization', () => {
     const refused = new Error('redirect_uri is no longer registered');
     checkAuthorizationRequest.mockRejectedValue(refused);
 
-    await expect(finishAuthorization(fastify, request, reply, finished({ amr: [] }))).rejects.toBe(
-      refused
-    );
+    await expect(
+      finishAuthorization(fastify, request, reply, finished({ amr: [] }))
+    ).rejects.toBe(refused);
     expect(decideAuthorization).not.toHaveBeenCalled();
   });
 
   it('continues with a consent interaction, within the finished one’s lifetime and flow cookie', async () => {
-    decideAuthorization.mockResolvedValue({ kind: 'consent', scopes: ['email'], resources: [] });
+    decideAuthorization.mockResolvedValue({
+      kind: 'consent',
+      scopes: ['email'],
+      resources: [],
+    });
     const done = finished({ userId: 'user-1', sid: 'sid-1', amr: ['pwd'] });
 
     const location = await finishAuthorization(fastify, request, reply, done);
 
     expect(location).toBe(`${ISS}${ceremonyPagePath(NEXT_ID)}`);
-    expect(continueInteraction).toHaveBeenCalledWith(request, reply, done.continuation, {
-      request: REQUEST,
-      step: expect.objectContaining({ name: CONSENT_STEP }),
-      personal: {},
-      transaction: { userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: [] },
-      // Who the client is, computed when the consent starts (#629).
-      client: CLIENT_DISPLAY,
-      // The sign-in's session, which the consent is for: "Not you?" ends it (#964).
-      carriedSession: { userId: 'user-1', sid: 'sid-1' },
-    });
+    expect(continueInteraction).toHaveBeenCalledWith(
+      request,
+      reply,
+      done.continuation,
+      {
+        request: REQUEST,
+        step: expect.objectContaining({ name: CONSENT_STEP }),
+        personal: {},
+        transaction: {
+          userId: 'user-1',
+          sid: 'sid-1',
+          authTime: SESSION.authTime,
+          amr: [],
+        },
+        // Who the client is, computed when the consent starts (#629).
+        client: CLIENT_DISPLAY,
+        // The sign-in's session, which the consent is for: "Not you?" ends it (#964).
+        carriedSession: { userId: 'user-1', sid: 'sid-1' },
+      }
+    );
   });
 
   it('continues with a sign-in when the session ended meanwhile, carrying no session', async () => {
@@ -1227,14 +1606,22 @@ describe('finishAuthorization', () => {
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
       { error: 'invalid_scope', reason: 'consent_step_unshowable' },
-      { realmId: REALM.id, userId: 'user-1', clientId: 'notes-app', actor: 'user' }
+      {
+        realmId: REALM.id,
+        userId: 'user-1',
+        clientId: 'notes-app',
+        actor: 'user',
+      }
     );
   });
 });
 
 /** A wallet link an app asked for (#1507): the interaction after its fresh sign-in. */
 describe('finishAuthorization, qauth_action=link_wallet (#1507)', () => {
-  const LINK_REQUEST = { ...REQUEST, qauth_action: 'link_wallet' } as InteractionRequest;
+  const LINK_REQUEST = {
+    ...REQUEST,
+    qauth_action: 'link_wallet',
+  } as InteractionRequest;
   const SIGNED_IN = {
     userId: 'user-1',
     sid: 'sid-1',
@@ -1242,7 +1629,9 @@ describe('finishAuthorization, qauth_action=link_wallet (#1507)', () => {
     amr: ['pwd'],
   } as const;
 
-  const finish = (transaction: FinishedAuthorization['transaction'] = SIGNED_IN) =>
+  const finish = (
+    transaction: FinishedAuthorization['transaction'] = SIGNED_IN
+  ) =>
     finishAuthorization(fastify, request, reply, {
       ...finished(transaction),
       request: LINK_REQUEST,
@@ -1263,7 +1652,12 @@ describe('finishAuthorization, qauth_action=link_wallet (#1507)', () => {
         // The request still asks for the link: its interaction is the link's.
         request: LINK_REQUEST,
         step: expect.objectContaining({ name: stepUrn('wallet_link') }),
-        transaction: { userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: [] },
+        transaction: {
+          userId: 'user-1',
+          sid: 'sid-1',
+          authTime: SESSION.authTime,
+          amr: [],
+        },
         carriedSession: { userId: 'user-1', sid: 'sid-1' },
       })
     );
@@ -1289,7 +1683,13 @@ describe('finishAuthorization, qauth_action=link_wallet (#1507)', () => {
 
     await finish();
 
-    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, LINK_REQUEST, null);
+    expect(decideAuthorization).toHaveBeenCalledWith(
+      fastify,
+      request,
+      TARGET,
+      LINK_REQUEST,
+      null
+    );
     expect(continueInteraction.mock.calls[0]?.[3]).toMatchObject({
       step: { name: stepUrn('identifier') },
     });
@@ -1302,9 +1702,20 @@ describe('finishAuthorization, qauth_action=link_wallet (#1507)', () => {
     });
 
     // What the Interaction API passes on once the wallet's result is answered.
-    await finishAuthorization(fastify, request, reply, finished({ ...SIGNED_IN, amr: [] }));
+    await finishAuthorization(
+      fastify,
+      request,
+      reply,
+      finished({ ...SIGNED_IN, amr: [] })
+    );
 
-    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, SESSION);
+    expect(decideAuthorization).toHaveBeenCalledWith(
+      fastify,
+      request,
+      TARGET,
+      REQUEST,
+      SESSION
+    );
     expect(continueInteraction).not.toHaveBeenCalled();
   });
 });
@@ -1321,13 +1732,23 @@ describe('a registration (#640)', () => {
 
   it('starts at the identifier step with the hint as its prefill, carrying a signed-in session in', () => {
     expect(
-      registrationInteractionStart({ ...CREATE_REQUEST, login_hint: 'a@b.example' }, null)
+      registrationInteractionStart(
+        { ...CREATE_REQUEST, login_hint: 'a@b.example' },
+        null
+      )
     ).toEqual({
       // The way back to a sign-in (#1079) beside the address.
-      step: { name: stepUrn('identifier'), params: {}, alternatives: [stepUrn('sign_in')] },
+      step: {
+        name: stepUrn('identifier'),
+        params: {},
+        alternatives: [stepUrn('sign_in')],
+      },
       personal: { login_hint: 'a@b.example' },
     });
-    expect(registrationInteractionStart(CREATE_REQUEST, SESSION as never).carriedSession).toEqual({
+    expect(
+      registrationInteractionStart(CREATE_REQUEST, SESSION as never)
+        .carriedSession
+    ).toEqual({
       userId: 'user-1',
       sid: 'sid-1',
     });
@@ -1347,30 +1768,54 @@ describe('a registration (#640)', () => {
 
     await finishAuthorization(fastify, request, reply, finishedRegistration());
 
-    expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, request, REQUEST);
+    expect(checkAuthorizationRequest).toHaveBeenCalledWith(
+      fastify,
+      request,
+      REQUEST
+    );
     expect(findUser).toHaveBeenCalledWith(REALM.id, NEW_USER);
     expect(liveBrowserSession).not.toHaveBeenCalled();
-    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, {
-      registered: true,
-      realmId: REALM.id,
-      userId: NEW_USER,
-      // A new account's epoch is 0: its code's logout-only session is a
-      // registration's (#1144).
-      finishedBy: 'registration',
-    });
+    expect(decideAuthorization).toHaveBeenCalledWith(
+      fastify,
+      request,
+      TARGET,
+      REQUEST,
+      {
+        registered: true,
+        realmId: REALM.id,
+        userId: NEW_USER,
+        // A new account's epoch is 0: its code's logout-only session is a
+        // registration's (#1144).
+        finishedBy: 'registration',
+      }
+    );
   });
 
   for (const [name, user] of [
     ['gone', undefined],
-    ['disabled since', { id: NEW_USER, enabled: false, notValidBefore: Date.now() }],
+    [
+      'disabled since',
+      { id: NEW_USER, enabled: false, notValidBefore: Date.now() },
+    ],
   ] as const) {
     it(`decides with no subject when the new account is ${name}`, async () => {
       decideAuthorization.mockResolvedValue({ kind: 'sign_in' });
       findUser.mockResolvedValue(user);
 
-      await finishAuthorization(fastify, request, reply, finishedRegistration());
+      await finishAuthorization(
+        fastify,
+        request,
+        reply,
+        finishedRegistration()
+      );
 
-      expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, null);
+      expect(decideAuthorization).toHaveBeenCalledWith(
+        fastify,
+        request,
+        TARGET,
+        REQUEST,
+        null
+      );
     });
   }
 
@@ -1387,13 +1832,19 @@ describe('a registration (#640)', () => {
     });
 
     expect(findEpoch).toHaveBeenCalledWith(REALM.id, NEW_USER);
-    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, {
-      registered: true,
-      realmId: REALM.id,
-      userId: NEW_USER,
-      // The reset advanced the epoch past 0: a reset's session (#1144).
-      finishedBy: 'reset',
-    });
+    expect(decideAuthorization).toHaveBeenCalledWith(
+      fastify,
+      request,
+      TARGET,
+      REQUEST,
+      {
+        registered: true,
+        realmId: REALM.id,
+        userId: NEW_USER,
+        // The reset advanced the epoch past 0: a reset's session (#1144).
+        finishedBy: 'reset',
+      }
+    );
   });
 
   for (const [name, sessionEpoch] of [
@@ -1403,14 +1854,23 @@ describe('a registration (#640)', () => {
     it(`decides with no subject after ${name} of the account (#642)`, async () => {
       decideAuthorization.mockResolvedValue({ kind: 'sign_in' });
       findEpoch.mockResolvedValue({ epoch: 3, advancedAt: 1_700_000_000_000 });
-      const transaction = sessionEpoch === undefined ? REGISTERED : { ...REGISTERED, sessionEpoch };
+      const transaction =
+        sessionEpoch === undefined
+          ? REGISTERED
+          : { ...REGISTERED, sessionEpoch };
 
       await finishAuthorization(fastify, request, reply, {
         ...finished(transaction),
         request: CREATE_REQUEST,
       });
 
-      expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, null);
+      expect(decideAuthorization).toHaveBeenCalledWith(
+        fastify,
+        request,
+        TARGET,
+        REQUEST,
+        null
+      );
     });
   }
 
@@ -1424,24 +1884,35 @@ describe('a registration (#640)', () => {
 
     await finishAuthorization(fastify, request, reply, done);
 
-    expect(continueInteraction).toHaveBeenCalledWith(request, reply, done.continuation, {
-      request: REQUEST,
-      step: expect.objectContaining({ name: CONSENT_STEP }),
-      personal: {},
-      transaction: REGISTERED,
-      client: CLIENT_DISPLAY,
-    });
+    expect(continueInteraction).toHaveBeenCalledWith(
+      request,
+      reply,
+      done.continuation,
+      {
+        request: REQUEST,
+        step: expect.objectContaining({ name: CONSENT_STEP }),
+        personal: {},
+        transaction: REGISTERED,
+        client: CLIENT_DISPLAY,
+      }
+    );
   });
 
   describe('its consent answer', () => {
     /** The consent a registration's interaction held, answered `allow`, for `scopes`. */
-    function consentOf(scopes: readonly string[], query: Partial<InteractionRequest> = {}) {
+    function consentOf(
+      scopes: readonly string[],
+      query: Partial<InteractionRequest> = {}
+    ) {
       const step = consentStep(scopes, [], SUBJECT);
       if (typeof step === 'string') throw new Error(step);
       return {
         request: { ...CREATE_REQUEST, ...query } as InteractionRequest,
         transaction: REGISTERED,
-        continuation: { secrets: ['s'.repeat(43)], expiresAt: 1_700_000_900_000 },
+        continuation: {
+          secrets: ['s'.repeat(43)],
+          expiresAt: 1_700_000_900_000,
+        },
         step,
         answer: { decision: 'allow' as const, remember: true },
       };
@@ -1449,7 +1920,12 @@ describe('a registration (#640)', () => {
 
     it('mints a code that carries no auth_time and no acr, under a logout-only session (#1144)', async () => {
       const location = new URL(
-        await finishConsent(fastify, realmRequest, reply, consentOf(['openid', 'email']))
+        await finishConsent(
+          fastify,
+          realmRequest,
+          reply,
+          consentOf(['openid', 'email'])
+        )
       );
 
       expect(location.searchParams.get('code')).toBe('c0de');
@@ -1503,9 +1979,18 @@ describe('a registration (#640)', () => {
     }
 
     it('sends an account disabled since its registration to a sign-in, minting nothing', async () => {
-      findUser.mockResolvedValue({ id: NEW_USER, enabled: false, notValidBefore: Date.now() });
+      findUser.mockResolvedValue({
+        id: NEW_USER,
+        enabled: false,
+        notValidBefore: Date.now(),
+      });
 
-      await finishConsent(fastify, realmRequest, reply, consentOf(['openid', 'email']));
+      await finishConsent(
+        fastify,
+        realmRequest,
+        reply,
+        consentOf(['openid', 'email'])
+      );
 
       expect(mintAuthorizationCode).not.toHaveBeenCalled();
       expect(continueInteraction).toHaveBeenCalledOnce();
@@ -1514,7 +1999,12 @@ describe('a registration (#640)', () => {
     it('sends an account reset since the interaction finished to a sign-in, minting nothing (#642)', async () => {
       findEpoch.mockResolvedValue({ epoch: 1, advancedAt: Date.now() });
 
-      await finishConsent(fastify, realmRequest, reply, consentOf(['openid', 'email']));
+      await finishConsent(
+        fastify,
+        realmRequest,
+        reply,
+        consentOf(['openid', 'email'])
+      );
 
       expect(mintAuthorizationCode).not.toHaveBeenCalled();
       expect(continueInteraction).toHaveBeenCalledOnce();
@@ -1601,10 +2091,20 @@ describe('finishConsent', () => {
       readonly dpopJkt?: string | null;
     } = {}
   ) {
-    const target = { ...targetOf(options.client), dpopJkt: options.dpopJkt ?? null };
+    const target = {
+      ...targetOf(options.client),
+      dpopJkt: options.dpopJkt ?? null,
+    };
     checkAuthorizationRequest.mockResolvedValue({ kind: 'checked', target });
-    liveBrowserSession.mockResolvedValue(liveSession(options.authTime ?? NOW_FRESH()));
-    const location = await finishConsent(fastify, realmRequest, reply, finished);
+    liveBrowserSession.mockResolvedValue(
+      liveSession(options.authTime ?? NOW_FRESH())
+    );
+    const location = await finishConsent(
+      fastify,
+      realmRequest,
+      reply,
+      finished
+    );
     return { location: new URL(location), raw: location, target };
   }
 
@@ -1620,7 +2120,11 @@ describe('finishConsent', () => {
   }
 
   /** A redirect to the client's `redirect_uri` with `error`, state and iss, and no code. */
-  function expectClientError(location: URL, error: string, redirectUri = REQUEST.redirect_uri) {
+  function expectClientError(
+    location: URL,
+    error: string,
+    redirectUri = REQUEST.redirect_uri
+  ) {
     expect(`${location.origin}${location.pathname}`).toBe(redirectUri);
     expect(location.searchParams.get('error')).toBe(error);
     expect(location.searchParams.get('state')).toBe(REQUEST.state);
@@ -1632,7 +2136,9 @@ describe('finishConsent', () => {
   function expectNothingGranted() {
     expect(mintAuthorizationCode).not.toHaveBeenCalled();
     expect(upsertGrant).not.toHaveBeenCalled();
-    expect(eventTypes()).not.toContain('urn:qauth:event:consent.granted:v1-rc.0');
+    expect(eventTypes()).not.toContain(
+      'urn:qauth:event:consent.granted:v1-rc.0'
+    );
   }
 
   /** The request went on at a new sign-in interaction, the identifier step. */
@@ -1644,13 +2150,17 @@ describe('finishConsent', () => {
       step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
       personal: {},
       // The session, carried in, so "Not you?" can end it (#964).
-      ...(carried ? { carriedSession: { userId: 'user-1', sid: 'sid-1' } } : {}),
+      ...(carried
+        ? { carriedSession: { userId: 'user-1', sid: 'sid-1' } }
+        : {}),
     });
   }
 
   describe('deny', () => {
     it('records consent.denied and redirects with access_denied, its description, state and iss', async () => {
-      const { location } = await decide(answered({ answer: { decision: 'deny' } }));
+      const { location } = await decide(
+        answered({ answer: { decision: 'deny' } })
+      );
 
       expectClientError(location, 'access_denied');
       expect(location.searchParams.get('error_description')).toBe(
@@ -1699,7 +2209,9 @@ describe('finishConsent', () => {
       params: { error: 'invalid_request', state: REQUEST.state, iss: ISS },
     });
 
-    const location = new URL(await finishConsent(fastify, realmRequest, reply, answered()));
+    const location = new URL(
+      await finishConsent(fastify, realmRequest, reply, answered())
+    );
 
     expectClientError(location, 'invalid_request');
     expectNothingGranted();
@@ -1709,14 +2221,21 @@ describe('finishConsent', () => {
     const refused = new Error('redirect_uri is no longer registered');
     checkAuthorizationRequest.mockRejectedValue(refused);
 
-    await expect(finishConsent(fastify, realmRequest, reply, answered())).rejects.toBe(refused);
+    await expect(
+      finishConsent(fastify, realmRequest, reply, answered())
+    ).rejects.toBe(refused);
     expectNothingGranted();
     expect(emitUserEvent).not.toHaveBeenCalled();
   });
 
   it('throws for a transaction in which nobody signed in: a consent is always for a user', async () => {
     await expect(
-      finishConsent(fastify, realmRequest, reply, answered({ transaction: { amr: [] } }))
+      finishConsent(
+        fastify,
+        realmRequest,
+        reply,
+        answered({ transaction: { amr: [] } })
+      )
     ).rejects.toThrow('a consent interaction is for a signed-in user');
     expect(checkAuthorizationRequest).not.toHaveBeenCalled();
     expectNothingGranted();
@@ -1726,7 +2245,9 @@ describe('finishConsent', () => {
     await decide(answered({ query: { prompt: 'select_account' } }));
 
     expect(checkAuthorizationRequest).toHaveBeenCalledOnce();
-    expect(checkAuthorizationRequest.mock.calls[0]?.[2]).not.toHaveProperty('prompt');
+    expect(checkAuthorizationRequest.mock.calls[0]?.[2]).not.toHaveProperty(
+      'prompt'
+    );
   });
 
   describe('allow', () => {
@@ -1743,13 +2264,23 @@ describe('finishConsent', () => {
         step: stepFor(['openid', 'email'], ['https://api.example.com/v1']),
       });
 
-      const { location, target } = await decide(finished, { authTime, dpopJkt: 'j'.repeat(43) });
+      const { location, target } = await decide(finished, {
+        authTime,
+        dpopJkt: 'j'.repeat(43),
+      });
 
-      expect(`${location.origin}${location.pathname}`).toBe(REQUEST.redirect_uri);
+      expect(`${location.origin}${location.pathname}`).toBe(
+        REQUEST.redirect_uri
+      );
       expect(location.searchParams.get('code')).toBe('c0de');
       expect(location.searchParams.get('state')).toBe(REQUEST.state);
       expect(location.searchParams.get('iss')).toBe(ISS);
-      expect(liveBrowserSession).toHaveBeenCalledWith(fastify, REALM.id, 'sid-1', 'user-1');
+      expect(liveBrowserSession).toHaveBeenCalledWith(
+        fastify,
+        REALM.id,
+        'sid-1',
+        'user-1'
+      );
       expect(transaction).toHaveBeenCalledOnce();
       expect(transaction.mock.calls[0]?.[1]).toBe(MINT_TRANSACTION);
       expect(mintAuthorizationCode).toHaveBeenCalledOnce();
@@ -1800,17 +2331,23 @@ describe('finishConsent', () => {
           options: { ...USER_EVENT, tx: TX },
         },
       ]);
-      expect(eventTypes()).not.toContain('urn:qauth:event:step_up.elevated:v1-rc.0');
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:step_up.elevated:v1-rc.0'
+      );
       expect(continueInteraction).not.toHaveBeenCalled();
     });
 
     it('stores no grant when the person did not ask to remember it', async () => {
-      const { location } = await decide(answered({ answer: { remember: false } }));
+      const { location } = await decide(
+        answered({ answer: { remember: false } })
+      );
 
       expect(location.searchParams.get('code')).toBe('c0de');
       expect(upsertGrant).not.toHaveBeenCalled();
       // The code says so (#916): /oauth/token mints an agent no refresh token for it.
-      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({ remembered: false });
+      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({
+        remembered: false,
+      });
       expect(emitted('urn:qauth:event:consent.granted:v1-rc.0')).toEqual([
         {
           data: { scopes: ['openid', 'email'], remembered: false },
@@ -1820,7 +2357,9 @@ describe('finishConsent', () => {
     });
 
     it('mints with no nonce, no state and no DPoP key when the request had none', async () => {
-      const { location } = await decide(answered({ query: { state: undefined } }));
+      const { location } = await decide(
+        answered({ query: { state: undefined } })
+      );
 
       expect(location.searchParams.has('state')).toBe(false);
       expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({
@@ -1833,10 +2372,14 @@ describe('finishConsent', () => {
 
     it('keeps the requested port of a loopback redirect (RFC 8252 §7.3)', async () => {
       const redirectUri = 'http://127.0.0.1:53124/callback';
-      const { raw } = await decide(answered({ query: { redirect_uri: redirectUri } }));
+      const { raw } = await decide(
+        answered({ query: { redirect_uri: redirectUri } })
+      );
 
       expect(raw.startsWith(`${redirectUri}?`)).toBe(true);
-      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({ redirectUri });
+      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({
+        redirectUri,
+      });
     });
 
     it('round-trips a state of the longest length, verbatim', async () => {
@@ -1894,13 +2437,23 @@ describe('finishConsent', () => {
           query: { scope: 'agent:exec' },
           step: stepFor(['agent:exec'], [], { agent: true }),
         }),
-        { client: { isAgent: true, maxAgentMode: 'exec', scopes: ['agent:exec', 'email'] } }
+        {
+          client: {
+            isAgent: true,
+            maxAgentMode: 'exec',
+            scopes: ['agent:exec', 'email'],
+          },
+        }
       );
 
       expect(mintAuthorizationCode).toHaveBeenCalledOnce();
       // The code says it was approved for an agent (#916).
-      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({ agentClient: true });
-      expect(emitted('urn:qauth:event:step_up.elevated:v1-rc.0')[0]?.data).toMatchObject({
+      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({
+        agentClient: true,
+      });
+      expect(
+        emitted('urn:qauth:event:step_up.elevated:v1-rc.0')[0]?.data
+      ).toMatchObject({
         dangerousScopes: ['agent:exec'],
         scopeMode: 'exec',
       });
@@ -1917,7 +2470,10 @@ describe('finishConsent', () => {
 
       expect(emitted('urn:qauth:event:step_up.required:v1-rc.0')).toEqual([
         {
-          data: { reason: 'fresh_authentication_required', dangerousScopes: ['write:notes'] },
+          data: {
+            reason: 'fresh_authentication_required',
+            dangerousScopes: ['write:notes'],
+          },
           options: USER_EVENT,
         },
       ]);
@@ -1932,7 +2488,10 @@ describe('finishConsent', () => {
       });
 
       expect(emitted('urn:qauth:event:step_up.required:v1-rc.0')).toEqual([
-        { data: { reason: 'fresh_authentication_required', prompt: 'login' }, options: USER_EVENT },
+        {
+          data: { reason: 'fresh_authentication_required', prompt: 'login' },
+          options: USER_EVENT,
+        },
       ]);
       expectNothingGranted();
       expectSignInInteraction(raw, true);
@@ -1945,7 +2504,9 @@ describe('finishConsent', () => {
           step: stepFor(['openid', 'write:notes']),
         });
       const at = (freshSignInSeconds: number, authTime: number) => {
-        fastify.signInPolicy = testSignInPolicy({ stepUp: { freshSignInSeconds } });
+        fastify.signInPolicy = testSignInPolicy({
+          stepUp: { freshSignInSeconds },
+        });
         return decide(dangerous(), { authTime });
       };
       try {
@@ -1970,7 +2531,9 @@ describe('finishConsent', () => {
         },
       });
       // The live session proved a password alone.
-      const { raw } = await decide(answered(), { client: policy({ mfa: 'required' }) });
+      const { raw } = await decide(answered(), {
+        client: policy({ mfa: 'required' }),
+      });
 
       expect(emitted('urn:qauth:event:step_up.required:v1-rc.0')).toEqual([
         { data: { reason: 'client_mfa_required' }, options: USER_EVENT },
@@ -1979,12 +2542,17 @@ describe('finishConsent', () => {
       expectSignInInteraction(raw, true);
 
       // What the session meets already asks nothing.
-      const { location } = await decide(answered(), { client: policy({ methods: ['password'] }) });
+      const { location } = await decide(answered(), {
+        client: policy({ methods: ['password'] }),
+      });
       expect(location.searchParams.get('code')).toBe('c0de');
     });
 
     it('holds a dangerous scope to the client’s shorter window (#1511)', async () => {
-      fastify.signInPolicy = testSignInPolicy({}, { stepUp: { freshSignInSeconds: 60 } });
+      fastify.signInPolicy = testSignInPolicy(
+        {},
+        { stepUp: { freshSignInSeconds: 60 } }
+      );
       try {
         const { raw } = await decide(
           answered({
@@ -2004,7 +2572,9 @@ describe('finishConsent', () => {
       const { location } = await decide(answered(), { authTime: STALE() });
 
       expect(location.searchParams.get('code')).toBe('c0de');
-      expect(eventTypes()).not.toContain('urn:qauth:event:step_up.required:v1-rc.0');
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:step_up.required:v1-rc.0'
+      );
     });
 
     it('sends a sign-in older than max_age to a fresh sign-in, inside the freshness window too', async () => {
@@ -2014,7 +2584,10 @@ describe('finishConsent', () => {
       });
 
       expect(emitted('urn:qauth:event:step_up.required:v1-rc.0')).toEqual([
-        { data: { reason: 'fresh_authentication_required', maxAge: 30 }, options: USER_EVENT },
+        {
+          data: { reason: 'fresh_authentication_required', maxAge: 30 },
+          options: USER_EVENT,
+        },
       ]);
       expectNothingGranted();
       expectSignInInteraction(raw, true);
@@ -2041,7 +2614,10 @@ describe('finishConsent', () => {
       it('sends a stale sign-in to a fresh sign-in, whatever prompt the request says', async () => {
         for (const prompt of [undefined, 'consent'] as const) {
           vi.clearAllMocks();
-          continueInteraction.mockResolvedValue({ id: NEXT_ID, expiresAt: 1_700_000_900_000 });
+          continueInteraction.mockResolvedValue({
+            id: NEXT_ID,
+            expiresAt: 1_700_000_900_000,
+          });
           const { raw } = await decide(answered({ query: { prompt } }), {
             client: NATIVE,
             authTime: STALE(),
@@ -2060,7 +2636,9 @@ describe('finishConsent', () => {
         const { location } = await decide(answered(), { client: NATIVE });
 
         expect(location.searchParams.get('code')).toBe('c0de');
-        expect(eventTypes()).not.toContain('urn:qauth:event:step_up.required:v1-rc.0');
+        expect(eventTypes()).not.toContain(
+          'urn:qauth:event:step_up.required:v1-rc.0'
+        );
       });
     });
   });
@@ -2093,12 +2671,17 @@ describe('finishConsent', () => {
 
     it('refuses any agent scope for a client that is no agent, though its allowlist holds it', async () => {
       const { location } = await decide(
-        answered({ query: { scope: 'agent:readonly' }, step: stepFor(['agent:readonly']) }),
+        answered({
+          query: { scope: 'agent:readonly' },
+          step: stepFor(['agent:readonly']),
+        }),
         { client: { scopes: ['agent:readonly', 'email'] } }
       );
 
       expectClientError(location, 'invalid_scope');
-      expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')[0]?.data).toEqual({
+      expect(
+        emitted('urn:qauth:event:consent.denied:v1-rc.0')[0]?.data
+      ).toEqual({
         error: 'invalid_scope',
         reason: 'agent_scope_mode_exceeded',
       });
@@ -2109,13 +2692,19 @@ describe('finishConsent', () => {
   it('refuses a QAuth API audience the client no longer lists with invalid_target (#509)', async () => {
     const audience = 'urn:qauth:aud:admin:v1-rc.0';
     const { location } = await decide(
-      answered({ query: { resource: [audience] }, step: stepFor(['openid', 'email'], [audience]) })
+      answered({
+        query: { resource: [audience] },
+        step: stepFor(['openid', 'email'], [audience]),
+      })
     );
 
     expectClientError(location, 'invalid_target');
     expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
       {
-        data: { error: 'invalid_target', reason: 'reserved_audience_not_listed' },
+        data: {
+          error: 'invalid_target',
+          reason: 'reserved_audience_not_listed',
+        },
         options: USER_EVENT,
       },
     ]);
@@ -2130,9 +2719,12 @@ describe('finishConsent', () => {
         resources: [],
       });
 
-      const { raw, target } = await decide(answered({ step: stepFor(['openid', 'email']) }), {
-        client: { isAgent: true, maxAgentMode: 'readonly' },
-      });
+      const { raw, target } = await decide(
+        answered({ step: stepFor(['openid', 'email']) }),
+        {
+          client: { isAgent: true, maxAgentMode: 'readonly' },
+        }
+      );
 
       expectNothingGranted();
       expect(decideAuthorization).toHaveBeenCalledWith(
@@ -2153,7 +2745,8 @@ describe('finishConsent', () => {
     it('grants a client the step named as an agent, and is no longer, nothing, and goes where the decision says', async () => {
       decideAuthorization.mockResolvedValue({
         kind: 'code',
-        location: 'https://notes.example.com/callback?code=n3w&state=af0ifjsldkj',
+        location:
+          'https://notes.example.com/callback?code=n3w&state=af0ifjsldkj',
       });
 
       const { raw } = await decide(
@@ -2162,25 +2755,36 @@ describe('finishConsent', () => {
 
       expectNothingGranted();
       expect(decideAuthorization).toHaveBeenCalledOnce();
-      expect(raw).toBe('https://notes.example.com/callback?code=n3w&state=af0ifjsldkj');
-      expect(eventTypes()).not.toContain('urn:qauth:event:consent.denied:v1-rc.0');
+      expect(raw).toBe(
+        'https://notes.example.com/callback?code=n3w&state=af0ifjsldkj'
+      );
+      expect(eventTypes()).not.toContain(
+        'urn:qauth:event:consent.denied:v1-rc.0'
+      );
     });
   });
 
   it('refuses a shown scope the client’s allowlist no longer holds with invalid_scope (#150)', async () => {
     // An owner removed `email` from the client since the step was shown.
-    const { location } = await decide(answered(), { client: { scopes: ['openid'] } });
+    const { location } = await decide(answered(), {
+      client: { scopes: ['openid'] },
+    });
 
     expectClientError(location, 'invalid_scope');
     expect(emitted('urn:qauth:event:consent.denied:v1-rc.0')).toEqual([
-      { data: { error: 'invalid_scope', reason: 'consent_scope_mismatch' }, options: USER_EVENT },
+      {
+        data: { error: 'invalid_scope', reason: 'consent_scope_mismatch' },
+        options: USER_EVENT,
+      },
     ]);
     expectNothingGranted();
   });
 
   it('refuses a step whose resources are not the request’s with invalid_target', async () => {
     const { location } = await decide(
-      answered({ step: stepFor(['openid', 'email'], ['https://api.example.com/v1']) })
+      answered({
+        step: stepFor(['openid', 'email'], ['https://api.example.com/v1']),
+      })
     );
 
     expectClientError(location, 'invalid_target');
@@ -2194,7 +2798,10 @@ describe('finishConsent', () => {
   });
 
   it('sends the request to a sign-in when the account was disabled since, carrying no session', async () => {
-    checkAuthorizationRequest.mockResolvedValue({ kind: 'checked', target: TARGET });
+    checkAuthorizationRequest.mockResolvedValue({
+      kind: 'checked',
+      target: TARGET,
+    });
     liveBrowserSession.mockResolvedValue(null);
 
     const raw = await finishConsent(fastify, realmRequest, reply, answered());
@@ -2211,10 +2818,15 @@ describe('finishConsent', () => {
 
     expect(mintAuthorizationCode).toHaveBeenCalledOnce();
     expect(upsertGrant).not.toHaveBeenCalled();
-    expect(eventTypes()).toEqual(['urn:qauth:event:authorization.failed:v1-rc.0']);
+    expect(eventTypes()).toEqual([
+      'urn:qauth:event:authorization.failed:v1-rc.0',
+    ]);
     expect(emitted('urn:qauth:event:authorization.failed:v1-rc.0')).toEqual([
       {
-        data: { error: 'login_required', reason: 'session_ended_during_authorization' },
+        data: {
+          error: 'login_required',
+          reason: 'session_ended_during_authorization',
+        },
         options: USER_EVENT,
       },
     ]);
@@ -2224,9 +2836,15 @@ describe('finishConsent', () => {
 
 describe('cancelAuthorization', () => {
   it('checks the request again, then redirects with access_denied, its state and iss', async () => {
-    const location = new URL(await cancelAuthorization(fastify, realmRequest, REQUEST));
+    const location = new URL(
+      await cancelAuthorization(fastify, realmRequest, REQUEST)
+    );
 
-    expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, realmRequest, REQUEST);
+    expect(checkAuthorizationRequest).toHaveBeenCalledWith(
+      fastify,
+      realmRequest,
+      REQUEST
+    );
     expect(`${location.origin}${location.pathname}`).toBe(REQUEST.redirect_uri);
     expect(location.searchParams.get('error')).toBe('access_denied');
     expect(location.searchParams.get('state')).toBe(REQUEST.state);
@@ -2237,6 +2855,8 @@ describe('cancelAuthorization', () => {
     const refused = new Error('client is disabled');
     checkAuthorizationRequest.mockRejectedValue(refused);
 
-    await expect(cancelAuthorization(fastify, realmRequest, REQUEST)).rejects.toBe(refused);
+    await expect(
+      cancelAuthorization(fastify, realmRequest, REQUEST)
+    ).rejects.toBe(refused);
   });
 });

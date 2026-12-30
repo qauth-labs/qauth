@@ -31,9 +31,18 @@ describe('the mark of a disabled credential and its event (#693)', () => {
     async (type) => {
       const h = harness(ROW);
 
-      expect(await recordedDisable(h.fastify, type)(REALM_ID, type, 'sub-1', 42)).toBe(ROW);
+      expect(
+        await recordedDisable(h.fastify, type)(REALM_ID, type, 'sub-1', 42)
+      ).toBe(ROW);
 
-      expect(h.setDisabledAt).toHaveBeenCalledExactlyOnceWith(REALM_ID, type, 'sub-1', 42, TX);
+      expect(h.setDisabledAt).toHaveBeenCalledExactlyOnceWith(
+        REALM_ID,
+        type,
+        'sub-1',
+        42,
+        TX,
+        undefined
+      );
       expect(h.emit).toHaveBeenCalledExactlyOnceWith(TX, {
         type: 'urn:qauth:event:user.credential_disabled:v1-rc.0',
         realm: REALM_ID,
@@ -46,7 +55,12 @@ describe('the mark of a disabled credential and its event (#693)', () => {
   it('records nothing for a credential that holds the mark already', async () => {
     const h = harness(undefined);
     expect(
-      await recordedDisable(h.fastify, 'password')(REALM_ID, 'password', 'sub-1', 42)
+      await recordedDisable(h.fastify, 'password')(
+        REALM_ID,
+        'password',
+        'sub-1',
+        42
+      )
     ).toBeUndefined();
     expect(h.emit).not.toHaveBeenCalled();
   });
@@ -54,9 +68,9 @@ describe('the mark of a disabled credential and its event (#693)', () => {
   it('marks nothing when the event cannot be written', async () => {
     const h = harness(ROW);
     h.emit.mockRejectedValueOnce(new Error('event store down'));
-    await expect(recordedDisable(h.fastify, 'totp')(REALM_ID, 'totp', 'sub-1', 42)).rejects.toThrow(
-      'event store down'
-    );
+    await expect(
+      recordedDisable(h.fastify, 'totp')(REALM_ID, 'totp', 'sub-1', 42)
+    ).rejects.toThrow('event store down');
     expect(h.committed()).toBe(0);
   });
 });

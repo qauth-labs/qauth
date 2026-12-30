@@ -6,7 +6,13 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { buildBff } from '../bff/src/app.js';
 import { buildGuardedApi } from '../guarded-api/src/app.js';
-import { answerPage, type CeremonyPage, CookieJar, refreshTarget, type User } from './browser.js';
+import {
+  answerPage,
+  type CeremonyPage,
+  CookieJar,
+  refreshTarget,
+  type User,
+} from './browser.js';
 import { waitForMailedCode } from './mail.js';
 
 /**
@@ -33,7 +39,12 @@ const user: User = {
 /** A request of the browser to the BFF, without following a redirect. */
 async function toBff(
   path: string,
-  init: { method?: string; body?: unknown; form?: true; origin?: string | null } = {}
+  init: {
+    method?: string;
+    body?: unknown;
+    form?: true;
+    origin?: string | null;
+  } = {}
 ): Promise<Response> {
   const cookie = browser.header();
   const origin = init.origin === undefined ? stack.bffUrl : init.origin;
@@ -43,7 +54,9 @@ async function toBff(
     headers: {
       ...(cookie === undefined ? {} : { cookie }),
       ...(init.method === undefined || origin === null ? {} : { origin }),
-      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(init.body === undefined
+        ? {}
+        : { 'content-type': 'application/json' }),
       // The page's sign-out form: no inputs, sent as text/plain.
       ...(init.form === undefined ? {} : { 'content-type': 'text/plain' }),
     },
@@ -68,7 +81,10 @@ async function answerAtQAuth(
   authorizationUrl: string,
   cookies: CookieJar,
   person: User
-): Promise<{ readonly callback: string; readonly pages: readonly CeremonyPage[] }> {
+): Promise<{
+  readonly callback: string;
+  readonly pages: readonly CeremonyPage[];
+}> {
   let url = new URL(authorizationUrl);
   let body: URLSearchParams | undefined;
   const pages: CeremonyPage[] = [];
@@ -86,7 +102,10 @@ async function answerAtQAuth(
         // A form post names its page's origin: an answer from another is refused.
         ...(body === undefined
           ? {}
-          : { origin: stack.issuer, 'content-type': 'application/x-www-form-urlencoded' }),
+          : {
+              origin: stack.issuer,
+              'content-type': 'application/x-www-form-urlencoded',
+            }),
       },
       ...(body === undefined ? {} : { body: body.toString() }),
     });
@@ -95,13 +114,19 @@ async function answerAtQAuth(
 
     const redirected = response.status >= 300 && response.status < 400;
     if (!redirected && response.status !== 200) {
-      throw new Error(`${trail.join(' → ')} answered ${response.status}: ${text.slice(0, 500)}`);
+      throw new Error(
+        `${trail.join(' → ')} answered ${response.status}: ${text.slice(0, 500)}`
+      );
     }
-    const target = redirected ? (response.headers.get('location') ?? '') : refreshTarget(text);
+    const target = redirected
+      ? (response.headers.get('location') ?? '')
+      : refreshTarget(text);
     if (target !== undefined) {
       const next = new URL(target, url);
-      if (next.href.startsWith(`${stack.bffUrl}/callback`)) return { callback: next.href, pages };
-      if (next.origin !== stack.issuer) throw new Error(`QAuth sent the browser to ${next.href}`);
+      if (next.href.startsWith(`${stack.bffUrl}/callback`))
+        return { callback: next.href, pages };
+      if (next.origin !== stack.issuer)
+        throw new Error(`QAuth sent the browser to ${next.href}`);
       url = next;
       body = undefined;
       continue;
@@ -115,11 +140,14 @@ async function answerAtQAuth(
     }
     // A page shown twice means its first answer was refused.
     if (pages.includes(answer.page)) {
-      throw new Error(`the ${answer.page} page came back: ${text.slice(0, 500)}`);
+      throw new Error(
+        `the ${answer.page} page came back: ${text.slice(0, 500)}`
+      );
     }
     pages.push(answer.page);
     url = new URL(answer.action || url.href, url);
-    if (url.origin !== stack.issuer) throw new Error(`a form posts to ${url.href}`);
+    if (url.origin !== stack.issuer)
+      throw new Error(`a form posts to ${url.href}`);
     body = answer.body;
   }
   throw new Error(`the sign-in did not reach the BFF: ${trail.join(' → ')}`);
@@ -127,7 +155,10 @@ async function answerAtQAuth(
 
 beforeAll(async () => {
   api = await buildGuardedApi({ issuer: stack.issuer, resource: stack.apiUrl });
-  await api.listen({ host: '127.0.0.1', port: Number(new URL(stack.apiUrl).port) });
+  await api.listen({
+    host: '127.0.0.1',
+    port: Number(new URL(stack.apiUrl).port),
+  });
   bff = await buildBff({
     issuer: stack.issuer,
     clientId: stack.bff.clientId,
@@ -135,7 +166,10 @@ beforeAll(async () => {
     origin: stack.bffUrl,
     apiUrl: stack.apiUrl,
   });
-  await bff.listen({ host: '127.0.0.1', port: Number(new URL(stack.bffUrl).port) });
+  await bff.listen({
+    host: '127.0.0.1',
+    port: Number(new URL(stack.bffUrl).port),
+  });
 
   // A user of the realm, who makes an account from another browser: the BFF's
   // own authorization request, asking for a sign-up (`prompt=create`). The
@@ -143,12 +177,18 @@ beforeAll(async () => {
   const login = await fetch(`${stack.bffUrl}/login`, { redirect: 'manual' });
   const signUp = new URL(login.headers.get('location') ?? '');
   signUp.searchParams.set('prompt', 'create');
-  const { callback, pages } = await answerAtQAuth(signUp.href, new CookieJar(), {
-    ...user,
-    mailedCode: () => waitForMailedCode(stack.mailUrl, user.email),
-  });
+  const { callback, pages } = await answerAtQAuth(
+    signUp.href,
+    new CookieJar(),
+    {
+      ...user,
+      mailedCode: () => waitForMailedCode(stack.mailUrl, user.email),
+    }
+  );
   if (!new URL(callback).searchParams.has('code')) {
-    throw new Error(`the sign-up ended without a code, after ${pages.join(', ')}: ${callback}`);
+    throw new Error(
+      `the sign-up ended without a code, after ${pages.join(', ')}: ${callback}`
+    );
   }
 });
 
@@ -167,9 +207,15 @@ describe('the BFF', () => {
     expect(login.status).toBe(302);
     const authorizationUrl = login.headers.get('location') ?? '';
     expect(authorizationUrl.startsWith(`${stack.issuer}/`)).toBe(true);
-    expect(new URL(authorizationUrl).searchParams.get('code_challenge_method')).toBe('S256');
+    expect(
+      new URL(authorizationUrl).searchParams.get('code_challenge_method')
+    ).toBe('S256');
 
-    const { callback, pages } = await answerAtQAuth(authorizationUrl, atQAuth, user);
+    const { callback, pages } = await answerAtQAuth(
+      authorizationUrl,
+      atQAuth,
+      user
+    );
     expect(pages).toEqual(['identifier', 'password', 'consent']);
     const landed = await toBff(callback);
     expect(landed.status).toBe(302);
@@ -190,12 +236,20 @@ describe('the BFF', () => {
   });
 
   it('calls the API with the session’s DPoP-bound token', async () => {
-    const created = await toBff('/api/notes', { method: 'POST', body: { text: 'from the BFF' } });
+    const created = await toBff('/api/notes', {
+      method: 'POST',
+      body: { text: 'from the BFF' },
+    });
     expect(created.status).toBe(201);
-    const listed = (await (await toBff('/api/notes')).json()) as { notes: { text: string }[] };
+    const listed = (await (await toBff('/api/notes')).json()) as {
+      notes: { text: string }[];
+    };
     expect(listed.notes.map((note) => note.text)).toEqual(['from the BFF']);
 
-    const whoami = (await (await toBff('/api/whoami')).json()) as Record<string, unknown>;
+    const whoami = (await (await toBff('/api/whoami')).json()) as Record<
+      string,
+      unknown
+    >;
     expect(whoami['sub']).toBe(sub);
     expect(whoami['clientId']).toBe(stack.bff.clientId);
     expect(whoami['actors']).toEqual([]);
@@ -220,9 +274,15 @@ describe('the BFF', () => {
   it('refreshes the session’s token as it nears its expiry', async () => {
     // The stack's tokens live 60 s, within the SDK's 60 s refresh window: each
     // use refreshes the token, so two calls a second apart carry two tokens.
-    const first = (await (await toBff('/api/whoami')).json()) as Record<string, unknown>;
+    const first = (await (await toBff('/api/whoami')).json()) as Record<
+      string,
+      unknown
+    >;
     await delay(1_100);
-    const second = (await (await toBff('/api/whoami')).json()) as Record<string, unknown>;
+    const second = (await (await toBff('/api/whoami')).json()) as Record<
+      string,
+      unknown
+    >;
     expect(second['sub']).toBe(sub);
     expect(second['issuedAt']).not.toBe(first['issuedAt']);
   });
@@ -249,7 +309,9 @@ describe('the BFF', () => {
     expect(logout.status).toBe(303);
     const endSession = new URL(logout.headers.get('location') ?? '');
     expect(endSession.origin).toBe(stack.issuer);
-    expect(endSession.searchParams.get('post_logout_redirect_uri')).toBe(`${stack.bffUrl}/`);
+    expect(endSession.searchParams.get('post_logout_redirect_uri')).toBe(
+      `${stack.bffUrl}/`
+    );
     expect(browser.names()).toEqual([]);
     expect((await toBff('/me')).status).toBe(401);
   });

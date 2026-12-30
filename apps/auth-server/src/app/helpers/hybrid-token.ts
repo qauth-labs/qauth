@@ -121,7 +121,10 @@ export async function issueAccessTokenWithSignature(
     signing === undefined
       ? fastify.jwtUtils.signAccessToken(realm, payload)
       : fastify.jwtUtils.signAccessToken(realm, payload, signing);
-  if (!fastify.jwtUtils.isHybridSigningEnabled() || isMlDsaAlgorithm(signing?.algorithm)) {
+  if (
+    !fastify.jwtUtils.isHybridSigningEnabled() ||
+    isMlDsaAlgorithm(signing?.algorithm)
+  ) {
     return { token: await classical() };
   }
 
@@ -167,21 +170,30 @@ export async function issueIdTokenWithSignature(
   payload: IdTokenPayload,
   signing?: IdTokenSigningOptions
 ): Promise<IssuedToken> {
-  if (!fastify.jwtUtils.isHybridSigningEnabled() || isMlDsaAlgorithm(signing?.algorithm)) {
-    return { token: await fastify.jwtUtils.signIdToken(realm, payload, signing) };
+  if (
+    !fastify.jwtUtils.isHybridSigningEnabled() ||
+    isMlDsaAlgorithm(signing?.algorithm)
+  ) {
+    return {
+      token: await fastify.jwtUtils.signIdToken(realm, payload, signing),
+    };
   }
   let hybrid: HybridSignedToken;
   try {
     hybrid = await fastify.jwtUtils.signHybridIdToken(realm, payload, signing);
   } catch (error) {
     if (!isNoHybridSetRefusal(error)) throw error;
-    return { token: await fastify.jwtUtils.signIdToken(realm, payload, signing) };
+    return {
+      token: await fastify.jwtUtils.signIdToken(realm, payload, signing),
+    };
   }
   await storePqcSignature(fastify, realm, hybrid);
   return {
     token: hybrid.token,
     pqcSignature: hybrid.pqcSignature,
-    ...(hybrid.pqcHbsSignature === undefined ? {} : { pqcHbsSignature: hybrid.pqcHbsSignature }),
+    ...(hybrid.pqcHbsSignature === undefined
+      ? {}
+      : { pqcHbsSignature: hybrid.pqcHbsSignature }),
   };
 }
 
@@ -192,7 +204,10 @@ export async function issueIdTokenWithSignature(
  */
 export function isNoHybridSetRefusal(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  const { code, reason } = error as { readonly code?: unknown; readonly reason?: unknown };
+  const { code, reason } = error as {
+    readonly code?: unknown;
+    readonly reason?: unknown;
+  };
   return code === 'SIGNER_REQUEST_REFUSED' && reason === 'NO_HYBRID_SET';
 }
 
@@ -276,10 +291,13 @@ export async function storePqcSignature(
   }
 
   const nowSeconds = Date.now() / 1000;
-  const expiresAt = exp ?? Math.floor(nowSeconds) + fastify.jwtUtils.getAccessTokenLifespan();
+  const expiresAt =
+    exp ?? Math.floor(nowSeconds) + fastify.jwtUtils.getAccessTokenLifespan();
   const ttlSeconds = Math.ceil(expiresAt - nowSeconds);
   if (ttlSeconds <= 0) {
-    throw new Error('storePqcSignature: hybrid token is already expired — refusing to issue it.');
+    throw new Error(
+      'storePqcSignature: hybrid token is already expired — refusing to issue it.'
+    );
   }
 
   await keepPqcSignature(fastify, realm, hybrid, expiresAt, ttlSeconds);
@@ -299,7 +317,9 @@ function advertisesPqc(compactJws: string): boolean {
   try {
     const [encodedHeader] = compactJws.split('.');
     if (!encodedHeader) return false;
-    const header: unknown = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8'));
+    const header: unknown = JSON.parse(
+      Buffer.from(encodedHeader, 'base64url').toString('utf-8')
+    );
     return (
       typeof header === 'object' &&
       header !== null &&
@@ -363,7 +383,10 @@ export async function getPqcSignature(
     // on, introspection has read the store once already to decide `active`
     // (#1187, {@link lookupPqcSignature}), which fails closed on an outage;
     // this second read only hands the signature out.
-    return await readPqcSignature(fastify, pqcSignatureKeysOf(verifiedToken, jti));
+    return await readPqcSignature(
+      fastify,
+      pqcSignatureKeysOf(verifiedToken, jti)
+    );
   } catch {
     // An unreachable store — treat it exactly as a miss.
   }

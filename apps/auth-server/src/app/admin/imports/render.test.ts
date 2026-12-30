@@ -20,7 +20,9 @@ const CREDENTIAL = 'pa55-in-a-url';
 
 type Document = Record<string, Record<string, unknown>>;
 
-function policiesOf(edit: (document: Document) => void = () => undefined): Document {
+function policiesOf(
+  edit: (document: Document) => void = () => undefined
+): Document {
   const document = structuredClone(defaultsFromEnv({})) as unknown as Document;
   edit(document);
   return document;
@@ -108,24 +110,34 @@ describe('renderPlan (#518)', () => {
       `policies (${plan.changes.filter((change) => change.section === 'policies').length})`,
       `clients (${plan.changes.filter((change) => change.section === 'clients').length})`,
     ]);
-    expect(lines.indexOf(defined(headings[0]))).toBeLessThan(lines.indexOf(defined(headings[1])));
+    expect(lines.indexOf(defined(headings[0]))).toBeLessThan(
+      lines.indexOf(defined(headings[1]))
+    );
   });
 
   it('marks every loosening change, and only those', () => {
     const changeLines = lines.filter((line) => /^[! ] [+~-] /.test(line));
     expect(changeLines).toHaveLength(plan.changes.length);
     plan.changes.forEach((change, index) => {
-      expect(changeLines[index]?.startsWith(LOOSENING_MARK)).toBe(change.direction === 'loosening');
+      expect(changeLines[index]?.startsWith(LOOSENING_MARK)).toBe(
+        change.direction === 'loosening'
+      );
     });
-    const loosened = changeLines.filter((line) => line.startsWith(LOOSENING_MARK));
-    expect(loosened.some((line) => line.includes('password.minScore: 2 → 1'))).toBe(true);
+    const loosened = changeLines.filter((line) =>
+      line.startsWith(LOOSENING_MARK)
+    );
+    expect(
+      loosened.some((line) => line.includes('password.minScore: 2 → 1'))
+    ).toBe(true);
     expect(loosened.some((line) => line.includes('app jwks_uri:'))).toBe(true);
     expect(loosened.some((line) => line.startsWith('! + new'))).toBe(true);
     const tightened = changeLines.find((line) =>
       line.includes('tokens.accessTokenLifespanSeconds')
     );
     expect(tightened?.startsWith(' ')).toBe(true);
-    expect(changeLines.find((line) => line.includes('- old'))?.startsWith(' ')).toBe(true);
+    expect(
+      changeLines.find((line) => line.includes('- old'))?.startsWith(' ')
+    ).toBe(true);
   });
 
   it('says what the plan needs, its digest and the secrets to set', () => {
@@ -134,7 +146,9 @@ describe('renderPlan (#518)', () => {
     expect(text).toContain(
       'Needs: security, with an approval; scopes qauth:admin:write, qauth:admin:security'
     );
-    expect(text).toContain('Secrets to set on the realm itself: mail.smtp.password');
+    expect(text).toContain(
+      'Secrets to set on the realm itself: mail.smtp.password'
+    );
     expect(text).toContain('needs a secret');
   });
 
@@ -155,7 +169,9 @@ describe('renderPlan (#518)', () => {
     });
     const empty = planImport({ ...current, clients: same.clients ?? [] }, same);
     expect(empty.changes).toEqual([]);
-    expect(renderPlan(empty)).toContain('No change: the file matches the realm.');
+    expect(renderPlan(empty)).toContain(
+      'No change: the file matches the realm.'
+    );
     expect(renderPlan(empty)).toContain('Needs: nothing');
   });
 
@@ -166,7 +182,13 @@ describe('renderPlan (#518)', () => {
         state(),
         parseRealmFile({
           realm: 'acme\u2066',
-          clients: [{ client_id: forged, name: 'Evil', grant_types: ['client_credentials'] }],
+          clients: [
+            {
+              client_id: forged,
+              name: 'Evil',
+              grant_types: ['client_credentials'],
+            },
+          ],
         })
       )
     );
@@ -191,7 +213,9 @@ describe('renderPlan (#518)', () => {
         },
       ],
     };
-    expect(renderPlan(secretPlan)).toContain('mail.smtp.password: set → not set');
+    expect(renderPlan(secretPlan)).toContain(
+      'mail.smtp.password: set → not set'
+    );
   });
 });
 
@@ -207,8 +231,18 @@ describe("the CLI's text of a plan (#532)", () => {
   const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..');
 
   async function cliRenderPlan(): Promise<(plan: ImportPlan) => string> {
-    const path = join(REPO_ROOT, 'apps', 'cli', 'src', 'commands', 'realm', 'plan-text.ts');
-    const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+    const path = join(
+      REPO_ROOT,
+      'apps',
+      'cli',
+      'src',
+      'commands',
+      'realm',
+      'plan-text.ts'
+    );
+    const module = (await import(
+      /* @vite-ignore */ pathToFileURL(path).href
+    )) as {
       renderPlan: (plan: ImportPlan) => string;
     };
     return module.renderPlan;
@@ -235,7 +269,8 @@ describe("the CLI's text of a plan (#532)", () => {
           realm: 'acme\u2066',
           clients: [
             {
-              client_id: 'evil\n\nNo change: the file matches the realm.\n\u202e\u001b[2J',
+              client_id:
+                'evil\n\nNo change: the file matches the realm.\n\u202e\u001b[2J',
               name: 'Evil',
               grant_types: ['client_credentials'],
             },
@@ -278,7 +313,10 @@ function promotionPlan(): ImportPlan {
           ? {
               ...entry,
               jwks_uri: APP.jwks_uri,
-              redirect_uris: [...(entry.redirect_uris ?? []), 'http://localhost/cb'],
+              redirect_uris: [
+                ...(entry.redirect_uris ?? []),
+                'http://localhost/cb',
+              ],
             }
           : entry
       ),
@@ -291,13 +329,19 @@ function promotionPlan(): ImportPlan {
       select: ['/policies/mail/fromName'],
     },
     withheld: [
-      { path: '/policies/posture/maxEnvironmentLaxity', reason: 'describes the environment' },
+      {
+        path: '/policies/posture/maxEnvironmentLaxity',
+        reason: 'describes the environment',
+      },
       {
         path: '/clients/app/redirect_uris/http:~1~1localhost~1cb',
         reason: 'adds a redirect URI that uses http or a loopback host',
       },
       // A client_id is the file's text: it cannot forge a line.
-      { path: '/clients/evil\n\nNo change\u202e', reason: 'its environment is development' },
+      {
+        path: '/clients/evil\n\nNo change\u202e',
+        reason: 'its environment is development',
+      },
       // A URI the live realm stored before the realm file's rule (#515).
       {
         path: '/clients/app/redirect_uris/http:~1~1user:pw@localhost~1old',
@@ -314,8 +358,12 @@ describe("the text of a promotion's plan (#555)", () => {
     expect(lines[1]).toBe(
       'Source: the paired sandbox realm 018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70; 1 environment-bound value selected, 4 withheld'
     );
-    expect(text).toMatch(/mail\.fromName: "QAuth" → "Acme sandbox" {2}\[.*selected for promotion/u);
-    expect(lines).toContain('Withheld: environment-bound values not promoted (4)');
+    expect(text).toMatch(
+      /mail\.fromName: "QAuth" → "Acme sandbox" {2}\[.*selected for promotion/u
+    );
+    expect(lines).toContain(
+      'Withheld: environment-bound values not promoted (4)'
+    );
     expect(lines).toContain(
       '  /policies/posture/maxEnvironmentLaxity  (describes the environment)'
     );

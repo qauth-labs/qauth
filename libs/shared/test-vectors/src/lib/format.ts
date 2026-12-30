@@ -30,7 +30,10 @@ export const VECTOR_SCHEMA_ID = 'qauth-vectors/1-rc.0';
 export const VECTOR_SCHEMA_ID_1_RC_1 = 'qauth-vectors/1-rc.1';
 
 /** Every format version these readers know. */
-export const VECTOR_SCHEMA_IDS = [VECTOR_SCHEMA_ID, VECTOR_SCHEMA_ID_1_RC_1] as const;
+export const VECTOR_SCHEMA_IDS = [
+  VECTOR_SCHEMA_ID,
+  VECTOR_SCHEMA_ID_1_RC_1,
+] as const;
 
 /** A format version these readers know. */
 export type VectorSchemaId = (typeof VECTOR_SCHEMA_IDS)[number];
@@ -45,7 +48,9 @@ export const THROWAWAY_KID_PREFIX = 'throwaway-test-';
 const SEGMENT = '[a-z0-9]+(?:-[a-z0-9]+)*';
 
 /** A file id is its path under `test-vectors/` without `.json`: `pkce/s256`. */
-export const VECTOR_FILE_ID_PATTERN = new RegExp(`^${SEGMENT}(?:/${SEGMENT})+$`);
+export const VECTOR_FILE_ID_PATTERN = new RegExp(
+  `^${SEGMENT}(?:/${SEGMENT})+$`
+);
 
 /** A case id is one segment, unique within its file. */
 export const VECTOR_CASE_ID_PATTERN = new RegExp(`^${SEGMENT}$`);
@@ -62,7 +67,8 @@ export const vectorCaseSchema = z
         'Lower-case and hyphenated, unique within the file. A merged case id always means the same input and the same expected result.',
     }),
     input: jsonObject.meta({
-      description: "What the code under test receives. The file's description says what it means.",
+      description:
+        "What the code under test receives. The file's description says what it means.",
     }),
     expected: jsonObject.meta({
       description: 'What the code under test must produce from the input.',
@@ -78,10 +84,12 @@ function vectorFileShape<S extends z.ZodType>(schema: S, title: string) {
   return z
     .strictObject({
       schema: schema.meta({
-        description: 'The format version. A reader refuses a file whose version it does not know.',
+        description:
+          'The format version. A reader refuses a file whose version it does not know.',
       }),
       id: z.string().regex(VECTOR_FILE_ID_PATTERN).meta({
-        description: 'The path of the file under test-vectors/, without .json, such as pkce/s256.',
+        description:
+          'The path of the file under test-vectors/, without .json, such as pkce/s256.',
       }),
       description: nonEmptyText.meta({
         description:
@@ -120,7 +128,11 @@ export const vectorFileShapeSchema = vectorFileShape(
 type JsonPath = (string | number)[];
 
 /** Every object under `value` that has a string `kty` member, with its path. */
-function findJwks(value: unknown, path: JsonPath, found: { path: JsonPath; jwk: object }[]): void {
+function findJwks(
+  value: unknown,
+  path: JsonPath,
+  found: { path: JsonPath; jwk: object }[]
+): void {
   if (Array.isArray(value)) {
     value.forEach((item, index) => findJwks(item, [...path, index], found));
     return;
@@ -128,44 +140,52 @@ function findJwks(value: unknown, path: JsonPath, found: { path: JsonPath; jwk: 
   if (typeof value !== 'object' || value === null) return;
   const record = value as Record<string, unknown>;
   if (typeof record['kty'] === 'string') found.push({ path, jwk: record });
-  for (const [key, child] of Object.entries(record)) findJwks(child, [...path, key], found);
+  for (const [key, child] of Object.entries(record))
+    findJwks(child, [...path, key], found);
 }
 
 /**
  * A vector file: the shape, plus the two rules JSON Schema cannot state —
  * case ids are unique, and every JWK is marked as a throwaway test key.
  */
-export const vectorFileSchema = vectorFileShapeSchema.superRefine((file, ctx) => {
-  const firstIndex = new Map<string, number>();
-  file.cases.forEach((vectorCase, index) => {
-    const first = firstIndex.get(vectorCase.id);
-    if (first === undefined) {
-      firstIndex.set(vectorCase.id, index);
-      return;
-    }
-    ctx.addIssue({
-      code: 'custom',
-      path: ['cases', index, 'id'],
-      message: `duplicate case id "${vectorCase.id}" (first used by cases[${first}])`,
-    });
-  });
-
-  const jwks: { path: JsonPath; jwk: object }[] = [];
-  file.cases.forEach((vectorCase, index) => findJwks(vectorCase, ['cases', index], jwks));
-  for (const { path, jwk } of jwks) {
-    const kid = (jwk as Record<string, unknown>)['kid'];
-    if (typeof kid !== 'string' || !kid.startsWith(THROWAWAY_KID_PREFIX)) {
+export const vectorFileSchema = vectorFileShapeSchema.superRefine(
+  (file, ctx) => {
+    const firstIndex = new Map<string, number>();
+    file.cases.forEach((vectorCase, index) => {
+      const first = firstIndex.get(vectorCase.id);
+      if (first === undefined) {
+        firstIndex.set(vectorCase.id, index);
+        return;
+      }
       ctx.addIssue({
         code: 'custom',
-        path: [...path, 'kid'],
-        message: `a JWK in a vector file must be marked as a throwaway test key: its kid must start with "${THROWAWAY_KID_PREFIX}"`,
+        path: ['cases', index, 'id'],
+        message: `duplicate case id "${vectorCase.id}" (first used by cases[${first}])`,
       });
+    });
+
+    const jwks: { path: JsonPath; jwk: object }[] = [];
+    file.cases.forEach((vectorCase, index) =>
+      findJwks(vectorCase, ['cases', index], jwks)
+    );
+    for (const { path, jwk } of jwks) {
+      const kid = (jwk as Record<string, unknown>)['kid'];
+      if (typeof kid !== 'string' || !kid.startsWith(THROWAWAY_KID_PREFIX)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, 'kid'],
+          message: `a JWK in a vector file must be marked as a throwaway test key: its kid must start with "${THROWAWAY_KID_PREFIX}"`,
+        });
+      }
     }
   }
-});
+);
 
 /** One case of a vector file, typed by what its file says `input` and `expected` hold. */
-export interface VectorCase<TInput = Record<string, unknown>, TExpected = Record<string, unknown>> {
+export interface VectorCase<
+  TInput = Record<string, unknown>,
+  TExpected = Record<string, unknown>,
+> {
   readonly id: string;
   readonly input: TInput;
   readonly expected: TExpected;
@@ -173,7 +193,10 @@ export interface VectorCase<TInput = Record<string, unknown>, TExpected = Record
 }
 
 /** A parsed and validated vector file. */
-export interface VectorFile<TInput = Record<string, unknown>, TExpected = Record<string, unknown>> {
+export interface VectorFile<
+  TInput = Record<string, unknown>,
+  TExpected = Record<string, unknown>,
+> {
   readonly schema: VectorSchemaId;
   readonly id: string;
   readonly description: string;

@@ -96,21 +96,27 @@ function serverOf(rows: Rows) {
         ],
         findImportedHashFormats: async () =>
           new Map(
-            rows.importedFormat === undefined ? [] : [[PASSWORD_CREDENTIAL, rows.importedFormat]]
+            rows.importedFormat === undefined
+              ? []
+              : [[PASSWORD_CREDENTIAL, rows.importedFormat]]
           ),
       },
       serviceAccounts: { findByUser: async () => undefined },
       adminGrants: { listByUser: async () => [] },
       userRecoveryCodes: { currentSet: async () => undefined },
-      userAttributes: { listForAccount: async () => (rows.attributes ?? []).map((row) => row) },
+      userAttributes: {
+        listForAccount: async () => (rows.attributes ?? []).map((row) => row),
+      },
     },
   } as never;
 }
 
-const readOf = (rows: Rows): Promise<ReadAccount> => readAccount(serverOf(rows), REALM, USER);
+const readOf = (rows: Rows): Promise<ReadAccount> =>
+  readAccount(serverOf(rows), REALM, USER);
 
 /** The state `readAccount` builds of an account that holds `rows`. */
-const stateOf = async (rows: Rows): Promise<AccountState> => (await readOf(rows)).state;
+const stateOf = async (rows: Rows): Promise<AccountState> =>
+  (await readOf(rows)).state;
 
 const PROVED = {
   key: 'email',
@@ -134,16 +140,22 @@ describe('the contact address the admin API reads (ADR-020 §3, #690)', () => {
 
   it('is the link’s address for an account without a password, before the address the person proved', async () => {
     expect(
-      contactAddressOf(await stateOf({ invitation: 'link@example.com', attributes: [PROVED] }))
+      contactAddressOf(
+        await stateOf({ invitation: 'link@example.com', attributes: [PROVED] })
+      )
     ).toBe('link@example.com');
   });
 
   it('is the address the person proved once no link names one', async () => {
-    expect(contactAddressOf(await stateOf({ attributes: [PROVED] }))).toBe('proved@example.com');
-    // A link copied to pass on names no address.
-    expect(contactAddressOf(await stateOf({ invitation: null, attributes: [PROVED] }))).toBe(
+    expect(contactAddressOf(await stateOf({ attributes: [PROVED] }))).toBe(
       'proved@example.com'
     );
+    // A link copied to pass on names no address.
+    expect(
+      contactAddressOf(
+        await stateOf({ invitation: null, attributes: [PROVED] })
+      )
+    ).toBe('proved@example.com');
   });
 
   it('takes no address the person did not prove, nor one that expired, nor another source’s', async () => {
@@ -161,20 +173,32 @@ describe('the contact address the admin API reads (ADR-020 §3, #690)', () => {
 
   it('leaves the version of an account without a proved address as it was', async () => {
     const without = await stateOf({ invitation: 'link@example.com' });
-    const withProved = await stateOf({ invitation: 'link@example.com', attributes: [PROVED] });
-    expect(accountStateVersion(withProved)).not.toBe(accountStateVersion(without));
+    const withProved = await stateOf({
+      invitation: 'link@example.com',
+      attributes: [PROVED],
+    });
+    expect(accountStateVersion(withProved)).not.toBe(
+      accountStateVersion(without)
+    );
     const rest: Record<string, unknown> = { ...withProved };
     delete rest['provedAddress'];
-    expect(accountStateVersion(rest as unknown as AccountState)).toBe(accountStateVersion(without));
+    expect(accountStateVersion(rest as unknown as AccountState)).toBe(
+      accountStateVersion(without)
+    );
   });
 });
 
 describe('the imported password hash the admin API reads (#1342)', () => {
-  const imported = { password: 'ada@example.com', importedFormat: 'pbkdf2-sha256' };
+  const imported = {
+    password: 'ada@example.com',
+    importedFormat: 'pbkdf2-sha256',
+  };
 
   it('is named by its format on the password, in the list and in the read', async () => {
     const { user } = await readOf(imported);
-    const [listed] = await adminUsersOf(serverOf(imported), REALM, [USER_ROW as never]);
+    const [listed] = await adminUsersOf(serverOf(imported), REALM, [
+      USER_ROW as never,
+    ]);
     for (const account of [user, listed]) {
       expect(account?.credentials).toEqual([
         expect.objectContaining({
@@ -183,14 +207,18 @@ describe('the imported password hash the admin API reads (#1342)', () => {
           importedHashFormat: 'pbkdf2-sha256',
         }),
       ]);
-      expect(adminUserCredentialSchema.safeParse(account?.credentials[0]).success).toBe(true);
+      expect(
+        adminUserCredentialSchema.safeParse(account?.credentials[0]).success
+      ).toBe(true);
     }
   });
 
   it('is null once a sign-in replaced it, and for a credential of another type', async () => {
     for (const rows of [{ password: 'ada@example.com' }, {}]) {
       const { user } = await readOf(rows);
-      expect(user.credentials).toEqual([expect.objectContaining({ importedHashFormat: null })]);
+      expect(user.credentials).toEqual([
+        expect.objectContaining({ importedHashFormat: null }),
+      ]);
     }
   });
 

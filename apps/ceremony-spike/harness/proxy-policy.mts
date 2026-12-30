@@ -59,7 +59,10 @@ export function cacheControlOf(response: UiResponse): string {
 }
 
 /** Every header the proxy sets on a `/ui/*` response, replacing the app's. */
-export function uiResponseHeaders(response: UiResponse, policy: string): Record<string, string> {
+export function uiResponseHeaders(
+  response: UiResponse,
+  policy: string
+): Record<string, string> {
   return {
     'content-security-policy': policy,
     'referrer-policy': 'no-referrer',
@@ -71,7 +74,9 @@ export function uiResponseHeaders(response: UiResponse, policy: string): Record<
 const QAUTH_COOKIE = /^__Host-qauth_/;
 
 /** A `Cookie` header without QAuth's cookies, or `undefined` when none is left. */
-export function stripQauthCookies(header: string | undefined): string | undefined {
+export function stripQauthCookies(
+  header: string | undefined
+): string | undefined {
   if (header === undefined) return undefined;
   const kept = header
     .split(';')

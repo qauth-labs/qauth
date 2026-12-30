@@ -81,10 +81,14 @@ export function resolveJwksCacheTiming(
   names: JwksCacheTimingNames
 ): JwksCacheTiming {
   const maxAgeMs = options.cacheTtlMs ?? JWKS_CACHE_MAX_AGE_MS;
-  const unknownKidCooldownMs = options.unknownKidCooldownMs ?? JWKS_UNKNOWN_KID_COOLDOWN_MS;
+  const unknownKidCooldownMs =
+    options.unknownKidCooldownMs ?? JWKS_UNKNOWN_KID_COOLDOWN_MS;
   assertPositiveInteger(maxAgeMs, names.cacheTtlMs);
   assertPositiveInteger(unknownKidCooldownMs, names.unknownKidCooldownMs);
-  if (maxAgeMs > JWKS_CACHE_MAX_AGE_MS && options.allowCacheAboveRule !== true) {
+  if (
+    maxAgeMs > JWKS_CACHE_MAX_AGE_MS &&
+    options.allowCacheAboveRule !== true
+  ) {
     throw new ResourceGuardConfigError(
       `\`${names.cacheTtlMs}\` is ${maxAgeMs}, above the ${JWKS_CACHE_MAX_AGE_MS} ms (5 minutes) ` +
         `a JWKS may be cached: a key the authorization server retires would keep verifying ` +
@@ -97,7 +101,9 @@ export function resolveJwksCacheTiming(
 
 function assertPositiveInteger(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new ResourceGuardConfigError(`\`${name}\` must be a positive integer of milliseconds`);
+    throw new ResourceGuardConfigError(
+      `\`${name}\` must be a positive integer of milliseconds`
+    );
   }
 }
 
@@ -171,7 +177,10 @@ export class JwksCache {
    * @throws jose's `JWKSNoMatchingKey` when no key matches after the fetches
    *   the rule allows, and the fetch's error when the set cannot be fetched.
    */
-  resolve(alg: string | undefined, kid: string | undefined): Promise<CryptoKey> {
+  resolve(
+    alg: string | undefined,
+    kid: string | undefined
+  ): Promise<CryptoKey> {
     return this.#resolveWith(kid, () => this.#lookup(alg, kid));
   }
 
@@ -201,7 +210,9 @@ export class JwksCache {
    * fetched.
    */
   publishesAkpKey(): boolean | undefined {
-    return this.#keys === undefined ? undefined : this.#keys.keys.some((key) => key.kty === 'AKP');
+    return this.#keys === undefined
+      ? undefined
+      : this.#keys.keys.some((key) => key.kty === 'AKP');
   }
 
   /**
@@ -213,7 +224,9 @@ export class JwksCache {
   publishesSlhDsaKey(): boolean | undefined {
     return this.#keys === undefined
       ? undefined
-      : this.#keys.keys.some((key) => key.kty === 'AKP' && namesSlhDsaAlgorithm(key.alg));
+      : this.#keys.keys.some(
+          (key) => key.kty === 'AKP' && namesSlhDsaAlgorithm(key.alg)
+        );
   }
 
   /**
@@ -231,7 +244,9 @@ export class JwksCache {
       (key) => key.kty !== 'AKP' && key.kid === kid && key.alg === alg
     );
     if (matches.length !== 1) return undefined;
-    const algorithms = (matches[0] as Record<string, unknown>)[PQC_ALGS_JWK_MEMBER];
+    const algorithms = (matches[0] as Record<string, unknown>)[
+      PQC_ALGS_JWK_MEMBER
+    ];
     if (
       !Array.isArray(algorithms) ||
       algorithms.length > MAX_PQC_ALGS ||
@@ -243,7 +258,10 @@ export class JwksCache {
   }
 
   /** Look a key up by `lookup`, fetching the set as the rule allows. */
-  async #resolveWith<T>(kid: string | undefined, lookup: () => Promise<T>): Promise<T> {
+  async #resolveWith<T>(
+    kid: string | undefined,
+    lookup: () => Promise<T>
+  ): Promise<T> {
     if (kid !== undefined && this.#denylist.has(kid)) {
       throw new DeniedKidError(kid);
     }
@@ -284,7 +302,10 @@ export class JwksCache {
     return since < 0 || since >= this.#timing.unknownKidCooldownMs;
   }
 
-  async #lookup(alg: string | undefined, kid: string | undefined): Promise<CryptoKey> {
+  async #lookup(
+    alg: string | undefined,
+    kid: string | undefined
+  ): Promise<CryptoKey> {
     if (kid !== undefined && this.#denylist.has(kid)) {
       throw new DeniedKidError(kid);
     }
@@ -320,7 +341,9 @@ export class JwksCache {
   #localSet(): LocalKeySet {
     const version = this.#denylist.version;
     if (this.#local === undefined || this.#local.version !== version) {
-      const keys = (this.#keys?.keys ?? []).filter((key) => !this.#denylist.has(key.kid));
+      const keys = (this.#keys?.keys ?? []).filter(
+        (key) => !this.#denylist.has(key.kid)
+      );
       this.#local = { set: createLocalJWKSet({ keys }), version };
     }
     return this.#local.set;
@@ -357,13 +380,17 @@ export class JwksCache {
         : error;
     }
     if (response.status !== 200) {
-      throw new joseErrors.JOSEError('Expected 200 OK from the JSON Web Key Set HTTP response');
+      throw new joseErrors.JOSEError(
+        'Expected 200 OK from the JSON Web Key Set HTTP response'
+      );
     }
     let document: unknown;
     try {
       document = await response.json();
     } catch {
-      throw new joseErrors.JOSEError('Failed to parse the JSON Web Key Set HTTP response as JSON');
+      throw new joseErrors.JOSEError(
+        'Failed to parse the JSON Web Key Set HTTP response as JSON'
+      );
     }
     // Validates the set's shape (jose's `JWKSInvalid` otherwise) before it
     // replaces the cached one.

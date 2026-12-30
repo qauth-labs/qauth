@@ -10,7 +10,8 @@ import { join, relative, sep } from 'node:path';
  * YAML on GitHub stays its source of record; the rendered page is a view of it.
  */
 
-export const GRAPHS_TREE_BASE = 'https://github.com/qauth-labs/qauth/tree/main/graphs';
+export const GRAPHS_TREE_BASE =
+  'https://github.com/qauth-labs/qauth/tree/main/graphs';
 
 /** Where the rendered pages are served on docs.qauth.dev. */
 export const GRAPH_PAGES_ROUTE = '/graphs';
@@ -40,15 +41,24 @@ const TOP_LEVEL_SCALAR = /^(title|status):[ \t]*(.+?)[ \t]*$/gm;
 
 function unquote(value: string): string {
   const quote = value[0];
-  if ((quote === "'" || quote === '"') && value.endsWith(quote) && value.length >= 2) {
+  if (
+    (quote === "'" || quote === '"') &&
+    value.endsWith(quote) &&
+    value.length >= 2
+  ) {
     const inner = value.slice(1, -1);
-    return quote === "'" ? inner.replaceAll("''", "'") : inner.replaceAll('\\"', '"');
+    return quote === "'"
+      ? inner.replaceAll("''", "'")
+      : inner.replaceAll('\\"', '"');
   }
   return value;
 }
 
 /** `title` and `status` of a flow.yaml, read from its top-level lines only. */
-export function readFlowHeader(yaml: string): { title: string; status: string } {
+export function readFlowHeader(yaml: string): {
+  title: string;
+  status: string;
+} {
   const found: Record<string, string> = {};
   for (const match of yaml.matchAll(TOP_LEVEL_SCALAR)) {
     const [, key, value] = match;
@@ -64,7 +74,11 @@ function flowDirectories(dir: string): string[] {
     return [];
   }
   const entries = readdirSync(dir, { withFileTypes: true });
-  const here = entries.some((entry) => entry.isFile() && entry.name === 'flow.yaml') ? [dir] : [];
+  const here = entries.some(
+    (entry) => entry.isFile() && entry.name === 'flow.yaml'
+  )
+    ? [dir]
+    : [];
   return [
     ...here,
     ...entries
@@ -79,7 +93,9 @@ export function loadFlowGraphs(repoRoot: string): FlowGraph[] {
   return flowDirectories(join(graphsRoot, 'flows'))
     .map((dir) => {
       const id = relative(graphsRoot, dir).split(sep).join('/');
-      const { title, status } = readFlowHeader(readFileSync(join(dir, 'flow.yaml'), 'utf8'));
+      const { title, status } = readFlowHeader(
+        readFileSync(join(dir, 'flow.yaml'), 'utf8')
+      );
       return {
         id,
         title,

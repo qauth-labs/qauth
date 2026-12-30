@@ -11,7 +11,12 @@ import {
   UnauthorizedClientError,
 } from '@qauth-labs/shared-errors';
 import type { FirstPartyFlow } from '@qauth-labs/shared-validation';
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { JWTPayload } from 'jose';
 import { z } from 'zod';
@@ -41,16 +46,28 @@ import {
 } from '../../helpers/authorization-challenge-round';
 import { isCimdClientId } from '../../helpers/cimd';
 import { readAssertionSubject } from '../../helpers/client-assertion';
-import { type OAuthClientLike, withoutClientAuthenticationReason } from '../../helpers/client-auth';
+import {
+  type OAuthClientLike,
+  withoutClientAuthenticationReason,
+} from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { isCimdClient } from '../../helpers/client-kind';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
 import { dpopRefusalError, verifyTokenRequestProof } from '../../helpers/dpop';
-import { type EndUserIpRefusal, readEndUserIp } from '../../helpers/end-user-ip';
+import {
+  type EndUserIpRefusal,
+  readEndUserIp,
+} from '../../helpers/end-user-ip';
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
-import { type FirstPartyGateRefusal, firstPartyGateRefusal } from '../../helpers/first-party-gate';
+import {
+  type FirstPartyGateRefusal,
+  firstPartyGateRefusal,
+} from '../../helpers/first-party-gate';
 import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../../helpers/realm-rate-limit';
 import { realmIssuer } from '../../helpers/realm-url';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
@@ -162,7 +179,10 @@ const BROWSER_HEADERS = ['origin', 'sec-fetch-site'] as const;
  * bound when it is not (Decision 3). A `DPoP` header is one of them while
  * `DPOP_ENABLED` is off.
  */
-const UNBINDABLE_HEADERS = ['oauth-client-attestation', 'oauth-client-attestation-pop'];
+const UNBINDABLE_HEADERS = [
+  'oauth-client-attestation',
+  'oauth-client-attestation-pop',
+];
 
 /** The only media type of a request body (FiPA §5.1). */
 const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
@@ -177,7 +197,10 @@ const SESSION_STORE_RETRY_SECONDS = STORE_RETRY_SECONDS;
  * the code's 200 above all (FiPA §5.2.1), is sent without one.
  */
 function mayCarryAuthSession(statusCode: number, error: unknown): boolean {
-  return statusCode === 429 || (statusCode === 403 && error === 'insufficient_authorization');
+  return (
+    statusCode === 429 ||
+    (statusCode === 403 && error === 'insufficient_authorization')
+  );
 }
 
 /** The longest value of any other parameter: a step's answer field. */
@@ -198,7 +221,8 @@ export const authorizeChallengeBodySchema = z
   .object({
     ...clientAuthenticationFields,
     response_type: z.string().max(64).optional().meta({
-      description: 'Round 0: `code`; any other value is answered `unsupported_response_type`.',
+      description:
+        'Round 0: `code`; any other value is answered `unsupported_response_type`.',
     }),
     code_challenge: codeChallengeParamSchema.optional().meta({
       description:
@@ -212,11 +236,17 @@ export const authorizeChallengeBodySchema = z
         'Round 0: as at /oauth/authorize. A dangerous scope, which the administrative consent never covers, is answered `redirect_to_web`.',
     }),
     resource: exactUrl(OAUTH_URI_PARAM_MAX_LENGTH)
-      .refine((value) => !value.includes('#'), { message: 'resource must not contain a fragment' })
+      .refine((value) => !value.includes('#'), {
+        message: 'resource must not contain a fragment',
+      })
       .optional()
-      .meta({ description: 'Round 0: an RFC 8707 resource indicator, as at /oauth/authorize.' }),
+      .meta({
+        description:
+          'Round 0: an RFC 8707 resource indicator, as at /oauth/authorize.',
+      }),
     nonce: z.string().max(OAUTH_OPAQUE_PARAM_MAX_LENGTH).optional().meta({
-      description: 'Round 0: OIDC Core §3.1.2.1, bound to the code for the ID token.',
+      description:
+        'Round 0: OIDC Core §3.1.2.1, bound to the code for the ID token.',
     }),
     state: z.string().max(OAUTH_OPAQUE_PARAM_MAX_LENGTH).optional().meta({
       description:
@@ -229,14 +259,17 @@ export const authorizeChallengeBodySchema = z
     max_age: z
       .string()
       .regex(MAX_AGE_PATTERN)
-      .refine((value) => Number(value) <= 315360000, { message: 'max_age is out of range' })
+      .refine((value) => Number(value) <= 315360000, {
+        message: 'max_age is out of range',
+      })
       .optional()
       .meta({
         description:
           'Round 0: every sign-in here is a fresh one. Rules out registration and reset, which are answered `redirect_to_web`.',
       }),
     acr_values: z.string().max(2048).optional().meta({
-      description: 'Round 0: refused with `unmet_authentication_requirements` (RFC 9470 §5).',
+      description:
+        'Round 0: refused with `unmet_authentication_requirements` (RFC 9470 §5).',
     }),
     redirect_uri: exactUrl().optional().meta({
       description:
@@ -246,7 +279,8 @@ export const authorizeChallengeBodySchema = z
       .string()
       .max(INTERACTION_TYPES_SUPPORTED_MAX_BYTES)
       .refine((value) => readInteractionTypesSupported(value) !== null, {
-        message: 'interaction_types_supported lists more than 16 steps or 1024 bytes',
+        message:
+          'interaction_types_supported lists more than 16 steps or 1024 bytes',
       })
       .optional()
       .meta({
@@ -264,17 +298,26 @@ export const authorizeChallengeBodySchema = z
       .meta({
         description: `The step this request answers or selects; required on a later round when the last answer offered several. On round 0 an eager answer to a step the client listed, or \`${PASSWORD_RESET_STEP}\`, which starts the reset flow, a flow the client must list.`,
       }),
-    auth_session: z.string().regex(AUTH_SESSION_HANDLE_PATTERN).optional().meta({
-      description:
-        'The handle the previous round answered with (FiPA §5.3.1), exactly 43 base64url characters: good for one round, for the client it was issued to, until its transaction ends.',
-    }),
+    auth_session: z
+      .string()
+      .regex(AUTH_SESSION_HANDLE_PATTERN)
+      .optional()
+      .meta({
+        description:
+          'The handle the previous round answered with (FiPA §5.3.1), exactly 43 base64url characters: good for one round, for the client it was issued to, until its transaction ends.',
+      }),
   })
   .catchall(z.string().max(PARAMETER_MAX_LENGTH));
 
-export type AuthorizeChallengeBody = z.infer<typeof authorizeChallengeBodySchema>;
+export type AuthorizeChallengeBody = z.infer<
+  typeof authorizeChallengeBodySchema
+>;
 
 /** Why Fastify refused a request before the handler, through the error handler. */
-type EdgeRefusalReason = 'body_too_large' | 'malformed_body' | 'invalid_parameter';
+type EdgeRefusalReason =
+  | 'body_too_large'
+  | 'malformed_body'
+  | 'invalid_parameter';
 
 /**
  * Why a request is refused with `invalid_request`, or with what client
@@ -308,9 +351,14 @@ const UNSUPPORTED_PARAMETERS = ['dpop_jkt', 'request', 'request_uri'] as const;
 type ClientRefusalReason = 'cimd_client' | FirstPartyGateRefusal;
 
 /** Whether the request's body is a form, whatever its parameters say of the charset. */
-export function isFormRequest(request: Pick<FastifyRequest, 'headers'>): boolean {
+export function isFormRequest(
+  request: Pick<FastifyRequest, 'headers'>
+): boolean {
   const type = request.headers['content-type'];
-  return typeof type === 'string' && type.split(';')[0]?.trim().toLowerCase() === FORM_MEDIA_TYPE;
+  return (
+    typeof type === 'string' &&
+    type.split(';')[0]?.trim().toLowerCase() === FORM_MEDIA_TYPE
+  );
 }
 
 /**
@@ -321,7 +369,9 @@ export function claimedClientId(
   body: Pick<AuthorizeChallengeBody, 'client_id' | 'client_assertion'>
 ): string | null {
   if (body.client_id !== undefined) return body.client_id;
-  return body.client_assertion === undefined ? null : readAssertionSubject(body.client_assertion);
+  return body.client_assertion === undefined
+    ? null
+    : readAssertionSubject(body.client_assertion);
 }
 
 /**
@@ -331,12 +381,22 @@ export function claimedClientId(
  * refused. The error handler answers each with `invalid_request`. The rate
  * limiter's `429`, a route's own refusal and a server failure are not.
  */
-export function edgeRefusalReason(error: FastifyError | Error): EdgeRefusalReason | undefined {
-  if ('validation' in error && Boolean(error.validation)) return 'invalid_parameter';
-  const { code, statusCode } = error as { code?: unknown; statusCode?: unknown };
-  if (typeof code !== 'string' || !code.startsWith('FST_ERR_CTP_')) return undefined;
-  if (typeof statusCode !== 'number' || statusCode < 400 || statusCode >= 500) return undefined;
-  return code === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 'body_too_large' : 'malformed_body';
+export function edgeRefusalReason(
+  error: FastifyError | Error
+): EdgeRefusalReason | undefined {
+  if ('validation' in error && Boolean(error.validation))
+    return 'invalid_parameter';
+  const { code, statusCode } = error as {
+    code?: unknown;
+    statusCode?: unknown;
+  };
+  if (typeof code !== 'string' || !code.startsWith('FST_ERR_CTP_'))
+    return undefined;
+  if (typeof statusCode !== 'number' || statusCode < 400 || statusCode >= 500)
+    return undefined;
+  return code === 'FST_ERR_CTP_BODY_TOO_LARGE'
+    ? 'body_too_large'
+    : 'malformed_body';
 }
 
 /** The parameters a form body carries more than once. */
@@ -386,12 +446,14 @@ async function authorizeChallengeWire(
   } catch {
     return payload;
   }
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return payload;
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    return payload;
   const record = body as Record<string, unknown>;
   const { auth_session: handle, ...unbound } = record;
   // A handle only on the answers of ADR-017 Decision 6, whatever wrote it.
   const sent =
-    handle === undefined || mayCarryAuthSession(reply.statusCode, record['error'])
+    handle === undefined ||
+    mayCarryAuthSession(reply.statusCode, record['error'])
       ? record
       : unbound;
   const { error_description: _description, ...rest } = sent;
@@ -445,7 +507,9 @@ export default async function (fastify: FastifyInstance) {
       },
       {
         realmId: realm.id,
-        ...(options.clientId === undefined ? {} : { clientId: options.clientId, actor: 'client' }),
+        ...(options.clientId === undefined
+          ? {}
+          : { clientId: options.clientId, actor: 'client' }),
         ...(options.endUserIp === undefined ? {} : { ip: options.endUserIp }),
       }
     );
@@ -464,7 +528,13 @@ export default async function (fastify: FastifyInstance) {
     error: unknown,
     options: { readonly clientId?: string; readonly endUserIp?: string } = {}
   ): Promise<never> => {
-    await recordRequestRefusal(request, realm, reason, failureData(error).error, options);
+    await recordRequestRefusal(
+      request,
+      realm,
+      reason,
+      failureData(error).error,
+      options
+    );
     if (typeof error === 'object' && error !== null) audited.add(error);
     throw error;
   };
@@ -518,9 +588,15 @@ export default async function (fastify: FastifyInstance) {
    * holds. A stored client is read before any document, as `resolveClient`
    * reads it, so an operator's client with a URL `client_id` keeps its path.
    */
-  const isCimdClaim = async (realm: RealmRow, clientId: string | null): Promise<boolean> => {
+  const isCimdClaim = async (
+    realm: RealmRow,
+    clientId: string | null
+  ): Promise<boolean> => {
     if (clientId === null || !isCimdClientId(clientId)) return false;
-    const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+    const stored = await fastify.repositories.oauthClients.findByClientId(
+      realm.id,
+      clientId
+    );
     return !stored || isCimdClient(stored);
   };
 
@@ -569,15 +645,38 @@ export default async function (fastify: FastifyInstance) {
       // the rate limiter's `onRequest` hook runs after a route's own.
       preParsing: async (request) => {
         const realm = requestRealm(request);
-        if (BROWSER_HEADERS.some((header) => request.headers[header] !== undefined)) {
-          await refuseRequest(request, realm, 'browser_origin', new InvalidRequestError());
+        if (
+          BROWSER_HEADERS.some(
+            (header) => request.headers[header] !== undefined
+          )
+        ) {
+          await refuseRequest(
+            request,
+            realm,
+            'browser_origin',
+            new InvalidRequestError()
+          );
         }
-        const unbindable = fastify.dpop ? UNBINDABLE_HEADERS : ['dpop', ...UNBINDABLE_HEADERS];
-        if (unbindable.some((header) => request.headers[header] !== undefined)) {
-          await refuseRequest(request, realm, 'unsupported_header', new InvalidRequestError());
+        const unbindable = fastify.dpop
+          ? UNBINDABLE_HEADERS
+          : ['dpop', ...UNBINDABLE_HEADERS];
+        if (
+          unbindable.some((header) => request.headers[header] !== undefined)
+        ) {
+          await refuseRequest(
+            request,
+            realm,
+            'unsupported_header',
+            new InvalidRequestError()
+          );
         }
         if (!isFormRequest(request)) {
-          await refuseRequest(request, realm, 'unsupported_media_type', new InvalidRequestError());
+          await refuseRequest(
+            request,
+            realm,
+            'unsupported_media_type',
+            new InvalidRequestError()
+          );
         }
       },
       // Before the body is validated, so a repeated parameter is refused, and
@@ -631,17 +730,23 @@ export default async function (fastify: FastifyInstance) {
       let claims: Readonly<JWTPayload> | undefined;
       let client: OAuthClientLike;
       try {
-        client = await authenticateClientRequest(fastify, realm, request, body, {
-          allowPublic: true,
-          storedClientsOnly: true,
-          assertion: {
-            maxLifetimeSeconds: 60,
-            requireIat: true,
-            onAccepted: (accepted) => {
-              claims = accepted;
+        client = await authenticateClientRequest(
+          fastify,
+          realm,
+          request,
+          body,
+          {
+            allowPublic: true,
+            storedClientsOnly: true,
+            assertion: {
+              maxLifetimeSeconds: 60,
+              requireIat: true,
+              onAccepted: (accepted) => {
+                claims = accepted;
+              },
             },
-          },
-        });
+          }
+        );
       } catch (err) {
         await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
         const refused = withoutClientAuthenticationReason(
@@ -652,7 +757,12 @@ export default async function (fastify: FastifyInstance) {
         );
         // The caller did not authenticate: its claimed client_id is not
         // recorded as the event's client.
-        return refuseRequest(request, realm, 'client_authentication_failed', refused);
+        return refuseRequest(
+          request,
+          realm,
+          'client_authentication_failed',
+          refused
+        );
       }
 
       // 4. The first-party gate (ADR-017 Decision 2). A later round's flow is
@@ -672,9 +782,15 @@ export default async function (fastify: FastifyInstance) {
       const { environment } = resolveEnvironmentPolicy(client, realm);
       const endUser = readEndUserIp(claims ?? {}, environment);
       if (endUser.refusal !== undefined) {
-        return refuseRequest(request, realm, endUser.refusal, new InvalidRequestError(), {
-          clientId: client.clientId,
-        });
+        return refuseRequest(
+          request,
+          realm,
+          endUser.refusal,
+          new InvalidRequestError(),
+          {
+            clientId: client.clientId,
+          }
+        );
       }
 
       // 6. No parameter the endpoint does not honour, on any round: a client
@@ -685,16 +801,31 @@ export default async function (fastify: FastifyInstance) {
       //    both refused before its handle is taken, so the transaction stays
       //    live.
       if (UNSUPPORTED_PARAMETERS.some((name) => body[name] !== undefined)) {
-        return refuseRequest(request, realm, 'unsupported_parameter', new InvalidRequestError(), {
-          clientId: client.clientId,
-          endUserIp: endUser.ip,
-        });
+        return refuseRequest(
+          request,
+          realm,
+          'unsupported_parameter',
+          new InvalidRequestError(),
+          {
+            clientId: client.clientId,
+            endUserIp: endUser.ip,
+          }
+        );
       }
-      if (body.auth_session !== undefined && frozenParametersIn(body).length > 0) {
-        return refuseRequest(request, realm, 'frozen_parameter', new InvalidRequestError(), {
-          clientId: client.clientId,
-          endUserIp: endUser.ip,
-        });
+      if (
+        body.auth_session !== undefined &&
+        frozenParametersIn(body).length > 0
+      ) {
+        return refuseRequest(
+          request,
+          realm,
+          'frozen_parameter',
+          new InvalidRequestError(),
+          {
+            clientId: client.clientId,
+            endUserIp: endUser.ip,
+          }
+        );
       }
 
       //    The round's DPoP proof (FiPA §9.5.1, #716), before the handle is
@@ -702,10 +833,18 @@ export default async function (fastify: FastifyInstance) {
       //    sends the same handle again.
       let dpopJkt: string | undefined;
       try {
-        dpopJkt = await verifyTokenRequestProof(fastify, request, reply, client);
+        dpopJkt = await verifyTokenRequestProof(
+          fastify,
+          request,
+          reply,
+          client
+        );
       } catch (err) {
         const who = { clientId: client.clientId, endUserIp: endUser.ip };
-        if (!(err instanceof DpopProofError) || err.reason === 'replay-store-unavailable') {
+        if (
+          !(err instanceof DpopProofError) ||
+          err.reason === 'replay-store-unavailable'
+        ) {
           // Fail closed (ADR-017 Decision 7): the signer whose key the nonces
           // are made with, or the store of the used proofs, cannot answer.
           request.log.error({ err }, 'A DPoP proof could not be checked');
@@ -713,13 +852,18 @@ export default async function (fastify: FastifyInstance) {
             request,
             realm,
             'sign_in_unavailable',
-            new TemporarilyUnavailableError(STORE_RETRY_SECONDS, { reason: 'sign_in_unavailable' }),
+            new TemporarilyUnavailableError(STORE_RETRY_SECONDS, {
+              reason: 'sign_in_unavailable',
+            }),
             who
           );
         }
         // Which check failed goes to the operator's log, never to the wire: it
         // would help tune a forged proof.
-        request.log.warn({ reason: err.reason }, 'authorization challenge: DPoP proof refused');
+        request.log.warn(
+          { reason: err.reason },
+          'authorization challenge: DPoP proof refused'
+        );
         return refuseRequest(
           request,
           realm,
@@ -737,8 +881,15 @@ export default async function (fastify: FastifyInstance) {
       //    once, by the client it is bound to, with the DPoP key it is bound to.
       let taken: AuthSessionState | null = null;
       if (body.auth_session !== undefined) {
-        const audited = { realmId: realm.id, clientId: client.clientId, actor: 'client' as const };
-        const addresses = { ipSource: 'asserted' as const, peerIp: peerIpOf(request) };
+        const audited = {
+          realmId: realm.id,
+          clientId: client.clientId,
+          actor: 'client' as const,
+        };
+        const addresses = {
+          ipSource: 'asserted' as const,
+          peerIp: peerIpOf(request),
+        };
         let take: Awaited<ReturnType<typeof takeAuthSession>>;
         try {
           take = await takeAuthSession(
@@ -772,26 +923,39 @@ export default async function (fastify: FastifyInstance) {
           // (FiPA §9.6.1). With DPoP switched off since, no proof can be
           // checked: the session is refused instead, and the client starts
           // again.
-          if (reason === 'dpop_key_mismatch' || (reason === 'dpop_missing_proof' && fastify.dpop)) {
-            return refuseRequest(request, realm, reason, new InvalidDpopProofError(), {
-              clientId: client.clientId,
-              endUserIp: endUser.ip,
-            });
+          if (
+            reason === 'dpop_key_mismatch' ||
+            (reason === 'dpop_missing_proof' && fastify.dpop)
+          ) {
+            return refuseRequest(
+              request,
+              realm,
+              reason,
+              new InvalidDpopProofError(),
+              {
+                clientId: client.clientId,
+                endUserIp: endUser.ip,
+              }
+            );
           }
           await emitUserEvent(
             request,
             'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0',
             {
-              reason: reason === 'dpop_missing_proof' ? 'dpop_disabled' : reason,
-              ...(take.transactionId === undefined ? {} : { transactionId: take.transactionId }),
+              reason:
+                reason === 'dpop_missing_proof' ? 'dpop_disabled' : reason,
+              ...(take.transactionId === undefined
+                ? {}
+                : { transactionId: take.transactionId }),
               ...addresses,
             },
             { ...audited, ip: endUser.ip }
           );
           count(request, 'invalid_session');
-          return reply
-            .code(400)
-            .send({ error: 'invalid_session', iss: resolveIssuerIdentifier(realmIssuer(realm)) });
+          return reply.code(400).send({
+            error: 'invalid_session',
+            iss: resolveIssuerIdentifier(realmIssuer(realm)),
+          });
         }
         taken = take.state;
         markAuthSessionRound(request, taken.transactionId);

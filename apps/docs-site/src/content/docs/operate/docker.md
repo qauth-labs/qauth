@@ -800,7 +800,11 @@ An MCP server, or any resource server, whose clients are whoever its users bring
           "scope": "files:read",
           "text": { "en": "Read your files", "tr": "Dosyalarınızı okusun" }
         },
-        { "scope": "files:write", "text": { "en": "Change your files" }, "sensitive": true }
+        {
+          "scope": "files:write",
+          "text": { "en": "Change your files" },
+          "sensitive": true
+        }
       ],
       "clients": "any_client"
     }
@@ -938,7 +942,10 @@ mints an ID-JAG, and the MCP servers it may redeem an assertion for. Set it with
       "scopes": ["chat.read"],
       "token_endpoint_auth_method": "client_secret_basic",
       "is_agent": true,
-      "id_jag_targets": ["https://auth.partner.example", "https://mcp.partner.example/mcp"]
+      "id_jag_targets": [
+        "https://auth.partner.example",
+        "https://mcp.partner.example/mcp"
+      ]
     },
     {
       "client_id": "enterprise-mcp-client",
@@ -1273,7 +1280,11 @@ amendments of 2026-10-24 and 2026-10-27.
 {
   "entries": [
     { "host": "idp.corp.example", "realms": ["master"] },
-    { "cidr": "10.20.0.0/16", "realms": ["master", "acme"], "note": "partner VPN" }
+    {
+      "cidr": "10.20.0.0/16",
+      "realms": ["master", "acme"],
+      "note": "partner VPN"
+    }
   ]
 }
 ```
@@ -1584,6 +1595,17 @@ A comprehensive test script is available:
 ```bash
 ./scripts/test-docker.sh
 ```
+
+:::caution[Run it on a machine with no QAuth install.]
+The test starts the stack as a Compose project of its own, `qauth-docker-test`,
+with its own volumes, and leaves it running. It uses the same container names
+and ports as an install, so it stops without changing anything when the machine
+has QAuth containers. It also stops when an earlier run left data;
+`./scripts/test-docker.sh --reset` deletes that data, and no other. The
+script of earlier releases, 0.3.1 among them, runs `docker-compose down -v` on
+the installed project, which deletes its database: never run that one beside an
+install.
+:::
 
 This verifies:
 

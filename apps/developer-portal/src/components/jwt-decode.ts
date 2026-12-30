@@ -41,7 +41,9 @@ function jsonObject(part: string): Record<string, unknown> | undefined {
   const bytes = base64urlBytes(part);
   if (bytes === undefined) return undefined;
   try {
-    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    const value: unknown = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    );
     return typeof value === 'object' && value !== null && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : undefined;
@@ -56,7 +58,8 @@ export function decodeToken(token: string): DecodedToken {
   if (parts.length === 3) {
     const header = jsonObject(parts[0] ?? '');
     const payload = jsonObject(parts[1] ?? '');
-    if (header !== undefined && payload !== undefined) return { kind: 'jws', header, payload };
+    if (header !== undefined && payload !== undefined)
+      return { kind: 'jws', header, payload };
   }
   if (parts.length === 5) {
     const header = jsonObject(parts[0] ?? '');
@@ -66,7 +69,12 @@ export function decodeToken(token: string): DecodedToken {
 }
 
 /** The claims that are NumericDate times (RFC 7519 §4.1), shown as dates too. */
-export const TIME_CLAIMS: readonly string[] = ['exp', 'iat', 'nbf', 'auth_time'];
+export const TIME_CLAIMS: readonly string[] = [
+  'exp',
+  'iat',
+  'nbf',
+  'auth_time',
+];
 
 /** A NumericDate as an ISO 8601 time, or `undefined` when it is not one. */
 export function numericDate(value: unknown): string | undefined {

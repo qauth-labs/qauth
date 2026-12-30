@@ -36,8 +36,18 @@ const RECORD: KeyRetirementRecord = {
   kid: 'ed-1',
   retiredAt: 1_800_000_000_000,
   retired: [
-    { kid: 'ed-1', algorithm: 'EdDSA', previousStatus: 'active', activateAt: ACTIVATED },
-    { kid: 'ml-1', algorithm: 'ML-DSA-65', previousStatus: 'active', activateAt: ACTIVATED },
+    {
+      kid: 'ed-1',
+      algorithm: 'EdDSA',
+      previousStatus: 'active',
+      activateAt: ACTIVATED,
+    },
+    {
+      kid: 'ml-1',
+      algorithm: 'ML-DSA-65',
+      previousStatus: 'active',
+      activateAt: ACTIVATED,
+    },
   ],
   replacements: [
     { kid: 'ed-2', algorithm: 'EdDSA' },
@@ -92,7 +102,11 @@ describe('retireKeyNow (#551)', () => {
   it('revokes the families, emits one critical event per retired kid and records the run in the transaction, then denies the kids and ends the sessions', async () => {
     const { calls, deps } = world();
 
-    const outcome = await retireKeyNow(deps, { realmId: REALM, kid: 'ed-1', approval: APPROVAL });
+    const outcome = await retireKeyNow(deps, {
+      realmId: REALM,
+      kid: 'ed-1',
+      approval: APPROVAL,
+    });
 
     expect(calls).toEqual([
       'retire',
@@ -109,12 +123,9 @@ describe('retireKeyNow (#551)', () => {
       kid: 'ed-1',
       approval: APPROVAL,
     });
-    expect(deps.refreshTokens.revokeFamiliesOfRealmActiveSince).toHaveBeenCalledWith(
-      REALM,
-      ACTIVATED,
-      KEY_RETIRED_REASON,
-      TX
-    );
+    expect(
+      deps.refreshTokens.revokeFamiliesOfRealmActiveSince
+    ).toHaveBeenCalledWith(REALM, ACTIVATED, KEY_RETIRED_REASON, TX);
     expect(deps.events.emit.mock.calls).toEqual([
       [TX, emergencyRetiredEvent(RECORD, 'ed-1')],
       [TX, emergencyRetiredEvent(RECORD, 'ml-1')],
@@ -143,13 +154,24 @@ describe('retireKeyNow (#551)', () => {
   it('revokes nothing for a key that never signed, and still announces and records it', async () => {
     const next: KeyRetirementRecord = {
       ...RECORD,
-      retired: [{ kid: 'ed-1', algorithm: 'EdDSA', previousStatus: 'next', activateAt: null }],
+      retired: [
+        {
+          kid: 'ed-1',
+          algorithm: 'EdDSA',
+          previousStatus: 'next',
+          activateAt: null,
+        },
+      ],
       replacements: [],
       signedSince: null,
     };
     const { calls, deps } = world(next);
 
-    const outcome = await retireKeyNow(deps, { realmId: REALM, kid: 'ed-1', approval: APPROVAL });
+    const outcome = await retireKeyNow(deps, {
+      realmId: REALM,
+      kid: 'ed-1',
+      approval: APPROVAL,
+    });
 
     expect(calls).toEqual(['retire', 'event', 'audit', 'commit', 'denylist']);
     expect(outcome.families).toEqual({ families: 0, tokens: 0 });
@@ -169,7 +191,9 @@ describe('retireKeyNow (#551)', () => {
 
   it('rejects when the session sweep fails, once the kids were denied', async () => {
     const { deps } = world();
-    deps.sessions.revokeAllForRealm.mockRejectedValueOnce(new Error('sessions down'));
+    deps.sessions.revokeAllForRealm.mockRejectedValueOnce(
+      new Error('sessions down')
+    );
 
     await expect(
       retireKeyNow(deps, { realmId: REALM, kid: 'ed-1', approval: APPROVAL })
@@ -180,11 +204,15 @@ describe('retireKeyNow (#551)', () => {
 
 describe('the records of a retirement', () => {
   it('names the event actor of either requester', () => {
-    expect(eventActorOf({ kind: 'break_glass', operatingSystemUser: 'qauth-ops' })).toEqual({
+    expect(
+      eventActorOf({ kind: 'break_glass', operatingSystemUser: 'qauth-ops' })
+    ).toEqual({
       type: 'operator_cli',
       id: 'qauth-ops',
     });
-    expect(eventActorOf({ kind: 'human', realmId: REALM, accountId: ACCOUNT })).toEqual({
+    expect(
+      eventActorOf({ kind: 'human', realmId: REALM, accountId: ACCOUNT })
+    ).toEqual({
       type: 'user',
       id: ACCOUNT,
     });
@@ -201,7 +229,9 @@ describe('the records of a retirement', () => {
 
   it("records the operation's effects, its actor, the keys before and after, and its digest", () => {
     const entry = keyRetirementAuditEntry(RECORD);
-    const reserved = RESERVED_OPERATIONS.find((operation) => operation.id === KEY_RETIRE_OPERATION);
+    const reserved = RESERVED_OPERATIONS.find(
+      (operation) => operation.id === KEY_RETIRE_OPERATION
+    );
     expect(entry).toMatchObject({
       realmId: REALM,
       actorKind: 'break_glass_operator',
@@ -246,11 +276,15 @@ describe('the records of a retirement', () => {
   });
 
   it('ends the sessions again on its own, and nothing for a key that never signed', async () => {
-    const sessions = { revokeAllForRealm: vi.fn(async () => ({ ended: 2, batches: 1 })) };
-    await expect(revokeSessionsOfRetiredKey(sessions, RECORD)).resolves.toEqual({
-      ended: 2,
-      batches: 1,
-    });
+    const sessions = {
+      revokeAllForRealm: vi.fn(async () => ({ ended: 2, batches: 1 })),
+    };
+    await expect(revokeSessionsOfRetiredKey(sessions, RECORD)).resolves.toEqual(
+      {
+        ended: 2,
+        batches: 1,
+      }
+    );
     await expect(
       revokeSessionsOfRetiredKey(sessions, { ...RECORD, signedSince: null })
     ).resolves.toEqual({ ended: 0, batches: 0 });
@@ -280,7 +314,10 @@ describe('the records of a retirement', () => {
     });
     expect(entry.requestDigest).toEqual(repeat.operationDigest);
     const keys = [{ kid: 'ed-1', algorithm: 'EdDSA', status: 'compromised' }];
-    expect(entry.diff).toEqual({ change: { before: { keys }, after: { keys } }, annotations: {} });
+    expect(entry.diff).toEqual({
+      change: { before: { keys }, after: { keys } },
+      annotations: {},
+    });
 
     const calls: string[] = [];
     const deps = {

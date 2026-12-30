@@ -52,9 +52,13 @@ describe('migration 0111 (the session and retention policy columns)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0110', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0110_app_sign_in_sessions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0110_app_sign_in_sessions'
+    );
   });
 
   it('replaces the function and the trigger in place, and writes no row', () => {
@@ -62,7 +66,9 @@ describe('migration 0111 (the session and retention policy columns)', () => {
     expect(statements[0]).toMatch(
       /^CREATE OR REPLACE FUNCTION "realms_policies_version"\(\) RETURNS trigger /
     );
-    expect(statements[1]).toMatch(/^CREATE OR REPLACE TRIGGER "realms_policies_version" /);
+    expect(statements[1]).toMatch(
+      /^CREATE OR REPLACE TRIGGER "realms_policies_version" /
+    );
     expect(
       statements.filter((statement) =>
         /\b(UPDATE realms|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement)
@@ -73,7 +79,9 @@ describe('migration 0111 (the session and retention policy columns)', () => {
   it('keeps the rules of 0046 and watches the four columns of #695', () => {
     const [fn, trigger] = statements;
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
-    expect(fn).toContain('IF NEW."policies_version" < OLD."policies_version" THEN');
+    expect(fn).toContain(
+      'IF NEW."policies_version" < OLD."policies_version" THEN'
+    );
     expect(fn).toContain("CONSTRAINT = 'realms_policies_version_forward_only'");
     expect(fn).toContain(
       'IF OLD."policies_version" > 0 AND NEW."policies_version" = OLD."policies_version" AND'
@@ -81,7 +89,9 @@ describe('migration 0111 (the session and retention policy columns)', () => {
     for (const column of WATCHED) {
       expect(fn).toContain(`NEW."${column}" IS DISTINCT FROM OLD."${column}"`);
     }
-    expect(fn).toContain('NEW."policies_version" := OLD."policies_version" + 1;');
+    expect(fn).toContain(
+      'NEW."policies_version" := OLD."policies_version" + 1;'
+    );
     expect(trigger).toBe(
       `CREATE OR REPLACE TRIGGER "realms_policies_version" BEFORE UPDATE OF ${['policies', 'policy_schema_version', 'policies_version', ...WATCHED.slice(2)].map((column) => `"${column}"`).join(', ')} ON "realms" FOR EACH ROW EXECUTE FUNCTION "realms_policies_version"();`
     );

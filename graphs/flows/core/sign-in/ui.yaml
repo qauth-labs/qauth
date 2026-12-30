@@ -13,7 +13,8 @@
 #   them. Not drawn, because this flow has no state or variable that says when the read offers them: the
 #   re-authentication copy and "Use another account" (the add_account marker, beside a sign-in the app asked for
 #   again over a browser that is signed in), "Forgot password?" (password_reset), "Try another way" (each method's
-#   own form in a disclosure, strongest first; the engine offers no method on these steps yet), the wallet's
+#   own form in a disclosure, strongest first: a passkey beside the address or the password, and a recovery code
+#   beside the address), the wallet's
 #   slot, and the notice that says why the sign-in started again. The screens draw each
 #   of them only while the read offers it; the heading's words say which copy it may show.
 # - The realm's upstream identity providers (#639): under the address form of the first page, after an "or", one button
@@ -74,7 +75,15 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [SignIn.identifier.heading, SignIn.again.heading, SignIn.register.heading] }
+    text:
+      {
+        oneOf:
+          [
+            SignIn.identifier.heading,
+            SignIn.again.heading,
+            SignIn.register.heading,
+          ],
+      }
     in: [offeringIdentifier]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
   identifierField:
@@ -273,7 +282,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignIn.update.refused }
     text: { key: SignIn.update.refused }
     in: [newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -324,11 +332,18 @@ nodes:
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
 
+  # An alert's title is a line in it, not its accessible name: an alert has none unless its author gives it one, and
+  # libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignIn.throttled.title }
+    text: { key: SignIn.throttled.title }
+    in: [throttled, lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: SignIn.throttled.wait, params: { wait: wait } }
     in: [throttled, lockedOut]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -336,7 +351,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignIn.unavailable.title }
+    text: { key: SignIn.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: SignIn.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx

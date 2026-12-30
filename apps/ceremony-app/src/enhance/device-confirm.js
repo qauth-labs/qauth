@@ -10,15 +10,20 @@
     const known = parts.filter(Boolean);
     if (!known.length) return;
     const value = one(name);
-    value.textContent = new Intl.ListFormat(lang, { type: 'unit' }).format(known);
+    value.textContent = new Intl.ListFormat(lang, { type: 'unit' }).format(
+      known
+    );
     value.nextElementSibling.hidden = false;
   };
   // One of loading, details and failed; only the details let the person go on.
   const show = (name) => {
     clearTimeout(late);
-    for (const part of ['loading', 'details', 'failed']) one(part).hidden = part != name;
+    for (const part of ['loading', 'details', 'failed'])
+      one(part).hidden = part != name;
     one('loaded').hidden = name != 'details';
     go.disabled = name != 'details';
+    // consent.js holds Continue for a second from here.
+    if (!go.disabled) dispatchEvent(new Event('qauthshown'));
   };
   // A read that does not end has failed, until it does.
   const late = setTimeout(() => show('failed'), 10000);
@@ -30,7 +35,8 @@
     .then((own) => {
       const { location, network, user_agent: agent } = own;
       const country =
-        location?.country && new Intl.DisplayNames(lang, { type: 'region' }).of(location.country);
+        location?.country &&
+        new Intl.DisplayNames(lang, { type: 'region' }).of(location.country);
       fill('location', location?.region, country);
       fill('network', network?.name, network?.asn && `AS${network.asn}`);
       fill('user-agent', agent);

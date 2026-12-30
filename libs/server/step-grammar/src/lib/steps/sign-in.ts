@@ -101,16 +101,23 @@ export const captcha = defineStep({
       ),
       object({
         provider: constant('hosted', 'A hosted provider the operator named.'),
-        name: matching(z.string().min(1).max(32), '^[a-z][a-z0-9_-]{0,31}$').meta({
+        name: matching(
+          z.string().min(1).max(32),
+          '^[a-z][a-z0-9_-]{0,31}$'
+        ).meta({
           description: 'The name the operator gave the hosted provider.',
         }),
-        site_key: matching(z.string().min(1).max(256), '^[A-Za-z0-9._-]+$').meta({
+        site_key: matching(
+          z.string().min(1).max(256),
+          '^[A-Za-z0-9._-]+$'
+        ).meta({
           description: 'The provider’s public site key.',
         }),
       }),
     ])
     .meta({
-      description: 'The challenge to solve: the built-in proof of work, or a hosted provider.',
+      description:
+        'The challenge to solve: the built-in proof of work, or a hosted provider.',
     }),
   personal: EMPTY_OBJECT,
   answer: object({
@@ -128,7 +135,11 @@ export const webauthnGet = defineStep({
   params: object({
     challenge: base64url(43, 128, 'The challenge, at least 32 random bytes.'),
     rpId: host('The relying party ID: the realm’s host.'),
-    timeout: integer(1000, 600000, 'How long the ceremony may take, in milliseconds.').optional(),
+    timeout: integer(
+      1000,
+      600000,
+      'How long the ceremony may take, in milliseconds.'
+    ).optional(),
     userVerification: constant(
       'required',
       'The server refuses an assertion without user verification.'
@@ -156,7 +167,10 @@ export const recoveryCode = defineStep({
   params: EMPTY_OBJECT,
   personal: identifierPersonal,
   answer: object({
-    recovery_code: matching(z.string().min(16).max(39), '^[A-Za-z0-9 -]+$').meta({
+    recovery_code: matching(
+      z.string().min(16).max(39),
+      '^[A-Za-z0-9 -]+$'
+    ).meta({
       description:
         'The code as the person typed it. The server ignores case, spaces and dashes before comparing.',
     }),
@@ -179,19 +193,24 @@ export const selectAccount = defineStep({
             'An opaque reference to the account’s session, valid for this interaction only.'
           ),
           identifier: accountIdentifier,
-          current: z
-            .boolean()
-            .meta({ description: 'Whether this is the account the browser last used.' }),
+          current: z.boolean().meta({
+            description: 'Whether this is the account the browser last used.',
+          }),
         })
       )
       .min(1)
       .max(16)
       .meta({
-        description: 'The accounts the browser holds a session for, the current one first.',
+        description:
+          'The accounts the browser holds a session for, the current one first.',
       }),
   }),
   answer: object({
-    account: base64url(22, 64, 'The `account` reference of the entry the answer is about.'),
+    account: base64url(
+      22,
+      64,
+      'The `account` reference of the entry the answer is about.'
+    ),
     decision: closedEnum(
       ['select', 'sign_out'],
       'What to do with the account: `select` goes on with it; `sign_out` ends its session in this browser and keeps the other accounts signed in.'
@@ -206,7 +225,9 @@ const UPSTREAM_PROVIDER_PATTERN = '^[a-z][a-z0-9_]{0,62}$';
 
 /** An upstream provider's name, as the list carries it and the answer names it. */
 function upstreamProvider(description: string) {
-  return matching(z.string().min(1).max(63), UPSTREAM_PROVIDER_PATTERN).meta({ description });
+  return matching(z.string().min(1).max(63), UPSTREAM_PROVIDER_PATTERN).meta({
+    description,
+  });
 }
 
 export const upstream = defineStep({
@@ -215,7 +236,9 @@ export const upstream = defineStep({
   params: object({
     providers: array(
       object({
-        provider: upstreamProvider('The provider’s name, which the answer names.'),
+        provider: upstreamProvider(
+          'The provider’s name, which the answer names.'
+        ),
         name: displayText(
           'realm',
           64,
@@ -233,7 +256,9 @@ export const upstream = defineStep({
     ),
     error_provider: object(
       {
-        provider: upstreamProvider('The provider’s name: the AuthMethod `type`.'),
+        provider: upstreamProvider(
+          'The provider’s name: the AuthMethod `type`.'
+        ),
         name: displayText(
           'realm',
           64,
@@ -244,7 +269,11 @@ export const upstream = defineStep({
     ).optional(),
   }),
   personal: EMPTY_OBJECT,
-  answer: object({ provider: upstreamProvider('The `provider` of the entry the person picked.') }),
+  answer: object({
+    provider: upstreamProvider(
+      'The `provider` of the entry the person picked.'
+    ),
+  }),
   errors: [
     'provider_unavailable',
     'provider_declined',
@@ -277,7 +306,7 @@ export const upstreamLink = defineStep({
     account: displayText(
       'account',
       254,
-      'The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
+      'The account at the provider the page is about, shortened: what the provider gave with the identity, its email address, else its user name, else its name. An email address the provider verified keeps its domain (`a…@gmail.com`); anything else is its first character alone (`a…`). The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
     ).optional(),
   }),
   answer: object({

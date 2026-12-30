@@ -10,7 +10,10 @@
  * `failureTtlMs` 0 (the default) it is not kept at all.
  */
 export class TtlCache<T> {
-  readonly #entries = new Map<string, { readonly value: Promise<T>; readonly expiresAt: number }>();
+  readonly #entries = new Map<
+    string,
+    { readonly value: Promise<T>; readonly expiresAt: number }
+  >();
 
   readonly ttlMs: number;
   readonly maxEntries: number;
@@ -34,7 +37,10 @@ export class TtlCache<T> {
       // Only the failed load itself: a newer entry for the key stays.
       if (this.#entries.get(key)?.value !== value) return;
       if (this.failureTtlMs > 0) {
-        this.#entries.set(key, { value, expiresAt: Date.now() + this.failureTtlMs });
+        this.#entries.set(key, {
+          value,
+          expiresAt: Date.now() + this.failureTtlMs,
+        });
       } else {
         this.#entries.delete(key);
       }

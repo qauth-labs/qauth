@@ -28,7 +28,10 @@ export const AUTH_TIME_CLOCK_SKEW_LEEWAY_SECONDS = 60;
  * when it happened is not fresh, nor is one dated more than
  * {@link AUTH_TIME_CLOCK_SKEW_LEEWAY_SECONDS} ahead of `now`.
  */
-export function isFreshSignIn(authTime: number | undefined, now: number): boolean {
+export function isFreshSignIn(
+  authTime: number | undefined,
+  now: number
+): boolean {
   if (typeof authTime !== 'number' || !Number.isFinite(authTime)) return false;
   if (authTime - now > AUTH_TIME_CLOCK_SKEW_LEEWAY_SECONDS * 1000) return false;
   return now - authTime <= FRESH_AUTHENTICATION_MAX_AGE_SECONDS * 1000;

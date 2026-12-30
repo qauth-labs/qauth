@@ -19,7 +19,9 @@
     // No storage: no notice.
   }
   // Who is signing in: the step's personal data, which needs the flow cookie.
-  window.qauthPersonal = fetch(here.replace(/answer$/, 'personal'), { headers: { accept: json } })
+  window.qauthPersonal = fetch(here.replace(/answer$/, 'personal'), {
+    headers: { accept: json },
+  })
     .then((r) => r.json())
     .then(({ step, data }) => {
       const own = data[step] || {};
@@ -39,7 +41,8 @@
   for (const form of forms) {
     const alerts = form.querySelectorAll('[data-answer-alert]');
     const show = (status) => {
-      for (const alert of alerts) alert.hidden = alert.dataset.answerAlert != status;
+      for (const alert of alerts)
+        alert.hidden = alert.dataset.answerAlert != status;
       busy = false;
     };
     form.addEventListener('submit', async (event) => {
@@ -52,11 +55,14 @@
         const r = await fetch(form.action, {
           method: 'POST',
           headers: { 'content-type': json, accept: json },
-          body: JSON.stringify(form.qauthAnswer?.() ?? Object.fromEntries(new FormData(form))),
+          body: JSON.stringify(
+            form.qauthAnswer?.() ?? Object.fromEntries(new FormData(form))
+          ),
         });
         if (r.ok) {
           const result = await r.json();
-          if (result.result == 'redirect') return location.assign(result.location);
+          if (result.result == 'redirect')
+            return location.assign(result.location);
           const notice = result.interaction?.notice;
           try {
             if (notice) sessionStorage.setItem(key, `${form.action} ${notice}`);
@@ -69,9 +75,12 @@
           if (wait > 90) wait = Math.ceil(wait / 60);
           const text = form.querySelector('[data-wait]');
           if (wait > 0 && text) {
-            text.textContent = new Intl.RelativeTimeFormat(document.documentElement.lang, {
-              numeric: 'auto',
-            }).format(wait, unit);
+            text.textContent = new Intl.RelativeTimeFormat(
+              document.documentElement.lang,
+              {
+                numeric: 'auto',
+              }
+            ).format(wait, unit);
           }
           return show('429');
         } else if (r.status == 503) return show('503');

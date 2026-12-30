@@ -66,7 +66,10 @@ export function hostParts(host: string, registrableDomain: string): HostParts {
   const domain = asciiHost(registrableDomain);
   if (shown === domain) return { prefix: '', registrable: shown };
   if (domain !== '' && shown.endsWith(`.${domain}`)) {
-    return { prefix: shown.slice(0, shown.length - domain.length), registrable: domain };
+    return {
+      prefix: shown.slice(0, shown.length - domain.length),
+      registrable: domain,
+    };
   }
   return { prefix: shown, registrable: '' };
 }
@@ -98,10 +101,18 @@ export function durationText(
   for (const [size, unit] of DURATION_UNITS) {
     const count = Math.floor(left / size);
     left -= count * size;
-    if (count > 0) parts.push(formatNumber(count, { style: 'unit', unit, unitDisplay: 'long' }));
+    if (count > 0)
+      parts.push(
+        formatNumber(count, { style: 'unit', unit, unitDisplay: 'long' })
+      );
   }
   if (parts.length === 0) {
-    parts.push(formatNumber(0, { style: 'unit', unit: 'second', unitDisplay: 'long' }));
+    parts.push(
+      formatNumber(0, { style: 'unit', unit: 'second', unitDisplay: 'long' })
+    );
   }
-  return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(parts);
+  return new Intl.ListFormat(locale, {
+    style: 'long',
+    type: 'conjunction',
+  }).format(parts);
 }

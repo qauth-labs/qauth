@@ -3,18 +3,29 @@ import { EXPERIMENTAL_ITEMS } from '@qauth-labs/shared-stability';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env', () => ({
-  env: { NODE_ENV: 'test', WALLET_FEDERATION_ENABLED: false, PLUGIN_API_ENABLED: false },
+  env: {
+    NODE_ENV: 'test',
+    WALLET_FEDERATION_ENABLED: false,
+    PLUGIN_API_ENABLED: false,
+  },
 }));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
-import { PERMISSION_REGISTRY, withinCallerRealm } from '../../helpers/admin-permissions';
+import {
+  PERMISSION_REGISTRY,
+  withinCallerRealm,
+} from '../../helpers/admin-permissions';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import { scopesOf } from '../change-preview';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { SERVER_INFO_OPERATION_IDS } from './operations';
-import { buildServerInfo, deploymentSwitches, isDeploymentSwitch } from './server-info';
+import {
+  buildServerInfo,
+  deploymentSwitches,
+  isDeploymentSwitch,
+} from './server-info';
 
 /**
  * The server-info operation (#677, ADR-020 §3): a read under
@@ -33,14 +44,19 @@ type Doc = {
 
 /** The admin OpenAPI document with the server-info route alone. */
 async function serverInfoDocument(): Promise<Doc> {
-  const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-    await Promise.all([
-      import('fastify'),
-      import('@fastify/swagger'),
-      import('fastify-type-provider-zod'),
-      import('../openapi-options'),
-      import('../pipeline'),
-    ]);
+  const [
+    { default: Fastify },
+    { default: swagger },
+    zod,
+    { adminOpenapiOptions },
+    pipeline,
+  ] = await Promise.all([
+    import('fastify'),
+    import('@fastify/swagger'),
+    import('fastify-type-provider-zod'),
+    import('../openapi-options'),
+    import('../pipeline'),
+  ]);
   const { serverInfoRoutes } = await import('./routes');
 
   const app = Fastify({ logger: false });
@@ -48,7 +64,10 @@ async function serverInfoDocument(): Promise<Doc> {
     app.setValidatorCompiler(zod.validatorCompiler);
     app.setSerializerCompiler(zod.serializerCompiler);
     await app.register(swagger, adminOpenapiOptions);
-    const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+    const uncounted: AdminRateLimitCheck = async () => ({
+      isAllowed: true,
+      key: 'uncounted',
+    });
     await app.register(pipeline.adminPipeline, {
       registry: OPERATION_REGISTRY,
       refusalsByAddress: uncounted,
@@ -65,7 +84,9 @@ async function serverInfoDocument(): Promise<Doc> {
 }
 
 /** A registry entry, with the fields a test does not care about filled in. */
-function key(overrides: Partial<ConfigKey> & Pick<ConfigKey, 'name'>): ConfigKey {
+function key(
+  overrides: Partial<ConfigKey> & Pick<ConfigKey, 'name'>
+): ConfigKey {
   return {
     tier: 'advanced',
     role: 'deployment',
@@ -93,9 +114,9 @@ describe('the server-info operation (#677)', () => {
       permissions: ['serverInfo.read'],
     });
     expect(PERMISSION_REGISTRY.get('serverInfo.read')?.class).toBe('read');
-    expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual([
-      'qauth:admin:read',
-    ]);
+    expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual(
+      ['qauth:admin:read']
+    );
   });
 
   it('is open to every built-in role that reads in the operator realm, and to no realm-local admin', () => {
@@ -103,10 +124,16 @@ describe('the server-info operation (#677)', () => {
       if (!role.classes.includes('read')) continue;
       expect(role.permissionIds, role.name).toContain('serverInfo.read');
     }
-    expect(PERMISSION_REGISTRY.isOperatorRealmOnly('serverInfo.read')).toBe(true);
+    expect(PERMISSION_REGISTRY.isOperatorRealmOnly('serverInfo.read')).toBe(
+      true
+    );
     const held = new Set(BUILT_IN_ROLES['security-admin'].permissionIds);
-    expect(withinCallerRealm(held, true, PERMISSION_REGISTRY).has('serverInfo.read')).toBe(true);
-    expect(withinCallerRealm(held, false, PERMISSION_REGISTRY).has('serverInfo.read')).toBe(false);
+    expect(
+      withinCallerRealm(held, true, PERMISSION_REGISTRY).has('serverInfo.read')
+    ).toBe(true);
+    expect(
+      withinCallerRealm(held, false, PERMISSION_REGISTRY).has('serverInfo.read')
+    ).toBe(false);
   });
 
   describe('its answer', () => {
@@ -116,7 +143,10 @@ describe('the server-info operation (#677)', () => {
         key({ name: 'GADGETS_ENABLED' }),
       ];
       expect(
-        deploymentSwitches(registry, { WIDGETS_ENABLED: false, GADGETS_ENABLED: true })
+        deploymentSwitches(registry, {
+          WIDGETS_ENABLED: false,
+          GADGETS_ENABLED: true,
+        })
       ).toEqual([
         {
           name: 'WIDGETS_ENABLED',
@@ -136,11 +166,18 @@ describe('the server-info operation (#677)', () => {
     it('lists no secret, no realm seed, no development key and nothing but an on/off switch', () => {
       const registry = [
         key({ name: 'SECRET_ENABLED', secret: true }),
-        key({ name: 'SEED_ENABLED', role: 'realm-seed', seeds: 'widgets.enabled' }),
+        key({
+          name: 'SEED_ENABLED',
+          role: 'realm-seed',
+          seeds: 'widgets.enabled',
+        }),
         key({ name: 'DEV_ENABLED', developmentOnly: true }),
         key({ name: 'WIDGET_COUNT', default: '3' }),
         key({ name: 'WIDGET_HOST', default: null }),
-        key({ name: 'COMPUTED_ENABLED', default: { computed: 'on in production' } }),
+        key({
+          name: 'COMPUTED_ENABLED',
+          default: { computed: 'on in production' },
+        }),
       ];
       const config = {
         SECRET_ENABLED: true,
@@ -157,20 +194,29 @@ describe('the server-info operation (#677)', () => {
     it('leaves out a switch the parsed configuration does not hold as a boolean', () => {
       const registry = [key({ name: 'WIDGETS_ENABLED' })];
       expect(deploymentSwitches(registry, {})).toEqual([]);
-      expect(deploymentSwitches(registry, { WIDGETS_ENABLED: 'true' })).toEqual([]);
+      expect(deploymentSwitches(registry, { WIDGETS_ENABLED: 'true' })).toEqual(
+        []
+      );
     });
 
     it("lists the registry's own switches, none of them a secret", () => {
       const switches = CONFIG_KEY_REGISTRY.filter(isDeploymentSwitch);
       expect(switches.map((entry) => entry.name)).toEqual(
-        expect.arrayContaining(['WEBAUTHN_ENABLED', 'ADMIN_API_ENABLED', 'DPOP_ENABLED'])
+        expect.arrayContaining([
+          'WEBAUTHN_ENABLED',
+          'ADMIN_API_ENABLED',
+          'DPOP_ENABLED',
+        ])
       );
       expect(switches.every((entry) => !entry.secret)).toBe(true);
     });
 
     it('carries the version and each experimental feature with its docs link', () => {
-      const item = EXPERIMENTAL_ITEMS.find((entry) => entry.id === 'plugin-api');
-      if (item === undefined) throw new Error('plugin-api is missing from the registry');
+      const item = EXPERIMENTAL_ITEMS.find(
+        (entry) => entry.id === 'plugin-api'
+      );
+      if (item === undefined)
+        throw new Error('plugin-api is missing from the registry');
       const info = buildServerInfo({
         version: '0.4.0',
         registry: [],
@@ -185,7 +231,9 @@ describe('the server-info operation (#677)', () => {
             feature: 'plugin-api',
             title: item.title,
             description: item.description,
-            docs: expect.stringMatching(/^https:\/\/docs\.qauth\.dev\/.+#plugin-api$/),
+            docs: expect.stringMatching(
+              /^https:\/\/docs\.qauth\.dev\/.+#plugin-api$/
+            ),
           },
         ],
       });
@@ -209,8 +257,11 @@ describe('the server-info operation (#677)', () => {
       expect(document.components?.schemas?.['AdminServerInfo']).toMatchObject({
         required: ['version', 'switches', 'experimental'],
       });
-      const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const { checkApiConventions } =
+        await import('../../api-conventions/openapi-conventions');
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(1);
     });

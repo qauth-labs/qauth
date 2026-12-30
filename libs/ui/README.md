@@ -126,7 +126,12 @@ const host: AppHost = {
 FormatJS's `intl-messageformat` formats the messages on the server, with no client script.
 
 ```tsx
-import { I18nProvider, resolveLocale, textDirection, useTranslator } from '@qauth-labs/ui/i18n';
+import {
+  I18nProvider,
+  resolveLocale,
+  textDirection,
+  useTranslator,
+} from '@qauth-labs/ui/i18n';
 
 // On the server, per request: the person's choice, Accept-Language, the realm's default, English.
 const locale = resolveLocale({
@@ -287,7 +292,15 @@ This library is part of the QAuth monorepo and is automatically available to
 other projects within the workspace.
 
 ```tsx
-import { Button, Card, CardHeader, CardTitle, Input, Label, FormField } from '@qauth-labs/ui';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
+  FormField,
+} from '@qauth-labs/ui';
 import { Checkbox, Dialog, Select } from '@qauth-labs/ui/interactive';
 ```
 
@@ -315,7 +328,13 @@ import { Button } from '@qauth-labs/ui';
 ### Card
 
 ```tsx
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@qauth-labs/ui';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from '@qauth-labs/ui';
 
 <Card>
   <CardHeader>
@@ -353,8 +372,17 @@ precedence over `helperText` and renders in the error color.
 ```tsx
 import { FormField, Input } from '@qauth-labs/ui';
 
-<FormField label="Email" htmlFor="email" error={errors.email} helperText="We'll never share it.">
-  <Input id="email" type="email" aria-invalid={errors.email ? 'true' : undefined} />
+<FormField
+  label="Email"
+  htmlFor="email"
+  error={errors.email}
+  helperText="We'll never share it."
+>
+  <Input
+    id="email"
+    type="email"
+    aria-invalid={errors.email ? 'true' : undefined}
+  />
 </FormField>;
 ```
 
@@ -470,8 +498,8 @@ ceremony page.
 <CopyField label="Client ID" value={client.clientId} />
 ```
 
-A read-only value with a copy button named "Copy <label>"; a copy is announced. The value renders
-on the server; the button needs JavaScript and a secure context.
+A read-only value with a copy button named "Copy <label>", its visible text and then the label; a
+copy is announced. The value renders on the server; the button needs JavaScript and a secure context.
 
 ### Checkbox and Switch
 

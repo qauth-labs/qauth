@@ -34,7 +34,11 @@ export const INTERACTION_PURPOSES = [
 ] as const;
 
 /** What one processed answer led to. */
-export const INTERACTION_ANSWER_OUTCOMES = ['next_step', 'authenticated', 'finished'] as const;
+export const INTERACTION_ANSWER_OUTCOMES = [
+  'next_step',
+  'authenticated',
+  'finished',
+] as const;
 
 /** Why an interaction ended without being finished. */
 export const INTERACTION_CANCEL_REASONS = ['user', 'user_switch'] as const;

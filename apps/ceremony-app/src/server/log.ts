@@ -9,9 +9,15 @@
  */
 export type LogLevel = 'info' | 'warn' | 'error';
 
-export type LogFields = Readonly<Record<string, string | number | boolean | undefined>>;
+export type LogFields = Readonly<
+  Record<string, string | number | boolean | undefined>
+>;
 
-export type Logger = (level: LogLevel, message: string, fields?: LogFields) => void;
+export type Logger = (
+  level: LogLevel,
+  message: string,
+  fields?: LogFields
+) => void;
 
 /** The longest string a field keeps; the rest is cut, so a request cannot flood the log. */
 const FIELD_MAX = 256;

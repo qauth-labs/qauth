@@ -86,21 +86,26 @@ let referenced: Set<string> | undefined;
 
 /** A TypeScript identifier for a component: already PascalCase in the document. */
 function typeName(ref: string): string {
-  if (!ref.startsWith(SCHEMA_REF)) throw new Error(`unsupported reference ${ref}`);
+  if (!ref.startsWith(SCHEMA_REF))
+    throw new Error(`unsupported reference ${ref}`);
   const name = ref.slice(SCHEMA_REF.length);
-  if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) throw new Error(`not a type name: ${name}`);
+  if (!/^[A-Z][A-Za-z0-9]*$/.test(name))
+    throw new Error(`not a type name: ${name}`);
   referenced?.add(name);
   return name;
 }
 
 const literal = (value: unknown): string => {
-  if (typeof value === 'string') return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value === 'string')
+    return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value);
   throw new Error(`unsupported literal ${JSON.stringify(value)}`);
 };
 
 /** A property key: bare when it is an identifier, quoted otherwise. */
-const key = (name: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : literal(name));
+const key = (name: string) =>
+  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : literal(name);
 
 /** The text of a doc comment: its first paragraph, on one line, unable to close the comment. */
 const commentText = (description: string) =>
@@ -118,13 +123,16 @@ function docComment(description: unknown, indent = ''): string {
 function assertKnownKeywords(schema: Schema, at: string): void {
   for (const keyword of Object.keys(schema)) {
     if (!TYPE_KEYWORDS.has(keyword) && !NON_TYPE_KEYWORDS.has(keyword)) {
-      throw new Error(`${at}: the generator does not know the keyword ${keyword}`);
+      throw new Error(
+        `${at}: the generator does not know the keyword ${keyword}`
+      );
     }
   }
 }
 
 /** Whether `schema` has no type keyword: it accepts any JSON value. */
-const isAnyValue = (schema: Schema) => Object.keys(schema).every((k) => NON_TYPE_KEYWORDS.has(k));
+const isAnyValue = (schema: Schema) =>
+  Object.keys(schema).every((k) => NON_TYPE_KEYWORDS.has(k));
 
 /** The TypeScript type of one JSON Schema `type` value. */
 function primitiveType(schema: Schema, type: unknown, at: string): string {
@@ -149,7 +157,9 @@ function primitiveType(schema: Schema, type: unknown, at: string): string {
     case 'object':
       return objectType(schema, at, '');
     default:
-      throw new Error(`${at}: the generator cannot type ${JSON.stringify(schema)}`);
+      throw new Error(
+        `${at}: the generator cannot type ${JSON.stringify(schema)}`
+      );
   }
 }
 
@@ -162,20 +172,29 @@ export function typeOf(schema: Schema, at: string): string {
   if (isAnyValue(schema)) return 'unknown';
   if (typeof schema['$ref'] === 'string') return typeName(schema['$ref']);
   if ('const' in schema) return literal(schema['const']);
-  if (Array.isArray(schema['enum'])) return schema['enum'].map(literal).join(' | ');
+  if (Array.isArray(schema['enum']))
+    return schema['enum'].map(literal).join(' | ');
   if (Array.isArray(schema['x-extensible-enum'])) {
     return `${schema['x-extensible-enum'].map(literal).join(' | ')} | (string & {})`;
   }
   const anyOf = schema['anyOf'];
   if (anyOf !== undefined) {
-    if (!Array.isArray(anyOf) || anyOf.length === 0) throw new Error(`${at}: anyOf needs members`);
-    if (schema['type'] !== undefined) throw new Error(`${at}: anyOf beside type is not read`);
-    const members = anyOf.map((member, index) => typeOf(member as Schema, `${at}.anyOf[${index}]`));
+    if (!Array.isArray(anyOf) || anyOf.length === 0)
+      throw new Error(`${at}: anyOf needs members`);
+    if (schema['type'] !== undefined)
+      throw new Error(`${at}: anyOf beside type is not read`);
+    const members = anyOf.map((member, index) =>
+      typeOf(member as Schema, `${at}.anyOf[${index}]`)
+    );
     return [...new Set(members)].join(' | ');
   }
   const type = schema['type'];
   if (Array.isArray(type)) {
-    if (type.length !== 2 || type[1] !== 'null' || typeof type[0] !== 'string') {
+    if (
+      type.length !== 2 ||
+      type[1] !== 'null' ||
+      typeof type[0] !== 'string'
+    ) {
       throw new Error(`${at}: a list of types is read only as [type, 'null']`);
     }
     return `${primitiveType(schema, type[0], at)} | null`;
@@ -200,10 +219,16 @@ function objectType(schema: Schema, at: string, indent: string): string {
     const valueType = typeOf(additional as Schema, `${at}[key]`);
     if (lines.length > 0 && valueType !== 'unknown') {
       // An index signature must admit every declared member's type.
-      throw new Error(`${at}: named members beside a typed additionalProperties are not read`);
+      throw new Error(
+        `${at}: named members beside a typed additionalProperties are not read`
+      );
     }
     lines.push(`${indent}  [key: string]: ${valueType};`);
-  } else if (additional !== undefined && additional !== false && additional !== true) {
+  } else if (
+    additional !== undefined &&
+    additional !== false &&
+    additional !== true
+  ) {
     throw new Error(`${at}: additionalProperties is a schema or a boolean`);
   }
   if (lines.length === 0) return 'Record<string, never>';
@@ -242,7 +267,10 @@ interface OperationObject {
     readonly required?: boolean;
     readonly content: Record<string, { readonly schema: Schema }>;
   };
-  readonly responses: Record<string, { readonly content?: Record<string, { schema: Schema }> }>;
+  readonly responses: Record<
+    string,
+    { readonly content?: Record<string, { schema: Schema }> }
+  >;
   readonly 'x-qauth-class'?: string;
 }
 
@@ -259,14 +287,22 @@ const HTTP_METHODS = new Set(['get', 'put', 'post', 'delete', 'patch']);
 export function operationsOf(document: Schema): OperationEntry[] {
   const entries: OperationEntry[] = [];
   const seen = new Set<string>();
-  const paths = document['paths'] as Record<string, Record<string, OperationObject>>;
+  const paths = document['paths'] as Record<
+    string,
+    Record<string, OperationObject>
+  >;
   for (const [path, item] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(item)) {
       if (!HTTP_METHODS.has(method))
         throw new Error(`${path}: the generator does not read ${method}`);
       const id = operation.operationId;
-      if (typeof id !== 'string' || !/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(id)) {
-        throw new Error(`${method.toUpperCase()} ${path}: not an operation id: ${String(id)}`);
+      if (
+        typeof id !== 'string' ||
+        !/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(id)
+      ) {
+        throw new Error(
+          `${method.toUpperCase()} ${path}: not an operation id: ${String(id)}`
+        );
       }
       if (seen.has(id)) throw new Error(`${id}: two operations share the id`);
       seen.add(id);
@@ -284,16 +320,25 @@ function bodyMedia(entry: OperationEntry) {
   const content = entry.operation.requestBody?.content;
   if (content === undefined) return undefined;
   const media = Object.entries(content);
-  if (media.length !== 1) throw new Error(`${entry.id}: a request body has one media type`);
+  if (media.length !== 1)
+    throw new Error(`${entry.id}: a request body has one media type`);
   const [[mediaType, { schema }]] = media as [[string, { schema: Schema }]];
   if (!/^application\/(?:[a-z0-9.+-]+\+)?json$/.test(mediaType)) {
     throw new Error(`${entry.id}: the request body is not JSON (${mediaType})`);
   }
-  return { mediaType, schema, required: entry.operation.requestBody?.required === true };
+  return {
+    mediaType,
+    schema,
+    required: entry.operation.requestBody?.required === true,
+  };
 }
 
 /** A member of the request object: the parameters of one location, or the body. */
-function parameterMember(id: string, name: string, parameters: Parameter[]): string | undefined {
+function parameterMember(
+  id: string,
+  name: string,
+  parameters: Parameter[]
+): string | undefined {
   if (parameters.length === 0) return undefined;
   const fields = parameters.map(
     (parameter) =>
@@ -307,7 +352,11 @@ function parameterMember(id: string, name: string, parameters: Parameter[]): str
 function requestType(entry: OperationEntry): string {
   const { id, operation } = entry;
   const body = bodyMedia(entry);
-  if (!parametersIn(operation, 'path').some((parameter) => parameter.name === 'realmId')) {
+  if (
+    !parametersIn(operation, 'path').some(
+      (parameter) => parameter.name === 'realmId'
+    )
+  ) {
     // Every admin path names the realm it acts on; an approval is filed in it.
     throw new Error(`${id}: an admin operation names its realm in the path`);
   }
@@ -324,19 +373,24 @@ function requestType(entry: OperationEntry): string {
 
 /** The statuses of a successful answer: 2xx. */
 const successStatuses = (entry: OperationEntry) =>
-  Object.keys(entry.operation.responses).filter((status) => /^2\d\d$/.test(status));
+  Object.keys(entry.operation.responses).filter((status) =>
+    /^2\d\d$/.test(status)
+  );
 
 /** The type of a successful answer's body: a union over the 2xx statuses, `undefined` when one has none. */
 function dataType(entry: OperationEntry): string {
   const { id, operation } = entry;
   const statuses = successStatuses(entry);
-  if (statuses.length === 0) throw new Error(`${id}: no successful answer is declared`);
+  if (statuses.length === 0)
+    throw new Error(`${id}: no successful answer is declared`);
   const types = statuses.flatMap((status) => {
     const media = Object.entries(operation.responses[status]?.content ?? {});
     if (media.length === 0) return ['undefined'];
     return media.map(([mediaType, { schema }]) => {
       if (!/^application\/(?:[a-z0-9.+-]+\+)?json$/.test(mediaType)) {
-        throw new Error(`${id}.${status}: the answer is not JSON (${mediaType})`);
+        throw new Error(
+          `${id}.${status}: the answer is not JSON (${mediaType})`
+        );
       }
       return typeOf(schema, `${id}.${status}`);
     });
@@ -344,29 +398,37 @@ function dataType(entry: OperationEntry): string {
   return [...new Set(types)].join(' | ');
 }
 
-const isSecurity = (entry: OperationEntry) => entry.operation['x-qauth-class'] === 'security';
+const isSecurity = (entry: OperationEntry) =>
+  entry.operation['x-qauth-class'] === 'security';
 
 /**
  * Whether `entry` answers a stream's page: an object whose `nextCursor` is
  * required and never `null`, so its pages have no last one (`events.list`).
  * Every other list's last page names a `null` cursor.
  */
-export function isStream(entry: OperationEntry, components: Record<string, Schema>): boolean {
-  return Object.values(entry.operation.responses['200']?.content ?? {}).some(({ schema }) => {
-    const ref = schema['$ref'];
-    const page =
-      typeof ref === 'string' && ref.startsWith(SCHEMA_REF)
-        ? components[ref.slice(SCHEMA_REF.length)]
-        : schema;
-    const required = page?.['required'];
-    const cursor = (page?.['properties'] as Record<string, Schema> | undefined)?.['nextCursor'];
-    return (
-      cursor !== undefined &&
-      Array.isArray(required) &&
-      required.includes('nextCursor') &&
-      cursor['type'] === 'string'
-    );
-  });
+export function isStream(
+  entry: OperationEntry,
+  components: Record<string, Schema>
+): boolean {
+  return Object.values(entry.operation.responses['200']?.content ?? {}).some(
+    ({ schema }) => {
+      const ref = schema['$ref'];
+      const page =
+        typeof ref === 'string' && ref.startsWith(SCHEMA_REF)
+          ? components[ref.slice(SCHEMA_REF.length)]
+          : schema;
+      const required = page?.['required'];
+      const cursor = (
+        page?.['properties'] as Record<string, Schema> | undefined
+      )?.['nextCursor'];
+      return (
+        cursor !== undefined &&
+        Array.isArray(required) &&
+        required.includes('nextCursor') &&
+        cursor['type'] === 'string'
+      );
+    }
+  );
 }
 
 function operationType(entry: OperationEntry): string {
@@ -384,7 +446,9 @@ function operationType(entry: OperationEntry): string {
 function pathPatterns(entry: OperationEntry): string {
   const entries = parametersIn(entry.operation, 'path').flatMap((parameter) => {
     const pattern = parameter.schema['pattern'];
-    return typeof pattern === 'string' ? [`${key(parameter.name)}: ${literal(pattern)}`] : [];
+    return typeof pattern === 'string'
+      ? [`${key(parameter.name)}: ${literal(pattern)}`]
+      : [];
   });
   return `{ ${entries.join(', ')} }`;
 }
@@ -396,7 +460,9 @@ function operationInfo(entry: OperationEntry): string {
   const { id, method, path, operation } = entry;
   const body = bodyMedia(entry);
   const success = successStatuses(entry);
-  const empty = success.filter((status) => operation.responses[status]?.content === undefined);
+  const empty = success.filter(
+    (status) => operation.responses[status]?.content === undefined
+  );
   return `  ${literal(id)}: { method: ${literal(method)}, path: ${literal(path)}, pathParameters: ${names(
     parametersIn(operation, 'path')
   )}, pathPatterns: ${pathPatterns(entry)}, query: ${names(parametersIn(operation, 'query'))}, headers: ${names(
@@ -422,7 +488,9 @@ export function operationTree(entries: readonly OperationEntry[]): Tree {
   for (const entry of entries) {
     const segments = entry.id.split('.');
     if (CLIENT_MEMBERS.has(segments[0] as string)) {
-      throw new Error(`${entry.id}: ${segments[0]} is a member of the client itself`);
+      throw new Error(
+        `${entry.id}: ${segments[0]} is a member of the client itself`
+      );
     }
     let node = root;
     for (const segment of segments.slice(0, -1)) {
@@ -442,13 +510,16 @@ export function operationTree(entries: readonly OperationEntry[]): Tree {
 
 function methodComment(entry: OperationEntry, indent: string): string {
   const { id, operation } = entry;
-  const lines = [`${operation.summary ? commentText(operation.summary) : id}: \`${id}\`.`];
+  const lines = [
+    `${operation.summary ? commentText(operation.summary) : id}: \`${id}\`.`,
+  ];
   if (isSecurity(entry)) {
     lines.push(
       'A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.'
     );
   }
-  if (operation.deprecated === true) lines.push('@deprecated The API deprecates this operation.');
+  if (operation.deprecated === true)
+    lines.push('@deprecated The API deprecates this operation.');
   return `${indent}/**\n${lines.map((line) => `${indent} * ${line}`).join(`\n${indent} *\n`)}\n${indent} */\n`;
 }
 
@@ -474,7 +545,11 @@ export interface GeneratedPaths {
   readonly operations: string;
 }
 
-const header = (info: { title: string; version: string }, source: string, what: string) => `/**
+const header = (
+  info: { title: string; version: string },
+  source: string,
+  what: string
+) => `/**
  * ${what} of the ${info.title} ${info.version}, generated from
  * \`${source}\` by
  * \`pnpm exec nx run admin:generate\`. Do not edit it by hand: the tests fail
@@ -487,12 +562,15 @@ export function renderClient(
   source: string
 ): { readonly types: string; readonly operations: string } {
   const info = document['info'] as { title: string; version: string };
-  const components = (document['components'] as { schemas: Record<string, Schema> }).schemas;
+  const components = (
+    document['components'] as { schemas: Record<string, Schema> }
+  ).schemas;
   const operations = operationsOf(document);
 
-  const types = `${[header(info, source, 'The types'), ...componentDeclarations(components)].join(
-    '\n\n'
-  )}\n`;
+  const types = `${[
+    header(info, source, 'The types'),
+    ...componentDeclarations(components),
+  ].join('\n\n')}\n`;
 
   referenced = new Set();
   const body = [
@@ -529,7 +607,9 @@ export type AdminOperationFunctions = ReturnType<typeof operationFunctions>;`,
     header(info, source, 'The operations'),
     [
       `import type { CallInit, OperationCaller, SecurityCallInit } from '../lib/types.js';`,
-      ...(used.length === 0 ? [] : [`import type { ${used.join(', ')} } from './admin-types.js';`]),
+      ...(used.length === 0
+        ? []
+        : [`import type { ${used.join(', ')} } from './admin-types.js';`]),
     ].join('\n'),
     ...body,
   ];

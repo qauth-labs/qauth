@@ -1,4 +1,7 @@
-import { manifestSchema, parseManifest } from '@qauth-labs/infra-db/seed-manifest';
+import {
+  manifestSchema,
+  parseManifest,
+} from '@qauth-labs/infra-db/seed-manifest';
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
 import { PRIVATE_JWK_MEMBERS } from '@qauth-labs/shared-validation';
 import { assert, describe, expect, it } from 'vitest';
@@ -65,48 +68,61 @@ describe('the fixtures (#515)', () => {
   const expected = invalidExpectations();
 
   it('says where every invalid fixture fails, and has no expectation without a fixture', () => {
-    expect(Object.keys(expected).sort()).toEqual(fixtures('invalid').map(({ name }) => name));
+    expect(Object.keys(expected).sort()).toEqual(
+      fixtures('invalid').map(({ name }) => name)
+    );
   });
 
-  it.each(fixtures('invalid'))('refuses invalid/$name at the expected path', ({ name, value }) => {
-    const expectation = expected[name];
-    assert.isDefined(expectation);
-    const issues = issuesOf(value);
-    expect(
-      issues.some(
-        (issue) =>
-          JSON.stringify(issue.path) === JSON.stringify(expectation.path) &&
-          issue.message.includes(expectation.message)
-      ),
-      `${name}: ${JSON.stringify(issues, null, 2)}`
-    ).toBe(true);
-  });
+  it.each(fixtures('invalid'))(
+    'refuses invalid/$name at the expected path',
+    ({ name, value }) => {
+      const expectation = expected[name];
+      assert.isDefined(expectation);
+      const issues = issuesOf(value);
+      expect(
+        issues.some(
+          (issue) =>
+            JSON.stringify(issue.path) === JSON.stringify(expectation.path) &&
+            issue.message.includes(expectation.message)
+        ),
+        `${name}: ${JSON.stringify(issues, null, 2)}`
+      ).toBe(true);
+    }
+  );
 });
 
 describe('a seed manifest (CFG-12)', () => {
   // Acceptance criterion: today's seed manifest example files parse as realm
   // files. Each is a valid manifest too, so the fixture is a real manifest.
   const manifests = [
-    ...SHIPPED_SEED_MANIFESTS.map((path) => ({ name: path, value: readRepoJson(path) })),
+    ...SHIPPED_SEED_MANIFESTS.map((path) => ({
+      name: path,
+      value: readRepoJson(path),
+    })),
     ...fixtures('seed-manifests'),
   ];
 
-  it.each(manifests)('$name is a valid manifest and a valid realm file', ({ value }) => {
-    expect(() => parseManifest(value)).not.toThrow();
-    expect(() => parseRealmFile(value)).not.toThrow();
-  });
+  it.each(manifests)(
+    '$name is a valid manifest and a valid realm file',
+    ({ value }) => {
+      expect(() => parseManifest(value)).not.toThrow();
+      expect(() => parseRealmFile(value)).not.toThrow();
+    }
+  );
 
   it('keeps every member the manifest gives a section', () => {
     for (const { value } of manifests) {
       const manifest = parseManifest(value) as Record<string, unknown>;
       const file = parseRealmFile(value) as unknown as Record<string, unknown>;
-      for (const [key, section] of Object.entries(manifest)) expect(file[key]).toEqual(section);
+      for (const [key, section] of Object.entries(manifest))
+        expect(file[key]).toEqual(section);
     }
   });
 
   it('carries every section of the manifest', () => {
     const fileKeys = Object.keys(realmFileSchema().shape);
-    for (const key of Object.keys(manifestSchema.shape)) expect(fileKeys).toContain(key);
+    for (const key of Object.keys(manifestSchema.shape))
+      expect(fileKeys).toContain(key);
   });
 });
 
@@ -121,20 +137,27 @@ describe('the top-level keys', () => {
   it('give each section the schema it declares', () => {
     const shape = realmFileSchema().shape as Record<string, z.ZodType>;
     for (const section of REALM_FILE_SECTIONS) {
-      const optional = shape[section.name] as unknown as { unwrap(): z.ZodType };
+      const optional = shape[section.name] as unknown as {
+        unwrap(): z.ZodType;
+      };
       const value = optional.unwrap();
       const declared =
-        section.kind === 'list' ? (value as unknown as { element: z.ZodType }).element : value;
+        section.kind === 'list'
+          ? (value as unknown as { element: z.ZodType }).element
+          : value;
       expect(declared, section.name).toBe(section.schema());
     }
   });
 
   it('take the format by default and refuse another one, naming both', () => {
     expect(parseRealmFile({ realm: 'master' }).format).toBe(REALM_FILE_FORMAT);
-    expect(parseRealmFile({ format: REALM_FILE_FORMAT, realm: 'master' }).format).toBe(
-      REALM_FILE_FORMAT
-    );
-    const [issue] = issuesOf({ format: 'urn:qauth:realm-file:v2', realm: 'master' });
+    expect(
+      parseRealmFile({ format: REALM_FILE_FORMAT, realm: 'master' }).format
+    ).toBe(REALM_FILE_FORMAT);
+    const [issue] = issuesOf({
+      format: 'urn:qauth:realm-file:v2',
+      realm: 'master',
+    });
     assert.isDefined(issue);
     expect(issue.path).toEqual(['format']);
     expect(issue.message).toContain(REALM_FILE_FORMAT);
@@ -166,7 +189,9 @@ describe('the top-level keys', () => {
 
   it('need the realm, a name of one character at least', () => {
     expect(issuesOf({}).map(({ path }) => path)).toEqual([['realm']]);
-    expect(issuesOf({ realm: '' }).map(({ path }) => path)).toEqual([['realm']]);
+    expect(issuesOf({ realm: '' }).map(({ path }) => path)).toEqual([
+      ['realm'],
+    ]);
     expect(() => parseRealmFile({ realm: 'master' })).not.toThrow();
   });
 
@@ -180,19 +205,26 @@ describe('the top-level keys', () => {
 describe('a secret value', () => {
   // Acceptance criterion: a file with client_secret or a private JWK member
   // is rejected.
-  it.each(['clients', 'cimd_clients'])('is refused as a client_secret of a %s entry', (name) => {
-    const entry =
-      name === 'clients'
-        ? { ...client, client_secret: 'value' }
-        : { client_id: 'https://client.example.com/metadata.json', scopes: [], client_secret: 'v' };
-    const issues = issuesOf({ realm: 'master', [name]: [entry] });
-    expect(issues).toEqual([
-      expect.objectContaining({
-        path: [name, 0, 'client_secret'],
-        message: expect.stringContaining('is a secret'),
-      }),
-    ]);
-  });
+  it.each(['clients', 'cimd_clients'])(
+    'is refused as a client_secret of a %s entry',
+    (name) => {
+      const entry =
+        name === 'clients'
+          ? { ...client, client_secret: 'value' }
+          : {
+              client_id: 'https://client.example.com/metadata.json',
+              scopes: [],
+              client_secret: 'v',
+            };
+      const issues = issuesOf({ realm: 'master', [name]: [entry] });
+      expect(issues).toEqual([
+        expect.objectContaining({
+          path: [name, 0, 'client_secret'],
+          message: expect.stringContaining('is a secret'),
+        }),
+      ]);
+    }
+  );
 
   it('is refused as a client_secret of the system client', () => {
     const issues = issuesOf({
@@ -209,24 +241,27 @@ describe('a secret value', () => {
     });
   });
 
-  it.each([...PRIVATE_JWK_MEMBERS])('is refused as the private JWK member %s', (member) => {
-    const issues = issuesOf({
-      realm: 'master',
-      clients: [
-        {
-          ...client,
-          token_endpoint_auth_method: 'private_key_jwt',
-          jwks: { keys: [{ ...publicJwk, [member]: 'AQAB' }] },
-        },
-      ],
-    });
-    expect(issues).toContainEqual(
-      expect.objectContaining({
-        path: ['clients', 0, 'jwks', 'keys', 0],
-        message: expect.stringContaining(`"${member}"`),
-      })
-    );
-  });
+  it.each([...PRIVATE_JWK_MEMBERS])(
+    'is refused as the private JWK member %s',
+    (member) => {
+      const issues = issuesOf({
+        realm: 'master',
+        clients: [
+          {
+            ...client,
+            token_endpoint_auth_method: 'private_key_jwt',
+            jwks: { keys: [{ ...publicJwk, [member]: 'AQAB' }] },
+          },
+        ],
+      });
+      expect(issues).toContainEqual(
+        expect.objectContaining({
+          path: ['clients', 0, 'jwks', 'keys', 0],
+          message: expect.stringContaining(`"${member}"`),
+        })
+      );
+    }
+  );
 
   it('is refused in a system client key too', () => {
     const issues = issuesOf({
@@ -242,7 +277,9 @@ describe('a secret value', () => {
   // "Any field annotated as secret": derived from the policy registry, so a
   // secret field another area registers is refused the same way.
   it('is refused for every secret field of the policies, and its <name>Set flag with it', () => {
-    const secrets = REALM_POLICY_REGISTRY.fields().filter(({ field }) => field.secret);
+    const secrets = REALM_POLICY_REGISTRY.fields().filter(
+      ({ field }) => field.secret
+    );
     expect(secrets.length).toBeGreaterThan(0);
     for (const { path, segments } of secrets) {
       for (const [member, value] of [
@@ -259,7 +296,11 @@ describe('a secret value', () => {
         node[member] = value;
         const issues = issuesOf({ realm: 'master', policies });
         expect(issues, path).toHaveLength(1);
-        expect(issues[0]?.path).toEqual(['policies', ...segments.slice(0, -1), member]);
+        expect(issues[0]?.path).toEqual([
+          'policies',
+          ...segments.slice(0, -1),
+          member,
+        ]);
         expect(issues[0]?.message).toContain(`policies.${path}`);
         expect(issues[0]?.message).toContain('secret');
       }
@@ -274,7 +315,10 @@ describe('a secret value', () => {
     });
     expect(JSON.stringify(result)).not.toContain('top-secret-value');
     try {
-      parseRealmFile({ realm: 'master', clients: [{ ...client, client_secret: 'top-secret' }] });
+      parseRealmFile({
+        realm: 'master',
+        clients: [{ ...client, client_secret: 'top-secret' }],
+      });
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(RealmFileError);
@@ -302,7 +346,11 @@ describe('a URL with a user name or password', () => {
   // A secret of its own: the user information of a URL. Each place a file
   // names a URL, and a string the schema does not read as one.
   it.each([
-    ['a jwks_uri', { clients: [{ ...backend, jwks_uri: credentialed }] }, '/clients/0/jwks_uri'],
+    [
+      'a jwks_uri',
+      { clients: [{ ...backend, jwks_uri: credentialed }] },
+      '/clients/0/jwks_uri',
+    ],
     [
       'a redirect URI',
       { clients: [{ ...client, redirect_uris: [credentialed] }] },
@@ -330,7 +378,11 @@ describe('a URL with a user name or password', () => {
     ],
     [
       'a resource indicator',
-      { resources: [{ resource: credentialed, scopes: [], clients: 'any_client' }] },
+      {
+        resources: [
+          { resource: credentialed, scopes: [], clients: 'any_client' },
+        ],
+      },
       '/resources/0/resource',
     ],
     [
@@ -385,7 +437,11 @@ describe('a URL with a user name or password', () => {
       parseRealmFile({
         realm: 'master',
         clients: [
-          { ...client, name: 'Notes: support@example.com', description: 'mailto:ops@example.com' },
+          {
+            ...client,
+            name: 'Notes: support@example.com',
+            description: 'mailto:ops@example.com',
+          },
         ],
         policies: { mail: { fromAddress: 'no-reply@example.com' } },
       })
@@ -398,14 +454,21 @@ describe('a URL with a user name or password', () => {
     const raw = { realm: 'master', format: { nested: credentialed } };
     const issues = issuesOf(raw);
     expect(issues).toEqual([
-      { path: ['format', 'nested'], pointer: '/format/nested', message: URL_CREDENTIALS_MESSAGE },
+      {
+        path: ['format', 'nested'],
+        pointer: '/format/nested',
+        message: URL_CREDENTIALS_MESSAGE,
+      },
     ]);
     expect(() => parseRealmFile(raw)).not.toThrow(PASSWORD);
   });
 
   it('leaves the issue of an unknown member that holds it, which names only the member', () => {
     const issues = issuesOf({ realm: 'master', extras: { url: credentialed } });
-    expect(issues.map(({ pointer }) => pointer)).toEqual(['/extras', '/extras/url']);
+    expect(issues.map(({ pointer }) => pointer)).toEqual([
+      '/extras',
+      '/extras/url',
+    ]);
     expect(JSON.stringify(issues)).not.toContain(PASSWORD);
   });
 
@@ -413,7 +476,9 @@ describe('a URL with a user name or password', () => {
     let deep: unknown = credentialed;
     for (let level = 0; level < 100_000; level++) deep = [deep];
     expect(urlCredentialPaths(deep)).toHaveLength(1);
-    expect(urlCredentialPaths({ b: [credentialed], a: { c: credentialed } })).toEqual([
+    expect(
+      urlCredentialPaths({ b: [credentialed], a: { c: credentialed } })
+    ).toEqual([
       ['b', 0],
       ['a', 'c'],
     ]);
@@ -424,20 +489,33 @@ describe('a key set', () => {
   // The seed manifest drops a member of `jwks` beside `keys`; a realm file
   // refuses it, so a misspelt `keys` or private keys under another name fail.
   it.each([
-    ['clients', { clients: [{ ...client, token_endpoint_auth_method: 'private_key_jwt' }] }],
+    [
+      'clients',
+      {
+        clients: [{ ...client, token_endpoint_auth_method: 'private_key_jwt' }],
+      },
+    ],
     [
       'system_client',
-      { system_client: { redirect_uris: ['https://portal.example.com/auth/callback'] } },
+      {
+        system_client: {
+          redirect_uris: ['https://portal.example.com/auth/callback'],
+        },
+      },
     ],
   ])('of %s holds keys and nothing else', (name, sections) => {
-    const raw = JSON.parse(JSON.stringify({ realm: 'master', ...sections })) as Record<
-      string,
-      unknown
-    >;
-    const holder = (
-      name === 'clients' ? (raw['clients'] as unknown[])[0] : raw['system_client']
+    const raw = JSON.parse(
+      JSON.stringify({ realm: 'master', ...sections })
     ) as Record<string, unknown>;
-    holder['jwks'] = { keys: [publicJwk], private_keys: [{ ...publicJwk, d: 'secret' }] };
+    const holder = (
+      name === 'clients'
+        ? (raw['clients'] as unknown[])[0]
+        : raw['system_client']
+    ) as Record<string, unknown>;
+    holder['jwks'] = {
+      keys: [publicJwk],
+      private_keys: [{ ...publicJwk, d: 'secret' }],
+    };
     const prefix = name === 'clients' ? ['clients', 0] : ['system_client'];
     const issues = issuesOf(raw);
     expect(issues).toEqual([
@@ -468,25 +546,34 @@ describe('the clients sections', () => {
       max_agent_mode: 'readonly',
       jwks_uri: 'https://notes.example.com/.well-known/jwks.json',
     };
-    expect(parseRealmFile({ realm: 'master', clients: [entry] }).clients).toEqual([entry]);
+    expect(
+      parseRealmFile({ realm: 'master', clients: [entry] }).clients
+    ).toEqual([entry]);
     expect(() =>
       parseRealmFile({
         realm: 'master',
-        clients: [{ ...entry, jwks_uri: undefined, jwks: { keys: [publicJwk] } }],
+        clients: [
+          { ...entry, jwks_uri: undefined, jwks: { keys: [publicJwk] } },
+        ],
       })
     ).not.toThrow();
   });
 
   it.each(CLIENT_ENVIRONMENTS)('take the environment %s', (environment) => {
-    const file = parseRealmFile({ realm: 'master', clients: [{ ...client, environment }] });
+    const file = parseRealmFile({
+      realm: 'master',
+      clients: [{ ...client, environment }],
+    });
     expect(file.clients?.[0]?.environment).toBe(environment);
   });
 
   it('leave the environment out when the entry does: production, the column default', () => {
-    expect(parseRealmFile({ realm: 'master', clients: [client] }).clients?.[0]).not.toHaveProperty(
-      'environment'
+    expect(
+      parseRealmFile({ realm: 'master', clients: [client] }).clients?.[0]
+    ).not.toHaveProperty('environment');
+    expect(CLIENT_ENVIRONMENTS[CLIENT_ENVIRONMENTS.length - 1]).toBe(
+      'production'
     );
-    expect(CLIENT_ENVIRONMENTS[CLIENT_ENVIRONMENTS.length - 1]).toBe('production');
   });
 
   it("keep the seed manifest's rules between members", () => {
@@ -494,7 +581,9 @@ describe('the clients sections', () => {
       realm: 'master',
       clients: [{ ...client, token_endpoint_auth_method: 'private_key_jwt' }],
     });
-    expect(issues[0]).toMatchObject({ path: ['clients', 0, 'token_endpoint_auth_method'] });
+    expect(issues[0]).toMatchObject({
+      path: ['clients', 0, 'token_endpoint_auth_method'],
+    });
   });
 
   it('refuse a typo of a member as an unknown field', () => {
@@ -512,7 +601,10 @@ describe('the clients sections', () => {
 
   it('refuse what marks a client as developer-owned or dynamically registered', () => {
     for (const member of ['developer_id', 'dynamic_registered_at']) {
-      const [issue] = issuesOf({ realm: 'master', clients: [{ ...client, [member]: 'x' }] });
+      const [issue] = issuesOf({
+        realm: 'master',
+        clients: [{ ...client, [member]: 'x' }],
+      });
       assert.isDefined(issue);
       expect(issue.message).toContain('operator-managed clients only');
     }
@@ -522,7 +614,9 @@ describe('the clients sections', () => {
 describe('natural keys', () => {
   it('name each section that has one, and only policies has none', () => {
     expect(
-      Object.fromEntries(REALM_FILE_SECTIONS.map(({ name, naturalKey }) => [name, naturalKey]))
+      Object.fromEntries(
+        REALM_FILE_SECTIONS.map(({ name, naturalKey }) => [name, naturalKey])
+      )
     ).toEqual({
       policies: undefined,
       clients: 'client_id',
@@ -586,7 +680,11 @@ describe('natural keys', () => {
         realm: 'master',
         scopes: [
           { scope: 'openid', text: { en: 'Prove who you are' } },
-          { scope: 'agent:exec', text: { en: 'Act for you' }, clients: 'any_client' },
+          {
+            scope: 'agent:exec',
+            text: { en: 'Act for you' },
+            clients: 'any_client',
+          },
           {
             scope: 'notes:read',
             text: { en: 'Read your notes', de: 'Deine Notizen lesen' },
@@ -614,29 +712,51 @@ describe('natural keys', () => {
         message: expect.stringContaining('is listed at scopes.0 already'),
       }),
     ]);
-    for (const scope of ['notes:*', 'notes:{id}', 'qauth:admin:write', 'Agent:readonly', '']) {
-      expect(issuesOf({ realm: 'master', scopes: [{ scope, text }] }), scope).toEqual([
-        expect.objectContaining({ path: ['scopes', 0, 'scope'] }),
-      ]);
+    for (const scope of [
+      'notes:*',
+      'notes:{id}',
+      'qauth:admin:write',
+      'Agent:readonly',
+      '',
+    ]) {
+      expect(
+        issuesOf({ realm: 'master', scopes: [{ scope, text }] }),
+        scope
+      ).toEqual([expect.objectContaining({ path: ['scopes', 0, 'scope'] })]);
     }
     expect(
-      issuesOf({ realm: 'master', scopes: [{ scope: 'email', text, sensitive: true }] })
+      issuesOf({
+        realm: 'master',
+        scopes: [{ scope: 'email', text, sensitive: true }],
+      })
     ).toEqual([expect.objectContaining({ path: ['scopes', 0, 'sensitive'] })]);
     expect(
-      issuesOf({ realm: 'master', scopes: [{ scope: 'email', text, clients: ['web'] }] })
+      issuesOf({
+        realm: 'master',
+        scopes: [{ scope: 'email', text, clients: ['web'] }],
+      })
     ).toEqual([expect.objectContaining({ path: ['scopes', 0, 'clients'] })]);
     expect(
-      issuesOf({ realm: 'master', scopes: [{ scope: 'notes:read', text: { de: 'x' } }] })
+      issuesOf({
+        realm: 'master',
+        scopes: [{ scope: 'notes:read', text: { de: 'x' } }],
+      })
     ).toHaveLength(1);
     expect(
-      issuesOf({ realm: 'master', scopes: [{ scope: 'notes:read', text, system: true }] })
+      issuesOf({
+        realm: 'master',
+        scopes: [{ scope: 'notes:read', text, system: true }],
+      })
     ).toHaveLength(1);
   });
 
   it('refuse a group listed twice, and a role listed twice in one group', () => {
-    expect(issuesOf({ realm: 'master', groups: [{ group: 'Staff' }, { group: 'Staff' }] })).toEqual(
-      [expect.objectContaining({ path: ['groups', 1, 'group'] })]
-    );
+    expect(
+      issuesOf({
+        realm: 'master',
+        groups: [{ group: 'Staff' }, { group: 'Staff' }],
+      })
+    ).toEqual([expect.objectContaining({ path: ['groups', 1, 'group'] })]);
     expect(
       issuesOf({
         realm: 'master',
@@ -660,21 +780,40 @@ describe('natural keys', () => {
       { groups: [{ group: 'Staff', members: ['alice'] }] },
       { groups: [{ group: 'Staff', parent: 'Everyone' }] },
       { groups: [{ group: 'Staff', subGroups: [] }] },
-      { groups: [{ group: 'Staff', roles: [{ role: 'admin', users: ['alice'] }] }] },
+      {
+        groups: [
+          { group: 'Staff', roles: [{ role: 'admin', users: ['alice'] }] },
+        ],
+      },
     ]) {
-      expect(issuesOf({ realm: 'master', ...raw }).length, JSON.stringify(raw)).toBe(1);
+      expect(
+        issuesOf({ realm: 'master', ...raw }).length,
+        JSON.stringify(raw)
+      ).toBe(1);
     }
   });
 
   it("refuse a role name or a group's attribute the admin API would refuse", () => {
-    expect(issuesOf({ realm: 'master', roles: [{ role: 'has/slash' }] })).toHaveLength(1);
-    expect(issuesOf({ realm: 'master', roles: [{ role: '' }] })).toHaveLength(1);
     expect(
-      issuesOf({ realm: 'master', groups: [{ group: 'Staff', attributes: { '1bad': 'x' } }] })
+      issuesOf({ realm: 'master', roles: [{ role: 'has/slash' }] })
     ).toHaveLength(1);
-    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`a${i}`, 'x']));
+    expect(issuesOf({ realm: 'master', roles: [{ role: '' }] })).toHaveLength(
+      1
+    );
     expect(
-      issuesOf({ realm: 'master', groups: [{ group: 'Staff', attributes: many }] })
+      issuesOf({
+        realm: 'master',
+        groups: [{ group: 'Staff', attributes: { '1bad': 'x' } }],
+      })
+    ).toHaveLength(1);
+    const many = Object.fromEntries(
+      Array.from({ length: 21 }, (_, i) => [`a${i}`, 'x'])
+    );
+    expect(
+      issuesOf({
+        realm: 'master',
+        groups: [{ group: 'Staff', attributes: many }],
+      })
     ).toHaveLength(1);
   });
 
@@ -689,9 +828,14 @@ describe('natural keys', () => {
       system_client: system,
     };
     expect(parseRealmFile(raw).system_client?.client_id).toBe('system');
-    const result = safeParseRealmFile(raw, { env: { SYSTEM_CLIENT_ID: 'portal' } });
+    const result = safeParseRealmFile(raw, {
+      env: { SYSTEM_CLIENT_ID: 'portal' },
+    });
     expect(result.success).toBe(false);
-    expect(!result.success && result.issues[0]?.path).toEqual(['system_client', 'client_id']);
+    expect(!result.success && result.issues[0]?.path).toEqual([
+      'system_client',
+      'client_id',
+    ]);
   });
 
   it('refuse a resource listed twice', () => {
@@ -700,7 +844,10 @@ describe('natural keys', () => {
       scopes: [{ scope: 'files:read', text: { en: 'Read your files' } }],
       clients: 'any_client',
     };
-    const issues = issuesOf({ realm: 'master', resources: [resource, resource] });
+    const issues = issuesOf({
+      realm: 'master',
+      resources: [resource, resource],
+    });
     expect(issues[0]?.path).toEqual(['resources', 1, 'resource']);
   });
 
@@ -714,7 +861,12 @@ describe('natural keys', () => {
       realm: 'master',
       resources: [
         resource,
-        { ...resource, resource: 'https://b.example.com/mcp', name: 'Files', status: 'disabled' },
+        {
+          ...resource,
+          resource: 'https://b.example.com/mcp',
+          name: 'Files',
+          status: 'disabled',
+        },
       ],
     });
     expect(file.resources?.map(({ name, status }) => [name, status])).toEqual([
@@ -723,35 +875,54 @@ describe('natural keys', () => {
     ]);
     for (const status of ['pending', 'approved', 'rejected', 'disabled']) {
       expect(
-        safeParseRealmFile({ realm: 'master', resources: [{ ...resource, status }] }).success
+        safeParseRealmFile({
+          realm: 'master',
+          resources: [{ ...resource, status }],
+        }).success
       ).toBe(true);
     }
     expect(
-      issuesOf({ realm: 'master', resources: [{ ...resource, status: 'paused' }] })[0]?.path
+      issuesOf({
+        realm: 'master',
+        resources: [{ ...resource, status: 'paused' }],
+      })[0]?.path
     ).toEqual(['resources', 0, 'status']);
     expect(
-      issuesOf({ realm: 'master', resources: [{ ...resource, name: '<b>Files</b>' }] })[0]?.path
+      issuesOf({
+        realm: 'master',
+        resources: [{ ...resource, name: '<b>Files</b>' }],
+      })[0]?.path
     ).toEqual(['resources', 0, 'name']);
-    expect(issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0]?.path).toEqual([
-      'resources',
-      0,
-      'name',
-    ]);
+    expect(
+      issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0]
+        ?.path
+    ).toEqual(['resources', 0, 'name']);
   });
 });
 
 describe('the mappers section (#704)', () => {
   const roles = { type: 'role', claim: ['roles'], tokens: ['access_token'] };
-  const mapper = (entry: Record<string, unknown>) => ({ realm: 'master', mappers: [entry] });
+  const mapper = (entry: Record<string, unknown>) => ({
+    realm: 'master',
+    mappers: [entry],
+  });
 
   it('takes each type of the mapper language, on a client or on a scope', () => {
     const file = parseRealmFile({
       realm: 'master',
       mappers: [
         { client_id: 'web', name: 'Roles', definition: roles },
-        { client_id: 'web', name: 'Web roles', definition: { ...roles, client: 'web' } },
+        {
+          client_id: 'web',
+          name: 'Web roles',
+          definition: { ...roles, client: 'web' },
+        },
         { scope: 'notes:read', name: 'Roles', definition: roles },
-        { scope: 'notes:read', name: 'Groups', definition: { ...roles, type: 'group' } },
+        {
+          scope: 'notes:read',
+          name: 'Groups',
+          definition: { ...roles, type: 'group' },
+        },
         {
           client_id: 'web',
           name: 'Department',
@@ -766,12 +937,20 @@ describe('the mappers section (#704)', () => {
         {
           client_id: 'web',
           name: 'Tier',
-          definition: { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 3 },
+          definition: {
+            type: 'constant',
+            claim: ['tier'],
+            tokens: ['access_token'],
+            value: 3,
+          },
         },
         {
           client_id: 'web',
           name: 'Notes API',
-          definition: { type: 'audience', resource: 'https://notes.example.com/api' },
+          definition: {
+            type: 'audience',
+            resource: 'https://notes.example.com/api',
+          },
         },
       ],
     });
@@ -786,13 +965,19 @@ describe('the mappers section (#704)', () => {
           { client_id: 'web', name: 'Roles', definition: roles },
           { scope: 'web', name: 'Roles', definition: roles },
           { client_id: 'api', name: 'Roles', definition: roles },
-          { client_id: 'web', name: 'Roles', definition: { ...roles, claim: ['app_roles'] } },
+          {
+            client_id: 'web',
+            name: 'Roles',
+            definition: { ...roles, claim: ['app_roles'] },
+          },
         ],
       })
     ).toEqual([
       expect.objectContaining({
         path: ['mappers', 3, 'name'],
-        message: expect.stringContaining('"client:web/Roles" is listed at mappers.0 already'),
+        message: expect.stringContaining(
+          '"client:web/Roles" is listed at mappers.0 already'
+        ),
       }),
     ]);
   });
@@ -801,14 +986,21 @@ describe('the mappers section (#704)', () => {
     expect(mapperKeyOf({ client_id: 'a/b', name: 'c' })).toBe('client:a~1b/c');
     expect(mapperKeyOf({ client_id: 'a', name: 'b/c' })).toBe('client:a/b/c');
     expect(mapperKeyOf({ scope: 'a~1b', name: 'c' })).toBe('scope:a~01b/c');
-    expect(mapperKeyOf({ client_id: null, scope: 'notes:read', name: 'Tier' })).toBe(
-      'scope:notes:read/Tier'
-    );
+    expect(
+      mapperKeyOf({ client_id: null, scope: 'notes:read', name: 'Tier' })
+    ).toBe('scope:notes:read/Tier');
   });
 
   it('refuses a mapper attached to both a client and a scope, or to neither', () => {
     expect(
-      issuesOf(mapper({ client_id: 'web', scope: 'notes:read', name: 'R', definition: roles }))
+      issuesOf(
+        mapper({
+          client_id: 'web',
+          scope: 'notes:read',
+          name: 'R',
+          definition: roles,
+        })
+      )
     ).toEqual([expect.objectContaining({ path: ['mappers', 0, 'scope'] })]);
     expect(issuesOf(mapper({ name: 'R', definition: roles }))).toEqual([
       expect.objectContaining({ path: ['mappers', 0] }),
@@ -816,18 +1008,31 @@ describe('the mappers section (#704)', () => {
   });
 
   it('refuses a name of more than one line, with white space around it, or too long', () => {
-    for (const name of ['', ' Roles', 'Roles ', 'Two\nlines', 'x'.repeat(101)]) {
-      expect(issuesOf(mapper({ client_id: 'web', name, definition: roles })), name).toEqual([
-        expect.objectContaining({ path: ['mappers', 0, 'name'] }),
-      ]);
+    for (const name of [
+      '',
+      ' Roles',
+      'Roles ',
+      'Two\nlines',
+      'x'.repeat(101),
+    ]) {
+      expect(
+        issuesOf(mapper({ client_id: 'web', name, definition: roles })),
+        name
+      ).toEqual([expect.objectContaining({ path: ['mappers', 0, 'name'] })]);
     }
   });
 
   it('refuses what the mapper language refuses, each at its member', () => {
     const at = (definition: unknown) =>
-      issuesOf(mapper({ client_id: 'web', name: 'M', definition })).map(({ path }) => path);
-    expect(at({ ...roles, claim: ['Email'] })).toEqual([['mappers', 0, 'definition', 'claim', 0]]);
-    expect(at({ ...roles, claim: ['has space'] })).toEqual([['mappers', 0, 'definition', 'claim']]);
+      issuesOf(mapper({ client_id: 'web', name: 'M', definition })).map(
+        ({ path }) => path
+      );
+    expect(at({ ...roles, claim: ['Email'] })).toEqual([
+      ['mappers', 0, 'definition', 'claim', 0],
+    ]);
+    expect(at({ ...roles, claim: ['has space'] })).toEqual([
+      ['mappers', 0, 'definition', 'claim'],
+    ]);
     expect(at({ ...roles, tokens: ['id_token', 'id_token'] })).toEqual([
       ['mappers', 0, 'definition', 'tokens'],
     ]);
@@ -837,15 +1042,32 @@ describe('the mappers section (#704)', () => {
     expect(at({ ...roles, type: 'script', script: 'return 1' })).toEqual([
       ['mappers', 0, 'definition', 'type'],
     ]);
-    expect(at({ ...roles, value: 1 })).toEqual([['mappers', 0, 'definition', 'value']]);
-    expect(
-      at({ type: 'attribute', claim: ['x'], tokens: ['access_token'], attribute: 'email' })
-    ).toEqual([['mappers', 0, 'definition', 'attribute']]);
-    expect(at({ type: 'constant', claim: ['x'], tokens: ['access_token'], value: null })).toEqual([
+    expect(at({ ...roles, value: 1 })).toEqual([
       ['mappers', 0, 'definition', 'value'],
     ]);
     expect(
-      at({ type: 'constant', claim: ['x'], tokens: ['access_token'], value: 'x'.repeat(1100) })
+      at({
+        type: 'attribute',
+        claim: ['x'],
+        tokens: ['access_token'],
+        attribute: 'email',
+      })
+    ).toEqual([['mappers', 0, 'definition', 'attribute']]);
+    expect(
+      at({
+        type: 'constant',
+        claim: ['x'],
+        tokens: ['access_token'],
+        value: null,
+      })
+    ).toEqual([['mappers', 0, 'definition', 'value']]);
+    expect(
+      at({
+        type: 'constant',
+        claim: ['x'],
+        tokens: ['access_token'],
+        value: 'x'.repeat(1100),
+      })
     ).toEqual([['mappers', 0, 'definition', 'value']]);
     expect(at({ type: 'audience', resource: 'urn:qauth:aud:admin' })).toEqual([
       ['mappers', 0, 'definition', 'resource'],
@@ -861,7 +1083,10 @@ describe('the mappers section (#704)', () => {
         mapper({
           client_id: 'web',
           name: 'Audience',
-          definition: { type: 'audience', resource: 'https://unregistered.example.com/api' },
+          definition: {
+            type: 'audience',
+            resource: 'https://unregistered.example.com/api',
+          },
         })
       ).success
     ).toBe(true);
@@ -876,7 +1101,10 @@ describe('the policies section', () => {
     });
     expect(file.policies?.tokens.accessTokenLifespanSeconds).toBe(600);
     expect(file.policies).toEqual(
-      REALM_POLICY_REGISTRY.parse({ tokens: { accessTokenLifespanSeconds: 600 } }, 'document')
+      REALM_POLICY_REGISTRY.parse(
+        { tokens: { accessTokenLifespanSeconds: 600 } },
+        'document'
+      )
     );
   });
 
@@ -886,17 +1114,21 @@ describe('the policies section', () => {
     ) as Record<string, Record<string, unknown>>;
     const flags = REALM_POLICY_REGISTRY.fields()
       .filter(({ field }) => field.secret)
-      .map(({ segments }) => [...segments.slice(0, -1), `${segments[segments.length - 1]}Set`]);
+      .map(({ segments }) => [
+        ...segments.slice(0, -1),
+        `${segments[segments.length - 1]}Set`,
+      ]);
     for (const flag of flags) {
       let node: Record<string, unknown> = representation;
-      for (const segment of flag.slice(0, -1)) node = node[segment] as Record<string, unknown>;
+      for (const segment of flag.slice(0, -1))
+        node = node[segment] as Record<string, unknown>;
       const last = flag.at(-1);
       assert.isDefined(last);
       delete node[last];
     }
-    expect(parseRealmFile({ realm: 'master', policies: representation }).policies).toEqual(
-      representation
-    );
+    expect(
+      parseRealmFile({ realm: 'master', policies: representation }).policies
+    ).toEqual(representation);
   });
 
   it('is left out of a file that does not name it', () => {
@@ -925,7 +1157,8 @@ describe('the work a refused file costs', () => {
 
   it('does not grow with the length of the path that many URLs share', () => {
     let nested: unknown = Array.from({ length: 80_000 }, () => 'a://b@c');
-    for (let depth = 0; depth < 25; depth++) nested = { ['x'.repeat(1_000) + depth]: nested };
+    for (let depth = 0; depth < 25; depth++)
+      nested = { ['x'.repeat(1_000) + depth]: nested };
     const started = performance.now();
     const issues = issuesOf({ realm: 'local', zz: nested });
     expect(performance.now() - started).toBeLessThan(5_000);
@@ -934,10 +1167,14 @@ describe('the work a refused file costs', () => {
 
   it('grows with the issues alone when one URL has a password', () => {
     const clients = wrong(20_000).map((entry, index) =>
-      index === 0 ? entry : { ...entry, redirect_uris: ['https://app.example.com/callback'] }
+      index === 0
+        ? entry
+        : { ...entry, redirect_uris: ['https://app.example.com/callback'] }
     );
     const started = performance.now();
-    expect(issuesOf({ realm: 'local', clients })).toHaveLength(MAX_REALM_FILE_ISSUES + 1);
+    expect(issuesOf({ realm: 'local', clients })).toHaveLength(
+      MAX_REALM_FILE_ISSUES + 1
+    );
     expect(performance.now() - started).toBeLessThan(20_000);
   }, 120_000);
 
@@ -964,17 +1201,23 @@ describe('the work a refused file costs', () => {
         message: URL_CREDENTIALS_MESSAGE,
       })
     );
-    expect(issues.filter(({ pointer }) => pointer === '/clients/0/redirect_uris/0')).toHaveLength(
-      1
+    expect(
+      issues.filter(({ pointer }) => pointer === '/clients/0/redirect_uris/0')
+    ).toHaveLength(1);
+    expect(issues.map(({ pointer }) => pointer)).toContain(
+      '/clients/0/redirect_uris/1'
     );
-    expect(issues.map(({ pointer }) => pointer)).toContain('/clients/0/redirect_uris/1');
   });
 
   it('is one issue for a file that nests too deep or names a member too long, however it is made', () => {
     let deep: unknown = URL_WITH_PASSWORD;
     for (let depth = 0; depth < 50_000; depth++) deep = [deep];
     expect(issuesOf({ realm: 'local', clients: deep })).toEqual([
-      { path: [], pointer: '', message: expect.stringContaining(`${MAX_REALM_FILE_DEPTH} levels`) },
+      {
+        path: [],
+        pointer: '',
+        message: expect.stringContaining(`${MAX_REALM_FILE_DEPTH} levels`),
+      },
     ]);
     const long = 'x'.repeat(MAX_REALM_FILE_MEMBER_LENGTH + 1);
     expect(issuesOf({ realm: 'local', [long]: [] })).toEqual([
@@ -986,17 +1229,25 @@ describe('the work a refused file costs', () => {
 describe('realmNameWarning', () => {
   it('warns when the target realm is another, and only then', () => {
     expect(realmNameWarning({ realm: 'master' }, 'master')).toBeUndefined();
-    expect(realmNameWarning({ realm: 'notes-sandbox' }, 'notes')).toContain('"notes-sandbox"');
+    expect(realmNameWarning({ realm: 'notes-sandbox' }, 'notes')).toContain(
+      '"notes-sandbox"'
+    );
   });
 });
 
 describe('realmFileClientSchema', () => {
   it('is strict, as the manifest client is', () => {
-    expect(realmFileClientSchema.safeParse({ ...client, unknown: 1 }).success).toBe(false);
+    expect(
+      realmFileClientSchema.safeParse({ ...client, unknown: 1 }).success
+    ).toBe(false);
   });
 
   it('lists the roles a client holds as itself, each once, in the order of their keys (#1511)', () => {
-    const roles = [{ role: 'viewer' }, { role: 'editor', client_id: 'desk' }, { role: 'admin' }];
+    const roles = [
+      { role: 'viewer' },
+      { role: 'editor', client_id: 'desk' },
+      { role: 'admin' },
+    ];
     const file = parseRealmFile({
       realm: 'master',
       clients: [{ ...client, service_account_roles: roles }],
@@ -1016,7 +1267,12 @@ describe('realmFileClientSchema', () => {
     expect(
       issuesOf({
         realm: 'master',
-        clients: [{ ...client, service_account_roles: [{ role: 'admin' }, { role: 'admin' }] }],
+        clients: [
+          {
+            ...client,
+            service_account_roles: [{ role: 'admin' }, { role: 'admin' }],
+          },
+        ],
       })
     ).toEqual([
       expect.objectContaining({
@@ -1027,7 +1283,12 @@ describe('realmFileClientSchema', () => {
     expect(
       issuesOf({
         realm: 'master',
-        clients: [{ ...client, service_account_roles: [{ role: 'admin', user: 'someone' }] }],
+        clients: [
+          {
+            ...client,
+            service_account_roles: [{ role: 'admin', user: 'someone' }],
+          },
+        ],
       })
     ).toHaveLength(1);
   });
@@ -1059,25 +1320,33 @@ describe('the identityProviders section (#714)', () => {
 
   it('matches a provider by its alias, which one file names once', () => {
     expect(
-      issuesOf({ realm: 'master', identityProviders: [acme, { ...acme, display_name: 'Two' }] })
+      issuesOf({
+        realm: 'master',
+        identityProviders: [acme, { ...acme, display_name: 'Two' }],
+      })
     ).toEqual([
       expect.objectContaining({
         path: ['identityProviders', 1, 'alias'],
-        message: expect.stringContaining('alias "acme" is listed at identityProviders.0 already'),
+        message: expect.stringContaining(
+          'alias "acme" is listed at identityProviders.0 already'
+        ),
       }),
     ]);
   });
 
-  it.each(['client_secret', 'clientSecret'])('refuses %s and never repeats it', (member) => {
-    const issues = issuesOf(provider({ [member]: 'hunter2' }));
-    expect(issues).toEqual([
-      expect.objectContaining({
-        pointer: `/identityProviders/0/${member}`,
-        message: expect.stringContaining('secretsToSet'),
-      }),
-    ]);
-    expect(JSON.stringify(issues)).not.toContain('hunter2');
-  });
+  it.each(['client_secret', 'clientSecret'])(
+    'refuses %s and never repeats it',
+    (member) => {
+      const issues = issuesOf(provider({ [member]: 'hunter2' }));
+      expect(issues).toEqual([
+        expect.objectContaining({
+          pointer: `/identityProviders/0/${member}`,
+          message: expect.stringContaining('secretsToSet'),
+        }),
+      ]);
+      expect(JSON.stringify(issues)).not.toContain('hunter2');
+    }
+  );
 
   it('refuses an address that is no https URL, an issuer with a query and one with credentials', () => {
     for (const issuer of [
@@ -1089,19 +1358,30 @@ describe('the identityProviders section (#714)', () => {
     ]) {
       expect(refusedAt({ issuer })).toEqual(['/identityProviders/0/issuer']);
     }
-    expect(refusedAt({ endpoints: { ...endpoints, token: 'http://login.acme.example' } })).toEqual([
-      '/identityProviders/0/endpoints/token',
-    ]);
+    expect(
+      refusedAt({
+        endpoints: { ...endpoints, token: 'http://login.acme.example' },
+      })
+    ).toEqual(['/identityProviders/0/endpoints/token']);
     expect(
       safeParseRealmFile(
-        provider({ endpoints: { ...endpoints, token: 'https://login.acme.example/token?x=1' } })
+        provider({
+          endpoints: {
+            ...endpoints,
+            token: 'https://login.acme.example/token?x=1',
+          },
+        })
       )
     ).toMatchObject({ success: true });
   });
 
   it('refuses what the settings of a provider cannot hold together', () => {
-    expect(refusedAt({ scopes: ['email'] })).toEqual(['/identityProviders/0/scopes']);
-    expect(refusedAt({ scopes: ['openid', 'openid'] })).toEqual(['/identityProviders/0/scopes/1']);
+    expect(refusedAt({ scopes: ['email'] })).toEqual([
+      '/identityProviders/0/scopes',
+    ]);
+    expect(refusedAt({ scopes: ['openid', 'openid'] })).toEqual([
+      '/identityProviders/0/scopes/1',
+    ]);
     expect(refusedAt({ token_endpoint_auth_signing_alg: 'ES256' })).toEqual([
       '/identityProviders/0/token_endpoint_auth_signing_alg',
     ]);
@@ -1111,7 +1391,9 @@ describe('the identityProviders section (#714)', () => {
     expect(refusedAt({ id_token_signing_algorithms: ['HS256'] })).toEqual([
       '/identityProviders/0/id_token_signing_algorithms/0',
     ]);
-    expect(refusedAt({ icon: 'my-logo' })).toEqual(['/identityProviders/0/icon']);
+    expect(refusedAt({ icon: 'my-logo' })).toEqual([
+      '/identityProviders/0/icon',
+    ]);
   });
 
   it('holds each mapper to the mapper language, and a name to one mapper of its provider', () => {
@@ -1121,7 +1403,10 @@ describe('the identityProviders section (#714)', () => {
         mappers: [
           { name: 'Department', definition },
           { name: 'Department', definition },
-          { name: 'Groups', definition: { claim: ['groups'], attribute: 'groups' } },
+          {
+            name: 'Groups',
+            definition: { claim: ['groups'], attribute: 'groups' },
+          },
         ],
       })
     ).toEqual([
@@ -1131,9 +1416,12 @@ describe('the identityProviders section (#714)', () => {
   });
 
   it('holds at most 32 providers', () => {
-    const many = Array.from({ length: 33 }, (_, index) => ({ ...acme, alias: `p${index}` }));
-    expect(issuesOf({ realm: 'master', identityProviders: many })[0]?.pointer).toBe(
-      '/identityProviders'
-    );
+    const many = Array.from({ length: 33 }, (_, index) => ({
+      ...acme,
+      alias: `p${index}`,
+    }));
+    expect(
+      issuesOf({ realm: 'master', identityProviders: many })[0]?.pointer
+    ).toBe('/identityProviders');
   });
 });

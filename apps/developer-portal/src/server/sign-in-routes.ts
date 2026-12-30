@@ -9,7 +9,10 @@ import { portalAuth, SIGNED_OUT_PATH } from './portal-auth';
  */
 export type SignInRoute = 'login' | 'callback' | 'logout' | 'signUp';
 
-export async function answerSignInRoute(route: SignInRoute, request: Request): Promise<Response> {
+export async function answerSignInRoute(
+  route: SignInRoute,
+  request: Request
+): Promise<Response> {
   const auth = portalAuth();
   if (auth === undefined) {
     if (route === 'signUp') {
@@ -20,7 +23,10 @@ export async function answerSignInRoute(route: SignInRoute, request: Request): P
     }
     return new Response('Sign-in is not set up on this portal.', {
       status: 404,
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      },
     });
   }
   return auth[route](request);

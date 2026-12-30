@@ -10,7 +10,10 @@ import { UPSTREAM_STEP } from '../sign-in/steps';
  * images of that origin alone (`img-src 'self'`): a URL of any other host is
  * dropped, and the button keeps its name.
  */
-export function withProviderIcons(interaction: Interaction, host: string): Interaction {
+export function withProviderIcons(
+  interaction: Interaction,
+  host: string
+): Interaction {
   const params = interaction.params[UPSTREAM_STEP];
   // The client checks no body: `providers` may not be the list the contract types.
   if (!Array.isArray(params?.providers)) return interaction;
@@ -21,8 +24,13 @@ export function withProviderIcons(interaction: Interaction, host: string): Inter
       [UPSTREAM_STEP]: {
         ...params,
         providers: params.providers.map(({ icon, ...provider }) => {
-          const image = icon === undefined ? undefined : sameOriginImage({ url: icon }, host);
-          return image === undefined ? provider : { ...provider, icon: image.src };
+          const image =
+            icon === undefined
+              ? undefined
+              : sameOriginImage({ url: icon }, host);
+          return image === undefined
+            ? provider
+            : { ...provider, icon: image.src };
         }),
       },
     },

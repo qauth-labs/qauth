@@ -16,7 +16,9 @@ import type { KeycloakCredential } from './export-model';
 const credentialDataModel = z.looseObject({
   algorithm: z.string(),
   hashIterations: z.number().int().positive(),
-  additionalParameters: z.record(z.string(), z.array(z.string().nullable()).nullable()).nullish(),
+  additionalParameters: z
+    .record(z.string(), z.array(z.string().nullable()).nullable())
+    .nullish(),
 });
 const secretDataModel = z.looseObject({ value: z.string(), salt: z.string() });
 
@@ -68,15 +70,23 @@ function parsed<T extends z.ZodType>(
  */
 function phcBase64(text: string): string | undefined {
   const compact = text.replace(/\s+/g, '').replace(/={1,2}$/, '');
-  const encoded = Buffer.from(compact, 'base64').toString('base64').replace(/=+$/, '');
+  const encoded = Buffer.from(compact, 'base64')
+    .toString('base64')
+    .replace(/=+$/, '');
   return compact !== '' && encoded === compact ? compact : undefined;
 }
 
 /** The hash `phc`, unless the import refuses it. */
-function importable(algorithm: string, phc: string, outOfLimits: OutOfLimits): ConvertedPassword {
+function importable(
+  algorithm: string,
+  phc: string,
+  outOfLimits: OutOfLimits
+): ConvertedPassword {
   const refusal = importHashRefusal(phc);
   if (refusal === undefined) return { algorithm, hash: phc };
-  return refusal === 'hash_out_of_limits' ? { problem: outOfLimits } : UNREADABLE;
+  return refusal === 'hash_out_of_limits'
+    ? { problem: outOfLimits }
+    : UNREADABLE;
 }
 
 /** A parameter of Argon2, which Keycloak keeps as a text in a list. */
@@ -94,7 +104,9 @@ export function convertPassword(
   if (data === undefined) return UNREADABLE;
   const { algorithm, hashIterations, additionalParameters } = data;
   const isArgon2 = algorithm === 'argon2';
-  const pbkdf2 = Object.hasOwn(PBKDF2, algorithm) ? PBKDF2[algorithm] : undefined;
+  const pbkdf2 = Object.hasOwn(PBKDF2, algorithm)
+    ? PBKDF2[algorithm]
+    : undefined;
   if (!isArgon2 && pbkdf2 === undefined) return unsupported(algorithm);
 
   const secret = parsed(secretDataModel, credential.secretData);
@@ -107,11 +119,16 @@ export function convertPassword(
     const phc = `$${pbkdf2}$i=${hashIterations}${pad}$${salt}$${hash}`;
     return importable(algorithm, phc, 'PBKDF2 out of limits');
   }
-  const parameter = (name: string): string => additionalParameters?.[name]?.[0] ?? '';
-  const [type, version, memory, parallelism] = ['type', 'version', 'memory', 'parallelism'].map(
-    parameter
-  ) as [string, string, string, string];
-  if (type !== 'id' || version !== '1.3') return unsupported(`argon2${type} ${version}`.trim());
+  const parameter = (name: string): string =>
+    additionalParameters?.[name]?.[0] ?? '';
+  const [type, version, memory, parallelism] = [
+    'type',
+    'version',
+    'memory',
+    'parallelism',
+  ].map(parameter) as [string, string, string, string];
+  if (type !== 'id' || version !== '1.3')
+    return unsupported(`argon2${type} ${version}`.trim());
   if (!COUNT.test(memory) || !COUNT.test(parallelism)) return UNREADABLE;
   const phc = `$argon2id$v=19$m=${memory},t=${hashIterations},p=${parallelism}$${salt}$${hash}`;
   return importable(algorithm, phc, 'Argon2id out of limits');

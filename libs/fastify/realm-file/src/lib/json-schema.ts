@@ -6,7 +6,10 @@ import { z } from 'zod';
 import { URL_CREDENTIALS_PATTERN } from './credentials';
 import { REALM_FILE_FORMAT, REALM_FILE_SCHEMA_ID } from './format';
 import { realmFileSchema } from './realm-file';
-import { REALM_FILE_SECTIONS, realmFileMapperDefinitionSchema } from './sections';
+import {
+  REALM_FILE_SECTIONS,
+  realmFileMapperDefinitionSchema,
+} from './sections';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,10 +38,15 @@ function refusingUrlCredentials(node: unknown): void {
     };
   }
   const type = node['type'];
-  if (type !== 'string' && !(Array.isArray(type) && type.includes('string'))) return;
+  if (type !== 'string' && !(Array.isArray(type) && type.includes('string')))
+    return;
   const refusal = { type: 'string', pattern: URL_CREDENTIALS_PATTERN };
   if (node['not'] === undefined) node['not'] = refusal;
-  else node['allOf'] = [...((node['allOf'] as unknown[] | undefined) ?? []), { not: refusal }];
+  else
+    node['allOf'] = [
+      ...((node['allOf'] as unknown[] | undefined) ?? []),
+      { not: refusal },
+    ];
 }
 
 /**
@@ -74,14 +82,20 @@ export function realmFileJsonSchema(): Record<string, unknown> {
       // A mapper's types are told apart by `type`, a constant in each: no
       // document matches two, so `anyOf` says what `oneOf` would, in the
       // keyword every other union of the schema uses.
-      if (zodSchema === realmFileMapperDefinitionSchema && Array.isArray(jsonSchema.oneOf)) {
+      if (
+        zodSchema === realmFileMapperDefinitionSchema &&
+        Array.isArray(jsonSchema.oneOf)
+      ) {
         jsonSchema.anyOf = jsonSchema.oneOf;
         delete jsonSchema.oneOf;
       }
     },
   }) as Record<string, unknown>;
   const { $schema, ...rest } = generated;
-  const properties = rest['properties'] as Record<string, Record<string, unknown>>;
+  const properties = rest['properties'] as Record<
+    string,
+    Record<string, unknown>
+  >;
   const { $schema: _policySchemaDialect, ...policies } =
     REALM_POLICY_REGISTRY.toJsonSchema('document');
   properties['policies'] = policies;

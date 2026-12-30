@@ -67,16 +67,20 @@ const MESSAGES: Record<LoginErrorCode, string> = {
   login_not_found: 'no pending login matches this callback',
   login_expired: 'the pending login expired',
   invalid_response: 'the authorization response repeats a parameter',
-  state_mismatch: 'the authorization response state does not match the pending login',
+  state_mismatch:
+    'the authorization response state does not match the pending login',
   iss_mismatch: 'the authorization response iss is not the configured issuer',
-  iss_missing: 'the authorization response has no iss, and the authorization server sends one',
+  iss_missing:
+    'the authorization response has no iss, and the authorization server sends one',
   authorization_error: 'the authorization server refused the request',
   code_missing: 'the authorization response has no code',
   token_error: 'the token endpoint refused the authorization code',
-  invalid_token_response: 'the token endpoint answer is not a valid token response',
+  invalid_token_response:
+    'the token endpoint answer is not a valid token response',
   id_token_invalid: 'the ID token is not valid',
   jwks_unavailable: "the issuer's signing keys could not be read",
-  dpop_unsupported: 'the token endpoint did not bind the tokens to the DPoP key',
+  dpop_unsupported:
+    'the token endpoint did not bind the tokens to the DPoP key',
   store_unavailable: 'the pending-login store failed',
 };
 
@@ -103,7 +107,9 @@ const OAUTH_ERROR = /^[\x20\x21\x23-\x5b\x5d-\x7e]{1,64}$/;
 
 /** `value` when it is a well-formed OAuth error code, otherwise `undefined`. */
 export function oauthErrorCode(value: unknown): string | undefined {
-  return typeof value === 'string' && OAUTH_ERROR.test(value) ? value : undefined;
+  return typeof value === 'string' && OAUTH_ERROR.test(value)
+    ? value
+    : undefined;
 }
 
 /** Options of a {@link LoginError}. */
@@ -137,14 +143,21 @@ export class LoginError extends Error {
   constructor(code: LoginErrorCode, options: LoginErrorOptions = {}) {
     const oauthError = oauthErrorCode(options.oauthError);
     const detail = [
-      options.reason === undefined ? undefined : `failed check: ${options.reason}`,
+      options.reason === undefined
+        ? undefined
+        : `failed check: ${options.reason}`,
       oauthError === undefined ? undefined : `error: ${oauthError}`,
     ].filter((part) => part !== undefined);
-    super(detail.length === 0 ? MESSAGES[code] : `${MESSAGES[code]} (${detail.join(', ')})`);
+    super(
+      detail.length === 0
+        ? MESSAGES[code]
+        : `${MESSAGES[code]} (${detail.join(', ')})`
+    );
     this.code = code;
     if (options.reason !== undefined) this.reason = options.reason;
     if (oauthError !== undefined) this.oauthError = oauthError;
-    if (options.upstreamStatus !== undefined) this.upstreamStatus = options.upstreamStatus;
+    if (options.upstreamStatus !== undefined)
+      this.upstreamStatus = options.upstreamStatus;
     this.status = REQUEST_SIDE.has(code) ? 400 : 502;
   }
 }
@@ -192,17 +205,21 @@ export type TokenRequestProblem =
 
 const TOKEN_MESSAGES: Record<TokenErrorCode, string> = {
   invalid_request: 'the token request is not valid',
-  invalid_client: 'the authorization server did not accept the client authentication',
+  invalid_client:
+    'the authorization server did not accept the client authentication',
   invalid_grant: 'the grant is no longer valid',
   unauthorized_client: 'the client may not use this grant',
-  unsupported_grant_type: 'the authorization server does not support this grant',
+  unsupported_grant_type:
+    'the authorization server does not support this grant',
   invalid_scope: 'the requested scope is not valid for this grant',
-  invalid_target: 'the requested resource or audience is not valid for this grant',
+  invalid_target:
+    'the requested resource or audience is not valid for this grant',
   invalid_dpop_proof: 'the authorization server refused the DPoP proof',
   server_error: 'the authorization server refused the request',
   network_error: 'a call to the authorization server did not complete',
   discovery_failed: "the authorization server's metadata could not be used",
-  invalid_token_response: 'the token endpoint answer is not a valid token response',
+  invalid_token_response:
+    'the token endpoint answer is not a valid token response',
 };
 
 /** The server's codes that keep their own {@link TokenErrorCode}; any other is `server_error`. */
@@ -218,7 +235,9 @@ const KNOWN_TOKEN_ERRORS: ReadonlySet<string> = new Set([
 ]);
 
 /** The {@link TokenErrorCode} of an OAuth error code the server sent. */
-export function tokenErrorCodeOf(oauthError: string | undefined): TokenErrorCode {
+export function tokenErrorCodeOf(
+  oauthError: string | undefined
+): TokenErrorCode {
   // A nonce asked for again after the retry with one (RFC 9449 §8): the proof
   // could not be made acceptable.
   if (oauthError === 'use_dpop_nonce') return 'invalid_dpop_proof';
@@ -259,12 +278,15 @@ export class TokenError extends Error {
       oauthError === undefined ? undefined : `error: ${oauthError}`,
     ].filter((part) => part !== undefined);
     super(
-      detail.length === 0 ? TOKEN_MESSAGES[code] : `${TOKEN_MESSAGES[code]} (${detail.join(', ')})`
+      detail.length === 0
+        ? TOKEN_MESSAGES[code]
+        : `${TOKEN_MESSAGES[code]} (${detail.join(', ')})`
     );
     this.code = code;
     if (options.reason !== undefined) this.reason = options.reason;
     if (oauthError !== undefined) this.oauthError = oauthError;
-    if (options.upstreamStatus !== undefined) this.upstreamStatus = options.upstreamStatus;
+    if (options.upstreamStatus !== undefined)
+      this.upstreamStatus = options.upstreamStatus;
   }
 }
 
@@ -303,7 +325,9 @@ export class SessionError extends Error {
 
   constructor(code: SessionErrorCode, cause?: TokenError) {
     super(
-      cause === undefined ? SESSION_MESSAGES[code] : `${SESSION_MESSAGES[code]} (${cause.code})`
+      cause === undefined
+        ? SESSION_MESSAGES[code]
+        : `${SESSION_MESSAGES[code]} (${cause.code})`
     );
     this.code = code;
     if (cause !== undefined) this.cause = cause;

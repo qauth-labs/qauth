@@ -31,8 +31,15 @@ import { JWTInvalidError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
-import { grantCoversRealm, grantedPermissionIds, type LiveAdminGrant } from './admin-grant-rules';
+import {
+  accessTokenIssuedAt,
+  accountCredentialRefusal,
+} from './account-validity';
+import {
+  grantCoversRealm,
+  grantedPermissionIds,
+  type LiveAdminGrant,
+} from './admin-grant-rules';
 import {
   PERMISSION_REGISTRY,
   type PermissionRegistry,
@@ -50,7 +57,10 @@ import { tokenClientRefusal } from './client-validity';
 import type { IssuerResolver } from './family-token';
 import { tokenRealm } from './realm-url';
 import type { RealmRow } from './request-realm';
-import { adminCallerAccount, type ServiceAccountCaller } from './service-accounts';
+import {
+  adminCallerAccount,
+  type ServiceAccountCaller,
+} from './service-accounts';
 import { inactiveSubjectError } from './token-subject';
 
 /** A realm as the issuer directory returns it: the realm row. */
@@ -95,7 +105,9 @@ export interface IssuerKeyResolver {
  * stored issuer it is, exactly as the realm's tokens carry it (#491; issuers
  * are stored without a trailing slash). Any other issuer names no realm.
  */
-export function deploymentRealmIssuerDirectory(fastify: FastifyInstance): RealmIssuerDirectory {
+export function deploymentRealmIssuerDirectory(
+  fastify: FastifyInstance
+): RealmIssuerDirectory {
   return {
     async realmForIssuer(issuer) {
       const realm = await fastify.repositories.realms.findByIssuer(issuer);
@@ -111,11 +123,15 @@ export function deploymentRealmIssuerDirectory(fastify: FastifyInstance): RealmI
  * token forged under Ed25519 is refused. A realm without an issuer has no
  * tokens, and none verifies.
  */
-export function deploymentIssuerKeyResolver(fastify: FastifyInstance): IssuerKeyResolver {
+export function deploymentIssuerKeyResolver(
+  fastify: FastifyInstance
+): IssuerKeyResolver {
   return {
     async verifyOwnAccessToken(realm, token) {
       if (realm.issuer === null) {
-        throw new JWTInvalidError('The realm the access token names has no issuer');
+        throw new JWTInvalidError(
+          'The realm the access token names has no issuer'
+        );
       }
       return fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
     },
@@ -141,13 +157,18 @@ export interface AdminAuthorityOptions {
  * accepts another realm's issuer never accepts a token that realm's keys did
  * not sign.
  */
-export function adminIssuerResolver(options: AdminAuthorityOptions = {}): IssuerResolver {
+export function adminIssuerResolver(
+  options: AdminAuthorityOptions = {}
+): IssuerResolver {
   return async (issuer, request) => {
     const fastify = request.server;
-    const directory = options.directory ?? deploymentRealmIssuerDirectory(fastify);
+    const directory =
+      options.directory ?? deploymentRealmIssuerDirectory(fastify);
     const realm = await directory.realmForIssuer(issuer);
     if (realm === undefined || !realm.enabled) return false;
-    const credential = fastify.jwtUtils.extractCredentialFromHeader(request.headers.authorization);
+    const credential = fastify.jwtUtils.extractCredentialFromHeader(
+      request.headers.authorization
+    );
     if (credential === null) return false;
     const keys = options.keys ?? deploymentIssuerKeyResolver(fastify);
     try {
@@ -199,7 +220,10 @@ export interface AdminAuthorityRequest {
  *   does not exist. The two are one answer, so it never confirms a realm
  *   exists to someone who may not manage it.
  */
-export type AdminAuthorityRefusal = 'issuer_unknown' | 'account_inactive' | 'realm_not_found';
+export type AdminAuthorityRefusal =
+  | 'issuer_unknown'
+  | 'account_inactive'
+  | 'realm_not_found';
 
 /** What {@link resolveAdminAuthority} found. */
 export type AdminAuthority =
@@ -269,8 +293,11 @@ export function unattendedOperationsOf(
     const name = live.grant.builtInRole;
     if (name === null || live.grant.targetRealmId !== targetRealmId) continue;
     if (!(BUILT_IN_ROLE_NAMES as readonly string[]).includes(name)) continue;
-    for (const operationId of BUILT_IN_ROLES[name as BuiltInRoleName].unattendedOperations) {
-      if ((UNATTENDED_OPERATION_IDS as readonly string[]).includes(operationId)) {
+    for (const operationId of BUILT_IN_ROLES[name as BuiltInRoleName]
+      .unattendedOperations) {
+      if (
+        (UNATTENDED_OPERATION_IDS as readonly string[]).includes(operationId)
+      ) {
         unattended.add(operationId);
       }
     }
@@ -313,7 +340,8 @@ export async function resolveAdminAuthority(
   request: AdminAuthorityRequest,
   options: AdminAuthorityOptions = {}
 ): Promise<AdminAuthority> {
-  const directory = options.directory ?? deploymentRealmIssuerDirectory(fastify);
+  const directory =
+    options.directory ?? deploymentRealmIssuerDirectory(fastify);
   const issuerRealm = await directory.realmForIssuer(request.iss);
   if (issuerRealm === undefined || !issuerRealm.enabled) {
     return { allowed: false, refusal: 'issuer_unknown' };
@@ -324,7 +352,10 @@ export async function resolveAdminAuthority(
   }
   // Read in the issuer's realm (#489): an account of another realm is not
   // found, as an unknown one is not.
-  const user = await fastify.repositories.users.findById(issuerRealm.id, request.sub);
+  const user = await fastify.repositories.users.findById(
+    issuerRealm.id,
+    request.sub
+  );
   if (
     !user ||
     accountCredentialRefusal(user, accessTokenIssuedAt(request)) !== null ||
@@ -336,17 +367,26 @@ export async function resolveAdminAuthority(
   // The token's client, in the issuer's realm, must not have been suspended
   // since it issued the token, also if the suspension was lifted (#1111).
   if (
-    (await tokenClientRefusal(fastify.repositories.oauthClients, issuerRealm.id, {
-      clientId: request.clientId,
-      iat: request.iat,
-    })) !== null
+    (await tokenClientRefusal(
+      fastify.repositories.oauthClients,
+      issuerRealm.id,
+      {
+        clientId: request.clientId,
+        iat: request.iat,
+      }
+    )) !== null
   ) {
     return { allowed: false, refusal: 'account_inactive' };
   }
 
   // A person, or a service account that may act now through this token's
   // client (#522).
-  const account = await adminCallerAccount(fastify, issuerRealm, user, request.clientId);
+  const account = await adminCallerAccount(
+    fastify,
+    issuerRealm,
+    user,
+    request.clientId
+  );
   if (account.kind === 'refused') {
     return { allowed: false, refusal: 'account_inactive' };
   }
@@ -362,8 +402,13 @@ export async function resolveAdminAuthority(
     return { allowed: false, refusal: 'realm_not_found' };
   }
 
-  const live = await fastify.repositories.adminGrants.listLive(issuerRealm.id, user.id);
-  const matching = live.filter((grant) => grantCoversRealm(grant, issuerRealm, target));
+  const live = await fastify.repositories.adminGrants.listLive(
+    issuerRealm.id,
+    user.id
+  );
+  const matching = live.filter((grant) =>
+    grantCoversRealm(grant, issuerRealm, target)
+  );
   if (matching.length === 0) {
     return { allowed: false, refusal: 'realm_not_found' };
   }
@@ -427,12 +472,17 @@ export async function callerPermissionsOnRealm(
   realm: Pick<RealmRow, 'id' | 'isOperator'>,
   scopes: string | Iterable<string> | undefined,
   options: {
-    readonly tx?: Parameters<FastifyInstance['repositories']['adminGrants']['listLive']>[2];
+    readonly tx?: Parameters<
+      FastifyInstance['repositories']['adminGrants']['listLive']
+    >[2];
     readonly registry?: PermissionRegistry;
   } = {}
 ): Promise<ReadonlySet<string>> {
   const target = realm.id.toLowerCase();
-  if (!caller.operator && (target !== caller.issuerRealm.id || realm.isOperator)) {
+  if (
+    !caller.operator &&
+    (target !== caller.issuerRealm.id || realm.isOperator)
+  ) {
     return new Set<string>();
   }
   const live = await fastify.repositories.adminGrants.listLive(
@@ -440,7 +490,9 @@ export async function callerPermissionsOnRealm(
     caller.userId,
     options.tx
   );
-  const matching = live.filter((grant) => grantCoversRealm(grant, caller.issuerRealm, target));
+  const matching = live.filter((grant) =>
+    grantCoversRealm(grant, caller.issuerRealm, target)
+  );
   const registry = options.registry ?? PERMISSION_REGISTRY;
   return withinCallerRealm(
     effectivePermissions(
@@ -461,7 +513,10 @@ export async function callerPermissionsOnRealm(
  * - `realm_not_found`: 404 `not_found`, naming the realm id the request gave,
  *   which is the same whether the realm exists or not.
  */
-export function adminAuthorityError(refusal: AdminAuthorityRefusal, targetRealmId: string): Error {
+export function adminAuthorityError(
+  refusal: AdminAuthorityRefusal,
+  targetRealmId: string
+): Error {
   switch (refusal) {
     case 'issuer_unknown':
       return new JWTInvalidError('Access token issuer is not accepted here');

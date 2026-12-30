@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test', SESSION_COOKIE_TTL: 86_400 } }));
+vi.mock('../../config/env', () => ({
+  env: { NODE_ENV: 'test', SESSION_COOKIE_TTL: 86_400 },
+}));
 
 import {
   isRegisteredSubject,
@@ -52,10 +54,12 @@ describe('the subject of an authorization request', () => {
 
   it('holds the dangerous-scope step-up for a registration whatever the environment', () => {
     for (const agentStepUpEnforced of [true, false]) {
-      expect(subjectEnforcesDangerousStepUp(REGISTERED, { agentStepUpEnforced })).toBe(true);
-      expect(subjectEnforcesDangerousStepUp(SESSION, { agentStepUpEnforced })).toBe(
-        agentStepUpEnforced
-      );
+      expect(
+        subjectEnforcesDangerousStepUp(REGISTERED, { agentStepUpEnforced })
+      ).toBe(true);
+      expect(
+        subjectEnforcesDangerousStepUp(SESSION, { agentStepUpEnforced })
+      ).toBe(agentStepUpEnforced);
     }
   });
 
@@ -75,18 +79,38 @@ describe('the subject of an authorization request', () => {
     // that proved none this server names: its tokens carry no `amr`.
     const unproved = { ...(SESSION as object), amr: [] } as never;
 
-    expect(subjectGrant(unproved)).toMatchObject({ authTime: 1_700_000_000_000, amr: null });
+    expect(subjectGrant(unproved)).toMatchObject({
+      authTime: 1_700_000_000_000,
+      amr: null,
+    });
   });
 
   it('binds the upstream provider of a session an upstream sign-in started, beside its amr (#1176)', () => {
-    const throughCorp = { ...(SESSION as object), amr: [], upstream: 'oidc_corp' } as never;
+    const throughCorp = {
+      ...(SESSION as object),
+      amr: [],
+      upstream: 'oidc_corp',
+    } as never;
     const thenPasskey = {
       ...(SESSION as object),
       amr: ['pop', 'mfa'],
       upstream: 'oidc_corp',
     } as never;
 
-    expect(subjectGrant(throughCorp)).toMatchObject({ amr: null, upstream: 'oidc_corp' });
+    expect(subjectGrant(throughCorp)).toMatchObject({
+      amr: null,
+      upstream: 'oidc_corp',
+    });
+    // Whether the provider's answer showed a sign-in goes with it; a session
+    // no provider started says nothing of it.
+    for (const silentSignIn of [true, false]) {
+      const session = { ...(throughCorp as object), silentSignIn } as never;
+      expect(subjectGrant(session)).toMatchObject({
+        upstream: 'oidc_corp',
+        silentSignIn,
+      });
+    }
+    expect(subjectGrant(SESSION)).not.toHaveProperty('silentSignIn');
     expect(subjectGrant(thenPasskey)).toMatchObject({
       amr: ['pop', 'mfa'],
       upstream: 'oidc_corp',
@@ -113,10 +137,17 @@ describe('the subject of an authorization request', () => {
         },
       });
       const reset = { ...REGISTERED, finishedBy: 'reset' } as const;
-      const realm = { realm: { ssoMaxLifespan: 3600 }, request: { ip: '', headers: {} } } as never;
+      const realm = {
+        realm: { ssoMaxLifespan: 3600 },
+        request: { ip: '', headers: {} },
+      } as never;
       expect(subjectGrant(reset, realm)).toMatchObject({
         sessionExpiresAt: 1_700_003_600_000,
-        session: { logoutOnly: 'reset', expiresAt: 1_700_003_600_000, userAgent: null },
+        session: {
+          logoutOnly: 'reset',
+          expiresAt: 1_700_003_600_000,
+          userAgent: null,
+        },
       });
     } finally {
       vi.useRealTimers();
@@ -124,6 +155,8 @@ describe('the subject of an authorization request', () => {
   });
 
   it('refuses a registration without the realm and request its session needs', () => {
-    expect(() => subjectGrant(REGISTERED as never)).toThrow(/realm and request/);
+    expect(() => subjectGrant(REGISTERED as never)).toThrow(
+      /realm and request/
+    );
   });
 });

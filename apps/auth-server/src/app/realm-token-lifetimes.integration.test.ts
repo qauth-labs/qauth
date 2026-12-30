@@ -42,7 +42,11 @@ import {
  */
 
 /** The environment's seeds: what the default realm, and every realm created after it, starts with. */
-const SEEDED = Object.freeze({ access: 600, development: 7_200, refresh: 86_400 });
+const SEEDED = Object.freeze({
+  access: 600,
+  development: 7_200,
+  refresh: 86_400,
+});
 
 /** Keys this suite sets; the harness clears only its own prefixes between boots. */
 const SUITE_KEYS = [
@@ -76,7 +80,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
   let dockerUp = false;
 
   /** The suite's deployment: the environment seeds {@link SEEDED}. */
-  function environment(overrides: Record<string, string> = {}): Record<string, string> {
+  function environment(
+    overrides: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
@@ -118,7 +124,10 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     return booted.app;
   }
 
-  async function realmIdOf(app: FastifyInstance, name: string): Promise<string> {
+  async function realmIdOf(
+    app: FastifyInstance,
+    name: string
+  ): Promise<string> {
     const realm = await app.repositories.realms.findByName(name);
     if (!realm) throw new Error(`no realm ${name}`);
     return realm.id;
@@ -134,9 +143,12 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     patch: Record<string, unknown>
   ): Promise<void> {
     const current = await app.policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     expect(current.hasPolicies).toBe(true);
-    await app.policyStore.update(realmId, patch, { expectedVersion: current.version });
+    await app.policyStore.update(realmId, patch, {
+      expectedVersion: current.version,
+    });
     app.realmHostCache.clear();
   }
 
@@ -203,7 +215,10 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     );
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json<{ access_token: string; expires_in: number }>();
-    return { expiresIn: body.expires_in, claims: decodeJwtClaims(body.access_token) };
+    return {
+      expiresIn: body.expires_in,
+      claims: decodeJwtClaims(body.access_token),
+    };
   }
 
   /** How long a signed token lives: its `exp` less its `iat`, in seconds. */
@@ -216,7 +231,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
    * browser session of theirs: the code flow issues an access token, an ID
    * token and a refresh token.
    */
-  async function nativeAppUser(app: FastifyInstance): Promise<{ userId: string; cookie: string }> {
+  async function nativeAppUser(
+    app: FastifyInstance
+  ): Promise<{ userId: string; cookie: string }> {
     const email = 'lifetime-owner@example.test';
     const userId = await registerPasswordAccount(app, email);
     const realmId = await realmIdOf(app, E2E_REALM_NAME);
@@ -232,7 +249,12 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realmId, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      client.id,
+      SCOPES
+    );
     const jar = await signInWithPassword(app, email);
     return { userId, cookie: jar.header() as string };
   }
@@ -241,7 +263,12 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
   async function codeExchange(
     app: FastifyInstance,
     cookie: string
-  ): Promise<{ accessToken: string; idToken: string; refreshToken: string; expiresIn: number }> {
+  ): Promise<{
+    accessToken: string;
+    idToken: string;
+    refreshToken: string;
+    expiresIn: number;
+  }> {
     const pkce = pkcePair();
     const authorize = await app.inject({
       method: 'GET',
@@ -260,7 +287,8 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     // A native app's request always asks (draft-ietf-oauth-v2-1@17 §7.3.1).
     const location = await allowConsentStep(app, cookie, authorize);
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
 
     const exchange = await tokenRequest(app, {
       grant_type: 'authorization_code',
@@ -276,8 +304,10 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
       refresh_token?: string;
       expires_in: number;
     }>();
-    if (body.id_token === undefined) throw new Error('the exchange issued no ID token');
-    if (body.refresh_token === undefined) throw new Error('the exchange issued no refresh token');
+    if (body.id_token === undefined)
+      throw new Error('the exchange issued no ID token');
+    if (body.refresh_token === undefined)
+      throw new Error('the exchange issued no refresh token');
     return {
       accessToken: body.access_token,
       idToken: body.id_token,
@@ -308,7 +338,8 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     );
     const matching = rows.filter(
       (row) =>
-        row.client_id === NATIVE_ID && (row.previous_token_hash !== null) === (kind === 'rotated')
+        row.client_id === NATIVE_ID &&
+        (row.previous_token_hash !== null) === (kind === 'rotated')
     );
     expect(matching, kind).toHaveLength(1);
     return {
@@ -322,7 +353,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     const betaId = await createBetaRealm(app);
 
     for (const realmId of [await realmIdOf(app, E2E_REALM_NAME), betaId]) {
-      expect((await app.policyStore.get(realmId))?.policies.tokens).toMatchObject({
+      expect(
+        (await app.policyStore.get(realmId))?.policies.tokens
+      ).toMatchObject({
         accessTokenLifespanSeconds: SEEDED.access,
         developmentAccessTokenLifespanSeconds: SEEDED.development,
         refreshTokenLifespanSeconds: SEEDED.refresh,
@@ -334,7 +367,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     const app = server();
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
     const betaId = await createBetaRealm(app);
-    await updatePolicies(app, betaId, { tokens: { accessTokenLifespanSeconds: 300 } });
+    await updatePolicies(app, betaId, {
+      tokens: { accessTokenLifespanSeconds: 300 },
+    });
     await createMachine(app, defaultId);
     await createMachine(app, betaId);
 
@@ -356,21 +391,34 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     const betaId = await createBetaRealm(app);
     // Both realms let a client be a development one (ADR-008); beta's
     // development lifetime differs from the seed.
-    await updatePolicies(app, defaultId, { posture: { maxEnvironmentLaxity: 'development' } });
+    await updatePolicies(app, defaultId, {
+      posture: { maxEnvironmentLaxity: 'development' },
+    });
     await updatePolicies(app, betaId, {
       posture: { maxEnvironmentLaxity: 'development' },
       tokens: { developmentAccessTokenLifespanSeconds: 1_800 },
     });
     await createMachine(app, defaultId, 'development');
     await createMachine(app, betaId, 'development');
-    await createMachine(app, betaId, 'production', 'lifetime-production-machine');
+    await createMachine(
+      app,
+      betaId,
+      'production',
+      'lifetime-production-machine'
+    );
 
     const developmentInDefault = await machineToken(app);
     const developmentInBeta = await machineToken(app, HOST_B);
-    const productionInBeta = await machineToken(app, HOST_B, 'lifetime-production-machine');
+    const productionInBeta = await machineToken(
+      app,
+      HOST_B,
+      'lifetime-production-machine'
+    );
 
     expect(developmentInDefault.expiresIn).toBe(SEEDED.development);
-    expect(signedLifetime(developmentInDefault.claims)).toBe(SEEDED.development);
+    expect(signedLifetime(developmentInDefault.claims)).toBe(
+      SEEDED.development
+    );
     expect(developmentInBeta.expiresIn).toBe(1_800);
     expect(signedLifetime(developmentInBeta.claims)).toBe(1_800);
     // The `short` tier is the access lifetime, as before.
@@ -381,7 +429,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
   it("gives a refresh token the realm's refresh lifetime: at the code exchange and at each rotation", async () => {
     const app = server();
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
-    await updatePolicies(app, defaultId, { tokens: { refreshTokenLifespanSeconds: 3_600 } });
+    await updatePolicies(app, defaultId, {
+      tokens: { refreshTokenLifespanSeconds: 3_600 },
+    });
     const { userId, cookie } = await nativeAppUser(app);
 
     // The code exchange starts a family whose first token lives an hour.
@@ -402,15 +452,22 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     expect(rotated.expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
     expect(rotated.expiresAt).toBeLessThanOrEqual(after + 3_600_000);
     // `expires_in` and `exp` of the rotation's access token stay the realm's.
-    const rotatedAccess = refreshed.json<{ access_token: string; expires_in: number }>();
+    const rotatedAccess = refreshed.json<{
+      access_token: string;
+      expires_in: number;
+    }>();
     expect(rotatedAccess.expires_in).toBe(SEEDED.access);
-    expect(signedLifetime(decodeJwtClaims(rotatedAccess.access_token))).toBe(SEEDED.access);
+    expect(signedLifetime(decodeJwtClaims(rotatedAccess.access_token))).toBe(
+      SEEDED.access
+    );
   });
 
   it("signs an ID token with the realm's access lifetime", async () => {
     const app = server();
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
-    await updatePolicies(app, defaultId, { tokens: { accessTokenLifespanSeconds: 420 } });
+    await updatePolicies(app, defaultId, {
+      tokens: { accessTokenLifespanSeconds: 420 },
+    });
     const { cookie } = await nativeAppUser(app);
 
     const exchanged = await codeExchange(app, cookie);
@@ -428,21 +485,28 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
 
     // Another node of the deployment, booted with a longer lifetime, on the
     // same database, whose default realm already has its policies.
-    const other = await bootAuthServer(environment({ ACCESS_TOKEN_LIFESPAN: '1200' }));
+    const other = await bootAuthServer(
+      environment({ ACCESS_TOKEN_LIFESPAN: '1200' })
+    );
     try {
       const token = await machineToken(other.app);
       expect(token.expiresIn).toBe(SEEDED.access);
       expect(signedLifetime(token.claims)).toBe(SEEDED.access);
-      expect((await other.app.policyStore.get(defaultId))?.policies.tokens).toMatchObject({
+      expect(
+        (await other.app.policyStore.get(defaultId))?.policies.tokens
+      ).toMatchObject({
         accessTokenLifespanSeconds: SEEDED.access,
       });
 
       // A realm that node creates gets its environment's value.
-      const { realm: gamma } = await other.app.repositories.realms.createWithPrimaryHost(
-        { name: 'gamma', issuer: 'https://gamma.example.com', enabled: true },
-        'gamma.example.com'
-      );
-      expect((await other.app.policyStore.get(gamma.id))?.policies.tokens).toMatchObject({
+      const { realm: gamma } =
+        await other.app.repositories.realms.createWithPrimaryHost(
+          { name: 'gamma', issuer: 'https://gamma.example.com', enabled: true },
+          'gamma.example.com'
+        );
+      expect(
+        (await other.app.policyStore.get(gamma.id))?.policies.tokens
+      ).toMatchObject({
         accessTokenLifespanSeconds: 1_200,
       });
     } finally {
@@ -463,7 +527,9 @@ describe('token lifetimes read from the realm row (#527, real containers)', () =
     const before = await machineToken(app);
     expect(before.expiresIn).toBe(SEEDED.access);
 
-    await updatePolicies(app, defaultId, { tokens: { accessTokenLifespanSeconds: 240 } });
+    await updatePolicies(app, defaultId, {
+      tokens: { accessTokenLifespanSeconds: 240 },
+    });
 
     const after = await machineToken(app);
     expect(after.expiresIn).toBe(240);

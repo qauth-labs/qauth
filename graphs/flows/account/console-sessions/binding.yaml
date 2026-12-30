@@ -1,0 +1,120 @@
+# The sessions page (apps/account-console/src/components/sessions.tsx, #688) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/sessions.test.ts.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-sessions
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  device: Firefox on Linux
+  region: Berlin
+  country: Germany
+
+scenarios:
+  severalDevices:
+    given: {}
+    # The page posts the console's sign-out as it says that every session ended. The browser stays on it here, so it can
+    # be read; the sign-out is walked by apps/account-console/src/sign-in.flow.test.ts.
+    signIn: false
+    open: '{accountConsole}/checks/person?with=history&stay=/auth/logout&to=/sessions'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  OPEN_DIALOG:
+    - click: { role: button, name: Sign out everywhere… }
+  END_SESSION:
+    - click: { role: button, name: End session, nth: 0 }
+
+states:
+  endingSession:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.alreadyEnded:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found","name":"sessions.end"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"sessions.end"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"sessions.end"}'
+  endingEverywhere:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"sessions.endAll"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"sessions.endAll"}'
+  endingOthers:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.notRenewed:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"sign_in_not_renewed","name":"sessions.endOthers"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"sessions.endOthers"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"sessions.endOthers"}'
+
+nodes:
+  # Three sessions are listed. What says where one is, is read of this browser's, which stays.
+  locationLabel:
+    { text: 'Location', within: { role: listitem, hasText: This session } }
+  locationValue:
+    {
+      text: 'Berlin, Germany',
+      within: { role: listitem, hasText: This session },
+    }
+  createdLabel:
+    { text: 'Signed in', within: { role: listitem, hasText: This session } }
+  lastSeenLabel:
+    { text: 'Last active', within: { role: listitem, hasText: This session } }
+  sessionsPage: { role: main }
+  sessionList: { css: '[data-session-list] > ul' } # each session of the list holds a list of its own
+  # The real checkbox is out of sight, where no pointer reaches it: a person presses its words, and so does the replay.
+  # What it turns on is read of the step after, which signs out the others alone.
+  keepBox:
+    {
+      text: Stay signed in on this browser,
+      within: { role: alertdialog },
+      skip: 'the words are pressed, and they do not say whether the hidden checkbox is checked',
+    }
+  endButton: { role: button, name: End session, nth: 0 }
+  endedStatus: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
+  alreadyEndedStatus: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
+  endSignedOutAlert: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
+  endRefusedAlert: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
+  endUndecidedAlert: { css: '[data-session-outcome]' } # the block that takes the focus holds the message

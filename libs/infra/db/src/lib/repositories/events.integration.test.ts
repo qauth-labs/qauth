@@ -21,7 +21,12 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Database, DbTransaction, EmitEvent, EventsRepository } from '../../types';
+import type {
+  Database,
+  DbTransaction,
+  EmitEvent,
+  EventsRepository,
+} from '../../types';
 import {
   decodeEventPosition,
   type EventPosition,
@@ -99,9 +104,10 @@ describe('events integration (real Postgres)', () => {
   }
 
   async function countById(id: string): Promise<number> {
-    const { rows } = await pool().query('SELECT count(*)::int AS n FROM events WHERE id = $1', [
-      id,
-    ]);
+    const { rows } = await pool().query(
+      'SELECT count(*)::int AS n FROM events WHERE id = $1',
+      [id]
+    );
     return rows[0].n;
   }
 
@@ -129,7 +135,9 @@ describe('events integration (real Postgres)', () => {
       next = page.next;
       if (page.events.length === 0) return { ids, next };
     }
-    throw new Error(`reading realm ${realm} did not reach the end in 1000 pages`);
+    throw new Error(
+      `reading realm ${realm} did not reach the end in 1000 pages`
+    );
   }
 
   describe('the write rule', () => {
@@ -157,7 +165,9 @@ describe('events integration (real Postgres)', () => {
       // The change rolled back with its event.
       expect(await realms.findByName(realmName)).toBeUndefined();
       expect(await countById(committed)).toBe(1);
-      expect((await drain(realm, eventStreamStart(realm))).ids).toEqual([committed]);
+      expect((await drain(realm, eventStreamStart(realm))).ids).toEqual([
+        committed,
+      ]);
     });
 
     it('a caller without a transaction gets a short one of its own', async () => {
@@ -174,10 +184,18 @@ describe('events integration (real Postgres)', () => {
       const emitted = {
         type: SIGNED_IN,
         realm,
-        actor: { type: 'client', id: 'agent-1', delegationChain: ['agent-1', 'portal'] },
+        actor: {
+          type: 'client',
+          id: 'agent-1',
+          delegationChain: ['agent-1', 'portal'],
+        },
         subject: { type: 'user', id: userId },
         client: { id: 'agent-1' },
-        request: { traceId: 'req-42', ip: '2001:db8::1', userAgent: 'agent/1.0' },
+        request: {
+          traceId: 'req-42',
+          ip: '2001:db8::1',
+          userAgent: 'agent/1.0',
+        },
         data: { method: 'password', verifierProfile: 'oid4vp-1.0-base' },
       } as const satisfies EmitEvent<typeof SIGNED_IN>;
 
@@ -235,7 +253,9 @@ describe('events integration (real Postgres)', () => {
       let dropped = '';
 
       await db().transaction(async (tx) => {
-        kept = await tx.transaction((savepoint) => repo.emit(savepoint, signedIn(realm)));
+        kept = await tx.transaction((savepoint) =>
+          repo.emit(savepoint, signedIn(realm))
+        );
         await expect(
           tx.transaction(async (savepoint) => {
             dropped = await repo.emit(savepoint, signedIn(realm));
@@ -263,7 +283,9 @@ describe('events integration (real Postgres)', () => {
         await expect(
           db().transaction(async (tx) => {
             id = await repo.emit(tx, signedIn(realm));
-            await tx.execute(sql`INSERT INTO telemetry_commit_probe (x) VALUES (1), (1)`);
+            await tx.execute(
+              sql`INSERT INTO telemetry_commit_probe (x) VALUES (1), (1)`
+            );
           })
         ).rejects.toMatchObject({ cause: { code: '23505' } });
         expect(await countById(id)).toBe(0);
@@ -362,7 +384,11 @@ describe('events integration (real Postgres)', () => {
         return { ids, next };
       }
 
-      const [polled, reversalsA, reversalsB] = await Promise.all([reader(), writer(), writer()]);
+      const [polled, reversalsA, reversalsB] = await Promise.all([
+        reader(),
+        writer(),
+        writer(),
+      ]);
       // Every transaction has ended: one more pass takes what is left.
       const rest = await drain(realm, polled.next, 3);
       const seen = [...polled.ids, ...rest.ids];
@@ -398,13 +424,18 @@ describe('events integration (real Postgres)', () => {
       let held: { ids: string[]; next: EventPosition };
       try {
         afterOwn = await clocked.emitInOwnTransaction(signedIn(realm));
-        afterTx = await db().transaction((tx) => clocked.emit(tx, signedIn(realm)));
+        afterTx = await db().transaction((tx) =>
+          clocked.emit(tx, signedIn(realm))
+        );
         expect(await countById(afterOwn)).toBe(1);
         expect(await countById(afterTx)).toBe(1);
 
         // One page, not a drain: a reader that ignored the horizon could loop.
         const page = await store.readAfter(realm, eventStreamStart(realm), 100);
-        held = { ids: page.events.map((stored) => stored.event.id), next: page.next };
+        held = {
+          ids: page.events.map((stored) => stored.event.id),
+          next: page.next,
+        };
         expect(held.ids).toEqual([before]);
 
         clock += 5_000;
@@ -431,9 +462,9 @@ describe('events integration (real Postgres)', () => {
       const ofA = await store.readAfter(realmA, eventStreamStart(realmA), 100);
       expect(ofA.events.map((stored) => stored.event.id)).toEqual([id]);
 
-      await expect(store.readAfter(realmB, ofA.next, 100)).rejects.toBeInstanceOf(
-        EventPositionError
-      );
+      await expect(
+        store.readAfter(realmB, ofA.next, 100)
+      ).rejects.toBeInstanceOf(EventPositionError);
     });
 
     it('applies the filters in the database, and a position read with one filter continues with another', async () => {
@@ -463,7 +494,9 @@ describe('events integration (real Postgres)', () => {
       expect(await read({ category: 'admin' })).toEqual([]);
       expect(await read({ fromTime: Date.now() + 60_000 })).toEqual([]);
 
-      const first = await store.readAfter(realm, eventStreamStart(realm), 1, { subjectId: bob });
+      const first = await store.readAfter(realm, eventStreamStart(realm), 1, {
+        subjectId: bob,
+      });
       expect(first.events.map((stored) => stored.event.id)).toEqual([bobIn]);
       const rest = await store.readAfter(realm, first.next, 100);
       expect(rest.events.map((stored) => stored.event.id)).toEqual([aliceOut]);
@@ -516,14 +549,19 @@ describe('events integration (real Postgres)', () => {
     }
 
     /** The SQLSTATE behind a rejected promise. */
-    async function sqlState(promise: Promise<unknown>): Promise<string | undefined> {
+    async function sqlState(
+      promise: Promise<unknown>
+    ): Promise<string | undefined> {
       try {
         await promise;
       } catch (error) {
         let current: unknown = error;
         while (current && typeof current === 'object') {
           const candidate = current as { code?: unknown; cause?: unknown };
-          if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
+          if (
+            typeof candidate.code === 'string' &&
+            /^[0-9A-Z]{5}$/.test(candidate.code)
+          ) {
             return candidate.code;
           }
           current = candidate.cause;
@@ -541,7 +579,10 @@ describe('events integration (real Postgres)', () => {
       );
       const own = await writer.emitInOwnTransaction(signedIn(realm));
 
-      expect((await drain(realm, eventStreamStart(realm))).ids).toEqual([inTx, own]);
+      expect((await drain(realm, eventStreamStart(realm))).ids).toEqual([
+        inTx,
+        own,
+      ]);
     });
 
     it('cannot read, change or remove an event', async () => {
@@ -550,14 +591,18 @@ describe('events integration (real Postgres)', () => {
       const writer = createEventsRepository(writerDb());
 
       // 42501 = insufficient_privilege.
-      expect(await sqlState(writer.readAfter(realm, eventStreamStart(realm), 10))).toBe('42501');
+      expect(
+        await sqlState(writer.readAfter(realm, eventStreamStart(realm), 10))
+      ).toBe('42501');
       for (const statement of [
         'SELECT id FROM events',
         `UPDATE events SET data = '{}'`,
         'DELETE FROM events',
         'TRUNCATE events',
       ]) {
-        expect(await sqlState(writerPool?.query(statement) ?? Promise.resolve())).toBe('42501');
+        expect(
+          await sqlState(writerPool?.query(statement) ?? Promise.resolve())
+        ).toBe('42501');
       }
     });
 
@@ -568,7 +613,9 @@ describe('events integration (real Postgres)', () => {
 
       const page = await reader.readAfter(realm, eventStreamStart(realm), 10);
       expect(page.events.map((stored) => stored.event.id)).toEqual([id]);
-      expect(await sqlState(reader.emitInOwnTransaction(signedIn(realm)))).toBe('42501');
+      expect(await sqlState(reader.emitInOwnTransaction(signedIn(realm)))).toBe(
+        '42501'
+      );
     });
   });
 });

@@ -22,8 +22,15 @@ declare module 'zxcvbn/lib/matching' {
   type L33tSubstitution = Record<string, string>;
 
   const matching: {
-    enumerate_l33t_subs: (this: unknown, table: L33tTable) => L33tSubstitution[];
-    dictionary_match(this: unknown, password: string, rankedDictionaries?: unknown): unknown[];
+    enumerate_l33t_subs: (
+      this: unknown,
+      table: L33tTable
+    ) => L33tSubstitution[];
+    dictionary_match(
+      this: unknown,
+      password: string,
+      rankedDictionaries?: unknown
+    ): unknown[];
   };
 
   export default matching;

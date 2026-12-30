@@ -42,9 +42,13 @@ describe('migration 0061 (client hosted flows)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0060', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0060_realm_upstream_providers');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0060_realm_upstream_providers'
+    );
   });
 
   it('adds a nullable column with no default, and its CHECK, and nothing else', () => {
@@ -52,6 +56,8 @@ describe('migration 0061 (client hosted flows)', () => {
       'ALTER TABLE "oauth_clients" ADD COLUMN "hosted_flows" jsonb;',
       `ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_hosted_flows_array" CHECK ("oauth_clients"."hosted_flows" IS NULL OR jsonb_typeof("oauth_clients"."hosted_flows") = 'array');`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
   });
 });

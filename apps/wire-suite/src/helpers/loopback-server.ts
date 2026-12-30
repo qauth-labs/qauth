@@ -1,4 +1,8 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /**
@@ -11,7 +15,11 @@ export interface LoopbackServer {
 }
 
 export async function startLoopbackServer(
-  handler: (request: IncomingMessage, response: ServerResponse, body: string) => void
+  handler: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    body: string
+  ) => void
 ): Promise<LoopbackServer> {
   const server = createServer((request, response) => {
     let body = '';

@@ -49,9 +49,13 @@ describe('migration 0072 (the new-factor window)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0071', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0071_client_token_lifetimes');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0071_client_token_lifetimes'
+    );
   });
 
   it('adds two columns that rewrite no table, and touches no row', () => {
@@ -59,16 +63,18 @@ describe('migration 0072 (the new-factor window)', () => {
       'ALTER TABLE "user_credentials" ADD COLUMN "new_until" bigint;',
       `ALTER TABLE "sessions" ADD COLUMN "new_credential_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME)\b/
+    );
   });
 
   it('keeps the session list an array, with a CHECK the schema holds, not validated', () => {
     expect(statements.slice(2)).toEqual([
       `ALTER TABLE "sessions" ADD CONSTRAINT "sessions_new_credential_ids_is_array" CHECK (jsonb_typeof("sessions"."new_credential_ids") = 'array') NOT VALID;`,
     ]);
-    expect(getTableConfig(sessions).checks.map((check) => check.name)).toContain(
-      'sessions_new_credential_ids_is_array'
-    );
+    expect(
+      getTableConfig(sessions).checks.map((check) => check.name)
+    ).toContain('sessions_new_credential_ids_is_array');
   });
 
   it('is what the schema declares', () => {

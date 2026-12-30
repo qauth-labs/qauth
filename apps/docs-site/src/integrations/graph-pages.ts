@@ -1,6 +1,13 @@
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { availableParallelism, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -21,14 +28,27 @@ const run = promisify(execFile);
 const BODY_OPEN = '<body>';
 
 /**
- * delurio explores each graph's whole state space to render its page. Measured on 2026-12-10 with
- * delurio 0.11.0, most graphs take a few seconds, and the largest under a minute and about 600 MB:
- * `flows/core/sign-in` 29 seconds and 0.6 GB, `flows/core/authorization` 52 seconds. The graphs are therefore rendered one at a time, so the
- * peak is the largest graph rather than a sum, and delurio's JavaScript gets an explicit heap
- * ceiling instead of whatever default the build machine's memory would give Node; its explorer,
- * native code since 0.11.0, is outside that ceiling.
+ * delurio explores each graph's whole state space to render its page, on one core. Measured on
+ * 2026-12-28 with the pinned delurio, most of the 130 graphs take a few seconds, and the largest,
+ * `flows/core/authorization`, 35 seconds and 0.4 GB. One at a time they were 8 of the 10 minutes of
+ * CI's build, so they are rendered side by side: as many as the machine has cores, at most
+ * {@link MAX_RENDERERS}, and no more than its memory holds at {@link RENDERER_MEMORY_BYTES} each.
+ * delurio's JavaScript gets an explicit heap ceiling instead of whatever default the build machine's
+ * memory would give Node; its explorer, native code since 0.11.0, is outside that ceiling.
  */
 const DELURIO_HEAP_MB = 4096;
+const MAX_RENDERERS = 4;
+const RENDERER_MEMORY_BYTES = 2 * 1024 ** 3;
+
+/** How many graphs to render at once; a container's memory limit counts, not its host's memory. */
+function rendererCount(): number {
+  const memory = Math.min(
+    totalmem(),
+    process.constrainedMemory() || Number.POSITIVE_INFINITY
+  );
+  const fitting = Math.floor(memory / RENDERER_MEMORY_BYTES);
+  return Math.max(1, Math.min(MAX_RENDERERS, availableParallelism(), fitting));
+}
 
 const BANNER_STYLE =
   'margin:0;padding:12px 16px;border-bottom:1px solid var(--line,#d6d3d1);background:var(--accent-bg,#eef3ff);color:var(--ink,#1c1917);font:14px/1.5 system-ui,sans-serif';
@@ -96,7 +116,9 @@ ${rows}
  */
 function writeDiagramHeaders(siteDir: string, graphs: FlowGraph[]): void {
   const file = join(siteDir, '_headers');
-  const existing = existsSync(file) ? `${readFileSync(file, 'utf8').trimEnd()}\n\n` : '';
+  const existing = existsSync(file)
+    ? `${readFileSync(file, 'utf8').trimEnd()}\n\n`
+    : '';
   const rules = graphs
     .map(
       (graph) =>
@@ -109,7 +131,9 @@ function writeDiagramHeaders(siteDir: string, graphs: FlowGraph[]): void {
 function injectAfterBody(file: string, html: string): void {
   const page = readFileSync(file, 'utf8');
   if (!page.includes(BODY_OPEN)) {
-    throw new Error(`graph-pages: ${file} has no ${BODY_OPEN}; delurio's page layout changed`);
+    throw new Error(
+      `graph-pages: ${file} has no ${BODY_OPEN}; delurio's page layout changed`
+    );
   }
   writeFileSync(file, page.replace(BODY_OPEN, `${BODY_OPEN}${html}`));
 }
@@ -125,12 +149,30 @@ async function renderAll(
     NODE_OPTIONS:
       `${process.env['NODE_OPTIONS'] ?? ''} --max-old-space-size=${DELURIO_HEAP_MB}`.trim(),
   };
-  for (const graph of graphs) {
-    await run(delurio, ['page', `graphs/${graph.id}`, '--out', join(out, graph.id)], {
-      cwd: repoRoot,
-      env,
-    });
-  }
+  // The renderers share one iterator, so each takes the next graph when it is done with its own.
+  // The first failure stops the others from taking another one, and fails the build once the
+  // graphs in progress have ended: the caller removes `out`, which they write to.
+  const queue = graphs.values();
+  const failures: unknown[] = [];
+  const renderer = async (): Promise<void> => {
+    for (const graph of queue) {
+      if (failures.length > 0) return;
+      try {
+        await run(
+          delurio,
+          ['page', `graphs/${graph.id}`, '--out', join(out, graph.id)],
+          {
+            cwd: repoRoot,
+            env,
+          }
+        );
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: rendererCount() }, renderer));
+  if (failures.length > 0) throw failures[0];
 }
 
 /**
@@ -158,13 +200,20 @@ export function graphPages(): AstroIntegration {
         try {
           await renderAll(delurio, repoRoot, graphs, out);
           for (const graph of graphs) {
-            injectAfterBody(join(out, graph.id, 'index.html'), flowBanner(graph));
+            injectAfterBody(
+              join(out, graph.id, 'index.html'),
+              flowBanner(graph)
+            );
           }
           writeFileSync(join(out, 'index.html'), indexPage(graphs));
           const siteDir = fileURLToPath(dir);
-          cpSync(out, join(siteDir, GRAPH_PAGES_ROUTE.slice(1)), { recursive: true });
+          cpSync(out, join(siteDir, GRAPH_PAGES_ROUTE.slice(1)), {
+            recursive: true,
+          });
           writeDiagramHeaders(siteDir, graphs);
-          logger.info(`published ${graphs.length} flow graph pages at ${GRAPH_PAGES_ROUTE}/`);
+          logger.info(
+            `published ${graphs.length} flow graph pages at ${GRAPH_PAGES_ROUTE}/`
+          );
         } finally {
           rmSync(out, { recursive: true, force: true });
         }

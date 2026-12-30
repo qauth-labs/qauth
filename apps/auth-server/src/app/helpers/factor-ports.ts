@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { createServerRecoveryCodes } from './recovery-codes';
 import { createServerTotp, type ServerTotpDependencies } from './totp-sign-in';
+import type { EventTransaction } from './user-events';
 
 /**
  * THE AUTHENTICATOR APP AND THE RECOVERY CODES OF A PROCESS (#649, #653,
@@ -28,7 +29,7 @@ import { createServerTotp, type ServerTotpDependencies } from './totp-sign-in';
 
 /** The two ports. */
 export interface ServerFactorPorts {
-  readonly recoveryCodes: RepositoryRecoveryCodes;
+  readonly recoveryCodes: RepositoryRecoveryCodes<EventTransaction>;
   readonly totp: TotpCredentials;
 }
 
@@ -56,7 +57,11 @@ export function createServerFactorPorts(
 ): ServerFactorPorts {
   const { mailer, realmOf, requestOf } = deps;
   // The recovery codes (#649): taken with their event, and told to the user.
-  const recoveryCodes = createServerRecoveryCodes(fastify, { mailer, realmOf, requestOf });
+  const recoveryCodes = createServerRecoveryCodes(fastify, {
+    mailer,
+    realmOf,
+    requestOf,
+  });
   // The authenticator app (#653).
   const totp = createServerTotp(fastify, {
     mailer,
@@ -66,7 +71,9 @@ export function createServerFactorPorts(
     passkeys: deps.passkeys,
     requestOf,
     ...(deps.clientIdOf === undefined ? {} : { clientIdOf: deps.clientIdOf }),
-    ...(deps.nameNewBinding === undefined ? {} : { nameNewBinding: deps.nameNewBinding }),
+    ...(deps.nameNewBinding === undefined
+      ? {}
+      : { nameNewBinding: deps.nameNewBinding }),
   });
   return Object.freeze({ recoveryCodes, totp });
 }

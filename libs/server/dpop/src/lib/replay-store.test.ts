@@ -21,21 +21,26 @@ describe('createRedisDpopReplayStore', () => {
   it('sends one SET with PX and NX under its prefix, and reads OK as a first use', async () => {
     const redis = client('OK');
 
-    await expect(createRedisDpopReplayStore(redis).record('hash', 121_000)).resolves.toBe(true);
+    await expect(
+      createRedisDpopReplayStore(redis).record('hash', 121_000)
+    ).resolves.toBe(true);
     expect(redis.set.mock.calls).toEqual([
       [`${DEFAULT_DPOP_REPLAY_KEY_PREFIX}hash`, '1', 'PX', 121_000, 'NX'],
     ]);
   });
 
   it('reads a nil reply as a replay', async () => {
-    await expect(createRedisDpopReplayStore(client(null)).record('hash', 1_000)).resolves.toBe(
-      false
-    );
+    await expect(
+      createRedisDpopReplayStore(client(null)).record('hash', 1_000)
+    ).resolves.toBe(false);
   });
 
   it('rejects on a failed command or a reply SET NX never gives', async () => {
     await expect(
-      createRedisDpopReplayStore(client(new Error('ECONNREFUSED'))).record('hash', 1_000)
+      createRedisDpopReplayStore(client(new Error('ECONNREFUSED'))).record(
+        'hash',
+        1_000
+      )
     ).rejects.toThrow('ECONNREFUSED');
     await expect(
       createRedisDpopReplayStore(client('QUEUED')).record('hash', 1_000)
@@ -47,6 +52,12 @@ describe('createRedisDpopReplayStore', () => {
     const store = createRedisDpopReplayStore(redis, { keyPrefix: 'rs:dpop:' });
 
     await store.record('hash', 0.2);
-    expect(redis.set.mock.calls[0]).toEqual(['rs:dpop:hash', '1', 'PX', 1, 'NX']);
+    expect(redis.set.mock.calls[0]).toEqual([
+      'rs:dpop:hash',
+      '1',
+      'PX',
+      1,
+      'NX',
+    ]);
   });
 });

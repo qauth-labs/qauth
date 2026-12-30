@@ -15,7 +15,8 @@ export const CONTRACT_DIR = `apps/docs-site/public/account/${ACCOUNT_API_VERSION
 export const OPENAPI_PATH = `${CONTRACT_DIR}/openapi.json`;
 
 /** The generated docs page. */
-export const ACCOUNT_PAGE_PATH = 'apps/docs-site/src/content/docs/reference/account-api.md';
+export const ACCOUNT_PAGE_PATH =
+  'apps/docs-site/src/content/docs/reference/account-api.md';
 
 /** The command that writes the artifacts; the stable-surface registry names it. */
 export const EXPORT_COMMAND =
@@ -36,5 +37,8 @@ export function contractFiles(): Artifact[] {
 
 /** Every generated file: the document and the docs page (before Oxfmt). */
 export function contractArtifacts(): Artifact[] {
-  return [...contractFiles(), { path: ACCOUNT_PAGE_PATH, content: renderAccountPage() }];
+  return [
+    ...contractFiles(),
+    { path: ACCOUNT_PAGE_PATH, content: renderAccountPage() },
+  ];
 }

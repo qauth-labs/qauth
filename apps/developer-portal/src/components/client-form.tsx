@@ -1,7 +1,11 @@
 import { Button, FormField, Input } from '@qauth-labs/ui';
 import { useState } from 'react';
 
-import type { GrantType, OAuthClient, TokenEndpointAuthMethod } from '../server/auth-server-client';
+import type {
+  GrantType,
+  OAuthClient,
+  TokenEndpointAuthMethod,
+} from '../server/auth-server-client';
 
 export interface ClientFormValues {
   name: string;
@@ -30,7 +34,10 @@ const ALL_GRANTS: { value: GrantType; label: string }[] = [
   { value: 'authorization_code', label: 'Authorization code' },
   { value: 'refresh_token', label: 'Refresh token' },
   { value: 'client_credentials', label: 'Client credentials' },
-  { value: 'urn:ietf:params:oauth:grant-type:device_code', label: 'Device code' },
+  {
+    value: 'urn:ietf:params:oauth:grant-type:device_code',
+    label: 'Device code',
+  },
 ];
 
 const AUTH_METHODS: { value: TokenEndpointAuthMethod; label: string }[] = [
@@ -85,7 +92,9 @@ export function ClientForm({
   const [localError, setLocalError] = useState<string | null>(null);
 
   function toggleGrant(g: GrantType) {
-    setGrantTypes((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
+    setGrantTypes((prev) =>
+      prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]
+    );
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -107,7 +116,9 @@ export function ClientForm({
       (grantTypes.includes('refresh_token') &&
         !grantTypes.includes('urn:ietf:params:oauth:grant-type:device_code'));
     if (userInvolving && redirectUris.length === 0) {
-      setLocalError('At least one redirect URI is required for the authorization code flow.');
+      setLocalError(
+        'At least one redirect URI is required for the authorization code flow.'
+      );
       return;
     }
     setLocalError(null);
@@ -135,10 +146,20 @@ export function ClientForm({
       ) : null}
 
       <FormField label="Name" htmlFor="name">
-        <Input id="name" name="name" required defaultValue={initial?.name ?? ''} disabled={busy} />
+        <Input
+          id="name"
+          name="name"
+          required
+          defaultValue={initial?.name ?? ''}
+          disabled={busy}
+        />
       </FormField>
 
-      <FormField label="Description" htmlFor="description" helperText="Optional.">
+      <FormField
+        label="Description"
+        htmlFor="description"
+        helperText="Optional."
+      >
         <Input
           id="description"
           name="description"
@@ -162,7 +183,11 @@ export function ClientForm({
         />
       </FormField>
 
-      <FormField label="Scopes" htmlFor="scopes" helperText="Space-separated, e.g. openid profile.">
+      <FormField
+        label="Scopes"
+        htmlFor="scopes"
+        helperText="Space-separated, e.g. openid profile."
+      >
         <Input
           id="scopes"
           name="scopes"
@@ -174,7 +199,10 @@ export function ClientForm({
       <fieldset className="space-y-2" disabled={busy}>
         <legend className="text-body text-sm font-medium">Grant types</legend>
         {ALL_GRANTS.map((g) => (
-          <label key={g.value} className="text-body flex items-center gap-2 text-sm">
+          <label
+            key={g.value}
+            className="text-body flex items-center gap-2 text-sm"
+          >
             <input
               type="checkbox"
               checked={grantTypes.includes(g.value)}
@@ -185,13 +213,18 @@ export function ClientForm({
         ))}
       </fieldset>
 
-      <FormField label="Token endpoint auth method" htmlFor="tokenEndpointAuthMethod">
+      <FormField
+        label="Token endpoint auth method"
+        htmlFor="tokenEndpointAuthMethod"
+      >
         <select
           id="tokenEndpointAuthMethod"
           name="tokenEndpointAuthMethod"
           value={authMethod}
           disabled={busy}
-          onChange={(e) => setAuthMethod(e.target.value as TokenEndpointAuthMethod)}
+          onChange={(e) =>
+            setAuthMethod(e.target.value as TokenEndpointAuthMethod)
+          }
           className="rounded-control border-input bg-card focus-visible:border-ring flex h-9 w-full border px-3 text-base disabled:opacity-50 md:text-sm"
         >
           {AUTH_METHODS.map((m) => (
@@ -204,7 +237,12 @@ export function ClientForm({
 
       <div className="flex justify-end gap-3">
         {onCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={busy}
+          >
             Cancel
           </Button>
         ) : null}

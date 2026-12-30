@@ -13,11 +13,16 @@ import {
 } from './secret-members.js';
 
 /** A method with `configSchema`, for the reader; the rest is the sample's. */
-const withSchema = (configSchema: z.ZodType) => ({ type: 'oidc_corp', configSchema });
+const withSchema = (configSchema: z.ZodType) => ({
+  type: 'oidc_corp',
+  configSchema,
+});
 
 describe('authMethodSecretPaths (#600)', () => {
   it("reads the sample method's client secret", () => {
-    expect(authMethodSecretPaths(createSampleAuthMethod())).toEqual(['clientSecret']);
+    expect(authMethodSecretPaths(createSampleAuthMethod())).toEqual([
+      'clientSecret',
+    ]);
   });
 
   it('reads optional, nullable, defaulted and nested secret members, in schema order', () => {
@@ -28,7 +33,10 @@ describe('authMethodSecretPaths (#600)', () => {
       wrapped: z.string().optional().meta({ writeOnly: true }),
       cleared: z.string().meta({ writeOnly: true }).nullable(),
       defaulted: z.string().meta({ writeOnly: true }).default('none'),
-      mtls: z.object({ keyPassword: z.string().meta({ writeOnly: true }), certUrl: z.url() }),
+      mtls: z.object({
+        keyPassword: z.string().meta({ writeOnly: true }),
+        certUrl: z.url(),
+      }),
     });
     expect(authMethodSecretPaths(withSchema(schema))).toEqual([
       'clientSecret',
@@ -41,27 +49,40 @@ describe('authMethodSecretPaths (#600)', () => {
   });
 
   it('reads no secret from a config without one', () => {
-    expect(authMethodSecretPaths(withSchema(z.object({ clientId: z.string() })))).toEqual([]);
+    expect(
+      authMethodSecretPaths(withSchema(z.object({ clientId: z.string() })))
+    ).toEqual([]);
     expect(authMethodSecretPaths(withSchema(z.object({})))).toEqual([]);
   });
 
   it.each<[string, z.ZodType]>([
     ['a config that is not an object', z.string()],
-    ['a secret inside a list', z.object({ keys: z.array(z.string().meta({ writeOnly: true })) })],
+    [
+      'a secret inside a list',
+      z.object({ keys: z.array(z.string().meta({ writeOnly: true })) }),
+    ],
     [
       'a secret inside a list of objects',
-      z.object({ keys: z.array(z.object({ s: z.string().meta({ writeOnly: true }) })) }),
+      z.object({
+        keys: z.array(z.object({ s: z.string().meta({ writeOnly: true }) })),
+      }),
     ],
     [
       'a secret inside a union with a null branch',
       z.object({
-        auth: z.union([z.object({ s: z.string().meta({ writeOnly: true }) }), z.null()]),
+        auth: z.union([
+          z.object({ s: z.string().meta({ writeOnly: true }) }),
+          z.null(),
+        ]),
       }),
     ],
     [
       'a secret inside a union with a branch that is not an object',
       z.object({
-        auth: z.union([z.object({ s: z.string().meta({ writeOnly: true }) }), z.string()]),
+        auth: z.union([
+          z.object({ s: z.string().meta({ writeOnly: true }) }),
+          z.string(),
+        ]),
       }),
     ],
     [
@@ -69,7 +90,10 @@ describe('authMethodSecretPaths (#600)', () => {
       z.object({
         auth: z
           .discriminatedUnion('method', [
-            z.object({ method: z.literal('a'), s: z.string().meta({ writeOnly: true }) }),
+            z.object({
+              method: z.literal('a'),
+              s: z.string().meta({ writeOnly: true }),
+            }),
             z.object({ method: z.literal('b') }),
           ])
           .nullable(),
@@ -77,19 +101,39 @@ describe('authMethodSecretPaths (#600)', () => {
     ],
     [
       'a secret record',
-      z.object({ keys: z.record(z.string(), z.string().meta({ writeOnly: true })) }),
+      z.object({
+        keys: z.record(z.string(), z.string().meta({ writeOnly: true })),
+      }),
     ],
-    ['a secret that is not a string', z.object({ pin: z.number().meta({ writeOnly: true }) })],
-    ['a secret object', z.object({ key: z.object({ a: z.string() }).meta({ writeOnly: true }) })],
+    [
+      'a secret that is not a string',
+      z.object({ pin: z.number().meta({ writeOnly: true }) }),
+    ],
+    [
+      'a secret object',
+      z.object({ key: z.object({ a: z.string() }).meta({ writeOnly: true }) }),
+    ],
     ['a secret config', z.object({ a: z.string() }).meta({ writeOnly: true })],
-    ['a secret whose name holds a dot', z.object({ 'a.b': z.string().meta({ writeOnly: true }) })],
-  ])('refuses %s, so the boot fails rather than store a secret in the clear', (_case, schema) => {
-    expect(() => authMethodSecretPaths(withSchema(schema))).toThrow(AuthMethodContractError);
-  });
+    [
+      'a secret whose name holds a dot',
+      z.object({ 'a.b': z.string().meta({ writeOnly: true }) }),
+    ],
+  ])(
+    'refuses %s, so the boot fails rather than store a secret in the clear',
+    (_case, schema) => {
+      expect(() => authMethodSecretPaths(withSchema(schema))).toThrow(
+        AuthMethodContractError
+      );
+    }
+  );
 
   it('refuses a schema with no JSON Schema form', () => {
-    const notZod = { safeParse: () => ({ success: true }) } as unknown as z.ZodType;
-    expect(() => authMethodSecretPaths(withSchema(notZod))).toThrow(/has no JSON Schema form/);
+    const notZod = {
+      safeParse: () => ({ success: true }),
+    } as unknown as z.ZodType;
+    expect(() => authMethodSecretPaths(withSchema(notZod))).toThrow(
+      /has no JSON Schema form/
+    );
   });
 
   it('reads a mark on the output side of a pipe that keeps the path and the string', () => {
@@ -142,11 +186,21 @@ describe('authMethodSecretPaths (#600)', () => {
 
   it.each<[string, z.ZodType]>([
     ['a Set', z.object({ keys: z.set(z.string().meta({ writeOnly: true })) })],
-    ['a Map', z.object({ keys: z.map(z.string(), z.string().meta({ writeOnly: true })) })],
+    [
+      'a Map',
+      z.object({
+        keys: z.map(z.string(), z.string().meta({ writeOnly: true })),
+      }),
+    ],
     ['a date', z.object({ since: z.date() })],
-  ])('refuses a config schema holding %s, whose marks no JSON Schema shows', (_case, schema) => {
-    expect(() => authMethodSecretPaths(withSchema(schema))).toThrow(/has no JSON Schema form/);
-  });
+  ])(
+    'refuses a config schema holding %s, whose marks no JSON Schema shows',
+    (_case, schema) => {
+      expect(() => authMethodSecretPaths(withSchema(schema))).toThrow(
+        /has no JSON Schema form/
+      );
+    }
+  );
 
   it('reads through a shared definition, and takes a recursive part that marks nothing', () => {
     const named = z.object({
@@ -162,7 +216,9 @@ describe('authMethodSecretPaths (#600)', () => {
     const node: z.ZodType<Node> = z.lazy(() =>
       z.object({ label: z.string(), children: z.array(node) })
     );
-    expect(authMethodSecretPaths(withSchema(z.object({ tree: node })))).toEqual([]);
+    expect(authMethodSecretPaths(withSchema(z.object({ tree: node })))).toEqual(
+      []
+    );
   });
 
   it.each<[string, (node: z.ZodType) => z.ZodType]>([
@@ -175,75 +231,92 @@ describe('authMethodSecretPaths (#600)', () => {
       readonly next?: unknown;
     }
     const node: z.ZodType<Node> = z.lazy(() =>
-      z.object({ secret: z.string().meta({ writeOnly: true }), next: wrap(node).optional() })
+      z.object({
+        secret: z.string().meta({ writeOnly: true }),
+        next: wrap(node).optional(),
+      })
     );
-    expect(() => authMethodSecretPaths(withSchema(z.object({ tree: node })))).toThrow(
-      AuthMethodContractError
-    );
+    expect(() =>
+      authMethodSecretPaths(withSchema(z.object({ tree: node })))
+    ).toThrow(AuthMethodContractError);
   });
 
   it("refuses a schema whose marks the server's Zod cannot see", () => {
     // A Zod copy that keeps a registry of its own answers its own marks
     // through `.meta()`, and the server's registry knows none of them.
     const foreign = z.string();
-    Object.defineProperty(foreign, 'meta', { value: () => ({ writeOnly: true }) });
-    expect(() => authMethodSecretPaths(withSchema(z.object({ clientSecret: foreign })))).toThrow(
-      /a Zod copy whose metadata this server cannot read/
-    );
+    Object.defineProperty(foreign, 'meta', {
+      value: () => ({ writeOnly: true }),
+    });
+    expect(() =>
+      authMethodSecretPaths(withSchema(z.object({ clientSecret: foreign })))
+    ).toThrow(/a Zod copy whose metadata this server cannot read/);
   });
 
   // It builds a schema of 20,001 members: past the default 5 s on a busy host.
-  it('fails closed on a schema it cannot read whole for foreign marks', { timeout: 30_000 }, () => {
-    const unreadable = /cannot be read whole for its secret marks/;
+  it(
+    'fails closed on a schema it cannot read whole for foreign marks',
+    { timeout: 30_000 },
+    () => {
+      const unreadable = /cannot be read whole for its secret marks/;
 
-    // A lazy part whose getter throws on the last call of a read: the mark
-    // reader's, which comes after Zod has written both JSON Schema forms
-    // (Zod calls the getter there too, so a getter that always throws is
-    // refused before).
-    const inner = z.object({ label: z.string() });
-    let calls = 0;
-    let throwAt = Number.POSITIVE_INFINITY;
-    const flaky = z.lazy(() => {
-      calls += 1;
-      if (calls === throwAt) throw new Error('the getter throws');
-      return inner;
-    });
-    const withFlaky = withSchema(z.object({ part: flaky }));
-    expect(authMethodSecretPaths(withFlaky)).toEqual([]);
-    calls = 0;
-    expect(authMethodSecretPaths(withFlaky)).toEqual([]);
-    throwAt = calls;
-    calls = 0;
-    expect(() => authMethodSecretPaths(withFlaky)).toThrow(unreadable);
+      // A lazy part whose getter throws on the last call of a read: the mark
+      // reader's, which comes after Zod has written both JSON Schema forms
+      // (Zod calls the getter there too, so a getter that always throws is
+      // refused before).
+      const inner = z.object({ label: z.string() });
+      let calls = 0;
+      let throwAt = Number.POSITIVE_INFINITY;
+      const flaky = z.lazy(() => {
+        calls += 1;
+        if (calls === throwAt) throw new Error('the getter throws');
+        return inner;
+      });
+      const withFlaky = withSchema(z.object({ part: flaky }));
+      expect(authMethodSecretPaths(withFlaky)).toEqual([]);
+      calls = 0;
+      expect(authMethodSecretPaths(withFlaky)).toEqual([]);
+      throwAt = calls;
+      calls = 0;
+      expect(() => authMethodSecretPaths(withFlaky)).toThrow(unreadable);
 
-    // A `.meta()` that throws.
-    const throwing = z.string();
-    Object.defineProperty(throwing, 'meta', {
-      value: () => {
-        throw new Error('meta throws');
-      },
-    });
-    expect(() => authMethodSecretPaths(withSchema(z.object({ clientId: throwing })))).toThrow(
-      unreadable
-    );
+      // A `.meta()` that throws.
+      const throwing = z.string();
+      Object.defineProperty(throwing, 'meta', {
+        value: () => {
+          throw new Error('meta throws');
+        },
+      });
+      expect(() =>
+        authMethodSecretPaths(withSchema(z.object({ clientId: throwing })))
+      ).toThrow(unreadable);
 
-    // Deeper than the walk reads.
-    let deep: z.ZodType = z.object({ leaf: z.string() });
-    for (let level = 0; level < 40; level += 1) deep = z.object({ next: deep });
-    expect(() => authMethodSecretPaths(withSchema(z.object({ deep })))).toThrow(unreadable);
+      // Deeper than the walk reads.
+      let deep: z.ZodType = z.object({ leaf: z.string() });
+      for (let level = 0; level < 40; level += 1)
+        deep = z.object({ next: deep });
+      expect(() =>
+        authMethodSecretPaths(withSchema(z.object({ deep })))
+      ).toThrow(unreadable);
 
-    // More parts than the walk reads.
-    const wide = Object.fromEntries(
-      Array.from({ length: 20_001 }, (_, index) => [`m${index}`, z.string()])
-    );
-    expect(() => authMethodSecretPaths(withSchema(z.object(wide)))).toThrow(unreadable);
-  });
+      // More parts than the walk reads.
+      const wide = Object.fromEntries(
+        Array.from({ length: 20_001 }, (_, index) => [`m${index}`, z.string()])
+      );
+      expect(() => authMethodSecretPaths(withSchema(z.object(wide)))).toThrow(
+        unreadable
+      );
+    }
+  );
 
   describe('inside a union of objects (#951)', () => {
     /** The shape of the generic OpenID Connect client's `clientAuthentication`. */
     const clientSecret = z.string().min(1).meta({ writeOnly: true });
     const clientAuthentication = z.discriminatedUnion('method', [
-      z.strictObject({ method: z.literal('client_secret_basic'), clientSecret }),
+      z.strictObject({
+        method: z.literal('client_secret_basic'),
+        clientSecret,
+      }),
       z.strictObject({ method: z.literal('client_secret_post'), clientSecret }),
       z.strictObject({
         method: z.literal('private_key_jwt'),
@@ -262,11 +335,17 @@ describe('authMethodSecretPaths (#600)', () => {
       const schema = z.object({
         optional: clientAuthentication.optional(),
         plain: z.union([
-          z.object({ kind: z.literal('a'), key: z.string().meta({ writeOnly: true }) }),
+          z.object({
+            kind: z.literal('a'),
+            key: z.string().meta({ writeOnly: true }),
+          }),
           z.object({ kind: z.literal('b'), note: z.string() }),
         ]),
         nested: z.discriminatedUnion('mode', [
-          z.object({ mode: z.literal('mtls'), tls: z.object({ keyPassword: clientSecret }) }),
+          z.object({
+            mode: z.literal('mtls'),
+            tls: z.object({ keyPassword: clientSecret }),
+          }),
           z.object({
             mode: z.literal('shared'),
             inner: z.discriminatedUnion('kind', [
@@ -319,7 +398,10 @@ describe('authMethodSecretPaths (#600)', () => {
       [
         'a member one branch marks and another takes as a number',
         z.object({
-          auth: z.union([z.object({ key: clientSecret }), z.object({ key: z.number() })]),
+          auth: z.union([
+            z.object({ key: clientSecret }),
+            z.object({ key: z.number() }),
+          ]),
         }),
       ],
       [
@@ -349,7 +431,10 @@ describe('authMethodSecretPaths (#600)', () => {
           ]),
         }),
       ],
-      ['a union of objects inside a list', z.object({ keys: z.array(clientAuthentication) })],
+      [
+        'a union of objects inside a list',
+        z.object({ keys: z.array(clientAuthentication) }),
+      ],
       [
         'a branch that marks a member inside a record',
         z.object({
@@ -360,7 +445,9 @@ describe('authMethodSecretPaths (#600)', () => {
         }),
       ],
     ])('refuses %s', (_case, schema) => {
-      expect(() => authMethodSecretPaths(withSchema(schema))).toThrow(AuthMethodContractError);
+      expect(() => authMethodSecretPaths(withSchema(schema))).toThrow(
+        AuthMethodContractError
+      );
     });
 
     it('names the member and the union in the problem', () => {
@@ -382,11 +469,14 @@ describe('authMethodSecretPaths (#600)', () => {
       readonly next?: Node;
     }
     const node: z.ZodType<Node> = z.lazy(() =>
-      z.object({ secret: z.string().meta({ writeOnly: true }), next: node.optional() })
+      z.object({
+        secret: z.string().meta({ writeOnly: true }),
+        next: node.optional(),
+      })
     );
-    expect(() => authMethodSecretPaths(withSchema(z.object({ chain: node })))).toThrow(
-      AuthMethodContractError
-    );
+    expect(() =>
+      authMethodSecretPaths(withSchema(z.object({ chain: node })))
+    ).toThrow(AuthMethodContractError);
   });
 
   it(`refuses more than ${MAX_AUTH_METHOD_SECRET_MEMBERS} secret members`, () => {
@@ -403,7 +493,11 @@ describe('authMethodSecretPaths (#600)', () => {
 });
 
 describe('config members by path', () => {
-  const config = { clientId: 'corp', clientSecret: 's3cret', mtls: { keyPassword: 'k', a: 1 } };
+  const config = {
+    clientId: 'corp',
+    clientSecret: 's3cret',
+    mtls: { keyPassword: 'k', a: 1 },
+  };
 
   it('reads a member at a path, and nothing past a missing or non-object step', () => {
     expect(configMemberAt(config, 'clientSecret')).toBe('s3cret');
@@ -414,7 +508,10 @@ describe('config members by path', () => {
   });
 
   it('removes the secret members from a copy and leaves the original alone', () => {
-    const stripped = withoutConfigMembers(config, ['clientSecret', 'mtls.keyPassword']);
+    const stripped = withoutConfigMembers(config, [
+      'clientSecret',
+      'mtls.keyPassword',
+    ]);
     expect(stripped).toEqual({ clientId: 'corp', mtls: { a: 1 } });
     expect(config.clientSecret).toBe('s3cret');
     expect(config.mtls.keyPassword).toBe('k');
@@ -437,10 +534,14 @@ describe('config members by path', () => {
 
   it('finds a secret path however a config spells it, nested or with dots in one name', () => {
     const paths = ['clientSecret', 'mtls.keyPassword'];
-    expect(configSpellsMemberOf({ mtls: { keyPassword: 'x' } }, paths)).toBe(true);
+    expect(configSpellsMemberOf({ mtls: { keyPassword: 'x' } }, paths)).toBe(
+      true
+    );
     expect(configSpellsMemberOf({ 'mtls.keyPassword': 'x' }, paths)).toBe(true);
     expect(configSpellsMemberOf({ clientSecret: null }, paths)).toBe(true);
-    expect(configSpellsMemberOf({ mtls: { certUrl: 'x' }, clientId: 'y' }, paths)).toBe(false);
+    expect(
+      configSpellsMemberOf({ mtls: { certUrl: 'x' }, clientId: 'y' }, paths)
+    ).toBe(false);
     expect(configSpellsMemberOf({ clientSecret: 'x' }, [])).toBe(false);
   });
 
@@ -452,13 +553,20 @@ describe('config members by path', () => {
       { 'mtls.tls': [{ keyPassword: 'x' }] },
       { mtls: [] },
     ]) {
-      expect(configSpellsMemberOf(config, paths), JSON.stringify(config)).toBe(true);
+      expect(configSpellsMemberOf(config, paths), JSON.stringify(config)).toBe(
+        true
+      );
     }
     // A list anywhere else is a plain member.
     expect(
-      configSpellsMemberOf({ scopes: ['openid'], mtls: { certUrls: ['https://a'] } }, paths)
+      configSpellsMemberOf(
+        { scopes: ['openid'], mtls: { certUrls: ['https://a'] } },
+        paths
+      )
     ).toBe(false);
-    expect(configSpellsMemberOf({ mtls: { tls: { other: ['x'] } } }, paths)).toBe(false);
+    expect(
+      configSpellsMemberOf({ mtls: { tls: { other: ['x'] } } }, paths)
+    ).toBe(false);
   });
 
   it('sets a member named __proto__ as a member, never as a prototype', () => {

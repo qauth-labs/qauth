@@ -34,7 +34,10 @@ import { runSecurityOperation } from './step-up';
  */
 
 /** The realm's policies, as the screens are given them. */
-export type ShownPolicies = Extract<RealmPoliciesView, { readonly kind: 'shown' }>;
+export type ShownPolicies = Extract<
+  RealmPoliciesView,
+  { readonly kind: 'shown' }
+>;
 
 export interface PolicyScreenProps {
   readonly data: ShownPolicies;
@@ -56,7 +59,9 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
     'accounts.requireVerifiedAccount': t('admin.login.require-verified'),
     'accounts.allowSelfDeletion': t('admin.login.allow-self-deletion'),
     'notices.newDevice': t('admin.login.notice-new-device'),
-    'notices.recoveryCodesFailed': t('admin.login.notice-recovery-codes-failed'),
+    'notices.recoveryCodesFailed': t(
+      'admin.login.notice-recovery-codes-failed'
+    ),
     'accounts.consoleUrl': t('admin.login.console-url'),
   };
   const editor = usePolicyEditor({
@@ -73,7 +78,10 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
       reviewHeading={t('admin.realm-settings.review-heading')}
       savedText={t('admin.realm-settings.saved')}
     >
-      <SettingsSection heading={t('admin.login.section')} body={t('admin.login.section-body')}>
+      <SettingsSection
+        heading={t('admin.login.section')}
+        body={t('admin.login.section-body')}
+      >
         <RealmSettingRow
           path="accounts.allowSignUp"
           label={labels['accounts.allowSignUp']}
@@ -95,7 +103,9 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
             <BooleanControl
               field={field}
               value={editor.value('accounts.requireVerifiedAccount')}
-              onChange={(value) => editor.set('accounts.requireVerifiedAccount', value)}
+              onChange={(value) =>
+                editor.set('accounts.requireVerifiedAccount', value)
+              }
               text={t('admin.login.require-verified-text')}
             />
           )}
@@ -113,7 +123,9 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
             <BooleanControl
               field={field}
               value={editor.value('accounts.allowSelfDeletion')}
-              onChange={(value) => editor.set('accounts.allowSelfDeletion', value)}
+              onChange={(value) =>
+                editor.set('accounts.allowSelfDeletion', value)
+              }
               text={t('admin.login.allow-self-deletion-text')}
             />
           )}
@@ -144,7 +156,9 @@ export function LoginScreen({ data, view }: PolicyScreenProps) {
             <BooleanControl
               field={field}
               value={editor.value('notices.recoveryCodesFailed')}
-              onChange={(value) => editor.set('notices.recoveryCodesFailed', value)}
+              onChange={(value) =>
+                editor.set('notices.recoveryCodesFailed', value)
+              }
               text={t('admin.login.notice-recovery-codes-failed-text')}
             />
           )}
@@ -180,9 +194,13 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
     'sessions.maxLifespanSeconds': t('admin.sessions.max-lifespan'),
     'sessions.idleTimeoutSeconds': t('admin.sessions.idle-timeout'),
     'tokens.accessTokenLifespanSeconds': t('admin.sessions.access-token'),
-    'tokens.developmentAccessTokenLifespanSeconds': t('admin.sessions.development-access-token'),
+    'tokens.developmentAccessTokenLifespanSeconds': t(
+      'admin.sessions.development-access-token'
+    ),
     'tokens.refreshTokenLifespanSeconds': t('admin.sessions.refresh-token'),
-    'tokens.adminAccessTokenLifespanSeconds': t('admin.sessions.admin-access-token'),
+    'tokens.adminAccessTokenLifespanSeconds': t(
+      'admin.sessions.admin-access-token'
+    ),
   };
   const editor = usePolicyEditor({
     csrf: view.csrf,
@@ -190,10 +208,24 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
     policies: data.policies,
     labels,
     checks: {
-      'sessions.maxLifespanSeconds': integerCheck(t, 1, MAX_SESSION_SECONDS, true),
-      'sessions.idleTimeoutSeconds': integerCheck(t, 1, MAX_SESSION_SECONDS, true),
+      'sessions.maxLifespanSeconds': integerCheck(
+        t,
+        1,
+        MAX_SESSION_SECONDS,
+        true
+      ),
+      'sessions.idleTimeoutSeconds': integerCheck(
+        t,
+        1,
+        MAX_SESSION_SECONDS,
+        true
+      ),
       'tokens.accessTokenLifespanSeconds': integerCheck(t, 1, 86_400),
-      'tokens.developmentAccessTokenLifespanSeconds': integerCheck(t, 1, 86_400),
+      'tokens.developmentAccessTokenLifespanSeconds': integerCheck(
+        t,
+        1,
+        86_400
+      ),
       'tokens.refreshTokenLifespanSeconds': integerCheck(t, 1, 7_776_000),
       'tokens.adminAccessTokenLifespanSeconds': integerCheck(t, 1, 900),
     },
@@ -218,7 +250,9 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
             <NullableIntegerControl
               field={field}
               value={editor.value('sessions.maxLifespanSeconds')}
-              onChange={(value) => editor.set('sessions.maxLifespanSeconds', value)}
+              onChange={(value) =>
+                editor.set('sessions.maxLifespanSeconds', value)
+              }
               min={1}
               max={MAX_SESSION_SECONDS}
               noneLabel={t('admin.sessions.max-lifespan-none')}
@@ -235,7 +269,9 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
             <NullableIntegerControl
               field={field}
               value={editor.value('sessions.idleTimeoutSeconds')}
-              onChange={(value) => editor.set('sessions.idleTimeoutSeconds', value)}
+              onChange={(value) =>
+                editor.set('sessions.idleTimeoutSeconds', value)
+              }
               min={1}
               max={MAX_SESSION_SECONDS}
               noneLabel={t('admin.sessions.idle-timeout-none')}
@@ -257,7 +293,9 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
             <IntegerControl
               field={field}
               value={editor.value('tokens.accessTokenLifespanSeconds')}
-              onChange={(value) => editor.set('tokens.accessTokenLifespanSeconds', value)}
+              onChange={(value) =>
+                editor.set('tokens.accessTokenLifespanSeconds', value)
+              }
               min={1}
               max={86_400}
             />
@@ -271,9 +309,14 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
           control={(field) => (
             <IntegerControl
               field={field}
-              value={editor.value('tokens.developmentAccessTokenLifespanSeconds')}
+              value={editor.value(
+                'tokens.developmentAccessTokenLifespanSeconds'
+              )}
               onChange={(value) =>
-                editor.set('tokens.developmentAccessTokenLifespanSeconds', value)
+                editor.set(
+                  'tokens.developmentAccessTokenLifespanSeconds',
+                  value
+                )
               }
               min={1}
               max={86_400}
@@ -289,7 +332,9 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
             <IntegerControl
               field={field}
               value={editor.value('tokens.refreshTokenLifespanSeconds')}
-              onChange={(value) => editor.set('tokens.refreshTokenLifespanSeconds', value)}
+              onChange={(value) =>
+                editor.set('tokens.refreshTokenLifespanSeconds', value)
+              }
               min={1}
               max={7_776_000}
             />
@@ -304,7 +349,9 @@ export function SessionsScreen({ data, view }: PolicyScreenProps) {
             <IntegerControl
               field={field}
               value={editor.value('tokens.adminAccessTokenLifespanSeconds')}
-              onChange={(value) => editor.set('tokens.adminAccessTokenLifespanSeconds', value)}
+              onChange={(value) =>
+                editor.set('tokens.adminAccessTokenLifespanSeconds', value)
+              }
               min={1}
               max={900}
             />
@@ -367,7 +414,9 @@ export function RetentionScreen({ data, view }: PolicyScreenProps) {
             <IntegerControl
               field={field}
               value={editor.value('retention.adminEventDays')}
-              onChange={(value) => editor.set('retention.adminEventDays', value)}
+              onChange={(value) =>
+                editor.set('retention.adminEventDays', value)
+              }
               min={90}
               max={36_500}
             />
@@ -379,7 +428,12 @@ export function RetentionScreen({ data, view }: PolicyScreenProps) {
 }
 
 /** One line of text, with no line break, of `min` to `max` characters, or `null` when `nullable`. */
-function lineCheck(t: Translator['t'], min: number, max: number, nullable = false): PolicyCheck {
+function lineCheck(
+  t: Translator['t'],
+  min: number,
+  max: number,
+  nullable = false
+): PolicyCheck {
   return (value) => {
     if (nullable && value === null) return undefined;
     if (
@@ -398,7 +452,9 @@ function lineCheck(t: Translator['t'], min: number, max: number, nullable = fals
 function addressCheck(t: Translator['t']): PolicyCheck {
   return (value) =>
     value === null ||
-    (typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    (typeof value === 'string' &&
+      value.length <= 254 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
       ? undefined
       : t('admin.email.address-invalid');
 }
@@ -468,10 +524,17 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
           operation: 'secrets.seal',
           request: {
             path: { realmId },
-            body: { operation: POLICY_UPDATE, member: SMTP_PASSWORD_MEMBER, value: password.value },
+            body: {
+              operation: POLICY_UPDATE,
+              member: SMTP_PASSWORD_MEMBER,
+              value: password.value,
+            },
           },
         },
-        { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+        {
+          csrf: view.csrf,
+          returnTo: `${window.location.pathname}${window.location.search}`,
+        }
       );
     } catch {
       editor.fail(t('admin.step-up.lost'));
@@ -490,7 +553,9 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
       );
       return;
     }
-    return editor.startReview({ mail: { smtp: { password: { sealed: sealed.sealed } } } });
+    return editor.startReview({
+      mail: { smtp: { password: { sealed: sealed.sealed } } },
+    });
   };
 
   return (
@@ -551,7 +616,10 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
           )}
         />
       </SettingsSection>
-      <SettingsSection heading={t('admin.email.smtp-section')} body={t('admin.email.smtp-body')}>
+      <SettingsSection
+        heading={t('admin.email.smtp-section')}
+        body={t('admin.email.smtp-body')}
+      >
         <RealmSettingRow
           path="mail.smtp.host"
           label={labels['mail.smtp.host']}
@@ -622,7 +690,9 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
                 {...field}
                 type="password"
                 autoComplete="new-password"
-                placeholder={passwordSet ? t('admin.email.smtp-password-keep') : undefined}
+                placeholder={
+                  passwordSet ? t('admin.email.smtp-password-keep') : undefined
+                }
                 disabled={password.kind === 'clear'}
                 value={password.kind === 'set' ? password.value : ''}
                 onChange={(event) =>
@@ -641,7 +711,11 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
                     type="checkbox"
                     checked={password.kind === 'clear'}
                     onChange={(event) =>
-                      setPassword(event.target.checked ? { kind: 'clear' } : { kind: 'keep' })
+                      setPassword(
+                        event.target.checked
+                          ? { kind: 'clear' }
+                          : { kind: 'keep' }
+                      )
                     }
                     className="accent-primary mt-0.5 size-5 shrink-0"
                   />

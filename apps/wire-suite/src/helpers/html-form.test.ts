@@ -25,9 +25,9 @@ const CONSENT_PAGE = `<!doctype html>
 
 describe('reading an HTML form as a browser submits it', () => {
   it('decodes named and numeric character references', () => {
-    expect(decodeEntities('&amp;&lt;&gt;&quot;&#39;&#x2F;&apos;&unknown;')).toBe(
-      `&<>"'/'&unknown;`
-    );
+    expect(
+      decodeEntities('&amp;&lt;&gt;&quot;&#39;&#x2F;&apos;&unknown;')
+    ).toBe(`&<>"'/'&unknown;`);
   });
 
   it('reads the method, the action, the submitted fields and the buttons', () => {
@@ -54,7 +54,10 @@ describe('reading an HTML form as a browser submits it', () => {
     const form = findForm(CONSENT_PAGE, '/wire-suite/form');
     if (!form) throw new Error('no form');
 
-    const body = formBody(form, { set: { allow_forever: null, extra: 'e' }, press: 'allow' });
+    const body = formBody(form, {
+      set: { allow_forever: null, extra: 'e' },
+      press: 'allow',
+    });
 
     expect([...body]).toEqual([
       ['csrf_token', 'tok-1'],
@@ -70,7 +73,9 @@ describe('reading an HTML form as a browser submits it', () => {
     const form = findForm(CONSENT_PAGE, '/wire-suite/form');
     if (!form) throw new Error('no form');
 
-    expect(() => formBody(form, { press: 'maybe' })).toThrow(/no button "maybe"/);
+    expect(() => formBody(form, { press: 'maybe' })).toThrow(
+      /no button "maybe"/
+    );
   });
 
   it('reads every form of a page, defaults the method to GET and finds none by a wrong action', () => {

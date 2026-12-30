@@ -1,6 +1,10 @@
 import { grammarStep, type StepParams } from '@qauth-labs/server-step-grammar';
 
-import type { AccountDirectory, PasskeyCeremonies, SignInAccount } from '../ports';
+import type {
+  AccountDirectory,
+  PasskeyCeremonies,
+  SignInAccount,
+} from '../ports';
 import { fromStore, SignInStoreUnavailableError } from '../store';
 import type { StepHandler, StepVerdict } from './handler';
 
@@ -27,14 +31,19 @@ export function holdsPasskey(account: SignInAccount): boolean {
 
 /** Whether `account` holds a passkey it can use: bound and not disabled. */
 export function holdsUsablePasskey(account: SignInAccount): boolean {
-  return account.factors.some((factor) => factor.type === 'passkey' && !factor.disabled);
+  return account.factors.some(
+    (factor) => factor.type === 'passkey' && !factor.disabled
+  );
 }
 
 /** The request options a port returned, checked against the step grammar: anything else is a store fault. */
 function checkedRequestOptions(options: unknown): StepParams<'webauthn_get'> {
   const parsed = grammarStep('webauthn_get').params.safeParse(options);
   if (!parsed.success) {
-    throw new SignInStoreUnavailableError('passkeys', new Error('not request options'));
+    throw new SignInStoreUnavailableError(
+      'passkeys',
+      new Error('not request options')
+    );
   }
   return Object.freeze(parsed.data as StepParams<'webauthn_get'>);
 }
@@ -60,7 +69,9 @@ function checkedRequestOptions(options: unknown): StepParams<'webauthn_get'> {
  * assertion names no account before it is verified, and cannot be guessed.
  * The engine reserves the answer on the limiters first, as every credential.
  */
-export function createPasskeyStep(deps: PasskeyStepDependencies): StepHandler<'webauthn_get'> {
+export function createPasskeyStep(
+  deps: PasskeyStepDependencies
+): StepHandler<'webauthn_get'> {
   const handler: StepHandler<'webauthn_get'> = {
     step: 'webauthn_get',
     role: 'first_factor',
@@ -70,7 +81,9 @@ export function createPasskeyStep(deps: PasskeyStepDependencies): StepHandler<'w
     usableBy: holdsUsablePasskey,
     async params({ realmId, clientId, ceremonyKey }) {
       if (ceremonyKey === undefined) {
-        throw new Error('sign-in engine: a passkey step offered without its ceremony');
+        throw new Error(
+          'sign-in engine: a passkey step offered without its ceremony'
+        );
       }
       return checkedRequestOptions(
         await fromStore('passkeys', () =>
@@ -78,7 +91,8 @@ export function createPasskeyStep(deps: PasskeyStepDependencies): StepHandler<'w
         )
       );
     },
-    personal: ({ identifier }) => (identifier === undefined ? {} : { identifier }),
+    personal: ({ identifier }) =>
+      identifier === undefined ? {} : { identifier },
     async verify({ realmId, clientId, ceremonyKey }, read) {
       // No ceremony held for the step: nothing the answer could be checked
       // against, so it is refused like any other.
@@ -108,7 +122,10 @@ export function createPasskeyStep(deps: PasskeyStepDependencies): StepHandler<'w
             verified.credentialId.length === 0 ||
             verified.credentialId.length > CREDENTIAL_ID_MAX_LENGTH))
       ) {
-        throw new SignInStoreUnavailableError('passkeys', new Error('not an assertion outcome'));
+        throw new SignInStoreUnavailableError(
+          'passkeys',
+          new Error('not an assertion outcome')
+        );
       }
       // The UV flag of the signed authenticator data (ADR-017 Decision 10):
       // without it the passkey proves possession alone, which never signs a
@@ -127,7 +144,9 @@ export function createPasskeyStep(deps: PasskeyStepDependencies): StepHandler<'w
           userId: account.userId,
           enabled: account.enabled,
           verified: account.verified,
-          ...(account.identifier === undefined ? {} : { identifier: account.identifier }),
+          ...(account.identifier === undefined
+            ? {}
+            : { identifier: account.identifier }),
         }),
       });
     },

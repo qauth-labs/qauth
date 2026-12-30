@@ -9,7 +9,12 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
+import {
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  type JSONWebKeySet,
+  jwtVerify,
+} from 'jose';
 import {
   afterAll,
   afterEach,
@@ -67,27 +72,35 @@ import type { ServiceRole } from './service-roles';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ISSUER = 'https://auth.example.com';
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
-const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const BACKCHANNEL_LOGOUT_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
 
 /** Public addresses the fixture DNS hands out; each is served by a local server. */
 const RECEIVER_ADDRESS = '93.184.215.14';
@@ -280,7 +293,13 @@ describe.each<Deployment>(['one process', 'split roles'])(
             backchannel_logout_session_required)
          VALUES ($1, $2, 'h', 'Relying party', '["https://rp.example/cb"]', $3, $4, $5)
          RETURNING id::text AS id`,
-        [realmId, clientId, uri, uri === null ? null : 'client', options.sessionRequired ?? false]
+        [
+          realmId,
+          clientId,
+          uri,
+          uri === null ? null : 'client',
+          options.sessionRequired ?? false,
+        ]
       );
       return { id: defined(rows[0]).id, clientId };
     }
@@ -291,7 +310,10 @@ describe.each<Deployment>(['one process', 'split roles'])(
       realmId: string,
       clients: ReadonlyArray<{ id: string }>
     ): Promise<{ userId: string; sid: string }> {
-      const userId = await registerPasswordAccount(app, `bcl-${randomUUID()}@example.test`);
+      const userId = await registerPasswordAccount(
+        app,
+        `bcl-${randomUUID()}@example.test`
+      );
       const { sid } = await app.sessionService.create({
         realmId,
         userId,
@@ -345,7 +367,11 @@ describe.each<Deployment>(['one process', 'split roles'])(
     }
 
     /** The logout tokens a server received, each verified with the realm's jwks_uri keys. */
-    async function logoutTokens(app: FastifyInstance, server: FixtureServer, audience: string) {
+    async function logoutTokens(
+      app: FastifyInstance,
+      server: FixtureServer,
+      audience: string
+    ) {
       const discovery = await app.inject({
         method: 'GET',
         url: '/.well-known/openid-configuration',
@@ -357,20 +383,31 @@ describe.each<Deployment>(['one process', 'split roles'])(
       }>();
       expect(config.backchannel_logout_supported).toBe(true);
       expect(config.backchannel_logout_session_supported).toBe(true);
-      const jwks = await app.inject({ method: 'GET', url: new URL(config.jwks_uri).pathname });
+      const jwks = await app.inject({
+        method: 'GET',
+        url: new URL(config.jwks_uri).pathname,
+      });
       const keys = createLocalJWKSet(jwks.json<JSONWebKeySet>());
       const tokens = [];
       for (const request of server.requests) {
         expect(request.method).toBe('POST');
-        expect(request.headers['content-type']).toBe('application/x-www-form-urlencoded');
-        const token = new URLSearchParams(request.body.toString('utf8')).get('logout_token');
+        expect(request.headers['content-type']).toBe(
+          'application/x-www-form-urlencoded'
+        );
+        const token = new URLSearchParams(request.body.toString('utf8')).get(
+          'logout_token'
+        );
         expect(token).toEqual(expect.any(String));
-        const { payload, protectedHeader } = await jwtVerify(token as string, keys, {
-          issuer: ISSUER,
-          audience,
-          typ: 'logout+jwt',
-          requiredClaims: ['iss', 'aud', 'iat', 'exp', 'jti', 'events'],
-        });
+        const { payload, protectedHeader } = await jwtVerify(
+          token as string,
+          keys,
+          {
+            issuer: ISSUER,
+            audience,
+            typ: 'logout+jwt',
+            requiredClaims: ['iss', 'aud', 'iat', 'exp', 'jti', 'events'],
+          }
+        );
         tokens.push({ payload, protectedHeader, token: token as string });
       }
       return tokens;
@@ -393,9 +430,13 @@ describe.each<Deployment>(['one process', 'split roles'])(
 
     it('delivers one logout token per session to a client with a URI, verifiable at the realm’s jwks_uri (§2.4, §2.6)', async () => {
       const { app, realmId } = await boot();
-      const rp = await newClient(realmId, 'https://rp.egress.test/backchannel', {
-        sessionRequired: true,
-      });
+      const rp = await newClient(
+        realmId,
+        'https://rp.egress.test/backchannel',
+        {
+          sessionRequired: true,
+        }
+      );
       await fanOutStarted(realmId);
       const first = await sessionServing(app, realmId, [rp]);
       const second = await sessionServing(app, realmId, [rp]);
@@ -421,19 +462,27 @@ describe.each<Deployment>(['one process', 'split roles'])(
         [first.sid, second.sid].sort()
       );
       for (const { payload, protectedHeader } of tokens) {
-        expect(protectedHeader).toMatchObject({ typ: 'logout+jwt', kid: expect.any(String) });
+        expect(protectedHeader).toMatchObject({
+          typ: 'logout+jwt',
+          kid: expect.any(String),
+        });
         expect(payload['events']).toEqual({ [BACKCHANNEL_LOGOUT_EVENT]: {} });
         expect(payload).not.toHaveProperty('nonce');
-        expect((payload.exp as number) - (payload.iat as number)).toBeLessThanOrEqual(120);
+        expect(
+          (payload.exp as number) - (payload.iat as number)
+        ).toBeLessThanOrEqual(120);
       }
-      expect(tokens.find(({ payload }) => payload['sid'] === first.sid)?.payload.sub).toBe(
-        first.userId
-      );
+      expect(
+        tokens.find(({ payload }) => payload['sid'] === first.sid)?.payload.sub
+      ).toBe(first.userId);
       // Signed with the key and algorithm of the realm's ID tokens (§2.4): the
       // algorithm discovery lists first, by a key of the realm JWKS, which
       // holds the token keys alone.
       const idTokenAlgorithm = (
-        await app.inject({ method: 'GET', url: '/.well-known/openid-configuration' })
+        await app.inject({
+          method: 'GET',
+          url: '/.well-known/openid-configuration',
+        })
       ).json<{ id_token_signing_alg_values_supported: string[] }>()
         .id_token_signing_alg_values_supported[0];
       const realmKeys = (
@@ -441,9 +490,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
       ).json<JSONWebKeySet>();
       for (const { protectedHeader } of tokens) {
         expect(protectedHeader.alg).toBe(idTokenAlgorithm);
-        expect(realmKeys.keys.find((key) => key.kid === protectedHeader.kid)?.alg).toBe(
-          idTokenAlgorithm
-        );
+        expect(
+          realmKeys.keys.find((key) => key.kid === protectedHeader.kid)?.alg
+        ).toBe(idTokenAlgorithm);
       }
 
       // Once per session: nothing more arrives, and each delivery is done.
@@ -490,7 +539,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
           },
         });
         expect(refused.statusCode, `${uri}: ${refused.body}`).toBe(400);
-        expect(refused.json<{ error: string }>().error).toBe('invalid_client_metadata');
+        expect(refused.json<{ error: string }>().error).toBe(
+          'invalid_client_metadata'
+        );
       }
       expect(net?.dialled.flat()).not.toContain(PRIVATE_ADDRESS);
 
@@ -513,7 +564,10 @@ describe.each<Deployment>(['one process', 'split roles'])(
     it('refuses a URI whose host resolves to a private address at delivery, and the sign-out stands', async () => {
       const { app, realmId } = await boot();
       // Registered while it resolved publicly; it resolves privately now.
-      const moved = await newClient(realmId, 'https://private.egress.test/backchannel');
+      const moved = await newClient(
+        realmId,
+        'https://private.egress.test/backchannel'
+      );
       await fanOutStarted(realmId);
       const who = await sessionServing(app, realmId, [moved]);
 
@@ -538,13 +592,18 @@ describe.each<Deployment>(['one process', 'split roles'])(
     it('retries a receiver that answers 500, with the same jti, while the sign-out has already succeeded', async () => {
       const { app, realmId } = await boot();
       flakyFailures = 2;
-      const rp = await newClient(realmId, 'https://flaky.egress.test/backchannel');
+      const rp = await newClient(
+        realmId,
+        'https://flaky.egress.test/backchannel'
+      );
       await fanOutStarted(realmId);
       const who = await sessionServing(app, realmId, [rp]);
 
       // The revocation returns before any delivery: the session is ended now.
       await signOut(app, realmId, who);
-      expect(await app.sessionService.get({ realmId, sid: who.sid })).toBeNull();
+      expect(
+        await app.sessionService.get({ realmId, sid: who.sid })
+      ).toBeNull();
 
       await vi.waitFor(
         async () => {
@@ -556,9 +615,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
       expect(flaky.requests.length).toBeGreaterThanOrEqual(3);
       const tokens = await logoutTokens(app, flaky, rp.clientId);
       expect(new Set(tokens.map(({ payload }) => payload.jti)).size).toBe(1);
-      expect(new Set(tokens.map(({ token }) => decodeProtectedHeader(token).typ))).toEqual(
-        new Set(['logout+jwt'])
-      );
+      expect(
+        new Set(tokens.map(({ token }) => decodeProtectedHeader(token).typ))
+      ).toEqual(new Set(['logout+jwt']));
       const [row] = await deliveriesOf(rp.id);
       assert.isDefined(row);
       expect(row.attempt_count).toBeGreaterThanOrEqual(3);

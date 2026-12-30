@@ -4,9 +4,17 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { useState } from 'react';
 
-import { describedChange, ListFailureNotice, ScreenHeading } from '../../components/administration';
+import {
+  describedChange,
+  ListFailureNotice,
+  ScreenHeading,
+} from '../../components/administration';
 import { useAskedReview } from '../../components/client-review';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   createBodyOf,
   isAlias,
@@ -49,7 +57,14 @@ export const Route = createFileRoute('/_signed-in/identity-providers_/new')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.providers.create.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.providers.create.title')
+          ),
+        },
+      ],
     };
   },
   component: NewIdentityProviderPage,
@@ -63,22 +78,32 @@ function NewIdentityProviderPage() {
     <ConsoleShell view={view} current="identity-providers">
       <div className="flex flex-col gap-6">
         <ProvidersNavigation view={view} />
-        <section aria-labelledby="new-provider-heading" className="flex flex-col gap-6">
+        <section
+          aria-labelledby="new-provider-heading"
+          className="flex flex-col gap-6"
+        >
           <ScreenHeading
             id="new-provider-heading"
             heading={t('admin.providers.create.heading')}
-            body={t('admin.providers.create.body', { realm: view.selected.name })}
+            body={t('admin.providers.create.body', {
+              realm: view.selected.name,
+            })}
           />
           {data.kind === 'shown' ? (
             data.generic >= MAX_GENERIC_PROVIDERS ? (
               <Alert variant="info">
-                {t('admin.providers.create.full', { count: MAX_GENERIC_PROVIDERS })}
+                {t('admin.providers.create.full', {
+                  count: MAX_GENERIC_PROVIDERS,
+                })}
               </Alert>
             ) : (
               <NewIdentityProvider data={data} view={view} />
             )
           ) : (
-            <ListFailureNotice failure={data} refused={t('admin.providers.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.providers.refused')}
+            />
           )}
         </section>
       </div>
@@ -86,7 +111,10 @@ function NewIdentityProviderPage() {
   );
 }
 
-type ShownNewProvider = Extract<NewIdentityProviderView, { readonly kind: 'shown' }>;
+type ShownNewProvider = Extract<
+  NewIdentityProviderView,
+  { readonly kind: 'shown' }
+>;
 
 function NewIdentityProvider({
   data,
@@ -153,7 +181,9 @@ function NewIdentityProvider({
       ),
     });
     if (result !== null) {
-      window.location.assign(usersHref(view, providerPath(type), { done: 'created' }));
+      window.location.assign(
+        usersHref(view, providerPath(type), { done: 'created' })
+      );
     }
   };
 
@@ -177,7 +207,10 @@ function NewIdentityProvider({
                 </Text>
               ) : (
                 <>
-                  <CopyField label={t('admin.providers.redirect-uri.label')} value={uri} />
+                  <CopyField
+                    label={t('admin.providers.redirect-uri.label')}
+                    value={uri}
+                  />
                   <Text className="text-muted-foreground text-sm">
                     {t('admin.providers.redirect-uri.help')}
                   </Text>

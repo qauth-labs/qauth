@@ -16,14 +16,22 @@ const { baseUrl } = wireConfig();
 
 describe('[GET /account/v1-rc.1/text-overrides] the realm’s own texts for its account console', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/account/v1-rc.1/text-overrides'), {
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      serverPath(baseUrl, '/account/v1-rc.1/text-overrides'),
+      {
+        redirect: 'manual',
+      }
+    );
 
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
     expect(problem).not.toHaveProperty('overrides');
   });
 });

@@ -89,13 +89,25 @@ export function allowlistFileProblems(
 }
 
 /** Refuse or warn about the allowlist file, as {@link allowlistFileProblems} finds. */
-function checkAllowlistFile(fastify: FastifyInstance, stats: Stats, what: string): void {
+function checkAllowlistFile(
+  fastify: FastifyInstance,
+  stats: Stats,
+  what: string
+): void {
   if (process.platform === 'win32') return;
-  const { refusal, warnings } = allowlistFileProblems(stats, process.getuid?.());
-  if (refusal !== undefined) throw new EgressAllowlistError(`${what}: ${refusal}`);
+  const { refusal, warnings } = allowlistFileProblems(
+    stats,
+    process.getuid?.()
+  );
+  if (refusal !== undefined)
+    throw new EgressAllowlistError(`${what}: ${refusal}`);
   for (const warning of warnings) {
     fastify.log.warn(
-      { variable: 'EGRESS_ALLOWLIST_PATH', mode: (stats.mode & 0o777).toString(8), uid: stats.uid },
+      {
+        variable: 'EGRESS_ALLOWLIST_PATH',
+        mode: (stats.mode & 0o777).toString(8),
+        uid: stats.uid,
+      },
       warning
     );
   }
@@ -122,8 +134,13 @@ function checkAllowlistFile(fastify: FastifyInstance, stats: Stats, what: string
  */
 export const egressPlugin = fp<EgressPluginOptions>(
   async (fastify: FastifyInstance, options: EgressPluginOptions) => {
-    if (options.createClient !== undefined && process.env['NODE_ENV'] !== 'test') {
-      throw new Error('egressPlugin: createClient is a test seam and needs NODE_ENV=test');
+    if (
+      options.createClient !== undefined &&
+      process.env['NODE_ENV'] !== 'test'
+    ) {
+      throw new Error(
+        'egressPlugin: createClient is a test seam and needs NODE_ENV=test'
+      );
     }
 
     let allowlist: EgressAllowlist = EMPTY_EGRESS_ALLOWLIST;
@@ -132,7 +149,10 @@ export const egressPlugin = fp<EgressPluginOptions>(
         checkAllowlistFile(fastify, stats, what)
       );
       fastify.log.info(
-        { variable: 'EGRESS_ALLOWLIST_PATH', entries: allowlist.entries.length },
+        {
+          variable: 'EGRESS_ALLOWLIST_PATH',
+          entries: allowlist.entries.length,
+        },
         'egress allowlist loaded'
       );
     }

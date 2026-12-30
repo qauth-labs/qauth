@@ -42,9 +42,13 @@ describe('migration 0043 (admin grants)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0042', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0042_authorization_code_session');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0042_authorization_code_session'
+    );
   });
 
   it('locks realms and then users before anything else', () => {
@@ -52,7 +56,9 @@ describe('migration 0043 (admin grants)', () => {
       'LOCK TABLE "realms" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "users" IN SHARE ROW EXCLUSIVE MODE;',
     ]);
-    expect(statements.filter((statement) => statement.startsWith('LOCK '))).toHaveLength(2);
+    expect(
+      statements.filter((statement) => statement.startsWith('LOCK '))
+    ).toHaveLength(2);
   });
 
   it('alters and creates only its own tables', () => {
@@ -68,7 +74,9 @@ describe('migration 0043 (admin grants)', () => {
       statement.startsWith('CREATE FUNCTION "admin_grants_insert_live"')
     );
     expect(insertLive).toContain('IF NEW."revoked_at" IS NOT NULL THEN');
-    expect(insertLive).toContain('NEW."last_security_change_at" := NEW."created_at";');
+    expect(insertLive).toContain(
+      'NEW."last_security_change_at" := NEW."created_at";'
+    );
     expect(statements).toContain(
       'CREATE TRIGGER "admin_grants_insert_live" BEFORE INSERT ON "admin_grants" FOR EACH ROW EXECUTE FUNCTION "admin_grants_insert_live"();'
     );

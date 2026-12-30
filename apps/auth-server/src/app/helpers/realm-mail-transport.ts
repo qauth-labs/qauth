@@ -16,7 +16,10 @@ export interface SmtpOperatorSwitches {
 
 /** What {@link logRefusedMailTransports} reads through. */
 export interface RefusedMailTransportDependencies {
-  readonly realms: Pick<FastifyInstance['repositories']['realms'], 'listPolicyRecords'>;
+  readonly realms: Pick<
+    FastifyInstance['repositories']['realms'],
+    'listPolicyRecords'
+  >;
   readonly policies: Pick<RealmPolicyStoreOfRealms, 'get'>;
   readonly log: Pick<FastifyBaseLogger, 'error' | 'warn'>;
 }
@@ -98,11 +101,20 @@ export async function logRefusedMailTransports(
     }
     if (mail?.provider === 'mock' && options.warnUndelivered === true) {
       deps.log.warn(
-        { realm: record.realmName, realmId: record.realmId, policy: 'mail.provider' },
+        {
+          realm: record.realmName,
+          realmId: record.realmId,
+          policy: 'mail.provider',
+        },
         undeliveredMailWarning(record.realmName)
       );
     }
-    if (mail === undefined || mail.provider !== 'smtp' || mail.smtp.host === null) continue;
+    if (
+      mail === undefined ||
+      mail.provider !== 'smtp' ||
+      mail.smtp.host === null
+    )
+      continue;
     const host = normalizeSmtpHost(mail.smtp.host);
     const fields = {
       realm: record.realmName,
@@ -123,13 +135,22 @@ export async function logRefusedMailTransports(
                 ? ['SMTP_ALLOWED_HOSTS', 'SMTP_ALLOW_PLAINTEXT']
                 : ['SMTP_ALLOWED_HOSTS'],
             },
-        refusedSmtpHostError(record.realmName, host, metadata, plaintext && !metadata)
+        refusedSmtpHostError(
+          record.realmName,
+          host,
+          metadata,
+          plaintext && !metadata
+        )
       );
       continue;
     }
     if (allowed.has(host) && plaintext) {
       deps.log.error(
-        { ...fields, policy: 'mail.smtp.secure', variable: ['SMTP_ALLOW_PLAINTEXT'] },
+        {
+          ...fields,
+          policy: 'mail.smtp.secure',
+          variable: ['SMTP_ALLOW_PLAINTEXT'],
+        },
         plaintextRelayError(record.realmName, host)
       );
     }

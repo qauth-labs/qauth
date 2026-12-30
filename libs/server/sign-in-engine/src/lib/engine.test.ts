@@ -48,7 +48,10 @@ import { createRoundLimiter, ROUND_LIMIT_POLICY } from './round-limits';
 import { createCaptchaStep } from './steps/captcha';
 import type { AnyStepHandler, StepHandler, StepVerdict } from './steps/handler';
 import { PasswordCheckBusyError } from './store';
-import { SIGN_IN_TRANSACTION_MAX_AGE_MS, type SignInTransaction } from './transaction';
+import {
+  SIGN_IN_TRANSACTION_MAX_AGE_MS,
+  type SignInTransaction,
+} from './transaction';
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
 const CLIENT = 'native-app';
@@ -80,7 +83,9 @@ function tx(fields: Partial<SignInTransaction> = {}): SignInTransaction {
 }
 
 /** A clock whose waits pass at once, recording them, so a test need not wait 500 ms a round. */
-function manualClock(start = T0): Clock & { slept: number[]; advance(ms: number): void } {
+function manualClock(
+  start = T0
+): Clock & { slept: number[]; advance(ms: number): void } {
   let now = start;
   const slept: number[] = [];
   return {
@@ -132,7 +137,9 @@ function accountKinds(): Record<AccountKind, FakeAccount | null> {
       password: { disabled: true, hash: fakeHash(PASSWORD) },
     }),
     unverified: passwordAccount(USER, PASSWORD, { verified: false }),
-    unreadable: passwordAccount(USER, PASSWORD, { password: { disabled: false, hash: null } }),
+    unreadable: passwordAccount(USER, PASSWORD, {
+      password: { disabled: false, hash: null },
+    }),
   };
 }
 
@@ -152,7 +159,9 @@ function build(
 ): Built {
   const directory = new FakeDirectory(
     new Map(
-      Object.entries(accounts).filter((entry): entry is [string, FakeAccount] => entry[1] !== null)
+      Object.entries(accounts).filter(
+        (entry): entry is [string, FakeAccount] => entry[1] !== null
+      )
     )
   );
   const passwords = new FakePasswords();
@@ -188,7 +197,10 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
 }
 
 const passwordAnswer = (password: string, loginHint?: string) =>
-  answer('password', { password, ...(loginHint === undefined ? {} : { login_hint: loginHint }) });
+  answer('password', {
+    password,
+    ...(loginHint === undefined ? {} : { login_hint: loginHint }),
+  });
 
 /** Run round 0 with a login_hint, then a password round: the two rounds of a FiPA or browser sign-in. */
 async function signIn(
@@ -198,15 +210,23 @@ async function signIn(
 ): Promise<{ first: RoundResult; second: RoundResult }> {
   const first = await built.engine.advance(null, null, ctx);
   if (first.kind !== 'step') throw new Error(`round 0 answered ${first.kind}`);
-  const second = await built.engine.advance(first.transaction, passwordAnswer(password), ctx);
+  const second = await built.engine.advance(
+    first.transaction,
+    passwordAnswer(password),
+    ctx
+  );
   return { first, second };
 }
 
 /** Every step but the bot challenge: a transport that cannot serve it (#643). */
-const WITHOUT_CAPTCHA: readonly StepName[] = STEP_NAMES.filter((name) => name !== 'captcha');
+const WITHOUT_CAPTCHA: readonly StepName[] = STEP_NAMES.filter(
+  (name) => name !== 'captcha'
+);
 
 const interaction = createInteractionMapper();
-const fipa = createFipaMapper({ serves: ['identifier', 'password', 'password_reset'] });
+const fipa = createFipaMapper({
+  serves: ['identifier', 'password', 'password_reset'],
+});
 
 /** What each transport would put on the wire for a step result. */
 function wire(result: RoundResult): string {
@@ -233,9 +253,13 @@ function generator(seed: number): () => number {
 }
 
 function randomIdentifier(random: () => number): string {
-  const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-';
+  const letters =
+    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.+_-';
   const pick = (length: number) =>
-    Array.from({ length }, () => letters[Math.floor(random() * letters.length)]).join('');
+    Array.from(
+      { length },
+      () => letters[Math.floor(random() * letters.length)]
+    ).join('');
   const local = `${pick(1 + Math.floor(random() * 20))}x`
     .replace(/^[.]+/, 'a')
     .replace(/[.]+x$/, 'x');
@@ -254,7 +278,11 @@ describe('the first response is the same for every account (ADR-017 Decision 4)'
         const built = build({ [identifier]: account });
         const runs: string[] = [];
         // Round 0 from the request's login_hint.
-        const hinted = await built.engine.advance(null, null, context({ loginHint: typed }));
+        const hinted = await built.engine.advance(
+          null,
+          null,
+          context({ loginHint: typed })
+        );
         runs.push(wire(hinted));
         // Round 0 with no hint, then the identifier answer.
         const asked = await built.engine.advance(null, null, context());
@@ -268,7 +296,11 @@ describe('the first response is the same for every account (ADR-017 Decision 4)'
         // A wrong password, eager and then as an answer to the password step.
         runs.push(
           wire(
-            await built.engine.advance(null, passwordAnswer(`${WRONG}-${run}`, typed), context())
+            await built.engine.advance(
+              null,
+              passwordAnswer(`${WRONG}-${run}`, typed),
+              context()
+            )
           )
         );
         runs.push(
@@ -283,7 +315,10 @@ describe('the first response is the same for every account (ADR-017 Decision 4)'
         // Every round took exactly the floor.
         runs.push(JSON.stringify(built.clock.slept.map((ms) => ms > 0)));
         // The right password, or any other, wherever it does not complete.
-        if (!['passwordOnly', 'passwordAndPasskey'].includes(kind) || guess !== PASSWORD) {
+        if (
+          !['passwordOnly', 'passwordAndPasskey'].includes(kind) ||
+          guess !== PASSWORD
+        ) {
           runs.push(
             wire(
               await built.engine.advance(
@@ -309,32 +344,52 @@ describe('the first response is the same for every account (ADR-017 Decision 4)'
   it('gives an offer that names no account, whichever login_hint the request carries', async () => {
     const built = build(accountKinds());
     const offers = new Set<string>();
-    for (const hint of ['unknown@example.com', 'alice@example.com', 'Bob@Example.com']) {
-      const result = await built.engine.advance(null, null, context({ loginHint: hint }));
+    for (const hint of [
+      'unknown@example.com',
+      'alice@example.com',
+      'Bob@Example.com',
+    ]) {
+      const result = await built.engine.advance(
+        null,
+        null,
+        context({ loginHint: hint })
+      );
       expect(result.kind).toBe('step');
       if (result.kind === 'step') offers.add(JSON.stringify(result.offer));
     }
     expect([...offers]).toEqual([
-      JSON.stringify({ current: { step: 'password', params: {} }, alternatives: [] }),
+      JSON.stringify({
+        current: { step: 'password', params: {} },
+        alternatives: [],
+      }),
     ]);
   });
 
   it('reads no account before a credential is answered', async () => {
     const built = build(accountKinds());
     await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
-    await built.engine.advance(null, answer('identifier', { login_hint: IDENTIFIER }), context());
+    await built.engine.advance(
+      null,
+      answer('identifier', { login_hint: IDENTIFIER }),
+      context()
+    );
     expect(built.directory.reads).toEqual([]);
     expect(built.passwords.verifications).toBe(0);
   });
 
   it('refuses an unverified account under REQUIRE_VERIFIED_ACCOUNT like a wrong password, and lets it in when the gate is off', async () => {
-    const accounts = { [IDENTIFIER]: passwordAccount(USER, PASSWORD, { verified: false }) };
+    const accounts = {
+      [IDENTIFIER]: passwordAccount(USER, PASSWORD, { verified: false }),
+    };
     const gated = await signIn(build(accounts), PASSWORD);
     expect(gated.second).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'password', error: 'invalid_credentials' } },
     });
-    const open = await signIn(build(accounts, { requireVerifiedAccount: false }), PASSWORD);
+    const open = await signIn(
+      build(accounts, { requireVerifiedAccount: false }),
+      PASSWORD
+    );
     expect(open.second.kind).toBe('complete');
   });
 });
@@ -344,7 +399,11 @@ describe('the dummy hash', () => {
     const built = build({});
     const verify = vi.spyOn(built.passwords, 'verify');
     const decoy = vi.spyOn(built.passwords, 'verifyDecoy');
-    const { second } = await signIn(built, PASSWORD, context({ loginHint: 'nobody@example.com' }));
+    const { second } = await signIn(
+      built,
+      PASSWORD,
+      context({ loginHint: 'nobody@example.com' })
+    );
     expect(second).toMatchObject({
       kind: 'step',
       offer: { current: { error: 'invalid_credentials' } },
@@ -397,16 +456,31 @@ describe('the timing floor', () => {
 
   it('answers no round before 500 ms, whatever it answers (fake clock)', async () => {
     vi.useFakeTimers();
-    const rounds: Record<string, (engine: Built['engine']) => Promise<RoundResult>> = {
+    const rounds: Record<
+      string,
+      (engine: Built['engine']) => Promise<RoundResult>
+    > = {
       identifierStep: (engine) => engine.advance(null, null, context()),
-      passwordStep: (engine) => engine.advance(null, null, context({ loginHint: IDENTIFIER })),
-      wrongPassword: (engine) => engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context()),
+      passwordStep: (engine) =>
+        engine.advance(null, null, context({ loginHint: IDENTIFIER })),
+      wrongPassword: (engine) =>
+        engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context()),
       unknownIdentifier: (engine) =>
-        engine.advance(null, passwordAnswer(WRONG, 'nobody@example.com'), context()),
-      complete: (engine) => engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context()),
+        engine.advance(
+          null,
+          passwordAnswer(WRONG, 'nobody@example.com'),
+          context()
+        ),
+      complete: (engine) =>
+        engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context()),
       invalidAnswer: (engine) =>
-        engine.advance(null, answer('identifier', { login_hint: 'not an address' }), context()),
-      endedTransaction: (engine) => engine.advance({ ...tx(), subject: USER }, null, context()),
+        engine.advance(
+          null,
+          answer('identifier', { login_hint: 'not an address' }),
+          context()
+        ),
+      endedTransaction: (engine) =>
+        engine.advance({ ...tx(), subject: USER }, null, context()),
     };
     for (const [name, round] of Object.entries(rounds)) {
       const built = build(undefined, { clock: SYSTEM_CLOCK });
@@ -420,7 +494,9 @@ describe('the timing floor', () => {
       clock: SYSTEM_CLOCK,
       policy: { read: async () => Promise.reject(new Error('down')) },
     });
-    expect(await settlesAt(() => unreadable.engine.advance(null, null, context()))).toEqual({
+    expect(
+      await settlesAt(() => unreadable.engine.advance(null, null, context()))
+    ).toEqual({
       at499: false,
       at500: true,
     });
@@ -429,7 +505,11 @@ describe('the timing floor', () => {
   it('counts the floor from the request’s arrival, and adds nothing to a round already slower', async () => {
     const built = build();
     const started = built.clock.now();
-    await built.engine.advance(null, null, context({ receivedAt: started - 200 }));
+    await built.engine.advance(
+      null,
+      null,
+      context({ receivedAt: started - 200 })
+    );
     expect(built.clock.slept).toEqual([300]);
     const slow = build(undefined, {
       policy: {
@@ -465,7 +545,11 @@ describe('one subject per transaction', () => {
     const ctx = context({ loginHint: IDENTIFIER });
     const first = await built.engine.advance(null, null, ctx);
     const second = context({ loginHint: 'mallory@example.com' });
-    const result = await built.engine.advance(first.transaction as SignInTransaction, null, second);
+    const result = await built.engine.advance(
+      first.transaction as SignInTransaction,
+      null,
+      second
+    );
     expect(result).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -477,7 +561,10 @@ describe('one subject per transaction', () => {
         outcome: 'ended',
         step: 'identifier',
         reason: 'subject_mismatch',
-        identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+        identifierHmac: await fakeIdentifierDigest({
+          realmId: REALM,
+          identifier: IDENTIFIER,
+        }),
       },
     ]);
     expect(built.passwords.verifications).toBe(0);
@@ -485,22 +572,38 @@ describe('one subject per transaction', () => {
 
   it('ends the transaction on another identifier in an answer', async () => {
     const built = build();
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     for (const next of [
       answer('identifier', { login_hint: 'mallory@example.com' }),
       passwordAnswer(PASSWORD, 'mallory@example.com'),
     ]) {
       const ctx = context();
-      const result = await built.engine.advance(first.transaction as SignInTransaction, next, ctx);
-      expect(result.kind === 'refused' && result.reason).toBe('transaction_ended');
-      expect(ctx.records).toMatchObject([{ outcome: 'ended', reason: 'subject_mismatch' }]);
+      const result = await built.engine.advance(
+        first.transaction as SignInTransaction,
+        next,
+        ctx
+      );
+      expect(result.kind === 'refused' && result.reason).toBe(
+        'transaction_ended'
+      );
+      expect(ctx.records).toMatchObject([
+        { outcome: 'ended', reason: 'subject_mismatch' },
+      ]);
     }
     expect(built.passwords.verifications).toBe(0);
   });
 
   it('keeps the transaction when the same identifier comes again, in any case', async () => {
     const built = build();
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     const again = await built.engine.advance(
       first.transaction as SignInTransaction,
       answer('identifier', { login_hint: 'Alice@Example.COM' }),
@@ -511,8 +614,16 @@ describe('one subject per transaction', () => {
 
   it('ends the transaction on another user’s proof, audited under the first subject', async () => {
     // A passkey step that proves another user than the password did.
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', OTHER_USER);
-    const built = build({ [IDENTIFIER]: kindAccount('passwordAndPasskey') }, { steps: [passkey] });
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      OTHER_USER
+    );
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordAndPasskey') },
+      { steps: [passkey] }
+    );
     const ctx = context({ loginHint: IDENTIFIER });
     const first = await built.engine.advance(null, null, ctx);
     const afterPassword = await built.engine.advance(
@@ -538,7 +649,12 @@ describe('one subject per transaction', () => {
       cause: 'subject_mismatch',
     });
     expect(proofCtx.records).toEqual([
-      { outcome: 'ended', step: 'webauthn_get', reason: 'subject_mismatch', userId: USER },
+      {
+        outcome: 'ended',
+        step: 'webauthn_get',
+        reason: 'subject_mismatch',
+        userId: USER,
+      },
     ]);
   });
 });
@@ -548,8 +664,15 @@ describe('eager answers', () => {
     const reserve = vi.fn<LadderHook['reserve']>();
     const built = build(undefined, { hooks: { ladder: { reserve } } });
     const ctx = context();
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD), ctx);
-    expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'identifier' } } });
+    const result = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD),
+      ctx
+    );
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'identifier' } },
+    });
     expect(reserve).not.toHaveBeenCalled();
     expect(built.passwords.verifications).toBe(0);
     expect(built.directory.reads).toEqual([]);
@@ -563,7 +686,10 @@ describe('eager answers', () => {
       passwordAnswer(PASSWORD, IDENTIFIER),
       context()
     );
-    expect(result).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
   });
 
   it('ignores a password while a bot challenge is due, and checks nothing', async () => {
@@ -572,7 +698,11 @@ describe('eager answers', () => {
       hooks,
       steps: [
         createCaptchaStep({
-          params: async () => ({ provider: 'pow', challenge: 'c'.repeat(43), difficulty: 8 }),
+          params: async () => ({
+            provider: 'pow',
+            challenge: 'c'.repeat(43),
+            difficulty: 8,
+          }),
           verify: async () => true,
         }),
       ],
@@ -582,12 +712,19 @@ describe('eager answers', () => {
       passwordAnswer(PASSWORD, IDENTIFIER),
       context()
     );
-    expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'captcha' } } });
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'captcha' } },
+    });
     expect(built.passwords.verifications).toBe(0);
     // With no provider, the due challenge refuses the round: never passed.
     const bare = build(undefined, { hooks });
     expect(
-      await bare.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context())
+      await bare.engine.advance(
+        null,
+        passwordAnswer(PASSWORD, IDENTIFIER),
+        context()
+      )
     ).toMatchObject({ kind: 'refused', reason: 'unavailable' });
     expect(bare.passwords.verifications).toBe(0);
   });
@@ -599,7 +736,10 @@ describe('eager answers', () => {
       { step: 'urn:qauth:ia:unknown:v1-rc.0', fields: { password: PASSWORD } },
       context({ loginHint: IDENTIFIER })
     );
-    expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     expect(built.passwords.verifications).toBe(0);
   });
 });
@@ -608,11 +748,17 @@ describe('the MFA policy, read on every round', () => {
   it('refuses the round when the policy cannot be read, before any credential is checked', async () => {
     const onUnavailable = vi.fn();
     const built = build(undefined, {
-      policy: { read: async () => Promise.reject(new Error('policy store down')) },
+      policy: {
+        read: async () => Promise.reject(new Error('policy store down')),
+      },
       onUnavailable,
     });
     const ctx = context();
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), ctx);
+    const result = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      ctx
+    );
     expect(result).toEqual({
       kind: 'refused',
       reason: 'unavailable',
@@ -620,12 +766,17 @@ describe('the MFA policy, read on every round', () => {
     });
     expect(built.passwords.verifications).toBe(0);
     expect(ctx.records).toEqual([]);
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'policy' }));
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'policy' })
+    );
   });
 
   it('refuses the round when the policy names a mode the engine does not know', async () => {
     const built = build(undefined, {
-      policy: { read: async () => signInPolicy({ mfa: 'sometimes' as unknown as MfaMode }) },
+      policy: {
+        read: async () =>
+          signInPolicy({ mfa: 'sometimes' as unknown as MfaMode }),
+      },
     });
     const result = await built.engine.advance(
       null,
@@ -641,8 +792,13 @@ describe('the MFA policy, read on every round', () => {
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context({ loginHint: IDENTIFIER });
     const first = await built.engine.advance(null, null, ctx);
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
-    expect(JSON.stringify(first.transaction)).not.toMatch(/required|policy|mfa/);
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
+    expect(JSON.stringify(first.transaction)).not.toMatch(
+      /required|policy|mfa/
+    );
     // A policy change reaches the live transaction on its next round: the
     // password alone completes once the policy is off.
     built.policy.policy = signInPolicy({ mfa: 'off' });
@@ -651,7 +807,10 @@ describe('the MFA policy, read on every round', () => {
       passwordAnswer(PASSWORD),
       ctx
     );
-    expect(second).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
+    expect(second).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd'] },
+    });
     expect(built.policy.reads).toBe(2);
   });
 
@@ -672,7 +831,10 @@ describe('the MFA policy, read on every round', () => {
       answer('totp', { otp: '123456' }),
       context()
     );
-    expect(third).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'otp', 'mfa'] } });
+    expect(third).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'otp', 'mfa'] },
+    });
   });
 
   it('never completes without a second factor the policy requires; with no step for it, redirects', async () => {
@@ -681,7 +843,9 @@ describe('the MFA policy, read on every round', () => {
       signInPolicy({ mfa: 'off' }, 'required'),
       signInPolicy({ mfa: 'required_for_admins' }),
     ]) {
-      const built = build({ [IDENTIFIER]: passwordAccount(USER, PASSWORD, { admin: true }) });
+      const built = build({
+        [IDENTIFIER]: passwordAccount(USER, PASSWORD, { admin: true }),
+      });
       built.policy.policy = policy;
       const { second } = await signIn(built, PASSWORD);
       expect(second, JSON.stringify(policy)).toMatchObject({
@@ -690,7 +854,10 @@ describe('the MFA policy, read on every round', () => {
       });
     }
     const notAdmin = build();
-    notAdmin.policy.policy = signInPolicy({ mfa: 'required_for_admins' }, 'optional');
+    notAdmin.policy.policy = signInPolicy(
+      { mfa: 'required_for_admins' },
+      'optional'
+    );
     expect((await signIn(notAdmin, PASSWORD)).second.kind).toBe('complete');
   });
 });
@@ -714,9 +881,21 @@ describe('the downgrade rule', () => {
   });
 
   it('asks for the passkey after the password, and completes with both', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
-    const built = build({ [IDENTIFIER]: kindAccount('passwordAndPasskey') }, { steps: [passkey] });
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordAndPasskey') },
+      { steps: [passkey] }
+    );
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     const second = await built.engine.advance(
       first.transaction as SignInTransaction,
       passwordAnswer(PASSWORD),
@@ -731,17 +910,29 @@ describe('the downgrade rule', () => {
       answer('webauthn_get', { webauthn_response: WEBAUTHN_RESPONSE }),
       context()
     );
-    expect(third).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'pop', 'mfa'] } });
+    expect(third).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'pop', 'mfa'] },
+    });
   });
 });
 
 describe('try another way', () => {
   it('offers before the first factor only what every account is offered', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
     const offers = new Set<string>();
     for (const account of Object.values(accountKinds())) {
       const built = build({ [IDENTIFIER]: account }, { steps: [passkey] });
-      const result = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+      const result = await built.engine.advance(
+        null,
+        null,
+        context({ loginHint: IDENTIFIER })
+      );
       if (result.kind === 'step') offers.add(JSON.stringify(result.offer));
       const refused = await built.engine.advance(
         result.transaction as SignInTransaction,
@@ -765,7 +956,12 @@ describe('try another way', () => {
   });
 
   it('offers a discoverable passkey first when no identifier is known, preferred, beside the password and the identifier', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
     const offers = new Set<string>();
     for (const account of Object.values(accountKinds())) {
       const built = build({ [IDENTIFIER]: account }, { steps: [passkey] });
@@ -783,10 +979,15 @@ describe('try another way', () => {
       },
     ]);
     // A FiPA client that did not list webauthn_get gets the password it listed.
-    const built = build({ [IDENTIFIER]: kindAccount('passwordOnly') }, { steps: [passkey] });
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordOnly') },
+      { steps: [passkey] }
+    );
     const first = await built.engine.advance(null, null, context());
     if (first.kind !== 'step') throw new Error(first.kind);
-    const listing = createFipaMapper({ serves: ['identifier', 'password', 'webauthn_get'] });
+    const listing = createFipaMapper({
+      serves: ['identifier', 'password', 'webauthn_get'],
+    });
     expect(
       listing.challenge(first.offer, {
         issuer: 'https://auth.example.com',
@@ -797,8 +998,16 @@ describe('try another way', () => {
   });
 
   it('signs in with a discoverable passkey before any identifier', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
-    const built = build({ [IDENTIFIER]: kindAccount('passkeyOnly') }, { steps: [passkey] });
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passkeyOnly') },
+      { steps: [passkey] }
+    );
     const ctx = context();
     const done = await built.engine.advance(
       null,
@@ -810,7 +1019,9 @@ describe('try another way', () => {
       signIn: { subject: USER, amr: ['pop', 'mfa'] },
     });
     expect(done.kind === 'complete' && done.signIn.identifier).toBeUndefined();
-    expect(ctx.records).toEqual([{ outcome: 'passed', step: 'webauthn_get', userId: USER }]);
+    expect(ctx.records).toEqual([
+      { outcome: 'passed', step: 'webauthn_get', userId: USER },
+    ]);
     const totp = fakeFactorStep('totp', 'second_factor', 'totp', USER);
     const mfa = build(
       {
@@ -836,7 +1047,12 @@ describe('try another way', () => {
 
   it('offers after the first factor only the account’s remaining methods that meet the rules', async () => {
     const totp = fakeFactorStep('totp', 'second_factor', 'totp', USER);
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
     const account = passwordAccount(USER, PASSWORD, {
       others: [{ type: 'totp', disabled: false }],
     });
@@ -860,9 +1076,9 @@ describe('try another way', () => {
       ...fakeFactorStep('totp', 'second_factor', 'totp', USER),
       step: 'email_code',
     };
-    expect(() => build(undefined, { steps: [emailCode as unknown as AnyStepHandler] })).toThrow(
-      /email_code is never a sign-in step/
-    );
+    expect(() =>
+      build(undefined, { steps: [emailCode as unknown as AnyStepHandler] })
+    ).toThrow(/email_code is never a sign-in step/);
   });
 });
 
@@ -927,19 +1143,27 @@ describe('audit records', () => {
     ]) {
       expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
     }
-    for (const local of Object.keys(accounts).map((identifier) => identifier.split('@')[0])) {
+    for (const local of Object.keys(accounts).map(
+      (identifier) => identifier.split('@')[0]
+    )) {
       expect(text.toLowerCase()).not.toContain(`"${local}`);
     }
     for (const record of records as Record<string, unknown>[]) {
-      expect(Object.keys(record).sort()).toEqual(expect.arrayContaining(['outcome', 'step']));
-      const named = ['userId', 'identifierHmac'].filter((key) => record[key] !== undefined);
+      expect(Object.keys(record).sort()).toEqual(
+        expect.arrayContaining(['outcome', 'step'])
+      );
+      const named = ['userId', 'identifierHmac'].filter(
+        (key) => record[key] !== undefined
+      );
       expect(named, JSON.stringify(record)).toHaveLength(1);
       if (record['identifierHmac'] !== undefined) {
         expect(record['identifierHmac']).toMatch(/^[A-Za-z0-9_-]{43}$/);
       }
       expect(
         Object.keys(record).every((key) =>
-          ['outcome', 'step', 'reason', 'userId', 'identifierHmac'].includes(key)
+          ['outcome', 'step', 'reason', 'userId', 'identifierHmac'].includes(
+            key
+          )
         )
       ).toBe(true);
     }
@@ -949,9 +1173,16 @@ describe('audit records', () => {
     const built = build();
     const ctx = context({ loginHint: IDENTIFIER });
     await signIn(built, WRONG, ctx);
-    const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER });
+    const hmac = await fakeIdentifierDigest({
+      realmId: REALM,
+      identifier: IDENTIFIER,
+    });
     const right = context();
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     await built.engine.advance(
       first.transaction as SignInTransaction,
       passwordAnswer(PASSWORD),
@@ -959,19 +1190,34 @@ describe('audit records', () => {
     );
     expect(ctx.records).toEqual([
       { outcome: 'passed', step: 'identifier', identifierHmac: hmac },
-      { outcome: 'refused', step: 'password', reason: 'invalid_credentials', identifierHmac: hmac },
+      {
+        outcome: 'refused',
+        step: 'password',
+        reason: 'invalid_credentials',
+        identifierHmac: hmac,
+      },
     ]);
-    expect(right.records).toEqual([{ outcome: 'passed', step: 'password', userId: USER }]);
+    expect(right.records).toEqual([
+      { outcome: 'passed', step: 'password', userId: USER },
+    ]);
   });
 
   it('names the reason of each refusal, which the answer never shows', async () => {
     const reasons: Record<string, string> = {};
-    for (const kind of ['disabled', 'unverified', 'unknown', 'locked'] as const) {
+    for (const kind of [
+      'disabled',
+      'unverified',
+      'unknown',
+      'locked',
+    ] as const) {
       const built = build({ [IDENTIFIER]: accountKinds()[kind] });
       const ctx = context({ loginHint: IDENTIFIER });
       await signIn(built, PASSWORD, ctx);
-      const refused = ctx.records.find((record) => record.outcome === 'refused');
-      reasons[kind] = `${refused?.reason}:${refused?.userId === undefined ? 'hmac' : 'user'}`;
+      const refused = ctx.records.find(
+        (record) => record.outcome === 'refused'
+      );
+      reasons[kind] =
+        `${refused?.reason}:${refused?.userId === undefined ? 'hmac' : 'user'}`;
     }
     expect(reasons).toEqual({
       disabled: 'account_disabled:hmac',
@@ -991,7 +1237,10 @@ describe('what the review of #614 pinned', () => {
         account: { userId: USER, enabled: false, verified: true },
       }),
     } as AnyStepHandler;
-    const built = build({ [IDENTIFIER]: kindAccount('passwordAndPasskey') }, { steps: [passkey] });
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordAndPasskey') },
+      { steps: [passkey] }
+    );
     const ctx = context({ loginHint: IDENTIFIER });
     const result = await built.engine.advance(
       null,
@@ -1000,14 +1249,19 @@ describe('what the review of #614 pinned', () => {
     );
     expect(result).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'webauthn_get', error: 'invalid_credentials' } },
+      offer: {
+        current: { step: 'webauthn_get', error: 'invalid_credentials' },
+      },
     });
     expect(result.transaction).not.toHaveProperty('subject');
     expect(ctx.records.at(-1)).toEqual({
       outcome: 'refused',
       step: 'webauthn_get',
       reason: 'account_disabled',
-      identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+      identifierHmac: await fakeIdentifierDigest({
+        realmId: REALM,
+        identifier: IDENTIFIER,
+      }),
     });
   });
 
@@ -1020,8 +1274,16 @@ describe('what the review of #614 pinned', () => {
       }),
     };
     const built = build(undefined, { hooks: { ladder }, onUnavailable });
-    const wrong = await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context());
-    const right = await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context());
+    const wrong = await built.engine.advance(
+      null,
+      passwordAnswer(WRONG, IDENTIFIER),
+      context()
+    );
+    const right = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      context()
+    );
     expect(wrong).toMatchObject({
       kind: 'step',
       offer: { current: { error: 'invalid_credentials' } },
@@ -1032,9 +1294,19 @@ describe('what the review of #614 pinned', () => {
 
   it('reads only what the password needs before it is checked, and the whole account after', async () => {
     const built = build();
-    await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context());
-    expect(built.directory.reads).toEqual([`identifier:${REALM}:${IDENTIFIER}`]);
-    await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context());
+    await built.engine.advance(
+      null,
+      passwordAnswer(WRONG, IDENTIFIER),
+      context()
+    );
+    expect(built.directory.reads).toEqual([
+      `identifier:${REALM}:${IDENTIFIER}`,
+    ]);
+    await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      context()
+    );
     expect(built.directory.reads.slice(1)).toEqual([
       `identifier:${REALM}:${IDENTIFIER}`,
       `user:${REALM}:${USER}`,
@@ -1049,29 +1321,44 @@ describe('what the review of #614 pinned', () => {
       answer('password_reset', { login_hint: IDENTIFIER }),
       ctx
     );
-    expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'identifier' } } });
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'identifier' } },
+    });
     expect(result.transaction).toEqual(tx());
     expect(ctx.records).toEqual([]);
   });
 
   it('keeps the identifier a refused round fixed, so the next round audits it no more', async () => {
-    const ladder: LadderHook = { reserve: async () => ({ kind: 'wait', retryAfterSeconds: 8 }) };
+    const ladder: LadderHook = {
+      reserve: async () => ({ kind: 'wait', retryAfterSeconds: 8 }),
+    };
     const built = build(undefined, { hooks: { ladder } });
     const ctx = context();
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), ctx);
+    const result = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      ctx
+    );
     expect(result).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
       transaction: { identifier: IDENTIFIER, verified: [] },
     });
     const next = context();
-    await built.engine.advance(result.transaction as SignInTransaction, null, next);
+    await built.engine.advance(
+      result.transaction as SignInTransaction,
+      null,
+      next
+    );
     expect(next.records).toEqual([]);
   });
 });
 
 describe('what the second review of #614 pinned', () => {
-  const discoverablePasskey = (verify: () => Promise<StepVerdict>): AnyStepHandler =>
+  const discoverablePasskey = (
+    verify: () => Promise<StepVerdict>
+  ): AnyStepHandler =>
     ({
       ...fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER),
       verify,
@@ -1082,9 +1369,15 @@ describe('what the second review of #614 pinned', () => {
       kind: 'proved',
       account: { userId: OTHER_USER, enabled: false, verified: true },
     }));
-    const built = build({ [IDENTIFIER]: kindAccount('passwordAndPasskey') }, { steps: [passkey] });
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordAndPasskey') },
+      { steps: [passkey] }
+    );
     const { second } = await signIn(built, PASSWORD);
-    expect(second).toMatchObject({ kind: 'step', offer: { current: { step: 'webauthn_get' } } });
+    expect(second).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'webauthn_get' } },
+    });
     const ctx = context();
     const result = await built.engine.advance(
       second.transaction as SignInTransaction,
@@ -1098,7 +1391,12 @@ describe('what the second review of #614 pinned', () => {
       cause: 'subject_mismatch',
     });
     expect(ctx.records).toEqual([
-      { outcome: 'ended', step: 'webauthn_get', reason: 'subject_mismatch', userId: USER },
+      {
+        outcome: 'ended',
+        step: 'webauthn_get',
+        reason: 'subject_mismatch',
+        userId: USER,
+      },
     ]);
   });
 
@@ -1125,12 +1423,21 @@ describe('what the second review of #614 pinned', () => {
       },
     });
     expect(ctx.records).toEqual([
-      { outcome: 'refused', step: 'webauthn_get', reason: 'invalid_credentials' },
+      {
+        outcome: 'refused',
+        step: 'webauthn_get',
+        reason: 'invalid_credentials',
+      },
     ]);
   });
 
   it('offers the password with the identifier step when the transport cannot serve the passkey', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
     const built = build(undefined, { steps: [passkey] });
     const result = await built.engine.advance(
       null,
@@ -1168,7 +1475,8 @@ describe('what the second review of #614 pinned', () => {
 
   it('keeps no identifier a mismatch brought when the record of the mismatch cannot be written', async () => {
     const built = build(undefined, {
-      identifierDigest: async () => Promise.reject(new Error('identifier key store down')),
+      identifierDigest: async () =>
+        Promise.reject(new Error('identifier key store down')),
     });
     // The request's login_hint and the answer's differ: the round ends the
     // transaction, and its record needs the identifier's HMAC.
@@ -1177,16 +1485,35 @@ describe('what the second review of #614 pinned', () => {
       answer('identifier', { login_hint: 'bob@example.com' }),
       context({ loginHint: IDENTIFIER })
     );
-    expect(result).toEqual({ kind: 'refused', reason: 'unavailable', transaction: tx() });
+    expect(result).toEqual({
+      kind: 'refused',
+      reason: 'unavailable',
+      transaction: tx(),
+    });
   });
 
   it('ends the transaction when a discoverable factor proves another account than the identifier names', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', OTHER_USER);
-    const built = build({ [IDENTIFIER]: kindAccount('passwordAndPasskey') }, { steps: [passkey] });
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      OTHER_USER
+    );
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordAndPasskey') },
+      { steps: [passkey] }
+    );
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     expect(first).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'password' }, alternatives: [{ step: 'webauthn_get' }] },
+      offer: {
+        current: { step: 'password' },
+        alternatives: [{ step: 'webauthn_get' }],
+      },
     });
     const ctx = context();
     const result = await built.engine.advance(
@@ -1205,28 +1532,52 @@ describe('what the second review of #614 pinned', () => {
         outcome: 'ended',
         step: 'webauthn_get',
         reason: 'subject_mismatch',
-        identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+        identifierHmac: await fakeIdentifierDigest({
+          realmId: REALM,
+          identifier: IDENTIFIER,
+        }),
       },
     ]);
   });
 
   it('accepts a discoverable factor that proves the account the identifier names', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
-    const built = build({ [IDENTIFIER]: kindAccount('passwordAndPasskey') }, { steps: [passkey] });
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
+    const built = build(
+      { [IDENTIFIER]: kindAccount('passwordAndPasskey') },
+      { steps: [passkey] }
+    );
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     const result = await built.engine.advance(
       first.transaction as SignInTransaction,
       answer('webauthn_get', { webauthn_response: WEBAUTHN_RESPONSE }),
       context()
     );
-    expect(result).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER },
+    });
   });
 
   it('refuses to build with a totp step that is not a second factor', () => {
     const totp = fakeFactorStep('totp', 'second_factor', 'totp', USER);
     expect(() =>
       build(undefined, {
-        steps: [{ ...totp, role: 'first_factor', factor: 'password' } as AnyStepHandler],
+        steps: [
+          {
+            ...totp,
+            role: 'first_factor',
+            factor: 'password',
+          } as AnyStepHandler,
+        ],
       })
     ).toThrow(/totp is only a second factor/);
   });
@@ -1245,7 +1596,10 @@ describe('what the second review of #614 pinned', () => {
       },
     });
     const { second } = await signIn(built, PASSWORD);
-    expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(second).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER },
+    });
   });
 
   it('keeps no identifier from a round that failed before its record was written', async () => {
@@ -1256,7 +1610,11 @@ describe('what the second review of #614 pinned', () => {
         return fakeIdentifierDigest(input);
       },
     });
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     expect(first).toEqual({
       kind: 'refused',
       reason: 'unavailable',
@@ -1264,8 +1622,14 @@ describe('what the second review of #614 pinned', () => {
     });
     failing = false;
     const ctx = context({ loginHint: IDENTIFIER });
-    await built.engine.advance(first.transaction as SignInTransaction, null, ctx);
-    expect(ctx.records).toMatchObject([{ outcome: 'passed', step: 'identifier' }]);
+    await built.engine.advance(
+      first.transaction as SignInTransaction,
+      null,
+      ctx
+    );
+    expect(ctx.records).toMatchObject([
+      { outcome: 'passed', step: 'identifier' },
+    ]);
   });
 });
 
@@ -1278,11 +1642,18 @@ describe("the password's normalisation marker (#634)", () => {
     for (const presented of [COMPOSED, DECOMPOSED]) {
       const built = build({
         [IDENTIFIER]: passwordAccount(USER, COMPOSED, {
-          password: { disabled: false, hash: fakeHash(COMPOSED), normalization: 'nfc' },
+          password: {
+            disabled: false,
+            hash: fakeHash(COMPOSED),
+            normalization: 'nfc',
+          },
         }),
       });
       const { second } = await signIn(built, presented);
-      expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+      expect(second).toMatchObject({
+        kind: 'complete',
+        signIn: { subject: USER },
+      });
     }
   });
 
@@ -1293,7 +1664,9 @@ describe("the password's normalisation marker (#634)", () => {
       signIn: { subject: USER },
     });
 
-    const otherSpelling = build({ [IDENTIFIER]: passwordAccount(USER, DECOMPOSED) });
+    const otherSpelling = build({
+      [IDENTIFIER]: passwordAccount(USER, DECOMPOSED),
+    });
     const { second } = await signIn(otherSpelling, COMPOSED);
     expect(second).toMatchObject({
       kind: 'step',
@@ -1316,7 +1689,12 @@ describe('a disabled user', () => {
   });
 
   it('ends a later round once the account is disabled after its factor', async () => {
-    const passkey = fakeFactorStep('webauthn_get', 'first_factor', 'passkey', USER);
+    const passkey = fakeFactorStep(
+      'webauthn_get',
+      'first_factor',
+      'passkey',
+      USER
+    );
     const accounts = new Map<string, FakeAccount>([
       [IDENTIFIER, kindAccount('passwordAndPasskey')],
     ]);
@@ -1324,9 +1702,16 @@ describe('a disabled user', () => {
     const built = build(undefined, { accounts: directory, steps: [passkey] });
     const { second } = await signIn(built, PASSWORD);
     expect(second.kind).toBe('step');
-    accounts.set(IDENTIFIER, { ...kindAccount('passwordAndPasskey'), enabled: false });
+    accounts.set(IDENTIFIER, {
+      ...kindAccount('passwordAndPasskey'),
+      enabled: false,
+    });
     const ctx = context();
-    const third = await built.engine.advance(second.transaction as SignInTransaction, null, ctx);
+    const third = await built.engine.advance(
+      second.transaction as SignInTransaction,
+      null,
+      ctx
+    );
     expect(third).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -1418,7 +1803,9 @@ describe('the hooks', () => {
   });
 
   it('refuses an attempt inside the ladder’s wait unverified, alike for every account', async () => {
-    const ladder: LadderHook = { reserve: async () => ({ kind: 'wait', retryAfterSeconds: 64 }) };
+    const ladder: LadderHook = {
+      reserve: async () => ({ kind: 'wait', retryAfterSeconds: 64 }),
+    };
     const answers = new Set<string>();
     for (const account of Object.values(accountKinds())) {
       const built = build({ [IDENTIFIER]: account }, { hooks: { ladder } });
@@ -1427,7 +1814,10 @@ describe('the hooks', () => {
       answers.add(JSON.stringify(second));
       expect(built.passwords.verifications).toBe(0);
       expect(built.directory.reads).toEqual([]);
-      expect(ctx.records.at(-1)).toMatchObject({ outcome: 'refused', reason: 'locked_out' });
+      expect(ctx.records.at(-1)).toMatchObject({
+        outcome: 'refused',
+        reason: 'locked_out',
+      });
     }
     expect(answers.size).toBe(1);
     expect(JSON.parse([...answers][0] ?? '')).toMatchObject({
@@ -1441,7 +1831,12 @@ describe('the hooks', () => {
     const cases: [SignInHooks, Partial<RoundResult>][] = [
       [{ limits: limitsThrottling(9) }, { reason: 'throttled' }],
       [
-        { request: async () => ({ kind: 'refuse', code: 'unmet_authentication_requirements' }) },
+        {
+          request: async () => ({
+            kind: 'refuse',
+            code: 'unmet_authentication_requirements',
+          }),
+        },
         { reason: 'request_refused' },
       ],
       [{ request: async () => ({ kind: 'redirect' }) }, { kind: 'redirect' }],
@@ -1455,7 +1850,11 @@ describe('the hooks', () => {
         { reason: 'unavailable' },
       ],
       [
-        { ladder: { reserve: async () => Promise.reject(new Error('redis down')) } },
+        {
+          ladder: {
+            reserve: async () => Promise.reject(new Error('redis down')),
+          },
+        },
         { reason: 'unavailable' },
       ],
     ];
@@ -1475,7 +1874,12 @@ describe('the hooks', () => {
     const cases: [SignInHooks, string][] = [
       [{ limits: limitsThrottling(9) }, 'rate_limited'],
       [
-        { request: async () => ({ kind: 'refuse', code: 'unmet_authentication_requirements' }) },
+        {
+          request: async () => ({
+            kind: 'refuse',
+            code: 'unmet_authentication_requirements',
+          }),
+        },
         'request_refused',
       ],
     ];
@@ -1483,8 +1887,14 @@ describe('the hooks', () => {
       // Before any identifier: the record names nobody.
       const fresh = build(undefined, { hooks });
       const first = context();
-      await fresh.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), first);
-      expect(first.records).toEqual([{ outcome: 'refused', step: 'password', reason }]);
+      await fresh.engine.advance(
+        null,
+        passwordAnswer(PASSWORD, IDENTIFIER),
+        first
+      );
+      expect(first.records).toEqual([
+        { outcome: 'refused', step: 'password', reason },
+      ]);
 
       // Once the transaction holds one: the record names its HMAC.
       let throttle = false;
@@ -1494,25 +1904,40 @@ describe('the hooks', () => {
           ? {}
           : {
               limits: {
-                round: async (round) => (throttle ? limits.round(round) : { kind: 'continue' }),
+                round: async (round) =>
+                  throttle ? limits.round(round) : { kind: 'continue' },
                 reserve: (round) => limits.reserve(round),
               },
             }),
         ...(request === undefined
           ? {}
-          : { request: async (round) => (throttle ? request(round) : { kind: 'continue' }) }),
+          : {
+              request: async (round) =>
+                throttle ? request(round) : { kind: 'continue' },
+            }),
       };
       const held = build(undefined, { hooks: gated });
-      const round0 = await held.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+      const round0 = await held.engine.advance(
+        null,
+        null,
+        context({ loginHint: IDENTIFIER })
+      );
       throttle = true;
       const later = context();
-      await held.engine.advance(round0.transaction as SignInTransaction, null, later);
+      await held.engine.advance(
+        round0.transaction as SignInTransaction,
+        null,
+        later
+      );
       expect(later.records).toEqual([
         {
           outcome: 'refused',
           step: 'identifier',
           reason,
-          identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+          identifierHmac: await fakeIdentifierDigest({
+            realmId: REALM,
+            identifier: IDENTIFIER,
+          }),
         },
       ]);
     }
@@ -1537,14 +1962,31 @@ describe('the hooks', () => {
           seen.push(`limits:${JSON.stringify(round)}`),
           { kind: 'continue' }
         ),
-        reserve: async () => ({ kind: 'reserved', settle: async () => undefined }),
+        reserve: async () => ({
+          kind: 'reserved',
+          settle: async () => undefined,
+        }),
       },
-      request: async (round) => (seen.push(`request:${round.answered}`), { kind: 'continue' }),
-      botChallenge: async (round) => (seen.push(`bot:${round.answered}`), { kind: 'not_due' }),
+      request: async (round) => (
+        seen.push(`request:${round.answered}`),
+        { kind: 'continue' }
+      ),
+      botChallenge: async (round) => (
+        seen.push(`bot:${round.answered}`),
+        { kind: 'not_due' }
+      ),
     };
     const built = build(undefined, { hooks });
-    await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context());
-    expect(seen.map((entry) => entry.split(':')[0])).toEqual(['limits', 'request', 'bot']);
+    await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      context()
+    );
+    expect(seen.map((entry) => entry.split(':')[0])).toEqual([
+      'limits',
+      'request',
+      'bot',
+    ]);
     expect(seen.join()).not.toContain(PASSWORD);
     expect(seen.join()).not.toContain(IDENTIFIER);
     expect(seen[1]).toBe('request:password');
@@ -1555,10 +1997,18 @@ describe('the hooks', () => {
     const captcha: StepHandler<'captcha'> = {
       step: 'captcha',
       role: 'challenge',
-      params: () => ({ provider: 'pow', challenge: 'c'.repeat(22), difficulty: 8 }),
+      params: () => ({
+        provider: 'pow',
+        challenge: 'c'.repeat(22),
+        difficulty: 8,
+      }),
       verify: async (_round, read) => {
         if (read.answer.captcha_token !== 'solved') {
-          return { kind: 'refused', error: 'captcha_failed', audit: { reason: 'captcha_failed' } };
+          return {
+            kind: 'refused',
+            error: 'captcha_failed',
+            audit: { reason: 'captcha_failed' },
+          };
         }
         due = false;
         return { kind: 'passed' };
@@ -1571,7 +2021,11 @@ describe('the hooks', () => {
       },
     });
     const ctx = context({ loginHint: IDENTIFIER });
-    const first = await built.engine.advance(null, passwordAnswer(PASSWORD), ctx);
+    const first = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD),
+      ctx
+    );
     expect(first).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'captcha' }, alternatives: [] },
@@ -1590,7 +2044,10 @@ describe('the hooks', () => {
       answer('captcha', { captcha_token: 'solved' }),
       ctx
     );
-    expect(solved).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(solved).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     // The solved challenge is audited, as every processed step is; it comes
     // before the identifier is taken, so its record names nobody.
     expect(ctx.records.slice(-2)).toEqual([
@@ -1598,7 +2055,10 @@ describe('the hooks', () => {
       {
         outcome: 'passed',
         step: 'identifier',
-        identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+        identifierHmac: await fakeIdentifierDigest({
+          realmId: REALM,
+          identifier: IDENTIFIER,
+        }),
       },
     ]);
     // A transport that does not serve the captcha step gets no challenge:
@@ -1609,7 +2069,10 @@ describe('the hooks', () => {
       null,
       context({ loginHint: IDENTIFIER, serves: ['identifier', 'password'] })
     );
-    expect(native).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(native).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
   });
 });
 
@@ -1628,41 +2091,60 @@ describe('answers and transactions', () => {
     expect(second).toEqual({
       kind: 'complete',
       transaction: null,
-      signIn: { subject: USER, identifier: IDENTIFIER, amr: ['pwd'], authTime: verifiedAt },
+      signIn: {
+        subject: USER,
+        identifier: IDENTIFIER,
+        amr: ['pwd'],
+        authTime: verifiedAt,
+      },
     });
   });
 
   it.each([
-    ['an identifier that is not an email address', answer('identifier', { login_hint: 'alice' })],
+    [
+      'an identifier that is not an email address',
+      answer('identifier', { login_hint: 'alice' }),
+    ],
     [
       'an identifier over 254 bytes',
       answer('identifier', { login_hint: `${'é'.repeat(124)}@example.com` }),
     ],
     ['an identifier answer without one', answer('identifier', {})],
-    ['a password answer with a malformed identifier', passwordAnswer(PASSWORD, 'a@b')],
-  ])('refuses %s as a fault of the request, checking nothing', async (_name, malformed) => {
-    const built = build();
-    const ctx = context();
-    const result = await built.engine.advance(null, malformed, ctx);
-    expect(result).toEqual({
-      kind: 'refused',
-      reason: 'invalid_answer',
-      transaction: tx(),
-    });
-    expect(built.passwords.verifications).toBe(0);
-    // Audited, naming nobody: the transaction holds no identifier.
-    expect(ctx.records).toEqual([
-      {
-        outcome: 'refused',
-        step: malformed.step === STEP_URNS.password ? 'password' : 'identifier',
+    [
+      'a password answer with a malformed identifier',
+      passwordAnswer(PASSWORD, 'a@b'),
+    ],
+  ])(
+    'refuses %s as a fault of the request, checking nothing',
+    async (_name, malformed) => {
+      const built = build();
+      const ctx = context();
+      const result = await built.engine.advance(null, malformed, ctx);
+      expect(result).toEqual({
+        kind: 'refused',
         reason: 'invalid_answer',
-      },
-    ]);
-  });
+        transaction: tx(),
+      });
+      expect(built.passwords.verifications).toBe(0);
+      // Audited, naming nobody: the transaction holds no identifier.
+      expect(ctx.records).toEqual([
+        {
+          outcome: 'refused',
+          step:
+            malformed.step === STEP_URNS.password ? 'password' : 'identifier',
+          reason: 'invalid_answer',
+        },
+      ]);
+    }
+  );
 
   it('refuses a password answer outside the step’s schema as a fault of the request', async () => {
     const built = build();
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     const result = await built.engine.advance(
       first.transaction as SignInTransaction,
       answer('password', { password: 'x'.repeat(257) }),
@@ -1674,8 +2156,15 @@ describe('answers and transactions', () => {
 
   it('ignores a login_hint that is not an identifier, asking for one instead', async () => {
     const built = build();
-    const result = await built.engine.advance(null, null, context({ loginHint: 'not an address' }));
-    expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'identifier' } } });
+    const result = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: 'not an address' })
+    );
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'identifier' } },
+    });
   });
 
   it('keeps a transaction for a client whose id is a long URL, as a metadata document client has', async () => {
@@ -1687,7 +2176,10 @@ describe('answers and transactions', () => {
       null,
       context({ client, loginHint: IDENTIFIER })
     );
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     const second = await built.engine.advance(
       first.transaction as SignInTransaction,
       passwordAnswer(PASSWORD),
@@ -1699,7 +2191,10 @@ describe('answers and transactions', () => {
   it.each([
     ['another version', { ...tx(), v: 2 }],
     ['a subject without an identifier', { ...tx(), subject: USER }],
-    ['an unknown step', tx({ verified: [{ step: 'sms', params: {} }] as never })],
+    [
+      'an unknown step',
+      tx({ verified: [{ step: 'sms', params: {} }] as never }),
+    ],
     ['an extra member', { ...tx(), policy: 'off' }],
     ['no realm', { v: 1, clientId: CLIENT, createdAt: T0, verified: [] }],
     ['another realm', tx({ realmId: '0199fa20-0000-7000-8000-00000000bbbb' })],
@@ -1710,7 +2205,11 @@ describe('answers and transactions', () => {
     async (_name, stored) => {
       const built = build();
       const ctx = context();
-      const result = await built.engine.advance(stored as unknown as SignInTransaction, null, ctx);
+      const result = await built.engine.advance(
+        stored as unknown as SignInTransaction,
+        null,
+        ctx
+      );
       expect(result).toEqual({
         kind: 'refused',
         reason: 'transaction_ended',
@@ -1726,7 +2225,11 @@ describe('answers and transactions', () => {
 
   it('ends a transaction older than two hours, audited as transaction_expired', async () => {
     const built = build();
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     built.clock.advance(SIGN_IN_TRANSACTION_MAX_AGE_MS);
     const ctx = context();
     const result = await built.engine.advance(
@@ -1748,9 +2251,15 @@ describe('answers and transactions', () => {
 
   it('keeps a transaction just inside two hours', async () => {
     const built = build();
-    const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+    const first = await built.engine.advance(
+      null,
+      null,
+      context({ loginHint: IDENTIFIER })
+    );
     // Round 0 waited out its floor; the transaction began when it arrived.
-    built.clock.advance(SIGN_IN_TRANSACTION_MAX_AGE_MS - SIGN_IN_MIN_RESPONSE_TIME_MS);
+    built.clock.advance(
+      SIGN_IN_TRANSACTION_MAX_AGE_MS - SIGN_IN_MIN_RESPONSE_TIME_MS
+    );
     const result = await built.engine.advance(
       first.transaction as SignInTransaction,
       passwordAnswer(PASSWORD),
@@ -1786,7 +2295,11 @@ describe('answers and transactions', () => {
       { client: { id: 'another-app' } },
     ]) {
       const built = build();
-      const first = await built.engine.advance(null, null, context({ loginHint: IDENTIFIER }));
+      const first = await built.engine.advance(
+        null,
+        null,
+        context({ loginHint: IDENTIFIER })
+      );
       const ctx = context(elsewhere);
       const result = await built.engine.advance(
         first.transaction as SignInTransaction,
@@ -1814,11 +2327,19 @@ describe('answers and transactions', () => {
       },
     });
     expect(
-      await failing.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context())
+      await failing.engine.advance(
+        null,
+        passwordAnswer(PASSWORD, IDENTIFIER),
+        context()
+      )
     ).toMatchObject({ kind: 'refused', reason: 'unavailable' });
     const keyless = build(undefined, { identifierDigest: async () => 'short' });
     expect(
-      await keyless.engine.advance(null, null, context({ loginHint: IDENTIFIER }))
+      await keyless.engine.advance(
+        null,
+        null,
+        context({ loginHint: IDENTIFIER })
+      )
     ).toMatchObject({
       kind: 'refused',
       reason: 'unavailable',
@@ -1833,15 +2354,26 @@ describe('answers and transactions', () => {
       null,
       context({ loginHint: IDENTIFIER, serves: ['identifier'] })
     );
-    expect(result).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(result).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
   });
 
   it('offers only what both transports can put on the wire', async () => {
     const built = build();
     const results = [
       await built.engine.advance(null, null, context()),
-      await built.engine.advance(null, null, context({ loginHint: IDENTIFIER })),
-      await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context()),
+      await built.engine.advance(
+        null,
+        null,
+        context({ loginHint: IDENTIFIER })
+      ),
+      await built.engine.advance(
+        null,
+        passwordAnswer(WRONG, IDENTIFIER),
+        context()
+      ),
     ];
     for (const result of results) expect(() => wire(result)).not.toThrow();
   });
@@ -1851,23 +2383,23 @@ describe('answers and transactions', () => {
       ...fakeFactorStep('totp', 'second_factor', 'totp', USER),
       step: 'password',
     };
-    expect(() => build(undefined, { steps: [duplicate as unknown as AnyStepHandler] })).toThrow(
-      /has a handler/
-    );
+    expect(() =>
+      build(undefined, { steps: [duplicate as unknown as AnyStepHandler] })
+    ).toThrow(/has a handler/);
     const noFactor = {
       ...fakeFactorStep('totp', 'second_factor', 'totp', USER),
       factor: undefined,
     };
-    expect(() => build(undefined, { steps: [noFactor as unknown as AnyStepHandler] })).toThrow(
-      /names no factor/
-    );
+    expect(() =>
+      build(undefined, { steps: [noFactor as unknown as AnyStepHandler] })
+    ).toThrow(/names no factor/);
     const fakeChallenge = {
       ...fakeFactorStep('totp', 'second_factor', 'totp', USER),
       role: 'challenge',
     };
-    expect(() => build(undefined, { steps: [fakeChallenge as unknown as AnyStepHandler] })).toThrow(
-      /captcha step/
-    );
+    expect(() =>
+      build(undefined, { steps: [fakeChallenge as unknown as AnyStepHandler] })
+    ).toThrow(/captcha step/);
   });
 });
 
@@ -1883,7 +2415,11 @@ const WEBAUTHN_RESPONSE = JSON.stringify({
   id: 'credential',
   rawId: 'credential',
   type: 'public-key',
-  response: { clientDataJSON: 'e30', authenticatorData: 'AAAA', signature: 'AAAA' },
+  response: {
+    clientDataJSON: 'e30',
+    authenticatorData: 'AAAA',
+    signature: 'AAAA',
+  },
   clientExtensionResults: {},
 });
 
@@ -1926,11 +2462,23 @@ describe('the rehash of a weaker stored password (#1342)', () => {
   it('hands over the password as typed and the hash it was verified against, once it proved the account', async () => {
     const { proved, rehash } = recordingRehash();
     const typed = 'Zu\u0308rich-correct-horse';
-    const built = build({ [IDENTIFIER]: passwordAccount(USER, typed) }, { passwordRehash: rehash });
+    const built = build(
+      { [IDENTIFIER]: passwordAccount(USER, typed) },
+      { passwordRehash: rehash }
+    );
     const { second } = await signIn(built, typed);
-    expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(second).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER },
+    });
     expect(proved).toEqual([
-      { realmId: REALM, clientId: CLIENT, userId: USER, hash: fakeHash(typed), presented: typed },
+      {
+        realmId: REALM,
+        clientId: CLIENT,
+        userId: USER,
+        hash: fakeHash(typed),
+        presented: typed,
+      },
     ]);
   });
 
@@ -1945,9 +2493,14 @@ describe('the rehash of a weaker stored password (#1342)', () => {
       ['unreadable', PASSWORD],
     ] as const) {
       const { proved, rehash } = recordingRehash();
-      const built = build({ [IDENTIFIER]: accountKinds()[kind] }, { passwordRehash: rehash });
+      const built = build(
+        { [IDENTIFIER]: accountKinds()[kind] },
+        { passwordRehash: rehash }
+      );
       const { second } = await signIn(built, password);
-      expect(second, kind).toMatchObject({ offer: { current: { error: 'invalid_credentials' } } });
+      expect(second, kind).toMatchObject({
+        offer: { current: { error: 'invalid_credentials' } },
+      });
       expect(proved, kind).toEqual([]);
     }
   });
@@ -1979,29 +2532,48 @@ describe('the rehash of a weaker stored password (#1342)', () => {
   it('keeps the answer when the rehash fails, and reports it', async () => {
     const onUnavailable = vi.fn();
     const built = build(undefined, {
-      passwordRehash: { passwordProved: async () => Promise.reject(new Error('database down')) },
+      passwordRehash: {
+        passwordProved: async () => Promise.reject(new Error('database down')),
+      },
       onUnavailable,
     });
     const { second } = await signIn(built, PASSWORD);
-    expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(second).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER },
+    });
     expect(onUnavailable).toHaveBeenCalledTimes(1);
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'passwordRehash' }));
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'passwordRehash' })
+    );
   });
 });
 
 describe('the failure ladder (#615)', () => {
   /** A ladder whose every failure settles at the hard ceiling. */
   const atCeiling: LadderHook = {
-    reserve: async () => ({ kind: 'reserved', settle: async () => ({ ceilingReached: true }) }),
+    reserve: async () => ({
+      kind: 'reserved',
+      settle: async () => ({ ceilingReached: true }),
+    }),
   };
   const recordingHardAction = () => {
     const calls: string[] = [];
     const action: PasswordHardAction = {
       ceilingReached: async (input) => {
-        calls.push(`ceiling:${input.realmId}:${input.userId}:${input.identifier}`);
+        calls.push(
+          `ceiling:${input.realmId}:${input.userId}:${input.identifier}:${input.passwordHash}`
+        );
+      },
+      ceilingWhileDisabled: async (input) => {
+        calls.push(
+          `disabled:${input.realmId}:${input.userId}:${input.identifier}`
+        );
       },
       clearIgnoredMark: async (input) => {
-        calls.push(`clear:${input.realmId}:${input.userId}:${input.identifier}`);
+        calls.push(
+          `clear:${input.realmId}:${input.userId}:${input.identifier}`
+        );
       },
     };
     return { calls, action };
@@ -2013,10 +2585,17 @@ describe('the failure ladder (#615)', () => {
       settle: async () => NOTHING_DUE,
     }));
     const built = build(undefined, { hooks: { ladder: { reserve } } });
-    await signIn(built, WRONG, context({ loginHint: IDENTIFIER, endUserIp: '203.0.113.9' }));
+    await signIn(
+      built,
+      WRONG,
+      context({ loginHint: IDENTIFIER, endUserIp: '203.0.113.9' })
+    );
     expect(reserve).toHaveBeenCalledWith({
       realmId: REALM,
-      identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+      identifierHmac: await fakeIdentifierDigest({
+        realmId: REALM,
+        identifier: IDENTIFIER,
+      }),
       factor: 'password',
       endUserIp: '203.0.113.9',
     });
@@ -2024,15 +2603,28 @@ describe('the failure ladder (#615)', () => {
 
   it('fires the hard action at the ceiling for an enabled account whose password is usable', async () => {
     const { calls, action } = recordingHardAction();
-    const built = build(undefined, { hooks: { ladder: atCeiling }, passwordHardAction: action });
+    const built = build(undefined, {
+      hooks: { ladder: atCeiling },
+      passwordHardAction: action,
+    });
     const { second } = await signIn(built, WRONG);
-    expect(second).toMatchObject({ offer: { current: { error: 'invalid_credentials' } } });
-    expect(calls).toEqual([`ceiling:${REALM}:${USER}:${IDENTIFIER}`]);
+    expect(second).toMatchObject({
+      offer: { current: { error: 'invalid_credentials' } },
+    });
+    expect(calls).toEqual([
+      `ceiling:${REALM}:${USER}:${IDENTIFIER}:${fakeHash(PASSWORD)}`,
+    ]);
   });
 
-  it('never fires it for no account, a disabled user, a disabled, missing or unreadable password, and answers each alike', async () => {
+  it('never disables for no account, a disabled user, a disabled, missing or unreadable password, and answers each alike', async () => {
     const answers = new Set<string>();
-    for (const kind of ['unknown', 'disabled', 'locked', 'passkeyOnly', 'unreadable'] as const) {
+    for (const kind of [
+      'unknown',
+      'disabled',
+      'locked',
+      'passkeyOnly',
+      'unreadable',
+    ] as const) {
       const { calls, action } = recordingHardAction();
       const built = build(
         { [IDENTIFIER]: accountKinds()[kind] },
@@ -2040,9 +2632,30 @@ describe('the failure ladder (#615)', () => {
       );
       const { second } = await signIn(built, PASSWORD);
       answers.add(wire(second));
-      expect(calls, kind).toEqual([]);
+      // A password disabled already: its owner may still have to be told.
+      expect(calls, kind).toEqual(
+        kind === 'locked' ? [`disabled:${REALM}:${USER}:${IDENTIFIER}`] : []
+      );
     }
     expect(answers.size).toBe(1);
+  });
+
+  it('does not wait for the notice of a password disabled already', async () => {
+    const { action } = recordingHardAction();
+    const built = build(
+      { [IDENTIFIER]: accountKinds().locked },
+      {
+        hooks: { ladder: atCeiling },
+        passwordHardAction: {
+          ...action,
+          ceilingWhileDisabled: () => new Promise<void>(() => undefined),
+        },
+      }
+    );
+    const { second } = await signIn(built, PASSWORD);
+    expect(second).toMatchObject({
+      offer: { current: { error: 'invalid_credentials' } },
+    });
   });
 
   it('fires nothing below the ceiling', async () => {
@@ -2055,13 +2668,23 @@ describe('the failure ladder (#615)', () => {
   it('clears a mark the lookup ignored once the password proves the account, and only then', async () => {
     const { calls, action } = recordingHardAction();
     const marked = passwordAccount(USER, PASSWORD, {
-      password: { disabled: false, hash: fakeHash(PASSWORD), ignoredMark: true },
+      password: {
+        disabled: false,
+        hash: fakeHash(PASSWORD),
+        ignoredMark: true,
+      },
     });
-    const built = build({ [IDENTIFIER]: marked }, { passwordHardAction: action });
+    const built = build(
+      { [IDENTIFIER]: marked },
+      { passwordHardAction: action }
+    );
     await signIn(built, WRONG);
     expect(calls).toEqual([]);
     const { second } = await signIn(built, PASSWORD);
-    expect(second).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+    expect(second).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER },
+    });
     expect(calls).toEqual([`clear:${REALM}:${USER}:${IDENTIFIER}`]);
   });
 
@@ -2069,6 +2692,8 @@ describe('the failure ladder (#615)', () => {
     const onUnavailable = vi.fn();
     const failing: PasswordHardAction = {
       ceilingReached: async () => Promise.reject(new Error('database down')),
+      ceilingWhileDisabled: async () =>
+        Promise.reject(new Error('database down')),
       clearIgnoredMark: async () => Promise.reject(new Error('database down')),
     };
     const built = build(undefined, {
@@ -2077,8 +2702,12 @@ describe('the failure ladder (#615)', () => {
       onUnavailable,
     });
     const { second } = await signIn(built, WRONG);
-    expect(second).toMatchObject({ offer: { current: { error: 'invalid_credentials' } } });
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'hardAction' }));
+    expect(second).toMatchObject({
+      offer: { current: { error: 'invalid_credentials' } },
+    });
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'hardAction' })
+    );
   });
 
   describe('on the memory ladder', () => {
@@ -2088,7 +2717,10 @@ describe('the failure ladder (#615)', () => {
       built.engine.advance(
         null,
         passwordAnswer(WRONG, IDENTIFIER),
-        context({ serves: WITHOUT_CAPTCHA, ...(ip === undefined ? {} : { endUserIp: ip }) })
+        context({
+          serves: WITHOUT_CAPTCHA,
+          ...(ip === undefined ? {} : { endUserIp: ip }),
+        })
       );
 
     it('lets parallel attempts, each in its own transaction, reach the verifier no more often than one at a time', async () => {
@@ -2100,8 +2732,12 @@ describe('the failure ladder (#615)', () => {
       const ladderB = createMemoryLadder(parallel.clock.now);
       const many = build(undefined, { hooks: { ladder: ladderB } });
       await Promise.all(Array.from({ length: 200 }, () => answerOnce(many)));
-      expect(many.passwords.verifications).toBeLessThanOrEqual(one.passwords.verifications);
-      expect(many.passwords.verifications).toBe(PASSWORD_LADDER_POLICY.freeFailures);
+      expect(many.passwords.verifications).toBeLessThanOrEqual(
+        one.passwords.verifications
+      );
+      expect(many.passwords.verifications).toBe(
+        PASSWORD_LADDER_POLICY.freeFailures
+      );
     });
 
     it('refuses an attempt inside a wait, unverified and uncounted', async () => {
@@ -2109,24 +2745,44 @@ describe('the failure ladder (#615)', () => {
       const ladder = createMemoryLadder(() => clock.now());
       const built = build(undefined, { hooks: { ladder } });
       for (let i = 0; i < 5; i += 1) await answerOnce(built);
-      const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER });
-      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({ failures: 5 });
+      const hmac = await fakeIdentifierDigest({
+        realmId: REALM,
+        identifier: IDENTIFIER,
+      });
+      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({
+        failures: 5,
+      });
       const result = await answerOnce(built);
-      expect(result).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 1 });
+      expect(result).toMatchObject({
+        kind: 'refused',
+        reason: 'throttled',
+        retryAfterSeconds: 1,
+      });
       expect(built.passwords.verifications).toBe(5);
-      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({ failures: 5 });
+      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({
+        failures: 5,
+      });
     });
 
     it('clears the password counter on a correct password, and no other counter', async () => {
       const ladder = createMemoryLadder(() => T0);
       const built = build(undefined, { hooks: { ladder } });
-      const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER });
+      const hmac = await fakeIdentifierDigest({
+        realmId: REALM,
+        identifier: IDENTIFIER,
+      });
       // A second factor's counter under the same identifier (#653 reuses the primitive).
-      const totp = await ladder.reserve({ realmId: REALM, identifierHmac: hmac, factor: 'totp' });
+      const totp = await ladder.reserve({
+        realmId: REALM,
+        identifierHmac: hmac,
+        factor: 'totp',
+      });
       if (totp.kind !== 'reserved') throw new Error('totp reservation refused');
       await totp.settle('failure');
       for (let i = 0; i < 3; i += 1) await answerOnce(built);
-      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({ failures: 3 });
+      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({
+        failures: 3,
+      });
       const result = await built.engine.advance(
         null,
         passwordAnswer(PASSWORD, IDENTIFIER),
@@ -2134,14 +2790,19 @@ describe('the failure ladder (#615)', () => {
       );
       expect(result.kind).toBe('complete');
       expect(ladder.counter(REALM, hmac, 'password')).toBeUndefined();
-      expect(ladder.counter(REALM, hmac, 'totp')).toMatchObject({ failures: 1 });
+      expect(ladder.counter(REALM, hmac, 'totp')).toMatchObject({
+        failures: 1,
+      });
     });
 
     it('lets a known IP skip the wait, still counting toward the ceiling', async () => {
       let now = T0;
       const ladder = createMemoryLadder(() => now);
       const built = build(undefined, { hooks: { ladder } });
-      const hmac = await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER });
+      const hmac = await fakeIdentifierDigest({
+        realmId: REALM,
+        identifier: IDENTIFIER,
+      });
       const known = '198.51.100.7';
       const right = await built.engine.advance(
         null,
@@ -2151,16 +2812,22 @@ describe('the failure ladder (#615)', () => {
       expect(right.kind).toBe('complete');
       now += 1_000;
       for (let i = 0; i < 5; i += 1) await answerOnce(built, known);
-      expect(await answerOnce(built, '192.0.2.1')).toMatchObject({ reason: 'throttled' });
+      expect(await answerOnce(built, '192.0.2.1')).toMatchObject({
+        reason: 'throttled',
+      });
       expect(await answerOnce(built, known)).toMatchObject({
         kind: 'step',
         offer: { current: { error: 'invalid_credentials' } },
       });
-      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({ failures: 6 });
+      expect(ladder.counter(REALM, hmac, 'password')).toMatchObject({
+        failures: 6,
+      });
       // Past the known-IP window (the run is still kept) the address waits like any other.
       now = T0 + PASSWORD_LADDER_POLICY.knownIpMs;
       await answerOnce(built, known);
-      expect(await answerOnce(built, known)).toMatchObject({ reason: 'throttled' });
+      expect(await answerOnce(built, known)).toMatchObject({
+        reason: 'throttled',
+      });
     });
 
     it('keeps the same counters, for the same time, whether or not an account holds the identifier (#969)', async () => {
@@ -2170,16 +2837,27 @@ describe('the failure ladder (#615)', () => {
       const built = build(undefined, { hooks: { ladder } });
       const NOBODY = 'nobody@example.com';
       const hmacs = {
-        held: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
-        unheld: await fakeIdentifierDigest({ realmId: REALM, identifier: NOBODY }),
+        held: await fakeIdentifierDigest({
+          realmId: REALM,
+          identifier: IDENTIFIER,
+        }),
+        unheld: await fakeIdentifierDigest({
+          realmId: REALM,
+          identifier: NOBODY,
+        }),
       };
       const wrongAt = async (identifier: string) =>
-        built.engine.advance(null, passwordAnswer(WRONG, identifier), context());
+        built.engine.advance(
+          null,
+          passwordAnswer(WRONG, identifier),
+          context()
+        );
       /** What the ladder keeps for an identifier, the run's id aside (each counter has its own). */
       const kept = (hmac: string) => {
         const password = ladder.counter(REALM, hmac, 'password');
         return {
-          password: password === undefined ? undefined : { ...password, run: 0 },
+          password:
+            password === undefined ? undefined : { ...password, run: 0 },
           totp: ladder.counter(REALM, hmac, 'totp'),
           knownIps: [...ladder.knownIps(REALM, hmac)],
         };
@@ -2194,7 +2872,8 @@ describe('the failure ladder (#615)', () => {
       };
 
       // Below the free failures: kept 2 days after the last one.
-      for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures - 1; i += 1) await failBoth();
+      for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures - 1; i += 1)
+        await failBoth();
       expect(kept(hmacs.held)).toEqual(kept(hmacs.unheld));
       expect(kept(hmacs.held).password).toEqual({
         failures: 4,
@@ -2203,11 +2882,16 @@ describe('the failure ladder (#615)', () => {
         expiresAt: T0 + PASSWORD_LADDER_POLICY.freeRetentionMs,
       });
       now += PASSWORD_LADDER_POLICY.freeRetentionMs;
-      expect(kept(hmacs.held)).toEqual({ password: undefined, totp: undefined, knownIps: [] });
+      expect(kept(hmacs.held)).toEqual({
+        password: undefined,
+        totp: undefined,
+        knownIps: [],
+      });
       expect(kept(hmacs.unheld)).toEqual(kept(hmacs.held));
 
       // From the first wait on: kept 30 days after the last one.
-      for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures; i += 1) await failBoth();
+      for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures; i += 1)
+        await failBoth();
       expect(kept(hmacs.held)).toEqual(kept(hmacs.unheld));
       expect(kept(hmacs.held).password).toMatchObject({
         failures: 5,
@@ -2217,7 +2901,11 @@ describe('the failure ladder (#615)', () => {
       expect(kept(hmacs.held)).toEqual(kept(hmacs.unheld));
       expect(kept(hmacs.held).password).toMatchObject({ failures: 5 });
       now += 1;
-      expect(kept(hmacs.held)).toEqual({ password: undefined, totp: undefined, knownIps: [] });
+      expect(kept(hmacs.held)).toEqual({
+        password: undefined,
+        totp: undefined,
+        knownIps: [],
+      });
       expect(kept(hmacs.unheld)).toEqual(kept(hmacs.held));
     });
 
@@ -2225,7 +2913,10 @@ describe('the failure ladder (#615)', () => {
       let now = T0;
       const ladder = createMemoryLadder(() => now);
       const { calls, action } = recordingHardAction();
-      const built = build(undefined, { hooks: { ladder }, passwordHardAction: action });
+      const built = build(undefined, {
+        hooks: { ladder },
+        passwordHardAction: action,
+      });
       for (let i = 1; i <= 100; i += 1) {
         await answerOnce(built);
         expect(calls.length, `failure ${i}`).toBe(i === 100 ? 1 : 0);
@@ -2252,7 +2943,10 @@ describe('the round limits (#636)', () => {
         return {
           kind: 'reserved',
           settle: async (outcome, options) => {
-            settled.push({ outcome, ...(options?.userId === undefined ? {} : options) });
+            settled.push({
+              outcome,
+              ...(options?.userId === undefined ? {} : options),
+            });
           },
         };
       },
@@ -2286,25 +2980,43 @@ describe('the round limits (#636)', () => {
         clientId: CLIENT,
         environment: 'staging',
         endUserIp: '203.0.113.9',
-        identifierHmac: await fakeIdentifierDigest({ realmId: REALM, identifier: IDENTIFIER }),
+        identifierHmac: await fakeIdentifierDigest({
+          realmId: REALM,
+          identifier: IDENTIFIER,
+        }),
       },
     ]);
     expect(limits.rounds).toMatchObject([
-      { realmId: REALM, clientId: CLIENT, endUserIp: '203.0.113.9', environment: 'staging' },
+      {
+        realmId: REALM,
+        clientId: CLIENT,
+        endUserIp: '203.0.113.9',
+        environment: 'staging',
+      },
     ]);
   });
 
   it('meets production’s limits when the transport names no environment, or one it does not know', async () => {
     const limits = recordingLimits();
     const built = build(undefined, { hooks: { limits: limits.hook } });
-    await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context());
+    await built.engine.advance(
+      null,
+      passwordAnswer(WRONG, IDENTIFIER),
+      context()
+    );
     await built.engine.advance(
       null,
       passwordAnswer(WRONG, IDENTIFIER),
       context({ environment: 'dev' as never })
     );
-    expect(limits.reserved.map((round) => round.environment)).toEqual(['production', 'production']);
-    expect(limits.rounds.map((round) => round.environment)).toEqual(['production', 'production']);
+    expect(limits.reserved.map((round) => round.environment)).toEqual([
+      'production',
+      'production',
+    ]);
+    expect(limits.rounds.map((round) => round.environment)).toEqual([
+      'production',
+      'production',
+    ]);
   });
 
   it('refuses a throttled credential round with 429, neither verified nor on the ladder, and audits it', async () => {
@@ -2313,22 +3025,44 @@ describe('the round limits (#636)', () => {
       round: async () => ({ kind: 'continue' }),
       reserve: async () => ({ kind: 'throttled', retryAfterSeconds: 30 }),
     };
-    const built = build(undefined, { hooks: { limits, ladder: recordingLadder(events) } });
+    const built = build(undefined, {
+      hooks: { limits, ladder: recordingLadder(events) },
+    });
     const ctx = context();
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), ctx);
-    expect(result).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 30 });
+    const result = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      ctx
+    );
+    expect(result).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 30,
+    });
     expect(built.passwords.verifications).toBe(0);
     expect(events).toEqual([]);
     expect(ctx.records).toContainEqual(
-      expect.objectContaining({ outcome: 'refused', step: 'password', reason: 'rate_limited' })
+      expect.objectContaining({
+        outcome: 'refused',
+        step: 'password',
+        reason: 'rate_limited',
+      })
     );
   });
 
   it('settles a wrong password as a failure, a right one as a success of its account, and a ladder wait as withdrawn', async () => {
     const limits = recordingLimits();
     const built = build(undefined, { hooks: { limits: limits.hook } });
-    await built.engine.advance(null, passwordAnswer(WRONG, IDENTIFIER), context());
-    await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context());
+    await built.engine.advance(
+      null,
+      passwordAnswer(WRONG, IDENTIFIER),
+      context()
+    );
+    await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      context()
+    );
     const waiting = build(undefined, {
       hooks: { limits: limits.hook, ladder: recordingLadder([], true) },
     });
@@ -2337,7 +3071,11 @@ describe('the round limits (#636)', () => {
       passwordAnswer(PASSWORD, IDENTIFIER),
       context()
     );
-    expect(waited).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 7 });
+    expect(waited).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 7,
+    });
     expect(limits.settled).toEqual([
       { outcome: 'failure' },
       { outcome: 'success', userId: USER },
@@ -2347,8 +3085,15 @@ describe('the round limits (#636)', () => {
 
   it('settles an unknown account’s password as a failure, as any wrong one', async () => {
     const limits = recordingLimits();
-    const built = build({ [IDENTIFIER]: null }, { hooks: { limits: limits.hook } });
-    await built.engine.advance(null, passwordAnswer(PASSWORD, IDENTIFIER), context());
+    const built = build(
+      { [IDENTIFIER]: null },
+      { hooks: { limits: limits.hook } }
+    );
+    await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, IDENTIFIER),
+      context()
+    );
     expect(limits.settled).toEqual([{ outcome: 'failure' }]);
   });
 
@@ -2380,7 +3125,9 @@ describe('the round limits (#636)', () => {
     );
     expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
     expect(built.passwords.verifications).toBe(0);
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'limits' }));
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'limits' })
+    );
   });
 
   it('refuses the round as unavailable on a reservation out of shape', async () => {
@@ -2414,7 +3161,9 @@ describe('the round limits (#636)', () => {
       context()
     );
     expect(result.kind).toBe('complete');
-    expect(onUnavailable).toHaveBeenCalledWith(expect.objectContaining({ port: 'limits' }));
+    expect(onUnavailable).toHaveBeenCalledWith(
+      expect.objectContaining({ port: 'limits' })
+    );
   });
 
   describe('on the memory store', () => {
@@ -2445,11 +3194,13 @@ describe('the round limits (#636)', () => {
       return { built, guess, advance: (ms: number) => (now += ms) };
     };
     const isRefusedCredential = (result: RoundResult) =>
-      result.kind === 'step' && result.offer.current.error === 'invalid_credentials';
+      result.kind === 'step' &&
+      result.offer.current.error === 'invalid_credentials';
 
     it('delays an IP 30 s once 10 of its rounds failed, unverified inside the delay', async () => {
       const { built, guess, advance } = setup();
-      for (let i = 0; i < 10; i += 1) expect(isRefusedCredential(await guess(i))).toBe(true);
+      for (let i = 0; i < 10; i += 1)
+        expect(isRefusedCredential(await guess(i))).toBe(true);
       // The 10th failure starts the delay.
       const verified = built.passwords.verifications;
       expect(await guess(10)).toMatchObject({
@@ -2460,7 +3211,10 @@ describe('the round limits (#636)', () => {
       expect(built.passwords.verifications).toBe(verified);
       advance(30_000);
       expect(isRefusedCredential(await guess(11))).toBe(true);
-      expect(await guess(12)).toMatchObject({ kind: 'refused', reason: 'throttled' });
+      expect(await guess(12)).toMatchObject({
+        kind: 'refused',
+        reason: 'throttled',
+      });
     });
 
     it('refuses every round of an IP for 15 minutes once 30 of its rounds failed', async () => {
@@ -2476,7 +3230,9 @@ describe('the round limits (#636)', () => {
         retryAfterSeconds: 15 * 60 - 30,
       });
       // Rule 3 refuses the IP's round before anything else, a first round included.
-      expect(await built.engine.advance(null, null, context({ endUserIp: IP }))).toMatchObject({
+      expect(
+        await built.engine.advance(null, null, context({ endUserIp: IP }))
+      ).toMatchObject({
         kind: 'refused',
         reason: 'throttled',
       });
@@ -2488,11 +3244,17 @@ describe('the round limits (#636)', () => {
     it('relaxes the limits for a development client, and keeps them for a staging one', async () => {
       const development = setup('development');
       for (let i = 0; i < 40; i += 1) {
-        expect(isRefusedCredential(await development.guess(i)), `round ${i}`).toBe(true);
+        expect(
+          isRefusedCredential(await development.guess(i)),
+          `round ${i}`
+        ).toBe(true);
       }
       const staging = setup('staging');
       for (let i = 0; i < 10; i += 1) await staging.guess(i);
-      expect(await staging.guess(10)).toMatchObject({ kind: 'refused', reason: 'throttled' });
+      expect(await staging.guess(10)).toMatchObject({
+        kind: 'refused',
+        reason: 'throttled',
+      });
     });
   });
 });

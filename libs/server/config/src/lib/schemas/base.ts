@@ -3,7 +3,11 @@ import { isIP } from 'node:net';
 import { z } from 'zod';
 
 /** The named ranges `proxy-addr` (Fastify's `trustProxy`) understands. */
-const TRUST_PROXY_NAMED_RANGES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+const TRUST_PROXY_NAMED_RANGES = new Set([
+  'loopback',
+  'linklocal',
+  'uniquelocal',
+]);
 
 /** One `TRUST_PROXY` list entry: a named range, an IP address, or IP/prefix CIDR. */
 function isTrustProxyEntry(entry: string): boolean {
@@ -40,7 +44,10 @@ export function isAddressOrCidr(entry: string): boolean {
  * direct client, so Fastify ignores it (fails closed) — which would leave the
  * operator believing a proxy is trusted when none is.
  */
-export function parseTrustProxy(raw: string | undefined, ctx: z.RefinementCtx): false | string[] {
+export function parseTrustProxy(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): false | string[] {
   const value = raw?.trim() ?? '';
   if (value === '' || value === 'false') return false;
   if (value === 'true') {
@@ -82,7 +89,9 @@ export const baseEnvSchema = z.object({
   /**
    * Node environment
    */
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  NODE_ENV: z
+    .enum(['development', 'production', 'test'])
+    .default('development'),
 
   /**
    * Server host address
@@ -119,7 +128,9 @@ export const baseEnvSchema = z.object({
   /**
    * Logging level
    */
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
+    .default('info'),
 
   /**
    * Vitest test environment flag

@@ -19,9 +19,13 @@ const WITHOUT_ADDRESS = [UPSTREAM_STEP, WALLET_STEP] as const;
  * It reads no account, so the first step stays the same for every account
  * (ADR-017 Decision 4).
  */
-export function withoutIdentifierStep(step: InteractionStep): InteractionStep | null {
+export function withoutIdentifierStep(
+  step: InteractionStep
+): InteractionStep | null {
   if (step.name !== IDENTIFIER_STEP) return null;
-  const first = WITHOUT_ADDRESS.find((name) => step.alternatives.includes(name));
+  const first = WITHOUT_ADDRESS.find((name) =>
+    step.alternatives.includes(name)
+  );
   if (first === undefined) return null;
   const alternativeParams = { ...step.alternativeParams };
   const params = alternativeParams[first] ?? {};
@@ -30,6 +34,8 @@ export function withoutIdentifierStep(step: InteractionStep): InteractionStep | 
     name: first,
     params: { ...params },
     alternatives: step.alternatives.filter((name) => name !== first),
-    ...(Object.keys(alternativeParams).length === 0 ? {} : { alternativeParams }),
+    ...(Object.keys(alternativeParams).length === 0
+      ? {}
+      : { alternativeParams }),
   };
 }

@@ -29,7 +29,10 @@ import { normalizedClientOf, realmFileRoleOf } from './state';
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const TX = { transaction: true } as unknown as ImportTransaction;
-const ACTOR = { type: 'user', id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa' } as const;
+const ACTOR = {
+  type: 'user',
+  id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa',
+} as const;
 
 const WORKER = {
   client_id: 'worker',
@@ -129,7 +132,9 @@ class FakeRealm {
   }
 
   rolesOf(id: string) {
-    return [...(this.held.get(id) ?? [])].flatMap((key) => this.roles.get(key) ?? []);
+    return [...(this.held.get(id) ?? [])].flatMap(
+      (key) => this.roles.get(key) ?? []
+    );
   }
 
   state(): ImportState {
@@ -157,7 +162,11 @@ class FakeRealm {
   }
 
   plan(sections: Record<string, unknown>, prune = false): ImportPlan {
-    return planImport(this.state(), parseRealmFile({ realm: 'acme', ...sections }), { prune });
+    return planImport(
+      this.state(),
+      parseRealmFile({ realm: 'acme', ...sections }),
+      { prune }
+    );
   }
 
   apply(plan: ImportPlan) {
@@ -179,7 +188,9 @@ class FakeRealm {
     return {
       repositories: {
         oauthClients: {
-          findByClientId: checked((clientId: string) => this.clients.get(`${clientId}-row`)),
+          findByClientId: checked((clientId: string) =>
+            this.clients.get(`${clientId}-row`)
+          ),
           findByIdForAdminUpdate: checked((id: string) => this.clients.get(id)),
           createByAdmin: async (data: Record<string, unknown>) => {
             const row = { ...data, id: `${String(data['clientId'])}-row` };
@@ -187,12 +198,17 @@ class FakeRealm {
             this.writes.push(`client.create ${String(data['clientId'])}`);
             return row;
           },
-          updateByImport: checked((id: string, data: Record<string, unknown>) => {
-            const row = { ...(this.clients.get(id) as OAuthClientRecord), ...data };
-            this.clients.set(id, row);
-            this.writes.push(`client.update ${row.clientId}`);
-            return row;
-          }),
+          updateByImport: checked(
+            (id: string, data: Record<string, unknown>) => {
+              const row = {
+                ...(this.clients.get(id) as OAuthClientRecord),
+                ...data,
+              };
+              this.clients.set(id, row);
+              this.writes.push(`client.update ${row.clientId}`);
+              return row;
+            }
+          ),
           delete: checked((id: string) => {
             const row = this.clients.get(id) as OAuthClientRecord;
             this.clients.delete(id);
@@ -207,7 +223,11 @@ class FakeRealm {
           listByRealm: checked(() => [...this.roles.values()]),
           findByIdForUpdate: checked((id: string) => this.roles.get(id)),
           create: checked(
-            (data: { name: string; description: string | null; oauthClientId: string | null }) => {
+            (data: {
+              name: string;
+              description: string | null;
+              oauthClientId: string | null;
+            }) => {
               const role = roleRow({
                 role: data.name,
                 ...(data.oauthClientId === null
@@ -274,10 +294,21 @@ function issuesOf(run: () => unknown) {
 
 describe('the roles a client holds as itself, planned (#1511)', () => {
   it('gives and takes them as the operations do, with roles.security', () => {
-    const realm = new FakeRealm([WORKER], [VIEWER, ADMIN], { worker: [VIEWER] });
-    const plan = realm.plan({ clients: [{ ...WORKER, service_account_roles: [ADMIN] }] });
+    const realm = new FakeRealm([WORKER], [VIEWER, ADMIN], {
+      worker: [VIEWER],
+    });
+    const plan = realm.plan({
+      clients: [{ ...WORKER, service_account_roles: [ADMIN] }],
+    });
     expect(summary(plan)).toEqual([
-      ['clients', 'worker', 'service_account_roles', 'update', ['roles.security'], 'loosening'],
+      [
+        'clients',
+        'worker',
+        'service_account_roles',
+        'update',
+        ['roles.security'],
+        'loosening',
+      ],
     ]);
     expect(plan.changes[0]).toMatchObject({
       before: [VIEWER],
@@ -285,43 +316,64 @@ describe('the roles a client holds as itself, planned (#1511)', () => {
       class: 'security',
       effects: ['token-content'],
     });
-    expect(plan).toMatchObject({ approvalRequired: true, permissions: ['roles.security'] });
+    expect(plan).toMatchObject({
+      approvalRequired: true,
+      permissions: ['roles.security'],
+    });
 
     // An entry is the whole client: one that lists none takes them.
     expect(summary(realm.plan({ clients: [WORKER] }))).toEqual([
-      ['clients', 'worker', 'service_account_roles', 'update', ['roles.security'], 'tightening'],
+      [
+        'clients',
+        'worker',
+        'service_account_roles',
+        'update',
+        ['roles.security'],
+        'tightening',
+      ],
     ]);
   });
 
   it('needs both permissions to create a client with one', () => {
     const realm = new FakeRealm([], [VIEWER]);
     expect(
-      realm.plan({ clients: [{ ...WORKER, service_account_roles: [VIEWER] }] }).changes[0]
-        ?.permissions
+      realm.plan({ clients: [{ ...WORKER, service_account_roles: [VIEWER] }] })
+        .changes[0]?.permissions
     ).toEqual(['clients.security', 'roles.security']);
-    expect(realm.plan({ clients: [WORKER] }).changes[0]?.permissions).toEqual(['clients.security']);
+    expect(realm.plan({ clients: [WORKER] }).changes[0]?.permissions).toEqual([
+      'clients.security',
+    ]);
   });
 
   it('refuses a role the realm will not hold, and takes one the file creates', () => {
     const realm = new FakeRealm([WORKER], [ADMIN]);
     const clients = [{ ...WORKER, service_account_roles: [ADMIN, VIEWER] }];
-    expect(issuesOf(() => realm.plan({ clients })).map(({ pointer }) => pointer)).toEqual([
-      '/clients/0/service_account_roles/1',
-    ]);
-    expect(issuesOf(() => realm.plan({ clients, roles: [ADMIN, VIEWER] }))).toEqual([]);
+    expect(
+      issuesOf(() => realm.plan({ clients })).map(({ pointer }) => pointer)
+    ).toEqual(['/clients/0/service_account_roles/1']);
+    expect(
+      issuesOf(() => realm.plan({ clients, roles: [ADMIN, VIEWER] }))
+    ).toEqual([]);
     // Nor one the import deletes.
     expect(
-      issuesOf(() => realm.plan({ clients, roles: [VIEWER] }, true)).map(({ pointer }) => pointer)
+      issuesOf(() => realm.plan({ clients, roles: [VIEWER] }, true)).map(
+        ({ pointer }) => pointer
+      )
     ).toEqual(['/clients/0/service_account_roles/0']);
   });
 
   it('adds none to a client without the client_credentials grant, and keeps one it held', () => {
     const gives = { ...DESK, service_account_roles: [VIEWER] };
-    for (const realm of [new FakeRealm([DESK], [VIEWER]), new FakeRealm([], [VIEWER])]) {
+    for (const realm of [
+      new FakeRealm([DESK], [VIEWER]),
+      new FakeRealm([], [VIEWER]),
+    ]) {
       expect(issuesOf(() => realm.plan({ clients: [gives] }))).toEqual([
         {
           pointer: '/clients/0/service_account_roles/0',
-          message: expect.stringContaining('without the client_credentials grant'),
+          message: expect.stringContaining(
+            'without the client_credentials grant'
+          ),
         },
       ]);
     }
@@ -338,7 +390,9 @@ describe('the roles a client holds as itself, planned (#1511)', () => {
       undefined,
       [ADMIN, DESK_EDITOR, VIEWER],
     ]);
-    expect(planImport(realm.state(), file, { prune: true }).changes).toEqual([]);
+    expect(planImport(realm.state(), file, { prune: true }).changes).toEqual(
+      []
+    );
   });
 });
 
@@ -396,7 +450,9 @@ describe('the roles a client holds as itself, applied (#1511)', () => {
 
   it('refuse to be written when the client’s roles moved since the plan', async () => {
     const realm = new FakeRealm([WORKER], [ADMIN, VIEWER]);
-    const given = realm.plan({ clients: [{ ...WORKER, service_account_roles: [ADMIN] }] });
+    const given = realm.plan({
+      clients: [{ ...WORKER, service_account_roles: [ADMIN] }],
+    });
     const deleted = realm.plan({ clients: [] }, true);
     realm.held.get('worker-row')?.add('viewer');
     await expect(realm.apply(given)).rejects.toThrow(PlanChangedError);

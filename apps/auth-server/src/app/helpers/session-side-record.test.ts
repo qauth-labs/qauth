@@ -3,10 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The fixture signs session cookies, which reads the cookie secret.
 vi.mock('../../config/env', () => ({
-  env: { SESSION_COOKIE_SECRET: 'test-secret-at-least-32-characters-long-padding' },
+  env: {
+    SESSION_COOKIE_SECRET: 'test-secret-at-least-32-characters-long-padding',
+  },
 }));
 
-import { createMemorySessionRedis, type MemorySessionRedis } from '../../testing/browser-sessions';
+import {
+  createMemorySessionRedis,
+  type MemorySessionRedis,
+} from '../../testing/browser-sessions';
 import {
   deleteSessionSideRecord,
   readSessionSideRecord,
@@ -34,7 +39,9 @@ describe('session side record', () => {
   });
 
   it('keeps the identifier in its own field, keyed by the realm and the sid', async () => {
-    await writeSessionSideRecord(fastify, SESSION, { identifier: 'alice@example.com' });
+    await writeSessionSideRecord(fastify, SESSION, {
+      identifier: 'alice@example.com',
+    });
 
     await expect(readSessionSideRecord(fastify, SESSION)).resolves.toEqual({
       identifier: 'alice@example.com',
@@ -99,8 +106,8 @@ describe('session side record', () => {
       exec: vi.fn().mockResolvedValue([[new Error('WRONGTYPE'), null]]),
     } as never);
 
-    await expect(writeSessionSideRecord(fastify, SESSION, { identifier: 'a' })).rejects.toThrow(
-      'WRONGTYPE'
-    );
+    await expect(
+      writeSessionSideRecord(fastify, SESSION, { identifier: 'a' })
+    ).rejects.toThrow('WRONGTYPE');
   });
 });

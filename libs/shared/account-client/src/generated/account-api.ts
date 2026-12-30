@@ -59,7 +59,12 @@ export interface Problem {
   errors?: FieldError[];
   /** With `weak_password`: why the new password was refused. */
   reasons?: Array<
-    'too_short' | 'too_long' | 'blocklisted' | 'too_weak' | 'breached' | (string & {})
+    | 'too_short'
+    | 'too_long'
+    | 'blocklisted'
+    | 'too_weak'
+    | 'breached'
+    | (string & {})
   >;
   /** With `insufficient_user_authentication`: the `max_age` of the challenge (RFC 9470 §3), in seconds. Send the person to the authorization endpoint with it, then repeat the call. */
   max_age?: number;
@@ -673,7 +678,11 @@ export interface Operations {
   'account.passkeys.update': {
     method: 'PATCH';
     path: '/account/v1-rc.1/passkeys/{passkeyId}';
-    request: { path: { passkeyId: string }; headers: { 'If-Match': string }; body: PasskeyPatch };
+    request: {
+      path: { passkeyId: string };
+      headers: { 'If-Match': string };
+      body: PasskeyPatch;
+    };
     responses: {
       200: Passkey;
       400: Problem;
@@ -905,7 +914,9 @@ export interface Operations {
   'account.securityLog.list': {
     method: 'GET';
     path: '/account/v1-rc.1/security-log';
-    request: { query?: { limit?: number; cursor?: string; kind?: SecurityLogKind } };
+    request: {
+      query?: { limit?: number; cursor?: string; kind?: SecurityLogKind };
+    };
     responses: {
       200: SecurityLogPage;
       400: Problem;
@@ -1147,7 +1158,10 @@ export const OPERATIONS = {
   'account.passkeys.get': {
     method: 'GET',
     path: '/account/v1-rc.1/passkeys/{passkeyId}',
-    pathPatterns: { passkeyId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      passkeyId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: [],
     bodyMediaType: undefined,
@@ -1159,19 +1173,27 @@ export const OPERATIONS = {
   'account.passkeys.update': {
     method: 'PATCH',
     path: '/account/v1-rc.1/passkeys/{passkeyId}',
-    pathPatterns: { passkeyId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      passkeyId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: ['If-Match'],
     bodyMediaType: 'application/merge-patch+json',
     freshAuthentication: 'none',
     actChain: 'refused',
-    statuses: [200, 400, 401, 403, 404, 412, 413, 415, 421, 422, 428, 429, 500, 503],
+    statuses: [
+      200, 400, 401, 403, 404, 412, 413, 415, 421, 422, 428, 429, 500, 503,
+    ],
     emptyStatuses: [],
   },
   'account.passkeys.delete': {
     method: 'DELETE',
     path: '/account/v1-rc.1/passkeys/{passkeyId}',
-    pathPatterns: { passkeyId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      passkeyId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: [],
     bodyMediaType: undefined,
@@ -1256,7 +1278,8 @@ export const OPERATIONS = {
     method: 'DELETE',
     path: '/account/v1-rc.1/linked-accounts/{linkedAccountId}',
     pathPatterns: {
-      linkedAccountId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+      linkedAccountId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     },
     query: [],
     headers: [],
@@ -1281,7 +1304,10 @@ export const OPERATIONS = {
   'account.wallets.delete': {
     method: 'DELETE',
     path: '/account/v1-rc.1/wallets/{walletId}',
-    pathPatterns: { walletId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      walletId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: [],
     bodyMediaType: undefined,
@@ -1305,7 +1331,10 @@ export const OPERATIONS = {
   'account.sessions.delete': {
     method: 'DELETE',
     path: '/account/v1-rc.1/sessions/{sessionId}',
-    pathPatterns: { sessionId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      sessionId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: [],
     bodyMediaType: undefined,
@@ -1341,7 +1370,9 @@ export const OPERATIONS = {
   'account.securityLog.report': {
     method: 'POST',
     path: '/account/v1-rc.1/security-log/{entryId}/report',
-    pathPatterns: { entryId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      entryId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: [],
     bodyMediaType: undefined,
@@ -1401,7 +1432,10 @@ export const OPERATIONS = {
   'account.consents.delete': {
     method: 'DELETE',
     path: '/account/v1-rc.1/consents/{consentId}',
-    pathPatterns: { consentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
+    pathPatterns: {
+      consentId:
+        '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    },
     query: [],
     headers: [],
     bodyMediaType: undefined,
@@ -1471,7 +1505,10 @@ export function createAccountClient(options: AccountClientOptions) {
   checkBaseUrl(options.baseUrl);
   return {
     /** Read the profile: `account.profile.get`. */
-    profileGet: (request: Operations['account.profile.get']['request'] = {}, init?: CallInit) =>
+    profileGet: (
+      request: Operations['account.profile.get']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.profile.get']>(
         options,
         OPERATIONS['account.profile.get'],
@@ -1479,7 +1516,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Update the profile: `account.profile.update`. */
-    profileUpdate: (request: Operations['account.profile.update']['request'], init?: CallInit) =>
+    profileUpdate: (
+      request: Operations['account.profile.update']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.profile.update']>(
         options,
         OPERATIONS['account.profile.update'],
@@ -1498,7 +1538,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Change the password: `account.password.change`. */
-    passwordChange: (request: Operations['account.password.change']['request'], init?: CallInit) =>
+    passwordChange: (
+      request: Operations['account.password.change']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.password.change']>(
         options,
         OPERATIONS['account.password.change'],
@@ -1506,7 +1549,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** List the passkeys: `account.passkeys.list`. */
-    passkeysList: (request: Operations['account.passkeys.list']['request'] = {}, init?: CallInit) =>
+    passkeysList: (
+      request: Operations['account.passkeys.list']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.passkeys.list']>(
         options,
         OPERATIONS['account.passkeys.list'],
@@ -1514,7 +1560,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Read a passkey: `account.passkeys.get`. */
-    passkeysGet: (request: Operations['account.passkeys.get']['request'], init?: CallInit) =>
+    passkeysGet: (
+      request: Operations['account.passkeys.get']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.passkeys.get']>(
         options,
         OPERATIONS['account.passkeys.get'],
@@ -1522,7 +1571,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Rename a passkey: `account.passkeys.update`. */
-    passkeysUpdate: (request: Operations['account.passkeys.update']['request'], init?: CallInit) =>
+    passkeysUpdate: (
+      request: Operations['account.passkeys.update']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.passkeys.update']>(
         options,
         OPERATIONS['account.passkeys.update'],
@@ -1530,7 +1582,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Remove a passkey: `account.passkeys.delete`. */
-    passkeysDelete: (request: Operations['account.passkeys.delete']['request'], init?: CallInit) =>
+    passkeysDelete: (
+      request: Operations['account.passkeys.delete']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.passkeys.delete']>(
         options,
         OPERATIONS['account.passkeys.delete'],
@@ -1560,7 +1615,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Remove the authenticator app: `account.totp.delete`. */
-    totpDelete: (request: Operations['account.totp.delete']['request'] = {}, init?: CallInit) =>
+    totpDelete: (
+      request: Operations['account.totp.delete']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.totp.delete']>(
         options,
         OPERATIONS['account.totp.delete'],
@@ -1612,7 +1670,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** List the linked wallets: `account.wallets.list`. */
-    walletsList: (request: Operations['account.wallets.list']['request'] = {}, init?: CallInit) =>
+    walletsList: (
+      request: Operations['account.wallets.list']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.wallets.list']>(
         options,
         OPERATIONS['account.wallets.list'],
@@ -1620,7 +1681,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Unlink a wallet: `account.wallets.delete`. */
-    walletsDelete: (request: Operations['account.wallets.delete']['request'], init?: CallInit) =>
+    walletsDelete: (
+      request: Operations['account.wallets.delete']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.wallets.delete']>(
         options,
         OPERATIONS['account.wallets.delete'],
@@ -1628,7 +1692,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** List the sessions: `account.sessions.list`. */
-    sessionsList: (request: Operations['account.sessions.list']['request'] = {}, init?: CallInit) =>
+    sessionsList: (
+      request: Operations['account.sessions.list']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.sessions.list']>(
         options,
         OPERATIONS['account.sessions.list'],
@@ -1636,7 +1703,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** End a session: `account.sessions.delete`. */
-    sessionsDelete: (request: Operations['account.sessions.delete']['request'], init?: CallInit) =>
+    sessionsDelete: (
+      request: Operations['account.sessions.delete']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.sessions.delete']>(
         options,
         OPERATIONS['account.sessions.delete'],
@@ -1677,7 +1747,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Read the addresses: `account.addresses.get`. */
-    addressesGet: (request: Operations['account.addresses.get']['request'] = {}, init?: CallInit) =>
+    addressesGet: (
+      request: Operations['account.addresses.get']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.addresses.get']>(
         options,
         OPERATIONS['account.addresses.get'],
@@ -1707,7 +1780,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** List the connected apps: `account.consents.list`. */
-    consentsList: (request: Operations['account.consents.list']['request'] = {}, init?: CallInit) =>
+    consentsList: (
+      request: Operations['account.consents.list']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.consents.list']>(
         options,
         OPERATIONS['account.consents.list'],
@@ -1715,7 +1791,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Disconnect an app: `account.consents.delete`. */
-    consentsDelete: (request: Operations['account.consents.delete']['request'], init?: CallInit) =>
+    consentsDelete: (
+      request: Operations['account.consents.delete']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.consents.delete']>(
         options,
         OPERATIONS['account.consents.delete'],
@@ -1723,7 +1802,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Preview the deletion: `account.deletion.get`. */
-    deletionGet: (request: Operations['account.deletion.get']['request'] = {}, init?: CallInit) =>
+    deletionGet: (
+      request: Operations['account.deletion.get']['request'] = {},
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.deletion.get']>(
         options,
         OPERATIONS['account.deletion.get'],
@@ -1731,7 +1813,10 @@ export function createAccountClient(options: AccountClientOptions) {
         init
       ),
     /** Delete the account: `account.deletion.create`. */
-    deletionCreate: (request: Operations['account.deletion.create']['request'], init?: CallInit) =>
+    deletionCreate: (
+      request: Operations['account.deletion.create']['request'],
+      init?: CallInit
+    ) =>
       callOperation<Operations['account.deletion.create']>(
         options,
         OPERATIONS['account.deletion.create'],

@@ -2,7 +2,10 @@ import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
+import {
+  type ProofOfWorkParams,
+  solveProofOfWork,
+} from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -80,16 +83,20 @@ const AUTHORIZE_REQUEST = {
 
 /** Start an interaction at the identifier step, as the authorization endpoint does (#628). */
 async function startRoute(app: FastifyInstance): Promise<void> {
-  app.post('/test/interactions', { config: { surface: 'browser' } }, async (request, reply) => {
-    // Imported here, after the boot reset the module registry, so this is the
-    // instance the app loaded.
-    const { startInteraction } = await import('./helpers/interaction');
-    const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
-    return startInteraction(request, reply, {
-      request: AUTHORIZE_REQUEST,
-      step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-    });
-  });
+  app.post(
+    '/test/interactions',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      // Imported here, after the boot reset the module registry, so this is the
+      // instance the app loaded.
+      const { startInteraction } = await import('./helpers/interaction');
+      const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
+      return startInteraction(request, reply, {
+        request: AUTHORIZE_REQUEST,
+        step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
+      });
+    }
+  );
 }
 
 /** An HTTP response, as the browser sees it. */
@@ -117,7 +124,11 @@ class Browser {
   }
 
   absorb(header: string | string[] | undefined): void {
-    for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
+    for (const line of header === undefined
+      ? []
+      : Array.isArray(header)
+        ? header
+        : [header]) {
       const [pair] = line.split(';');
       assert.isDefined(pair);
       const eq = pair.indexOf('=');
@@ -131,7 +142,9 @@ class Browser {
     path: string,
     options: { body?: string; headers?: Record<string, string> } = {}
   ): Promise<Answer> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     return new Promise((resolve, reject) => {
       const req = httpRequest(
         {
@@ -178,13 +191,20 @@ class Browser {
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async read(id: string): Promise<StepRead> {
-    const read = await new Browser(this.port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    const read = await new Browser(this.port).send(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}`
+    );
     expect(read.status, read.body).toBe(200);
     return JSON.parse(read.body) as StepRead;
   }
 
   /** Answer the current step with a form post from a page of the realm origin. */
-  async answer(id: string, type: string, fields: Record<string, string>): Promise<Answer> {
+  async answer(
+    id: string,
+    type: string,
+    fields: Record<string, string>
+  ): Promise<Answer> {
     const { csrf } = await this.read(id);
     return this.send('POST', `${INTERACTION_API_PREFIX}/${id}/answer`, {
       body: new URLSearchParams({ type, csrf, ...fields }).toString(),
@@ -246,25 +266,33 @@ describe('the inline verification of an account (#638, real containers)', () => 
       requirePkce: true,
       provisionedByOperator: true,
     });
-    await app().repositories.oauthConsents.upsertGrant(id, userId, client.id, ['openid', 'email']);
+    await app().repositories.oauthConsents.upsertGrant(id, userId, client.id, [
+      'openid',
+      'email',
+    ]);
     return userId;
   }
 
   /** Whether {@link EMAIL}'s password credential says its address is verified. */
   async function addressVerified(): Promise<boolean> {
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      await realmId(),
-      'password',
-      EMAIL
+    const credential =
+      await app().repositories.userCredentials.findByRealmProviderSub(
+        await realmId(),
+        'password',
+        EMAIL
+      );
+    return (
+      (credential?.credentialData as { email_verified?: boolean })
+        ?.email_verified === true
     );
-    return (credential?.credentialData as { email_verified?: boolean })?.email_verified === true;
   }
 
   /** Set the realm's `accounts.requireVerifiedAccount`, as an operator's policy patch does. */
   async function requireVerifiedAccount(required: boolean): Promise<void> {
     const id = await realmId();
     const current = await app().policyStore.get(id);
-    if (current === undefined) throw new Error('no policies for the default realm');
+    if (current === undefined)
+      throw new Error('no policies for the default realm');
     await app().policyStore.update(
       id,
       { accounts: { requireVerifiedAccount: required } },
@@ -279,7 +307,10 @@ describe('the inline verification of an account (#638, real containers)', () => 
    */
   async function mailedCode(to: string, count: number): Promise<string> {
     const deadline = performance.now() + 5_000;
-    while ((codes.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (codes.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const mailed = codes.get(to) ?? [];
@@ -293,12 +324,20 @@ describe('the inline verification of an account (#638, real containers)', () => 
       return;
     }
     codes.clear();
-    server = await bootAuthServer(baseEnvironment(infra, jwt), { routes: startRoute });
+    server = await bootAuthServer(baseEnvironment(infra, jwt), {
+      routes: startRoute,
+    });
     await resetE2eState(server.app);
     const { emailService } = server.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if (mail.template === 'code')
+        codes.set(to, [...(codes.get(to) ?? []), mail.code]);
       return original(realm, to, mail, context);
     };
     await server.app.listen({ port: 0, host: '127.0.0.1' });
@@ -317,11 +356,17 @@ describe('the inline verification of an account (#638, real containers)', () => 
     mailed: number
   ): Promise<{ id: string; code: string }> {
     const id = await browser.start();
-    const identified = await browser.answer(id, IDENTIFIER, { login_hint: EMAIL });
+    const identified = await browser.answer(id, IDENTIFIER, {
+      login_hint: EMAIL,
+    });
     expect(identified.status, identified.body).toBe(303);
-    const password = await browser.answer(id, PASSWORD, { password: E2E_PASSWORD });
+    const password = await browser.answer(id, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
     expect(password.status, password.body).toBe(303);
-    expect(password.headers['location']).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(password.headers['location']).toBe(
+      `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`
+    );
     return { id, code: await mailedCode(EMAIL, mailed) };
   }
 
@@ -333,11 +378,15 @@ describe('the inline verification of an account (#638, real containers)', () => 
     await requireVerifiedAccount(false);
     const browser = new Browser(port);
     const id = await browser.start();
-    const identified = await browser.answer(id, IDENTIFIER, { login_hint: EMAIL });
+    const identified = await browser.answer(id, IDENTIFIER, {
+      login_hint: EMAIL,
+    });
     expect(identified.status, identified.body).toBe(303);
     const done = await browser.answer(id, PASSWORD, { password: E2E_PASSWORD });
     const location = new URL(leavePageTarget(done));
-    expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      AUTHORIZE_REQUEST.redirect_uri
+    );
     expect(location.searchParams.get('code')).toMatch(/.+/);
     expect(codes.get(EMAIL) ?? []).toEqual([]);
     expect(await addressVerified()).toBe(false);
@@ -364,7 +413,9 @@ describe('the inline verification of an account (#638, real containers)', () => 
       // The right code verifies the address and completes the sign-in.
       const done = await browser.answer(id, EMAIL_CODE, { otp: code });
       const location = new URL(leavePageTarget(done));
-      expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+      expect(`${location.origin}${location.pathname}`).toBe(
+        AUTHORIZE_REQUEST.redirect_uri
+      );
       expect(location.searchParams.get('code')).toMatch(/.+/);
       expect(await addressVerified()).toBe(true);
     }
@@ -381,10 +432,15 @@ describe('the inline verification of an account (#638, real containers)', () => 
     const first = new Browser(port);
     const a = await atCodeStep(first, 1);
     for (let attempt = 1; attempt <= 4; attempt++) {
-      const refused = await first.answer(a.id, EMAIL_CODE, { otp: wrong(a.code) });
+      const refused = await first.answer(a.id, EMAIL_CODE, {
+        otp: wrong(a.code),
+      });
       expect(refused.status, refused.body).toBe(303);
       const read = await first.read(a.id);
-      expect(read).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+      expect(read).toMatchObject({
+        step: EMAIL_CODE,
+        error: 'invalid_credentials',
+      });
     }
 
     // Transaction B: a new sign-in, a new code; its first wrong code is the
@@ -393,7 +449,9 @@ describe('the inline verification of an account (#638, real containers)', () => 
     const b = await atCodeStep(second, 2);
     const fifth = await second.answer(b.id, EMAIL_CODE, { otp: wrong(b.code) });
     expect(fifth.status, fifth.body).toBe(303);
-    expect(await second.read(b.id)).toMatchObject({ error: 'invalid_credentials' });
+    expect(await second.read(b.id)).toMatchObject({
+      error: 'invalid_credentials',
+    });
 
     // The 5th wrong code passed the email-code ladder's free failures (a soft
     // threshold, PRO-12): the next round asks for the bot challenge before
@@ -404,14 +462,18 @@ describe('the inline verification of an account (#638, real containers)', () => 
     expect(offered.step).toBe(CAPTCHA);
     const params = offered.params?.[CAPTCHA] as unknown as ProofOfWorkParams;
     expect(params).toMatchObject({ provider: 'pow', difficulty: 18 });
-    const failed = await second.answer(b.id, CAPTCHA, { captcha_token: 'not-a-solution' });
+    const failed = await second.answer(b.id, CAPTCHA, {
+      captcha_token: 'not-a-solution',
+    });
     expect(failed.status, failed.body).toBe(303);
     const again = await second.read(b.id);
     expect(again).toMatchObject({ step: CAPTCHA, error: 'captcha_failed' });
     const solution = await solveProofOfWork(
       again.params?.[CAPTCHA] as unknown as ProofOfWorkParams
     );
-    const passed = await second.answer(b.id, CAPTCHA, { captcha_token: solution });
+    const passed = await second.answer(b.id, CAPTCHA, {
+      captcha_token: solution,
+    });
     expect(passed.status, passed.body).toBe(303);
     expect((await second.read(b.id)).step).toBe(EMAIL_CODE);
     expect(await addressVerified()).toBe(false);
@@ -421,7 +483,9 @@ describe('the inline verification of an account (#638, real containers)', () => 
     // once (#1369).
     const waited = await second.answer(b.id, EMAIL_CODE, { otp: b.code });
     expect(waited.status, waited.body).toBe(303);
-    expect(String(waited.headers['location']).endsWith(`/ui/interaction/${b.id}`)).toBe(true);
+    expect(
+      String(waited.headers['location']).endsWith(`/ui/interaction/${b.id}`)
+    ).toBe(true);
     expect(waited.headers['retry-after']).toBeUndefined();
     expect(await addressVerified()).toBe(false);
     expect(await second.read(b.id)).toMatchObject({
@@ -434,7 +498,9 @@ describe('the inline verification of an account (#638, real containers)', () => 
     now += 2_000;
     const done = await second.answer(b.id, EMAIL_CODE, { otp: b.code });
     const location = new URL(leavePageTarget(done));
-    expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      AUTHORIZE_REQUEST.redirect_uri
+    );
     expect(await addressVerified()).toBe(true);
   });
 });

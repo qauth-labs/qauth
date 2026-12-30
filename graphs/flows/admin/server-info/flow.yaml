@@ -43,6 +43,12 @@ scope:
     - 'what the deployment runs: each switch as the node that served the call parsed it, a value it does not hold as a
       boolean left out, never a value that is not an on/off key'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/server-info
+  admin-console:
+    - /server-info
+
 context:
   token:
     values: [valid, none, refused, expired, badProof]
@@ -52,9 +58,9 @@ context:
       none: 'no Authorization header, or one with no token'
       refused: >-
         a token the guard refuses: under the Bearer scheme, of an issuer no enabled realm has, of another audience,
-        delegated, or of an account that is not active
+        delegated, of an account that is not active, or with a proof under another key than the token's
       expired: 'an admin token that has expired'
-      badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
+      badProof: 'a valid token whose DPoP proof is missing, used or for another request'
   caller:
     values: [operatorViewer, readScopeMissing, noPermission, realmLocalAdmin]
     initial: any
@@ -117,16 +123,16 @@ initial: idle
 states:
   idle:
     title: Wait for a read of the server info
-    source: apps/auth-server/src/app/admin/server-info/routes.ts:93
+    source: apps/auth-server/src/app/admin/server-info/routes.ts:117
     on:
       CALL:
         target: guardingToken
         say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/server-info'
-        source: apps/auth-server/src/app/admin/server-info/routes.ts:34
+        source: apps/auth-server/src/app/admin/server-info/routes.ts:38
       OPEN_PAGE:
         target: choosingCall
         say: "a signed-in admin opens the console's /server-info"
-        source: apps/admin-console/src/routes/_signed-in/server-info.tsx:33
+        source: apps/admin-console/src/routes/_signed-in/server-info.tsx:38
 
   # The admin API.
 
@@ -136,24 +142,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:679
+    source: apps/auth-server/src/app/admin/pipeline.ts:742
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:686
+        source: apps/auth-server/src/app/admin/pipeline.ts:752
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:699
+        source: apps/auth-server/src/app/admin/pipeline.ts:775
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:699
+        source: apps/auth-server/src/app/admin/pipeline.ts:775
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:649
+        source: apps/auth-server/src/app/admin/pipeline.ts:712
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -163,12 +169,12 @@ states:
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone, and the authority
       stage takes the operator-realm-only permissions, serverInfo.read among them, out of their permissions and their
       role's.
-    source: apps/auth-server/src/app/admin/pipeline.ts:747
+    source: apps/auth-server/src/app/admin/pipeline.ts:829
     always:
       - guard: localOnAnotherRealm
         target: not_found.realm_outside_grants
         say: "a realm-local admin naming another realm: it is outside their grants, and the call is not written to that realm's audit chain"
-        source: apps/auth-server/src/app/helpers/admin-authority.ts:361
+        source: apps/auth-server/src/app/helpers/admin-authority.ts:401
       - target: preauthorizing
         say: 'the realm is within the grants'
 
@@ -177,23 +183,23 @@ states:
     description: >-
       serverInfo.get is a read with the permission serverInfo.read, which a token uses only with qauth:admin:read.
       Checked before anything is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:826
+    source: apps/auth-server/src/app/admin/pipeline.ts:966
     always:
       - guard: localOnOwnRealm
         target: forbidden.operator_realm_only
         say: 'a realm-local admin on their own realm: the permission is withheld from their role, so no scope would lift it'
-        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:240
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:844
+        source: apps/auth-server/src/app/admin/pipeline.ts:984
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:844
+        source: apps/auth-server/src/app/admin/pipeline.ts:984
       - target: server_info
         say: 'the caller holds it: the handler builds the answer from what this node runs'
-        source: apps/auth-server/src/app/admin/server-info/routes.ts:112
+        source: apps/auth-server/src/app/admin/server-info/routes.ts:136
 
   # The console's page.
 
@@ -202,19 +208,19 @@ states:
     description: >-
       The page's loader asks only for an operator-realm admin: the console's realm is the operator realm. A
       realm-local admin is not asked for it, as the admin API refuses it to them.
-    source: apps/admin-console/src/server/console-data.ts:234
+    source: apps/admin-console/src/server/console-data.ts:257
     always:
       - guard: consoleNotOperator
         target: server_info_page.operator_only
         say: 'a realm-local admin: no call is made'
-        source: apps/admin-console/src/server/console-data.ts:236
+        source: apps/admin-console/src/server/console-data.ts:259
       - target: callingServerInfo
         say: 'an operator-realm admin'
 
   callingServerInfo:
     title: Read the server info through the admin API, as the admin
     description: "serverInfo.get on the console's own realm, with the session's DPoP-bound token and a proof of its key."
-    source: apps/admin-console/src/server/console-data.ts:241
+    source: apps/admin-console/src/server/console-data.ts:264
     invoke: { external: adminApi }
     on:
       DONE:
@@ -223,24 +229,24 @@ states:
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:189
+        source: apps/admin-console/src/server/console-data.ts:209
       FAIL.forbidden:
         target: server_info_page.refused
         say: >-
           the admin API refuses it with 403 for their role or their token, or 404 when no grant of theirs covers the
           operator realm: the page says so, and the refusal is logged
-        source: apps/admin-console/src/server/console-data.ts:248
+        source: apps/admin-console/src/server/console-data.ts:273
       FAIL.failed:
         target: server_info_page.failed
         say: 'any other refusal or failure, logged by what it is: the page says the read failed'
-        source: apps/admin-console/src/server/console-data.ts:179
+        source: apps/admin-console/src/server/console-data.ts:199
 
   # The answers of the admin API.
 
   server_info:
     type: final
     title: Answer the server info
-    source: apps/auth-server/src/app/admin/server-info/routes.ts:110
+    source: apps/auth-server/src/app/admin/server-info/routes.ts:134
     response:
       status: 200
       headers:
@@ -258,7 +264,7 @@ states:
   invalid_token.no_token:
     type: final
     title: Refuse a call that carries no token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:613
+    source: apps/auth-server/src/app/plugins/error-handler.ts:682
     response:
       status: 401
       headers:
@@ -272,7 +278,7 @@ states:
   invalid_token.refused:
     type: final
     title: Refuse a token the admin API does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:619
+    source: apps/auth-server/src/app/plugins/error-handler.ts:693
     response:
       status: 401
       headers:
@@ -288,7 +294,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:619
+    source: apps/auth-server/src/app/plugins/error-handler.ts:693
     response:
       status: 401
       headers:
@@ -304,7 +310,7 @@ states:
   invalid_dpop_proof.refused:
     type: final
     title: Refuse a call whose DPoP proof does not hold
-    source: apps/auth-server/src/app/plugins/error-handler.ts:635
+    source: apps/auth-server/src/app/plugins/error-handler.ts:709
     response:
       status: 401
       headers:
@@ -318,7 +324,7 @@ states:
   not_found.realm_outside_grants:
     type: final
     title: Answer a realm-local admin's call on another realm as a realm that does not exist
-    source: apps/auth-server/src/app/helpers/admin-authority.ts:362
+    source: apps/auth-server/src/app/helpers/admin-authority.ts:402
     response:
       status: 404
       body:
@@ -330,7 +336,7 @@ states:
   forbidden.operator_realm_only:
     type: final
     title: Refuse a realm-local admin the deployment's server info
-    source: apps/auth-server/src/app/admin/pipeline.ts:844
+    source: apps/auth-server/src/app/admin/pipeline.ts:984
     response:
       status: 403
       body:
@@ -342,7 +348,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an operator-realm admin whose role lacks serverInfo.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:844
+    source: apps/auth-server/src/app/admin/pipeline.ts:984
     response:
       status: 403
       body:
@@ -354,7 +360,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:844
+    source: apps/auth-server/src/app/admin/pipeline.ts:984
     response:
       status: 403
       headers:
@@ -370,7 +376,7 @@ states:
   server_info_page.shown:
     type: final
     title: Show the server info
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:89
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:109
     response:
       status: 200
       headers:
@@ -383,7 +389,7 @@ states:
   server_info_page.operator_only:
     type: final
     title: Tell a realm-local admin the server info is the operator realm's
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:76
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:96
     response:
       status: 200
       headers:
@@ -397,7 +403,7 @@ states:
     description: >-
       The admin API refused it for their role, which lacks serverInfo.read, or their token, which lacks
       qauth:admin:read: the page says their role does not let them read it, and who can grant it.
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:79
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:99
     response:
       status: 200
       headers:
@@ -408,7 +414,7 @@ states:
   server_info_page.failed:
     type: final
     title: Say the server info could not be read
-    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:102
     response:
       status: 200
       headers:
@@ -419,7 +425,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:189
+    source: apps/admin-console/src/server/console-data.ts:209
     response:
       status: 307
       headers:
@@ -430,12 +436,12 @@ assertions:
   - id: only-operator-realm-admins-read-it
     never: "state == 'server_info' and caller in ['realmLocalAdmin', 'noPermission', 'readScopeMissing']"
     say: 'Only an operator-realm admin with serverInfo.read and qauth:admin:read reads the server info'
-    source: apps/auth-server/src/app/helpers/admin-permissions.ts:581
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:601
   - id: no-read-without-a-valid-token
     never: "state == 'server_info' and token != 'valid'"
     say: 'Nothing is answered before the token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:679
+    source: apps/auth-server/src/app/admin/pipeline.ts:742
   - id: the-console-asks-only-for-operator-admins
     never: "state == 'callingServerInfo' and consoleRealm == 'tenant'"
     say: 'The console never asks the admin API for the server info for a realm-local admin'
-    source: apps/admin-console/src/server/console-data.ts:234
+    source: apps/admin-console/src/server/console-data.ts:257

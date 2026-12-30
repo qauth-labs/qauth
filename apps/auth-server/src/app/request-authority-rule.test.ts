@@ -1,10 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import * as ts from 'typescript';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -24,6 +30,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * configures the guard's rule.
  */
 
+/** The TypeScript compiler, a process of its own: it reads `.oxlintrc.json`, which has comments. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 const OXLINT = join(
   dirname(createRequire(__filename).resolve('oxlint/package.json')),
@@ -37,7 +47,11 @@ interface OxlintConfig {
   plugins?: string[];
   jsPlugins?: string[];
   rules?: Record<string, unknown>;
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
 }
 
 interface Diagnostic {
@@ -49,8 +63,11 @@ interface Diagnostic {
 /** `.oxlintrc.json`, which has comments, read the way TypeScript reads a tsconfig. */
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
+  if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
 
@@ -336,7 +353,10 @@ const SAMPLES: readonly Sample[] = [
 function samplePath(path: string, index: number): string {
   return path.endsWith('/realm-resolver.ts')
     ? path
-    : path.replace(/sample((\.integration)?(\.test)?)\.ts$/, `sample-${index}$1.ts`);
+    : path.replace(
+        /sample((\.integration)?(\.test)?)\.ts$/,
+        `sample-${index}$1.ts`
+      );
 }
 
 let sandbox: string;
@@ -357,13 +377,17 @@ beforeAll(() => {
       .filter((plugin) => plugin.startsWith('.'))
       .map((plugin) => join(WORKSPACE_ROOT, plugin)),
     categories: { correctness: 'off' },
-    overrides: (config.overrides ?? []).filter((override) => configures(override.rules)),
+    overrides: (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    ),
   };
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-request-authority-guard-'));
 
   SAMPLES.forEach((sample, index) => {
     const root = join(sandbox, String(index));
-    const paths = [...GUARDED, ...EXEMPT].map((path) => samplePath(path, index));
+    const paths = [...GUARDED, ...EXEMPT].map((path) =>
+      samplePath(path, index)
+    );
     mkdirSync(root);
     writeFileSync(join(root, '.oxlintrc.json'), JSON.stringify(sandboxConfig));
     for (const path of paths) {
@@ -397,11 +421,20 @@ afterAll(() => {
 });
 
 /** `[path, what, key]` rows for `it.each`, for the samples of `kind` linted at `paths`. */
-function cases(paths: readonly string[], kind: Sample['kind']): [string, string, string][] {
+function cases(
+  paths: readonly string[],
+  kind: Sample['kind']
+): [string, string, string][] {
   return paths.flatMap((path) =>
     SAMPLES.flatMap((sample, index) =>
       sample.kind === kind
-        ? [[path, sample.what, `${index}|${samplePath(path, index)}`] as [string, string, string]]
+        ? [
+            [path, sample.what, `${index}|${samplePath(path, index)}`] as [
+              string,
+              string,
+              string,
+            ],
+          ]
         : []
     )
   );
@@ -410,11 +443,17 @@ function cases(paths: readonly string[], kind: Sample['kind']): [string, string,
 describe('request-authority lint guard (#490)', () => {
   it('is one block of the workspace configuration, and nothing else sets its rule', () => {
     const config = workspaceConfig();
-    const blocks = (config.overrides ?? []).filter((override) => configures(override.rules));
+    const blocks = (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    );
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
-    expect(blocks[0]?.files).toEqual(['apps/auth-server/**', 'libs/fastify/**', 'libs/server/**']);
+    expect(blocks[0]?.files).toEqual([
+      'apps/auth-server/**',
+      'libs/fastify/**',
+      'libs/server/**',
+    ]);
     expect(blocks[0]?.excludeFiles).toEqual([
       'apps/auth-server/src/app/plugins/realm-resolver.ts',
       '**/*.test.ts',
@@ -427,18 +466,26 @@ describe('request-authority lint guard (#490)', () => {
     expect([...reportedRules]).toEqual([GUARD_RULE]);
   });
 
-  it.each(cases(GUARDED, 'authority'))('fails lint in %s for %s', (_p, _w, key) => {
-    const found = messages.get(key);
+  it.each(cases(GUARDED, 'authority'))(
+    'fails lint in %s for %s',
+    (_p, _w, key) => {
+      const found = messages.get(key);
 
-    expect(found).toHaveLength(1);
-    expect(found?.[0]).toContain('Build URLs from the realm row (ADR-019 Decision 1)');
-  });
+      expect(found).toHaveLength(1);
+      expect(found?.[0]).toContain(
+        'Build URLs from the realm row (ADR-019 Decision 1)'
+      );
+    }
+  );
 
   it.each(cases(EXEMPT, 'authority'))('lets %s read %s', (_p, _w, key) => {
     expect(messages.get(key)).toEqual([]);
   });
 
-  it.each(cases([...GUARDED, ...EXEMPT], 'allowed'))('lets %s use %s', (_p, _w, key) => {
-    expect(messages.get(key)).toEqual([]);
-  });
+  it.each(cases([...GUARDED, ...EXEMPT], 'allowed'))(
+    'lets %s use %s',
+    (_p, _w, key) => {
+      expect(messages.get(key)).toEqual([]);
+    }
+  );
 });

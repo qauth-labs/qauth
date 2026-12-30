@@ -5,7 +5,10 @@ import {
   PQC_HEADER_ALG_MEMBER,
   PQC_SIGNATURE_MEMBER,
 } from '@qauth-labs/core-crypto';
-import { NotFoundError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PqcSignatureUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -151,7 +154,8 @@ export default async function (fastify: FastifyInstance) {
       return {
         [PQC_SIGNATURE_MEMBER]: published.pqcSignature,
         [PQC_HEADER_ALG_MEMBER]: published.pqcAlg,
-        ...(published.pqcHbsSignature === undefined || published.pqcHbsAlg === undefined
+        ...(published.pqcHbsSignature === undefined ||
+        published.pqcHbsAlg === undefined
           ? {}
           : {
               [PQC_HBS_SIGNATURE_MEMBER]: published.pqcHbsSignature,

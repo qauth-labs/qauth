@@ -15,11 +15,16 @@ import { expectProblem } from '../../helpers/error-shape';
 
 const { baseUrl } = wireConfig();
 
-const CLIENT = '/developer/v1-rc.1/clients/018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81';
+const CLIENT =
+  '/developer/v1-rc.1/clients/018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81';
 const MEMBER_ID = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e82';
 
 /** A request with no access token, and the refusal every caller gets for it. */
-async function expectUnauthorized(method: string, path: string, body?: unknown): Promise<void> {
+async function expectUnauthorized(
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<void> {
   const response = await fetch(serverPath(baseUrl, path), {
     method,
     redirect: 'manual',
@@ -28,20 +33,26 @@ async function expectUnauthorized(method: string, path: string, body?: unknown):
         ? {}
         : {
             'content-type':
-              method === 'PATCH' ? 'application/merge-patch+json' : 'application/json',
+              method === 'PATCH'
+                ? 'application/merge-patch+json'
+                : 'application/json',
             ...(method === 'PATCH' ? { 'if-match': '"x"' } : {}),
           },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
   expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
-  const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+  const problem = await expectProblem(response, {
+    status: 401,
+    code: 'unauthorized',
+  });
   for (const field of ['items', 'client_id', 'client_secret', 'key']) {
     expect(problem).not.toHaveProperty(field);
   }
 }
 
-const REFUSED = 'answers a request without an access token with 401 and a bare Bearer challenge';
+const REFUSED =
+  'answers a request without an access token with 401 and a bare Bearer challenge';
 
 describe('[GET /developer/v1-rc.1/clients] the list of a developer’s clients', () => {
   it(REFUSED, async () => {
@@ -90,7 +101,9 @@ describe('[GET /developer/v1-rc.1/clients/{clientId}/secrets] the secrets of a c
 
 describe('[POST /developer/v1-rc.1/clients/{clientId}/secrets] a second secret', () => {
   it(REFUSED, async () => {
-    await expectUnauthorized('POST', `${CLIENT}/secrets`, { label: 'Wire test' });
+    await expectUnauthorized('POST', `${CLIENT}/secrets`, {
+      label: 'Wire test',
+    });
   });
 });
 
@@ -108,7 +121,9 @@ describe('[GET /developer/v1-rc.1/clients/{clientId}/api-keys] the API keys of a
 
 describe('[POST /developer/v1-rc.1/clients/{clientId}/api-keys] a new API key', () => {
   it(REFUSED, async () => {
-    await expectUnauthorized('POST', `${CLIENT}/api-keys`, { name: 'Wire test' });
+    await expectUnauthorized('POST', `${CLIENT}/api-keys`, {
+      name: 'Wire test',
+    });
   });
 });
 
@@ -126,7 +141,10 @@ describe('[GET /developer/v1-rc.1/clients/{clientId}/refresh-families] the live 
 
 describe('[DELETE /developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}] the revocation of one family', () => {
   it(REFUSED, async () => {
-    await expectUnauthorized('DELETE', `${CLIENT}/refresh-families/${MEMBER_ID}`);
+    await expectUnauthorized(
+      'DELETE',
+      `${CLIENT}/refresh-families/${MEMBER_ID}`
+    );
   });
 });
 
@@ -144,6 +162,8 @@ describe('[DELETE /developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}] th
 
 describe('[POST /developer/v1-rc.1/clients/{clientId}/sessions/revoke-all] the end of all of a client’s access', () => {
   it(REFUSED, async () => {
-    await expectUnauthorized('POST', `${CLIENT}/sessions/revoke-all`, { confirm: 'wire-test' });
+    await expectUnauthorized('POST', `${CLIENT}/sessions/revoke-all`, {
+      confirm: 'wire-test',
+    });
   });
 });

@@ -46,10 +46,13 @@ export function readSecretFile(
     // Checked on the open descriptor, so the file checked is the file read.
     const stat = fstatSync(fd);
     if (!stat.isFile()) {
-      throw new InvalidConfigurationError(`${variable} must name a regular file.`, {
-        variable,
-        path,
-      });
+      throw new InvalidConfigurationError(
+        `${variable} must name a regular file.`,
+        {
+          variable,
+          path,
+        }
+      );
     }
     if (stat.size > MAX_SECRET_FILE_BYTES) {
       throw new InvalidConfigurationError(
@@ -57,7 +60,11 @@ export function readSecretFile(
         { variable, path }
       );
     }
-    if (warn !== undefined && process.platform !== 'win32' && (stat.mode & OPEN_TO_OTHERS) !== 0) {
+    if (
+      warn !== undefined &&
+      process.platform !== 'win32' &&
+      (stat.mode & OPEN_TO_OTHERS) !== 0
+    ) {
       warn({
         variable,
         message: `${variable} names a file that group or others can read or write (mode ${(stat.mode & 0o777).toString(8)}). Restrict it to its owner, for example with \`chmod 600\`.`,
@@ -65,10 +72,13 @@ export function readSecretFile(
     }
     const text = readFileSync(fd, 'utf8').trim();
     if (text === '') {
-      throw new InvalidConfigurationError(`The file ${variable} names is empty.`, {
-        variable,
-        path,
-      });
+      throw new InvalidConfigurationError(
+        `The file ${variable} names is empty.`,
+        {
+          variable,
+          path,
+        }
+      );
     }
     // Vault tokens and secret IDs are printable ASCII; anything else could not
     // be sent in a header and would fail every call as if Vault were down.

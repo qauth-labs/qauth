@@ -44,7 +44,10 @@ declare module 'fastify' {
 
 /** Whether `value` is one of the {@link ROUTE_SURFACES}. */
 export function isRouteSurface(value: unknown): value is RouteSurface {
-  return typeof value === 'string' && (ROUTE_SURFACES as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (ROUTE_SURFACES as readonly string[]).includes(value)
+  );
 }
 
 /** The parts of a route's options {@link routeSurfaceProblem} reads. */
@@ -58,10 +61,14 @@ export interface RouteSurfaceSubject {
  * Why a route cannot be served: it names no surface, or names a value that is
  * not one. `undefined` when the route is classified.
  */
-export function routeSurfaceProblem(route: RouteSurfaceSubject): string | undefined {
+export function routeSurfaceProblem(
+  route: RouteSurfaceSubject
+): string | undefined {
   const surface = route.config?.surface;
   if (isRouteSurface(surface)) return undefined;
-  const method = Array.isArray(route.method) ? route.method.join(',') : String(route.method);
+  const method = Array.isArray(route.method)
+    ? route.method.join(',')
+    : String(route.method);
   const expected = ROUTE_SURFACES.map((value) => `'${value}'`).join(', ');
   return surface === undefined
     ? `Route ${method} ${route.url} has no config.surface; set one of ${expected}`

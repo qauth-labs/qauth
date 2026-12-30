@@ -40,7 +40,10 @@ export const ASSURANCE_LEVELS: readonly AssuranceLevel[] = Object.freeze([
  * and JSON bodies all reach this function.
  * @returns the level, or `undefined` when the value is not one.
  */
-export function parseAssuranceLevel(value: unknown): AssuranceLevel | undefined {
-  if (value !== 'low' && value !== 'substantial' && value !== 'high') return undefined;
+export function parseAssuranceLevel(
+  value: unknown
+): AssuranceLevel | undefined {
+  if (value !== 'low' && value !== 'substantial' && value !== 'high')
+    return undefined;
   return value;
 }

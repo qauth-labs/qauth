@@ -66,10 +66,14 @@ interface Bucket {
 }
 
 /** Make the buckets. */
-export function createPeerRateLimit(options: PeerRateLimitOptions): PeerRateLimit {
+export function createPeerRateLimit(
+  options: PeerRateLimitOptions
+): PeerRateLimit {
   const { ratePerSecond, burst } = options;
   if (!(ratePerSecond > 0) || !Number.isSafeInteger(burst) || burst < 1) {
-    throw new TypeError('createPeerRateLimit: the rate and the burst must be positive');
+    throw new TypeError(
+      'createPeerRateLimit: the rate and the burst must be positive'
+    );
   }
   const maxPeers = options.maxPeers ?? DEFAULT_MAX_PEERS;
   const now = options.now ?? (() => Date.now());
@@ -95,7 +99,10 @@ export function createPeerRateLimit(options: PeerRateLimitOptions): PeerRateLimi
       } else {
         buckets.delete(peer);
         const elapsed = Math.max(0, at - bucket.updatedAt);
-        bucket.tokens = Math.min(burst, bucket.tokens + (elapsed * ratePerSecond) / 1000);
+        bucket.tokens = Math.min(
+          burst,
+          bucket.tokens + (elapsed * ratePerSecond) / 1000
+        );
         bucket.updatedAt = at;
       }
       buckets.set(peer, bucket);
@@ -103,7 +110,9 @@ export function createPeerRateLimit(options: PeerRateLimitOptions): PeerRateLimi
         bucket.tokens -= cost;
         return { allowed: true };
       }
-      const retryAfterMs = Math.ceil(((cost - bucket.tokens) * 1000) / ratePerSecond);
+      const retryAfterMs = Math.ceil(
+        ((cost - bucket.tokens) * 1000) / ratePerSecond
+      );
       if (at - bucket.loggedAt < REFUSAL_LOG_INTERVAL_MS) {
         bucket.suppressed += 1;
         return { allowed: false, retryAfterMs, logSuppressed: undefined };
@@ -134,7 +143,9 @@ export interface PeerConcurrencyLimit {
  */
 export function createPeerConcurrencyLimit(max: number): PeerConcurrencyLimit {
   if (!Number.isSafeInteger(max) || max < 1) {
-    throw new TypeError('createPeerConcurrencyLimit: the cap must be a positive integer');
+    throw new TypeError(
+      'createPeerConcurrencyLimit: the cap must be a positive integer'
+    );
   }
   const inFlight = new Map<string, number>();
   return {

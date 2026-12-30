@@ -49,9 +49,13 @@ describe('migration 0075 (logout-only sessions)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0074', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0074_admin_grants_security_change');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0074_admin_grants_security_change'
+    );
   });
 
   it('alters `sessions` first, without rewriting it, and keeps the kind to the known ones', () => {
@@ -60,10 +64,14 @@ describe('migration 0075 (logout-only sessions)', () => {
       `ALTER TABLE "sessions" ADD CONSTRAINT "sessions_kind_valid" CHECK ("sessions"."kind" IN ('browser', 'registration', 'reset')) NOT VALID;`,
     ]);
     // The kinds this migration knew come first; 0110 adds `app_sign_in`.
-    expect(SESSION_KINDS.slice(0, 3)).toEqual(['browser', 'registration', 'reset']);
-    expect(getTableConfig(sessions).checks.map((check) => check.name)).toContain(
-      'sessions_kind_valid'
-    );
+    expect(SESSION_KINDS.slice(0, 3)).toEqual([
+      'browser',
+      'registration',
+      'reset',
+    ]);
+    expect(
+      getTableConfig(sessions).checks.map((check) => check.name)
+    ).toContain('sessions_kind_valid');
   });
 
   it('creates the link table, whose session foreign key cascades', () => {
@@ -78,27 +86,37 @@ describe('migration 0075 (logout-only sessions)', () => {
     const statementsOnly = statements.map((statement) =>
       statement.replace(/ON DELETE \w+ ON UPDATE no action/, '')
     );
-    expect(statementsOnly.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME)\b/);
+    expect(statementsOnly.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME)\b/
+    );
   });
 
   it('puts no session link on refresh rows (#549)', () => {
     expect(statements.join('\n')).not.toContain('"refresh_tokens"');
-    expect(getTableConfig(refreshTokens).columns.map((column) => column.name)).not.toEqual(
+    expect(
+      getTableConfig(refreshTokens).columns.map((column) => column.name)
+    ).not.toEqual(
       expect.arrayContaining([expect.stringMatching(/session_id|sid/)])
     );
   });
 
   it('is what the schema declares', () => {
-    const kind = getTableConfig(sessions).columns.find((column) => column.name === 'kind');
+    const kind = getTableConfig(sessions).columns.find(
+      (column) => column.name === 'kind'
+    );
     expect(kind?.notNull).toBe(true);
     expect(kind?.default).toBe('browser');
     const links = getTableConfig(sessionRefreshFamilies);
     expect(links.name).toBe('session_refresh_families');
-    expect(links.columns.map((column) => [column.name, column.notNull])).toEqual([
+    expect(
+      links.columns.map((column) => [column.name, column.notNull])
+    ).toEqual([
       ['session_id', true],
       ['family_id', true],
     ]);
-    expect(links.primaryKeys.map((key) => key.getName())).toEqual(['session_refresh_families_pk']);
+    expect(links.primaryKeys.map((key) => key.getName())).toEqual([
+      'session_refresh_families_pk',
+    ]);
     expect(links.foreignKeys).toHaveLength(1);
   });
 });

@@ -11,7 +11,10 @@ import {
   StepAnswerError,
   WEBAUTHN_CREATE_STEP_URN,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { BadRequestError, TooManyRequestsError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
 import {
   ceremonyPagePath,
   type DeviceDetails,
@@ -25,10 +28,18 @@ import {
   totpKeyFile,
   WALLET_QR_CODE_LABEL,
 } from '@qauth-labs/shared-interaction-contract';
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 
 import { env } from '../../config/env';
-import { WALLET_LOGIN_STATUS_RATE_LIMIT, WALLET_LOGIN_STATUS_RATE_WINDOW_S } from '../constants';
+import {
+  WALLET_LOGIN_STATUS_RATE_LIMIT,
+  WALLET_LOGIN_STATUS_RATE_WINDOW_S,
+} from '../constants';
 import {
   accountCeremonies,
   accountRoundOf,
@@ -102,6 +113,7 @@ import {
   refuseForbidden,
   setInteractionLocale,
   type ShownOnceRead,
+  type SwitchedSignInStart,
   switchInteractionUser,
 } from '../helpers/interaction';
 import {
@@ -116,7 +128,10 @@ import {
 } from '../helpers/interaction-errors';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { restartNoticeOf } from '../helpers/interaction-outcomes';
-import type { InteractionStep } from '../helpers/interaction-record';
+import type {
+  InteractionRequest,
+  InteractionStep,
+} from '../helpers/interaction-record';
 import {
   eventClientIdOf,
   interactionIdHash,
@@ -127,13 +142,20 @@ import {
 import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
 import { newSignInRoundOf } from '../helpers/new-sign-in';
+import { passkeyFirstStarter } from '../helpers/passkey-first';
 import { ladderEndUserIp } from '../helpers/password-attempts';
-import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
+import {
+  createPeerAddressList,
+  type PeerAddressList,
+} from '../helpers/peer-address-list';
 import { shownProfileStep } from '../helpers/profile-step';
 import { encodeQrCode, renderQrCodeSvg } from '../helpers/qr-code';
 import { readRealmPageSettings } from '../helpers/realm-brand';
 import { comesFromRealmOrigin, type OriginRule } from '../helpers/realm-origin';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
@@ -328,9 +350,12 @@ export function parseAnswerForm(text: string): Record<string, string> {
   let count = 0;
   for (const [name, value] of new URLSearchParams(text)) {
     count += 1;
-    if (count > FORM_FIELD_LIMIT) throw new InvalidAnswerError('too many form fields');
-    if (name.length > FORM_FIELD_NAME_LIMIT) throw new InvalidAnswerError('a field name too long');
-    if (Object.hasOwn(fields, name)) throw new InvalidAnswerError('a repeated form field');
+    if (count > FORM_FIELD_LIMIT)
+      throw new InvalidAnswerError('too many form fields');
+    if (name.length > FORM_FIELD_NAME_LIMIT)
+      throw new InvalidAnswerError('a field name too long');
+    if (Object.hasOwn(fields, name))
+      throw new InvalidAnswerError('a repeated form field');
     fields[name] = value;
   }
   return fields;
@@ -375,7 +400,10 @@ function shownOnceRead(request: FastifyRequest): ShownOnceRead {
 }
 
 /** Refuse the request with the generic `403` unless it comes from the realm origin. */
-async function requireRealmOrigin(request: FastifyRequest, rule: OriginRule): Promise<void> {
+async function requireRealmOrigin(
+  request: FastifyRequest,
+  rule: OriginRule
+): Promise<void> {
   if (!comesFromRealmOrigin(request.headers, requestRealm(request), rule)) {
     await refuseForbidden(request, 'origin');
   }
@@ -405,7 +433,9 @@ async function stepRead(request: FastifyRequest, view: InteractionView) {
     csrf: view.csrf,
     ...(view.client === undefined ? {} : { client: view.client }),
     // The sign-in links an upstream account (#670): the screens say which.
-    ...(view.upstreamLink === undefined ? {} : { upstreamLink: view.upstreamLink }),
+    ...(view.upstreamLink === undefined
+      ? {}
+      : { upstreamLink: view.upstreamLink }),
     // Where a form answer that finishes sends the browser: the page allows it
     // in `form-action` (helpers/form-action.ts).
     ...(view.formAction === undefined ? {} : { formAction: view.formAction }),
@@ -417,7 +447,9 @@ async function stepRead(request: FastifyRequest, view: InteractionView) {
     // shows it, so an operator can find that request in the log.
     ...(view.traceId === undefined ? {} : { trace_id: view.traceId }),
     // The language the person chose on a page of this interaction (#1365).
-    ...(view.chosenLocale === undefined ? {} : { chosenLocale: view.chosenLocale }),
+    ...(view.chosenLocale === undefined
+      ? {}
+      : { chosenLocale: view.chosenLocale }),
     brand,
     ...(textOverrides === undefined ? {} : { textOverrides }),
     expiresAt: new Date(view.deadline).toISOString(),
@@ -500,10 +532,13 @@ export function localeChoiceOf(fields: unknown): {
     Array.isArray(fields) ||
     Object.keys(fields).some((name) => !LOCALE_CHOICE_MEMBERS.includes(name))
   ) {
-    throw new BadRequestError('A language choice carries its CSRF value and the language.');
+    throw new BadRequestError(
+      'A language choice carries its CSRF value and the language.'
+    );
   }
   const locale = memberOf(fields, 'locale');
-  if (!isLocaleTag(locale)) throw new BadRequestError('The language is not a language tag.');
+  if (!isLocaleTag(locale))
+    throw new BadRequestError('The language is not a language tag.');
   return { csrf: memberOf(fields, 'csrf'), locale };
 }
 
@@ -575,14 +610,18 @@ export function interactionAnswerRateLimitKey(request: FastifyRequest): string {
   const { body } = request;
   const bucket = carriesCredential(body)
     ? CREDENTIAL_BUCKET
-    : typeof body === 'object' && body !== null && Object.hasOwn(body, 'new_password')
+    : typeof body === 'object' &&
+        body !== null &&
+        Object.hasOwn(body, 'new_password')
       ? NEW_PASSWORD_BUCKET
       : ':step';
   return `${realmRateLimitKey(request)}${bucket}`;
 }
 
 /** The rate-limit key of an address's posts of another origin, apart from every count of its own. */
-export function interactionForeignPostRateLimitKey(request: FastifyRequest): string {
+export function interactionForeignPostRateLimitKey(
+  request: FastifyRequest
+): string {
   return `${realmRateLimitKey(request)}:foreign`;
 }
 
@@ -615,12 +654,18 @@ async function respond(
     return reply.send({ result: 'redirect', location: outcome.location });
   }
   if (encoding === 'form') return reply.redirect(ceremonyPageUrl(request), 303);
-  return reply.send({ result: 'step', interaction: await stepRead(request, outcome.view) });
+  return reply.send({
+    result: 'step',
+    interaction: await stepRead(request, outcome.view),
+  });
 }
 
 /** The absolute URL of the interaction's ceremony page, on the realm's issuer. */
 function ceremonyPageUrl(request: FastifyRequest): string {
-  return buildRealmUrl(requestRealm(request), ceremonyPagePath(interactionIdOf(request)));
+  return buildRealmUrl(
+    requestRealm(request),
+    ceremonyPagePath(interactionIdOf(request))
+  );
 }
 
 /**
@@ -645,11 +690,18 @@ export function formAnswerRefusalOf(
   // The answer's rate limit and the engine send whole seconds; anything
   // else (an HTTP date, nothing) carries no wait the read could name.
   const seconds =
-    typeof raw === 'number' ? raw : /^\d{1,10}$/.test(String(raw)) ? Number(raw) : NaN;
+    typeof raw === 'number'
+      ? raw
+      : /^\d{1,10}$/.test(String(raw))
+        ? Number(raw)
+        : NaN;
   if (!Number.isFinite(seconds)) return undefined;
   return {
     notice: 'throttled',
-    retryAfter: Math.min(RETRY_AFTER_MAX_SECONDS, Math.max(1, Math.ceil(seconds))),
+    retryAfter: Math.min(
+      RETRY_AFTER_MAX_SECONDS,
+      Math.max(1, Math.ceil(seconds))
+    ),
   };
 }
 
@@ -673,7 +725,8 @@ async function answerErrorHandler(
   const refusal = formAnswerRefusalOf(request, reply, error);
   if (refusal === undefined) throw error;
   // Another origin's post keeps nothing, and is refused as it was.
-  if (!comesFromRealmOrigin(request.headers, requestRealm(request), 'required')) throw error;
+  if (!comesFromRealmOrigin(request.headers, requestRealm(request), 'required'))
+    throw error;
   let kept = false;
   try {
     kept = await noteAnswerRefusal(request, interactionIdOf(request), {
@@ -681,7 +734,10 @@ async function answerErrorHandler(
       refusal,
     });
   } catch (noteError) {
-    request.log.warn({ err: noteError }, 'the refusal of a form answer was not kept');
+    request.log.warn(
+      { err: noteError },
+      'the refusal of a form answer was not kept'
+    );
   }
   if (!kept) throw error;
   request.log.warn(
@@ -704,7 +760,9 @@ async function respondStale(
   encoding: AnswerEncoding
 ) {
   if (encoding === 'form') return reply.redirect(ceremonyPageUrl(request), 303);
-  const view = await readInteractionStep(request, interactionIdOf(request), { takeNotice: true });
+  const view = await readInteractionStep(request, interactionIdOf(request), {
+    takeNotice: true,
+  });
   return respond(request, reply, encoding, { view });
 }
 
@@ -726,7 +784,8 @@ function readAnswer(
   try {
     return readInteractionAnswer(step, answer.fields, answer.encoding);
   } catch (error) {
-    if (error instanceof StepAnswerError) throw new InvalidAnswerError(error.message);
+    if (error instanceof StepAnswerError)
+      throw new InvalidAnswerError(error.message);
     throw error;
   }
 }
@@ -747,7 +806,10 @@ function decideConsent(
   // shown who it is, so nothing is decided for it (`stepRead`).
   if (state.client === undefined) throw new InteractionExpiredError();
   const read = readAnswer(state.step, answer);
-  const { decision, remember } = read.answer as { decision: 'allow' | 'deny'; remember: boolean };
+  const { decision, remember } = read.answer as {
+    decision: 'allow' | 'deny';
+    remember: boolean;
+  };
   answered({ step: state.step, answer: { decision, remember } });
   return { kind: 'finished' };
 }
@@ -764,7 +826,8 @@ function decideLogout(
   answered: (decision: LogoutDecision) => void
 ): InteractionDecision {
   // A logout's only step: anything else is a record no server writes.
-  if (state.step.name !== LOGOUT_CONFIRM_STEP) throw new InteractionExpiredError();
+  if (state.step.name !== LOGOUT_CONFIRM_STEP)
+    throw new InteractionExpiredError();
   const read = readAnswer(state.step, answer);
   answered((read.answer as { decision: LogoutDecision }).decision);
   return { kind: 'finished' };
@@ -784,7 +847,8 @@ function decideAccountChoice(
   request: FastifyRequest,
   state: InteractionState,
   answer: { readonly fields: unknown; readonly encoding: AnswerEncoding },
-  chose: () => void
+  chose: () => void,
+  signInStart: (held: InteractionRequest) => Promise<SwitchedSignInStart>
 ): InteractionDecision {
   // Only an authorization request's interaction shows the chooser: anything
   // else is a record no server writes.
@@ -798,7 +862,7 @@ function decideAccountChoice(
     kind: 'choose_account',
     account,
     signOut: decision === 'sign_out',
-    signInStep: () => switchedSignInStep(request.server, request, state.request),
+    signInStep: () => signInStart(state.request),
   };
 }
 
@@ -868,7 +932,9 @@ async function decideAnswer(
      */
     readonly noticed: (notice: StepNotice) => void;
     /** How an admin enrolment's answer ended it (#621), for the page it ends on. */
-    readonly adminEnrolment: (result: Exclude<AdminEnrolmentResult, 'cancelled'>) => void;
+    readonly adminEnrolment: (
+      result: Exclude<AdminEnrolmentResult, 'cancelled'>
+    ) => void;
     /** How an approval's answer ended it (#617), for the page it ends on. */
     readonly approval: (result: Exclude<ApprovalResult, 'cancelled'>) => void;
     /** How an account set-up's answer ended it (#1388), for where the browser goes. */
@@ -886,13 +952,16 @@ async function decideAnswer(
     readonly mailedPass: (finished: MailedPassFinish) => void;
   },
   catalog: UpstreamProviderCatalog,
-  setup: AccountSetupDependencies
+  setup: AccountSetupDependencies,
+  signInStart: (held: InteractionRequest) => Promise<SwitchedSignInStart>
 ): Promise<InteractionDecision> {
   if (state.purpose === 'admin_enrolment') {
     // The enrolment of an admin account (#621) runs no engine round: its one
     // step registers the account's first passkey, and nobody signs in.
     const read = readAnswer(state.step, answer);
-    const { webauthn_response: response } = read.answer as { webauthn_response: string };
+    const { webauthn_response: response } = read.answer as {
+      webauthn_response: string;
+    };
     return decideAdminEnrolment(
       request.server,
       request,
@@ -933,7 +1002,10 @@ async function decideAnswer(
     // The device code entry (#660) runs no engine round: its steps find the
     // device authorization a user code names, confirm the device and consent,
     // for the browser's session; nobody signs in.
-    const read = readAnswer(state.step, answer).answer as Record<string, unknown>;
+    const read = readAnswer(state.step, answer).answer as Record<
+      string,
+      unknown
+    >;
     const given: DeviceAnswer =
       state.step.name === CONSENT_STEP
         ? {
@@ -943,26 +1015,42 @@ async function decideAnswer(
           }
         : 'user_code' in read
           ? { step: 'device_code', userCode: read['user_code'] as string }
-          : { step: 'device_confirm', decision: read['decision'] as 'confirm' | 'deny' };
+          : {
+              step: 'device_confirm',
+              decision: read['decision'] as 'confirm' | 'deny',
+            };
     return decideDeviceAnswer(request, reply, state, given, answered.device);
   }
-  if (state.purpose === 'logout') return decideLogout(state, answer, answered.logout);
-  if (state.step.name === CONSENT_STEP) return decideConsent(state, answer, answered.consent);
+  if (state.purpose === 'logout')
+    return decideLogout(state, answer, answered.logout);
+  if (state.step.name === CONSENT_STEP)
+    return decideConsent(state, answer, answered.consent);
   if (state.step.name === SELECT_ACCOUNT_STEP) {
-    return decideAccountChoice(request, state, answer, answered.accountChoice);
+    return decideAccountChoice(
+      request,
+      state,
+      answer,
+      answered.accountChoice,
+      signInStart
+    );
   }
   const read = readAnswer(state.step, answer);
   // The sign-in to the account an upstream identity joins (#670): the
   // person proves the account with its own factors, afresh.
   const signingInToLink =
-    state.purpose !== 'mailed_pass' && state.upstreamLink?.state === 'signing_in';
+    state.purpose !== 'mailed_pass' &&
+    state.upstreamLink?.state === 'signing_in';
   const realmId = requestRealm(request).id;
   // The engine counts by the client id as it is; an event carries it only
   // when the envelope's bound allows (a CIMD URL can be longer).
   const eventClientId = eventClientIdOf(state);
   const engineClientId = engineClientIdOf(state);
   // The round limits' environment (#636; ADR-008 §5): development relaxes them.
-  const environment = await roundEnvironment(request.server, requestRealm(request), engineClientId);
+  const environment = await roundEnvironment(
+    request.server,
+    requestRealm(request),
+    engineClientId
+  );
   // Whether it must be a new sign-in, which a provider's session is not.
   const newSignIn =
     state.purpose === 'mailed_pass'
@@ -1028,13 +1116,21 @@ async function decideAnswer(
       type: answeredType,
       given: read.answer as Record<string, unknown>,
       restart: async () =>
-        decisionOf(reply, await engine.advance(null, null, context(Date.now())), answer.receivedAt),
-      complete: (proof) => engine.completeWallet(proof, context(answer.receivedAt)),
+        decisionOf(
+          reply,
+          await engine.advance(null, null, context(Date.now())),
+          answer.receivedAt
+        ),
+      complete: (proof) =>
+        engine.completeWallet(proof, context(answer.receivedAt)),
       answered,
       mailer,
     });
   }
-  if (state.purpose !== 'mailed_pass' && state.step.name === UPSTREAM_LINK_STEP) {
+  if (
+    state.purpose !== 'mailed_pass' &&
+    state.step.name === UPSTREAM_LINK_STEP
+  ) {
     // The choice of #670: a new account, or the existing one.
     return decideUpstreamLinkChoice(request.server, request, reply, {
       engine,
@@ -1062,14 +1158,20 @@ async function decideAnswer(
     // the sign-in leaves the notice to the request's next interaction, such
     // as the consent (`answerInteraction`'s continuation).
     notice = 'recovery_code_used';
-  } else if (result.kind === 'refused' && result.reason === 'transaction_ended') {
+  } else if (
+    result.kind === 'refused' &&
+    result.reason === 'transaction_ended'
+  ) {
     // The engine ended its transaction: the fifth wrong code burned it,
     // another account answered, or it outlived its age or could not be
     // read. The sign-in starts again at its first step, within the same
     // interaction, with a notice of why (#1081) that names no account.
     notice = restartNoticeOf(result.cause);
     result = await engine.advance(null, null, context(Date.now()));
-  } else if (result.kind === 'redirect' && state.signInTransaction?.flow === 'reset') {
+  } else if (
+    result.kind === 'redirect' &&
+    state.signInTransaction?.flow === 'reset'
+  ) {
     // A password reset needs a step these pages cannot ask for yet: the
     // account holds an authenticator (a passkey, TOTP) no registered step
     // proves (#642; ADR-017 Decision 8). Email never stands in for it, so the
@@ -1101,7 +1203,9 @@ async function decideAnswer(
     // registration, which signed nobody in, goes on to a sign-in with the
     // address it proved.
     const { identifier } = result.signIn;
-    answered.mailedPass(identifier === undefined ? {} : { loginHint: identifier });
+    answered.mailedPass(
+      identifier === undefined ? {} : { loginHint: identifier }
+    );
   }
   if (
     state.purpose === 'mailed_pass' &&
@@ -1114,7 +1218,9 @@ async function decideAnswer(
     // created. The start ends, and the person signs in to that account, the
     // address filled in (#637).
     const identifier = state.signInTransaction?.identifier;
-    answered.mailedPass(identifier === undefined ? {} : { loginHint: identifier });
+    answered.mailedPass(
+      identifier === undefined ? {} : { loginHint: identifier }
+    );
     return { kind: 'finished' };
   }
   const decision = decisionOf(reply, result, answer.receivedAt);
@@ -1122,7 +1228,9 @@ async function decideAnswer(
   // The notice is shown once: by the JSON answer's result, or, after a form
   // post's 303, by the next step read, which takes it from the record.
   answered.noticed(notice);
-  return answer.encoding === 'form' ? { ...decision, restartNotice: notice } : decision;
+  return answer.encoding === 'form'
+    ? { ...decision, restartNotice: notice }
+    : decision;
 }
 
 export default async function (fastify: FastifyInstance) {
@@ -1131,6 +1239,12 @@ export default async function (fastify: FastifyInstance) {
   // The sign-in an account set-up hands over to (#1388). Its engines' mail
   // registers a hook, so its tasks are made here.
   const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
+  // The passkey-first start of a sign-in for another account, as at
+  // `/oauth/authorize` (#651).
+  const passkeyFirst =
+    fastify.passkeySignIn === true
+      ? passkeyFirstStarter(fastify, createBackgroundTasks(fastify))
+      : undefined;
   // The sign-in a device code entry needs again (#660): its session ended
   // meanwhile, or is too old for what the consent grants. It carries the code
   // entry, which starts over once it finishes.
@@ -1139,7 +1253,9 @@ export default async function (fastify: FastifyInstance) {
       device: {
         ...(entry.userCode === undefined ? {} : { userCode: entry.userCode }),
         ...(entry.clientId === undefined ? {} : { clientId: entry.clientId }),
-        ...(entry.newSignIn === undefined ? {} : { newSignIn: entry.newSignIn }),
+        ...(entry.newSignIn === undefined
+          ? {}
+          : { newSignIn: entry.newSignIn }),
       },
       ...(entry.secrets === undefined ? {} : { secrets: entry.secrets }),
     });
@@ -1156,23 +1272,34 @@ export default async function (fastify: FastifyInstance) {
   // this module only.
   fastify.removeAllContentTypeParsers();
   const parseJson = fastify.getDefaultJsonParser('error', 'error');
-  fastify.addContentTypeParser(JSON_MEDIA_TYPE, { parseAs: 'buffer' }, (request, body, done) => {
-    const buffer = body as Buffer;
-    parsedBodies.set(request, { encoding: 'json', bytes: buffer.length });
-    // Answers through `done`; only a parser that takes none returns a promise.
-    void parseJson(request, buffer.toString('utf8'), done);
-  });
-  fastify.addContentTypeParser(FORM_MEDIA_TYPE, { parseAs: 'buffer' }, (request, body, done) => {
-    const buffer = body as Buffer;
-    parsedBodies.set(request, { encoding: 'form', bytes: buffer.length });
-    try {
-      done(null, parseAnswerForm(buffer.toString('utf8')));
-    } catch (error) {
-      done(error as Error, undefined);
+  fastify.addContentTypeParser(
+    JSON_MEDIA_TYPE,
+    { parseAs: 'buffer' },
+    (request, body, done) => {
+      const buffer = body as Buffer;
+      parsedBodies.set(request, { encoding: 'json', bytes: buffer.length });
+      // Answers through `done`; only a parser that takes none returns a promise.
+      void parseJson(request, buffer.toString('utf8'), done);
     }
-  });
+  );
+  fastify.addContentTypeParser(
+    FORM_MEDIA_TYPE,
+    { parseAs: 'buffer' },
+    (request, body, done) => {
+      const buffer = body as Buffer;
+      parsedBodies.set(request, { encoding: 'form', bytes: buffer.length });
+      try {
+        done(null, parseAnswerForm(buffer.toString('utf8')));
+      } catch (error) {
+        done(error as Error, undefined);
+      }
+    }
+  );
   fastify.addContentTypeParser('*', (_request, _payload, done) => {
-    done(new UnsupportedMediaTypeError('An answer is JSON or a form post.'), undefined);
+    done(
+      new UnsupportedMediaTypeError('An answer is JSON or a form post.'),
+      undefined
+    );
   });
 
   // Nothing of an interaction is kept by a cache: a step view carries a CSRF
@@ -1201,7 +1328,9 @@ export default async function (fastify: FastifyInstance) {
         ? (env.CEREMONY_APP_PEER_RATE_LIMIT ?? authorizeMax(request))
         : authorizeMax(request),
     timeWindow: (request: FastifyRequest) =>
-      readsPerInteraction(request) ? CEREMONY_APP_PEER_WINDOW_MS : env.AUTHORIZE_RATE_WINDOW * 1000,
+      readsPerInteraction(request)
+        ? CEREMONY_APP_PEER_WINDOW_MS
+        : env.AUTHORIZE_RATE_WINDOW * 1000,
   };
   const personalReadRateLimit = {
     max: authorizeMax,
@@ -1254,7 +1383,10 @@ export default async function (fastify: FastifyInstance) {
           keyGenerator: interactionPostRateLimitKey,
         })
       : undefined;
-  const countPost = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+  const countPost = async (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> => {
     if (postsByAddress === undefined) return;
     const count = await postsByAddress(request);
     if (!count.isAllowed && count.isExceeded) {
@@ -1274,8 +1406,14 @@ export default async function (fastify: FastifyInstance) {
           keyGenerator: interactionForeignPostRateLimitKey,
         })
       : undefined;
-  const requireOwnPost = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    if (comesFromRealmOrigin(request.headers, requestRealm(request), 'required')) return;
+  const requireOwnPost = async (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> => {
+    if (
+      comesFromRealmOrigin(request.headers, requestRealm(request), 'required')
+    )
+      return;
     const count = await foreignPosts?.(request);
     if (count !== undefined && !count.isAllowed && count.isExceeded) {
       reply.header('retry-after', String(count.ttlInSeconds));
@@ -1298,9 +1436,13 @@ export default async function (fastify: FastifyInstance) {
       config: { surface: 'browser', rateLimit: stepReadRateLimit },
     },
     async (request, reply) => {
-      const view = await readInteractionStep(request, interactionIdOf(request), {
-        takeNotice: true,
-      });
+      const view = await readInteractionStep(
+        request,
+        interactionIdOf(request),
+        {
+          takeNotice: true,
+        }
+      );
       return reply.send(await stepRead(request, view));
     }
   );
@@ -1320,14 +1462,23 @@ export default async function (fastify: FastifyInstance) {
       await requireRealmOrigin(request, 'unless_absent');
       // A new recovery-code set's codes go to the first read (#650); a HEAD,
       // whose answer has no body, takes nothing.
-      const personal = await readInteractionPersonalData(request, interactionIdOf(request), {
-        shownOnce: shownOnceRead(request),
-      });
+      const personal = await readInteractionPersonalData(
+        request,
+        interactionIdOf(request),
+        {
+          shownOnce: shownOnceRead(request),
+        }
+      );
       // An approval's personal data is the stored approval's, read now (#617).
       const data =
         personal.approval === undefined
           ? personal.data
-          : await approvalPersonalData(fastify, request, reply, personal.approval);
+          : await approvalPersonalData(
+              fastify,
+              request,
+              reply,
+              personal.approval
+            );
       return reply.send(interactionPersonalView(personal.current, data));
     }
   );
@@ -1376,10 +1527,14 @@ export default async function (fastify: FastifyInstance) {
           .header('Content-Type', 'image/svg+xml; charset=utf-8')
           .send(renderQrCodeSvg(wallet, WALLET_QR_CODE_LABEL));
       }
-      const { otpauthUri } = await readTotpSetupKey(request, interactionIdOf(request));
+      const { otpauthUri } = await readTotpSetupKey(
+        request,
+        interactionIdOf(request)
+      );
       const qr = encodeQrCode(otpauthUri);
       // The step grammar bounds the URI to 1024 characters, which a code holds.
-      if (qr === undefined) throw new Error('the otpauth URI does not fit a QR code');
+      if (qr === undefined)
+        throw new Error('the otpauth URI does not fit a QR code');
       return reply
         .header('Content-Type', 'image/svg+xml; charset=utf-8')
         .send(renderQrCodeSvg(qr, QR_CODE_LABEL));
@@ -1399,8 +1554,13 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       await requireRealmOrigin(request, 'unless_absent');
-      const { secret } = await readTotpSetupKey(request, interactionIdOf(request));
-      return reply.header('Content-Type', 'text/plain; charset=utf-8').send(totpKeyFile(secret));
+      const { secret } = await readTotpSetupKey(
+        request,
+        interactionIdOf(request)
+      );
+      return reply
+        .header('Content-Type', 'text/plain; charset=utf-8')
+        .send(totpKeyFile(secret));
     }
   );
 
@@ -1425,7 +1585,10 @@ export default async function (fastify: FastifyInstance) {
         throw new AlreadyShownError('No device is shown for the current step.');
       }
       // Parsed by the step's schema, as the personal read sends it.
-      const shown: Record<string, unknown> = interactionPersonalView(current, data).data;
+      const shown: Record<string, unknown> = interactionPersonalView(
+        current,
+        data
+      ).data;
       return reply
         .header('Content-Type', 'text/plain; charset=utf-8')
         .send(deviceDetailsFile(shown[DEVICE_CONFIRM_STEP] as DeviceDetails));
@@ -1445,7 +1608,9 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       await requireRealmOrigin(request, 'unless_absent');
-      return reply.send({ status: await readWalletStatus(request, interactionIdOf(request)) });
+      return reply.send({
+        status: await readWalletStatus(request, interactionIdOf(request)),
+      });
     }
   );
 
@@ -1468,14 +1633,20 @@ export default async function (fastify: FastifyInstance) {
       const { fields, parsed } = answerBodyOf(request);
       checkAnswerBodySize(fields, parsed.bytes);
       const realm = requestRealm(request);
-      const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      const engine = engines.of(
+        accountPoliciesOf(fastify, realm).requireVerifiedAccount
+      );
       let consent: AnsweredConsent | undefined;
       let logout: LogoutDecision | undefined;
       let upstream: UpstreamStarted | undefined;
       let noticed: StepNotice | undefined;
-      let adminEnrolment: Exclude<AdminEnrolmentResult, 'cancelled'> | undefined;
+      let adminEnrolment:
+        | Exclude<AdminEnrolmentResult, 'cancelled'>
+        | undefined;
       let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
-      let accountSetup: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }> | undefined;
+      let accountSetup:
+        | Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>
+        | undefined;
       let accountChosen = false;
       let device: DeviceOutcome | undefined;
       let mailedPass: MailedPassFinish | undefined;
@@ -1492,13 +1663,21 @@ export default async function (fastify: FastifyInstance) {
       // The user switch (#619): "Not you?" or "Use another account". The
       // flow cookie and the CSRF value are checked first, as for an answer.
       const signal = switchSignalOf(memberOf(fields, 'type'));
+      const signInStart = (held: InteractionRequest) =>
+        switchedSignInStep(fastify, request, reply, held, passkeyFirst);
       if (signal !== undefined) {
-        const switched = await switchInteractionUser(request, reply, interactionIdOf(request), {
-          via: signal,
-          answer: { csrf: memberOf(fields, 'csrf'), fields },
-          firstStep: (held) => switchedSignInStep(fastify, request, held),
-        });
-        if (switched.kind === 'stale') return respondStale(request, reply, parsed.encoding);
+        const switched = await switchInteractionUser(
+          request,
+          reply,
+          interactionIdOf(request),
+          {
+            via: signal,
+            answer: { csrf: memberOf(fields, 'csrf'), fields },
+            firstStep: signInStart,
+          }
+        );
+        if (switched.kind === 'stale')
+          return respondStale(request, reply, parsed.encoding);
         if (switched.kind === 'switched') {
           return respond(request, reply, parsed.encoding, {
             location: buildRealmUrl(realm, ceremonyPagePath(switched.id)),
@@ -1570,7 +1749,8 @@ export default async function (fastify: FastifyInstance) {
               },
             },
             catalog,
-            setup
+            setup,
+            signInStart
           )
         )
       );
@@ -1581,13 +1761,18 @@ export default async function (fastify: FastifyInstance) {
           // An upstream provider was picked (#639): the browser goes to it,
           // and its callback comes back to this interaction.
           if (upstream !== undefined) {
-            return respond(request, reply, parsed.encoding, { location: upstream.redirectTo });
+            return respond(request, reply, parsed.encoding, {
+              location: upstream.redirectTo,
+            });
           }
           // A JSON answer after which the sign-in started again gets the
           // notice of why (#1081), and one that took a recovery code the
           // notice of it (#650); a form post's next step read shows it.
           return respond(request, reply, parsed.encoding, {
-            view: noticed === undefined ? result.view : { ...result.view, notice: noticed },
+            view:
+              noticed === undefined
+                ? result.view
+                : { ...result.view, notice: noticed },
           });
         case 'finished': {
           if (result.purpose === 'admin_enrolment') {
@@ -1622,13 +1807,23 @@ export default async function (fastify: FastifyInstance) {
               }),
             });
           }
-          if (result.purpose === 'authorization' || result.purpose === 'mailed_pass') {
+          if (
+            result.purpose === 'authorization' ||
+            result.purpose === 'mailed_pass'
+          ) {
             // The browser an account was registered in is no new device at
             // its first sign-in (#693). A reset, which finishes the same way
             // at the epoch it advanced the account to, vouches for no browser.
             const { userId, registered, sessionEpoch } = result.transaction;
-            if (userId !== undefined && registered === true && sessionEpoch === 0) {
-              await rememberRegisteredBrowser(request, reply, { realmId: realm.id, userId });
+            if (
+              userId !== undefined &&
+              registered === true &&
+              sessionEpoch === 0
+            ) {
+              await rememberRegisteredBrowser(request, reply, {
+                realmId: realm.id,
+                userId,
+              });
             }
           }
           if (result.purpose === 'mailed_pass') {
@@ -1637,7 +1832,9 @@ export default async function (fastify: FastifyInstance) {
             // (ADR-017 Decisions 5 and 10). The browser goes on to a sign-in
             // with the address, as after an account's set-up (#1388).
             if (mailedPass === undefined)
-              throw new Error('a mailed pass start finished without its address');
+              throw new Error(
+                'a mailed pass start finished without its address'
+              );
             // The start is done: the pass takes no other past the caps, and
             // its link opens nothing. The reset or the registration stands
             // whatever the store answers, so a failed spend is logged, and
@@ -1645,19 +1842,25 @@ export default async function (fastify: FastifyInstance) {
             await engines.mailer
               .spendPass(requestRealm(request).id, result.request.passHash)
               .catch((error: unknown) => {
-                request.log.warn({ err: error }, 'a spent mailed pass was not removed');
+                request.log.warn(
+                  { err: error },
+                  'a spent mailed pass was not removed'
+                );
               });
             return respond(request, reply, parsed.encoding, {
               location: await ceremonies.start(request, reply, {
                 secrets: result.continuation.secrets,
-                ...(mailedPass.loginHint === undefined ? {} : { loginHint: mailedPass.loginHint }),
+                ...(mailedPass.loginHint === undefined
+                  ? {}
+                  : { loginHint: mailedPass.loginHint }),
               }),
             });
           }
           if (result.purpose === 'approval') {
             // The approval was given, declined or refused (#617): the browser
             // goes to the page that says which.
-            if (approval === undefined) throw new Error('an approval finished without a result');
+            if (approval === undefined)
+              throw new Error('an approval finished without a result');
             return respond(request, reply, parsed.encoding, {
               location: approvalEndUrl(fastify, request, approval),
             });
@@ -1666,7 +1869,9 @@ export default async function (fastify: FastifyInstance) {
             // A step of the device code entry finished its interaction (#660):
             // the next step's interaction, or the page the entry ends on.
             if (device === undefined)
-              throw new Error('a device code entry finished without an outcome');
+              throw new Error(
+                'a device code entry finished without an outcome'
+              );
             return respond(request, reply, parsed.encoding, {
               location: await finishDeviceInteraction(
                 fastify,
@@ -1681,19 +1886,32 @@ export default async function (fastify: FastifyInstance) {
           if (result.purpose === 'logout') {
             // The confirm step finished the interaction (#675): the session
             // ends now, or stays, as the person decided.
-            if (logout === undefined) throw new Error('a logout finished without a decision');
+            if (logout === undefined)
+              throw new Error('a logout finished without a decision');
             return respond(request, reply, parsed.encoding, {
-              location: await finishLogout(fastify, request, reply, result, logout),
+              location: await finishLogout(
+                fastify,
+                request,
+                reply,
+                result,
+                logout
+              ),
             });
           }
           if (result.purpose === 'account') {
             // An account's own ceremony finished (#844): an upstream link it
             // holds is attached, and the browser goes on.
             return respond(request, reply, parsed.encoding, {
-              location: await finishAccountInteraction(fastify, request, reply, result, {
-                how: signedIn,
-                mailer: engines.mailer,
-              }),
+              location: await finishAccountInteraction(
+                fastify,
+                request,
+                reply,
+                result,
+                {
+                  how: signedIn,
+                  mailer: engines.mailer,
+                }
+              ),
             });
           }
           if (consent !== undefined) {
@@ -1702,7 +1920,10 @@ export default async function (fastify: FastifyInstance) {
             // held: the code, an error for the client, or the request's next
             // interaction.
             return respond(request, reply, parsed.encoding, {
-              location: await finishConsent(fastify, request, reply, { ...result, ...consent }),
+              location: await finishConsent(fastify, request, reply, {
+                ...result,
+                ...consent,
+              }),
             });
           }
           if (accountChosen) {
@@ -1711,7 +1932,12 @@ export default async function (fastify: FastifyInstance) {
             // request is decided for the session chosen: the code, or its
             // next interaction (a consent, or a sign-in `max_age` asks for).
             return respond(request, reply, parsed.encoding, {
-              location: await finishAuthorization(fastify, request, reply, result),
+              location: await finishAuthorization(
+                fastify,
+                request,
+                reply,
+                result
+              ),
             });
           }
           const { userId, registered } = result.transaction;
@@ -1720,7 +1946,11 @@ export default async function (fastify: FastifyInstance) {
           // (#642), finished the same way: `user.password_reset` committed
           // with the new password. A sign-in with a wallet on this device was
           // recorded where the wallet's return leg completed it (#620).
-          if (userId !== undefined && registered !== true && signedIn !== null) {
+          if (
+            userId !== undefined &&
+            registered !== true &&
+            signedIn !== null
+          ) {
             await recordSignIn(fastify, request, reply, {
               realmId: realm.id,
               transaction: { ...result.transaction, userId },
@@ -1760,7 +1990,9 @@ export default async function (fastify: FastifyInstance) {
               fastify,
               request,
               reply,
-              walletLinkEnded ? { ...result, request: withoutAction(result.request) } : result
+              walletLinkEnded
+                ? { ...result, request: withoutAction(result.request) }
+                : result
             ),
           });
         }
@@ -1790,16 +2022,25 @@ export default async function (fastify: FastifyInstance) {
         Array.isArray(fields) ||
         Object.keys(fields).some((name) => name !== 'csrf')
       ) {
-        throw new BadRequestError('A cancel carries its CSRF value and nothing else.');
+        throw new BadRequestError(
+          'A cancel carries its CSRF value and nothing else.'
+        );
       }
-      const result = await cancelInteraction(request, reply, interactionIdOf(request), {
-        csrf: memberOf(fields, 'csrf'),
-      });
+      const result = await cancelInteraction(
+        request,
+        reply,
+        interactionIdOf(request),
+        {
+          csrf: memberOf(fields, 'csrf'),
+        }
+      );
       // Another answer holds the turn: the page goes back to the step as it
       // now is, where the person can cancel again. A JSON cancel gets that
       // page as its redirect, the one result the contract gives a cancel.
       if (result.kind === 'stale') {
-        return respond(request, reply, parsed.encoding, { location: ceremonyPageUrl(request) });
+        return respond(request, reply, parsed.encoding, {
+          location: ceremonyPageUrl(request),
+        });
       }
       return respond(request, reply, parsed.encoding, {
         location:
@@ -1823,7 +2064,11 @@ export default async function (fastify: FastifyInstance) {
                         ? // Nothing was reset or registered, and the pass still
                           // carries a start (#637).
                           accountEndUrl(fastify, request, 'cancelled')
-                        : await cancelAuthorization(fastify, request, result.request),
+                        : await cancelAuthorization(
+                            fastify,
+                            request,
+                            result.request
+                          ),
       });
     }
   );
@@ -1845,10 +2090,15 @@ export default async function (fastify: FastifyInstance) {
       const { fields, parsed } = answerBodyOf(request);
       checkAnswerBodySize(fields, parsed.bytes);
       const choice = localeChoiceOf(fields);
-      const result = await setInteractionLocale(request, interactionIdOf(request), choice);
+      const result = await setInteractionLocale(
+        request,
+        interactionIdOf(request),
+        choice
+      );
       // Another answer holds the turn: nothing was written, and the page
       // reads the step as it now is, where the person can choose again.
-      if (result.kind === 'stale') return respondStale(request, reply, parsed.encoding);
+      if (result.kind === 'stale')
+        return respondStale(request, reply, parsed.encoding);
       return respond(request, reply, parsed.encoding, { view: result.view });
     }
   );

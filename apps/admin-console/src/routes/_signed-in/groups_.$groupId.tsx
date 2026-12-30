@@ -1,4 +1,13 @@
-import { Alert, Button, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,7 +25,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   type GroupMember,
   groupMemberOf,
@@ -24,7 +37,10 @@ import {
   memberPhrase,
   useMemberFields,
 } from '../../components/group-members';
-import { GroupRequiredActions, RequiredActionJob } from '../../components/required-actions';
+import {
+  GroupRequiredActions,
+  RequiredActionJob,
+} from '../../components/required-actions';
 import {
   attributesOf,
   byRoleOrder,
@@ -38,7 +54,11 @@ import {
 } from '../../components/roles-groups';
 import { userPath, usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { type GroupsDone, type GroupView, loadGroup } from '../../server/roles-groups';
+import {
+  type GroupsDone,
+  type GroupView,
+  loadGroup,
+} from '../../server/roles-groups';
 import { useConsoleView } from '../_signed-in';
 
 const group = createServerOnlyFn(loadGroup);
@@ -72,7 +92,16 @@ export const Route = createFileRoute('/_signed-in/groups_/$groupId')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.groups.group.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.groups.group.title')
+          ),
+        },
+      ],
+    };
   },
   component: GroupPage,
 });
@@ -85,24 +114,37 @@ function GroupPage() {
     <ConsoleShell view={view} current="groups">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/groups')}>{t('admin.groups.back')}</Link>
+          <Link href={usersHref(view, '/groups')}>
+            {t('admin.groups.back')}
+          </Link>
         </p>
         {data.kind === 'shown' ? (
           <GroupScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="group-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="group-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="group-heading"
               heading={t('admin.groups.not-found.heading')}
-              body={t('admin.groups.not-found.body', { realm: view.selected.name })}
+              body={t('admin.groups.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="group-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="group-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="group-heading">
               {t('admin.groups.group.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.groups.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.groups.refused')}
+            />
           </section>
         )}
       </div>
@@ -119,7 +161,13 @@ interface GroupReview {
   readonly note?: string;
 }
 
-function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view: ConsoleView }) {
+function GroupScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownGroup;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const roleLabel = useRoleLabel();
@@ -192,7 +240,9 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
       heading: t('admin.groups.update.review'),
       done: 'updated',
       note:
-        draft.isDefault && !before.isDefault ? t('admin.groups.update.default-effect') : undefined,
+        draft.isDefault && !before.isDefault
+          ? t('admin.groups.update.default-effect')
+          : undefined,
       change: describedChange(
         'groups.update',
         { path, headers: { 'if-match': etag ?? '' }, body },
@@ -212,7 +262,9 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
       ? [...carried, role].sort(byRoleOrder).map(roleLabel)
       : carried.filter((entry) => entry.id !== roleId).map(roleLabel);
     setReview({
-      heading: carry ? t('admin.groups.roles.add-review') : t('admin.groups.roles.remove-review'),
+      heading: carry
+        ? t('admin.groups.roles.add-review')
+        : t('admin.groups.roles.remove-review'),
       done: carry ? 'role-added' : 'role-removed',
       note: carry
         ? t('admin.groups.roles.add-effect', { role: roleLabel(role) })
@@ -238,14 +290,20 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
   const memberFields = useMemberFields();
   const reviewMember = (member: GroupMember, add: boolean) => {
     setReview({
-      heading: add ? t('admin.groups.members.add-review') : t('admin.groups.members.remove-review'),
+      heading: add
+        ? t('admin.groups.members.add-review')
+        : t('admin.groups.members.remove-review'),
       done: add ? 'member-added' : 'member-removed',
       note:
         carried.length === 0
           ? undefined
           : add
-            ? t('admin.groups.members.add-effect', { role: carriedLabels.join(', ') })
-            : t('admin.groups.members.remove-effect', { role: carriedLabels.join(', ') }),
+            ? t('admin.groups.members.add-effect', {
+                role: carriedLabels.join(', '),
+              })
+            : t('admin.groups.members.remove-effect', {
+                role: carriedLabels.join(', '),
+              }),
       change: describedChange(
         add ? 'groups.members.add' : 'groups.members.remove',
         { path: { ...path, userId: member.id }, headers: { 'if-match': '*' } },
@@ -300,7 +358,8 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
       {data.done === null ? null : <GroupDoneNotice done={data.done} />}
       {moved ? (
         <Alert variant="warning">
-          {t('admin.groups.moved')} <a href={here()}>{t('admin.users.moved-action')}</a>
+          {t('admin.groups.moved')}{' '}
+          <a href={here()}>{t('admin.users.moved-action')}</a>
         </Alert>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.groups.stale')}</Alert>
@@ -326,23 +385,34 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
           againHref={here({ job: data.jobId })}
         />
       )}
-      <section aria-labelledby="group-details-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="group-details-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="group-details-heading">
           {t('admin.groups.details')}
         </Heading>
         <KeyValueList
           aria-labelledby="group-details-heading"
           items={[
-            { key: 'id', label: t('admin.groups.field.id'), value: held.id, mono: true },
+            {
+              key: 'id',
+              label: t('admin.groups.field.id'),
+              value: held.id,
+              mono: true,
+            },
             {
               key: 'description',
               label: t('admin.groups.field.description'),
-              value: held.description ?? t('admin.realm-roles.description.none'),
+              value:
+                held.description ?? t('admin.realm-roles.description.none'),
             },
             {
               key: 'default',
               label: t('admin.groups.field.default'),
-              value: held.default ? t('admin.groups.default.yes') : t('admin.groups.default.no'),
+              value: held.default
+                ? t('admin.groups.default.yes')
+                : t('admin.groups.default.no'),
             },
             {
               key: 'attributes',
@@ -361,12 +431,23 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
                   </ul>
                 ),
             },
-            { key: 'created', label: t('admin.groups.field.created'), value: time(held.createdAt) },
-            { key: 'updated', label: t('admin.groups.field.updated'), value: time(held.updatedAt) },
+            {
+              key: 'created',
+              label: t('admin.groups.field.created'),
+              value: time(held.createdAt),
+            },
+            {
+              key: 'updated',
+              label: t('admin.groups.field.updated'),
+              value: time(held.updatedAt),
+            },
           ]}
         />
       </section>
-      <section aria-labelledby="group-roles-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="group-roles-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="group-roles-heading">
           {t('admin.groups.roles.heading')}
         </Heading>
@@ -374,7 +455,10 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
         {carried.length === 0 ? (
           <Text>{t('admin.groups.roles.none')}</Text>
         ) : (
-          <ul className="flex flex-col gap-2" aria-labelledby="group-roles-heading">
+          <ul
+            className="flex flex-col gap-2"
+            aria-labelledby="group-roles-heading"
+          >
             {carried.map((role) => (
               <li
                 key={role.id}
@@ -382,7 +466,10 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
                 data-carried={role.id}
               >
                 <a
-                  href={usersHref(view, `/roles/${encodeURIComponent(role.id)}`)}
+                  href={usersHref(
+                    view,
+                    `/roles/${encodeURIComponent(role.id)}`
+                  )}
                   className="text-primary-text font-mono break-all underline underline-offset-4"
                 >
                   {roleLabel(role)}
@@ -392,7 +479,9 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
                   variant="outline"
                   disabled={busy}
                   onClick={() => reviewRole(role.id, false)}
-                  aria-label={t('admin.groups.roles.remove-label', { role: roleLabel(role) })}
+                  aria-label={t('admin.groups.roles.remove-label', {
+                    role: roleLabel(role),
+                  })}
                 >
                   {t('admin.groups.roles.remove')}
                 </Button>
@@ -410,7 +499,10 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
           <PickForm
             label={t('admin.groups.roles.add')}
             help={t('admin.groups.roles.add-help')}
-            options={offered.map((role) => ({ value: role.id, label: roleLabel(role) }))}
+            options={offered.map((role) => ({
+              value: role.id,
+              label: roleLabel(role),
+            }))}
             locked={busy}
             onReview={(roleId) => reviewRole(roleId, true)}
           />
@@ -433,7 +525,10 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
         locked={busy || !versioned}
         onReview={reviewSettings}
       />
-      <section aria-labelledby="group-delete-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="group-delete-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="group-delete-heading">
           {t('admin.groups.delete.heading')}
         </Heading>
@@ -486,7 +581,10 @@ function Members({
           cursor: data.membersNext,
         });
   return (
-    <section aria-labelledby="group-members-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="group-members-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="group-members-heading">
         {t('admin.groups.members.heading')}
       </Heading>
@@ -499,7 +597,10 @@ function Members({
             : t('admin.groups.members.page-empty')}
         </Text>
       ) : (
-        <ul className="flex flex-col gap-2" aria-labelledby="group-members-heading">
+        <ul
+          className="flex flex-col gap-2"
+          aria-labelledby="group-members-heading"
+        >
           {data.members.map((member) => {
             const named = groupMemberOf(member.userId, member.account);
             return (
@@ -510,14 +611,18 @@ function Members({
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <a
-                    href={usersHref(view, userPath(member.userId), { tab: 'groups' })}
+                    href={usersHref(view, userPath(member.userId), {
+                      tab: 'groups',
+                    })}
                     className="text-primary-text break-all underline underline-offset-4"
                   >
                     {named.label}
                   </a>
                   <MemberMarks member={named} />
                   <Text as="span" size="sm" tone="muted">
-                    {t('admin.groups.members.added', { time: time(member.addedAt) })}
+                    {t('admin.groups.members.added', {
+                      time: time(member.addedAt),
+                    })}
                   </Text>
                 </span>
                 <Button
@@ -537,7 +642,10 @@ function Members({
         </ul>
       )}
       {next === null ? null : (
-        <a href={next} className="text-primary-text underline underline-offset-4">
+        <a
+          href={next}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.administration.next-page')}
         </a>
       )}
@@ -606,10 +714,15 @@ function MemberPicker({
       {search === null ? null : search.failed ? (
         <Text data-empty>{t('admin.groups.picker.failed')}</Text>
       ) : search.results.length === 0 ? (
-        <Text data-empty>{t('admin.groups.picker.none', { phrase: search.q })}</Text>
+        <Text data-empty>
+          {t('admin.groups.picker.none', { phrase: search.q })}
+        </Text>
       ) : (
         <>
-          <ul className="flex flex-col gap-2" aria-label={t('admin.groups.picker.results')}>
+          <ul
+            className="flex flex-col gap-2"
+            aria-label={t('admin.groups.picker.results')}
+          >
             {search.results.map(({ account, member }) => {
               const named = groupMemberOf(account.id, account);
               return (
@@ -651,7 +764,11 @@ function MemberPicker({
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function GroupDoneNotice({ done }: { readonly done: Exclude<GroupsDone, 'deleted'> }) {
+function GroupDoneNotice({
+  done,
+}: {
+  readonly done: Exclude<GroupsDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'created':
@@ -661,12 +778,20 @@ function GroupDoneNotice({ done }: { readonly done: Exclude<GroupsDone, 'deleted
     case 'role-added':
       return <ChangeOutcome>{t('admin.groups.done.role-added')}</ChangeOutcome>;
     case 'role-removed':
-      return <ChangeOutcome>{t('admin.groups.done.role-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.groups.done.role-removed')}</ChangeOutcome>
+      );
     case 'member-added':
-      return <ChangeOutcome>{t('admin.groups.done.member-added')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.groups.done.member-added')}</ChangeOutcome>
+      );
     case 'member-removed':
-      return <ChangeOutcome>{t('admin.groups.done.member-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.groups.done.member-removed')}</ChangeOutcome>
+      );
     case 'job-started':
-      return <ChangeOutcome>{t('admin.groups.done.job-started')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.groups.done.job-started')}</ChangeOutcome>
+      );
   }
 }

@@ -35,7 +35,8 @@ import { ASSET_RATE_LIMIT } from './assets/ui';
 const ICON_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /** The answer is an image alone: opened as a page, it loads and runs nothing. */
-const ICON_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox";
+const ICON_CONTENT_SECURITY_POLICY =
+  "default-src 'none'; frame-ancestors 'none'; sandbox";
 
 export default async function (fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -43,7 +44,9 @@ export default async function (fastify: FastifyInstance) {
   /** The provider of `type` as its icon is stored with it. */
   const providerOf = (type: string): UpstreamIconProvider | undefined => {
     if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) return { providerType: type };
-    const plugin = (fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined)?.ofType(type);
+    const plugin = (
+      fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined
+    )?.ofType(type);
     return plugin === undefined ? undefined : { pluginId: plugin.id };
   };
 
@@ -98,7 +101,8 @@ export default async function (fastify: FastifyInstance) {
               provider,
               digest
             )));
-      if (image === undefined) throw new NotFoundError('Upstream provider icon', digest);
+      if (image === undefined)
+        throw new NotFoundError('Upstream provider icon', digest);
       return reply
         .header('Cache-Control', ICON_CACHE_CONTROL)
         .header('Content-Security-Policy', ICON_CONTENT_SECURITY_POLICY)

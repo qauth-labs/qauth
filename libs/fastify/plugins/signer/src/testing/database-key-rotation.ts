@@ -23,9 +23,15 @@ import {
  */
 async function withKeyFactory<T>(
   deps: CreateRealmKeyDependencies,
-  work: (store: RealmKeyBootStore<DbClient>, factory: KeyFactory<DbClient>) => Promise<T>
+  work: (
+    store: RealmKeyBootStore<DbClient>,
+    factory: KeyFactory<DbClient>
+  ) => Promise<T>
 ): Promise<T> {
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   try {
     const store = createRepositoryKeyStore(deps.db);
     const factory = createKeyFactory({

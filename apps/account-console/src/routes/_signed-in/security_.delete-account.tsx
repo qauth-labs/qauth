@@ -3,7 +3,10 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { AccountDeletionPage, type AccountDeletionView } from '../../components/account-deletion';
+import {
+  AccountDeletionPage,
+  type AccountDeletionView,
+} from '../../components/account-deletion';
 import {
   ACCOUNT_DELETE_ACTION,
   type AccountDeletion,
@@ -54,10 +57,15 @@ const isViewPreview = (value: unknown): value is ViewPreview =>
   typeof value === 'string' && Object.hasOwn(VIEW_PREVIEWS, value);
 
 /** The page's search: `state` in the checks' build alone, nothing in any other. */
-function deletionSearch(search: Record<string, unknown>): { state?: DeletionState } {
+function deletionSearch(search: Record<string, unknown>): {
+  state?: DeletionState;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
-  return state === 'loading' || state === 'error' || isAccountPreview(state) || isViewPreview(state)
+  return state === 'loading' ||
+    state === 'error' ||
+    isAccountPreview(state) ||
+    isViewPreview(state)
     ? { state }
     : {};
 }
@@ -77,7 +85,11 @@ function deletionHead({
   matches: readonly { routeId: string; loaderData?: unknown }[];
 }) {
   const translator = headTranslator(matches);
-  return { meta: [{ title: pageTitle(translator, translator.t('account.deletion.title')) }] };
+  return {
+    meta: [
+      { title: pageTitle(translator, translator.t('account.deletion.title')) },
+    ],
+  };
 }
 
 /**
@@ -121,8 +133,10 @@ function DeletionRoute() {
   const loaded = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <DeletionPageState state="loading" />;
-  if (STATE_PREVIEW && state === 'error') return <DeletionPageState state="error" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <DeletionPageState state="loading" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <DeletionPageState state="error" />;
   const preview: AccountDeletionView | undefined =
     STATE_PREVIEW && isViewPreview(state) ? VIEW_PREVIEWS[state] : undefined;
   return (

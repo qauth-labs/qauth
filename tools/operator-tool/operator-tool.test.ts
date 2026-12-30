@@ -60,8 +60,13 @@ describe('a target that runs through the operator-tool executor', () => {
   beforeEach(() => {
     workspace = mkdtempSync(join(tmpdir(), 'qauth-operator-tool-'));
     symlinkSync(join(ROOT, 'node_modules'), join(workspace, 'node_modules'));
-    cpSync(import.meta.dirname, join(workspace, 'tools/operator-tool'), { recursive: true });
-    writeFileSync(join(workspace, 'package.json'), '{ "name": "sample", "private": true }');
+    cpSync(import.meta.dirname, join(workspace, 'tools/operator-tool'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(workspace, 'package.json'),
+      '{ "name": "sample", "private": true }'
+    );
     writeFileSync(join(workspace, 'nx.json'), '{}');
     writeFileSync(
       join(workspace, 'project.json'),
@@ -88,7 +93,13 @@ describe('a target that runs through the operator-tool executor', () => {
   function nxRun(args: readonly string[]): readonly string[] {
     execFileSync(
       process.execPath,
-      [join(ROOT, 'node_modules/nx/dist/bin/nx.js'), 'run', 'sample:show', '--', ...args],
+      [
+        join(ROOT, 'node_modules/nx/dist/bin/nx.js'),
+        'run',
+        'sample:show',
+        '--',
+        ...args,
+      ],
       {
         cwd: workspace,
         env: {
@@ -101,7 +112,9 @@ describe('a target that runs through the operator-tool executor', () => {
         stdio: 'pipe',
       }
     );
-    return JSON.parse(readFileSync(join(workspace, 'argv.json'), 'utf8')) as string[];
+    return JSON.parse(
+      readFileSync(join(workspace, 'argv.json'), 'utf8')
+    ) as string[];
   }
 
   it('gets every argument as it was typed', () => {
@@ -133,14 +146,20 @@ describe('a target that runs through the operator-tool executor', () => {
       })
     );
     mkdirSync(join(workspace, 'tool'));
-    symlinkSync(join(ROOT, 'libs/infra/db/node_modules'), join(workspace, 'tool/node_modules'));
+    symlinkSync(
+      join(ROOT, 'libs/infra/db/node_modules'),
+      join(workspace, 'tool/node_modules')
+    );
     writeFileSync(
       join(workspace, 'tool/show.ts'),
       `import { writeFileSync } from 'node:fs';
        const args: string[] = process.argv.slice(2);
        writeFileSync('../argv.json', JSON.stringify(args));`
     );
-    const args = ['--client-id=https://client.example/meta.json?$(touch${IFS}ran)', '--lift'];
+    const args = [
+      '--client-id=https://client.example/meta.json?$(touch${IFS}ran)',
+      '--lift',
+    ];
 
     expect(nxRun(args)).toEqual(args);
     expect(existsSync(join(workspace, 'tool/ran'))).toBe(false);
@@ -155,10 +174,15 @@ describe('a target that runs through the operator-tool executor', () => {
     );
 
     expect(nxRun([])).toEqual(['true']);
-    const kept = globSync('.nx/**/*', { cwd: workspace, withFileTypes: true }).filter(
+    const kept = globSync('.nx/**/*', {
+      cwd: workspace,
+      withFileTypes: true,
+    }).filter(
       (entry) =>
         entry.isFile() &&
-        readFileSync(join(entry.parentPath, entry.name)).includes('PRINTED-BY-THE-TOOL')
+        readFileSync(join(entry.parentPath, entry.name)).includes(
+          'PRINTED-BY-THE-TOOL'
+        )
     );
     expect(kept.length).toBeGreaterThan(0);
   }, 120_000);
@@ -174,7 +198,8 @@ describe("the workspace's targets", () => {
       /^(vitest run |pnpm exec playwright test$|node scripts\/update-snapshots\.mjs$)/;
     const others = [...targets()].filter(
       ([, { options }]) =>
-        options?.forwardAllArgs === true && !testRunner.test(options.command ?? '')
+        options?.forwardAllArgs === true &&
+        !testRunner.test(options.command ?? '')
     );
 
     expect(others.map(([name]) => name)).toEqual([]);
@@ -183,10 +208,16 @@ describe("the workspace's targets", () => {
   it('leave no script that reads its arguments to the default of nx:run-commands', () => {
     // Without `forwardAllArgs: false`, Nx forwards through a shell too.
     const others = [...targets()].filter(([, { executor, options }]) => {
-      const script = /^tsx (?:--tsconfig \S+ )?(\S+)/.exec(options?.command ?? '')?.[1];
-      if (executor !== 'nx:run-commands' || options?.forwardAllArgs === false) return false;
+      const script = /^tsx (?:--tsconfig \S+ )?(\S+)/.exec(
+        options?.command ?? ''
+      )?.[1];
+      if (executor !== 'nx:run-commands' || options?.forwardAllArgs === false)
+        return false;
       if (script === undefined) return false;
-      return readFileSync(join(ROOT, options?.cwd ?? '', script), 'utf8').includes('process.argv');
+      return readFileSync(
+        join(ROOT, options?.cwd ?? '', script),
+        'utf8'
+      ).includes('process.argv');
     });
 
     expect(others.map(([name]) => name)).toEqual([]);

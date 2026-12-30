@@ -51,11 +51,16 @@ export function interactionIdOf(url: URL): string | undefined {
 }
 
 /** The body of a 200 JSON answer; anything else throws with what came instead. */
-async function readJson(request: string, response: Response): Promise<Record<string, unknown>> {
+async function readJson(
+  request: string,
+  response: Response
+): Promise<Record<string, unknown>> {
   const text = await response.text();
   const type = response.headers.get('content-type') ?? '';
   if (response.status !== 200 || !/^application\/json\b/i.test(type)) {
-    throw new Error(`${request} answered ${response.status}: ${text.slice(0, 300)}`);
+    throw new Error(
+      `${request} answered ${response.status}: ${text.slice(0, 300)}`
+    );
   }
   return JSON.parse(text) as Record<string, unknown>;
 }
@@ -80,7 +85,10 @@ function stepView(request: string, value: unknown): StepView {
 export async function readStep(origin: string, id: string): Promise<StepView> {
   const url = new URL(`${API_PREFIX}${id}`, origin);
   const request = `GET ${url.href}`;
-  return stepView(request, await readJson(request, await fetch(url, { redirect: 'manual' })));
+  return stepView(
+    request,
+    await readJson(request, await fetch(url, { redirect: 'manual' }))
+  );
 }
 
 /**
@@ -103,7 +111,9 @@ export async function postAsPage(
       origin: url.origin,
       'sec-fetch-site': 'same-origin',
       'content-type':
-        encoding === 'json' ? 'application/json' : 'application/x-www-form-urlencoded',
+        encoding === 'json'
+          ? 'application/json'
+          : 'application/x-www-form-urlencoded',
       ...(cookie === undefined ? {} : { cookie }),
     },
     body:
@@ -133,13 +143,20 @@ export async function answerStep(
   const request = `POST ${API_PREFIX}${id}/answer (${view.step})`;
   const body = await readJson(
     request,
-    await postAsPage(jar, origin, id, 'answer', { type: view.step, csrf: view.csrf, ...fields })
+    await postAsPage(jar, origin, id, 'answer', {
+      type: view.step,
+      csrf: view.csrf,
+      ...fields,
+    })
   );
   if (body['result'] === 'redirect' && typeof body['location'] === 'string') {
     return { result: 'redirect', location: new URL(body['location'], origin) };
   }
   if (body['result'] === 'step') {
-    return { result: 'step', interaction: stepView(request, body['interaction']) };
+    return {
+      result: 'step',
+      interaction: stepView(request, body['interaction']),
+    };
   }
   throw new Error(
     `${request} answered neither a step nor a redirect: ${JSON.stringify(body).slice(0, 300)}`

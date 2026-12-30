@@ -21,8 +21,9 @@
  * keeps none. The sender is played by the reads: a queued delivery is tried
  * once it was read once, so a page that waits for an answer finds it at its
  * second read. A host under `.invalid` does not answer, one that starts with
- * `failing.` answers 500, and every other one 200. Erasable TypeScript only,
- * for Node's type stripping. Never shipped.
+ * `failing.` answers 500, one that starts with `slow.` is tried only once its
+ * delivery was read {@link SLOW_READS} times, and every other one answers 200.
+ * Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
 import { createHash } from 'node:crypto';
@@ -41,7 +42,11 @@ interface FakeSubscription {
   enabled: boolean;
   disabledReason: string | null;
   previousSecretExpiresAt: string | null;
-  failures: { consecutive: number; total: number; lastFailureAt: string | null };
+  failures: {
+    consecutive: number;
+    total: number;
+    lastFailureAt: string | null;
+  };
   /** Raised by one with every change: its ETag names it. */
   version: number;
   readonly createdAt: string;
@@ -72,6 +77,8 @@ interface FakeDelivery {
   attempts: FakeAttempt[];
   /** Queued by this run and not tried yet: the sender tries it once it was read once. */
   due: boolean;
+  /** How often it was read since it was queued. */
+  reads?: number;
 }
 
 /** An event type of the catalog, as far as a webhook needs it. */
@@ -121,12 +128,15 @@ const DESCRIPTION_MAX = 500;
 const OVERLAP_DEFAULT = 86_400;
 const OVERLAP_MAX = 604_800;
 const RESULTS = ['pending', 'delivered', 'failed'];
+/** How often a delivery to a `slow.` host is read before the sender tries it: more than one page load does. */
+const SLOW_READS = 8;
 /** How long a failed delivery waits before its second attempt. */
 const RETRY_MS = 30_000;
 
 /** What the approval page calls each security operation of the webhooks. */
 const SECURITY_TITLES: Readonly<Record<string, string>> = {
-  'webhooks.create': 'Add a webhook: the realm sends its events to the destination',
+  'webhooks.create':
+    'Add a webhook: the realm sends its events to the destination',
   'webhooks.update': 'Change a webhook',
   'webhooks.delete': 'Delete a webhook',
   'webhooks.rotateSecret': 'Rotate the signing secret of a webhook',
@@ -136,7 +146,9 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
 
 /** The approval page's title of a webhook operation, or `undefined`. */
 export function webhooksTitleOf(operation: string): string | undefined {
-  return Object.hasOwn(SECURITY_TITLES, operation) ? SECURITY_TITLES[operation] : undefined;
+  return Object.hasOwn(SECURITY_TITLES, operation)
+    ? SECURITY_TITLES[operation]
+    : undefined;
 }
 
 const problem = (
@@ -157,17 +169,27 @@ const problem = (
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const missing = () => problem(404, 'not_found', 'Not Found');
 const badRequest = () => problem(400, 'invalid_request', 'Bad Request');
 const conflict = () => problem(409, 'conflict', 'Conflict');
 const unprocessable = (pointer: string, message: string) =>
-  problem(422, 'unprocessable_content', 'Unprocessable Content', [{ pointer, message }]);
+  problem(422, 'unprocessable_content', 'Unprocessable Content', [
+    { pointer, message },
+  ]);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -182,15 +204,20 @@ function isRefused(url: string): boolean {
   );
 }
 
-function versionRefusal(headers: Headers, held: FakeSubscription): Response | undefined {
+function versionRefusal(
+  headers: Headers,
+  held: FakeSubscription
+): Response | undefined {
   const value = headers.get('if-match');
-  if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
+  if (value === null)
+    return problem(428, 'precondition_required', 'Precondition Required');
   return value === etagOf(held)
     ? undefined
     : problem(412, 'precondition_failed', 'Precondition Failed');
 }
 
-const etagOf = (held: { readonly version: number }) => `"${String(held.version)}"`;
+const etagOf = (held: { readonly version: number }) =>
+  `"${String(held.version)}"`;
 
 /** The members of a create or a patch, or `undefined` when the admin API does not take one. */
 function settingsOf(body: unknown): Record<string, unknown> | undefined {
@@ -198,14 +225,18 @@ function settingsOf(body: unknown): Record<string, unknown> | undefined {
   const { url, description, eventTypes, categories, enabled, ...others } = body;
   if (Object.keys(others).length > 0) return undefined;
   if (url !== undefined) {
-    if (typeof url !== 'string' || !URL.canParse(url) || url.includes('#')) return undefined;
+    if (typeof url !== 'string' || !URL.canParse(url) || url.includes('#'))
+      return undefined;
     const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || parsed.username !== '') return undefined;
+    if (parsed.protocol !== 'https:' || parsed.username !== '')
+      return undefined;
   }
   if (
     description !== undefined &&
     description !== null &&
-    (typeof description !== 'string' || description === '' || description.length > DESCRIPTION_MAX)
+    (typeof description !== 'string' ||
+      description === '' ||
+      description.length > DESCRIPTION_MAX)
   ) {
     return undefined;
   }
@@ -216,10 +247,15 @@ function settingsOf(body: unknown): Record<string, unknown> | undefined {
   ) {
     return undefined;
   }
-  if (categories !== undefined && !(Array.isArray(categories) && categories.length > 0)) {
+  if (
+    categories !== undefined &&
+    !(Array.isArray(categories) && categories.length > 0)
+  ) {
     return undefined;
   }
-  return enabled === undefined || typeof enabled === 'boolean' ? body : undefined;
+  return enabled === undefined || typeof enabled === 'boolean'
+    ? body
+    : undefined;
 }
 
 export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
@@ -236,7 +272,11 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       enabled: true,
       disabledReason: null,
       previousSecretExpiresAt: null,
-      failures: { consecutive: 0, total: 1, lastFailureAt: '2026-11-30T08:12:00.000Z' },
+      failures: {
+        consecutive: 0,
+        total: 1,
+        lastFailureAt: '2026-11-30T08:12:00.000Z',
+      },
       version: 2,
       createdAt: SEEDED,
       updatedAt: '2026-11-20T10:00:00.000Z',
@@ -266,7 +306,11 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       enabled: false,
       disabledReason: 'consecutive_failures',
       previousSecretExpiresAt: null,
-      failures: { consecutive: 10, total: 12, lastFailureAt: '2026-12-02T16:40:00.000Z' },
+      failures: {
+        consecutive: 10,
+        total: 12,
+        lastFailureAt: '2026-12-02T16:40:00.000Z',
+      },
       version: 5,
       createdAt: '2026-11-16T09:00:00.000Z',
       updatedAt: '2026-12-02T16:40:00.000Z',
@@ -287,8 +331,16 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
     ...outcome,
   });
   const delivered = (number: number, startedAt: string) =>
-    attempt(number, startedAt, { result: 'delivered', statusCode: 200, responseExcerpt: 'ok' });
-  const failed = (number: number, startedAt: string, result: 'retry' | 'failed') =>
+    attempt(number, startedAt, {
+      result: 'delivered',
+      statusCode: 200,
+      responseExcerpt: 'ok',
+    });
+  const failed = (
+    number: number,
+    startedAt: string,
+    result: 'retry' | 'failed'
+  ) =>
     attempt(number, startedAt, {
       result,
       statusCode: 503,
@@ -374,7 +426,10 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       createdAt: '2026-11-30T14:00:00.000Z',
       updatedAt: '2026-12-02T16:40:00.000Z',
       attempts: [
-        attempt(12, '2026-12-02T16:39:50.000Z', { result: 'failed', errorClass: 'network' }),
+        attempt(12, '2026-12-02T16:39:50.000Z', {
+          result: 'failed',
+          errorClass: 'network',
+        }),
       ],
       due: false,
     },
@@ -440,9 +495,11 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
   function send(held: FakeSubscription): void {
     for (const delivery of deliveries) {
       if (delivery.subscriptionId !== held.id || !delivery.due) continue;
+      const { hostname } = new URL(held.url);
+      delivery.reads = (delivery.reads ?? 0) + 1;
+      if (hostname.startsWith('slow.') && delivery.reads < SLOW_READS) continue;
       delivery.due = false;
       const now = new Date().toISOString();
-      const { hostname } = new URL(held.url);
       const tried = hostname.endsWith('.invalid')
         ? attempt(1, now, { result: 'retry', errorClass: 'network' })
         : hostname.startsWith('failing.')
@@ -484,7 +541,10 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
     return undefined;
   }
 
-  const read = (operation: string, run: () => Response): AdministrationRoute => ({
+  const read = (
+    operation: string,
+    run: () => Response
+  ): AdministrationRoute => ({
     operation,
     security: false,
     params: {},
@@ -514,8 +574,10 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
     const limit = Number(query.get('limit') ?? '50');
     if (!(limit >= 1 && limit <= 200)) return badRequest();
     if (status !== null && !RESULTS.includes(status)) return badRequest();
-    const start = cursor === null ? 0 : Number(/^d(\d+)$/.exec(cursor)?.[1] ?? Number.NaN);
-    if (Number.isNaN(start)) return problem(400, 'invalid_cursor', 'Bad Request');
+    const start =
+      cursor === null ? 0 : Number(/^d(\d+)$/.exec(cursor)?.[1] ?? Number.NaN);
+    if (Number.isNaN(start))
+      return problem(400, 'invalid_cursor', 'Bad Request');
     const matching = deliveries.filter(
       (entry) =>
         entry.subscriptionId === held.id &&
@@ -525,8 +587,16 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
     const answer = json(200, {
       items: matching
         .slice(start, start + limit)
-        .map(({ subscriptionId: _subscriptionId, due: _due, ...shown }) => shown),
-      nextCursor: start + limit < matching.length ? `d${String(start + limit)}` : null,
+        .map(
+          ({
+            subscriptionId: _subscriptionId,
+            due: _due,
+            reads: _reads,
+            ...shown
+          }) => shown
+        ),
+      nextCursor:
+        start + limit < matching.length ? `d${String(start + limit)}` : null,
     });
     send(held);
     return answer;
@@ -555,11 +625,16 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
 
   function create(realmId: string, body: unknown): AdministrationRoute {
     const settings = settingsOf(body);
-    const eventTypes = (settings?.['eventTypes'] ?? 'all') as 'all' | readonly string[];
+    const eventTypes = (settings?.['eventTypes'] ?? 'all') as
+      | 'all'
+      | readonly string[];
     const categories = (settings?.['categories'] ?? []) as readonly Category[];
     const check = () => {
-      if (typeof settings?.['url'] !== 'string' || categories.length === 0) return badRequest();
-      return eventsRefusal(eventTypes, categories) === undefined ? undefined : badRequest();
+      if (typeof settings?.['url'] !== 'string' || categories.length === 0)
+        return badRequest();
+      return eventsRefusal(eventTypes, categories) === undefined
+        ? undefined
+        : badRequest();
     };
     return security('webhooks.create', {}, check, () => {
       const url = new URL(settings?.['url'] as string).href;
@@ -582,11 +657,20 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
         updatedAt: now,
       };
       subscriptions.unshift(added);
-      return json(201, { ...view(added), secret: newSecret() }, { etag: etagOf(added) });
+      return json(
+        201,
+        { ...view(added), secret: newSecret() },
+        { etag: etagOf(added) }
+      );
     });
   }
 
-  function update(realmId: string, id: string, body: unknown, headers: Headers) {
+  function update(
+    realmId: string,
+    id: string,
+    body: unknown,
+    headers: Headers
+  ) {
     const held = find(realmId, id);
     const patch = settingsOf(body);
     const check = () => {
@@ -598,7 +682,11 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       );
       if (events !== undefined) return events;
       const url = patch['url'];
-      if (typeof url === 'string' && new URL(url).href !== held.url && isRefused(url)) {
+      if (
+        typeof url === 'string' &&
+        new URL(url).href !== held.url &&
+        isRefused(url)
+      ) {
         return unprocessable('/url', DESTINATION_REFUSED);
       }
       return versionRefusal(headers, held);
@@ -607,13 +695,17 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       const changed = held as FakeSubscription;
       const { url, description, eventTypes, categories, enabled } = patch ?? {};
       if (url !== undefined) changed.url = new URL(url as string).href;
-      if (description !== undefined) changed.description = description as string | null;
-      if (eventTypes !== undefined) changed.eventTypes = eventTypes as 'all' | string[];
-      if (categories !== undefined) changed.categories = categories as Category[];
+      if (description !== undefined)
+        changed.description = description as string | null;
+      if (eventTypes !== undefined)
+        changed.eventTypes = eventTypes as 'all' | string[];
+      if (categories !== undefined)
+        changed.categories = categories as Category[];
       if (enabled !== undefined && enabled !== changed.enabled) {
         changed.enabled = enabled as boolean;
         changed.disabledReason = changed.enabled ? null : 'disabled_by_admin';
-        if (changed.enabled) changed.failures = { ...changed.failures, consecutive: 0 };
+        if (changed.enabled)
+          changed.failures = { ...changed.failures, consecutive: 0 };
       }
       touch(changed);
       return json(200, view(changed), { etag: etagOf(changed) });
@@ -622,20 +714,36 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
 
   function rotate(realmId: string, id: string, body: unknown) {
     const held = find(realmId, id);
-    const overlap = isObject(body) ? (body['overlapSeconds'] ?? OVERLAP_DEFAULT) : OVERLAP_DEFAULT;
+    const overlap = isObject(body)
+      ? (body['overlapSeconds'] ?? OVERLAP_DEFAULT)
+      : OVERLAP_DEFAULT;
     const check = () => {
-      if (typeof overlap !== 'number' || !(overlap >= 0 && overlap <= OVERLAP_MAX)) {
+      if (
+        typeof overlap !== 'number' ||
+        !(overlap >= 0 && overlap <= OVERLAP_MAX)
+      ) {
         return badRequest();
       }
       return held === undefined ? missing() : undefined;
     };
-    return security('webhooks.rotateSecret', { subscriptionId: id }, check, () => {
-      const rotated = held as FakeSubscription;
-      rotated.previousSecretExpiresAt =
-        overlap === 0 ? null : new Date(Date.now() + Number(overlap) * 1000).toISOString();
-      touch(rotated);
-      return json(200, { ...view(rotated), secret: newSecret() }, { etag: etagOf(rotated) });
-    });
+    return security(
+      'webhooks.rotateSecret',
+      { subscriptionId: id },
+      check,
+      () => {
+        const rotated = held as FakeSubscription;
+        rotated.previousSecretExpiresAt =
+          overlap === 0
+            ? null
+            : new Date(Date.now() + Number(overlap) * 1000).toISOString();
+        touch(rotated);
+        return json(
+          200,
+          { ...view(rotated), secret: newSecret() },
+          { etag: etagOf(rotated) }
+        );
+      }
+    );
   }
 
   function route(
@@ -652,7 +760,9 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       if (method === 'GET') {
         return read('webhooks.list', () =>
           json(200, {
-            items: subscriptions.filter((entry) => entry.realmId === realmId).map(readView),
+            items: subscriptions
+              .filter((entry) => entry.realmId === realmId)
+              .map(readView),
             nextCursor: null,
           })
         );
@@ -665,18 +775,25 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
     if (sub === undefined) {
       if (method === 'GET') {
         return read('webhooks.get', () =>
-          held === undefined ? missing() : json(200, readView(held), { etag: etagOf(held) })
+          held === undefined
+            ? missing()
+            : json(200, readView(held), { etag: etagOf(held) })
         );
       }
       if (method === 'PATCH') return update(realmId, id, body, headers);
       if (method !== 'DELETE') return undefined;
-      const check = () => (held === undefined ? missing() : versionRefusal(headers, held));
+      const check = () =>
+        held === undefined ? missing() : versionRefusal(headers, held);
       return security('webhooks.delete', params, check, () => {
-        subscriptions.splice(subscriptions.indexOf(held as FakeSubscription), 1);
+        subscriptions.splice(
+          subscriptions.indexOf(held as FakeSubscription),
+          1
+        );
         return new Response(null, { status: 204 });
       });
     }
-    if (sub === 'rotate-secret' && method === 'POST') return rotate(realmId, id, body);
+    if (sub === 'rotate-secret' && method === 'POST')
+      return rotate(realmId, id, body);
     if (sub === 'test' && method === 'POST') {
       return security('webhooks.test', params, exists, () => {
         const tested = held as FakeSubscription;
@@ -690,24 +807,38 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
         held === undefined ? missing() : history(held, query)
       );
     }
-    if (deliveryId === undefined || action !== 'redeliver' || method !== 'POST') return undefined;
+    if (deliveryId === undefined || action !== 'redeliver' || method !== 'POST')
+      return undefined;
     const again = () =>
-      deliveries.find((entry) => entry.id === deliveryId && entry.subscriptionId === held?.id);
-    const check = () => exists() ?? (again() === undefined ? missing() : undefined);
-    return security('webhooks.deliveries.redeliver', { ...params, deliveryId }, check, () => {
-      const delivery = again() as FakeDelivery;
-      if (held?.enabled !== true || delivery.status === 'pending') return conflict();
-      const now = new Date().toISOString();
-      Object.assign(delivery, {
-        status: 'pending',
-        attemptCount: 0,
-        nextAttemptAt: now,
-        finishedAt: null,
-        updatedAt: now,
-        due: true,
-      } satisfies Partial<FakeDelivery>);
-      return json(202, { deliveryId, eventId: delivery.eventId, nextAttemptAt: now });
-    });
+      deliveries.find(
+        (entry) => entry.id === deliveryId && entry.subscriptionId === held?.id
+      );
+    const check = () =>
+      exists() ?? (again() === undefined ? missing() : undefined);
+    return security(
+      'webhooks.deliveries.redeliver',
+      { ...params, deliveryId },
+      check,
+      () => {
+        const delivery = again() as FakeDelivery;
+        if (held?.enabled !== true || delivery.status === 'pending')
+          return conflict();
+        const now = new Date().toISOString();
+        Object.assign(delivery, {
+          status: 'pending',
+          attemptCount: 0,
+          nextAttemptAt: now,
+          finishedAt: null,
+          updatedAt: now,
+          due: true,
+        } satisfies Partial<FakeDelivery>);
+        return json(202, {
+          deliveryId,
+          eventId: delivery.eventId,
+          nextAttemptAt: now,
+        });
+      }
+    );
   }
 
   return { route };

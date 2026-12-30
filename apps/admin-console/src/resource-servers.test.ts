@@ -2,7 +2,10 @@ import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
-import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   CALENDAR_SERVER_ID,
   FILES_SERVER_ID,
@@ -11,7 +14,11 @@ import {
   REPORTS_SERVER_ID,
   TASKS_SERVER_ID,
 } from './testing/fake-resource-servers';
-import { ALAN_USER_ID, GRACE_USER_ID, MARY_USER_ID } from './testing/fake-users';
+import {
+  ALAN_USER_ID,
+  GRACE_USER_ID,
+  MARY_USER_ID,
+} from './testing/fake-users';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
 
@@ -26,7 +33,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * rejected is told by mail.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -34,7 +43,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** A resource server's version, as the fake realm names it in the page. */
 const versionOf = (html: string, id: string) => {
@@ -46,7 +58,10 @@ const versionOf = (html: string, id: string) => {
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -56,15 +71,22 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
   /** Start `operation`, expecting it refused at once, with no approval filed. */
-  const refusedAtOnce = async (operation: string, request: Record<string, unknown>) => {
+  const refusedAtOnce = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const asked = setup.realm.approvals().length;
     const answer = await post({ action: 'start', operation, request });
     expect(setup.realm.approvals(), operation).toHaveLength(asked);
@@ -81,15 +103,24 @@ describe('the resource server list', () => {
     expect(html).toContain('<title>Resource servers · Admin console</title>');
     expect(html).toContain('href="/resource-servers" aria-current="page"');
     expect(html).toContain(en.t('admin.resource-servers.queue.heading'));
-    expect(html).toContain(en.t('admin.resource-servers.queue.body', { count: 1 }));
+    expect(html).toContain(
+      en.t('admin.resource-servers.queue.body', { count: 1 })
+    );
     // The queue holds the pending one alone; the full list every state.
     const queue = html.slice(
       html.indexOf(en.t('admin.resource-servers.queue.list')),
       html.indexOf(en.t('admin.resource-servers.all.heading'))
     );
     expect(queue).toContain(`href="/resource-servers/${NOTES_SERVER_ID}"`);
-    expect(queue).not.toContain(`href="/resource-servers/${CALENDAR_SERVER_ID}"`);
-    for (const id of [NOTES_SERVER_ID, CALENDAR_SERVER_ID, FILES_SERVER_ID, TASKS_SERVER_ID]) {
+    expect(queue).not.toContain(
+      `href="/resource-servers/${CALENDAR_SERVER_ID}"`
+    );
+    for (const id of [
+      NOTES_SERVER_ID,
+      CALENDAR_SERVER_ID,
+      FILES_SERVER_ID,
+      TASKS_SERVER_ID,
+    ]) {
       expect(html, id).toContain(`href="/resource-servers/${id}"`);
     }
     // Each one's developer, named as the account screens name them, or an operator.
@@ -107,22 +138,30 @@ describe('the resource server list', () => {
   it('filters by status, and keeps the realm picked', async () => {
     const { page } = await signedIn();
     const rejected = await page('/resource-servers?status=rejected');
-    const list = rejected.slice(rejected.indexOf(en.t('admin.resource-servers.all.heading')));
+    const list = rejected.slice(
+      rejected.indexOf(en.t('admin.resource-servers.all.heading'))
+    );
     expect(list).toContain(`href="/resource-servers/${FILES_SERVER_ID}"`);
-    expect(list).not.toContain(`href="/resource-servers/${CALENDAR_SERVER_ID}"`);
+    expect(list).not.toContain(
+      `href="/resource-servers/${CALENDAR_SERVER_ID}"`
+    );
     expect(rejected).toContain('<option value="rejected" selected=""');
     // An unknown status filters nothing.
     const unknown = await page('/resource-servers?status=waiting');
     expect(unknown).toContain(`href="/resource-servers/${CALENDAR_SERVER_ID}"`);
     const acme = await page(`/resource-servers?realm=${TENANT_REALM_ID}`);
-    expect(acme).toContain(en.t('admin.resource-servers.queue.body', { count: 2 }));
+    expect(acme).toContain(
+      en.t('admin.resource-servers.queue.body', { count: 2 })
+    );
     expect(acme).toContain(
       `href="/resource-servers/${REPORTS_SERVER_ID}?realm=${TENANT_REALM_ID}"`
     );
     expect(acme).toContain(
       `href="/resource-servers/${INVOICES_SERVER_ID}?realm=${TENANT_REALM_ID}"`
     );
-    expect(acme).toContain(`href="/users/${MARY_USER_ID}?realm=${TENANT_REALM_ID}"`);
+    expect(acme).toContain(
+      `href="/users/${MARY_USER_ID}?realm=${TENANT_REALM_ID}"`
+    );
     expect(acme).toContain(`name="realm" value="${TENANT_REALM_ID}"`);
   });
 });
@@ -146,37 +185,63 @@ describe('a resource server’s page', () => {
       en.t('admin.resource-servers.scope.other-texts', { languages: 'de' })
     );
     expect(pending).toContain(en.t('admin.resource-servers.decision.pending'));
-    expect(pending).toContain(`>${en.t('admin.resource-servers.approve.open')}</button>`);
-    expect(pending).toContain(`>${en.t('admin.resource-servers.reject.open')}</button>`);
-    expect(pending).not.toContain(`>${en.t('admin.resource-servers.disable.open')}</button>`);
+    expect(pending).toContain(
+      `>${en.t('admin.resource-servers.approve.open')}</button>`
+    );
+    expect(pending).toContain(
+      `>${en.t('admin.resource-servers.reject.open')}</button>`
+    );
+    expect(pending).not.toContain(
+      `>${en.t('admin.resource-servers.disable.open')}</button>`
+    );
 
     const approved = await page(`/resource-servers/${CALENDAR_SERVER_ID}`);
     // The details' row says "Registered by" once, and the owner without saying it again.
-    expect(approved).toContain(`>${en.t('admin.resource-servers.owner.operator-alone')}<`);
-    expect(approved).not.toContain(en.t('admin.resource-servers.owner.operator'));
-    expect(pending.split(en.t('admin.resource-servers.owner.developer')).length - 1).toBe(1);
+    expect(approved).toContain(
+      `>${en.t('admin.resource-servers.owner.operator-alone')}<`
+    );
+    expect(approved).not.toContain(
+      en.t('admin.resource-servers.owner.operator')
+    );
+    expect(
+      pending.split(en.t('admin.resource-servers.owner.developer')).length - 1
+    ).toBe(1);
     expect(approved).toContain('RS256');
-    expect(approved).toContain(`>${en.t('admin.resource-servers.disable.open')}</button>`);
-    expect(approved).not.toContain(`>${en.t('admin.resource-servers.reject.open')}</button>`);
+    expect(approved).toContain(
+      `>${en.t('admin.resource-servers.disable.open')}</button>`
+    );
+    expect(approved).not.toContain(
+      `>${en.t('admin.resource-servers.reject.open')}</button>`
+    );
     // The picker lists the realm's clients this one is not open to yet.
     expect(approved).toContain('billing-portal');
 
     const disabled = await page(`/resource-servers/${TASKS_SERVER_ID}`);
-    expect(disabled).toContain(`>${en.t('admin.resource-servers.approve.open')}</button>`);
+    expect(disabled).toContain(
+      `>${en.t('admin.resource-servers.approve.open')}</button>`
+    );
 
     // Another realm's, and one that is no resource server's id, are not found.
     for (const path of [
       `/resource-servers/${REPORTS_SERVER_ID}`,
       '/resource-servers/not-a-resource-server',
     ]) {
-      expect(await page(path), path).toContain(en.t('admin.resource-servers.not-found.heading'));
+      expect(await page(path), path).toContain(
+        en.t('admin.resource-servers.not-found.heading')
+      );
     }
   });
 
   it('approves a pending one with a diff and a passkey approval, and its developer is told', async () => {
     const { page, post, runApproved, refusedAtOnce, realm } = await signedIn();
-    const etag = versionOf(await page(`/resource-servers/${NOTES_SERVER_ID}`), NOTES_SERVER_ID);
-    const path = { realmId: OPERATOR_REALM_ID, resourceServerId: NOTES_SERVER_ID };
+    const etag = versionOf(
+      await page(`/resource-servers/${NOTES_SERVER_ID}`),
+      NOTES_SERVER_ID
+    );
+    const path = {
+      realmId: OPERATOR_REALM_ID,
+      resourceServerId: NOTES_SERVER_ID,
+    };
     const body = { status: 'approved' };
     expect(
       await post({
@@ -190,11 +255,20 @@ describe('a resource server’s page', () => {
         etag,
         class: 'security',
         approvalRequired: true,
-        changes: [{ path: 'status', before: 'pending', after: 'approved', direction: 'loosening' }],
+        changes: [
+          {
+            path: 'status',
+            before: 'pending',
+            after: 'approved',
+            direction: 'loosening',
+          },
+        ],
       },
     });
     // No approval is filed for a save that names no version.
-    expect(await refusedAtOnce('resourceServers.update', { path, body })).toMatchObject({
+    expect(
+      await refusedAtOnce('resourceServers.update', { path, body })
+    ).toMatchObject({
       kind: 'refused',
       status: 428,
     });
@@ -204,7 +278,10 @@ describe('a resource server’s page', () => {
         operation: 'resourceServers.update',
         request: { path, headers: { 'if-match': etag }, body },
       })
-    ).toMatchObject({ kind: 'approval', approval: { title: 'Change a resource server' } });
+    ).toMatchObject({
+      kind: 'approval',
+      approval: { title: 'Change a resource server' },
+    });
     expect(realm.reviewNotices()).toEqual([]);
     expect(
       await runApproved('resourceServers.update', {
@@ -212,7 +289,11 @@ describe('a resource server’s page', () => {
         headers: { 'if-match': etag },
         body,
       })
-    ).toMatchObject({ kind: 'done', status: 200, data: { status: 'approved' } });
+    ).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { status: 'approved' },
+    });
     expect(realm.reviewNotices()).toEqual([
       {
         realmId: OPERATOR_REALM_ID,
@@ -221,10 +302,18 @@ describe('a resource server’s page', () => {
         outcome: 'approved',
       },
     ]);
-    const shown = await page(`/resource-servers/${NOTES_SERVER_ID}?done=approved`);
-    expect(shown).toContain(escaped(en.t('admin.resource-servers.done.approved')));
-    expect(shown).toContain(`>${en.t('admin.resource-servers.disable.open')}</button>`);
-    expect(await page('/resource-servers')).toContain(en.t('admin.resource-servers.queue.empty'));
+    const shown = await page(
+      `/resource-servers/${NOTES_SERVER_ID}?done=approved`
+    );
+    expect(shown).toContain(
+      escaped(en.t('admin.resource-servers.done.approved'))
+    );
+    expect(shown).toContain(
+      `>${en.t('admin.resource-servers.disable.open')}</button>`
+    );
+    expect(await page('/resource-servers')).toContain(
+      en.t('admin.resource-servers.queue.empty')
+    );
     // The version it named moved.
     expect(
       await refusedAtOnce('resourceServers.update', {
@@ -237,15 +326,24 @@ describe('a resource server’s page', () => {
 
   it('rejects a pending one, and its developer is told; an operator’s is disabled with no mail', async () => {
     const { page, runApproved, realm } = await signedIn();
-    const acmePage = await page(`/resource-servers/${REPORTS_SERVER_ID}?realm=${TENANT_REALM_ID}`);
+    const acmePage = await page(
+      `/resource-servers/${REPORTS_SERVER_ID}?realm=${TENANT_REALM_ID}`
+    );
     const rejected = await runApproved('resourceServers.update', {
       path: { realmId: TENANT_REALM_ID, resourceServerId: REPORTS_SERVER_ID },
       headers: { 'if-match': versionOf(acmePage, REPORTS_SERVER_ID) },
       body: { status: 'rejected' },
     });
-    expect(rejected).toMatchObject({ kind: 'done', status: 200, data: { status: 'rejected' } });
+    expect(rejected).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { status: 'rejected' },
+    });
     const disabled = await runApproved('resourceServers.update', {
-      path: { realmId: OPERATOR_REALM_ID, resourceServerId: CALENDAR_SERVER_ID },
+      path: {
+        realmId: OPERATOR_REALM_ID,
+        resourceServerId: CALENDAR_SERVER_ID,
+      },
       headers: {
         'if-match': versionOf(
           await page(`/resource-servers/${CALENDAR_SERVER_ID}`),
@@ -254,7 +352,11 @@ describe('a resource server’s page', () => {
       },
       body: { status: 'disabled' },
     });
-    expect(disabled).toMatchObject({ kind: 'done', status: 200, data: { status: 'disabled' } });
+    expect(disabled).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { status: 'disabled' },
+    });
     expect(realm.reviewNotices()).toEqual([
       {
         realmId: TENANT_REALM_ID,
@@ -271,11 +373,22 @@ describe('a resource server’s page', () => {
       await page(`/resource-servers/${CALENDAR_SERVER_ID}`),
       CALENDAR_SERVER_ID
     );
-    const path = { realmId: OPERATOR_REALM_ID, resourceServerId: CALENDAR_SERVER_ID };
+    const path = {
+      realmId: OPERATOR_REALM_ID,
+      resourceServerId: CALENDAR_SERVER_ID,
+    };
     const body = {
       scopes: [
-        { scope: 'calendar:read', text: { en: 'See your calendar' }, sensitive: false },
-        { scope: 'calendar:write', text: { en: 'Change your calendar' }, sensitive: true },
+        {
+          scope: 'calendar:read',
+          text: { en: 'See your calendar' },
+          sensitive: false,
+        },
+        {
+          scope: 'calendar:write',
+          text: { en: 'Change your calendar' },
+          sensitive: true,
+        },
       ],
       clients: 'any_client',
       name: 'Calendar',
@@ -311,27 +424,43 @@ describe('a resource server’s page', () => {
       })
     ).toMatchObject({ kind: 'refused', status: 400 });
     expect(
-      await runApproved('resourceServers.update', { path, headers: { 'if-match': etag }, body })
+      await runApproved('resourceServers.update', {
+        path,
+        headers: { 'if-match': etag },
+        body,
+      })
     ).toMatchObject({
       kind: 'done',
       status: 200,
       data: { clients: 'any_client', name: 'Calendar' },
     });
-    const shown = await page(`/resource-servers/${CALENDAR_SERVER_ID}?done=updated`);
+    const shown = await page(
+      `/resource-servers/${CALENDAR_SERVER_ID}?done=updated`
+    );
     expect(shown).toContain(en.t('admin.resource-servers.done.updated'));
     expect(shown).toContain('calendar:write');
   });
 
   it('deletes one once approved, with the version read', async () => {
     const { page, post, runApproved } = await signedIn();
-    const etag = versionOf(await page(`/resource-servers/${FILES_SERVER_ID}`), FILES_SERVER_ID);
+    const etag = versionOf(
+      await page(`/resource-servers/${FILES_SERVER_ID}`),
+      FILES_SERVER_ID
+    );
     const request = {
       path: { realmId: OPERATOR_REALM_ID, resourceServerId: FILES_SERVER_ID },
       headers: { 'if-match': etag },
     };
     expect(
-      await post({ action: 'start', operation: 'resourceServers.delete', request })
-    ).toMatchObject({ kind: 'approval', approval: { title: 'Delete a resource server' } });
+      await post({
+        action: 'start',
+        operation: 'resourceServers.delete',
+        request,
+      })
+    ).toMatchObject({
+      kind: 'approval',
+      approval: { title: 'Delete a resource server' },
+    });
     expect(await runApproved('resourceServers.delete', request)).toMatchObject({
       kind: 'done',
       status: 204,

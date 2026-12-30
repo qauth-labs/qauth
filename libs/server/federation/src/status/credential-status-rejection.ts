@@ -86,7 +86,8 @@ export type CredentialStatusRejectionReason =
  * two must never be allowed to drift apart, because the moment they differ the
  * status path becomes distinguishable from the trust path.
  */
-export const CREDENTIAL_STATUS_REJECTION_MESSAGE = ISSUER_TRUST_REJECTION_MESSAGE;
+export const CREDENTIAL_STATUS_REJECTION_MESSAGE =
+  ISSUER_TRUST_REJECTION_MESSAGE;
 
 /**
  * Build the one refusal the credential-status path is allowed to throw (#297).

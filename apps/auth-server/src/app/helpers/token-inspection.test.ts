@@ -18,7 +18,10 @@ import {
  * `null`, "not issued by this realm", and nothing of it.
  */
 
-const REALM = { id: '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a41', issuer: 'https://id.example.com' };
+const REALM = {
+  id: '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a41',
+  issuer: 'https://id.example.com',
+};
 const SESSION_ID = '0199f2b4-7c3e-7a51-9d2b-3a6c8e1f0a42';
 const NOW = Math.floor(Date.now() / 1000);
 
@@ -31,8 +34,14 @@ interface SigningKey {
 }
 
 async function signingKey(kid: string): Promise<SigningKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES384', { extractable: true });
-  return { kid, privateKey, publicJwk: { ...(await exportJWK(publicKey)), kid } };
+  const { privateKey, publicKey } = await generateKeyPair('ES384', {
+    extractable: true,
+  });
+  return {
+    kid,
+    privateKey,
+    publicJwk: { ...(await exportJWK(publicKey)), kid },
+  };
 }
 
 function keyRow(
@@ -60,7 +69,11 @@ async function sign(
 ): Promise<string> {
   const kid = header.kid === null ? undefined : (header.kid ?? key.kid);
   return new SignJWT(claims)
-    .setProtectedHeader({ alg: 'ES384', typ: header.typ ?? 'at+jwt', ...(kid ? { kid } : {}) })
+    .setProtectedHeader({
+      alg: 'ES384',
+      typ: header.typ ?? 'at+jwt',
+      ...(kid ? { kid } : {}),
+    })
     .sign(key.privateKey);
 }
 
@@ -82,10 +95,14 @@ function accessClaims(overrides: JWTPayload = {}): JWTPayload {
 function stubServer(options: {
   keys: ReturnType<typeof keyRow>[];
   revokedJtis?: readonly string[];
-  session?: { revokedAt: number | null; revokedReason?: string | null } | undefined;
+  session?:
+    | { revokedAt: number | null; revokedReason?: string | null }
+    | undefined;
 }) {
   const findById = vi.fn(async () =>
-    options.session === undefined ? undefined : { id: SESSION_ID, ...options.session }
+    options.session === undefined
+      ? undefined
+      : { id: SESSION_ID, ...options.session }
   );
   const fastify = {
     repositories: {
@@ -94,7 +111,11 @@ function stubServer(options: {
     },
     redis: {
       exists: vi.fn(async (key: string) =>
-        (options.revokedJtis ?? []).some((jti) => key === `revoked-access-token:${jti}`) ? 1 : 0
+        (options.revokedJtis ?? []).some(
+          (jti) => key === `revoked-access-token:${jti}`
+        )
+          ? 1
+          : 0
       ),
     },
   } as unknown as FastifyInstance;
@@ -119,11 +140,20 @@ describe('inspectRealmToken', () => {
       keys: [keyRow(active, 'active')],
       session: { revokedAt: null },
     });
-    const inspection = await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()));
+    const inspection = await inspectRealmToken(
+      fastify,
+      REALM,
+      await sign(active, accessClaims())
+    );
 
     expect(inspection).toEqual({
       tokenType: 'access_token',
-      key: { kid: 'key-active', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+      key: {
+        kid: 'key-active',
+        algorithm: 'ES384',
+        purpose: 'token_signing',
+        state: 'active',
+      },
       subject: 'user-1',
       clientId: 'app',
       audience: ['https://api.example.com'],
@@ -144,17 +174,31 @@ describe('inspectRealmToken', () => {
       revokedJtis: ['jti-1'],
       session: { revokedAt: Date.now(), revokedReason: 'admin' },
     });
-    const inspection = await inspectRealmToken(fastify, REALM, await sign(retired, accessClaims()));
+    const inspection = await inspectRealmToken(
+      fastify,
+      REALM,
+      await sign(retired, accessClaims())
+    );
 
     expect(inspection?.key.state).toBe('retired');
-    expect(inspection?.revocation).toEqual({ token: true, session: true, key: true });
+    expect(inspection?.revocation).toEqual({
+      token: true,
+      session: true,
+      key: true,
+    });
   });
 
   it('shows a key retired in a rotation as retired, still verifying inside its window', async () => {
     const { fastify } = stubServer({
-      keys: [keyRow(retired, 'retired', 'token_signing', Date.now() + 86_400_000)],
+      keys: [
+        keyRow(retired, 'retired', 'token_signing', Date.now() + 86_400_000),
+      ],
     });
-    const inspection = await inspectRealmToken(fastify, REALM, await sign(retired, accessClaims()));
+    const inspection = await inspectRealmToken(
+      fastify,
+      REALM,
+      await sign(retired, accessClaims())
+    );
 
     expect(inspection?.key.state).toBe('retired');
     expect(inspection?.revocation.key).toBe(false);
@@ -162,7 +206,11 @@ describe('inspectRealmToken', () => {
 
   it('shows a token signed by a next key as one no key of the realm verifies yet', async () => {
     const { fastify } = stubServer({ keys: [keyRow(active, 'next')] });
-    const inspection = await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()));
+    const inspection = await inspectRealmToken(
+      fastify,
+      REALM,
+      await sign(active, accessClaims())
+    );
 
     expect(inspection?.key.state).toBe('next');
     expect(inspection?.revocation.key).toBe(true);
@@ -173,7 +221,11 @@ describe('inspectRealmToken', () => {
       keys: [keyRow(active, 'active')],
       session: { revokedAt: Date.now(), revokedReason: 'idle' },
     });
-    const inspection = await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()));
+    const inspection = await inspectRealmToken(
+      fastify,
+      REALM,
+      await sign(active, accessClaims())
+    );
 
     expect(inspection?.revocation.session).toBe(false);
   });
@@ -186,18 +238,26 @@ describe('inspectRealmToken', () => {
     const admit = vi.fn(async () => false);
     const token = await sign(active, accessClaims());
 
-    expect(await inspectRealmToken(fastify, REALM, token, { admit })).toBeNull();
+    expect(
+      await inspectRealmToken(fastify, REALM, token, { admit })
+    ).toBeNull();
     expect(admit).toHaveBeenCalledWith('app');
     expect(fastify.redis.exists).not.toHaveBeenCalled();
     expect(findById).not.toHaveBeenCalled();
 
     admit.mockResolvedValue(true);
-    expect(await inspectRealmToken(fastify, REALM, token, { admit })).not.toBeNull();
+    expect(
+      await inspectRealmToken(fastify, REALM, token, { admit })
+    ).not.toBeNull();
   });
 
   it('shows a key retired in an emergency as compromised and retired', async () => {
     const { fastify } = stubServer({ keys: [keyRow(active, 'compromised')] });
-    const inspection = await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()));
+    const inspection = await inspectRealmToken(
+      fastify,
+      REALM,
+      await sign(active, accessClaims())
+    );
 
     expect(inspection?.key.state).toBe('compromised');
     expect(inspection?.revocation.key).toBe(true);
@@ -205,7 +265,10 @@ describe('inspectRealmToken', () => {
 
   it('reads an expired token after its signature verifies, and says it expired', async () => {
     const { fastify } = stubServer({ keys: [keyRow(active, 'active')] });
-    const token = await sign(active, accessClaims({ iat: NOW - 7200, exp: NOW - 3600 }));
+    const token = await sign(
+      active,
+      accessClaims({ iat: NOW - 7200, exp: NOW - 3600 })
+    );
     const inspection = await inspectRealmToken(fastify, REALM, token);
 
     expect(inspection?.expired).toBe(true);
@@ -217,7 +280,12 @@ describe('inspectRealmToken', () => {
       keys: [keyRow(active, 'active')],
       session: { revokedAt: null },
     });
-    const claims = accessClaims({ aud: 'app', azp: 'app', client_id: undefined, scope: undefined });
+    const claims = accessClaims({
+      aud: 'app',
+      azp: 'app',
+      client_id: undefined,
+      scope: undefined,
+    });
     const inspection = await inspectRealmToken(
       fastify,
       REALM,
@@ -226,7 +294,11 @@ describe('inspectRealmToken', () => {
 
     expect(inspection?.tokenType).toBe('id_token');
     expect(inspection?.clientId).toBe('app');
-    expect(inspection?.revocation).toEqual({ token: null, session: false, key: false });
+    expect(inspection?.revocation).toEqual({
+      token: null,
+      session: false,
+      key: false,
+    });
   });
 
   it('answers null, and reads no session, for a token another issuer’s key signed', async () => {
@@ -245,16 +317,29 @@ describe('inspectRealmToken', () => {
 
   it('answers null for a token the realm’s key signed under another issuer', async () => {
     const { fastify } = stubServer({ keys: [keyRow(active, 'active')] });
-    const token = await sign(active, accessClaims({ iss: 'https://other.example.com' }));
+    const token = await sign(
+      active,
+      accessClaims({ iss: 'https://other.example.com' })
+    );
 
     expect(await inspectRealmToken(fastify, REALM, token)).toBeNull();
-    expect(await inspectRealmToken(fastify, { ...REALM, issuer: null }, token)).toBeNull();
+    expect(
+      await inspectRealmToken(fastify, { ...REALM, issuer: null }, token)
+    ).toBeNull();
   });
 
   it('answers null for a key of another purpose, and for a plain ML-DSA header no key of that purpose has', async () => {
-    const { fastify } = stubServer({ keys: [keyRow(active, 'active', 'event_signing')] });
+    const { fastify } = stubServer({
+      keys: [keyRow(active, 'active', 'event_signing')],
+    });
 
-    expect(await inspectRealmToken(fastify, REALM, await sign(active, accessClaims()))).toBeNull();
+    expect(
+      await inspectRealmToken(
+        fastify,
+        REALM,
+        await sign(active, accessClaims())
+      )
+    ).toBeNull();
   });
 
   it('answers null for what is no compact JWS, an unsupported alg or an over-long token', async () => {
@@ -282,7 +367,9 @@ describe('inspectRealmToken', () => {
     });
     const token = await sign(active, accessClaims(), { kid: null });
 
-    expect((await inspectRealmToken(fastify, REALM, token))?.key.kid).toBe('key-active');
+    expect((await inspectRealmToken(fastify, REALM, token))?.key.kid).toBe(
+      'key-active'
+    );
   });
 });
 

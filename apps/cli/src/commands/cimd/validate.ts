@@ -45,7 +45,9 @@ export interface CimdValidation {
 }
 
 /** Validate `url` without a server: the rules that need no realm's policy. */
-export async function validateWithoutServer(url: string): Promise<CimdValidation> {
+export async function validateWithoutServer(
+  url: string
+): Promise<CimdValidation> {
   const findings = await localFindings(url);
   return { verdict: cimdVerdict(findings), findings };
 }
@@ -58,24 +60,35 @@ async function localFindings(url: string): Promise<CimdFinding[]> {
   // No server, so no REDIRECT_URI_CUSTOM_SCHEMES: a bare custom scheme the
   // deployment may list is refused here, as a deployment that lists none
   // refuses it.
-  return cimdDocumentFindings(url, fetched.json, { allowedRedirectSchemes: [] }).findings.map(
-    toCimdFinding
-  );
+  return cimdDocumentFindings(url, fetched.json, {
+    allowedRedirectSchemes: [],
+  }).findings.map(toCimdFinding);
 }
 
 const SEVERITIES: ReadonlySet<string> = new Set(['error', 'warning', 'info']);
-const VERDICTS: ReadonlySet<string> = new Set(['accepted', 'refused', 'unavailable']);
+const VERDICTS: ReadonlySet<string> = new Set([
+  'accepted',
+  'refused',
+  'unavailable',
+]);
 
 /** `value` as a validation, if it is one; the admin API's answer is checked, not trusted. */
 function asValidation(value: unknown): CimdValidation | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const { verdict, findings } = value as Record<string, unknown>;
-  if (typeof verdict !== 'string' || !VERDICTS.has(verdict) || !Array.isArray(findings)) {
+  if (
+    typeof verdict !== 'string' ||
+    !VERDICTS.has(verdict) ||
+    !Array.isArray(findings)
+  ) {
     return undefined;
   }
   const valid = findings.every((entry: unknown) => {
     if (typeof entry !== 'object' || entry === null) return false;
-    const { code, severity, field, message, hint } = entry as Record<string, unknown>;
+    const { code, severity, field, message, hint } = entry as Record<
+      string,
+      unknown
+    >;
     return (
       typeof code === 'string' &&
       typeof severity === 'string' &&
@@ -102,7 +115,10 @@ async function validateThroughRealm(
     body: { url },
   });
   if (response.status !== 200) {
-    throw new AdminApiError(problemOf(response.status, response.text), 'The validation');
+    throw new AdminApiError(
+      problemOf(response.status, response.text),
+      'The validation'
+    );
   }
   let parsed: unknown;
   try {
@@ -112,7 +128,9 @@ async function validateThroughRealm(
   }
   const validation = asValidation(parsed);
   if (validation === undefined) {
-    throw new CliError('The admin API answered something that is not a validation.');
+    throw new CliError(
+      'The admin API answered something that is not a validation.'
+    );
   }
   return validation;
 }
@@ -144,7 +162,9 @@ export const validateCommand: Command = {
   ].join('\n'),
 
   async run(args, runtime) {
-    const { values, positionals } = parseCommandLine(args, FLAGS, ['the URL of the document']);
+    const { values, positionals } = parseCommandLine(args, FLAGS, [
+      'the URL of the document',
+    ]);
     const url = positionals[0] ?? '';
     const json = switchFlag(values, 'json');
     let validation: CimdValidation;
@@ -154,9 +174,13 @@ export const validateCommand: Command = {
       validation = await validateThroughRealm(url, realmId, values, runtime);
       throughRealm = true;
     } else {
-      const remote = Object.keys(REMOTE_FLAGS).find((flag) => values[flag] !== undefined);
+      const remote = Object.keys(REMOTE_FLAGS).find(
+        (flag) => values[flag] !== undefined
+      );
       if (remote !== undefined) {
-        throw new UsageError(`--${remote} is for the admin API: give --realm with it.`);
+        throw new UsageError(
+          `--${remote} is for the admin API: give --realm with it.`
+        );
       }
       validation = await validateWithoutServer(url);
       throughRealm = false;

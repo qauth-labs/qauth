@@ -70,7 +70,8 @@ const FONT_STYLESHEETS = [
 const FONT_FACE_RULE = /@font-face\s*\{([^}]*)\}/g;
 
 /** The woff2 source of a rule: the file beside the stylesheet, and its format. */
-const WOFF2_SOURCE = /url\(\.\/files\/([a-z0-9-]+)\.woff2\)\s*format\('(woff2(?:-variations)?)'\)/;
+const WOFF2_SOURCE =
+  /url\(\.\/files\/([a-z0-9-]+)\.woff2\)\s*format\('(woff2(?:-variations)?)'\)/;
 
 /** The rule's `src` declaration, which the served one replaces. */
 const SRC_DECLARATION = /\bsrc\s*:[^;]*;/;
@@ -98,7 +99,8 @@ interface UiAssetSources {
  */
 export function uiAssetSources(moduleFile: string): UiAssetSources {
   if (!moduleFile.endsWith('.ts')) {
-    const copy = (specifier: string) => join(dirname(moduleFile), 'ui-assets', specifier);
+    const copy = (specifier: string) =>
+      join(dirname(moduleFile), 'ui-assets', specifier);
     return {
       themeCss: copy('@qauth-labs/ui/theme.css'),
       baseCss: copy('@qauth-labs/ui/base.css'),
@@ -119,20 +121,34 @@ export function uiAssetSources(moduleFile: string): UiAssetSources {
  * Read the design system's files and build the set: the stylesheet's served
  * name, and every file by its served name.
  */
-function buildUiAssets(): { stylesheet: string; files: ReadonlyMap<string, UiAsset> } {
+function buildUiAssets(): {
+  stylesheet: string;
+  files: ReadonlyMap<string, UiAsset>;
+} {
   const { themeCss, baseCss, fontStylesheet } = uiAssetSources(__filename);
 
   const files = new Map<string, UiAsset>();
   const fontFaces: string[] = [];
   for (const specifier of FONT_STYLESHEETS) {
     const stylesheet = fontStylesheet(specifier);
-    for (const [, declarations] of readFileSync(stylesheet, 'utf8').matchAll(FONT_FACE_RULE)) {
-      const source = declarations === undefined ? null : WOFF2_SOURCE.exec(declarations);
-      if (declarations === undefined || source === null || !SRC_DECLARATION.test(declarations)) {
-        throw new Error(`${specifier}: an @font-face rule with no woff2 source`);
+    for (const [, declarations] of readFileSync(stylesheet, 'utf8').matchAll(
+      FONT_FACE_RULE
+    )) {
+      const source =
+        declarations === undefined ? null : WOFF2_SOURCE.exec(declarations);
+      if (
+        declarations === undefined ||
+        source === null ||
+        !SRC_DECLARATION.test(declarations)
+      ) {
+        throw new Error(
+          `${specifier}: an @font-face rule with no woff2 source`
+        );
       }
       const [, file, format] = source;
-      const body = readFileSync(join(dirname(stylesheet), 'files', `${file}.woff2`));
+      const body = readFileSync(
+        join(dirname(stylesheet), 'files', `${file}.woff2`)
+      );
       const served = `${file}-${contentHash(body)}.woff2`;
       files.set(served, { body, contentType: 'font/woff2' });
       fontFaces.push(
@@ -140,7 +156,8 @@ function buildUiAssets(): { stylesheet: string; files: ReadonlyMap<string, UiAss
       );
     }
   }
-  if (fontFaces.length === 0) throw new Error('the design system names no font files');
+  if (fontFaces.length === 0)
+    throw new Error('the design system names no font files');
 
   const css = [
     "/* QAuth /ui pages: the design system (@qauth-labs/ui) and the pages' own rules. */",
@@ -150,7 +167,10 @@ function buildUiAssets(): { stylesheet: string; files: ReadonlyMap<string, UiAss
     UI_PAGE_CSS,
   ].join('\n');
   const stylesheet = `qauth-${contentHash(css)}.css`;
-  files.set(stylesheet, { body: Buffer.from(css, 'utf8'), contentType: 'text/css; charset=utf-8' });
+  files.set(stylesheet, {
+    body: Buffer.from(css, 'utf8'),
+    contentType: 'text/css; charset=utf-8',
+  });
   for (const name of files.keys()) {
     if (!UI_ASSET_NAME.test(name) || name.length > UI_ASSET_NAME_MAX_LENGTH) {
       throw new Error(`${name}: a /ui asset name the asset route would refuse`);
@@ -167,7 +187,9 @@ export const UI_STYLESHEET_URL = `${UI_ASSETS_PREFIX}${UI_ASSETS.stylesheet}`;
 /** The served names of the set, the stylesheet's first. */
 export const UI_ASSET_FILES: readonly string[] = [
   UI_ASSETS.stylesheet,
-  ...[...UI_ASSETS.files.keys()].filter((name) => name !== UI_ASSETS.stylesheet),
+  ...[...UI_ASSETS.files.keys()].filter(
+    (name) => name !== UI_ASSETS.stylesheet
+  ),
 ];
 
 /**

@@ -30,7 +30,12 @@ const SETTINGS: readonly string[] = [KEY_ID_VARIABLE, REGION_VARIABLE];
 const PREFIX = 'KEK_AWS_';
 
 /** The variables of the default provider, which this one does not read. */
-const LOCAL_KEK_VARIABLES = ['KEK', 'KEK_PATH', 'KEK_PREVIOUS', 'KEK_PREVIOUS_PATH'];
+const LOCAL_KEK_VARIABLES = [
+  'KEK',
+  'KEK_PATH',
+  'KEK_PREVIOUS',
+  'KEK_PREVIOUS_PATH',
+];
 
 /** What {@link readAwsKmsSettings} returns. */
 export interface AwsKmsSettings {
@@ -75,7 +80,9 @@ export function readAwsKmsSettings(
   const unknown = Object.keys(env)
     .filter(
       (name) =>
-        name.startsWith(PREFIX) && !SETTINGS.includes(name) && setting(env, name) !== undefined
+        name.startsWith(PREFIX) &&
+        !SETTINGS.includes(name) &&
+        setting(env, name) !== undefined
     )
     .sort();
   if (unknown.length > 0) {

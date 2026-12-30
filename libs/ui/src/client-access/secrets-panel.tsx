@@ -70,11 +70,15 @@ export function ClientSecretsPanel({
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | undefined>(undefined);
   // The one-time value of a new secret; never kept beyond the reveal.
-  const [added, setAdded] = useState<{ readonly secret: string | undefined } | null>(null);
+  const [added, setAdded] = useState<{
+    readonly secret: string | undefined;
+  } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
-  const [confirmRetire, setConfirmRetire] = useState<ClientSecretRow | null>(null);
+  const [confirmRetire, setConfirmRetire] = useState<ClientSecretRow | null>(
+    null
+  );
   const [retiring, setRetiring] = useState<string | null>(null);
   const [retireError, setRetireError] = useState<string | undefined>(undefined);
 
@@ -85,7 +89,9 @@ export function ClientSecretsPanel({
     event.preventDefault();
     const trimmed = label.trim();
     if (trimmed.length > CLIENT_SECRET_LABEL_MAX) {
-      setAddError(t('ui.client-secrets.label-too-long', { max: CLIENT_SECRET_LABEL_MAX }));
+      setAddError(
+        t('ui.client-secrets.label-too-long', { max: CLIENT_SECRET_LABEL_MAX })
+      );
       return;
     }
     // The server refuses these too; checked here, the form says why.
@@ -129,7 +135,9 @@ export function ClientSecretsPanel({
       <p className="text-body mb-4 text-sm">{t('ui.client-secrets.intro')}</p>
 
       {state.status === 'loading' ? (
-        <p className="text-muted-foreground text-sm">{t('ui.client-secrets.loading')}</p>
+        <p className="text-muted-foreground text-sm">
+          {t('ui.client-secrets.loading')}
+        </p>
       ) : null}
 
       {state.status === 'error' ? (
@@ -142,7 +150,9 @@ export function ClientSecretsPanel({
       ) : null}
 
       {state.status === 'ready' && secrets.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t('ui.client-secrets.none')}</p>
+        <p className="text-muted-foreground text-sm">
+          {t('ui.client-secrets.none')}
+        </p>
       ) : null}
 
       {secrets.length > 0 ? (
@@ -158,7 +168,9 @@ export function ClientSecretsPanel({
               className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3"
             >
               <div className="min-w-0 flex-1 basis-48">
-                <p className="text-foreground text-sm font-medium wrap-anywhere">{secret.label}</p>
+                <p className="text-foreground text-sm font-medium wrap-anywhere">
+                  {secret.label}
+                </p>
                 <p className="text-muted-foreground mt-0.5 text-xs">
                   {t('ui.client-secrets.times', {
                     created: time(secret.createdAt),
@@ -167,12 +179,16 @@ export function ClientSecretsPanel({
                 </p>
               </div>
               {readOnly ? null : only ? (
-                <p className="text-muted-foreground text-xs">{t('ui.client-secrets.only')}</p>
+                <p className="text-muted-foreground text-xs">
+                  {t('ui.client-secrets.only')}
+                </p>
               ) : (
                 <Button
                   type="button"
                   variant="outline"
-                  aria-label={t('ui.client-secrets.retire-label', { label: secret.label })}
+                  aria-label={t('ui.client-secrets.retire-label', {
+                    label: secret.label,
+                  })}
                   disabled={retiring !== null}
                   onClick={() => {
                     setRetireError(undefined);
@@ -202,7 +218,11 @@ export function ClientSecretsPanel({
             {t('ui.client-secrets.full')}
           </p>
         ) : (
-          <form onSubmit={(event) => void handleAdd(event)} noValidate className="space-y-3">
+          <form
+            onSubmit={(event) => void handleAdd(event)}
+            noValidate
+            className="space-y-3"
+          >
             {addError ? (
               <p
                 role="alert"
@@ -228,7 +248,9 @@ export function ClientSecretsPanel({
             </FormField>
             <div className="flex justify-end">
               <Button ref={addButton} type="submit" disabled={adding}>
-                {adding ? t('ui.client-secrets.adding') : t('ui.client-secrets.add')}
+                {adding
+                  ? t('ui.client-secrets.adding')
+                  : t('ui.client-secrets.add')}
               </Button>
             </div>
           </form>

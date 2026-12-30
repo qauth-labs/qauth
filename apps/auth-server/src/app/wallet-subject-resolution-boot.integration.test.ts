@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { bootAuthServer, generateJwtPem, REQUIRED_TEST_ENVIRONMENT } from '../testing/e2e-harness';
+import {
+  bootAuthServer,
+  generateJwtPem,
+  REQUIRED_TEST_ENVIRONMENT,
+} from '../testing/e2e-harness';
 
 /**
  * The subject-resolution BOOT gate, through a REAL auth-server (issue #379 D2,
@@ -79,9 +83,9 @@ describe('subject-resolution boot gate (#379 D2)', () => {
     // D2 put the gate in `app.ts` instead of behind a boolean option threaded
     // into `createConfiguredProviders` precisely so this text reaches the
     // operator intact.
-    await expect(bootAuthServer(await walletEnvironment(), NO_DATABASE)).rejects.toThrow(
-      /at least one credential claim/
-    );
+    await expect(
+      bootAuthServer(await walletEnvironment(), NO_DATABASE)
+    ).rejects.toThrow(/at least one credential claim/);
   }, 60_000);
 
   it('refuses issuer-scoped-claim with no subject claim configured', async () => {
@@ -131,7 +135,10 @@ describe('subject-resolution boot gate (#379 D2)', () => {
     // merely "it threw" is what stops the gate silently taking over a refusal it
     // does not own.
     await expect(
-      bootAuthServer({ ...environment, OID4VP_VERIFIER_PROFILE: '' }, NO_DATABASE)
+      bootAuthServer(
+        { ...environment, OID4VP_VERIFIER_PROFILE: '' },
+        NO_DATABASE
+      )
     ).rejects.toThrow(/no VerifierProfile is selected/i);
   }, 60_000);
 });

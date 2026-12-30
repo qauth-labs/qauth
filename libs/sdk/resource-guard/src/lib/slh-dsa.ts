@@ -27,7 +27,11 @@ interface SlhDsaParameterSet {
   readonly publicKeyBytes: number;
   /** Length of a signature, in bytes. */
   readonly signatureBytes: number;
-  readonly verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => boolean;
+  readonly verify: (
+    signature: Uint8Array,
+    message: Uint8Array,
+    publicKey: Uint8Array
+  ) => boolean;
 }
 
 /**
@@ -35,22 +39,28 @@ interface SlhDsaParameterSet {
  * spelling of draft-ietf-cose-sphincs-plus: SLH-DSA-SHA2-128f, the one ADR-022
  * chose. A `pqc_hbs_alg` not listed here is refused.
  */
-export const SLH_DSA_PARAMETER_SETS: Readonly<Record<SlhDsaAlgorithm, SlhDsaParameterSet>> =
-  Object.freeze({
-    'SLH-DSA-SHA2-128f': Object.freeze({
-      publicKeyBytes: 32,
-      signatureBytes: 17088,
-      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
-        slh_dsa_sha2_128f.verify(signature, message, publicKey),
-    }),
-  });
+export const SLH_DSA_PARAMETER_SETS: Readonly<
+  Record<SlhDsaAlgorithm, SlhDsaParameterSet>
+> = Object.freeze({
+  'SLH-DSA-SHA2-128f': Object.freeze({
+    publicKeyBytes: 32,
+    signatureBytes: 17088,
+    verify: (
+      signature: Uint8Array,
+      message: Uint8Array,
+      publicKey: Uint8Array
+    ) => slh_dsa_sha2_128f.verify(signature, message, publicKey),
+  }),
+});
 
 /** A parameter set a hybrid token's `pqc_hbs_alg` may name. */
 export type SlhDsaAlgorithm = 'SLH-DSA-SHA2-128f';
 
 /** Whether `value` names a parameter set of {@link SLH_DSA_PARAMETER_SETS}. */
 export function isSlhDsaAlgorithm(value: unknown): value is SlhDsaAlgorithm {
-  return typeof value === 'string' && Object.hasOwn(SLH_DSA_PARAMETER_SETS, value);
+  return (
+    typeof value === 'string' && Object.hasOwn(SLH_DSA_PARAMETER_SETS, value)
+  );
 }
 
 /**
@@ -79,14 +89,17 @@ const probed = new WeakMap<object, boolean>();
 
 /** `node:crypto`, when the runtime is Node.js with `process.getBuiltinModule`; `undefined` elsewhere. */
 function builtinCrypto(): NodeCrypto | undefined {
-  const runtime = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } })
-    .process;
+  const runtime = (
+    globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }
+  ).process;
   if (typeof runtime?.getBuiltinModule !== 'function') {
     return undefined;
   }
   try {
     const crypto = runtime.getBuiltinModule('node:crypto');
-    return typeof crypto === 'object' && crypto !== null ? (crypto as NodeCrypto) : undefined;
+    return typeof crypto === 'object' && crypto !== null
+      ? (crypto as NodeCrypto)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -112,7 +125,10 @@ function cryptoWithSlhDsa(): NodeCrypto | undefined {
 }
 
 /** The `createPublicKey` input of a public SLH-DSA key: an `AKP` JWK, the form Node.js reads for it. */
-function nodeJwk(alg: SlhDsaAlgorithm, pub: string): Parameters<NodeCrypto['createPublicKey']>[0] {
+function nodeJwk(
+  alg: SlhDsaAlgorithm,
+  pub: string
+): Parameters<NodeCrypto['createPublicKey']>[0] {
   return {
     key: { kty: 'AKP', alg, pub },
     format: 'jwk',
@@ -121,7 +137,9 @@ function nodeJwk(alg: SlhDsaAlgorithm, pub: string): Parameters<NodeCrypto['crea
 
 /** The implementation {@link verifySlhDsa} uses in this runtime, now. */
 export function slhDsaVerifier(): SlhDsaVerifier {
-  return cryptoWithSlhDsa() === undefined ? '@noble/post-quantum' : 'node:crypto';
+  return cryptoWithSlhDsa() === undefined
+    ? '@noble/post-quantum'
+    : 'node:crypto';
 }
 
 /**
@@ -149,7 +167,9 @@ export function verifySlhDsa(
   try {
     const crypto = cryptoWithSlhDsa();
     if (crypto !== undefined) {
-      const key = crypto.createPublicKey(nodeJwk(alg, base64url.encode(publicKey)));
+      const key = crypto.createPublicKey(
+        nodeJwk(alg, base64url.encode(publicKey))
+      );
       return crypto.verify(null, message, key, signature);
     }
     return set.verify(signature, message, publicKey);

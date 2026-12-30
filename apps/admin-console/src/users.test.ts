@@ -22,7 +22,11 @@ import {
 } from './testing/fake-users';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
-import { createSignedInApp, TEST_ADMIN_API_URL, TEST_SESSION_SECRET } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_ADMIN_API_URL,
+  TEST_SESSION_SECRET,
+} from './testing/signed-in';
 
 /**
  * THE USERS SCREENS (#681, ADR-020 §3), signed in to the fake operator realm:
@@ -33,7 +37,9 @@ import { createSignedInApp, TEST_ADMIN_API_URL, TEST_SESSION_SECRET } from './te
  * approval is approved.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -42,7 +48,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** The `users.list` calls the realm saw, by their query. */
 const listQueries = (requests: readonly RecordedRequest[]) =>
@@ -58,20 +67,30 @@ const listQueries = (requests: readonly RecordedRequest[]) =>
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
       body: JSON.stringify({ csrf, returnTo: '/users', ...body }),
     });
-    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+    };
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started.body['kind'], JSON.stringify(started.body)).toBe('approval');
-    const approvalId = (started.body['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started.body['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return (await post({ action: 'continue', approvalId })).body;
   };
@@ -94,11 +113,16 @@ describe('the users page', () => {
     const html = await page('/users');
     expect(html).toContain('<title>Users · Admin console</title>');
     expect(html).toMatch(/<a href="\/users" aria-current="page">Users<\/a>/);
-    expect(html).toContain(escaped(en.t('admin.users.body', { realm: 'Operator' })));
-    // Newest first: Katherine (12 Nov), Grace (10 Nov), the passkey account (8 Nov), Alan (5 Nov).
-    const order = [KATHERINE_USER_ID, GRACE_USER_ID, PASSKEY_USER_ID, ALAN_USER_ID].map((id) =>
-      html.indexOf(`data-user="${id}"`)
+    expect(html).toContain(
+      escaped(en.t('admin.users.body', { realm: 'Operator' }))
     );
+    // Newest first: Katherine (12 Nov), Grace (10 Nov), the passkey account (8 Nov), Alan (5 Nov).
+    const order = [
+      KATHERINE_USER_ID,
+      GRACE_USER_ID,
+      PASSKEY_USER_ID,
+      ALAN_USER_ID,
+    ].map((id) => html.indexOf(`data-user="${id}"`));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Each links to its page; an account with no name is named by its id.
@@ -112,7 +136,9 @@ describe('the users page', () => {
     expect(html).toContain('Sent, good until January 1, 2099 at 12:00 AM');
     expect(html).toContain(en.t('admin.users.service-account'));
     // The search form is a GET form to the page, so it works without JavaScript.
-    expect(html).toMatch(/<form(?=[^>]*method="get")(?=[^>]*action="\/users")[^>]*role="search"/);
+    expect(html).toMatch(
+      /<form(?=[^>]*method="get")(?=[^>]*action="\/users")[^>]*role="search"/
+    );
     // The page carries no script but the nonce's, and no style attribute.
     const parsed = readPage(html);
     for (const script of parsed.scripts) expect(script.nonce).toBe(NONCE);
@@ -124,8 +150,12 @@ describe('the users page', () => {
     const html = await page(`/users?realm=${TENANT_REALM_ID}`);
     expect(html).toContain(`data-user="${MARY_USER_ID}"`);
     expect(html).not.toContain(`data-user="${GRACE_USER_ID}"`);
-    expect(html).toContain(`href="/users/${MARY_USER_ID}?realm=${TENANT_REALM_ID}"`);
-    expect(html).toContain(`<input type="hidden" name="realm" value="${TENANT_REALM_ID}"/>`);
+    expect(html).toContain(
+      `href="/users/${MARY_USER_ID}?realm=${TENANT_REALM_ID}"`
+    );
+    expect(html).toContain(
+      `<input type="hidden" name="realm" value="${TENANT_REALM_ID}"/>`
+    );
   });
 
   it('searches by name, sign-in address, set-up address or id, and says when nothing matches', async () => {
@@ -136,12 +166,17 @@ describe('the users page', () => {
     expect(await page('/users?q=katherine%40example.com')).toContain(
       `data-user="${KATHERINE_USER_ID}"`
     );
-    expect(await page(`/users?q=${PASSKEY_USER_ID}`)).toContain(`data-user="${PASSKEY_USER_ID}"`);
+    expect(await page(`/users?q=${PASSKEY_USER_ID}`)).toContain(
+      `data-user="${PASSKEY_USER_ID}"`
+    );
     const none = await page('/users?q=nobody');
     expect(none).toContain(en.t('admin.users.empty.filtered'));
     expect(none).not.toContain(en.t('admin.users.empty.heading'));
     // The search reaches the admin API as its q, and the box keeps it.
-    expect(listQueries(realm.requests)).toContainEqual({ limit: '200', q: 'nobody' });
+    expect(listQueries(realm.requests)).toContainEqual({
+      limit: '200',
+      q: 'nobody',
+    });
     expect(none).toContain('value="nobody"');
   });
 
@@ -161,7 +196,9 @@ describe('the users page', () => {
     expect(support).toContain(`data-user="${GRACE_USER_ID}"`);
     expect(support).not.toContain(`data-user="${KATHERINE_USER_ID}"`);
 
-    const days = await page('/users?createdFrom=2026-11-08&createdTo=2026-11-10');
+    const days = await page(
+      '/users?createdFrom=2026-11-08&createdTo=2026-11-10'
+    );
     expect(days).toContain(`data-user="${GRACE_USER_ID}"`);
     expect(days).toContain(`data-user="${PASSKEY_USER_ID}"`);
     expect(days).not.toContain(`data-user="${KATHERINE_USER_ID}"`);
@@ -172,7 +209,9 @@ describe('the users page', () => {
       createdBefore: '2026-11-11T00:00:00.000Z',
     });
 
-    const attribute = await page('/users?attribute=department&attributeValue=Engineering');
+    const attribute = await page(
+      '/users?attribute=department&attributeValue=Engineering'
+    );
     expect(attribute).toContain(`data-user="${GRACE_USER_ID}"`);
     expect(attribute).not.toContain(`data-user="${ALAN_USER_ID}"`);
   });
@@ -180,7 +219,9 @@ describe('the users page', () => {
   it('offers the realm roles in the role filter, never a client’s', async () => {
     const { page } = await signedIn();
     const html = await page('/users');
-    expect(html).toContain(`<option value="${SUPPORT_ROLE_ID}">support</option>`);
+    expect(html).toContain(
+      `<option value="${SUPPORT_ROLE_ID}">support</option>`
+    );
     expect(html).toContain('>billing</option>');
     expect(html).not.toContain('>editor</option>');
   });
@@ -198,7 +239,9 @@ describe('the users page', () => {
     const { page } = await signedIn();
     const html = await page(`/users?realm=${EMPTY_REALM_ID}`);
     expect(html).toContain(en.t('admin.users.empty.heading'));
-    expect(html).toContain(escaped(en.t('admin.users.empty.body', { realm: 'Globex' })));
+    expect(html).toContain(
+      escaped(en.t('admin.users.empty.body', { realm: 'Globex' }))
+    );
     expect(html).toContain(en.t('admin.users.invite.open'));
     expect(html).not.toContain('role="search"');
   });
@@ -210,8 +253,13 @@ describe('the users page', () => {
       status: 403,
       code: 'forbidden',
     });
-    expect(await page('/users')).toContain(escaped(en.t('admin.users.refused')));
-    realm.failAdminApi('the database is down', { route: 'GET users', status: 500 });
+    expect(await page('/users')).toContain(
+      escaped(en.t('admin.users.refused'))
+    );
+    realm.failAdminApi('the database is down', {
+      route: 'GET users',
+      status: 500,
+    });
     const failed = await page('/users');
     expect(failed).toContain(en.t('admin.administration.failed'));
     expect(failed).not.toContain('the database is down');
@@ -219,7 +267,10 @@ describe('the users page', () => {
 
   it('shows the list without the role filter when the roles cannot be read', async () => {
     const { page, realm } = await signedIn();
-    realm.failAdminApi('the roles table is locked', { route: 'GET roles', status: 503 });
+    realm.failAdminApi('the roles table is locked', {
+      route: 'GET roles',
+      status: 503,
+    });
     const html = await page('/users');
     expect(html).toContain('Grace Hopper');
     expect(html).not.toContain('name="role"');
@@ -231,17 +282,26 @@ describe('the users page', () => {
     const { page, realm } = await signedIn();
     const unnamed = 'f1000000-0000-4000-8000-0000000000ff';
     const html = await page(`/users?role=${unnamed}`);
-    expect(html).toMatch(new RegExp(`<option value="${unnamed}" selected="">${unnamed}</option>`));
-    realm.failAdminApi('the roles table is locked', { route: 'GET roles', status: 503 });
+    expect(html).toMatch(
+      new RegExp(`<option value="${unnamed}" selected="">${unnamed}</option>`)
+    );
+    realm.failAdminApi('the roles table is locked', {
+      route: 'GET roles',
+      status: 503,
+    });
     const unread = await page(`/users?role=${SUPPORT_ROLE_ID}`);
     expect(unread).toMatch(
-      new RegExp(`<option value="${SUPPORT_ROLE_ID}" selected="">${SUPPORT_ROLE_ID}</option>`)
+      new RegExp(
+        `<option value="${SUPPORT_ROLE_ID}" selected="">${SUPPORT_ROLE_ID}</option>`
+      )
     );
   });
 
   it('says the account was deleted on the page a deletion leads to', async () => {
     const { page } = await signedIn();
-    expect(await page('/users?done=deleted')).toContain(en.t('admin.users.done.deleted'));
+    expect(await page('/users?done=deleted')).toContain(
+      en.t('admin.users.done.deleted')
+    );
     expect(await page('/users?done=<b>')).not.toContain('data-outcome');
   });
 });
@@ -260,14 +320,20 @@ describe('the list’s filters', () => {
       lastSignInBefore: '2027-01-01T00:00:00.000Z',
       createdBefore: '2024-03-01T00:00:00.000Z',
     });
-    expect(filtersOf(new URLSearchParams({ createdTo: '2025-02-29' }))).toEqual({});
+    expect(filtersOf(new URLSearchParams({ createdTo: '2025-02-29' }))).toEqual(
+      {}
+    );
   });
 
   it('take no control character, and text no longer than the admin API takes', () => {
     expect(filtersOf(new URLSearchParams({ q: 'a\u0000b' }))).toEqual({});
     expect(filtersOf(new URLSearchParams({ q: 'x'.repeat(256) }))).toEqual({});
-    expect(filtersOf(new URLSearchParams({ q: ' Grace ' }))).toEqual({ q: 'Grace' });
-    expect(filtersOf(new URLSearchParams({ credentialType: 'x'.repeat(65) }))).toEqual({});
+    expect(filtersOf(new URLSearchParams({ q: ' Grace ' }))).toEqual({
+      q: 'Grace',
+    });
+    expect(
+      filtersOf(new URLSearchParams({ credentialType: 'x'.repeat(65) }))
+    ).toEqual({});
   });
 });
 
@@ -275,13 +341,15 @@ describe('an account’s page', () => {
   it('shows what the account holds: its attributes on the overview, its sign-in methods and recovery codes on the credentials tab, never a secret', async () => {
     const { page } = await signedIn();
     const html = await page(`/users/${GRACE_USER_ID}`);
-    expect(html).toContain('<title>Account · Admin console</title>');
+    expect(html).toContain('<title>Overview · Account · Admin console</title>');
     expect(html).toMatch(/<a href="\/users" aria-current="page">Users<\/a>/);
     expect(html).toMatch(/<h1[^>]*id="user-heading"/);
     expect(html).toContain('Grace Hopper');
     expect(html).toContain('department');
     expect(html).toContain('Engineering');
-    expect(html).toContain(en.t('admin.users.attribute.verified', { label: 'upstream:acme-sso' }));
+    expect(html).toContain(
+      en.t('admin.users.attribute.verified', { label: 'upstream:acme-sso' })
+    );
     // The profile form, the enabled switch and the deletion.
     expect(html).toContain('role="switch"');
     expect(html).toMatch(/role="switch" [^>]*checked=""/);
@@ -324,12 +392,18 @@ describe('an account’s page', () => {
       expect(html, id).not.toContain('role="switch"');
     }
     const sent = realm.requests.length;
-    expect(await page('/users/not-an-id')).toContain(en.t('admin.users.not-found.heading'));
+    expect(await page('/users/not-an-id')).toContain(
+      en.t('admin.users.not-found.heading')
+    );
     expect(
-      realm.requests.slice(sent).some((request) => request.url.includes('/users/not-an-id'))
+      realm.requests
+        .slice(sent)
+        .some((request) => request.url.includes('/users/not-an-id'))
     ).toBe(false);
     // The account of the realm picked is found there.
-    expect(await page(`/users/${MARY_USER_ID}?realm=${TENANT_REALM_ID}`)).toContain('Mary Jackson');
+    expect(
+      await page(`/users/${MARY_USER_ID}?realm=${TENANT_REALM_ID}`)
+    ).toContain('Mary Jackson');
   });
 
   it('says what the change before the page load did, from a closed set of words', async () => {
@@ -340,7 +414,9 @@ describe('an account’s page', () => {
     expect(await page(`/users/${ALAN_USER_ID}?done=updated`)).toContain(
       en.t('admin.users.done.updated')
     );
-    expect(await page(`/users/${ALAN_USER_ID}?done=anything`)).not.toContain('data-outcome');
+    expect(await page(`/users/${ALAN_USER_ID}?done=anything`)).not.toContain(
+      'data-outcome'
+    );
   });
 });
 
@@ -349,24 +425,42 @@ describe('inviting a user', () => {
     const { post, realm, page } = await signedIn();
     const request = {
       path: { realmId: TENANT_REALM_ID },
-      body: { firstName: 'Dorothy', lastName: 'Vaughan', email: 'Dorothy@Acme.example' },
+      body: {
+        firstName: 'Dorothy',
+        lastName: 'Vaughan',
+        email: 'Dorothy@Acme.example',
+      },
     };
-    const done = await post({ action: 'start', operation: 'users.create', request });
+    const done = await post({
+      action: 'start',
+      operation: 'users.create',
+      request,
+    });
     expect(done.body).toMatchObject({ kind: 'done', status: 201 });
     const created = done.body['data'] as Record<string, unknown>;
     expect(created).toMatchObject({
       firstName: 'Dorothy',
       lastName: 'Vaughan',
       credentials: [],
-      invitation: { address: 'dorothy@acme.example', delivery: 'mail', usedAt: null },
+      invitation: {
+        address: 'dorothy@acme.example',
+        delivery: 'mail',
+        usedAt: null,
+      },
     });
     // No approval was filed, and the answer carries no link.
     expect(realm.approvals()).toEqual(
-      expect.not.arrayContaining([expect.objectContaining({ status: 'pending' })])
+      expect.not.arrayContaining([
+        expect.objectContaining({ status: 'pending' }),
+      ])
     );
     expect(JSON.stringify(done.body)).not.toMatch(/pass=|token=|https?:\/\//);
     expect(realm.invitationMails()).toEqual([
-      { realmId: TENANT_REALM_ID, userId: created['id'], to: 'dorothy@acme.example' },
+      {
+        realmId: TENANT_REALM_ID,
+        userId: created['id'],
+        to: 'dorothy@acme.example',
+      },
     ]);
     // The list finds the new account by search.
     expect(await page(`/users?realm=${TENANT_REALM_ID}&q=vaughan`)).toContain(
@@ -381,7 +475,11 @@ describe('inviting a user', () => {
       operation: 'users.create',
       request: { path: { realmId: EMPTY_REALM_ID }, body: {} },
     });
-    expect(done.body).toMatchObject({ kind: 'done', status: 201, data: { invitation: null } });
+    expect(done.body).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { invitation: null },
+    });
     expect(realm.invitationMails()).toEqual([]);
   });
 
@@ -395,9 +493,16 @@ describe('inviting a user', () => {
     const refused = await post({
       action: 'start',
       operation: 'users.create',
-      request: { path: { realmId: OPERATOR_REALM_ID }, body: { email: 'x@example.com' } },
+      request: {
+        path: { realmId: OPERATOR_REALM_ID },
+        body: { email: 'x@example.com' },
+      },
     });
-    expect(refused.body).toMatchObject({ kind: 'refused', status: 409, code: 'mail_unavailable' });
+    expect(refused.body).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'mail_unavailable',
+    });
   });
 });
 
@@ -410,7 +515,11 @@ describe('editing, disabling and enabling an account', () => {
       headers: { 'if-match': etag },
       body: { firstName: 'Alan M.', lastName: null },
     };
-    const done = await post({ action: 'start', operation: 'users.update', request });
+    const done = await post({
+      action: 'start',
+      operation: 'users.update',
+      request,
+    });
     expect(done.body).toMatchObject({
       kind: 'done',
       status: 200,
@@ -423,7 +532,9 @@ describe('editing, disabling and enabling an account', () => {
       (await post({ action: 'start', operation: 'users.update', request })).body
     ).toMatchObject({ kind: 'refused', status: 412 });
     expect(
-      realm.userAccounts(OPERATOR_REALM_ID).find((account) => account['id'] === ALAN_USER_ID)
+      realm
+        .userAccounts(OPERATOR_REALM_ID)
+        .find((account) => account['id'] === ALAN_USER_ID)
     ).toMatchObject({ firstName: 'Alan M.', lastName: null });
   });
 
@@ -433,24 +544,39 @@ describe('editing, disabling and enabling an account', () => {
     const disabled = await post({
       action: 'start',
       operation: 'users.disable',
-      request: { path, headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) } },
+      request: {
+        path,
+        headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) },
+      },
     });
-    expect(disabled.body).toMatchObject({ kind: 'done', status: 200, data: { enabled: false } });
+    expect(disabled.body).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { enabled: false },
+    });
     expect(disabled.body['etag']).toBeUndefined();
-    expect(await page(`/users/${GRACE_USER_ID}`)).toMatch(/role="switch" (?![^>]*checked="")/);
+    expect(await page(`/users/${GRACE_USER_ID}`)).toMatch(
+      /role="switch" (?![^>]*checked="")/
+    );
 
     // Enabling gives the account its credentials back: a security operation, with an approval.
     const request = {
       path,
       headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) },
     };
-    const started = await post({ action: 'start', operation: 'users.enable', request });
+    const started = await post({
+      action: 'start',
+      operation: 'users.enable',
+      request,
+    });
     expect(started.body).toMatchObject({
       kind: 'approval',
       approval: { title: 'Enable an account' },
     });
     expect(
-      realm.userAccounts(OPERATOR_REALM_ID).find((account) => account['id'] === GRACE_USER_ID)
+      realm
+        .userAccounts(OPERATOR_REALM_ID)
+        .find((account) => account['id'] === GRACE_USER_ID)
     ).toMatchObject({ enabled: false });
     expect(await runApproved('users.enable', request)).toMatchObject({
       kind: 'done',
@@ -468,7 +594,11 @@ describe('editing, disabling and enabling an account', () => {
         headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, ADMIN_SUBJECT) },
       },
     });
-    expect(refused.body).toMatchObject({ kind: 'refused', status: 409, code: 'admin_account' });
+    expect(refused.body).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'admin_account',
+    });
   });
 });
 
@@ -479,13 +609,19 @@ describe('deleting an account', () => {
       path: { realmId: OPERATOR_REALM_ID, userId: PASSKEY_USER_ID },
       headers: { 'if-match': '*' },
     };
-    const started = await post({ action: 'start', operation: 'users.delete', request });
+    const started = await post({
+      action: 'start',
+      operation: 'users.delete',
+      request,
+    });
     expect(started.body).toMatchObject({
       kind: 'approval',
       approval: { title: 'Delete an account' },
     });
     expect(
-      realm.userAccounts(OPERATOR_REALM_ID).some((account) => account['id'] === PASSKEY_USER_ID)
+      realm
+        .userAccounts(OPERATOR_REALM_ID)
+        .some((account) => account['id'] === PASSKEY_USER_ID)
     ).toBe(true);
     expect(await runApproved('users.delete', request)).toMatchObject({
       kind: 'done',
@@ -526,17 +662,27 @@ describe('the step-up function’s writes', () => {
     ]);
     const { post, realm } = await signedIn();
     const sent = realm.requests.length;
-    for (const operation of ['realms.imports.plan', 'users.list', 'users.get']) {
+    for (const operation of [
+      'realms.imports.plan',
+      'users.list',
+      'users.get',
+    ]) {
       expect(
         (
           await post({
             action: 'start',
             operation,
-            request: { path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID } },
+            request: {
+              path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID },
+            },
           })
         ).body,
         operation
-      ).toEqual({ kind: 'refused', status: 400, code: 'not_a_security_operation' });
+      ).toEqual({
+        kind: 'refused',
+        status: 400,
+        code: 'not_a_security_operation',
+      });
     }
     expect(realm.requests.length).toBe(sent);
   });
@@ -557,22 +703,34 @@ describe('the step-up function’s writes', () => {
         headers: { 'if-match': '*' },
       },
     });
-    expect(answer.body).toEqual({ kind: 'refused', status: 502, code: 'bad_response' });
+    expect(answer.body).toEqual({
+      kind: 'refused',
+      status: 502,
+      code: 'bad_response',
+    });
     // No approval was filed for it.
-    expect(realm.requests.slice(sent).some((request) => request.url.includes('/approvals'))).toBe(
-      false
-    );
+    expect(
+      realm.requests
+        .slice(sent)
+        .some((request) => request.url.includes('/approvals'))
+    ).toBe(false);
   });
 
   it('runs a write even with as many security operations waiting as an admin may keep', async () => {
     const setup = await createSignedInApp({ maxWaitingPerAdmin: 1 });
     await setup.browser.signIn();
-    const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+    const csrf = csrfValue(
+      TEST_SESSION_SECRET,
+      setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+    );
     const post = async (body: Record<string, unknown>) =>
       (await (
         await setup.browser.fetch('/actions/step-up', {
           method: 'POST',
-          headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
+          headers: {
+            origin: CONSOLE_ORIGIN,
+            'content-type': 'application/json',
+          },
           body: JSON.stringify({ csrf, returnTo: '/users', ...body }),
         })
       ).json()) as Record<string, unknown>;
@@ -588,7 +746,11 @@ describe('the step-up function’s writes', () => {
       await post({
         action: 'start',
         operation: 'users.update',
-        request: { path, headers: { 'if-match': '*' }, body: { lastName: 'Goble' } },
+        request: {
+          path,
+          headers: { 'if-match': '*' },
+          body: { lastName: 'Goble' },
+        },
       })
     ).toMatchObject({ kind: 'done', status: 200 });
   });

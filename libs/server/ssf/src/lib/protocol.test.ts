@@ -44,16 +44,24 @@ describe('buildTransmitterMetadata (SSF 1.0 §7.1)', () => {
   });
 
   it('names the reference endpoint of hybrid signatures only when given (ADR-022 §2)', () => {
-    expect(buildTransmitterMetadata(ISSUER)).not.toHaveProperty('pqc_signature_endpoint');
+    expect(buildTransmitterMetadata(ISSUER)).not.toHaveProperty(
+      'pqc_signature_endpoint'
+    );
     expect(
-      buildTransmitterMetadata(ISSUER, { pqcSignatureEndpoint: `${ISSUER}/pqc/signature` })
+      buildTransmitterMetadata(ISSUER, {
+        pqcSignatureEndpoint: `${ISSUER}/pqc/signature`,
+      })
     ).toMatchObject({ pqc_signature_endpoint: `${ISSUER}/pqc/signature` });
   });
 
   it('names the carrier versions of hybrid SETs only when given (ADR-022 §5, #1235)', () => {
-    expect(buildTransmitterMetadata(ISSUER)).not.toHaveProperty('pqc_ver_values_supported');
+    expect(buildTransmitterMetadata(ISSUER)).not.toHaveProperty(
+      'pqc_ver_values_supported'
+    );
     const versions = ['urn:qauth:jws:parallel-hybrid:v1-rc.0'];
-    expect(buildTransmitterMetadata(ISSUER, { pqcVersionsSupported: versions })).toMatchObject({
+    expect(
+      buildTransmitterMetadata(ISSUER, { pqcVersionsSupported: versions })
+    ).toMatchObject({
       pqc_ver_values_supported: versions,
     });
   });
@@ -92,16 +100,25 @@ describe('subject identifiers (RFC 9493)', () => {
     { format: 'opaque', id: 'x', extra: 1 },
     { format: 'account', uri: 'mailto:a@example.com' },
     { format: 'complex' },
-    { format: 'aliases', identifiers: [{ format: 'aliases', identifiers: [] }] },
+    {
+      format: 'aliases',
+      identifiers: [{ format: 'aliases', identifiers: [] }],
+    },
   ])('refuses %o', (subject) => {
     expect(subjectIdentifierSchema.safeParse(subject).success).toBe(false);
   });
 
   it('gives a subject the same key whatever its member order', () => {
-    expect(canonicalSubjectKey({ sub: 'u1', iss: ISSUER, format: 'iss_sub' } as never)).toBe(
-      canonicalSubjectKey({ format: 'iss_sub', iss: ISSUER, sub: 'u1' })
+    expect(
+      canonicalSubjectKey({
+        sub: 'u1',
+        iss: ISSUER,
+        format: 'iss_sub',
+      } as never)
+    ).toBe(canonicalSubjectKey({ format: 'iss_sub', iss: ISSUER, sub: 'u1' }));
+    expect(canonicalSubjectKey({ format: 'opaque', id: 'x' })).toBe(
+      '{"format":"opaque","id":"x"}'
     );
-    expect(canonicalSubjectKey({ format: 'opaque', id: 'x' })).toBe('{"format":"opaque","id":"x"}');
   });
 
   it('names one session of a user as a complex subject of the user and the session (#675)', () => {
@@ -120,7 +137,9 @@ describe('subject identifiers (RFC 9493)', () => {
       iss: ISSUER,
       sub: 'u1',
     });
-    expect(ssfSubjectOf({ type: 'client', id: 'https://agent.example/c' }, ISSUER)).toEqual({
+    expect(
+      ssfSubjectOf({ type: 'client', id: 'https://agent.example/c' }, ISSUER)
+    ).toEqual({
       format: 'uri',
       uri: 'https://agent.example/c',
     });
@@ -149,7 +168,11 @@ describe('subject identifiers (RFC 9493)', () => {
   // events, and be the same subject as the lower-case spelling.
   it('names a user by a lower-case UUID, however the receiver spelled it', () => {
     const USER = '0192a000-0000-7000-8000-0000000000b1';
-    const upper = { format: 'iss_sub', iss: ISSUER, sub: USER.toUpperCase() } as const;
+    const upper = {
+      format: 'iss_sub',
+      iss: ISSUER,
+      sub: USER.toUpperCase(),
+    } as const;
     const lower = { format: 'iss_sub', iss: ISSUER, sub: USER } as const;
     expect(eventSubjectOf(upper, ISSUER)).toEqual({ type: 'user', id: USER });
     expect(canonicalSubject(upper, ISSUER)).toEqual(lower);
@@ -159,7 +182,10 @@ describe('subject identifiers (RFC 9493)', () => {
     // Inside aliases and complex subjects too.
     expect(
       canonicalSubject(
-        { format: 'aliases', identifiers: [upper, { format: 'email', email: 'A@example.com' }] },
+        {
+          format: 'aliases',
+          identifiers: [upper, { format: 'email', email: 'A@example.com' }],
+        },
         ISSUER
       )
     ).toEqual({
@@ -175,33 +201,58 @@ describe('subject identifiers (RFC 9493)', () => {
         }),
         ISSUER
       )
-    ).toEqual({ format: 'complex', user: lower, application: { format: 'opaque', id: 'App' } });
+    ).toEqual({
+      format: 'complex',
+      user: lower,
+      application: { format: 'opaque', id: 'App' },
+    });
     // What is not this realm's user id is kept as given: another issuer's
     // `sub`, an id that is not a UUID, and a client_id.
-    const foreign = { format: 'iss_sub', iss: 'https://other', sub: USER.toUpperCase() } as const;
+    const foreign = {
+      format: 'iss_sub',
+      iss: 'https://other',
+      sub: USER.toUpperCase(),
+    } as const;
     expect(canonicalSubject(foreign, ISSUER)).toEqual(foreign);
-    expect(canonicalSubject({ format: 'iss_sub', iss: ISSUER, sub: 'User-1' }, ISSUER)).toEqual({
+    expect(
+      canonicalSubject(
+        { format: 'iss_sub', iss: ISSUER, sub: 'User-1' },
+        ISSUER
+      )
+    ).toEqual({
       format: 'iss_sub',
       iss: ISSUER,
       sub: 'User-1',
     });
-    expect(eventSubjectOf({ format: 'iss_sub', iss: ISSUER, sub: 'User-1' }, ISSUER)).toEqual({
+    expect(
+      eventSubjectOf({ format: 'iss_sub', iss: ISSUER, sub: 'User-1' }, ISSUER)
+    ).toEqual({
       type: 'user',
       id: 'User-1',
     });
-    expect(canonicalSubject({ format: 'opaque', id: 'My-Client' }, ISSUER)).toEqual({
+    expect(
+      canonicalSubject({ format: 'opaque', id: 'My-Client' }, ISSUER)
+    ).toEqual({
       format: 'opaque',
       id: 'My-Client',
     });
   });
 
   it('places no subject of another issuer, another format, or too long an id', () => {
-    expect(eventSubjectOf({ format: 'iss_sub', iss: 'https://other', sub: 'u1' }, ISSUER)).toBe(
-      null
-    );
-    expect(eventSubjectOf({ format: 'email', email: 'a@example.com' }, ISSUER)).toBeNull();
     expect(
-      eventSubjectOf({ format: 'uri', uri: `https://agent.example/${'a'.repeat(300)}` }, ISSUER)
+      eventSubjectOf(
+        { format: 'iss_sub', iss: 'https://other', sub: 'u1' },
+        ISSUER
+      )
+    ).toBe(null);
+    expect(
+      eventSubjectOf({ format: 'email', email: 'a@example.com' }, ISSUER)
+    ).toBeNull();
+    expect(
+      eventSubjectOf(
+        { format: 'uri', uri: `https://agent.example/${'a'.repeat(300)}` },
+        ISSUER
+      )
     ).toBeNull();
   });
 });
@@ -224,7 +275,10 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
       events_supported: ['https://example/a'],
       events_requested: ['https://example/b', 'https://example/a'],
       events_delivered: ['https://example/a'],
-      delivery: { method: SSF_PUSH_METHOD, endpoint_url: 'https://receiver.example/events' },
+      delivery: {
+        method: SSF_PUSH_METHOD,
+        endpoint_url: 'https://receiver.example/events',
+      },
       min_verification_interval: 10,
     });
   });
@@ -233,19 +287,23 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
     const current = streamConfiguration(stored, ISSUER, ['https://example/a']);
     expect(() =>
       assertTransmitterMembers(
-        { iss: ISSUER, aud: 'receiver', events_delivered: ['https://example/a'] },
+        {
+          iss: ISSUER,
+          aud: 'receiver',
+          events_delivered: ['https://example/a'],
+        },
         current
       )
     ).not.toThrow();
-    expect(() => assertTransmitterMembers({ aud: 'someone-else' }, current)).toThrow(
-      /aud is supplied by the transmitter/
-    );
-    expect(() => assertTransmitterMembers({ min_verification_interval: 1 }, current)).toThrow(
-      SsfRequestError
-    );
-    expect(() => assertTransmitterMembers({ inactivity_timeout: 60 }, current)).toThrow(
-      SsfRequestError
-    );
+    expect(() =>
+      assertTransmitterMembers({ aud: 'someone-else' }, current)
+    ).toThrow(/aud is supplied by the transmitter/);
+    expect(() =>
+      assertTransmitterMembers({ min_verification_interval: 1 }, current)
+    ).toThrow(SsfRequestError);
+    expect(() =>
+      assertTransmitterMembers({ inactivity_timeout: 60 }, current)
+    ).toThrow(SsfRequestError);
   });
 
   it('takes only bounded values of the right type for the members the transmitter supplies', () => {
@@ -277,13 +335,20 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
       { aud: Array.from({ length: 65 }, () => 'receiver') },
       { events_supported: [['https://example/a']] },
       { events_supported: 'https://example/a' },
-      { events_supported: Array.from({ length: 257 }, () => 'https://example/a') },
+      {
+        events_supported: Array.from(
+          { length: 257 },
+          () => 'https://example/a'
+        ),
+      },
       { events_delivered: ['a'.repeat(256)] },
       { min_verification_interval: '10' },
       { min_verification_interval: 1.5 },
       { inactivity_timeout: [60] },
     ]) {
-      expect(accepts(members), JSON.stringify(members).slice(0, 60)).toBe(false);
+      expect(accepts(members), JSON.stringify(members).slice(0, 60)).toBe(
+        false
+      );
     }
   });
 
@@ -325,11 +390,20 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
     for (const delivery of [
       undefined,
       { method: 'urn:ietf:rfc:8936' },
-      { method: 'urn:example:other', endpoint_url: 'https://receiver.example/' },
+      {
+        method: 'urn:example:other',
+        endpoint_url: 'https://receiver.example/',
+      },
       { method: SSF_PUSH_METHOD },
       { method: SSF_PUSH_METHOD, endpoint_url: 'http://receiver.example/' },
-      { method: SSF_PUSH_METHOD, endpoint_url: 'https://user:pw@receiver.example/' },
-      { method: SSF_PUSH_METHOD, endpoint_url: 'https://receiver.example/#frag' },
+      {
+        method: SSF_PUSH_METHOD,
+        endpoint_url: 'https://user:pw@receiver.example/',
+      },
+      {
+        method: SSF_PUSH_METHOD,
+        endpoint_url: 'https://receiver.example/#frag',
+      },
       { method: SSF_PUSH_METHOD, endpoint_url: 'not a url' },
       {
         method: SSF_PUSH_METHOD,
@@ -337,7 +411,9 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
         authorization_header: 'Bearer a\r\nX-Injected: 1',
       },
     ]) {
-      expect(() => checkDelivery(delivery), JSON.stringify(delivery)).toThrow(SsfRequestError);
+      expect(() => checkDelivery(delivery), JSON.stringify(delivery)).toThrow(
+        SsfRequestError
+      );
     }
   });
 
@@ -358,7 +434,10 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
 });
 
 describe('SET claims (RFC 8417, SSF 1.0 §4)', () => {
-  const event = { id: '01920000-0000-7000-8000-000000000001', time: '2026-10-25T10:00:00.900Z' };
+  const event = {
+    id: '01920000-0000-7000-8000-000000000001',
+    time: '2026-10-25T10:00:00.900Z',
+  };
 
   it('takes jti from the event id and iat from its time, so a retry repeats both', () => {
     const claims = verificationSetClaims(event, 'receiver', 'stream-1', 'abc');
@@ -369,7 +448,9 @@ describe('SET claims (RFC 8417, SSF 1.0 §4)', () => {
       sub_id: { format: 'opaque', id: 'stream-1' },
       events: { [SSF_VERIFICATION_EVENT]: { state: 'abc' } },
     });
-    expect(verificationSetClaims(event, 'receiver', 'stream-1', 'abc')).toEqual(claims);
+    expect(verificationSetClaims(event, 'receiver', 'stream-1', 'abc')).toEqual(
+      claims
+    );
     expect(Object.keys(claims)).not.toContain('sub');
     expect(Object.keys(claims)).not.toContain('exp');
   });
@@ -382,7 +463,12 @@ describe('SET claims (RFC 8417, SSF 1.0 §4)', () => {
 
   it('refuses an event time that is not a time', () => {
     expect(() =>
-      setClaims({ id: 'x', time: 'never' }, 'r', { format: 'opaque', id: 's' }, {})
+      setClaims(
+        { id: 'x', time: 'never' },
+        'r',
+        { format: 'opaque', id: 's' },
+        {}
+      )
     ).toThrow(TypeError);
   });
 });
@@ -403,13 +489,17 @@ describe('event types offered to streams', () => {
     ]);
     expect(eventTypesFor([SSF_VERIFICATION_EVENT])).toEqual([]);
     expect(
-      eventTypesFor(['https://schemas.openid.net/secevent/caep/event-type/session-revoked'])
+      eventTypesFor([
+        'https://schemas.openid.net/secevent/caep/event-type/session-revoked',
+      ])
     ).toEqual([
       'urn:qauth:event:user.signed_out:v1-rc.0',
       'urn:qauth:event:user.session_revoked:v1-rc.0',
       'urn:qauth:event:token.family_revoked:v1-rc.0',
     ]);
-    expect(EVENT_TYPES.some((definition) => typeof definition.ssf === 'object')).toBe(true);
+    expect(
+      EVENT_TYPES.some((definition) => typeof definition.ssf === 'object')
+    ).toBe(true);
   });
 
   it('offers a mapped type to a stream that requested its SSF event', () => {
@@ -438,9 +528,12 @@ describe('event types offered to streams', () => {
     expect(ssfEventsSupported([mapped, unmapped])).toEqual([
       'https://example/caep/session-revoked',
     ]);
-    expect(eventTypesFor(['https://example/caep/session-revoked'], [mapped, unmapped])).toEqual([
-      mapped.type,
-    ]);
+    expect(
+      eventTypesFor(
+        ['https://example/caep/session-revoked'],
+        [mapped, unmapped]
+      )
+    ).toEqual([mapped.type]);
     expect(eventTypesFor([], [mapped, unmapped])).toEqual([]);
   });
 });

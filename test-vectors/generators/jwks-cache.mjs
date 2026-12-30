@@ -9,22 +9,42 @@
 // signatures carry no randomness, so a re-run writes the same bytes. Only
 // public keys go into the file.
 import { execFileSync } from 'node:child_process';
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  sign,
+} from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const OUT = 'test-vectors/resource/jwks-cache.json';
 
 /** An Ed25519 key whose 32-byte seed is SHA-256 of a label that says it is a test key. */
 function throwawayKey(label, kid) {
-  const seed = createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
-  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]);
-  const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+  const seed = createHash('sha256')
+    .update(`qauth test-vectors throwaway ${label}`)
+    .digest();
+  const pkcs8 = Buffer.concat([
+    Buffer.from('302e020100300506032b657004220420', 'hex'),
+    seed,
+  ]);
+  const privateKey = createPrivateKey({
+    key: pkcs8,
+    format: 'der',
+    type: 'pkcs8',
+  });
   const jwk = createPublicKey(privateKey).export({ format: 'jwk' });
   return { kid, privateKey, jwk: { ...jwk, kid, alg: 'EdDSA', use: 'sig' } };
 }
 
-const K1 = throwawayKey('jwks-cache ed25519 key 1', 'throwaway-test-ed25519-jwks-1');
-const K2 = throwawayKey('jwks-cache ed25519 key 2', 'throwaway-test-ed25519-jwks-2');
+const K1 = throwawayKey(
+  'jwks-cache ed25519 key 1',
+  'throwaway-test-ed25519-jwks-1'
+);
+const K2 = throwawayKey(
+  'jwks-cache ed25519 key 2',
+  'throwaway-test-ed25519-jwks-2'
+);
 /** The kid of a hybrid token's ML-DSA-65 key; no key of it is in the file. */
 const PQC_KID = 'throwaway-test-ml-dsa-65-jwks-1';
 
@@ -32,7 +52,8 @@ const T0 = 1767225600; // 2026-01-01T00:00:00Z
 const ISSUER = 'https://as.example.com';
 const AUDIENCE = 'https://rs.example.com';
 
-const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const b64url = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** An access token valid from T0 - 60 for an hour, signed by `key`, with `header` added. */
 function token(key, header = {}) {
@@ -65,7 +86,12 @@ const hybrid = token(K1, { pqc_kid: PQC_KID });
 const cases = [
   {
     id: 'cache-expires-at-five-minutes',
-    steps: [serve(0, K1), verify(0, byK1), verify(299, byK1), verify(300, byK1)],
+    steps: [
+      serve(0, K1),
+      verify(0, byK1),
+      verify(299, byK1),
+      verify(300, byK1),
+    ],
     expected: [valid(1), valid(1), valid(2)],
     notes:
       'The set fetched at T0 is used until T0 + 299; at T0 + 300 it has expired, and the token makes the resource server fetch first.',
@@ -108,7 +134,11 @@ const cases = [
   {
     id: 'unknown-kid-on-a-cold-cache-fetches-once',
     steps: [serve(0, K1), verify(0, byK2), verify(59, byK2), verify(60, byK2)],
-    expected: [invalid('unknown_kid', 1), invalid('unknown_kid', 1), invalid('unknown_kid', 2)],
+    expected: [
+      invalid('unknown_kid', 1),
+      invalid('unknown_kid', 1),
+      invalid('unknown_kid', 2),
+    ],
     notes:
       'The first token finds no cached set: the fetch it makes counts as the last fetch, so its unknown kid fetches nothing more, and neither does the next token within the minute.',
   },
@@ -139,7 +169,12 @@ const cases = [
   },
   {
     id: 'denied-pqc-kid',
-    steps: [serve(0, K1), verify(0, hybrid), deny(5, PQC_KID), verify(6, hybrid)],
+    steps: [
+      serve(0, K1),
+      verify(0, hybrid),
+      deny(5, PQC_KID),
+      verify(6, hybrid),
+    ],
     expected: [valid(1), invalid('denied_kid', 1)],
     notes:
       'A hybrid token names its ML-DSA-65 key in pqc_kid beside the Ed25519 key in kid. Denying the ML-DSA-65 key refuses the token, though its Ed25519 key is not denied: the two keys of a pair retire together, and their retirement events may arrive apart.',

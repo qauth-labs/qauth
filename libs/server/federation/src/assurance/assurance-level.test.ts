@@ -15,9 +15,12 @@ describe('parseAssuranceLevel (#237)', () => {
     ['undefined', undefined],
     ['a number', 2],
     ['an object', { level: 'high' }],
-  ] as const)('returns undefined for %s rather than guessing', (_label, value) => {
-    expect(parseAssuranceLevel(value)).toBeUndefined();
-  });
+  ] as const)(
+    'returns undefined for %s rather than guessing',
+    (_label, value) => {
+      expect(parseAssuranceLevel(value)).toBeUndefined();
+    }
+  );
 
   it('never silently substitutes low for an unrecognised value', () => {
     // `undefined` and `'low'` behave identically downstream but mean different

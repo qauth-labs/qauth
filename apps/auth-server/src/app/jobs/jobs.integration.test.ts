@@ -9,13 +9,27 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { createManualClock, type ManualClock } from '../../testing/manual-clock';
+import {
+  createManualClock,
+  type ManualClock,
+} from '../../testing/manual-clock';
 import { jobsPlugin } from '../plugins/jobs';
 import { metricsPlugin } from '../plugins/metrics';
 import { createApprovalExpiryJob } from './approval-expiry';
-import { APPROVAL_RETENTION_DAYS, createApprovalPurgeJob } from './approval-purge';
+import {
+  APPROVAL_RETENTION_DAYS,
+  createApprovalPurgeJob,
+} from './approval-purge';
 import { createEventRetentionJob } from './event-retention';
 import { defineJob, jitterWindowMs, type JobSpec } from './job-runner';
 import { createPurgeExpiredJob } from './purge-expired';
@@ -107,10 +121,17 @@ describe('job runner on a real Postgres', () => {
       },
     });
     await app.register(databasePlugin, {
-      config: { connectionString: postgres.connectionString, pool: { max: 4, min: 0 } },
+      config: {
+        connectionString: postgres.connectionString,
+        pool: { max: 4, min: 0 },
+      },
     });
     await app.register(metricsPlugin);
-    await app.register(jobsPlugin, { jobs: jobs.map(defineJob), clock, random });
+    await app.register(jobsPlugin, {
+      jobs: jobs.map(defineJob),
+      clock,
+      random,
+    });
     await app.ready();
     const node = { app, lines };
     nodes.push(node);
@@ -166,11 +187,17 @@ describe('job runner on a real Postgres', () => {
 
       // The second node wakes after the first run has ended, and still skips.
       await clock.advanceTo(start + 0.7 * WINDOW);
-      await vi.waitFor(() => expect(count(second, SKIPPED)).toBe(Math.ceil(slot / 2)), WAIT);
+      await vi.waitFor(
+        () => expect(count(second, SKIPPED)).toBe(Math.ceil(slot / 2)),
+        WAIT
+      );
       expect(runs).toHaveLength(slot);
 
       await clock.advanceTo(start + 2 * WINDOW);
-      await vi.waitFor(async () => expect(await lockHolders()).toEqual([]), WAIT);
+      await vi.waitFor(
+        async () => expect(await lockHolders()).toEqual([]),
+        WAIT
+      );
       expect(count(first, 'job run finished')).toBe(Math.ceil(slot / 2));
     }
 
@@ -224,7 +251,10 @@ describe('job runner on a real Postgres', () => {
     await database().dbPool.query('SELECT pg_terminate_backend($1)', [holder]);
     await vi.waitFor(async () => expect(await lockHolders()).toEqual([]), WAIT);
     await vi.waitFor(
-      () => expect(count(a, 'job lock was lost during the run; the run was stopped')).toBe(1),
+      () =>
+        expect(
+          count(a, 'job lock was lost during the run; the run was stopped')
+        ).toBe(1),
       WAIT
     );
     await a.app.close();
@@ -239,13 +269,18 @@ describe('job runner on a real Postgres', () => {
 
     async function seed() {
       const { repositories } = database();
-      const realm = await repositories.realms.create({ name: `realm-${hash().slice(0, 8)}` });
+      const realm = await repositories.realms.create({
+        name: `realm-${hash().slice(0, 8)}`,
+      });
       const user = await repositories.users.create(
         { realmId: realm.id },
         {
           providerType: 'password',
           externalSub: 'user@example.com',
-          credentialData: { password_hash: 'argon2-hash', email_verified: false },
+          credentialData: {
+            password_hash: 'argon2-hash',
+            email_verified: false,
+          },
         }
       );
       const credential = user.primaryCredential;
@@ -286,7 +321,11 @@ describe('job runner on a real Postgres', () => {
       // Refresh tokens are purged by family: a family goes whole once its
       // newest token has expired, and a rotated token stays while its family
       // has a live token, so replaying it still revokes the family.
-      const family = { ended: randomUUID(), live: randomUUID(), revoked: randomUUID() };
+      const family = {
+        ended: randomUUID(),
+        live: randomUUID(),
+        revoked: randomUUID(),
+      };
       const refresh = {
         endedRotated: hash(),
         endedNewest: hash(),
@@ -346,7 +385,11 @@ describe('job runner on a real Postgres', () => {
           expiresAt,
           ...(codeExpiresAt === undefined
             ? {}
-            : { redeemedAt: past, responseCodeHash: hash(), responseCodeExpiresAt: codeExpiresAt }),
+            : {
+                redeemedAt: past,
+                responseCodeHash: hash(),
+                responseCodeExpiresAt: codeExpiresAt,
+              }),
         });
       }
 
@@ -370,9 +413,15 @@ describe('job runner on a real Postgres', () => {
         'expired rows purged'
       );
       const column = async (sql: string) =>
-        (await dbPool.query<{ value: string }>(sql)).rows.map((row) => row.value).sort();
-      expect(await column('SELECT code AS value FROM authorization_codes')).toEqual(['live-code']);
-      expect(await column('SELECT token_hash AS value FROM refresh_tokens')).toEqual(
+        (await dbPool.query<{ value: string }>(sql)).rows
+          .map((row) => row.value)
+          .sort();
+      expect(
+        await column('SELECT code AS value FROM authorization_codes')
+      ).toEqual(['live-code']);
+      expect(
+        await column('SELECT token_hash AS value FROM refresh_tokens')
+      ).toEqual(
         [
           refresh.liveRotated,
           refresh.liveNewest,
@@ -380,12 +429,14 @@ describe('job runner on a real Postgres', () => {
           refresh.revokedNewest,
         ].sort()
       );
-      expect(await column('SELECT token_hash AS value FROM email_verification_tokens')).toEqual([
-        verification.live,
-      ]);
-      expect(await column('SELECT state_hash AS value FROM oid4vp_request_states')).toEqual(
-        [state.live, state.liveCode].sort()
-      );
+      expect(
+        await column(
+          'SELECT token_hash AS value FROM email_verification_tokens'
+        )
+      ).toEqual([verification.live]);
+      expect(
+        await column('SELECT state_hash AS value FROM oid4vp_request_states')
+      ).toEqual([state.live, state.liveCode].sort());
     });
 
     it('runs on the job runner under its lock', async () => {
@@ -435,11 +486,16 @@ describe('job runner on a real Postgres', () => {
       await clock.advanceTo(60 * 60_000);
       // Event retention runs in the same slot; wait for this job's own line.
       await vi.waitFor(
-        () => expect(lines.some((line) => line.msg === 'expired rows purged')).toBe(true),
+        () =>
+          expect(lines.some((line) => line.msg === 'expired rows purged')).toBe(
+            true
+          ),
         WAIT
       );
 
-      expect(lines.find((line) => line.msg === 'expired rows purged')?.job).toBe('purge-expired');
+      expect(
+        lines.find((line) => line.msg === 'expired rows purged')?.job
+      ).toBe('purge-expired');
       const { rows } = await dbPool.query('SELECT id FROM authorization_codes');
       expect(rows).toEqual([]);
     });
@@ -456,7 +512,10 @@ describe('job runner on a real Postgres', () => {
         {
           providerType: 'password',
           externalSub: 'admin@example.com',
-          credentialData: { password_hash: 'argon2-hash', email_verified: false },
+          credentialData: {
+            password_hash: 'argon2-hash',
+            email_verified: false,
+          },
         }
       );
       const filedAt = Date.now();
@@ -471,11 +530,20 @@ describe('job runner on a real Postgres', () => {
           method: 'POST',
           params: { realmId: realm.id },
           query: {},
-          display: { operation: 'keys.rotate', title: 'Rotate a key', fields: [], reason: null },
+          display: {
+            operation: 'keys.rotate',
+            title: 'Rotate a key',
+            fields: [],
+            reason: null,
+          },
           opHash: randomBytes(32),
           nonce: randomBytes(32),
           reason: null,
-          classification: { class: 'security', effects: ['key-custody'], permissions: [] },
+          classification: {
+            class: 'security',
+            effects: ['key-custody'],
+            permissions: [],
+          },
           approvalsRequired: 1,
           createdAt: filedAt,
           expiresAt,
@@ -492,7 +560,10 @@ describe('job runner on a real Postgres', () => {
       ).toMatchObject({ status: 'cancelled' });
 
       /** Run a job at `at`, and answer the fields it logged. */
-      const run = async (job: ReturnType<typeof createApprovalPurgeJob>, at: number) => {
+      const run = async (
+        job: ReturnType<typeof createApprovalPurgeJob>,
+        at: number
+      ) => {
         const info = vi.fn();
         await job.run({
           signal: new AbortController().signal,
@@ -501,7 +572,8 @@ describe('job runner on a real Postgres', () => {
         });
         return info.mock.calls[0]?.[0] as unknown;
       };
-      const purge = (at: number) => run(createApprovalPurgeJob(repositories), at);
+      const purge = (at: number) =>
+        run(createApprovalPurgeJob(repositories), at);
       const kept = async (id: string) =>
         (await repositories.adminApprovals.findById(realm.id, id))?.status;
       const retained = expiresAt + APPROVAL_RETENTION_DAYS * DAY;
@@ -514,7 +586,9 @@ describe('job runner on a real Postgres', () => {
       expect(await kept(open.id)).toBe('pending');
 
       // The expiry job closes it, and the next purge deletes it.
-      expect(await run(createApprovalExpiryJob(repositories), retained + 1)).toEqual({
+      expect(
+        await run(createApprovalExpiryJob(repositories), retained + 1)
+      ).toEqual({
         expired: 1,
       });
       expect(await purge(retained + 1)).toEqual({ deleted: 1 });
@@ -523,14 +597,20 @@ describe('job runner on a real Postgres', () => {
   });
 
   describe('event-retention (#536)', () => {
-    const FALLBACK = { userEventRetentionDays: 90, adminEventRetentionDays: 365 };
+    const FALLBACK = {
+      userEventRetentionDays: 90,
+      adminEventRetentionDays: 365,
+    };
 
     /** A node's database and metrics plugins, with a pool of its own. */
     async function retentionNode(): Promise<FastifyInstance> {
       if (!postgres) throw new Error('database not started');
       const app = Fastify({ logger: false });
       await app.register(databasePlugin, {
-        config: { connectionString: postgres.connectionString, pool: { max: 2, min: 0 } },
+        config: {
+          connectionString: postgres.connectionString,
+          pool: { max: 2, min: 0 },
+        },
       });
       await app.register(metricsPlugin);
       await app.ready();
@@ -556,8 +636,14 @@ describe('job runner on a real Postgres', () => {
       });
     }
 
-    async function seed(app: FastifyInstance, userEvents: number, adminEvents: number) {
-      const realm = await app.repositories.realms.create({ name: `realm-${randomUUID()}` });
+    async function seed(
+      app: FastifyInstance,
+      userEvents: number,
+      adminEvents: number
+    ) {
+      const realm = await app.repositories.realms.create({
+        name: `realm-${randomUUID()}`,
+      });
       for (let i = 0; i < userEvents; i += 1) {
         const userId = randomUUID();
         await app.repositories.events.emitInOwnTransaction({
@@ -584,11 +670,16 @@ describe('job runner on a real Postgres', () => {
     }
 
     async function counts(realmId: string) {
-      const { rows } = await database().dbPool.query<{ category: string; count: string }>(
+      const { rows } = await database().dbPool.query<{
+        category: string;
+        count: string;
+      }>(
         'SELECT category, count(*)::text AS count FROM events WHERE realm_id = $1 GROUP BY category',
         [realmId]
       );
-      return Object.fromEntries(rows.map((row) => [row.category, Number(row.count)]));
+      return Object.fromEntries(
+        rows.map((row) => [row.category, Number(row.count)])
+      );
     }
 
     it("deletes each realm's events past its retention, and the admin chain verifies from its anchor", async () => {
@@ -634,7 +725,10 @@ describe('job runner on a real Postgres', () => {
         kinds: ['ssf'],
         destinations: [{ kind: 'ssf', id: 'stream', realmId: realm }],
       };
-      await app.repositories.eventDeliveries.fanOut({ ...left, now: Date.now() });
+      await app.repositories.eventDeliveries.fanOut({
+        ...left,
+        now: Date.now(),
+      });
       const userId = randomUUID();
       const eventId = await app.repositories.events.emitInOwnTransaction({
         type: 'urn:qauth:event:user.signed_in:v1-rc.0',
@@ -643,8 +737,13 @@ describe('job runner on a real Postgres', () => {
         subject: { type: 'user', id: userId },
         data: { method: 'password' },
       });
-      await app.repositories.eventDeliveries.fanOut({ ...left, now: Date.now() });
-      expect(await app.repositories.eventDeliveries.listForEvent(eventId)).toHaveLength(1);
+      await app.repositories.eventDeliveries.fanOut({
+        ...left,
+        now: Date.now(),
+      });
+      expect(
+        await app.repositories.eventDeliveries.listForEvent(eventId)
+      ).toHaveLength(1);
       const later = Date.now() + 91 * DAY;
       const job = (unservedKinds: string[]) =>
         createEventRetentionJob({
@@ -672,9 +771,14 @@ describe('job runner on a real Postgres', () => {
     it('two job instances at once delete each row once and raise no error', async () => {
       const nodesAtOnce = [await retentionNode(), await retentionNode()];
       const realms: string[] = [];
-      for (let i = 0; i < 4; i += 1) realms.push(await seed(defined(nodesAtOnce[0]), 6, 4));
+      for (let i = 0; i < 4; i += 1)
+        realms.push(await seed(defined(nodesAtOnce[0]), 6, 4));
       const later = Date.now() + 400 * DAY;
-      const logs = nodesAtOnce.map(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+      const logs = nodesAtOnce.map(() => ({
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+      }));
 
       await Promise.all(nodesAtOnce.map((app, i) => run(app, later, logs[i])));
       // A realm one instance held was left to it: the next run finishes it.
@@ -682,7 +786,9 @@ describe('job runner on a real Postgres', () => {
 
       for (const realm of realms) {
         expect(await counts(realm)).toEqual({ admin: 1 });
-        expect(await defined(nodesAtOnce[1]).repositories.events.verifyChain(realm)).toMatchObject({
+        expect(
+          await defined(nodesAtOnce[1]).repositories.events.verifyChain(realm)
+        ).toMatchObject({
           ok: true,
         });
       }

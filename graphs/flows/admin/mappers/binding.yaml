@@ -1,0 +1,71 @@
+# The token mappers of a client or a scope (#704) bound to their graph, for delurio's browser replay (#568). What runs
+# is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The fake realm's scope calendar:read holds no mapper, and its client docs-app holds two, so both pages the tab is
+#   on are walked. Each change is a real one of the console's server and the fake realm, whose approval is given as
+#   soon as it is filed (`with=approves`).
+# - The editor's entry is where the graph starts, so it is typed as the editor opens.
+# - The entries that are not taken, the reviews left, the refused changes and a list that holds the most are walked on
+#   the page alone, by apps/admin-console/src/routes/_signed-in/mappers.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.mappers
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+scenarios:
+  scopeWithNone:
+    given: { attachment: scope, mappers: none, entry: valid, edit: changed }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/scopes/f4000000-0000-4000-8000-000000000012%3Ftab=mappers'
+    samples: { scope: 'calendar:read', claim: department }
+  clientWithSome:
+    given: { attachment: client, mappers: some, entry: valid, edit: changed }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000001%3Ftab=mappers'
+    samples: { client: docs-app, claim: department }
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: '/^Back to the (clients|scopes)$/' }
+
+states:
+  editing:
+    before:
+      - fill: { role: textbox, name: Name, value: Department }
+      - fill: { role: textbox, name: Claim, value: department }
+      # The realm's profile schema has no field, so this one is typed, not picked.
+      - fill: { role: textbox, name: Profile field, value: department }
+      - fill: { role: combobox, name: Transform, value: Lower case }
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  created:
+    url: '{adminConsole}/scopes/f4000000-0000-4000-8000-000000000012?*done=mapper-created'
+  updated:
+    url: '{adminConsole}/clients/c1000000-0000-4000-8000-000000000001?*done=mapper-updated'
+  deleted:
+    url: '{adminConsole}/clients/c1000000-0000-4000-8000-000000000001?*done=mapper-deleted'
+  left:
+    url: '{adminConsole}/*s'
+
+nodes:
+  tabSection: { role: main }
+  claimLegend:
+    { text: Target claim, within: { role: group, name: Target claim } }
+  tokensLegend: { text: Written to, within: { role: group, name: Written to } }
+  entryHeading: { role: heading, name: 1. Department }
+  editButton: { role: button, name: Edit Department }
+  deleteButton: { role: button, name: Delete Department }
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
+  doneNotice: { css: '[data-outcome]' } # the block around the alert takes the focus
+  typeSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  phraseField:
+    role: textbox
+    name: Type Department to confirm
+    before:
+      - fill:
+          { role: textbox, name: Type Department to confirm, value: Department }

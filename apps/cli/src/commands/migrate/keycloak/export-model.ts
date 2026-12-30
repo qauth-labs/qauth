@@ -36,7 +36,8 @@ const textMap = () =>
     .nullish();
 
 /** A map of lists of strings (`MultivaluedHashMap`), such as a component's `config`. */
-const multiMap = () => z.record(z.string(), z.array(z.string().nullable()).nullable()).nullish();
+const multiMap = () =>
+  z.record(z.string(), z.array(z.string().nullable()).nullable()).nullish();
 
 /** `ProtocolMapperRepresentation`. */
 const protocolMapperModel = z.looseObject({
@@ -61,13 +62,16 @@ const executionModel = z.looseObject({
 });
 
 /** The roles of each client, by its `clientId`: `Map<String, List<String>>`. */
-const clientRoles = () => z.record(z.string(), z.array(z.string()).nullable()).nullish();
+const clientRoles = () =>
+  z.record(z.string(), z.array(z.string()).nullable()).nullish();
 
 /** `RoleRepresentation`. A composite names the roles within it. */
 const roleModel = z.looseObject({
   name: z.string(),
   description: text(),
-  composites: z.looseObject({ realm: texts(), client: clientRoles() }).nullish(),
+  composites: z
+    .looseObject({ realm: texts(), client: clientRoles() })
+    .nullish(),
   attributes: multiMap(),
 });
 
@@ -105,9 +109,14 @@ export interface KeycloakGroup {
   readonly description?: string | null | undefined;
   /** As the default groups and a user name it: a `/` within a name is not always escaped. */
   readonly path?: string | null | undefined;
-  readonly attributes?: Readonly<Record<string, readonly (string | null)[] | null>> | null;
+  readonly attributes?: Readonly<
+    Record<string, readonly (string | null)[] | null>
+  > | null;
   readonly realmRoles?: readonly string[] | null | undefined;
-  readonly clientRoles?: Readonly<Record<string, readonly string[] | null>> | null | undefined;
+  readonly clientRoles?:
+    | Readonly<Record<string, readonly string[] | null>>
+    | null
+    | undefined;
   readonly subGroups?: readonly KeycloakGroup[] | null | undefined;
 }
 
@@ -163,7 +172,10 @@ const componentModel = z.looseObject({
   config: multiMap(),
   // The mappers of a directory, each a component of the same shape.
   subComponents: z
-    .record(z.string(), z.array(z.looseObject({ config: multiMap() })).nullable())
+    .record(
+      z.string(),
+      z.array(z.looseObject({ config: multiMap() })).nullable()
+    )
     .nullish(),
 });
 
@@ -192,7 +204,11 @@ const identityProviderMapperModel = z.looseObject({
   config: textMap(),
 });
 
-const scopeMappingModel = z.looseObject({ client: text(), clientScope: text(), roles: texts() });
+const scopeMappingModel = z.looseObject({
+  client: text(),
+  clientScope: text(),
+  roles: texts(),
+});
 
 /** `RealmRepresentation`. */
 export const realmModel = z.looseObject({
@@ -236,12 +252,16 @@ export const realmModel = z.looseObject({
   users: z.array(userModel).nullish(),
   federatedUsers: z.array(z.looseObject({})).nullish(),
   scopeMappings: z.array(scopeMappingModel).nullish(),
-  clientScopeMappings: z.record(z.string(), z.array(scopeMappingModel)).nullish(),
+  clientScopeMappings: z
+    .record(z.string(), z.array(scopeMappingModel))
+    .nullish(),
   clientScopes: z.array(clientScopeModel).nullish(),
   identityProviders: z.array(identityProviderModel).nullish(),
   identityProviderMappers: z.array(identityProviderMapperModel).nullish(),
   components: z.record(z.string(), z.array(componentModel)).nullish(),
-  organizations: z.array(z.looseObject({ name: text(), alias: text() })).nullish(),
+  organizations: z
+    .array(z.looseObject({ name: text(), alias: text() }))
+    .nullish(),
   authenticationFlows: z
     .array(
       z.looseObject({
@@ -254,10 +274,16 @@ export const realmModel = z.looseObject({
     .nullish(),
   authenticatorConfig: z.array(z.looseObject({ alias: text() })).nullish(),
   requiredActions: z
-    .array(z.looseObject({ alias: text(), enabled: flag(), defaultAction: flag() }))
+    .array(
+      z.looseObject({ alias: text(), enabled: flag(), defaultAction: flag() })
+    )
     .nullish(),
-  clientProfiles: z.looseObject({ profiles: z.array(z.unknown()).nullish() }).nullish(),
-  clientPolicies: z.looseObject({ policies: z.array(z.unknown()).nullish() }).nullish(),
+  clientProfiles: z
+    .looseObject({ profiles: z.array(z.unknown()).nullish() })
+    .nullish(),
+  clientPolicies: z
+    .looseObject({ policies: z.array(z.unknown()).nullish() })
+    .nullish(),
 });
 
 /**
@@ -277,5 +303,7 @@ export type KeycloakCredential = z.output<typeof credentialModel>;
 export type KeycloakClientScope = z.output<typeof clientScopeModel>;
 export type KeycloakProtocolMapper = z.output<typeof protocolMapperModel>;
 export type KeycloakIdentityProvider = z.output<typeof identityProviderModel>;
-export type KeycloakIdentityProviderMapper = z.output<typeof identityProviderMapperModel>;
+export type KeycloakIdentityProviderMapper = z.output<
+  typeof identityProviderMapperModel
+>;
 export type KeycloakRole = z.output<typeof roleModel>;

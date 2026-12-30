@@ -73,7 +73,8 @@ function createRedisDouble() {
 }
 
 /** The key issuance keeps `token`'s signature under: its digest (ADR-022 §2, #1232). */
-const digestKey = (token: string) => REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
+const digestKey = (token: string) =>
+  REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
 
 /**
  * Move `token`'s entry to its `jti`, holding the signature alone, as issuance
@@ -86,9 +87,15 @@ function keepAsBeforeTheUpgrade(
 ): void {
   const entry = redis.store.get(digestKey(token));
   if (entry === undefined) throw new Error('nothing kept under the digest');
-  const { pqcSignature, pqcAlg } = JSON.parse(entry) as { pqcSignature: string; pqcAlg: string };
+  const { pqcSignature, pqcAlg } = JSON.parse(entry) as {
+    pqcSignature: string;
+    pqcAlg: string;
+  };
   redis.store.delete(digestKey(token));
-  redis.store.set(REDIS_KEYS.PQC_SIGNATURE(jti), JSON.stringify({ pqcSignature, pqcAlg }));
+  redis.store.set(
+    REDIS_KEYS.PQC_SIGNATURE(jti),
+    JSON.stringify({ pqcSignature, pqcAlg })
+  );
 }
 
 /**
@@ -113,13 +120,17 @@ async function buildApp(opts: {
 }> {
   const signer = createTestSigner({
     hybridSigning: opts.hybrid,
-    ...(opts.hashBasedSigner === undefined ? {} : { hashBasedSigner: opts.hashBasedSigner }),
+    ...(opts.hashBasedSigner === undefined
+      ? {}
+      : { hashBasedSigner: opts.hashBasedSigner }),
   });
   const realm = {
     id: await signer.addRealm({
       issuer: ISSUER,
       rs256: opts.rs256 === true,
-      ...(opts.companion === undefined ? {} : { hybridCompanion: opts.companion }),
+      ...(opts.companion === undefined
+        ? {}
+        : { hybridCompanion: opts.companion }),
       ...(opts.hashBased === true ? { hashBased: true } : {}),
     }),
     issuer: ISSUER,
@@ -138,7 +149,9 @@ async function buildApp(opts: {
       ? {
           hybridSigningEnabled: true,
           enabledSignatureAlgorithms:
-            opts.hashBased === true ? [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] : PQC_ENABLED,
+            opts.hashBased === true
+              ? [...PQC_ENABLED, 'SLH-DSA-SHA2-128f']
+              : PQC_ENABLED,
           pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
         }
       : {}),
@@ -153,9 +166,14 @@ async function activeKid(
   realm: TokenRealm,
   algorithm: string
 ): Promise<string> {
-  const keys = await signer.signer.getVerificationKeys('local', realm.id, 'token_signing');
+  const keys = await signer.signer.getVerificationKeys(
+    'local',
+    realm.id,
+    'token_signing'
+  );
   const key = keys.find(
-    (candidate) => candidate.algorithm === algorithm && candidate.status === 'active'
+    (candidate) =>
+      candidate.algorithm === algorithm && candidate.status === 'active'
   );
   if (key === undefined) throw new Error(`no active ${algorithm} key`);
   return key.kid;
@@ -196,7 +214,9 @@ describe('#275 — live hybrid issuance', () => {
         FastifyInstance['jwtUtils']['decodeTokenUnsafe']
       >;
 
-    await expect(issueAccessToken(app, realm, PAYLOAD)).rejects.toThrow(/no jti/);
+    await expect(issueAccessToken(app, realm, PAYLOAD)).rejects.toThrow(
+      /no jti/
+    );
     await app.close();
   });
 
@@ -208,7 +228,9 @@ describe('#275 — live hybrid issuance', () => {
         exp: Math.floor(Date.now() / 1000) - 60,
       }) as ReturnType<FastifyInstance['jwtUtils']['decodeTokenUnsafe']>;
 
-    await expect(issueAccessToken(app, realm, PAYLOAD)).rejects.toThrow(/already expired/);
+    await expect(issueAccessToken(app, realm, PAYLOAD)).rejects.toThrow(
+      /already expired/
+    );
     await app.close();
   });
 
@@ -264,7 +286,10 @@ describe('#275 — live hybrid issuance', () => {
       await activeKid(signer, realm, 'ML-DSA-65')
     );
 
-    const mlDsaPublic = noble.importKey((akp as unknown as { pub: string }).pub, 'public');
+    const mlDsaPublic = noble.importKey(
+      (akp as unknown as { pub: string }).pub,
+      'public'
+    );
     expect(() =>
       noble.verify(
         mlDsaPublic,
@@ -299,7 +324,10 @@ describe('#275 — live hybrid issuance', () => {
   });
 
   it("a token for a resource that asked for RS256 is signed by the RS256 key's own set, its signature kept and handed out (#1177, #1235)", async () => {
-    const { app, redis, realm, signer } = await buildApp({ hybrid: true, rs256: true });
+    const { app, redis, realm, signer } = await buildApp({
+      hybrid: true,
+      rs256: true,
+    });
     const issued = await issueAccessTokenWithSignature(
       app,
       realm,
@@ -307,16 +335,29 @@ describe('#275 — live hybrid issuance', () => {
       { algorithm: 'RS256' }
     );
 
-    expect(issued).toEqual({ token: expect.any(String), pqcSignature: expect.any(String) });
+    expect(issued).toEqual({
+      token: expect.any(String),
+      pqcSignature: expect.any(String),
+    });
     const header = JSON.parse(
-      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString('utf-8')
+      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString(
+        'utf-8'
+      )
     ) as Record<string, unknown>;
-    const keys = await signer.signer.getVerificationKeys('local', realm.id, 'token_signing');
-    const rs256 = keys.find((key) => key.algorithm === 'RS256' && key.status === 'active');
+    const keys = await signer.signer.getVerificationKeys(
+      'local',
+      realm.id,
+      'token_signing'
+    );
+    const rs256 = keys.find(
+      (key) => key.algorithm === 'RS256' && key.status === 'active'
+    );
     // The ML-DSA key of the RS256 key's own set, never the EdDSA set's.
     const partner = keys.find(
       (key) =>
-        key.algorithm === 'ML-DSA-65' && key.status === 'active' && key.pairId === rs256?.pairId
+        key.algorithm === 'ML-DSA-65' &&
+        key.status === 'active' &&
+        key.pairId === rs256?.pairId
     );
     expect(rs256?.pairId).toEqual(expect.any(String));
     expect(header).toEqual({
@@ -336,7 +377,10 @@ describe('#275 — live hybrid issuance', () => {
   });
 
   it('a token for a resource that asked for RS256 is plain RS256 while the RS256 key has no set (#1177, #1195)', async () => {
-    const { app, redis, realm, signer } = await buildApp({ hybrid: true, rs256: true });
+    const { app, redis, realm, signer } = await buildApp({
+      hybrid: true,
+      rs256: true,
+    });
     vi.spyOn(app.jwtUtils, 'signHybridAccessToken').mockRejectedValueOnce(
       Object.assign(new Error('refused: NO_HYBRID_SET'), {
         code: 'SIGNER_REQUEST_REFUSED',
@@ -348,7 +392,9 @@ describe('#275 — live hybrid issuance', () => {
     });
     expect(issued).toEqual({ token: expect.any(String) });
     const header = JSON.parse(
-      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString('utf-8')
+      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString(
+        'utf-8'
+      )
     ) as Record<string, unknown>;
     expect(header).toEqual({
       alg: 'RS256',
@@ -366,7 +412,10 @@ describe('#275 — live hybrid issuance', () => {
   it('issues a classical token while the realm has no key set yet, and nothing else on a refusal (#1195)', async () => {
     const { app, redis, realm, signer } = await buildApp({ hybrid: true });
     const refusal = (reason: string) =>
-      Object.assign(new Error(`refused: ${reason}`), { code: 'SIGNER_REQUEST_REFUSED', reason });
+      Object.assign(new Error(`refused: ${reason}`), {
+        code: 'SIGNER_REQUEST_REFUSED',
+        reason,
+      });
     const signHybrid = vi
       .spyOn(app.jwtUtils, 'signHybridAccessToken')
       .mockRejectedValueOnce(refusal('NO_HYBRID_SET'));
@@ -374,7 +423,9 @@ describe('#275 — live hybrid issuance', () => {
     const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
     expect(issued).toEqual({ token: expect.any(String) });
     const header = JSON.parse(
-      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString('utf-8')
+      Buffer.from(defined(issued.token.split('.')[0]), 'base64url').toString(
+        'utf-8'
+      )
     ) as Record<string, unknown>;
     expect(header).toEqual({
       alg: 'EdDSA',
@@ -382,23 +433,28 @@ describe('#275 — live hybrid issuance', () => {
       typ: 'at+jwt',
     });
     expect(redis.setex).not.toHaveBeenCalled();
-    expect(tokenMembers('access_token', issued)).toEqual({ access_token: issued.token });
+    expect(tokenMembers('access_token', issued)).toEqual({
+      access_token: issued.token,
+    });
 
     // Any other refusal is no classical token.
     signHybrid.mockRejectedValueOnce(refusal('HYBRID_SIGNING_DISABLED'));
-    await expect(issueAccessTokenWithSignature(app, realm, PAYLOAD)).rejects.toThrow(
-      'refused: HYBRID_SIGNING_DISABLED'
-    );
+    await expect(
+      issueAccessTokenWithSignature(app, realm, PAYLOAD)
+    ).rejects.toThrow('refused: HYBRID_SIGNING_DISABLED');
     signHybrid.mockRejectedValueOnce(new Error('NO_HYBRID_SET'));
-    await expect(issueAccessTokenWithSignature(app, realm, PAYLOAD)).rejects.toThrow(
-      'NO_HYBRID_SET'
-    );
+    await expect(
+      issueAccessTokenWithSignature(app, realm, PAYLOAD)
+    ).rejects.toThrow('NO_HYBRID_SET');
     await app.close();
   });
 
   it('registering with hybridSigningEnabled but no ML-DSA-65 enabled fails fast', async () => {
     const signer = createTestSigner();
-    const realm = { id: await signer.addRealm({ issuer: ISSUER }), issuer: ISSUER };
+    const realm = {
+      id: await signer.addRealm({ issuer: ISSUER }),
+      issuer: ISSUER,
+    };
     const app = Fastify();
     await expect(
       app
@@ -418,7 +474,10 @@ describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
   const noble87 = getSignatureBackend('ML-DSA-87', ['ML-DSA-87']);
 
   it('issues hybrid tokens that verify, and publishes the AKP key with alg ML-DSA-87', async () => {
-    const { app, realm, signer } = await buildApp({ hybrid: true, companion: 'ML-DSA-87' });
+    const { app, realm, signer } = await buildApp({
+      hybrid: true,
+      companion: 'ML-DSA-87',
+    });
     const token = await issueAccessToken(app, realm, PAYLOAD);
 
     // The signed header names the partner's parameter set and key.
@@ -436,7 +495,9 @@ describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
 
     // The JWKS publishes the partner as AKP with alg ML-DSA-87, and no ML-DSA-65 key.
     const jwks = await app.jwtUtils.getJwks(realm);
-    const akp = jwks.keys.filter((k) => (k as { kty?: string }).kty === 'AKP') as unknown as {
+    const akp = jwks.keys.filter(
+      (k) => (k as { kty?: string }).kty === 'AKP'
+    ) as unknown as {
       kid: string;
       alg: string;
       pub: string;
@@ -447,9 +508,15 @@ describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
     expect(Buffer.from(akp[0]?.pub ?? '', 'base64url')).toHaveLength(2592);
 
     // A verifier that holds only the JWKS checks the stored signature with it.
-    const stored = await getPqcSignature(app, token, app.jwtUtils.decodeTokenUnsafe(token).jti);
+    const stored = await getPqcSignature(
+      app,
+      token,
+      app.jwtUtils.decodeTokenUnsafe(token).jti
+    );
     expect(stored?.pqcAlg).toBe(PQC_ALG_ML_DSA_87);
-    const signature = new Uint8Array(Buffer.from(stored?.pqcSignature ?? '', 'base64url'));
+    const signature = new Uint8Array(
+      Buffer.from(stored?.pqcSignature ?? '', 'base64url')
+    );
     expect(signature).toHaveLength(4627);
     expect(() =>
       noble87.verify(
@@ -463,7 +530,11 @@ describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
     await expect(
       app.jwtUtils.verifyHybridAccessToken(
         realm,
-        { token, pqcSignature: stored?.pqcSignature ?? '', pqcAlg: PQC_ALG_ML_DSA_87 },
+        {
+          token,
+          pqcSignature: stored?.pqcSignature ?? '',
+          pqcAlg: PQC_ALG_ML_DSA_87,
+        },
         { requirePqc: true }
       )
     ).resolves.toMatchObject({ sub: 'user-1' });
@@ -471,14 +542,22 @@ describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
   });
 
   it('refuses a token whose stored half is ML-DSA-65 while its signed pqc_alg is ML-DSA-87', async () => {
-    const { app, redis, realm } = await buildApp({ hybrid: true, companion: 'ML-DSA-87' });
+    const { app, redis, realm } = await buildApp({
+      hybrid: true,
+      companion: 'ML-DSA-87',
+    });
     const token = await issueAccessToken(app, realm, PAYLOAD);
-    const entry = JSON.parse(redis.store.get(digestKey(token)) ?? '{}') as Record<string, unknown>;
-    redis.store.set(digestKey(token), JSON.stringify({ ...entry, pqcAlg: PQC_ALG_ML_DSA_65 }));
-
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toBeInstanceOf(
-      JWTInvalidError
+    const entry = JSON.parse(
+      redis.store.get(digestKey(token)) ?? '{}'
+    ) as Record<string, unknown>;
+    redis.store.set(
+      digestKey(token),
+      JSON.stringify({ ...entry, pqcAlg: PQC_ALG_ML_DSA_65 })
     );
+
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).rejects.toBeInstanceOf(JWTInvalidError);
     await app.close();
   });
 });
@@ -509,9 +588,13 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
       pqcSignature: pqc?.pqcSignature ?? '',
       pqcAlg: PQC_ALG_ML_DSA_65,
     };
-    const claims = await app.jwtUtils.verifyHybridAccessToken(realm, reassembled, {
-      requirePqc: true,
-    });
+    const claims = await app.jwtUtils.verifyHybridAccessToken(
+      realm,
+      reassembled,
+      {
+        requirePqc: true,
+      }
+    );
     expect(claims.sub).toBe('user-1');
     expect(claims.scope).toBe('read');
     expect(claims.iss).toBe(ISSUER);
@@ -534,7 +617,9 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
     // Meanwhile the CLASSICAL path still accepts it — that is the deliberate
     // AC#2 compatibility guarantee, and precisely why the PQC-aware path must
     // not be permissive.
-    await expect(app.jwtUtils.verifyAccessToken(realm, token)).resolves.toBeDefined();
+    await expect(
+      app.jwtUtils.verifyAccessToken(realm, token)
+    ).resolves.toBeDefined();
   });
 
   it('F5 e2e: a signature from a foreign ML-DSA key does not verify', async () => {
@@ -555,13 +640,24 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
 
   it('a PQC signature bound to a DIFFERENT token is rejected (no replay across tokens)', async () => {
     const tokenA = await issueAccessToken(app, realm, PAYLOAD);
-    const tokenB = await issueAccessToken(app, realm, { ...PAYLOAD, sub: 'user-2' });
-    const pqcB = await getPqcSignature(app, tokenB, app.jwtUtils.decodeTokenUnsafe(tokenB).jti);
+    const tokenB = await issueAccessToken(app, realm, {
+      ...PAYLOAD,
+      sub: 'user-2',
+    });
+    const pqcB = await getPqcSignature(
+      app,
+      tokenB,
+      app.jwtUtils.decodeTokenUnsafe(tokenB).jti
+    );
 
     await expect(
       app.jwtUtils.verifyHybridAccessToken(
         realm,
-        { token: tokenA, pqcSignature: pqcB?.pqcSignature ?? '', pqcAlg: PQC_ALG_ML_DSA_65 },
+        {
+          token: tokenA,
+          pqcSignature: pqcB?.pqcSignature ?? '',
+          pqcAlg: PQC_ALG_ML_DSA_65,
+        },
         { requirePqc: true }
       )
     ).rejects.toThrow(CryptoVerificationError);
@@ -570,7 +666,9 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
   it('getPqcSignature returns undefined for a token nothing is kept for', async () => {
     const token = await issueAccessToken(app, realm, PAYLOAD);
     const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
-    (app.redis as unknown as ReturnType<typeof createRedisDouble>).store.delete(digestKey(token));
+    (app.redis as unknown as ReturnType<typeof createRedisDouble>).store.delete(
+      digestKey(token)
+    );
     await expect(getPqcSignature(app, token, jti)).resolves.toBeUndefined();
   });
 
@@ -580,10 +678,16 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
     // is what keeps a HYBRID_SIGNING_ENABLED rollback graceful while still
     // costing a classical token zero store round-trips.
     const classical = await buildApp({ hybrid: false });
-    const classicalToken = await issueAccessToken(classical.app, classical.realm, PAYLOAD);
+    const classicalToken = await issueAccessToken(
+      classical.app,
+      classical.realm,
+      PAYLOAD
+    );
     const jti = classical.app.jwtUtils.decodeTokenUnsafe(classicalToken).jti;
 
-    await expect(getPqcSignature(classical.app, classicalToken, jti)).resolves.toBeUndefined();
+    await expect(
+      getPqcSignature(classical.app, classicalToken, jti)
+    ).resolves.toBeUndefined();
     expect(classical.redis.get).not.toHaveBeenCalled();
     await classical.app.close();
   });
@@ -593,7 +697,8 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
     // stored signature must stay retrievable for the token's lifetime; whether
     // a verifier accepts the old header is the verifier's rule, not the store's.
     const { app, redis } = await buildApp({ hybrid: true });
-    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const encode = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
     const legacy = `${encode({ alg: 'EdDSA', pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' })}.${encode({ jti: 'jti-legacy' })}.c2ln`;
     redis.store.set(
       REDIS_KEYS.PQC_SIGNATURE('jti-legacy'),
@@ -616,7 +721,9 @@ describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () 
 
     // Shaped as the classical check shapes them: introspection, revocation
     // and logout read `clientId`.
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).resolves.toMatchObject({
       sub: 'user-1',
       clientId: 'client-1',
       scope: 'read',
@@ -631,10 +738,12 @@ describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () 
     const { app, realm } = await buildApp({ hybrid: true });
     // Signed without the hybrid path, as a forger of Ed25519 would mint it.
     const forged = await app.jwtUtils.signAccessToken(realm, PAYLOAD);
-    await expect(app.jwtUtils.verifyAccessToken(realm, forged)).resolves.toBeDefined();
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, forged)).rejects.toBeInstanceOf(
-      JWTInvalidError
-    );
+    await expect(
+      app.jwtUtils.verifyAccessToken(realm, forged)
+    ).resolves.toBeDefined();
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, forged)
+    ).rejects.toBeInstanceOf(JWTInvalidError);
     await app.close();
   });
 
@@ -647,9 +756,9 @@ describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () 
     await expect(
       lookupPqcSignature(app, { digest: jwsSigningInputDigest(token), jti })
     ).resolves.toBeUndefined();
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toThrow(
-      'no ML-DSA signature is stored'
-    );
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).rejects.toThrow('no ML-DSA signature is stored');
     await app.close();
   });
 
@@ -677,21 +786,26 @@ describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () 
     });
     // The operator sees it in the log, under a name to alert on.
     expect(logged).toHaveBeenCalledWith(
-      expect.objectContaining({ event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT, err: outage }),
+      expect.objectContaining({
+        event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+        err: outage,
+      }),
       expect.any(String)
     );
 
     // Through the plugin: the same error, and the token is not accepted.
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toBeInstanceOf(
-      PqcSignatureUnavailableError
-    );
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).rejects.toBeInstanceOf(PqcSignatureUnavailableError);
     await app.close();
   });
 
   it('is the classical check on a classical deployment, and reads no store', async () => {
     const { app, redis, realm } = await buildApp({ hybrid: false });
     const token = await issueAccessToken(app, realm, PAYLOAD);
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
     expect(redis.get).not.toHaveBeenCalled();
@@ -716,7 +830,9 @@ describe('#1232 — an entry kept under the jti before the upgrade', () => {
     await expect(
       lookupPqcSignature(app, { digest: jwsSigningInputDigest(token), jti })
     ).resolves.toEqual(kept);
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
     // The digest first, then the `jti`.
@@ -731,7 +847,12 @@ describe('#1232 — an entry kept under the jti before the upgrade', () => {
     keepAsBeforeTheUpgrade(redis, token, jti);
 
     await expect(
-      readPublishedPqcSignature(app, realm.id, jwsSigningInputDigest(token), Date.now() / 1000)
+      readPublishedPqcSignature(
+        app,
+        realm.id,
+        jwsSigningInputDigest(token),
+        Date.now() / 1000
+      )
     ).resolves.toBeUndefined();
     await app.close();
   });
@@ -747,7 +868,9 @@ describe('#1232 — an entry kept under the jti before the upgrade', () => {
 
     const found = await getPqcSignature(app, token, jti);
     expect(found?.pqcSignature).not.toBe('c2ln');
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toBeDefined();
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).resolves.toBeDefined();
     await app.close();
   });
 
@@ -759,9 +882,9 @@ describe('#1232 — an entry kept under the jti before the upgrade', () => {
     keepAsBeforeTheUpgrade(redis, lender, borrowerJti);
     redis.store.delete(digestKey(borrower));
 
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, borrower)).rejects.toThrow(
-      'ML-DSA signature does not verify'
-    );
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, borrower)
+    ).rejects.toThrow('ML-DSA signature does not verify');
     await app.close();
   });
 });
@@ -778,7 +901,12 @@ describe('#1232 — readPublishedPqcSignature', () => {
     const kept = await getPqcSignature(app, token, jti);
 
     await expect(
-      readPublishedPqcSignature(app, realm.id, jwsSigningInputDigest(token), Date.now() / 1000)
+      readPublishedPqcSignature(
+        app,
+        realm.id,
+        jwsSigningInputDigest(token),
+        Date.now() / 1000
+      )
     ).resolves.toEqual({ ...kept, realmId: realm.id, exp });
     await app.close();
   });
@@ -790,14 +918,19 @@ describe('#1232 — readPublishedPqcSignature', () => {
     const digest = jwsSigningInputDigest(token);
     const now = Date.now() / 1000;
 
-    await expect(readPublishedPqcSignature(app, 'another-realm', digest, now)).resolves.toBe(
-      undefined
-    );
-    await expect(readPublishedPqcSignature(app, realm.id, digest, Number(exp))).resolves.toBe(
-      undefined
-    );
     await expect(
-      readPublishedPqcSignature(app, realm.id, jwsSigningInputDigest(`x${token}`), now)
+      readPublishedPqcSignature(app, 'another-realm', digest, now)
+    ).resolves.toBe(undefined);
+    await expect(
+      readPublishedPqcSignature(app, realm.id, digest, Number(exp))
+    ).resolves.toBe(undefined);
+    await expect(
+      readPublishedPqcSignature(
+        app,
+        realm.id,
+        jwsSigningInputDigest(`x${token}`),
+        now
+      )
     ).resolves.toBeUndefined();
     await expect(
       readPublishedPqcSignature(app, realm.id, 'A'.repeat(43), now)
@@ -809,7 +942,12 @@ describe('#1232 — readPublishedPqcSignature', () => {
     const { app, redis, realm } = await buildApp({ hybrid: true });
     redis.get.mockRejectedValue(new Error('ECONNREFUSED'));
     await expect(
-      readPublishedPqcSignature(app, realm.id, 'A'.repeat(43), Date.now() / 1000)
+      readPublishedPqcSignature(
+        app,
+        realm.id,
+        'A'.repeat(43),
+        Date.now() / 1000
+      )
     ).rejects.toThrow('ECONNREFUSED');
     await app.close();
   });
@@ -817,10 +955,15 @@ describe('#1232 — readPublishedPqcSignature', () => {
 
 describe('#1248 — a key set with an SLH-DSA key', () => {
   it('issues a v1-rc.1 token, keeps both signatures under its digest, and the own check accepts it', async () => {
-    const { app, redis, realm } = await buildApp({ hybrid: true, hashBased: true });
+    const { app, redis, realm } = await buildApp({
+      hybrid: true,
+      hashBased: true,
+    });
     const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
     const header = JSON.parse(
-      Buffer.from(issued.token.split('.')[0] ?? '', 'base64url').toString('utf8')
+      Buffer.from(issued.token.split('.')[0] ?? '', 'base64url').toString(
+        'utf8'
+      )
     ) as Record<string, unknown>;
     expect(header).toMatchObject({
       pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
@@ -828,10 +971,9 @@ describe('#1248 — a key set with an SLH-DSA key', () => {
     });
 
     // One JSON entry, both signatures base64url (the format #1248 decided).
-    const entry = JSON.parse(redis.store.get(digestKey(issued.token)) ?? '{}') as Record<
-      string,
-      unknown
-    >;
+    const entry = JSON.parse(
+      redis.store.get(digestKey(issued.token)) ?? '{}'
+    ) as Record<string, unknown>;
     expect(Object.keys(entry).sort()).toEqual([
       'exp',
       'pqcAlg',
@@ -850,7 +992,9 @@ describe('#1248 — a key set with an SLH-DSA key', () => {
       pqcHbsSignature: entry['pqcHbsSignature'],
       pqcHbsAlg: 'SLH-DSA-SHA2-128f',
     });
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, issued.token)).resolves.toMatchObject({
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, issued.token)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
     // No body member carries the hash-based signature of an access token
@@ -873,26 +1017,31 @@ describe('#1248 — a key set with an SLH-DSA key', () => {
       hashBased: true,
       hashBasedSigner: refusing,
     });
-    await expect(issueAccessTokenWithSignature(app, realm, PAYLOAD)).rejects.toBeInstanceOf(
-      PqcHbsSigningBusyError
-    );
+    await expect(
+      issueAccessTokenWithSignature(app, realm, PAYLOAD)
+    ).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
     expect(refusing.sign).toHaveBeenCalledTimes(1);
     expect(redis.setex).not.toHaveBeenCalled();
     await app.close();
   });
 
   it('reads an entry with one hash-based member as none, and the own check then refuses the token', async () => {
-    const { app, redis, realm } = await buildApp({ hybrid: true, hashBased: true });
+    const { app, redis, realm } = await buildApp({
+      hybrid: true,
+      hashBased: true,
+    });
     const token = await issueAccessToken(app, realm, PAYLOAD);
     const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
-    const entry = JSON.parse(redis.store.get(digestKey(token)) ?? '{}') as Record<string, unknown>;
+    const entry = JSON.parse(
+      redis.store.get(digestKey(token)) ?? '{}'
+    ) as Record<string, unknown>;
     const { pqcHbsAlg: _alg, ...halfEntry } = entry;
     redis.store.set(digestKey(token), JSON.stringify(halfEntry));
 
     await expect(getPqcSignature(app, token, jti)).resolves.toBeUndefined();
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toBeInstanceOf(
-      JWTInvalidError
-    );
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).rejects.toBeInstanceOf(JWTInvalidError);
     await app.close();
   });
 
@@ -900,14 +1049,18 @@ describe('#1248 — a key set with an SLH-DSA key', () => {
     const { app, redis, realm } = await buildApp({ hybrid: true });
     const token = await issueAccessToken(app, realm, PAYLOAD);
     const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
-    const entry = JSON.parse(redis.store.get(digestKey(token)) ?? '{}') as Record<string, unknown>;
+    const entry = JSON.parse(
+      redis.store.get(digestKey(token)) ?? '{}'
+    ) as Record<string, unknown>;
     expect(entry).not.toHaveProperty('pqcHbsSignature');
 
     await expect(getPqcSignature(app, token, jti)).resolves.toEqual({
       pqcSignature: entry['pqcSignature'],
       pqcAlg: PQC_ALG_ML_DSA_65,
     });
-    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+    await expect(
+      app.jwtUtils.verifyOwnAccessToken(realm, token)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
     await app.close();
@@ -920,7 +1073,9 @@ describe('#1233 — the signature beside the token in the body that hands it out
     const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
 
     expect(Object.keys(issued)).toEqual(['token']);
-    expect(tokenMembers('access_token', issued)).toEqual({ access_token: issued.token });
+    expect(tokenMembers('access_token', issued)).toEqual({
+      access_token: issued.token,
+    });
     await app.close();
   });
 
@@ -938,21 +1093,29 @@ describe('#1233 — the signature beside the token in the body that hands it out
     expect(issued.pqcSignature).toBe(stored?.pqcSignature);
 
     const members = tokenMembers('access_token', issued);
-    expect(Object.keys(members)).toEqual(['access_token', 'access_token_pqc_signature']);
+    expect(Object.keys(members)).toEqual([
+      'access_token',
+      'access_token_pqc_signature',
+    ]);
     expect(members.access_token).toBe(issued.token);
-    expect(members[pqcSignatureMemberOf('access_token')]).toBe(issued.pqcSignature);
+    expect(members[pqcSignatureMemberOf('access_token')]).toBe(
+      issued.pqcSignature
+    );
 
     // Under the realm's ML-DSA-65 key, as its JWKS publishes it.
     const jwks = await app.jwtUtils.getJwks(realm);
     const akp = jwks.keys.find(
-      (key) => (key as { kid?: string }).kid === decodeHeader(issued.token)['pqc_kid']
+      (key) =>
+        (key as { kid?: string }).kid === decodeHeader(issued.token)['pqc_kid']
     ) as unknown as { kid: string; pub: string } | undefined;
     expect(akp?.kid).toBe(await activeKid(signer, realm, 'ML-DSA-65'));
     expect(() =>
       noble.verify(
         noble.importKey(akp?.pub ?? '', 'public'),
         extractJwsSigningInput(issued.token),
-        new Uint8Array(Buffer.from(members.access_token_pqc_signature ?? '', 'base64url'))
+        new Uint8Array(
+          Buffer.from(members.access_token_pqc_signature ?? '', 'base64url')
+        )
       )
     ).not.toThrow();
     await app.close();
@@ -968,13 +1131,18 @@ describe('#1233 — the signature beside the token in the body that hands it out
   });
 
   it("names the member after the token's own member", () => {
-    const issued: IssuedToken = { token: 'header.payload.signature', pqcSignature: 'c2ln' };
+    const issued: IssuedToken = {
+      token: 'header.payload.signature',
+      pqcSignature: 'c2ln',
+    };
 
     expect(tokenMembers('id_token', issued)).toEqual({
       id_token: 'header.payload.signature',
       id_token_pqc_signature: 'c2ln',
     });
-    expect(tokenMembers('logout_token', { token: 'header.payload.signature' })).toEqual({
+    expect(
+      tokenMembers('logout_token', { token: 'header.payload.signature' })
+    ).toEqual({
       logout_token: 'header.payload.signature',
     });
   });
@@ -1001,7 +1169,11 @@ describe('#1233 — the signature beside the token in the body that hands it out
      */
     async function answer(hybrid: boolean) {
       const { app: issuer, realm } = await buildApp({ hybrid });
-      const issued = await issueAccessTokenWithSignature(issuer, realm, PAYLOAD);
+      const issued = await issueAccessTokenWithSignature(
+        issuer,
+        realm,
+        PAYLOAD
+      );
       const jwks = await issuer.jwtUtils.getJwks(realm);
       await issuer.close();
 
@@ -1029,21 +1201,28 @@ describe('#1233 — the signature beside the token in the body that hands it out
       const classicalResponse = classical.served;
       const hybridResponse = hybrid.served;
       expect(hybridResponse.statusCode, hybridResponse.body).toBe(200);
-      expect(String(hybridResponse.headers['content-type'])).toMatch(/^application\/json/);
+      expect(String(hybridResponse.headers['content-type'])).toMatch(
+        /^application\/json/
+      );
 
       // The schema keeps the member for a hybrid token, and has none for a
       // classical one.
       const hybridBody = hybridResponse.json<Record<string, unknown>>();
       const classicalBody = classicalResponse.json<Record<string, unknown>>();
-      expect(hybridBody['access_token_pqc_signature']).toBe(hybrid.issued.pqcSignature);
-      expect(classicalBody).not.toHaveProperty('access_token_pqc_signature');
-      expect(Object.keys(hybridBody).filter((name) => !name.endsWith('_pqc_signature'))).toEqual(
-        Object.keys(classicalBody)
+      expect(hybridBody['access_token_pqc_signature']).toBe(
+        hybrid.issued.pqcSignature
       );
+      expect(classicalBody).not.toHaveProperty('access_token_pqc_signature');
+      expect(
+        Object.keys(hybridBody).filter(
+          (name) => !name.endsWith('_pqc_signature')
+        )
+      ).toEqual(Object.keys(classicalBody));
 
       // The client reads the same members, the token aside.
       const read = rfc6749Client.parse(hybridBody);
-      const { access_token: classicalToken, ...classicalRest } = rfc6749Client.parse(classicalBody);
+      const { access_token: classicalToken, ...classicalRest } =
+        rfc6749Client.parse(classicalBody);
       const { access_token: token, ...rest } = read;
       expect(rest).toEqual(classicalRest);
       expect(read).not.toHaveProperty('access_token_pqc_signature');
@@ -1056,12 +1235,18 @@ describe('#1233 — the signature beside the token in the body that hands it out
         [classicalToken, classical.jwks],
       ] as const) {
         const kid = decodeHeader(compact)['kid'];
-        const okp = jwks.keys.find((key) => (key as { kid?: string }).kid === kid) as JWK;
+        const okp = jwks.keys.find(
+          (key) => (key as { kid?: string }).kid === kid
+        ) as JWK;
         expect(okp.kty).toBe('OKP');
-        const { payload } = await jwtVerify(compact, await importJWK(okp, 'EdDSA'), {
-          algorithms: ['EdDSA'],
-          issuer: ISSUER,
-        });
+        const { payload } = await jwtVerify(
+          compact,
+          await importJWK(okp, 'EdDSA'),
+          {
+            algorithms: ['EdDSA'],
+            issuer: ISSUER,
+          }
+        );
         expect(payload.sub).toBe(PAYLOAD.sub);
       }
     });

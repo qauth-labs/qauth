@@ -4,10 +4,25 @@
  * there is no stable PKCS#8/SPKI encoding for ML-DSA (the LAMPS drafts are
  * unsettled), so these PEM importers are intentionally EdDSA-only (#243).
  */
-import { exportJWK, generateKeyPair, importJWK, importPKCS8, importSPKI, type JWK } from 'jose';
+import {
+  exportJWK,
+  generateKeyPair,
+  importJWK,
+  importPKCS8,
+  importSPKI,
+  type JWK,
+} from 'jose';
 
-import { JOSE_P256_CURVE, JOSE_P384_CURVE, type JwsAlgorithm } from './algorithms';
-import { findPrivateJwkMember, type SigningKey, type SigningKeyPair } from './keys';
+import {
+  JOSE_P256_CURVE,
+  JOSE_P384_CURVE,
+  type JwsAlgorithm,
+} from './algorithms';
+import {
+  findPrivateJwkMember,
+  type SigningKey,
+  type SigningKeyPair,
+} from './keys';
 
 /**
  * The modulus length, in bits, of every RSA key QAuth generates (#1251).
@@ -52,7 +67,10 @@ export async function generateSigningKeyPair(
 ): Promise<SigningKeyPair> {
   const extractable = options.extractable ?? false;
   if (alg === 'RS256') {
-    return generateKeyPair(alg, { extractable, modulusLength: RSA_SIGNING_KEY_MODULUS_BITS });
+    return generateKeyPair(alg, {
+      extractable,
+      modulusLength: RSA_SIGNING_KEY_MODULUS_BITS,
+    });
   }
   return generateKeyPair(alg, { extractable });
 }
@@ -63,7 +81,10 @@ export async function generateSigningKeyPair(
  * @param pem - PKCS#8 PEM string.
  * @param alg - Signature algorithm the key is used with (`EdDSA`, `RS256`, `ES256` or `ES384`).
  */
-export async function importPrivateSigningKey(pem: string, alg: JwsAlgorithm): Promise<SigningKey> {
+export async function importPrivateSigningKey(
+  pem: string,
+  alg: JwsAlgorithm
+): Promise<SigningKey> {
   return importPKCS8(pem, alg);
 }
 
@@ -73,7 +94,10 @@ export async function importPrivateSigningKey(pem: string, alg: JwsAlgorithm): P
  * @param pem - SPKI PEM string.
  * @param alg - Signature algorithm the key is used with (`EdDSA`, `RS256`, `ES256` or `ES384`).
  */
-export async function importPublicSigningKey(pem: string, alg: JwsAlgorithm): Promise<SigningKey> {
+export async function importPublicSigningKey(
+  pem: string,
+  alg: JwsAlgorithm
+): Promise<SigningKey> {
   return importSPKI(pem, alg);
 }
 
@@ -171,7 +195,10 @@ const EXPECTED_CRV: Partial<Record<JwsAlgorithm, string>> = {
  * @returns The imported public key.
  * @throws Error if the JWK contradicts the pin or carries private material.
  */
-export async function importPublicSigningJwk(jwk: JWK, alg: JwsAlgorithm): Promise<SigningKey> {
+export async function importPublicSigningJwk(
+  jwk: JWK,
+  alg: JwsAlgorithm
+): Promise<SigningKey> {
   const privateMember = findPrivateJwkMember(jwk);
   if (privateMember !== undefined) {
     throw new Error(
@@ -180,17 +207,25 @@ export async function importPublicSigningJwk(jwk: JWK, alg: JwsAlgorithm): Promi
   }
   const expectedKty = EXPECTED_KTY[alg];
   if (jwk.kty !== expectedKty) {
-    throw new Error(`JWK 'kty' must be '${expectedKty}' for ${alg}, got '${String(jwk.kty)}'.`);
+    throw new Error(
+      `JWK 'kty' must be '${expectedKty}' for ${alg}, got '${String(jwk.kty)}'.`
+    );
   }
   const expectedCrv = EXPECTED_CRV[alg];
   if (expectedCrv !== undefined && jwk.crv !== expectedCrv) {
-    throw new Error(`JWK 'crv' must be '${expectedCrv}' for ${alg}, got '${String(jwk.crv)}'.`);
+    throw new Error(
+      `JWK 'crv' must be '${expectedCrv}' for ${alg}, got '${String(jwk.crv)}'.`
+    );
   }
   if (jwk.alg !== undefined && jwk.alg !== alg) {
-    throw new Error(`JWK declares alg '${jwk.alg}' but is being imported as '${alg}'.`);
+    throw new Error(
+      `JWK declares alg '${jwk.alg}' but is being imported as '${alg}'.`
+    );
   }
   if (jwk.use !== undefined && jwk.use !== 'sig') {
-    throw new Error(`JWK declares use '${jwk.use}'; a signing key must declare 'sig'.`);
+    throw new Error(
+      `JWK declares use '${jwk.use}'; a signing key must declare 'sig'.`
+    );
   }
 
   const key = await importJWK(jwk, alg);
@@ -198,7 +233,9 @@ export async function importPublicSigningJwk(jwk: JWK, alg: JwsAlgorithm): Promi
   // produced for symmetric (`oct`) keys, which the `kty` pin above already
   // excludes. Checked anyway so the impossible case cannot become a cast.
   if (key instanceof Uint8Array || key.type !== 'public') {
-    throw new Error(`JWK did not import as an asymmetric public key for ${alg}.`);
+    throw new Error(
+      `JWK did not import as an asymmetric public key for ${alg}.`
+    );
   }
   return key;
 }

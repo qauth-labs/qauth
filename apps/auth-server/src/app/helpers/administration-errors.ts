@@ -47,24 +47,29 @@ export type AdministrationRefusal =
   | 'account_disabled'
   | 'workload_trusted';
 
-const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze({
-  no_issuer: 'The realm has no issuer, so no enrolment link can be built for it.',
-  realm_disabled: 'The realm is disabled: enable it before an admin enrols in it.',
-  service_account:
-    "The account is a service account's: it holds no credential, and the service account operations manage it.",
-  not_an_admin:
-    'The account holds no admin grant: it is managed through the account operations, not as an admin.',
-  holds_grants:
-    'The account still holds an admin grant: remove each one first with adminGrants.delete, under the two-admin rule.',
-  grant_exists: 'The account holds this role on this realm already.',
-  role_in_use:
-    'A grant names this role, a revoked one included, and the two-admin rule reads it: disable the role instead.',
-  role_disabled: 'The role is disabled: a grant of it gives nothing until it is enabled.',
-  account_disabled:
-    'The account is disabled: enable it before its person enrols through a new link.',
-  workload_trusted:
-    "The realm's policy admin.workloadIssuers still trusts an issuer to act as this service account: remove its entries first, or disable the service account.",
-});
+const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze(
+  {
+    no_issuer:
+      'The realm has no issuer, so no enrolment link can be built for it.',
+    realm_disabled:
+      'The realm is disabled: enable it before an admin enrols in it.',
+    service_account:
+      "The account is a service account's: it holds no credential, and the service account operations manage it.",
+    not_an_admin:
+      'The account holds no admin grant: it is managed through the account operations, not as an admin.',
+    holds_grants:
+      'The account still holds an admin grant: remove each one first with adminGrants.delete, under the two-admin rule.',
+    grant_exists: 'The account holds this role on this realm already.',
+    role_in_use:
+      'A grant names this role, a revoked one included, and the two-admin rule reads it: disable the role instead.',
+    role_disabled:
+      'The role is disabled: a grant of it gives nothing until it is enabled.',
+    account_disabled:
+      'The account is disabled: enable it before its person enrols through a new link.',
+    workload_trusted:
+      "The realm's policy admin.workloadIssuers still trusts an issuer to act as this service account: remove its entries first, or disable the service account.",
+  }
+);
 
 /**
  * An administration operation refused as things stand: `409`, the `conflict`

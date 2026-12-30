@@ -9,7 +9,11 @@ import {
   readTestDelivery,
   TEST_READS_MAX,
 } from './server/webhooks';
-import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  EMPTY_REALM_ID,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   CRM_WEBHOOK_ID,
   DESTINATION_REFUSED,
@@ -29,7 +33,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * signing secret: the answer of the operation that made it does, once.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 const SESSION_COOKIE = '__Host-qauth-session';
@@ -39,12 +45,18 @@ const SECRET = /^whsec_[A-Za-z0-9+/]{43}=$/;
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -54,15 +66,22 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
   /** Start `operation`, expecting it refused at once, with no approval filed. */
-  const refusedAtOnce = async (operation: string, request: Record<string, unknown>) => {
+  const refusedAtOnce = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const asked = setup.realm.approvals().length;
     const answer = await post({ action: 'start', operation, request });
     expect(setup.realm.approvals(), operation).toHaveLength(asked);
@@ -73,15 +92,27 @@ async function signedIn() {
   const added = async (url = 'https://hooks.example/qauth') => {
     const answer = await runApproved('webhooks.create', {
       path: { realmId: OPERATOR_REALM_ID },
-      body: { url, eventTypes: [SIGNED_IN], categories: ['user'], enabled: true },
+      body: {
+        url,
+        eventTypes: [SIGNED_IN],
+        categories: ['user'],
+        enabled: true,
+      },
     });
-    expect(answer, JSON.stringify(answer)).toMatchObject({ kind: 'done', status: 201 });
+    expect(answer, JSON.stringify(answer)).toMatchObject({
+      kind: 'done',
+      status: 201,
+    });
     return answer['data'] as { readonly id: string; readonly secret: string };
   };
   return { ...setup, post, runApproved, refusedAtOnce, page, added };
 }
 
-const at = (subscriptionId: string, etag?: string, body?: Record<string, unknown>) => ({
+const at = (
+  subscriptionId: string,
+  etag?: string,
+  body?: Record<string, unknown>
+) => ({
   path: { realmId: OPERATOR_REALM_ID, subscriptionId },
   ...(etag === undefined ? {} : { headers: { 'if-match': etag } }),
   ...(body === undefined ? {} : { body }),
@@ -91,7 +122,11 @@ describe('the list of webhooks', () => {
   it('lists each with its destination, events, state and last result', async () => {
     const { page } = await signedIn();
     const html = await page('/webhooks');
-    for (const id of [MONITORING_WEBHOOK_ID, CRM_WEBHOOK_ID, FAILING_WEBHOOK_ID]) {
+    for (const id of [
+      MONITORING_WEBHOOK_ID,
+      CRM_WEBHOOK_ID,
+      FAILING_WEBHOOK_ID,
+    ]) {
       expect(html).toContain(`href="/webhooks/${id}"`);
     }
     expect(html).toContain('https://siem.example.com/hooks/qauth');
@@ -135,10 +170,17 @@ describe('the page that adds a webhook', () => {
 
   it('adds one only once approved, and answers its secret once', async () => {
     const { post, runApproved, page, realm } = await signedIn();
-    const request = create({ url: 'https://hooks.example/qauth', description: 'Audit' });
-    expect(await post({ action: 'start', operation: 'webhooks.create', request })).toMatchObject({
+    const request = create({
+      url: 'https://hooks.example/qauth',
+      description: 'Audit',
+    });
+    expect(
+      await post({ action: 'start', operation: 'webhooks.create', request })
+    ).toMatchObject({
       kind: 'approval',
-      approval: { title: 'Add a webhook: the realm sends its events to the destination' },
+      approval: {
+        title: 'Add a webhook: the realm sends its events to the destination',
+      },
     });
     const answer = await runApproved('webhooks.create', request);
     expect(answer).toMatchObject({ kind: 'done', status: 201 });
@@ -148,7 +190,11 @@ describe('the page that adds a webhook', () => {
     expect(html).toContain(en.t('admin.webhooks.done.created'));
     expect(html).toContain('https://hooks.example/qauth');
     // No later page holds it, nor does the approval that was filed for it.
-    for (const path of [`/webhooks/${id}`, `/webhooks/${id}?tab=deliveries`, '/webhooks']) {
+    for (const path of [
+      `/webhooks/${id}`,
+      `/webhooks/${id}?tab=deliveries`,
+      '/webhooks',
+    ]) {
       expect(await page(path), path).not.toContain('whsec_');
     }
     expect(JSON.stringify(realm.approvals())).not.toContain('whsec_');
@@ -157,14 +203,20 @@ describe('the page that adds a webhook', () => {
   it('names the destination field when the egress check refuses it, once approved', async () => {
     const { runApproved, refusedAtOnce } = await signedIn();
     expect(
-      await runApproved('webhooks.create', create({ url: 'https://10.0.0.5/hook' }))
+      await runApproved(
+        'webhooks.create',
+        create({ url: 'https://10.0.0.5/hook' })
+      )
     ).toMatchObject({
       kind: 'refused',
       status: 422,
       issues: [{ pointer: '/url', message: DESTINATION_REFUSED }],
     });
     expect(
-      await refusedAtOnce('webhooks.create', create({ url: 'http://hooks.example/' }))
+      await refusedAtOnce(
+        'webhooks.create',
+        create({ url: 'http://hooks.example/' })
+      )
     ).toMatchObject({ kind: 'refused', status: 400 });
   });
 });
@@ -188,9 +240,13 @@ describe('a webhook’s page', () => {
   it('says why QAuth turned one off, and that it takes no test while it is off', async () => {
     const { page, runApproved } = await signedIn();
     const html = await page(`/webhooks/${FAILING_WEBHOOK_ID}`);
-    expect(html).toContain(escaped(en.t('admin.webhooks.failing', { count: 10 })));
+    expect(html).toContain(
+      escaped(en.t('admin.webhooks.failing', { count: 10 }))
+    );
     expect(html).toContain(en.t('admin.webhooks.test.off'));
-    expect(await runApproved('webhooks.test', at(FAILING_WEBHOOK_ID))).toMatchObject({
+    expect(
+      await runApproved('webhooks.test', at(FAILING_WEBHOOK_ID))
+    ).toMatchObject({
       kind: 'refused',
       status: 409,
     });
@@ -203,7 +259,9 @@ describe('a webhook’s page', () => {
       '/webhooks/not-an-id',
       `/webhooks/${MONITORING_WEBHOOK_ID}?realm=${TENANT_REALM_ID}`,
     ]) {
-      expect(await page(path), path).toContain(en.t('admin.webhooks.not-found.heading'));
+      expect(await page(path), path).toContain(
+        en.t('admin.webhooks.not-found.heading')
+      );
     }
   });
 
@@ -211,10 +269,16 @@ describe('a webhook’s page', () => {
     const { runApproved, refusedAtOnce, page } = await signedIn();
     const patch = { enabled: false };
     expect(
-      await refusedAtOnce('webhooks.update', at(MONITORING_WEBHOOK_ID, undefined, patch))
+      await refusedAtOnce(
+        'webhooks.update',
+        at(MONITORING_WEBHOOK_ID, undefined, patch)
+      )
     ).toMatchObject({ status: 428 });
     expect(
-      await refusedAtOnce('webhooks.update', at(MONITORING_WEBHOOK_ID, '"1"', patch))
+      await refusedAtOnce(
+        'webhooks.update',
+        at(MONITORING_WEBHOOK_ID, '"1"', patch)
+      )
     ).toMatchObject({ status: 412 });
     // A changed destination is checked before the approval is filed.
     expect(
@@ -222,10 +286,20 @@ describe('a webhook’s page', () => {
         'webhooks.update',
         at(MONITORING_WEBHOOK_ID, '"2"', { url: 'https://metadata.internal/' })
       )
-    ).toMatchObject({ status: 422, issues: [{ pointer: '/url', message: DESTINATION_REFUSED }] });
+    ).toMatchObject({
+      status: 422,
+      issues: [{ pointer: '/url', message: DESTINATION_REFUSED }],
+    });
     expect(
-      await runApproved('webhooks.update', at(MONITORING_WEBHOOK_ID, '"2"', patch))
-    ).toMatchObject({ kind: 'done', status: 200, data: { enabled: false, version: 3 } });
+      await runApproved(
+        'webhooks.update',
+        at(MONITORING_WEBHOOK_ID, '"2"', patch)
+      )
+    ).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { enabled: false, version: 3 },
+    });
     const html = await page(`/webhooks/${MONITORING_WEBHOOK_ID}?done=updated`);
     expect(html).toContain(en.t('admin.webhooks.done.updated'));
     expect(html).toContain(en.t('admin.webhooks.test.off'));
@@ -238,7 +312,10 @@ describe('a webhook’s page', () => {
       'webhooks.rotateSecret',
       at(id, undefined, { overlapSeconds: 3600 })
     );
-    const rotated = answer['data'] as { secret: string; previousSecretExpiresAt: string };
+    const rotated = answer['data'] as {
+      secret: string;
+      previousSecretExpiresAt: string;
+    };
     expect(rotated.secret).toMatch(SECRET);
     expect(rotated.secret).not.toBe(secret);
     const left = Date.parse(rotated.previousSecretExpiresAt) - Date.now();
@@ -249,14 +326,19 @@ describe('a webhook’s page', () => {
     expect(html).toContain(en.t('admin.webhooks.field.old-secret'));
     expect(html).not.toContain('whsec_');
     expect(
-      await runApproved('webhooks.rotateSecret', at(id, undefined, { overlapSeconds: 0 }))
+      await runApproved(
+        'webhooks.rotateSecret',
+        at(id, undefined, { overlapSeconds: 0 })
+      )
     ).toMatchObject({ data: { previousSecretExpiresAt: null } });
   });
 
   it('deletes it only once approved, against the version its page read', async () => {
     const { runApproved, refusedAtOnce, page, added } = await signedIn();
     const { id } = await added();
-    expect(await refusedAtOnce('webhooks.delete', at(id))).toMatchObject({ status: 428 });
+    expect(await refusedAtOnce('webhooks.delete', at(id))).toMatchObject({
+      status: 428,
+    });
     expect(await runApproved('webhooks.delete', at(id, '"1"'))).toMatchObject({
       kind: 'done',
       status: 204,
@@ -270,16 +352,20 @@ describe('a webhook’s page', () => {
 describe('the deliveries of a webhook', () => {
   const tab = `/webhooks/${MONITORING_WEBHOOK_ID}?tab=deliveries`;
   const shown = (html: string) =>
-    [...html.matchAll(/data-delivery="[^"]+" data-event="[^"]+" data-status="([a-z]+)"/g)].map(
-      (match) => match[1]
-    );
+    [
+      ...html.matchAll(
+        /data-delivery="[^"]+" data-event="[^"]+" data-status="([a-z]+)"/g
+      ),
+    ].map((match) => match[1]);
 
   it('shows each with its event, result and attempts, newest first', async () => {
     const { page } = await signedIn();
     const html = await page(tab);
     expect(shown(html)).toEqual(['delivered', 'delivered', 'failed']);
     expect(html).toContain('Admin change applied');
-    expect(html).toContain(en.t('admin.webhooks.deliveries.attempts', { count: 2 }));
+    expect(html).toContain(
+      en.t('admin.webhooks.deliveries.attempts', { count: 2 })
+    );
     expect(html).toContain('Dec 4, 2026, 11:20:31 AM');
     expect(html).toContain(escaped('{"error":"maintenance"}'));
     expect(html).toContain(en.t('admin.webhooks.failure.timeout'));
@@ -298,7 +384,9 @@ describe('the deliveries of a webhook', () => {
     const html = await page(`/webhooks/${CRM_WEBHOOK_ID}?tab=deliveries`);
     expect(shown(html)).toEqual(['pending']);
     expect(html).toContain(
-      en.t('admin.webhooks.deliveries.next', { time: 'Dec 5, 2026, 9:15:31 AM' })
+      en.t('admin.webhooks.deliveries.next', {
+        time: 'Dec 5, 2026, 9:15:31 AM',
+      })
     );
     expect(html).not.toContain(en.t('admin.webhooks.redeliver.open'));
     const [delivery] = /data-delivery="([^"]+)"/.exec(html)?.slice(1) ?? [];
@@ -313,12 +401,20 @@ describe('the deliveries of a webhook', () => {
   it('narrows the history by result and by event type, and drops a filter it does not know', async () => {
     const { page } = await signedIn();
     expect(shown(await page(`${tab}&result=failed`))).toEqual(['failed']);
-    expect(shown(await page(`${tab}&type=${encodeURIComponent(CHANGE)}`))).toEqual(['delivered']);
-    const none = await page(`${tab}&result=failed&type=${encodeURIComponent(CHANGE)}`);
+    expect(
+      shown(await page(`${tab}&type=${encodeURIComponent(CHANGE)}`))
+    ).toEqual(['delivered']);
+    const none = await page(
+      `${tab}&result=failed&type=${encodeURIComponent(CHANGE)}`
+    );
     expect(shown(none)).toEqual([]);
     expect(none).toContain(en.t('admin.webhooks.deliveries.no-match'));
-    expect(shown(await page(`${tab}&result=lost&type=nonsense`))).toHaveLength(3);
-    expect(deliveryFiltersOf(new URLSearchParams('result=pending&type=x'))).toEqual({
+    expect(shown(await page(`${tab}&result=lost&type=nonsense`))).toHaveLength(
+      3
+    );
+    expect(
+      deliveryFiltersOf(new URLSearchParams('result=pending&type=x'))
+    ).toEqual({
       result: 'pending',
       type: null,
     });
@@ -357,12 +453,16 @@ describe('the deliveries of a webhook', () => {
   it('shows the error a destination answered to the test event', async () => {
     const { page, runApproved, added } = await signedIn();
     const { id } = await added('https://failing.example/hook');
-    const { eventId } = (await runApproved('webhooks.test', at(id)))['data'] as {
+    const { eventId } = (await runApproved('webhooks.test', at(id)))[
+      'data'
+    ] as {
       eventId: string;
     };
     const html = await page(`/webhooks/${id}?tab=deliveries&test=${eventId}`);
     expect(html).toContain('data-test-answer="pending"');
-    expect(html).toContain(en.t('admin.webhooks.failure.status', { status: '500' }));
+    expect(html).toContain(
+      en.t('admin.webhooks.failure.status', { status: '500' })
+    );
     expect(html).toContain('data-next-attempt');
     // An event the history does not hold.
     expect(await page(`/webhooks/${id}?tab=deliveries&test=${id}`)).toContain(
@@ -374,7 +474,9 @@ describe('the deliveries of a webhook', () => {
     const { page, runApproved } = await signedIn();
     const before = await page(tab);
     const [, delivery = '', event = ''] =
-      /data-delivery="([^"]+)" data-event="([^"]+)" data-status="failed"/.exec(before) ?? [];
+      /data-delivery="([^"]+)" data-event="([^"]+)" data-status="failed"/.exec(
+        before
+      ) ?? [];
     const { path } = at(MONITORING_WEBHOOK_ID);
     expect(
       await runApproved('webhooks.deliveries.redeliver', {
@@ -401,13 +503,22 @@ describe('a page of a narrowed history', () => {
   type Read = Parameters<typeof readDeliveryPage>[0];
   type Delivery = Awaited<ReturnType<Read>>['items'][number];
   const delivery = (id: string, fields: Partial<Delivery> = {}) =>
-    ({ id, eventId: id, status: 'pending', attempts: [], ...fields }) as Delivery;
+    ({
+      id,
+      eventId: id,
+      status: 'pending',
+      attempts: [],
+      ...fields,
+    }) as Delivery;
 
   it('reads on while a call comes back short, and stops after three', async () => {
     const asked: unknown[] = [];
     const read: Read = async (query) => {
       asked.push([query.cursor, query.limit]);
-      return { items: [delivery(String(asked.length))], nextCursor: `c${String(asked.length)}` };
+      return {
+        items: [delivery(String(asked.length))],
+        nextCursor: `c${String(asked.length)}`,
+      };
     };
     const page = await readDeliveryPage(read, { status: 'failed' }, undefined);
     expect(page.deliveries.map((entry) => entry.id)).toEqual(['1', '2', '3']);
@@ -425,25 +536,35 @@ describe('a page of a narrowed history', () => {
       calls += 1;
       return { items: [], nextCursor: null };
     };
-    expect(await readDeliveryPage(end, {}, 'c')).toEqual({ deliveries: [], nextCursor: null });
+    expect(await readDeliveryPage(end, {}, 'c')).toEqual({
+      deliveries: [],
+      nextCursor: null,
+    });
     expect(calls).toBe(1);
     const full: Read = async (query) => {
       calls += 1;
       return {
-        items: Array.from({ length: query.limit ?? 0 }, (_, index) => delivery(String(index))),
+        items: Array.from({ length: query.limit ?? 0 }, (_, index) =>
+          delivery(String(index))
+        ),
         nextCursor: 'next',
       };
     };
-    expect((await readDeliveryPage(full, {}, undefined)).deliveries).toHaveLength(
-      DELIVERIES_PAGE_SIZE
-    );
+    expect(
+      (await readDeliveryPage(full, {}, undefined)).deliveries
+    ).toHaveLength(DELIVERIES_PAGE_SIZE);
     expect(calls).toBe(2);
   });
 
   it('waits a bounded time for the answer to a test event', async () => {
     const wait = vi.fn(async () => undefined);
-    const read = vi.fn<Read>(async () => ({ items: [delivery('test')], nextCursor: null }));
-    expect(await readTestDelivery(read, 'test', undefined, wait)).toMatchObject({ id: 'test' });
+    const read = vi.fn<Read>(async () => ({
+      items: [delivery('test')],
+      nextCursor: null,
+    }));
+    expect(await readTestDelivery(read, 'test', undefined, wait)).toMatchObject(
+      { id: 'test' }
+    );
     expect(read).toHaveBeenCalledTimes(TEST_READS_MAX);
     expect(wait).toHaveBeenCalledTimes(TEST_READS_MAX - 1);
     read.mockClear();

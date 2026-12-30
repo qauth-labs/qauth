@@ -1,4 +1,7 @@
-import { createTlsKeyExchangeRecorder, PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
+import {
+  createTlsKeyExchangeRecorder,
+  PREFERRED_TLS_GROUPS,
+} from '@qauth-labs/core-crypto';
 import Redis, { type RedisOptions } from 'ioredis';
 
 import type { CacheClient, Logger, RedisConfig } from '../types';

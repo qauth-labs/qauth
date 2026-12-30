@@ -1,4 +1,7 @@
-import { TokenInspector, type TokenInspectorAnswer } from '@qauth-labs/ui/interactive';
+import {
+  TokenInspector,
+  type TokenInspectorAnswer,
+} from '@qauth-labs/ui/interactive';
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 
 import { inspectTokenFn } from '../../server/actions/token-inspector';
@@ -35,11 +38,14 @@ function TokenInspectorPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-10">
       <div className="mb-8">
-        <h1 className="text-foreground text-3xl leading-tight">Token inspector</h1>
+        <h1 className="text-foreground text-3xl leading-tight">
+          Token inspector
+        </h1>
         <p className="text-body mt-2 text-sm">
-          Paste a token issued to one of your clients to see what it is, which key signed it, what
-          it claims and whether anything has ended it. It reads the token as a report: it does not
-          make the token work, and the token is not kept.
+          Paste a token issued to one of your clients to see what it is, which
+          key signed it, what it claims and whether anything has ended it. It
+          reads the token as a report: it does not make the token work, and the
+          token is not kept.
         </p>
       </div>
       <TokenInspector inspect={inspect} />

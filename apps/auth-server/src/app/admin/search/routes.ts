@@ -6,7 +6,11 @@ import { z } from 'zod';
 import { env } from '../../../config/env';
 import { operationSchemaExtensions } from '../../helpers/admin-operations';
 import { adminTokenInspectRateLimitKey } from '../../helpers/realm-rate-limit';
-import { adminSearch, adminSearchResultSchema, searchQuerySchema } from '../../helpers/search';
+import {
+  adminSearch,
+  adminSearchResultSchema,
+  searchQuerySchema,
+} from '../../helpers/search';
 import {
   inspectRealmToken,
   inspectTokenRequestSchema,
@@ -14,7 +18,11 @@ import {
   tokenInspectionSchema,
 } from '../../helpers/token-inspection';
 import { pathIdSchema } from '../path-id';
-import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
+import {
+  ADMIN_SECURITY_SCHEME,
+  adminTransaction,
+  requestAdminCaller,
+} from '../pipeline';
 import { SEARCH_OPERATION_IDS } from './operations';
 
 /**
@@ -40,17 +48,21 @@ const INSPECT_PATH = '/admin/v1-rc.0/realms/:realmId/tokens/inspect';
 const realmParams = z.object({ realmId: pathIdSchema });
 
 /** What the inspector answers for a token the realm did not issue: that, and nothing of it. */
-const notIssuedByRealmSchema = z.object({ issuedByRealm: z.literal(false) }).meta({
-  id: 'TokenNotIssuedByRealm',
-  description:
-    'The realm did not issue the token: its signature verifies with none of the realm’s keys, its issuer is not the realm’s, or it is no JWT. Nothing of what it claims is answered.',
-});
+const notIssuedByRealmSchema = z
+  .object({ issuedByRealm: z.literal(false) })
+  .meta({
+    id: 'TokenNotIssuedByRealm',
+    description:
+      'The realm did not issue the token: its signature verifies with none of the realm’s keys, its issuer is not the realm’s, or it is no JWT. Nothing of what it claims is answered.',
+  });
 
 /** Register the search box's and the token inspector's routes behind the admin pipeline. */
 export const searchRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const search = fastify.adminApi.registry.get(SEARCH_OPERATION_IDS.run);
-  const inspect = fastify.adminApi.registry.get(SEARCH_OPERATION_IDS.inspectToken);
+  const inspect = fastify.adminApi.registry.get(
+    SEARCH_OPERATION_IDS.inspectToken
+  );
   const common = {
     'x-qauth-stability': 'experimental' as const,
     // A DPoP-bound admin token (#520).
@@ -123,15 +135,22 @@ export const searchRoutes: FastifyPluginAsync = async (fastify) => {
           'x-qauth-errors': [400, 401, 403, 404],
           params: realmParams,
           body: inspectTokenRequestSchema,
-          response: { 200: z.union([tokenInspectionSchema, notIssuedByRealmSchema]) },
+          response: {
+            200: z.union([tokenInspectionSchema, notIssuedByRealmSchema]),
+          },
         },
       },
       async (request, reply) => {
         const realm = requestAdminCaller(request).targetRealm;
         reply.header('cache-control', 'no-store');
-        const inspection = await inspectRealmToken(request.server, realm, request.body.token, {
-          tx: adminTransaction(request),
-        });
+        const inspection = await inspectRealmToken(
+          request.server,
+          realm,
+          request.body.token,
+          {
+            tx: adminTransaction(request),
+          }
+        );
         return inspection === null
           ? { issuedByRealm: false as const }
           : tokenInspectionBody(inspection);

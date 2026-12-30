@@ -1,8 +1,15 @@
-import type { HybridSignedToken, MlDsaAlgorithm } from '@qauth-labs/core-crypto';
+import type {
+  HybridSignedToken,
+  MlDsaAlgorithm,
+} from '@qauth-labs/core-crypto';
 import type { JWK } from 'jose';
 
 import type { SignerCaller } from './signer-policy';
-import type { JwksPurpose, JwsSigningPurpose, VerificationKeyPurpose } from './signer-typ';
+import type {
+  JwksPurpose,
+  JwsSigningPurpose,
+  VerificationKeyPurpose,
+} from './signer-typ';
 
 /**
  * The signer: the one component that uses a realm's private keys (ADR-019
@@ -84,7 +91,10 @@ export interface Signer {
    *   key of the algorithm and ML-DSA key of the purpose that form one set
    * @throws the errors of {@link signJws} otherwise
    */
-  signHybrid(caller: SignerCaller, request: SignHybridRequest): Promise<HybridSignedToken>;
+  signHybrid(
+    caller: SignerCaller,
+    request: SignHybridRequest
+  ): Promise<HybridSignedToken>;
 
   /**
    * Sign a webhook message for one subscription (Standard Webhooks, symmetric
@@ -104,7 +114,10 @@ export interface Signer {
    * @throws SignerKeyNotFoundError when the subscription has no active secret
    * @throws KeyCustodyError when a secret cannot be unwrapped
    */
-  signWebhook(caller: SignerCaller, request: SignWebhookRequest): Promise<string>;
+  signWebhook(
+    caller: SignerCaller,
+    request: SignWebhookRequest
+  ): Promise<string>;
 
   /**
    * Sign a client assertion for `private_key_jwt` toward an upstream provider
@@ -124,7 +137,10 @@ export interface Signer {
    *   algorithm
    * @throws KeyCustodyError when the key cannot be unwrapped
    */
-  signClientAssertion(caller: SignerCaller, request: SignClientAssertionRequest): Promise<string>;
+  signClientAssertion(
+    caller: SignerCaller,
+    request: SignClientAssertionRequest
+  ): Promise<string>;
 
   /**
    * Sign an OID4VP request object (a JWT-Secured Authorization Request,
@@ -147,7 +163,10 @@ export interface Signer {
    *   `oid4vp_request_signing` key
    * @throws KeyCustodyError when the key cannot be unwrapped
    */
-  signRequestObject(caller: SignerCaller, request: SignRequestObjectRequest): Promise<string>;
+  signRequestObject(
+    caller: SignerCaller,
+    request: SignRequestObjectRequest
+  ): Promise<string>;
 
   /**
    * The realm's cookie HMAC secrets: the active one, which signs, and the most
@@ -204,7 +223,10 @@ export interface Signer {
    * @throws SignerRequestRefusedError (`INVALID_COOKIE`) when a field is not
    *   of the signed cookie's format
    */
-  verifyCookieMac(caller: SignerCaller, request: VerifyCookieMacRequest): Promise<boolean>;
+  verifyCookieMac(
+    caller: SignerCaller,
+    request: VerifyCookieMacRequest
+  ): Promise<boolean>;
 
   /**
    * Encrypt `plaintext` with the realm's active `data_at_rest` key
@@ -257,7 +279,11 @@ export interface Signer {
    * @throws SignerRequestRefusedError (`PURPOSE_NOT_ALLOWED`) for a purpose
    *   no JWKS is served for
    */
-  getJwks(caller: SignerCaller, realmId: string, purpose?: JwksPurpose): Promise<RealmJwks>;
+  getJwks(
+    caller: SignerCaller,
+    realmId: string,
+    purpose?: JwksPurpose
+  ): Promise<RealmJwks>;
 
   /**
    * The JWKS of the keys QAuth signs client assertions with toward one
@@ -266,7 +292,11 @@ export interface Signer {
    * listed before they sign, retired keys until their window closes, a
    * `compromised` key never. Empty when the provider has no key.
    */
-  getUpstreamJwks(caller: SignerCaller, realmId: string, providerId: string): Promise<RealmJwks>;
+  getUpstreamJwks(
+    caller: SignerCaller,
+    realmId: string,
+    providerId: string
+  ): Promise<RealmJwks>;
 }
 
 /**
@@ -512,5 +542,7 @@ export type SignerOperation = (typeof SIGNER_OPERATIONS)[number];
 
 // Fails to compile when the interface gains an operation the list lacks.
 type MissingOperation = Exclude<keyof Signer, SignerOperation>;
-const everyOperationListed: [MissingOperation] extends [never] ? true : MissingOperation = true;
+const everyOperationListed: [MissingOperation] extends [never]
+  ? true
+  : MissingOperation = true;
 void everyOperationListed;

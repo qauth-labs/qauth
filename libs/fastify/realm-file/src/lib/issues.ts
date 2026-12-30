@@ -24,7 +24,11 @@ export interface RealmFileIssue {
 
 /** A JSON Pointer (RFC 6901) of `path`; the root is the empty string. */
 export function jsonPointer(path: readonly (string | number)[]): string {
-  return path.map((token) => `/${String(token).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
+  return path
+    .map(
+      (token) => `/${String(token).replace(/~/g, '~0').replace(/\//g, '~1')}`
+    )
+    .join('');
 }
 
 const dotted = (path: readonly (string | number)[]): string => path.join('.');
@@ -37,26 +41,34 @@ const CLIENT_SECTIONS = new Set(['clients', 'cimd_clients', 'system_client']);
  * realm file never holds, by why. Any other unknown member is refused as
  * well; these only get the reason.
  */
-const CLIENT_MEMBERS_NEVER_IN_A_FILE: Readonly<Record<string, string>> = Object.freeze({
-  // RFC 7591 §3.2.1: the values a registration response returns as secrets.
-  client_secret: 'secret',
-  registration_access_token: 'secret',
-  // Operator-managed clients only: a developer's client and a dynamically
-  // registered one are outside the file.
-  developer_id: 'not-operator-managed',
-  dynamic_registered_at: 'not-operator-managed',
-  // Matched by client_id, never by a row's id or its timestamps.
-  id: 'generated',
-  created_at: 'generated',
-  updated_at: 'generated',
-});
+const CLIENT_MEMBERS_NEVER_IN_A_FILE: Readonly<Record<string, string>> =
+  Object.freeze({
+    // RFC 7591 §3.2.1: the values a registration response returns as secrets.
+    client_secret: 'secret',
+    registration_access_token: 'secret',
+    // Operator-managed clients only: a developer's client and a dynamically
+    // registered one are outside the file.
+    developer_id: 'not-operator-managed',
+    dynamic_registered_at: 'not-operator-managed',
+    // Matched by client_id, never by a row's id or its timestamps.
+    id: 'generated',
+    created_at: 'generated',
+    updated_at: 'generated',
+  });
 
 function unknownSection(key: string): string {
-  const sections = ['format', 'realm', ...REALM_FILE_SECTIONS.map(({ name }) => name)].join(', ');
+  const sections = [
+    'format',
+    'realm',
+    ...REALM_FILE_SECTIONS.map(({ name }) => name),
+  ].join(', ');
   return `"${key}" is not a section of a realm file of format ${REALM_FILE_FORMAT}, which has ${sections}: a section a later release adds is refused, never skipped, so import such a file with that release, or correct the name`;
 }
 
-function unknownPolicyMember(parent: readonly (string | number)[], key: string): string {
+function unknownPolicyMember(
+  parent: readonly (string | number)[],
+  key: string
+): string {
   const fieldPath = dotted([...parent.slice(1), key]);
   if (REALM_POLICY_REGISTRY.field(fieldPath)?.field.secret) {
     return `policies.${fieldPath} is a secret: a realm file never holds a secret value, so set it on the target realm itself; an import lists the secrets the realm still needs (secretsToSet)`;
@@ -74,7 +86,10 @@ function unknownPolicyMember(parent: readonly (string | number)[], key: string):
   return `"${key}" is not a field of ${dotted(parent)}`;
 }
 
-function unknownClientMember(parent: readonly (string | number)[], key: string): string {
+function unknownClientMember(
+  parent: readonly (string | number)[],
+  key: string
+): string {
   const where = dotted([...parent, key]);
   switch (CLIENT_MEMBERS_NEVER_IN_A_FILE[key]) {
     case 'secret':
@@ -89,7 +104,10 @@ function unknownClientMember(parent: readonly (string | number)[], key: string):
 }
 
 /** Why the member `key` of the `identityProviders` entry at `parent` is not in a realm file. */
-function unknownProviderMember(parent: readonly (string | number)[], key: string): string {
+function unknownProviderMember(
+  parent: readonly (string | number)[],
+  key: string
+): string {
   if (/^client_?secret$/i.test(key)) {
     return `${dotted([...parent, key])} is a secret: a realm file never holds a secret value, and a provider's client secret is set on the target realm, never copied (secretsToSet)`;
   }
@@ -97,7 +115,10 @@ function unknownProviderMember(parent: readonly (string | number)[], key: string
 }
 
 /** Why the member `key` of the object at `parent` is not in a realm file. */
-function unknownMember(parent: readonly (string | number)[], key: string): string {
+function unknownMember(
+  parent: readonly (string | number)[],
+  key: string
+): string {
   if (parent.length === 0) return unknownSection(key);
   if (parent[0] === 'policies') return unknownPolicyMember(parent, key);
   const entryDepth = parent[0] === 'system_client' ? 1 : 2;

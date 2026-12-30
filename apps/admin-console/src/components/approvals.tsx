@@ -1,4 +1,12 @@
-import { Alert, Button, Card, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { useId } from 'react';
 
@@ -19,7 +27,8 @@ import { useUtcTime } from './administration';
  */
 
 /** The break-glass runbook: how the host enrols a new admin when no second admin can approve. */
-export const BREAK_GLASS_RUNBOOK = 'https://docs.qauth.dev/operate/break-glass/';
+export const BREAK_GLASS_RUNBOOK =
+  'https://docs.qauth.dev/operate/break-glass/';
 
 /** A status in words. Each key is written out, so the catalog check reads it. */
 export function statusText(t: Translator['t'], status: ApprovalStatus): string {
@@ -44,7 +53,10 @@ export function statusText(t: Translator['t'], status: ApprovalStatus): string {
  * reasons (ADR-019 Decision 7), as the admin API names them. A reason the
  * console does not know reads as a refusal with no reason given.
  */
-export function refusalText(t: Translator['t'], refusal: CallerRefusal): string {
+export function refusalText(
+  t: Translator['t'],
+  refusal: CallerRefusal
+): string {
   switch (refusal) {
     case 'own_request':
       return t('admin.approvals.refusal.own-request');
@@ -92,7 +104,11 @@ export function ApproversNotice({
   }
   if (count >= 2) return null;
   return (
-    <Alert variant="warning" title={t('admin.approvers.title')} data-approvers={count}>
+    <Alert
+      variant="warning"
+      title={t('admin.approvers.title')}
+      data-approvers={count}
+    >
       <p>{t('admin.approvers.few', { count, realm })}</p>
       <p>
         <Link href={BREAK_GLASS_RUNBOOK}>{t('admin.approvers.runbook')}</Link>
@@ -193,13 +209,19 @@ export function ApprovalCard({
           },
         ]}
       />
-      <Text>{refusal === null ? t('admin.approvals.may-approve') : refusalText(t, refusal)}</Text>
+      <Text>
+        {refusal === null
+          ? t('admin.approvals.may-approve')
+          : refusalText(t, refusal)}
+      </Text>
       {refusal === null && row.approvalUrl !== null ? (
         <div>
           <Link
             href={row.approvalUrl}
             target="_blank"
-            aria-label={t('admin.approvals.approve-label', { operation: title })}
+            aria-label={t('admin.approvals.approve-label', {
+              operation: title,
+            })}
           >
             {t('admin.approvals.approve')}
           </Link>
@@ -249,7 +271,11 @@ export function ApprovalCard({
 }
 
 /** The operation as the admin API rendered it when the request was filed: typed lines, never HTML. */
-function RenderedOperation({ display }: { readonly display: NonNullable<ApprovalRow['display']> }) {
+function RenderedOperation({
+  display,
+}: {
+  readonly display: NonNullable<ApprovalRow['display']>;
+}) {
   const { t } = useTranslator();
   const captionId = useId();
   if (display.fields.length === 0) {
@@ -260,7 +286,10 @@ function RenderedOperation({ display }: { readonly display: NonNullable<Approval
       aria-labelledby={captionId}
       className="w-full table-fixed border-collapse text-start text-sm"
     >
-      <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
+      <caption
+        id={captionId}
+        className="text-foreground pb-2 text-start font-semibold"
+      >
         {t('admin.approvals.details.caption')}
       </caption>
       <thead>
@@ -278,7 +307,10 @@ function RenderedOperation({ display }: { readonly display: NonNullable<Approval
       </thead>
       <tbody>
         {display.fields.map((field, index) => (
-          <tr key={`${index}-${field.label}`} className="border-border border-b">
+          <tr
+            key={`${index}-${field.label}`}
+            className="border-border border-b"
+          >
             <th
               scope="row"
               className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
@@ -314,10 +346,17 @@ export function ruleMovedSince(
 ): boolean {
   const change = changes.find((entry) => entry.path === MANDATORY_SET_PATH);
   const stored = change === undefined ? next : (change.before ?? []);
-  if (!Array.isArray(stored) || !stored.every((entry) => typeof entry === 'string')) return true;
+  if (
+    !Array.isArray(stored) ||
+    !stored.every((entry) => typeof entry === 'string')
+  )
+    return true;
   const storedSet = new Set<string>(stored);
   const savedSet = new Set(saved);
-  return storedSet.size !== savedSet.size || [...savedSet].some((entry) => !storedSet.has(entry));
+  return (
+    storedSet.size !== savedSet.size ||
+    [...savedSet].some((entry) => !storedSet.has(entry))
+  );
 }
 
 /** What a change of the set takes, as the rule protects itself: `none` when nothing changed. */

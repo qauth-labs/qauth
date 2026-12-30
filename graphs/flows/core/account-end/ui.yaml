@@ -24,7 +24,13 @@ nodes:
   endPage:
     type: page
     component: Page
-    in: [error_page.signed_in, error_page.closed, error_page.cancelled, error_page.refused]
+    in:
+      [
+        error_page.signed_in,
+        error_page.closed,
+        error_page.cancelled,
+        error_page.refused,
+      ]
     script: optional
     frame: never
     source: apps/ceremony-app/src/routes/error.tsx
@@ -108,7 +114,13 @@ nodes:
     type: text
     component: Text
     text: { key: AccountEnd.traceId, params: { traceId: traceId } }
-    in: [error_page.signed_in, error_page.closed, error_page.cancelled, error_page.refused]
+    in:
+      [
+        error_page.signed_in,
+        error_page.closed,
+        error_page.cancelled,
+        error_page.refused,
+      ]
     source: libs/ui/src/primitives/error-page.tsx
 
 rules:

@@ -10,7 +10,10 @@
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
-import { type CacheClient, createRedisConnection } from '@qauth-labs/infra-cache';
+import {
+  type CacheClient,
+  createRedisConnection,
+} from '@qauth-labs/infra-cache';
 import {
   createAdminGrantsRepository,
   createDatabase,
@@ -53,9 +56,16 @@ import {
   ladderKnownIpsKey,
   type LadderRedis,
 } from './failure-ladder';
-import { createCookieSecretIdentifierDigest, END_USER_IP_HMAC_LABEL } from './identifier-digest';
+import {
+  createCookieSecretIdentifierDigest,
+  END_USER_IP_HMAC_LABEL,
+} from './identifier-digest';
 import { createPasswordAttempts } from './password-attempts';
-import { createHardActionArming, createPasswordHardAction } from './password-hard-action';
+import {
+  createHardActionArming,
+  createPasswordHardAction,
+  type HardActionCredentials,
+} from './password-hard-action';
 import { createArgon2PasswordVerifier } from './password-verifier';
 
 const PASSWORD = 'a long passphrase nobody guesses 2026';
@@ -72,7 +82,11 @@ const signer = {
   }),
 };
 const identifierDigest = createCookieSecretIdentifierDigest(signer, 'local');
-const ipDigest = createCookieSecretIdentifierDigest(signer, 'local', END_USER_IP_HMAC_LABEL);
+const ipDigest = createCookieSecretIdentifierDigest(
+  signer,
+  'local',
+  END_USER_IP_HMAC_LABEL
+);
 
 const silent = {
   debug: () => undefined,
@@ -91,7 +105,10 @@ describe('the failure ladder over real Redis and Postgres', () => {
   let realmId: string;
   let seed: (identifier: string) => Promise<string>;
   let userCredentials: ReturnType<typeof createUserCredentialsRepository>;
-  let buildEngine: (ladderRedis: LadderRedis, timeoutMs?: number) => SignInEngine;
+  let buildEngine: (
+    ladderRedis: LadderRedis,
+    timeoutMs?: number
+  ) => SignInEngine;
   let ladderRedis: LadderRedis;
   /** Every verification the engine ran, the dummy one included. */
   const verified = { count: 0 };
@@ -99,7 +116,35 @@ describe('the failure ladder over real Redis and Postgres', () => {
   let now = Date.UTC(2026, 10, 1);
   /** Whether the hosted reset is on: with the notice below, it arms the hard action. */
   let hostedReset = false;
-  const notices = { canSend: async () => true, passwordDisabled: vi.fn(async () => undefined) };
+  /** The hard action's view of the repository, as the auth server builds it. */
+  const hardActionCredentials = (): HardActionCredentials => ({
+    findByRealmProviderSub: (...args) =>
+      userCredentials.findByRealmProviderSub(...args),
+    setDisabledAt: (
+      realm,
+      providerType,
+      externalSub,
+      disabledAt,
+      expectedPasswordHash
+    ) =>
+      userCredentials.setDisabledAt(
+        realm,
+        providerType,
+        externalSub,
+        disabledAt,
+        undefined,
+        {
+          expectedPasswordHash,
+        }
+      ),
+    recordDisabledNotice: (...args) =>
+      userCredentials.recordDisabledNotice(...args),
+    clearDisabledAt: (...args) => userCredentials.clearDisabledAt(...args),
+  });
+  const notices = {
+    canSend: async () => true,
+    passwordDisabled: vi.fn(async () => true),
+  };
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -110,14 +155,23 @@ describe('the failure ladder over real Redis and Postgres', () => {
     ]);
     await applyQauthMigrations(postgres.connectionString);
     database = createDatabase({ connectionString: postgres.connectionString });
-    redis = createRedisConnection({ url: redisContainer.connectionUrl, logger: silent });
+    redis = createRedisConnection({
+      url: redisContainer.connectionUrl,
+      logger: silent,
+    });
     ladderRedis = redis;
     const { db } = database;
     // Cheap Argon2id: the cases run a few hundred verifications.
-    const hasher = createPasswordHasher({ memoryCost: 1024, timeCost: 1, parallelism: 1 });
+    const hasher = createPasswordHasher({
+      memoryCost: 1024,
+      timeCost: 1,
+      parallelism: 1,
+    });
     const users = createUsersRepository(db);
     userCredentials = createUserCredentialsRepository(db);
-    realmId = (await createRealmsRepository(db).create({ name: 'failure-ladder' })).id;
+    realmId = (
+      await createRealmsRepository(db).create({ name: 'failure-ladder' })
+    ).id;
     const hash = await hasher.hashPassword(PASSWORD);
     seed = async (identifier) => {
       const user = await users.create(
@@ -168,7 +222,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
           }),
         },
         passwordHardAction: createPasswordHardAction({
-          credentials: userCredentials,
+          credentials: hardActionCredentials(),
           arming,
           log: silent,
         }),
@@ -197,18 +251,27 @@ describe('the failure ladder over real Redis and Postgres', () => {
   const attempt = (identifier: string, password: string, endUserIp?: string) =>
     engine.advance(
       null,
-      { step: STEP_URNS.password, fields: { password, login_hint: identifier } },
+      {
+        step: STEP_URNS.password,
+        fields: { password, login_hint: identifier },
+      },
       context(endUserIp)
     );
 
   const isThrottled = (result: RoundResult) =>
     result.kind === 'refused' && result.reason === 'throttled';
   const isRefusedCredential = (result: RoundResult) =>
-    result.kind === 'step' && result.offer.current.error === 'invalid_credentials';
+    result.kind === 'step' &&
+    result.offer.current.error === 'invalid_credentials';
 
   const disabledAt = async (identifier: string) =>
-    (await userCredentials.findByRealmProviderSub(realmId, 'password', identifier))?.disabledAt ??
-    null;
+    (
+      await userCredentials.findByRealmProviderSub(
+        realmId,
+        'password',
+        identifier
+      )
+    )?.disabledAt ?? null;
 
   /** The ladder's counter of the identifier's password, as Redis holds it. */
   const counter = async (identifier: string) => {
@@ -217,9 +280,15 @@ describe('the failure ladder over real Redis and Postgres', () => {
   };
 
   /** `count` wrong passwords, a quarter of an hour apart, so no wait holds one back. */
-  const failSpaced = async (identifier: string, count: number, endUserIp?: string) => {
+  const failSpaced = async (
+    identifier: string,
+    count: number,
+    endUserIp?: string
+  ) => {
     for (let i = 0; i < count; i += 1) {
-      expect(isRefusedCredential(await attempt(identifier, 'wrong', endUserIp))).toBe(true);
+      expect(
+        isRefusedCredential(await attempt(identifier, 'wrong', endUserIp))
+      ).toBe(true);
       now += QUARTER_HOUR;
     }
   };
@@ -231,12 +300,15 @@ describe('the failure ladder over real Redis and Postgres', () => {
 
     const beforeParallel = verified.count;
     const parallel = await Promise.all(
-      Array.from({ length: 200 }, () => attempt('parallel@example.com', 'wrong'))
+      Array.from({ length: 200 }, () =>
+        attempt('parallel@example.com', 'wrong')
+      )
     );
     const parallelVerified = verified.count - beforeParallel;
 
     const beforeSequential = verified.count;
-    for (let i = 0; i < 200; i += 1) await attempt('sequential@example.com', 'wrong');
+    for (let i = 0; i < 200; i += 1)
+      await attempt('sequential@example.com', 'wrong');
     const sequentialVerified = verified.count - beforeSequential;
 
     expect(parallelVerified).toBeLessThanOrEqual(sequentialVerified);
@@ -249,17 +321,25 @@ describe('the failure ladder over real Redis and Postgres', () => {
     if (!dockerUp) return testCtx.skip();
     await seed('wait@example.com');
     for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures; i += 1) {
-      expect(isRefusedCredential(await attempt('wait@example.com', 'wrong'))).toBe(true);
+      expect(
+        isRefusedCredential(await attempt('wait@example.com', 'wrong'))
+      ).toBe(true);
     }
     const before = verified.count;
     const refused = await attempt('wait@example.com', PASSWORD);
-    expect(refused).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 1 });
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 1,
+    });
     expect(verified.count).toBe(before);
     expect(await counter('wait@example.com')).toMatchObject({ n: '5' });
 
     // Once the wait is over the right password signs in, and clears the counter.
     now += 1_000;
-    expect(await attempt('wait@example.com', PASSWORD)).toMatchObject({ kind: 'complete' });
+    expect(await attempt('wait@example.com', PASSWORD)).toMatchObject({
+      kind: 'complete',
+    });
     expect(await counter('wait@example.com')).toEqual({});
   });
 
@@ -277,7 +357,9 @@ describe('the failure ladder over real Redis and Postgres', () => {
       expect(await disabledAt('armed@example.com')).toEqual(expect.any(Number));
       expect(notices.passwordDisabled).toHaveBeenCalledTimes(1);
       // Disabled: the right password is refused like a wrong one.
-      expect(isRefusedCredential(await attempt('armed@example.com', PASSWORD))).toBe(true);
+      expect(
+        isRefusedCredential(await attempt('armed@example.com', PASSWORD))
+      ).toBe(true);
     } finally {
       hostedReset = false;
     }
@@ -286,25 +368,36 @@ describe('the failure ladder over real Redis and Postgres', () => {
     expect(await disabledAt('unarmed@example.com')).toBeNull();
     expect(notices.passwordDisabled).toHaveBeenCalledTimes(1);
     now += QUARTER_HOUR;
-    expect(await attempt('unarmed@example.com', PASSWORD)).toMatchObject({ kind: 'complete' });
+    expect(await attempt('unarmed@example.com', PASSWORD)).toMatchObject({
+      kind: 'complete',
+    });
   });
 
   it('ignores a disabled mark while the hard action is unarmed: the user signs in, and the mark is cleared', async (testCtx) => {
     if (!dockerUp) return testCtx.skip();
     await seed('marked@example.com');
-    await userCredentials.setDisabledAt(realmId, 'password', 'marked@example.com', Date.now());
+    await userCredentials.setDisabledAt(
+      realmId,
+      'password',
+      'marked@example.com',
+      Date.now()
+    );
 
     // Armed, the mark holds: the right password is refused.
     hostedReset = true;
     try {
-      expect(isRefusedCredential(await attempt('marked@example.com', PASSWORD))).toBe(true);
+      expect(
+        isRefusedCredential(await attempt('marked@example.com', PASSWORD))
+      ).toBe(true);
     } finally {
       hostedReset = false;
     }
     expect(await disabledAt('marked@example.com')).toEqual(expect.any(Number));
 
     // Unarmed, it is ignored, and the sign-in clears it.
-    expect(await attempt('marked@example.com', PASSWORD)).toMatchObject({ kind: 'complete' });
+    expect(await attempt('marked@example.com', PASSWORD)).toMatchObject({
+      kind: 'complete',
+    });
     expect(await disabledAt('marked@example.com')).toBeNull();
   });
 
@@ -314,7 +407,9 @@ describe('the failure ladder over real Redis and Postgres', () => {
     expect(bound).toBe(20);
     now += 86_400_000;
     await seed('known@example.com');
-    expect(await attempt('known@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('known@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
 
@@ -323,18 +418,32 @@ describe('the failure ladder over real Redis and Postgres', () => {
       // The clock stands still: 200 parallel guesses from the known IP, each in
       // its own transaction, get the bound's 20 through and no more.
       const burst = await Promise.all(
-        Array.from({ length: 200 }, () => attempt('known@example.com', 'wrong', KNOWN_IP))
+        Array.from({ length: 200 }, () =>
+          attempt('known@example.com', 'wrong', KNOWN_IP)
+        )
       );
       expect(burst.filter(isRefusedCredential)).toHaveLength(bound);
       expect(burst.filter(isThrottled)).toHaveLength(200 - bound);
-      expect(await counter('known@example.com')).toMatchObject({ n: String(bound) });
+      expect(await counter('known@example.com')).toMatchObject({
+        n: String(bound),
+      });
 
       // From the bound on, the known IP gets the wait any other address gets,
       // the right password included, and nothing is counted.
-      const wait = { kind: 'refused', reason: 'throttled', retryAfterSeconds: QUARTER_HOUR / 1000 };
-      expect(await attempt('known@example.com', PASSWORD, KNOWN_IP)).toMatchObject(wait);
-      expect(await attempt('known@example.com', 'wrong', OTHER_IP)).toMatchObject(wait);
-      expect(await counter('known@example.com')).toMatchObject({ n: String(bound) });
+      const wait = {
+        kind: 'refused',
+        reason: 'throttled',
+        retryAfterSeconds: QUARTER_HOUR / 1000,
+      };
+      expect(
+        await attempt('known@example.com', PASSWORD, KNOWN_IP)
+      ).toMatchObject(wait);
+      expect(
+        await attempt('known@example.com', 'wrong', OTHER_IP)
+      ).toMatchObject(wait);
+      expect(await counter('known@example.com')).toMatchObject({
+        n: String(bound),
+      });
 
       // The only way on to the 100th is to let each wait pass.
       let waited = 0;
@@ -366,13 +475,19 @@ describe('the failure ladder over real Redis and Postgres', () => {
     const bound = PASSWORD_LADDER_POLICY.knownIpFreeFailures;
     now += 86_400_000;
     await seed('known-owner@example.com');
-    expect(await attempt('known-owner@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('known-owner@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
     // A guesser at another address climbs past the bound through the waits.
     let counted = 0;
     while (counted < bound + 5) {
-      const result = await attempt('known-owner@example.com', 'wrong', OTHER_IP);
+      const result = await attempt(
+        'known-owner@example.com',
+        'wrong',
+        OTHER_IP
+      );
       if (result.kind === 'refused' && result.reason === 'throttled') {
         now += result.retryAfterSeconds * 1000;
         continue;
@@ -380,20 +495,26 @@ describe('the failure ladder over real Redis and Postgres', () => {
       expect(isRefusedCredential(result)).toBe(true);
       counted += 1;
     }
-    expect(isThrottled(await attempt('known-owner@example.com', 'wrong', OTHER_IP))).toBe(true);
+    expect(
+      isThrottled(await attempt('known-owner@example.com', 'wrong', OTHER_IP))
+    ).toBe(true);
     const run = await counter('known-owner@example.com');
     expect(run).toMatchObject({ n: String(bound + 5) });
     expect(run).not.toHaveProperty('k');
 
     // Inside that wait the owner's known IP is still exempt: a typo, then the right password.
-    expect(isRefusedCredential(await attempt('known-owner@example.com', 'wrong', KNOWN_IP))).toBe(
-      true
-    );
+    expect(
+      isRefusedCredential(
+        await attempt('known-owner@example.com', 'wrong', KNOWN_IP)
+      )
+    ).toBe(true);
     expect(await counter('known-owner@example.com')).toMatchObject({
       n: String(bound + 6),
       k: '1',
     });
-    expect(await attempt('known-owner@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('known-owner@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
     expect(await counter('known-owner@example.com')).toEqual({});
@@ -403,7 +524,9 @@ describe('the failure ladder over real Redis and Postgres', () => {
     if (!dockerUp) return testCtx.skip();
     const network = '203.0.113.61';
     await seed('alike-held@example.com');
-    expect(await attempt('alike-held@example.com', PASSWORD, network)).toMatchObject({
+    expect(
+      await attempt('alike-held@example.com', PASSWORD, network)
+    ).toMatchObject({
       kind: 'complete',
     });
 
@@ -415,7 +538,10 @@ describe('the failure ladder over real Redis and Postgres', () => {
           result.kind === 'refused'
             ? {
                 reason: result.reason,
-                wait: 'retryAfterSeconds' in result ? result.retryAfterSeconds : undefined,
+                wait:
+                  'retryAfterSeconds' in result
+                    ? result.retryAfterSeconds
+                    : undefined,
               }
             : { kind: result.kind }
         );
@@ -429,21 +555,34 @@ describe('the failure ladder over real Redis and Postgres', () => {
   it('keeps a known IP’s skipped waits for a reset’s code, whatever other known IPs tried', async (testCtx) => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     now += 86_400_000;
-    const ladder = createRedisFailureLadder(redis, { ipDigest, now: () => now });
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest,
+      now: () => now,
+    });
     const reserve = (identifierHmac: string, endUserIp: string) =>
-      ladder.reserve({ realmId, identifierHmac, factor: 'email_code', endUserIp });
+      ladder.reserve({
+        realmId,
+        identifierHmac,
+        factor: 'email_code',
+        endUserIp,
+      });
     const others = ['203.0.113.81', '203.0.113.82'];
     for (const [i, ip] of [KNOWN_IP, ...others].entries()) {
       const verdict = await reserve(`signed-in-${i}`, ip);
-      if (verdict.kind !== 'reserved') throw new Error('expected a reservation');
+      if (verdict.kind !== 'reserved')
+        throw new Error('expected a reservation');
       await verdict.settle('success');
     }
     // Two other known IPs use up every skip of theirs on the owner's counter.
     for (const ip of others) {
       while ((await reserve('owner-code', ip)).kind === 'reserved');
     }
-    expect(await reserve('owner-code', OTHER_IP)).toMatchObject({ kind: 'wait' });
-    expect(await reserve('owner-code', KNOWN_IP)).toMatchObject({ kind: 'reserved' });
+    expect(await reserve('owner-code', OTHER_IP)).toMatchObject({
+      kind: 'wait',
+    });
+    expect(await reserve('owner-code', KNOWN_IP)).toMatchObject({
+      kind: 'reserved',
+    });
   });
 
   it('still clears the run on a success from a known IP past its bound, which then skips the wait again (#968)', async (testCtx) => {
@@ -451,19 +590,29 @@ describe('the failure ladder over real Redis and Postgres', () => {
     const bound = PASSWORD_LADDER_POLICY.knownIpFreeFailures;
     now += 86_400_000;
     await seed('known-cleared@example.com');
-    expect(await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
     for (let i = 0; i < bound; i += 1) {
       expect(
-        isRefusedCredential(await attempt('known-cleared@example.com', 'wrong', KNOWN_IP))
+        isRefusedCredential(
+          await attempt('known-cleared@example.com', 'wrong', KNOWN_IP)
+        )
       ).toBe(true);
     }
-    expect(isThrottled(await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP))).toBe(true);
+    expect(
+      isThrottled(
+        await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP)
+      )
+    ).toBe(true);
 
     // Once the wait is over the owner signs in from the known IP: the run ends.
     now += QUARTER_HOUR;
-    expect(await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('known-cleared@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
     expect(await counter('known-cleared@example.com')).toEqual({});
@@ -471,10 +620,14 @@ describe('the failure ladder over real Redis and Postgres', () => {
     now += 86_400_000;
     for (let i = 0; i < bound; i += 1) {
       expect(
-        isRefusedCredential(await attempt('known-cleared@example.com', 'wrong', KNOWN_IP))
+        isRefusedCredential(
+          await attempt('known-cleared@example.com', 'wrong', KNOWN_IP)
+        )
       ).toBe(true);
     }
-    expect(await counter('known-cleared@example.com')).toMatchObject({ n: String(bound) });
+    expect(await counter('known-cleared@example.com')).toMatchObject({
+      n: String(bound),
+    });
   });
 
   it('counts an attempt made outside the engine on the same ladder as the engine’s', async (testCtx) => {
@@ -484,7 +637,7 @@ describe('the failure ladder over real Redis and Postgres', () => {
       identifierDigest,
       ladder: createRedisFailureLadder(redis, { ipDigest, now: () => now }),
       hardAction: createPasswordHardAction({
-        credentials: userCredentials,
+        credentials: hardActionCredentials(),
         arming: { hostedReset: () => false },
         log: silent,
       }),
@@ -493,12 +646,20 @@ describe('the failure ladder over real Redis and Postgres', () => {
     });
     for (let i = 0; i < 3; i += 1) await attempt('shared@example.com', 'wrong');
     for (let i = 0; i < 2; i += 1) {
-      const reserved = await gate.reserve({ realmId, identifier: 'shared@example.com' });
-      if (reserved.kind !== 'reserved') throw new Error('expected a reservation');
+      const reserved = await gate.reserve({
+        realmId,
+        identifier: 'shared@example.com',
+      });
+      if (reserved.kind !== 'reserved')
+        throw new Error('expected a reservation');
       await reserved.failed(async () => null);
     }
-    expect(isThrottled(await attempt('shared@example.com', PASSWORD))).toBe(true);
-    expect(await gate.reserve({ realmId, identifier: 'shared@example.com' })).toMatchObject({
+    expect(isThrottled(await attempt('shared@example.com', PASSWORD))).toBe(
+      true
+    );
+    expect(
+      await gate.reserve({ realmId, identifier: 'shared@example.com' })
+    ).toMatchObject({
       kind: 'wait',
     });
   });
@@ -516,7 +677,10 @@ describe('the failure ladder over real Redis and Postgres', () => {
       const prefix = `sign-in-ladder:{${realmId}:${hmac}}:`;
       const keys = (await cache.keys(`${prefix}*`)).sort();
       return Promise.all(
-        keys.map(async (key) => ({ key: key.slice(prefix.length), ttl: await cache.pttl(key) }))
+        keys.map(async (key) => ({
+          key: key.slice(prefix.length),
+          ttl: await cache.pttl(key),
+        }))
       );
     };
     /** Each TTL is at most `ms`, and at most a minute short of it: the call took no longer. */
@@ -531,23 +695,30 @@ describe('the failure ladder over real Redis and Postgres', () => {
     /** One wrong password at each identifier. */
     const failEach = async () => {
       for (const identifier of identifiers) {
-        expect(isRefusedCredential(await attempt(identifier, 'wrong'))).toBe(true);
+        expect(isRefusedCredential(await attempt(identifier, 'wrong'))).toBe(
+          true
+        );
       }
     };
     /** Cut every key of both identifiers to 10 s, so the next failure must set its TTL again. */
     const shorten = async () => {
       for (const hmac of hmacs) {
-        for (const key of await cache.keys(`sign-in-ladder:{${realmId}:${hmac}}:*`)) {
+        for (const key of await cache.keys(
+          `sign-in-ladder:{${realmId}:${hmac}}:*`
+        )) {
           await cache.pexpire(key, 10_000);
         }
       }
     };
 
     // The clock stands still: no wait holds an attempt back below the free failures.
-    for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures - 2; i += 1) await failEach();
+    for (let i = 0; i < PASSWORD_LADDER_POLICY.freeFailures - 2; i += 1)
+      await failEach();
     await shorten();
     await failEach();
-    const runs = await Promise.all(identifiers.map((identifier) => counter(identifier)));
+    const runs = await Promise.all(
+      identifiers.map((identifier) => counter(identifier))
+    );
     for (const run of runs) expect(run).toMatchObject({ n: '4' });
     for (const hmac of hmacs) {
       expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.freeRetentionMs);
@@ -557,18 +728,26 @@ describe('the failure ladder over real Redis and Postgres', () => {
     await shorten();
     await failEach();
     for (const [i, identifier] of identifiers.entries()) {
-      expect(await counter(identifier)).toMatchObject({ n: '5', run: runs[i]?.['run'] });
+      expect(await counter(identifier)).toMatchObject({
+        n: '5',
+        run: runs[i]?.['run'],
+      });
     }
-    for (const hmac of hmacs) expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
+    for (const hmac of hmacs)
+      expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
 
     // Once the wait is over, each further failure keeps the run 30 days after it.
     now += PASSWORD_LADDER_POLICY.firstWaitMs;
     await shorten();
     await failEach();
     for (const [i, identifier] of identifiers.entries()) {
-      expect(await counter(identifier)).toMatchObject({ n: '6', run: runs[i]?.['run'] });
+      expect(await counter(identifier)).toMatchObject({
+        n: '6',
+        run: runs[i]?.['run'],
+      });
     }
-    for (const hmac of hmacs) expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
+    for (const hmac of hmacs)
+      expectTtls(await keysOf(hmac), PASSWORD_LADDER_POLICY.retentionMs);
   });
 
   it('runs a realm’s own ladder in the script: its first wait, its retention, and a longest wait shortened while one runs (#1603)', async (testCtx) => {
@@ -579,17 +758,27 @@ describe('the failure ladder over real Redis and Postgres', () => {
     const ladder = createRedisFailureLadder(cache, {
       ipDigest,
       now: () => now,
-      realmLadderPolicyOf: async () => realmPasswordLadder({ freeFailures: 2, maxWaitMs }),
+      realmLadderPolicyOf: async () =>
+        realmPasswordLadder({ freeFailures: 2, maxWaitMs }),
     });
-    const identifierHmac = await identifierDigest({ realmId, identifier: 'strict@example.com' });
+    const identifierHmac = await identifierDigest({
+      realmId,
+      identifier: 'strict@example.com',
+    });
     const attempt = async () => {
-      const verdict = await ladder.reserve({ realmId, identifierHmac, factor: 'password' });
+      const verdict = await ladder.reserve({
+        realmId,
+        identifierHmac,
+        factor: 'password',
+      });
       if (verdict.kind === 'wait') return verdict.retryAfterSeconds;
       await verdict.settle('failure');
       return 0;
     };
     const keptDays = async () =>
-      (await cache.pttl(ladderCounterKey(realmId, identifierHmac, 'password'))) / DAY_MS;
+      (await cache.pttl(
+        ladderCounterKey(realmId, identifierHmac, 'password')
+      )) / DAY_MS;
 
     // The first wait comes after 2 failures; the long retention only at the 5th.
     expect(await attempt()).toBe(0);
@@ -631,24 +820,38 @@ describe('the failure ladder over real Redis and Postgres', () => {
       },
     });
     const keyOf = async (identifier: string) =>
-      ladderCounterKey(realmId, await identifierDigest({ realmId, identifier }), 'password');
+      ladderCounterKey(
+        realmId,
+        await identifierDigest({ realmId, identifier }),
+        'password'
+      );
     const fail = async (identifier: string, times: number) => {
       const identifierHmac = await identifierDigest({ realmId, identifier });
       for (let i = 0; i < times; i += 1) {
-        const verdict = await ladder.reserve({ realmId, identifierHmac, factor: 'password' });
-        if (verdict.kind !== 'reserved') throw new Error('expected a reservation');
+        const verdict = await ladder.reserve({
+          realmId,
+          identifierHmac,
+          factor: 'password',
+        });
+        if (verdict.kind !== 'reserved')
+          throw new Error('expected a reservation');
         await verdict.settle('failure');
         now += 50;
       }
     };
     const free = await keyOf('free-only@example.com');
     const waited = await keyOf('waited@example.com');
-    await fail('free-only@example.com', PASSWORD_LADDER_POLICY.freeFailures - 1);
+    await fail(
+      'free-only@example.com',
+      PASSWORD_LADDER_POLICY.freeFailures - 1
+    );
     await fail('waited@example.com', PASSWORD_LADDER_POLICY.freeFailures);
     expect(await cache.pttl(free)).toBeLessThanOrEqual(300);
     const waitedTtl = await cache.pttl(waited);
     expect(waitedTtl).toBeLessThanOrEqual(PASSWORD_LADDER_POLICY.retentionMs);
-    expect(waitedTtl).toBeGreaterThan(PASSWORD_LADDER_POLICY.retentionMs - 60_000);
+    expect(waitedTtl).toBeGreaterThan(
+      PASSWORD_LADDER_POLICY.retentionMs - 60_000
+    );
 
     await vi.waitFor(async () => expect(await cache.exists(free)).toBe(0), {
       timeout: 5_000,
@@ -661,12 +864,19 @@ describe('the failure ladder over real Redis and Postgres', () => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     await seed('known-retention@example.com');
     expect(
-      isRefusedCredential(await attempt('known-retention@example.com', 'wrong', KNOWN_IP))
+      isRefusedCredential(
+        await attempt('known-retention@example.com', 'wrong', KNOWN_IP)
+      )
     ).toBe(true);
-    expect(await attempt('known-retention@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('known-retention@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
-    const hmac = await identifierDigest({ realmId, identifier: 'known-retention@example.com' });
+    const hmac = await identifierDigest({
+      realmId,
+      identifier: 'known-retention@example.com',
+    });
     const ttl = await redis.pttl(ladderKnownIpsKey(realmId, hmac));
     expect(ttl).toBeLessThanOrEqual(PASSWORD_LADDER_POLICY.knownIpMs);
     expect(ttl).toBeGreaterThan(PASSWORD_LADDER_POLICY.knownIpMs - 60_000);
@@ -678,31 +888,53 @@ describe('the failure ladder over real Redis and Postgres', () => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     const cache = redis;
     const userId = await seed('recovery-ladder@example.com');
-    const ladder = createRedisFailureLadder(cache, { ipDigest, now: () => now });
+    const ladder = createRedisFailureLadder(cache, {
+      ipDigest,
+      now: () => now,
+    });
     const reserve = (endUserIp: string) =>
       ladder.reserve({ realmId, userId, factor: 'recovery_code', endUserIp });
     // The free failures, from two addresses: one counter.
     for (let i = 0; i < RECOVERY_CODE_LADDER_POLICY.freeFailures; i += 1) {
       const verdict = await reserve(i % 2 === 0 ? KNOWN_IP : OTHER_IP);
-      if (verdict.kind !== 'reserved') throw new Error('expected a reservation');
-      expect(await verdict.settle('failure')).toEqual({ ceilingReached: false });
+      if (verdict.kind !== 'reserved')
+        throw new Error('expected a reservation');
+      expect(await verdict.settle('failure')).toEqual({
+        ceilingReached: false,
+      });
     }
     const key = ladderAccountCounterKey(realmId, userId, 'recovery_code');
-    expect(key).toBe(`sign-in-ladder:{${realmId}:user:${userId}}:recovery_code`);
+    expect(key).toBe(
+      `sign-in-ladder:{${realmId}:user:${userId}}:recovery_code`
+    );
     expect(await cache.hgetall(key)).toMatchObject({ n: '5' });
     // The right password, from the address it makes known, ends its own run
     // only: the next code from that address still waits.
-    expect(await attempt('recovery-ladder@example.com', PASSWORD, KNOWN_IP)).toMatchObject({
+    expect(
+      await attempt('recovery-ladder@example.com', PASSWORD, KNOWN_IP)
+    ).toMatchObject({
       kind: 'complete',
     });
     expect(await cache.hgetall(key)).toMatchObject({ n: '5' });
-    expect(await reserve(KNOWN_IP)).toEqual({ kind: 'wait', retryAfterSeconds: 1 });
-    expect(await reserve(OTHER_IP)).toEqual({ kind: 'wait', retryAfterSeconds: 1 });
+    expect(await reserve(KNOWN_IP)).toEqual({
+      kind: 'wait',
+      retryAfterSeconds: 1,
+    });
+    expect(await reserve(OTHER_IP)).toEqual({
+      kind: 'wait',
+      retryAfterSeconds: 1,
+    });
     // The account's counter knows no IP: no known-IP key of it is written.
-    expect(await cache.exists(ladderKnownIpsKey(realmId, `user:${userId}`))).toBe(0);
-    expect(await ladder.softThreshold?.({ realmId, userId, counters: ['recovery_code'] })).toBe(
-      true
-    );
+    expect(
+      await cache.exists(ladderKnownIpsKey(realmId, `user:${userId}`))
+    ).toBe(0);
+    expect(
+      await ladder.softThreshold?.({
+        realmId,
+        userId,
+        counters: ['recovery_code'],
+      })
+    ).toBe(true);
   });
 
   it('keeps no address in any Redis key or value', async (testCtx) => {
@@ -712,7 +944,8 @@ describe('the failure ladder over real Redis and Postgres', () => {
     const stored: string[] = [...keys];
     for (const key of keys) {
       const type = await redis.type(key);
-      if (type === 'hash') stored.push(...Object.values(await redis.hgetall(key)));
+      if (type === 'hash')
+        stored.push(...Object.values(await redis.hgetall(key)));
       if (type === 'zset') stored.push(...(await redis.zrange(key, 0, -1)));
     }
     const text = stored.join('\n');
@@ -748,9 +981,12 @@ describe('the failure ladder over real Redis and Postgres', () => {
 
       const gate = createPasswordAttempts({
         identifierDigest,
-        ladder: createRedisFailureLadder(client, { ipDigest, timeoutMs: 1_000 }),
+        ladder: createRedisFailureLadder(client, {
+          ipDigest,
+          timeoutMs: 1_000,
+        }),
         hardAction: createPasswordHardAction({
-          credentials: userCredentials,
+          credentials: hardActionCredentials(),
           arming: { hostedReset: () => false },
           log: silent,
         }),
@@ -758,7 +994,11 @@ describe('the failure ladder over real Redis and Postgres', () => {
         log: silent,
       });
       await expect(
-        gate.reserve({ realmId, identifier: 'down@example.com', endUserIp: KNOWN_IP })
+        gate.reserve({
+          realmId,
+          identifier: 'down@example.com',
+          endUserIp: KNOWN_IP,
+        })
       ).rejects.toBeInstanceOf(SignInStoreUnavailableError);
     } finally {
       engine = buildEngine(ladderRedis);

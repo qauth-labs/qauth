@@ -47,26 +47,35 @@ describe('migration 0092 (a client’s own introspection budget)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0091', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0091_realm_keys_one_active_per_set');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0091_realm_keys_one_active_per_set'
+    );
   });
 
   it('adds one nullable column with no default, and touches no row', () => {
     expect(statements[0]).toBe(
       'ALTER TABLE "oauth_clients" ADD COLUMN "introspection_rate_limit" integer;'
     );
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
     expect(statements.join('\n')).not.toContain('NOT NULL');
   });
 
   it('bounds it with a CHECK the schema holds, not validated against the rows already there', () => {
     expect(statements).toHaveLength(2);
-    const name = /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "([a-z_]+)" CHECK \(/.exec(
-      defined(statements[1])
-    )?.[1];
+    const name =
+      /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "([a-z_]+)" CHECK \(/.exec(
+        defined(statements[1])
+      )?.[1];
     expect(name).toBe('oauth_clients_introspection_rate_limit_bounds');
-    expect(getTableConfig(oauthClients).checks.map((check) => check.name)).toContain(name);
+    expect(
+      getTableConfig(oauthClients).checks.map((check) => check.name)
+    ).toContain(name);
     expect(statements[1]).toContain('BETWEEN 1 AND 1000000');
     // Every row already there reads NULL: no scan holds the table's lock.
     expect(statements[1]).toMatch(/\) NOT VALID;$/);

@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env', () => ({
-  env: { NODE_ENV: 'test', WALLET_FEDERATION_ENABLED: false, PLUGIN_API_ENABLED: false },
+  env: {
+    NODE_ENV: 'test',
+    WALLET_FEDERATION_ENABLED: false,
+    PLUGIN_API_ENABLED: false,
+  },
 }));
 
 const { validateCimdUrl } = vi.hoisted(() => ({ validateCimdUrl: vi.fn() }));
@@ -41,14 +45,19 @@ type Doc = {
 
 /** The admin OpenAPI document with the validator's route alone. */
 async function cimdDocument(): Promise<Doc> {
-  const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-    await Promise.all([
-      import('fastify'),
-      import('@fastify/swagger'),
-      import('fastify-type-provider-zod'),
-      import('../openapi-options'),
-      import('../pipeline'),
-    ]);
+  const [
+    { default: Fastify },
+    { default: swagger },
+    zod,
+    { adminOpenapiOptions },
+    pipeline,
+  ] = await Promise.all([
+    import('fastify'),
+    import('@fastify/swagger'),
+    import('fastify-type-provider-zod'),
+    import('../openapi-options'),
+    import('../pipeline'),
+  ]);
   const { cimdRoutes } = await import('./routes');
 
   const app = Fastify({ logger: false });
@@ -56,7 +65,10 @@ async function cimdDocument(): Promise<Doc> {
     app.setValidatorCompiler(zod.validatorCompiler);
     app.setSerializerCompiler(zod.serializerCompiler);
     await app.register(swagger, adminOpenapiOptions);
-    const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+    const uncounted: AdminRateLimitCheck = async () => ({
+      isAllowed: true,
+      key: 'uncounted',
+    });
     await app.register(pipeline.adminPipeline, {
       registry: OPERATION_REGISTRY,
       refusalsByAddress: uncounted,
@@ -75,10 +87,14 @@ async function cimdDocument(): Promise<Doc> {
 describe('the CIMD validator of the admin API (#604)', () => {
   it('is a read that needs clients.read, under qauth:admin:read', () => {
     const operation = OPERATION_REGISTRY.get(CIMD_OPERATION_IDS.validate);
-    expect(operation).toMatchObject({ class: 'read', effects: [], permissions: ['clients.read'] });
-    expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual([
-      'qauth:admin:read',
-    ]);
+    expect(operation).toMatchObject({
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+    });
+    expect(scopesOf(operation?.permissions ?? [], PERMISSION_REGISTRY)).toEqual(
+      ['qauth:admin:read']
+    );
   });
 
   it('is open to every built-in role that reads, in its own realm too', () => {
@@ -102,7 +118,8 @@ describe('the CIMD validator of the admin API (#604)', () => {
           code: 'redirect_uri_http_not_loopback',
           severity: 'error',
           field: 'redirect_uris[0]',
-          message: 'The redirect URI uses plain http to a host that is not a loopback address.',
+          message:
+            'The redirect URI uses plain http to a host that is not a loopback address.',
           hint: 'Use https.',
           reason: 'the engine’s own words, never answered',
         },
@@ -131,7 +148,8 @@ describe('the CIMD validator of the admin API (#604)', () => {
             code: 'redirect_uri_http_not_loopback',
             severity: 'error',
             field: 'redirect_uris[0]',
-            message: 'The redirect URI uses plain http to a host that is not a loopback address.',
+            message:
+              'The redirect URI uses plain http to a host that is not a loopback address.',
             hint: 'Use https.',
           },
         ],
@@ -159,7 +177,11 @@ describe('the CIMD validator of the admin API (#604)', () => {
       app.setSerializerCompiler(zod.serializerCompiler);
       app.decorate('adminApi', { registry: OPERATION_REGISTRY } as never);
       await app.register(cimdRoutes);
-      for (const payload of [{}, { url: '' }, { url: 'https://a.example/c', extra: 1 }]) {
+      for (const payload of [
+        {},
+        { url: '' },
+        { url: 'https://a.example/c', extra: 1 },
+      ]) {
         const response = await app.inject({
           method: 'POST',
           url: `/admin/v1-rc.0/realms/${REALM.id}/cimd/validate`,
@@ -187,8 +209,11 @@ describe('the CIMD validator of the admin API (#604)', () => {
       expect(Object.keys(post['responses'] as object)).toEqual(
         expect.arrayContaining(['200', '400', '401', '403', '404'])
       );
-      const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const { checkApiConventions } =
+        await import('../../api-conventions/openapi-conventions');
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(1);
     });

@@ -68,21 +68,31 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
     return ctx.database;
   }
 
-  const revocations = () => createRealmSessionRevocationsRepository(database().db);
+  const revocations = () =>
+    createRealmSessionRevocationsRepository(database().db);
   const sessions = () => createSessionsRepository(database().db);
   const tokens = () => createRefreshTokensRepository(database().db);
   const codes = () => createAuthorizationCodesRepository(database().db);
 
-  async function one(statement: string, params: unknown[] = []): Promise<string> {
+  async function one(
+    statement: string,
+    params: unknown[] = []
+  ): Promise<string> {
     const { rows } = await database().pool.query(statement, params);
     return rows[0].id as string;
   }
 
   const seedRealm = () =>
-    one(`INSERT INTO realms (name) VALUES ($1) RETURNING id`, [`realm-${randomUUID()}`]);
+    one(`INSERT INTO realms (name) VALUES ($1) RETURNING id`, [
+      `realm-${randomUUID()}`,
+    ]);
   const seedUser = (realmId: string) =>
     one(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [realmId]);
-  const seedClient = (realmId: string, clientId = `client-${randomUUID()}`, logoutUri?: string) =>
+  const seedClient = (
+    realmId: string,
+    clientId = `client-${randomUUID()}`,
+    logoutUri?: string
+  ) =>
     one(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris,
           backchannel_logout_uri, backchannel_logout_uri_source)
@@ -92,9 +102,20 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       [realmId, clientId, logoutUri ?? null]
     );
 
-  function session(realmId: string, userId: string, overrides: Partial<NewSession> = {}) {
+  function session(
+    realmId: string,
+    userId: string,
+    overrides: Partial<NewSession> = {}
+  ) {
     const now = Date.now();
-    return { realmId, userId, authTime: now, amr: ['pwd'], expiresAt: now + HOUR, ...overrides };
+    return {
+      realmId,
+      userId,
+      authTime: now,
+      amr: ['pwd'],
+      expiresAt: now + HOUR,
+      ...overrides,
+    };
   }
 
   function signOut(
@@ -139,7 +160,11 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
         signOut(realm, { createdThrough: at, activeSince: at - 60_000 })
       );
       const covers = (usedAt: number) =>
-        revocations().coversSignIn(realm, { signedInAt: at - HOUR, usedAt }, SKEW);
+        revocations().coversSignIn(
+          realm,
+          { signedInAt: at - HOUR, usedAt },
+          SKEW
+        );
       // The session may have been used since the bound, after the approval.
       expect(await covers(at - 120_000)).toBe(true);
       expect(await covers(at - 60_000)).toBe(true);
@@ -160,13 +185,22 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       const other = await seedRealm();
       const user = await seedUser(realm);
       const now = Date.now();
-      await sessions().create(session(realm, user, { createdAt: now - HOUR, lastSeenAt: now }));
-      const idle = session(realm, user, { createdAt: now - 3 * HOUR, lastSeenAt: now - 2 * HOUR });
+      await sessions().create(
+        session(realm, user, { createdAt: now - HOUR, lastSeenAt: now })
+      );
+      const idle = session(realm, user, {
+        createdAt: now - 3 * HOUR,
+        lastSeenAt: now - 2 * HOUR,
+      });
       await sessions().create(idle);
       await sessions().create(session(realm, user, { createdAt: now + HOUR }));
-      const ended = await sessions().create(session(realm, user, { createdAt: now - HOUR }));
+      const ended = await sessions().create(
+        session(realm, user, { createdAt: now - HOUR })
+      );
       await sessions().revoke(realm, ended.id, 'sign_out');
-      await sessions().create(session(other, await seedUser(other), { createdAt: now - HOUR }));
+      await sessions().create(
+        session(other, await seedUser(other), { createdAt: now - HOUR })
+      );
 
       const every = await revocations().start(signOut(realm));
       expect(every).toMatchObject({
@@ -189,7 +223,11 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
           seenSince: now - HOUR,
         })
       );
-      expect(since).toMatchObject({ total: 1, retiredKid: 'kid-1', activeSince: now - HOUR });
+      expect(since).toMatchObject({
+        total: 1,
+        retiredKid: 'kid-1',
+        activeSince: now - HOUR,
+      });
 
       expect(await revocations().find(realm, every.id)).toEqual(every);
       expect(await revocations().find(other, every.id)).toBeUndefined();
@@ -200,7 +238,9 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       await expect(
         revocations().start(signOut(realm, { reason: 'key_retired' }))
       ).rejects.toThrow();
-      await expect(revocations().start(signOut(realm, { retiredKid: 'kid-1' }))).rejects.toThrow();
+      await expect(
+        revocations().start(signOut(realm, { retiredKid: 'kid-1' }))
+      ).rejects.toThrow();
     });
 
     it('moves with each batch and completes once', async () => {
@@ -208,15 +248,26 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       const { id } = await revocations().start(signOut(realm));
       const cursor = randomUUID();
       await database().db.transaction(async (tx) => {
-        expect(await revocations().lockRunning(realm, id, tx)).toMatchObject({ id, ended: 0 });
+        expect(await revocations().lockRunning(realm, id, tx)).toMatchObject({
+          id,
+          ended: 0,
+        });
         await revocations().advance(realm, id, { ended: 3, cursor }, tx);
       });
-      expect(await revocations().find(realm, id)).toMatchObject({ ended: 3, cursor });
+      expect(await revocations().find(realm, id)).toMatchObject({
+        ended: 3,
+        cursor,
+      });
       await database().db.transaction(async (tx) => {
         await revocations().complete(realm, id, { families: 4 }, tx);
       });
       const done = await revocations().find(realm, id);
-      expect(done).toMatchObject({ state: 'completed', ended: 3, families: 6, cursor: null });
+      expect(done).toMatchObject({
+        state: 'completed',
+        ended: 3,
+        families: 6,
+        cursor: null,
+      });
       expect(done?.finishedAt).toEqual(expect.any(Number));
       // Nothing moves a completed one.
       await database().db.transaction(async (tx) => {
@@ -240,9 +291,9 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
         [[stopped.id, done.id]]
       );
 
-      expect((await revocations().takeOverIdle(60_000, 10)).map((row) => row.id)).toEqual([
-        stopped.id,
-      ]);
+      expect(
+        (await revocations().takeOverIdle(60_000, 10)).map((row) => row.id)
+      ).toEqual([stopped.id]);
       expect(await revocations().takeOverIdle(60_000, 10)).toEqual([]);
       expect(await revocations().find(realm, moving.id)).toEqual(moving);
     });
@@ -255,22 +306,30 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       const [ada, bob] = [await seedUser(realm), await seedUser(realm)];
       const now = Date.now();
       const old = await sessions().create(
-        session(realm, ada, { createdAt: now - 3 * HOUR, lastSeenAt: now - 2 * HOUR })
+        session(realm, ada, {
+          createdAt: now - 3 * HOUR,
+          lastSeenAt: now - 2 * HOUR,
+        })
       );
-      const recent = await sessions().create(session(realm, bob, { createdAt: now - HOUR }));
+      const recent = await sessions().create(
+        session(realm, bob, { createdAt: now - HOUR })
+      );
       // Past its end, but not marked ended yet: neither live nor listed as ended.
       await sessions().create(session(realm, ada, { expiresAt: now - 1 }));
       const first = await sessions().create(session(realm, ada));
       const second = await sessions().create(session(realm, bob));
       await sessions().revoke(realm, first.id, 'sign_out');
-      await database().pool.query(`UPDATE sessions SET revoked_at = $2 WHERE id = $1`, [
-        first.id,
-        now - 60_000,
-      ]);
+      await database().pool.query(
+        `UPDATE sessions SET revoked_at = $2 WHERE id = $1`,
+        [first.id, now - 60_000]
+      );
       await sessions().revoke(realm, second.id, 'admin');
       const live = { now, defaultMaxLifespanMs: 24 * HOUR };
 
-      const page = await sessions().listLiveForRealm(realm, { ...live, limit: 1 });
+      const page = await sessions().listLiveForRealm(realm, {
+        ...live,
+        limit: 1,
+      });
       expect(page.map((row) => row.session.id)).toEqual([recent.id]);
       const rest = await sessions().listLiveForRealm(realm, {
         ...live,
@@ -280,19 +339,29 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(rest.map((row) => row.session.id)).toEqual([old.id]);
       expect(await sessions().countLiveForRealm(realm, live)).toBe(2);
       expect(
-        await sessions().countLiveForRealm(realm, { ...live, activeSince: now - 90 * 60_000 })
+        await sessions().countLiveForRealm(realm, {
+          ...live,
+          activeSince: now - 90 * 60_000,
+        })
       ).toBe(1);
 
       const ended = await sessions().listEndedForRealm(realm, { limit: 1 });
       expect(ended.map((row) => row.id)).toEqual([second.id]);
       const before = await sessions().listEndedForRealm(realm, {
         limit: 10,
-        after: { revokedAt: defined(ended[0]).revokedAt as number, id: defined(ended[0]).id },
+        after: {
+          revokedAt: defined(ended[0]).revokedAt as number,
+          id: defined(ended[0]).id,
+        },
       });
       expect(before.map((row) => row.id)).toEqual([first.id]);
 
-      expect(await sessions().listLiveForRealm(other, { ...live, limit: 10 })).toEqual([]);
-      expect(await sessions().listEndedForRealm(other, { limit: 10 })).toEqual([]);
+      expect(
+        await sessions().listLiveForRealm(other, { ...live, limit: 10 })
+      ).toEqual([]);
+      expect(await sessions().listEndedForRealm(other, { limit: 10 })).toEqual(
+        []
+      );
       expect(await sessions().countLiveForRealm(other, live)).toBe(0);
     });
   });
@@ -301,7 +370,11 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
     const family = (
       clientId: string,
       userId: string,
-      times: { familyCreatedAt: number; authTime: number | null; expiresAt?: number }
+      times: {
+        familyCreatedAt: number;
+        authTime: number | null;
+        expiresAt?: number;
+      }
     ) =>
       tokens().create({
         userId,
@@ -334,7 +407,13 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
           `INSERT INTO authorization_codes
              (code, oauth_client_id, user_id, redirect_uri, code_challenge, code_challenge_method, expires_at, created_at)
            VALUES ($1, $2, $3, 'https://app.example.com/cb', 'c', 'S256', $4, $5) RETURNING id`,
-          [randomUUID(), await seedClient(realmId), await seedUser(realmId), now + HOUR, createdAt]
+          [
+            randomUUID(),
+            await seedClient(realmId),
+            await seedUser(realmId),
+            now + HOUR,
+            createdAt,
+          ]
         );
       await code(realm, now - 2_000);
       const fresh = await code(realm, now);
@@ -348,6 +427,47 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(rows[0].used).toBe(true);
       expect(await codes().invalidateForRealm(realm, null)).toBe(1);
       expect(await codes().invalidateForRealm(other, null)).toBe(1);
+    });
+
+    it('finds the logout-only session a family leaves with no live token, never a browser’s', async () => {
+      const realm = await seedRealm();
+      const other = await seedRealm();
+      const user = await seedUser(realm);
+      const client = await seedClient(realm);
+      const now = Date.now();
+      const linkedTo = async (sessionId: string) => {
+        const row = await family(client, user, {
+          familyCreatedAt: now,
+          authTime: null,
+        });
+        await database().pool.query(
+          `INSERT INTO session_refresh_families (session_id, family_id) VALUES ($1, $2)`,
+          [sessionId, row.familyId]
+        );
+        return row.familyId;
+      };
+      const appSignIn = await sessions().create(
+        session(realm, user, { kind: 'app_sign_in' })
+      );
+      const first = await linkedTo(appSignIn.id);
+      const second = await linkedTo(appSignIn.id);
+      const browser = await sessions().create(session(realm, user));
+      const ofBrowser = await linkedTo(browser.id);
+      const leftBy = (familyId: string, realmId = realm) =>
+        tokens().findLogoutOnlySessionLeftBy(realmId, familyId);
+
+      await tokens().revokeFamily(first, 'client_revocation');
+      await expect(leftBy(first)).resolves.toBeUndefined();
+      await tokens().revokeFamily(second, 'client_revocation');
+      await tokens().revokeFamily(ofBrowser, 'client_revocation');
+      await expect(leftBy(first)).resolves.toEqual({
+        id: appSignIn.id,
+        userId: user,
+      });
+      await expect(leftBy(first, other)).resolves.toBeUndefined();
+      await expect(leftBy(ofBrowser)).resolves.toBeUndefined();
+      await sessions().revoke(realm, appSignIn.id, 'sign_out');
+      await expect(leftBy(first)).resolves.toBeUndefined();
     });
 
     it('ends what an earlier sign-in opened while it ran, and nothing else', async () => {
@@ -372,8 +492,13 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       // A sign-up's or a reset's, which names no sign-in: it goes with the
       // logout-only session it is linked to, once that ended.
       const linked = async (createdAt: number, ended: boolean) => {
-        const row = await family(client, user, { familyCreatedAt: started + 10, authTime: null });
-        const behind = await sessions().create(session(realm, user, { createdAt }));
+        const row = await family(client, user, {
+          familyCreatedAt: started + 10,
+          authTime: null,
+        });
+        const behind = await sessions().create(
+          session(realm, user, { createdAt })
+        );
         if (ended) await sessions().revoke(realm, behind.id, 'admin');
         await database().pool.query(
           `INSERT INTO session_refresh_families (session_id, family_id) VALUES ($1, $2)`,
@@ -388,19 +513,32 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
         familyCreatedAt: started + 10,
         authTime: null,
       });
-      const elsewhere = await family(await seedClient(other), await seedUser(other), {
-        familyCreatedAt: started + 10,
-        authTime: started - HOUR,
-      });
+      const elsewhere = await family(
+        await seedClient(other),
+        await seedUser(other),
+        {
+          familyCreatedAt: started + 10,
+          authTime: started - HOUR,
+        }
+      );
 
-      expect(await tokens().revokeFamiliesOpenedDuringSignOut(realm, run, 'why')).toEqual({
+      expect(
+        await tokens().revokeFamiliesOpenedDuringSignOut(realm, run, 'why')
+      ).toEqual({
         families: 2,
         tokens: 2,
       });
       for (const gone of [opened, signedUpBefore]) {
         expect(await revokedReason(gone.id)).toBe('why');
       }
-      for (const kept of [signedInAfter, before, signedUpAfter, stillLive, noSession, elsewhere]) {
+      for (const kept of [
+        signedInAfter,
+        before,
+        signedUpAfter,
+        stillLive,
+        noSession,
+        elsewhere,
+      ]) {
         expect(await revokedReason(kept.id)).toBeNull();
       }
     });
@@ -410,15 +548,35 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       const user = await seedUser(realm);
       const client = await seedClient(realm);
       const now = Date.now();
-      await family(client, user, { familyCreatedAt: now - 2 * HOUR, authTime: null });
+      await family(client, user, {
+        familyCreatedAt: now - 2 * HOUR,
+        authTime: null,
+      });
       await family(client, user, { familyCreatedAt: now, authTime: null });
-      await family(client, user, { familyCreatedAt: now, authTime: null, expiresAt: now - 1 });
-      const revoked = await family(client, user, { familyCreatedAt: now, authTime: null });
+      await family(client, user, {
+        familyCreatedAt: now,
+        authTime: null,
+        expiresAt: now - 1,
+      });
+      const revoked = await family(client, user, {
+        familyCreatedAt: now,
+        authTime: null,
+      });
       await tokens().revoke(revoked.id);
 
-      expect(await tokens().countFamiliesOfRealmActiveSince(realm, null, now)).toBe(2);
-      expect(await tokens().countFamiliesOfRealmActiveSince(realm, now - HOUR, now)).toBe(1);
-      expect(await tokens().countFamiliesOfRealmActiveSince(await seedRealm(), null, now)).toBe(0);
+      expect(
+        await tokens().countFamiliesOfRealmActiveSince(realm, null, now)
+      ).toBe(2);
+      expect(
+        await tokens().countFamiliesOfRealmActiveSince(realm, now - HOUR, now)
+      ).toBe(1);
+      expect(
+        await tokens().countFamiliesOfRealmActiveSince(
+          await seedRealm(),
+          null,
+          now
+        )
+      ).toBe(0);
     });
   });
 
@@ -428,11 +586,15 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
 
     beforeAll(async () => {
       if (!dockerUp || !ctx) return;
-      await ctx.database.pool.query(`CREATE ROLE ${role} LOGIN PASSWORD '${role}'`);
+      await ctx.database.pool.query(
+        `CREATE ROLE ${role} LOGIN PASSWORD '${role}'`
+      );
       await ctx.database.pool.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
       for (const fn of [KEYS_METADATA, LOGOUT_DELIVERIES]) {
         expect(FUNCTION_GRANTS[fn]).toEqual(['admin']);
-        await ctx.database.pool.query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${role}`);
+        await ctx.database.pool.query(
+          `GRANT EXECUTE ON FUNCTION ${fn} TO ${role}`
+        );
       }
       expect(TABLE_GRANTS['realm_keys']?.admin).toBeUndefined();
       const url = new URL(ctx.connectionString);
@@ -470,11 +632,15 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
             ...overrides,
           },
         });
-      const signing = await key(realm, 'token_signing', { publishAt: 2_000, activateAt: 3_000 });
+      const signing = await key(realm, 'token_signing', {
+        publishAt: 2_000,
+        activateAt: 3_000,
+      });
       const cookie = await key(realm, 'cookie_hmac', { algorithm: 'HS256' });
       await key(other, 'token_signing');
 
-      const listed = await createRealmPublicKeysRepository(asAdmin()).listMetadata(realm);
+      const listed =
+        await createRealmPublicKeysRepository(asAdmin()).listMetadata(realm);
       expect(listed).toEqual([
         {
           kid: cookie.kid,
@@ -511,8 +677,16 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       const realm = await seedRealm();
       const other = await seedRealm();
       const user = await seedUser(realm);
-      const told = await seedClient(realm, 'told', 'https://told.example.com/logout');
-      const waiting = await seedClient(realm, 'waiting', 'https://waiting.example.com/logout');
+      const told = await seedClient(
+        realm,
+        'told',
+        'https://told.example.com/logout'
+      );
+      const waiting = await seedClient(
+        realm,
+        'waiting',
+        'https://waiting.example.com/logout'
+      );
       const silent = await seedClient(realm, 'silent');
       const ended = await sessions().create(session(realm, user));
       const live = await sessions().create(session(realm, user));
@@ -567,7 +741,9 @@ describe('a realm’s keys and its sign-out (#1510, real Postgres)', () => {
       expect(deliveries).toHaveLength(2);
       expect(await read(other, [ended.id])).toEqual([]);
 
-      await expect(reader?.query('SELECT id FROM events')).rejects.toMatchObject({
+      await expect(
+        reader?.query('SELECT id FROM events')
+      ).rejects.toMatchObject({
         code: '42501',
       });
     });

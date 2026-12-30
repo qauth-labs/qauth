@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -56,7 +59,11 @@ describe('setup_passkey with passkey sign-in on (#700, real containers)', () => 
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, WEBAUTHN_ENABLED: 'true' },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        WEBAUTHN_ENABLED: 'true',
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -93,11 +100,19 @@ describe('setup_passkey with passkey sign-in on (#700, real containers)', () => 
 
   /** An account of the realm with no admin grant. */
   async function account(realmId: string): Promise<string> {
-    return (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    return (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
   }
 
   /** An editor of the realm, and its token. */
-  async function editorOf(realm: { id: string; issuer: string }): Promise<string> {
+  async function editorOf(realm: {
+    id: string;
+    issuer: string;
+  }): Promise<string> {
     const userId = await account(realm.id);
     await app().repositories.adminGrants.create({
       userId,
@@ -124,7 +139,9 @@ describe('setup_passkey with passkey sign-in on (#700, real containers)', () => 
       method,
       url,
       headers: await adminCallHeaders(token, method, url),
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -134,11 +151,20 @@ describe('setup_passkey with passkey sign-in on (#700, real containers)', () => 
     const realmPath = `/admin/v1-rc.0/realms/${realm.id}`;
 
     const userId = await account(realm.id);
-    const added = await send('POST', `${realmPath}/users/${userId}/required-actions`, editor, {
-      action: 'setup_passkey',
-    });
+    const added = await send(
+      'POST',
+      `${realmPath}/users/${userId}/required-actions`,
+      editor,
+      {
+        action: 'setup_passkey',
+      }
+    );
     expect(added.statusCode, added.body).toBe(200);
-    expect(added.json()).toMatchObject({ userId, action: 'setup_passkey', changed: true });
+    expect(added.json()).toMatchObject({
+      userId,
+      action: 'setup_passkey',
+      changed: true,
+    });
 
     const crew = await app().repositories.groups.create(realm.id, {
       name: `group-${randomUUID().slice(0, 8)}`,
@@ -153,7 +179,9 @@ describe('setup_passkey with passkey sign-in on (#700, real containers)', () => 
       [realm.id, crew.id, member]
     );
     const jobsPath = `${realmPath}/groups/${crew.id}/required-action-jobs`;
-    const started = await send('POST', jobsPath, editor, { action: 'setup_passkey' });
+    const started = await send('POST', jobsPath, editor, {
+      action: 'setup_passkey',
+    });
     expect(started.statusCode, started.body).toBe(202);
     let job = started.json<Job>();
     expect(job.action).toBe('setup_passkey');

@@ -3,9 +3,19 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { END_SESSION_BODY_LIMIT_BYTES } from '../../constants';
-import { answerEndSession, answerEndSessionStatus, resendAsGet } from '../../helpers/end-session';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
-import { type EndSessionParams, endSessionParamsSchema } from '../../schemas/end-session';
+import {
+  answerEndSession,
+  answerEndSessionStatus,
+  resendAsGet,
+} from '../../helpers/end-session';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../../helpers/realm-rate-limit';
+import {
+  type EndSessionParams,
+  endSessionParamsSchema,
+} from '../../schemas/end-session';
 
 /**
  * GET and POST /oauth/end-session, and GET /oauth/end-session/status (#675):
@@ -52,7 +62,8 @@ export default async function (fastify: FastifyInstance) {
       },
       config,
     },
-    async (request, reply) => answerEndSession(fastify, request, reply, request.query)
+    async (request, reply) =>
+      answerEndSession(fastify, request, reply, request.query)
   );
   app.post(
     '/end-session',
@@ -72,7 +83,8 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       const params = request.body as EndSessionParams;
       return (
-        resendAsGet(request, reply, params) ?? answerEndSession(fastify, request, reply, params)
+        resendAsGet(request, reply, params) ??
+        answerEndSession(fastify, request, reply, params)
       );
     }
   );

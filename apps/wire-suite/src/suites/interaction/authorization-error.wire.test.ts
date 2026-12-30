@@ -15,12 +15,17 @@ describe('[GET /interaction/v1-rc.0/authorization-error/{errorId}] RFC 9700 §4.
     'answers %s, which names no error, as a sign-in that is over',
     async (errorId) => {
       const response = await fetch(
-        serverPath(wireConfig().baseUrl, `/interaction/v1-rc.0/authorization-error/${errorId}`),
+        serverPath(
+          wireConfig().baseUrl,
+          `/interaction/v1-rc.0/authorization-error/${errorId}`
+        ),
         { redirect: 'manual' }
       );
       const body = await response.text();
       expect(response.status, body.slice(0, 500)).toBe(400);
-      expect(response.headers.get('content-type') ?? '').toMatch(/^text\/html\b/i);
+      expect(response.headers.get('content-type') ?? '').toMatch(
+        /^text\/html\b/i
+      );
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('location')).toBeNull();
       expect(response.headers.get('set-cookie')).toBeNull();

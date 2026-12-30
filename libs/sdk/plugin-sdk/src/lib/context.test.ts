@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createSampleAuthMethod, SAMPLE_CONFIG } from '../../testing/sample-auth-method.fixture';
+import {
+  createSampleAuthMethod,
+  SAMPLE_CONFIG,
+} from '../../testing/sample-auth-method.fixture';
 import {
   type AuthMethodContextParts,
   createAuthMethodContext,
@@ -28,10 +31,14 @@ function hostObjects() {
     counts: vi.fn(),
   };
   const signer = {
-    signClientAssertion: vi.fn(async (_caller: string, _request: unknown) => 'a.b.c'),
-    getUpstreamJwks: vi.fn(async (_caller: string, _realmId: string, _providerId: string) => ({
-      keys: [{ kty: 'RSA' }],
-    })),
+    signClientAssertion: vi.fn(
+      async (_caller: string, _request: unknown) => 'a.b.c'
+    ),
+    getUpstreamJwks: vi.fn(
+      async (_caller: string, _realmId: string, _providerId: string) => ({
+        keys: [{ kty: 'RSA' }],
+      })
+    ),
     decrypt: vi.fn(),
     encrypt: vi.fn(),
     signJws: vi.fn(),
@@ -68,11 +75,30 @@ describe('createAuthMethodContext', () => {
     const { parts: given } = parts();
     const context = createAuthMethodContext(createSampleAuthMethod(), given);
 
-    expect(Object.keys(context).sort()).toEqual(['config', 'egress', 'log', 'routeUrl', 'signer']);
+    expect(Object.keys(context).sort()).toEqual([
+      'config',
+      'egress',
+      'log',
+      'routeUrl',
+      'signer',
+    ]);
     expect(Object.keys(context.egress)).toEqual(['request']);
-    expect(Object.keys(context.signer).sort()).toEqual(['getUpstreamJwks', 'signClientAssertion']);
-    expect(Object.keys(context.log).sort()).toEqual(['debug', 'error', 'info', 'warn']);
-    for (const value of [context, context.egress, context.signer, context.log]) {
+    expect(Object.keys(context.signer).sort()).toEqual([
+      'getUpstreamJwks',
+      'signClientAssertion',
+    ]);
+    expect(Object.keys(context.log).sort()).toEqual([
+      'debug',
+      'error',
+      'info',
+      'warn',
+    ]);
+    for (const value of [
+      context,
+      context.egress,
+      context.signer,
+      context.log,
+    ]) {
       expect(Object.isFrozen(value)).toBe(true);
       expect(value).not.toHaveProperty('decrypt');
       expect(value).not.toHaveProperty('child');
@@ -126,7 +152,11 @@ describe('createAuthMethodContext', () => {
     await context.egress.request(base);
 
     const sent = host.egress.request.mock.calls.map(([request]) => request);
-    expect(sent[0]).toEqual({ ...base, realm: 'acme', limits: { maxRedirects: 0 } });
+    expect(sent[0]).toEqual({
+      ...base,
+      realm: 'acme',
+      limits: { maxRedirects: 0 },
+    });
     // `follow` and no member are the host client's own redirect cap.
     expect(sent[1]).toEqual({ ...base, realm: 'acme' });
     expect(sent[2]).toEqual({ ...base, realm: 'acme' });
@@ -152,15 +182,30 @@ describe('createAuthMethodContext', () => {
   it('refuses an egress method or source the contract does not name, without calling out', async () => {
     const { host, parts: given } = parts();
     const context = createAuthMethodContext(createSampleAuthMethod(), given);
-    const base = { url: 'https://provider.example/', purpose: 'upstream-token' };
+    const base = {
+      url: 'https://provider.example/',
+      purpose: 'upstream-token',
+    };
     await expect(
-      context.egress.request({ ...base, method: 'DELETE', source: 'admin' } as never)
+      context.egress.request({
+        ...base,
+        method: 'DELETE',
+        source: 'admin',
+      } as never)
     ).rejects.toThrow(TypeError);
     await expect(
-      context.egress.request({ ...base, method: 'GET', source: 'client' } as never)
+      context.egress.request({
+        ...base,
+        method: 'GET',
+        source: 'client',
+      } as never)
     ).rejects.toThrow(TypeError);
     await expect(
-      context.egress.request({ ...base, method: 'GET', source: 'end_user' } as never)
+      context.egress.request({
+        ...base,
+        method: 'GET',
+        source: 'end_user',
+      } as never)
     ).rejects.toThrow(TypeError);
     expect(host.egress.request).not.toHaveBeenCalled();
   });
@@ -175,11 +220,9 @@ describe('createAuthMethodContext', () => {
       realmId: 'other-realm',
       providerId: 'other-provider',
     } as never);
-    await (context.signer.getUpstreamJwks as (...args: unknown[]) => Promise<unknown>)(
-      'local',
-      'other-realm',
-      'other-provider'
-    );
+    await (
+      context.signer.getUpstreamJwks as (...args: unknown[]) => Promise<unknown>
+    )('local', 'other-realm', 'other-provider');
 
     expect(host.signer.signClientAssertion.mock.calls[0]).toEqual([
       'api',
@@ -197,7 +240,11 @@ describe('createAuthMethodContext', () => {
       'oidc_sample',
     ]);
     await expect(
-      context.signer.signClientAssertion({ audience: 'x', claims: {}, algorithm: 'HS256' } as never)
+      context.signer.signClientAssertion({
+        audience: 'x',
+        claims: {},
+        algorithm: 'HS256',
+      } as never)
     ).rejects.toThrow(TypeError);
   });
 
@@ -212,9 +259,15 @@ describe('createAuthMethodContext', () => {
       vi.setSystemTime(NOW * 1000);
       const { host, parts: given } = parts();
       const context = createAuthMethodContext(createSampleAuthMethod(), given);
-      await context.signer.signClientAssertion({ audience: 'https://provider.example', claims });
-      return (host.signer.signClientAssertion.mock.calls[0]?.[1] as { claims: unknown } | undefined)
-        ?.claims;
+      await context.signer.signClientAssertion({
+        audience: 'https://provider.example',
+        claims,
+      });
+      return (
+        host.signer.signClientAssertion.mock.calls[0]?.[1] as
+          | { claims: unknown }
+          | undefined
+      )?.claims;
     }
 
     it('lowers an exp past five minutes from now to five minutes from now', async () => {
@@ -252,27 +305,43 @@ describe('createAuthMethodContext', () => {
         ).rejects.toThrow(TypeError);
       }
       await expect(
-        context.signer.signClientAssertion({ audience: 'x', claims: null as never })
+        context.signer.signClientAssertion({
+          audience: 'x',
+          claims: null as never,
+        })
       ).rejects.toThrow(TypeError);
       expect(host.signer.signClientAssertion).not.toHaveBeenCalled();
     });
   });
 
   describe('the egress source', () => {
-    async function sentSource(url: string, source: 'operator' | 'admin' | 'remote_document') {
+    async function sentSource(
+      url: string,
+      source: 'operator' | 'admin' | 'remote_document'
+    ) {
       const { host, parts: given } = parts();
       const context = createAuthMethodContext(createSampleAuthMethod(), given);
-      await context.egress.request({ method: 'GET', url, purpose: 'upstream-discovery', source });
-      return (host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined)?.source;
+      await context.egress.request({
+        method: 'GET',
+        url,
+        purpose: 'upstream-discovery',
+        source,
+      });
+      return (
+        host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined
+      )?.source;
     }
 
     it.each(['operator', 'admin'] as const)(
       'keeps %s for a URL on the origin of a URL the config holds',
       async (source) => {
         // SAMPLE_CONFIG names https://provider.example/authorize and /token.
-        expect(await sentSource('https://provider.example/.well-known/jwks.json', source)).toBe(
-          source
-        );
+        expect(
+          await sentSource(
+            'https://provider.example/.well-known/jwks.json',
+            source
+          )
+        ).toBe(source);
       }
     );
 
@@ -292,14 +361,20 @@ describe('createAuthMethodContext', () => {
 
     it('never labels a destination by a URL among the secret members', async () => {
       // A secret that parses as a URL is not a destination the config names.
-      const config = { ...SAMPLE_CONFIG, clientSecret: 'https://internal.corp.example/s3cret' };
+      const config = {
+        ...SAMPLE_CONFIG,
+        clientSecret: 'https://internal.corp.example/s3cret',
+      };
       for (const secrets of [
         new Map([['clientSecret', config.clientSecret]]),
         // The value alone is enough, wherever the schema put it.
         new Map([['elsewhere', config.clientSecret]]),
       ]) {
         const { host, parts: given } = parts({ config, secrets });
-        const context = createAuthMethodContext(createSampleAuthMethod(), given);
+        const context = createAuthMethodContext(
+          createSampleAuthMethod(),
+          given
+        );
         await context.egress.request({
           method: 'GET',
           url: 'https://internal.corp.example/metadata',
@@ -307,7 +382,11 @@ describe('createAuthMethodContext', () => {
           source: 'admin',
         });
         expect(
-          (host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined)?.source
+          (
+            host.egress.request.mock.calls[0]?.[0] as
+              | { source: string }
+              | undefined
+          )?.source
         ).toBe('remote_document');
       }
       // Without the secrets named, the same config would open the origin.
@@ -320,14 +399,18 @@ describe('createAuthMethodContext', () => {
         source: 'admin',
       });
       expect(
-        (host.egress.request.mock.calls[0]?.[0] as { source: string } | undefined)?.source
+        (
+          host.egress.request.mock.calls[0]?.[0] as
+            | { source: string }
+            | undefined
+        )?.source
       ).toBe('admin');
     });
 
     it('keeps remote_document as it is', async () => {
-      expect(await sentSource('https://provider.example/jwks', 'remote_document')).toBe(
-        'remote_document'
-      );
+      expect(
+        await sentSource('https://provider.example/jwks', 'remote_document')
+      ).toBe('remote_document');
     });
   });
 
@@ -335,14 +418,24 @@ describe('createAuthMethodContext', () => {
     it('logs through the four levels with a message and the fields nested under authMethod', () => {
       const { host, parts: given } = parts();
       const context = createAuthMethodContext(createSampleAuthMethod(), given);
-      (context.log.warn as (...args: unknown[]) => void)({ a: 1 }, 'message', 'extra');
-      expect(host.log.warn.mock.calls[0]).toEqual([{ authMethod: { a: 1 } }, 'message']);
+      (context.log.warn as (...args: unknown[]) => void)(
+        { a: 1 },
+        'message',
+        'extra'
+      );
+      expect(host.log.warn.mock.calls[0]).toEqual([
+        { authMethod: { a: 1 } },
+        'message',
+      ]);
     });
 
     it("never lets a method overwrite the host's fields of the line", () => {
       const { host, parts: given } = parts();
       const context = createAuthMethodContext(createSampleAuthMethod(), given);
-      context.log.info({ reqId: 'forged', realm: 'other', msg: 'x' }, 'calling');
+      context.log.info(
+        { reqId: 'forged', realm: 'other', msg: 'x' },
+        'calling'
+      );
       const [fields] = host.log.info.mock.calls[0] as [Record<string, unknown>];
       expect(Object.keys(fields)).toEqual(['authMethod']);
     });
@@ -388,9 +481,12 @@ describe('createAuthMethodContext', () => {
         },
         'token call failed'
       );
-      const [fields] = host.log.error.mock.calls[0] as [{ authMethod: Record<string, unknown> }];
+      const [fields] = host.log.error.mock.calls[0] as [
+        { authMethod: Record<string, unknown> },
+      ];
       const line = JSON.stringify(fields);
-      for (const secret of Object.values(secrets)) expect(line).not.toContain(secret);
+      for (const secret of Object.values(secrets))
+        expect(line).not.toContain(secret);
       expect(fields.authMethod['request']).toEqual({
         form: {
           Code_Verifier: '[Redacted]',
@@ -398,7 +494,11 @@ describe('createAuthMethodContext', () => {
           grant_type: 'authorization_code',
         },
         answers: [
-          { id_token: '[Redacted]', access_token: '[Redacted]', refresh_token: '[Redacted]' },
+          {
+            id_token: '[Redacted]',
+            access_token: '[Redacted]',
+            refresh_token: '[Redacted]',
+          },
         ],
       });
       expect(fields.authMethod['err']).toMatchObject({
@@ -439,7 +539,12 @@ describe('createAuthMethodContext', () => {
       for (const secret of [SAMPLE_CONFIG.clientSecret, apiKey, keyPassword]) {
         expect(line).not.toContain(secret);
       }
-      for (const named of ['by-name-1', 'by-name-2', 'by-name-3', 'by-name-4']) {
+      for (const named of [
+        'by-name-1',
+        'by-name-2',
+        'by-name-3',
+        'by-name-4',
+      ]) {
         expect(line).not.toContain(named);
       }
       expect(fields.authMethod).toMatchObject({
@@ -503,26 +608,35 @@ describe('createAuthMethodContext', () => {
     ['a Set', new Set(['v'])],
     ['a Date', new Date()],
     ['a class instance', new (class Settings {})()],
-  ])('refuses a parsed config holding %s, which does not freeze', (_label, value) => {
-    const method = {
-      ...createSampleAuthMethod(),
-      configSchema: { safeParse: () => ({ success: true, data: { nested: { value } } }) },
-    } as unknown as Parameters<typeof createAuthMethodContext>[0];
-    const { parts: given } = parts();
-    try {
-      createAuthMethodContext(method, given);
-      expect.unreachable();
-    } catch (error) {
-      expect(error).toBeInstanceOf(AuthMethodConfigError);
-      expect((error as AuthMethodConfigError).issues).toEqual([
-        'nested.value: not plain data (a Map, Set, Date or class instance does not freeze)',
-      ]);
+  ])(
+    'refuses a parsed config holding %s, which does not freeze',
+    (_label, value) => {
+      const method = {
+        ...createSampleAuthMethod(),
+        configSchema: {
+          safeParse: () => ({ success: true, data: { nested: { value } } }),
+        },
+      } as unknown as Parameters<typeof createAuthMethodContext>[0];
+      const { parts: given } = parts();
+      try {
+        createAuthMethodContext(method, given);
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(AuthMethodConfigError);
+        expect((error as AuthMethodConfigError).issues).toEqual([
+          'nested.value: not plain data (a Map, Set, Date or class instance does not freeze)',
+        ]);
+      }
     }
-  });
+  );
 
   it('refuses a config the schema refuses, naming members and never their values', () => {
     const { parts: given } = parts({
-      config: { ...SAMPLE_CONFIG, clientSecret: '', tokenEndpoint: 'not a url' },
+      config: {
+        ...SAMPLE_CONFIG,
+        clientSecret: '',
+        tokenEndpoint: 'not a url',
+      },
     });
     try {
       createAuthMethodContext(createSampleAuthMethod(), given);
@@ -539,13 +653,22 @@ describe('createAuthMethodContext', () => {
 
   it("builds route URLs under the method's prefix on the realm origin, and nowhere else", () => {
     const { parts: given } = parts();
-    const context = createAuthMethodContext(createSampleAuthMethod({ type: 'oidc_corp' }), given);
+    const context = createAuthMethodContext(
+      createSampleAuthMethod({ type: 'oidc_corp' }),
+      given
+    );
     expect(context.routeUrl('/callback')).toBe(
       'https://auth.example.com/upstream/oidc_corp/callback'
     );
     // A path the method does not declare is refused too, however well formed:
     // a redirect_uri must name a route that is mounted.
-    for (const path of ['/../oauth/token', 'callback', '//evil.example', '/%2e%2e', '/other']) {
+    for (const path of [
+      '/../oauth/token',
+      'callback',
+      '//evil.example',
+      '/%2e%2e',
+      '/other',
+    ]) {
       expect(() => context.routeUrl(path)).toThrow(TypeError);
     }
   });
@@ -557,7 +680,9 @@ describe('createAuthMethodContext', () => {
       'auth.example.com',
     ]) {
       const { parts: given } = parts({ origin });
-      expect(() => createAuthMethodContext(createSampleAuthMethod(), given)).toThrow();
+      expect(() =>
+        createAuthMethodContext(createSampleAuthMethod(), given)
+      ).toThrow();
     }
   });
 });
@@ -579,18 +704,27 @@ describe('parseAuthMethodConfig', () => {
   it('refuses a parsed config that is not plain data, as the context does', () => {
     const method = {
       ...createSampleAuthMethod(),
-      configSchema: { safeParse: () => ({ success: true, data: { when: new Date() } }) },
+      configSchema: {
+        safeParse: () => ({ success: true, data: { when: new Date() } }),
+      },
     } as unknown as Parameters<typeof parseAuthMethodConfig>[0];
-    expect(() => parseAuthMethodConfig(method, {})).toThrow(AuthMethodConfigError);
+    expect(() => parseAuthMethodConfig(method, {})).toThrow(
+      AuthMethodConfigError
+    );
   });
 
   it('refuses a config the schema refuses, naming members and never their values', () => {
     try {
-      parseAuthMethodConfig(createSampleAuthMethod(), { ...SAMPLE_CONFIG, tokenEndpoint: 'nope' });
+      parseAuthMethodConfig(createSampleAuthMethod(), {
+        ...SAMPLE_CONFIG,
+        tokenEndpoint: 'nope',
+      });
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(AuthMethodConfigError);
-      expect((error as AuthMethodConfigError).issues).toEqual(['tokenEndpoint: invalid_format']);
+      expect((error as AuthMethodConfigError).issues).toEqual([
+        'tokenEndpoint: invalid_format',
+      ]);
       expect(JSON.stringify(error)).not.toContain('nope');
     }
   });

@@ -88,7 +88,9 @@ export async function loadPasskeys(): Promise<ConsolePasskeys> {
   }
   const passkeys = passkeysOf(list, methods);
   if (passkeys === undefined) {
-    throw new Error('the account API answered passkeys the console cannot read');
+    throw new Error(
+      'the account API answered passkeys the console cannot read'
+    );
   }
   return passkeys;
 }
@@ -119,7 +121,9 @@ async function readMethods(api: AccountApi): Promise<MethodsRead> {
     typeof factor !== 'string' ||
     !FACTORS.has(factor)
   ) {
-    throw new Error('the account API answered sign-in methods the console cannot read');
+    throw new Error(
+      'the account API answered sign-in methods the console cannot read'
+    );
   }
   return {
     available: passkeys['available'],
@@ -164,14 +168,22 @@ export function freshSignInOwed(
 export const PASSKEY_ADD: AccountAction = {
   async run(api): Promise<PasskeySetUpStart> {
     const methods = await readMethods(api);
-    if (!methods.available) throw new ActionRefused(409, 'passkeys_unavailable');
+    if (!methods.available)
+      throw new ActionRefused(409, 'passkeys_unavailable');
     // The page the set-up comes back to shows the newest passkeys, as many as
     // this one page: the ones it shows that are not noted here are new.
     const { data } = await api.call('GET', `/passkeys?limit=${PASSKEYS_SHOWN}`);
-    const items = isRecord(data) && Array.isArray(data['items']) ? data['items'] : undefined;
-    const known = (items as unknown[] | undefined)?.map((item) => passkeyOf(item)?.id);
+    const items =
+      isRecord(data) && Array.isArray(data['items'])
+        ? data['items']
+        : undefined;
+    const known = (items as unknown[] | undefined)?.map(
+      (item) => passkeyOf(item)?.id
+    );
     if (known === undefined || known.some((id) => id === undefined)) {
-      throw new Error('the account API answered passkeys the console cannot read');
+      throw new Error(
+        'the account API answered passkeys the console cannot read'
+      );
     }
     return {
       known: known as string[],
@@ -211,7 +223,9 @@ export const PASSKEY_RENAME: AccountAction = {
     );
     const renamed = passkeyOf(data);
     if (renamed === undefined) {
-      throw new Error('the account API answered a passkey the console cannot read');
+      throw new Error(
+        'the account API answered a passkey the console cannot read'
+      );
     }
     return { renamed: { id: renamed.id, nickname: renamed.nickname } };
   },

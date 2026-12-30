@@ -1,4 +1,7 @@
-import { type PasswordHashFormat, passwordHashFormat } from '@qauth-labs/fastify-plugin-password';
+import {
+  type PasswordHashFormat,
+  passwordHashFormat,
+} from '@qauth-labs/fastify-plugin-password';
 import {
   createRepositoryPasswordRehash,
   createRepositoryPasswordUpdates,
@@ -10,10 +13,16 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import type { AccountSetupPasswords } from './account-setup';
+import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import type { EngineMailer } from './engine-mail';
 import { eventClientIdOfEngineClient } from './interaction-record';
-import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
+import {
+  endAfterPasswordChange,
+  endCodesAndFamiliesOf,
+} from './password-change-endings';
 import { tellAccount } from './security-notice';
+import { noteOwnChange, roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
@@ -25,30 +34,40 @@ import { emitUserEvent, type EventTransaction } from './user-events';
 function serverPasswordPolicy(fastify: FastifyInstance): PasswordUpdatePolicy {
   return {
     minLength: async (realmId) =>
-      accountPoliciesOf(fastify, await realmOf(fastify, realmId)).passwordMinLength,
+      accountPoliciesOf(fastify, await realmOf(fastify, realmId))
+        .passwordMinLength,
     check: async ({ realmId, identifier, password }) => {
       const realm = await realmOf(fastify, realmId);
       const policies = accountPoliciesOf(fastify, realm);
       const checked = fastify.passwordValidators
-        .forPolicy({ minLength: policies.passwordMinLength, minScore: policies.passwordMinScore })
+        .forPolicy({
+          minLength: policies.passwordMinLength,
+          minScore: policies.passwordMinScore,
+        })
         .check(password, {
           email: identifier,
           serviceName: policies.serviceName,
           realmName: realm.name,
         });
       return checked.valid
-        ? { kind: 'accepted', password: checked.password, normalization: checked.normalization }
+        ? {
+            kind: 'accepted',
+            password: checked.password,
+            normalization: checked.normalization,
+          }
         : { kind: 'rejected', reasons: checked.reasons };
     },
     hash: (password) => fastify.passwordHasher.hashPassword(password),
-    verify: (hash, password) => fastify.passwordHasher.verifyPassword(hash, password),
+    verify: (hash, password) =>
+      fastify.passwordHasher.verifyPassword(hash, password),
   };
 }
 
 /** The realm a password is checked or replaced in. */
 async function realmOf(fastify: FastifyInstance, realmId: string) {
   const realm = await fastify.repositories.realms.findById(realmId);
-  if (realm === undefined) throw new Error('a password update for a realm that does not exist');
+  if (realm === undefined)
+    throw new Error('a password update for a realm that does not exist');
   return realm;
 }
 
@@ -70,6 +89,11 @@ export function createServerPasswordUpdates(
     readonly requestOf: () => FastifyRequest | undefined;
   }
 ): PasswordUpdates {
+  /** The cutoff each update wrote in its transaction, by the round that made it. */
+  const written = new WeakMap<
+    FastifyRequest,
+    { readonly at: number; readonly previous: number | null }
+  >();
   return createRepositoryPasswordUpdates<EventTransaction>(
     {
       userCredentials: fastify.repositories.userCredentials,
@@ -79,10 +103,19 @@ export function createServerPasswordUpdates(
     (work) => fastify.db.transaction(work),
     serverPasswordPolicy(fastify),
     {
+      signInStands: async ({ realmId, userId }) => {
+        const request = options.requestOf();
+        return (
+          request === undefined ||
+          !(await roundOvertaken(request, realmId, userId))
+        );
+      },
       recorded: async ({ realmId, clientId, userId }, tx) => {
         const request = options.requestOf();
         if (request === undefined) {
-          throw new Error('a password updated outside the request that signed in with it');
+          throw new Error(
+            'a password updated outside the request that signed in with it'
+          );
         }
         await endCodesAndFamiliesOf(fastify, userId, tx);
         await emitUserEvent(
@@ -97,13 +130,28 @@ export function createServerPasswordUpdates(
             actor: 'user',
           }
         );
+        // Before the commit too: another round that finds this password
+        // written finds the cutoff that ends it.
+        written.set(
+          request,
+          await endSignInsInProgress(fastify, realmId, userId)
+        );
       },
       committed: async ({ realmId, userId, startedAt }) => {
-        const cutoff = await endAfterPasswordChange(fastify, { realmId, userId });
+        const cutoff = await endAfterPasswordChange(fastify, {
+          realmId,
+          userId,
+        });
         try {
-          await tellAccount(fastify, options.mailer, await realmOf(fastify, realmId), userId, {
-            template: 'password_changed',
-          });
+          await tellAccount(
+            fastify,
+            options.mailer,
+            await realmOf(fastify, realmId),
+            userId,
+            {
+              template: 'password_changed',
+            }
+          );
         } catch (error) {
           fastify.log.error(
             { err: error, realmId },
@@ -112,9 +160,21 @@ export function createServerPasswordUpdates(
         }
         // A change that ended this sign-in too while the round ran still ends
         // it: only a cutoff from before it began may give way to its own.
+        const request = options.requestOf();
+        const first = request === undefined ? undefined : written.get(request);
+        if (
+          cutoff === undefined ||
+          first === undefined ||
+          cutoff.previous !== first.at
+        )
+          return {};
         const own =
-          cutoff !== undefined && (cutoff.previous === null || cutoff.previous < startedAt);
-        return own ? { endedBefore: cutoff.at } : {};
+          first.previous === null ||
+          first.previous + NOT_VALID_BEFORE_MARGIN_MS < startedAt;
+        if (!own) return {};
+        // The round goes on, and may still give the account recovery codes.
+        if (request !== undefined) noteOwnChange(request, cutoff.at);
+        return { endedBefore: cutoff.at };
       },
     }
   );
@@ -142,7 +202,9 @@ export function createServerPasswordRehash(
     recorded: async ({ realmId, userId, clientId, previousFormat }, tx) => {
       const request = options.requestOf();
       if (request === undefined) {
-        throw new Error('a password rehashed outside the request that signed in with it');
+        throw new Error(
+          'a password rehashed outside the request that signed in with it'
+        );
       }
       await emitUserEvent(
         request,
@@ -165,7 +227,9 @@ export function createServerPasswordRehash(
  * server's one policy ({@link serverPasswordPolicy}) and its breach
  * list, as the engine checks every new password with them.
  */
-export function serverPasswordPorts(fastify: FastifyInstance): AccountSetupPasswords {
+export function serverPasswordPorts(
+  fastify: FastifyInstance
+): AccountSetupPasswords {
   return {
     updates: serverPasswordPolicy(fastify),
     breachCheck: fastify.breachedPasswords.engine,

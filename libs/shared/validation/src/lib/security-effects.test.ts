@@ -26,7 +26,9 @@ describe('the security effect tags (#508)', () => {
 
   it('is a closed list that cannot be extended at run time', () => {
     expect(Object.isFrozen(SECURITY_EFFECTS)).toBe(true);
-    expect(() => (SECURITY_EFFECTS as unknown as string[]).push('anything')).toThrow(TypeError);
+    expect(() =>
+      (SECURITY_EFFECTS as unknown as string[]).push('anything')
+    ).toThrow(TypeError);
     expect(Object.isFrozen(SECURITY_EFFECT_DESCRIPTIONS)).toBe(true);
   });
 
@@ -37,7 +39,9 @@ describe('the security effect tags (#508)', () => {
   });
 
   it('describe each tag in exactly one line, and nothing else', () => {
-    expect(Object.keys(SECURITY_EFFECT_DESCRIPTIONS)).toEqual([...SECURITY_EFFECTS]);
+    expect(Object.keys(SECURITY_EFFECT_DESCRIPTIONS)).toEqual([
+      ...SECURITY_EFFECTS,
+    ]);
     for (const description of Object.values(SECURITY_EFFECT_DESCRIPTIONS)) {
       expect(description).toMatch(/^[A-Z][^\n]*\.$/);
     }
@@ -61,7 +65,13 @@ describe('the security effect tags (#508)', () => {
   });
 
   it('refuses a value that is not a string', () => {
-    for (const value of [undefined, null, 1, ['credential-path'], { effect: 'import' }]) {
+    for (const value of [
+      undefined,
+      null,
+      1,
+      ['credential-path'],
+      { effect: 'import' },
+    ]) {
       expect(isSecurityEffect(value)).toBe(false);
     }
   });

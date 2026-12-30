@@ -1,5 +1,11 @@
-import { createRedisSendCaps, type MailPassFlow } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  createRedisSendCaps,
+  type MailPassFlow,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import {
+  ceremonyPagePath,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -80,8 +86,9 @@ function sendInvalidPassPage(reply: FastifyReply): FastifyReply {
           <main class="card">
             <h1>${title}</h1>
             <p>
-              The link has expired, has already been used, or is incomplete. You can still reset
-              your password or create an account from the sign-in page.
+              The link has expired, has already been used, or is incomplete. You
+              can still reset your password or create an account from the
+              sign-in page.
             </p>
           </main>
         </body>
@@ -118,9 +125,17 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       const { pass } = request.query as { pass?: string };
       const binding =
-        pass === undefined ? undefined : await caps.peekPass(requestRealm(request).id, pass);
+        pass === undefined
+          ? undefined
+          : await caps.peekPass(requestRealm(request).id, pass);
       if (binding === undefined) {
-        const started = await startAccountSetup(fastify, request, reply, pass, setup);
+        const started = await startAccountSetup(
+          fastify,
+          request,
+          reply,
+          pass,
+          setup
+        );
         if (started.kind === 'refused') return sendInvalidPassPage(reply);
         reply.header('Cache-Control', 'no-store');
         reply.header('Referrer-Policy', 'no-referrer');
@@ -129,7 +144,13 @@ export default async function (fastify: FastifyInstance) {
 
       // Both starts set a password: while the realm allows none (#1504) the
       // pass opens nothing, and stays unspent.
-      if (!(await signInMethodAllowed(fastify, requestRealm(request).id, 'password'))) {
+      if (
+        !(await signInMethodAllowed(
+          fastify,
+          requestRealm(request).id,
+          'password'
+        ))
+      ) {
         return sendInvalidPassPage(reply);
       }
 

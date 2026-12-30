@@ -40,10 +40,20 @@ interface ParallelHybridInput {
   require_pqc_hbs?: boolean;
 }
 
-type ParallelHybridExpected = { valid: true } | { valid: false; reason: string };
+type ParallelHybridExpected =
+  | { valid: true }
+  | { valid: false; reason: string };
 
-const vectors = loadVectors<ParallelHybridInput, ParallelHybridExpected>('pqc/parallel-hybrid-jws');
-const ENABLED = ['EdDSA', 'ES384', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'] as const;
+const vectors = loadVectors<ParallelHybridInput, ParallelHybridExpected>(
+  'pqc/parallel-hybrid-jws'
+);
+const ENABLED = [
+  'EdDSA',
+  'ES384',
+  'ML-DSA-65',
+  'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
+] as const;
 
 /** The ML-DSA key of the signed `pqc_alg` the description's check (7) finds, or undefined. */
 function mlDsaKeyFor(
@@ -57,7 +67,10 @@ function mlDsaKeyFor(
       key.alg === signedAlg &&
       (signedKid === undefined || key.kid === signedKid)
   );
-  const pub = candidates.length === 1 ? (candidates[0] as JWK & { pub?: unknown }).pub : undefined;
+  const pub =
+    candidates.length === 1
+      ? (candidates[0] as JWK & { pub?: unknown }).pub
+      : undefined;
   return typeof pub === 'string'
     ? getSignatureBackend(signedAlg, ENABLED).importKey(pub, 'public')
     : undefined;
@@ -70,7 +83,8 @@ function slhDsaKeyFor(
   signedHbsAlg: PqcHbsAlgorithm
 ): SlhDsaKey | undefined {
   const candidates = keys.filter(
-    (key) => key.kty === 'AKP' && key.alg === signedHbsAlg && key.kid === signedHbsKid
+    (key) =>
+      key.kty === 'AKP' && key.alg === signedHbsAlg && key.kid === signedHbsKid
   );
   const [jwk] = candidates;
   return candidates.length === 1 && jwk !== undefined
@@ -91,15 +105,21 @@ function reasonOf(
   if (/asserts none/.test(detail)) return 'pqc-required';
   // The hash-based checks (9) to (15), #1247.
   if (/hash-based signature is required/.test(detail)) return 'hbs-required';
-  if (/hash-based signature absent/.test(detail)) return 'hbs-signature-missing';
+  if (/hash-based signature absent/.test(detail))
+    return 'hbs-signature-missing';
   if (
-    /unsupported signed pqc_hbs_alg|carries no pqc_hbs_|pqc_hbs_kid is not a string/.test(detail)
+    /unsupported signed pqc_hbs_alg|carries no pqc_hbs_|pqc_hbs_kid is not a string/.test(
+      detail
+    )
   ) {
     return 'hbs-algorithm';
   }
-  if (/does not match the signed pqc_hbs_alg/.test(detail)) return 'hbs-transport-alg';
-  if (/for the signed pqc_hbs_kid|the key for its pqc_hbs_kid/.test(detail)) return 'hbs-key';
-  if (/^SLH-DSA-\S+ signature verification failed/.test(detail)) return 'hbs-signature';
+  if (/does not match the signed pqc_hbs_alg/.test(detail))
+    return 'hbs-transport-alg';
+  if (/for the signed pqc_hbs_kid|the key for its pqc_hbs_kid/.test(detail))
+    return 'hbs-key';
+  if (/^SLH-DSA-\S+ signature verification failed/.test(detail))
+    return 'hbs-signature';
   if (/pqc_ver/.test(detail)) return 'version';
   if (/unsupported signed pqc_alg/.test(detail)) return 'algorithm';
   if (/PQC signature absent/.test(detail)) return 'signature-missing';
@@ -112,7 +132,9 @@ function reasonOf(
   return pqcSignatureChecked ? 'pqc-signature' : 'classical';
 }
 
-async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpected> {
+async function outcome(
+  input: ParallelHybridInput
+): Promise<ParallelHybridExpected> {
   const { kid, alg, pqc_alg: signedAlg } = decodeProtectedHeader(input.token);
   // Check (1): the key the header kid names, of the type the header alg needs
   // (an Ed25519 key for EdDSA, a P-384 key for ES384, #1245).
@@ -120,7 +142,10 @@ async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpect
     (key) =>
       key.kid === kid &&
       ((alg === 'EdDSA' && key.kty === 'OKP' && key.alg === 'EdDSA') ||
-        (alg === 'ES384' && key.kty === 'EC' && key.crv === 'P-384' && key.alg === 'ES384'))
+        (alg === 'ES384' &&
+          key.kty === 'EC' &&
+          key.crv === 'P-384' &&
+          key.alg === 'ES384'))
   );
   if (classicalJwk === undefined || (alg !== 'EdDSA' && alg !== 'ES384')) {
     return { valid: false, reason: 'classical' };
@@ -133,9 +158,15 @@ async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpect
     // verifyHybrid takes the transport hint as required; a case without one
     // stands in the signed value, which is what an absent hint amounts to.
     pqcAlg: (input.pqc_alg ??
-      (isPqcAlgorithm(signedAlg) ? signedAlg : PQC_ALG_ML_DSA_65)) as PqcAlgorithm,
-    ...(input.pqc_hbs_signature === undefined ? {} : { pqcHbsSignature: input.pqc_hbs_signature }),
-    ...(input.pqc_hbs_alg === undefined ? {} : { pqcHbsAlg: input.pqc_hbs_alg as PqcHbsAlgorithm }),
+      (isPqcAlgorithm(signedAlg)
+        ? signedAlg
+        : PQC_ALG_ML_DSA_65)) as PqcAlgorithm,
+    ...(input.pqc_hbs_signature === undefined
+      ? {}
+      : { pqcHbsSignature: input.pqc_hbs_signature }),
+    ...(input.pqc_hbs_alg === undefined
+      ? {}
+      : { pqcHbsAlg: input.pqc_hbs_alg as PqcHbsAlgorithm }),
   };
   let resolved = false;
   let hbsResolved = false;
@@ -215,12 +246,16 @@ describe('pqc/parallel-hybrid-jws shared vectors, through verifyHybrid', () => {
   });
 
   it('is recorded in the file as a cross-check of every case (#1200)', () => {
-    expect(vectors.source).toContain("through libs/core/crypto's verifyHybrid (libs/server/jwt)");
+    expect(vectors.source).toContain(
+      "through libs/core/crypto's verifyHybrid (libs/server/jwt)"
+    );
   });
 
   it('covers every reason the description names', () => {
     const reasons = new Set(
-      vectors.cases.flatMap(({ expected }) => (expected.valid ? [] : [expected.reason]))
+      vectors.cases.flatMap(({ expected }) =>
+        expected.valid ? [] : [expected.reason]
+      )
     );
     expect([...reasons].sort()).toEqual([
       'algorithm',

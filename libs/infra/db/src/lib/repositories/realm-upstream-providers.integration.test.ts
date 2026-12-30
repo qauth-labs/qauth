@@ -15,7 +15,15 @@ import path from 'node:path';
 
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms, users } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -28,7 +36,11 @@ import { createUserAttributesRepository } from './user-attributes.repository';
 import { createUserCredentialsRepository } from './user-credentials.repository';
 
 /** A stored config; its client secret is a sealed value, never plaintext. */
-const CONFIG = { issuer: 'https://idp.example.com', clientId: 'qauth', clientSecret: 'v1.k.iv.ct' };
+const CONFIG = {
+  issuer: 'https://idp.example.com',
+  clientId: 'qauth',
+  clientSecret: 'v1.k.iv.ct',
+};
 
 describe('realm upstream providers (real Postgres, #639)', () => {
   let ctx: IntegrationDb | undefined;
@@ -96,17 +108,42 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     expect(await repo.listByRealm(beta)).toEqual([]);
     // The same type is free in another realm.
     await expect(
-      repo.create({ realmId: beta, type: 'oidc_corp', displayName: 'Example Corp', config: CONFIG })
+      repo.create({
+        realmId: beta,
+        type: 'oidc_corp',
+        displayName: 'Example Corp',
+        config: CONFIG,
+      })
     ).resolves.toMatchObject({ realmId: beta });
   });
 
   it('lists a realm by display order, then type', async () => {
     const realmId = await realm('alpha');
     const base = { realmId, config: CONFIG };
-    await repo.create({ ...base, type: 'oidc_zeta', displayName: 'Zeta', displayOrder: 1 });
-    await repo.create({ ...base, type: 'oidc_beta', displayName: 'Beta', displayOrder: 1 });
-    await repo.create({ ...base, type: 'oidc_alpha', displayName: 'Alpha', displayOrder: 2 });
-    await repo.create({ ...base, type: 'oidc_gamma', displayName: 'Gamma', displayOrder: -1 });
+    await repo.create({
+      ...base,
+      type: 'oidc_zeta',
+      displayName: 'Zeta',
+      displayOrder: 1,
+    });
+    await repo.create({
+      ...base,
+      type: 'oidc_beta',
+      displayName: 'Beta',
+      displayOrder: 1,
+    });
+    await repo.create({
+      ...base,
+      type: 'oidc_alpha',
+      displayName: 'Alpha',
+      displayOrder: 2,
+    });
+    await repo.create({
+      ...base,
+      type: 'oidc_gamma',
+      displayName: 'Gamma',
+      displayOrder: -1,
+    });
 
     const rows = await repo.listByRealm(realmId);
     expect(rows.map((row) => row.type)).toEqual([
@@ -117,7 +154,14 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     ]);
     // The summaries (#1507): the same rows and order, without the configs.
     const summaries = rows.map(
-      ({ type, displayName, displayOrder, hidden, enabled, marksVerified }) => ({
+      ({
+        type,
+        displayName,
+        displayOrder,
+        hidden,
+        enabled,
+        marksVerified,
+      }) => ({
         type,
         displayName,
         displayOrder,
@@ -133,10 +177,17 @@ describe('realm upstream providers (real Postgres, #639)', () => {
 
   it('refuses a second provider of a type in a realm with a UniqueConstraintError', async () => {
     const realmId = await realm('alpha');
-    const data = { realmId, type: 'oidc_corp', displayName: 'Example Corp', config: CONFIG };
+    const data = {
+      realmId,
+      type: 'oidc_corp',
+      displayName: 'Example Corp',
+      config: CONFIG,
+    };
     await repo.create(data);
 
-    await expect(repo.create(data)).rejects.toBeInstanceOf(UniqueConstraintError);
+    await expect(repo.create(data)).rejects.toBeInstanceOf(
+      UniqueConstraintError
+    );
   });
 
   it('changes the named fields, stamps updated_at and leaves the rest', async () => {
@@ -171,8 +222,12 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     });
     expect(updated?.updatedAt).toBeGreaterThan(1);
 
-    expect(await repo.update(realmId, 'oidc_other', { enabled: false })).toBeUndefined();
-    expect(await repo.update(await realm('beta'), 'oidc_corp', { enabled: false })).toBe(undefined);
+    expect(
+      await repo.update(realmId, 'oidc_other', { enabled: false })
+    ).toBeUndefined();
+    expect(
+      await repo.update(await realm('beta'), 'oidc_corp', { enabled: false })
+    ).toBe(undefined);
     expect((await repo.find(realmId, 'oidc_corp'))?.enabled).toBe(false);
   });
 
@@ -206,7 +261,10 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     await expect(
       repo.create({ realmId, type, displayName: 'Provider', config: CONFIG })
     ).rejects.toMatchObject({
-      cause: { code: '23514', constraint: 'realm_upstream_providers_type_form' },
+      cause: {
+        code: '23514',
+        constraint: 'realm_upstream_providers_type_form',
+      },
     });
   });
 
@@ -230,7 +288,10 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     await expect(
       repo.create({ realmId, type: 'oidc_corp', displayName, config: CONFIG })
     ).rejects.toMatchObject({
-      cause: { code: '23514', constraint: 'realm_upstream_providers_display_name_length' },
+      cause: {
+        code: '23514',
+        constraint: 'realm_upstream_providers_display_name_length',
+      },
     });
   });
 
@@ -262,21 +323,37 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       config: {
         ...CONFIG,
         clientId: 'signed-client',
-        clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'ES256' },
+        clientAuthentication: {
+          method: 'private_key_jwt',
+          signingAlgorithm: 'ES256',
+        },
       },
     });
-    await repo.create({ realmId, type: 'oidc_secret', displayName: 'Secret', config: CONFIG });
+    await repo.create({
+      realmId,
+      type: 'oidc_secret',
+      displayName: 'Secret',
+      config: CONFIG,
+    });
 
     expect(await repo.findAssertionClient(realmId, 'oidc_signed')).toEqual({
       clientId: 'signed-client',
       algorithm: 'ES256',
     });
-    expect(await repo.findAssertionClient(realmId, 'oidc_secret')).toBeUndefined();
-    expect(await repo.findAssertionClient(realmId, 'oidc_missing')).toBeUndefined();
-    expect(await repo.findAssertionClient(other, 'oidc_signed')).toBeUndefined();
+    expect(
+      await repo.findAssertionClient(realmId, 'oidc_secret')
+    ).toBeUndefined();
+    expect(
+      await repo.findAssertionClient(realmId, 'oidc_missing')
+    ).toBeUndefined();
+    expect(
+      await repo.findAssertionClient(other, 'oidc_signed')
+    ).toBeUndefined();
 
     await repo.update(realmId, 'oidc_signed', { enabled: false });
-    expect(await repo.findAssertionClient(realmId, 'oidc_signed')).toBeUndefined();
+    expect(
+      await repo.findAssertionClient(realmId, 'oidc_signed')
+    ).toBeUndefined();
   });
 
   it('raises the version with each write, and refuses a write of an older one (#714)', async () => {
@@ -297,16 +374,30 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     );
     expect(updated).toMatchObject({ hidden: true, version: 2 });
     expect(
-      await repo.update(realmId, 'oidc_corp', { hidden: false }, { expectedVersion: 1 })
+      await repo.update(
+        realmId,
+        'oidc_corp',
+        { hidden: false },
+        { expectedVersion: 1 }
+      )
     ).toBeUndefined();
-    expect(await repo.delete(realmId, 'oidc_corp', { expectedVersion: 1 })).toBe(false);
-    expect(await repo.delete(realmId, 'oidc_corp', { expectedVersion: 2 })).toBe(true);
+    expect(
+      await repo.delete(realmId, 'oidc_corp', { expectedVersion: 1 })
+    ).toBe(false);
+    expect(
+      await repo.delete(realmId, 'oidc_corp', { expectedVersion: 2 })
+    ).toBe(true);
   });
 
   it('keeps one uploaded icon per provider, and deletes it with the provider (#714)', async () => {
     const realmId = await realm('alpha');
     const provider = { providerType: 'oidc_corp' } as const;
-    await repo.create({ realmId, type: 'oidc_corp', displayName: 'Example Corp', config: CONFIG });
+    await repo.create({
+      realmId,
+      type: 'oidc_corp',
+      displayName: 'Example Corp',
+      config: CONFIG,
+    });
     const icons = createUpstreamProviderIconsRepository(database().db);
     const iconOf = (text: string, letter: string) => ({
       width: 64,
@@ -315,8 +406,12 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       sha256: letter.repeat(64),
     });
 
-    await database().db.transaction((tx) => icons.put(realmId, provider, iconOf('one', 'a'), tx));
-    await database().db.transaction((tx) => icons.put(realmId, provider, iconOf('two!', 'b'), tx));
+    await database().db.transaction((tx) =>
+      icons.put(realmId, provider, iconOf('one', 'a'), tx)
+    );
+    await database().db.transaction((tx) =>
+      icons.put(realmId, provider, iconOf('two!', 'b'), tx)
+    );
 
     expect(await icons.find(realmId, provider)).toEqual({
       width: 64,
@@ -324,8 +419,12 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       size: 4,
       sha256: 'b'.repeat(64),
     });
-    expect(await icons.findImage(realmId, provider, 'a'.repeat(64))).toBeUndefined();
-    expect((await icons.findImage(realmId, provider, 'b'.repeat(64)))?.toString()).toBe('two!');
+    expect(
+      await icons.findImage(realmId, provider, 'a'.repeat(64))
+    ).toBeUndefined();
+    expect(
+      (await icons.findImage(realmId, provider, 'b'.repeat(64)))?.toString()
+    ).toBe('two!');
     expect(await icons.find(await realm('beta'), provider)).toBeUndefined();
 
     expect(await repo.delete(realmId, 'oidc_corp')).toBe(true);
@@ -344,7 +443,10 @@ describe('realm upstream providers (real Postgres, #639)', () => {
         iconSha256: 'a'.repeat(64),
       })
     ).rejects.toMatchObject({
-      cause: { code: '23514', constraint: 'realm_upstream_providers_icon_form' },
+      cause: {
+        code: '23514',
+        constraint: 'realm_upstream_providers_icon_form',
+      },
     });
   });
 
@@ -357,15 +459,27 @@ describe('realm upstream providers (real Postgres, #639)', () => {
         await repo.create({ realmId, type, displayName: type, config: CONFIG });
       }
     }
-    const linked = async (realmId: string, type: string, sub: string, kind = 'upstream') => {
-      const [user] = await database().db.insert(users).values({ realmId }).returning();
+    const linked = async (
+      realmId: string,
+      type: string,
+      sub: string,
+      kind = 'upstream'
+    ) => {
+      const [user] = await database()
+        .db.insert(users)
+        .values({ realmId })
+        .returning();
       assert.isDefined(user);
       const credential = await credentials.create({
         userId: user.id,
         realmId,
         providerType: type,
         externalSub: sub,
-        credentialData: { kind, iss: 'https://idp.example.com', verified: true },
+        credentialData: {
+          kind,
+          iss: 'https://idp.example.com',
+          verified: true,
+        },
       });
       return { realmId, credentialId: credential.id, userId: user.id };
     };
@@ -379,12 +493,17 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     ];
     expect(await repo.countLinks(alpha, 'oidc_other')).toBe(1);
 
-    const ended = await database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_corp', tx));
+    const ended = await database().db.transaction((tx) =>
+      repo.endLinks(alpha, 'oidc_corp', tx)
+    );
 
     expect(ended).toHaveLength(2);
     expect(ended).toEqual(
       expect.arrayContaining(
-        [first, second].map(({ credentialId, userId }) => ({ credentialId, userId }))
+        [first, second].map(({ credentialId, userId }) => ({
+          credentialId,
+          userId,
+        }))
       )
     );
     for (const { realmId, credentialId } of kept) {
@@ -392,9 +511,11 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     }
     // A type the realm has no provider of ends nothing.
     const left = await linked(alpha, 'oidc_gone', 'one');
-    expect(await database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_gone', tx))).toEqual(
-      []
-    );
+    expect(
+      await database().db.transaction((tx) =>
+        repo.endLinks(alpha, 'oidc_gone', tx)
+      )
+    ).toEqual([]);
     expect(await credentials.findById(alpha, left.credentialId)).toBeDefined();
   });
 
@@ -408,13 +529,23 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       }
     }
     const holder = async (realmId: string, source: string, proved = false) => {
-      const [user] = await database().db.insert(users).values({ realmId }).returning();
+      const [user] = await database()
+        .db.insert(users)
+        .values({ realmId })
+        .returning();
       assert.isDefined(user);
       await attributes.upsertMany(user.id, [
-        { source, attrKey: 'email', attrValue: 'ada@example.com', verified: !proved },
+        {
+          source,
+          attrKey: 'email',
+          attrValue: 'ada@example.com',
+          verified: !proved,
+        },
       ]);
       if (proved) {
-        await attributes.setProved(user.id, source, 'email', { addressProved: true });
+        await attributes.setProved(user.id, source, 'email', {
+          addressProved: true,
+        });
       }
       return user.id;
     };
@@ -426,8 +557,10 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       await holder(beta, 'oidc_corp'),
     ];
     const verified = async (userId: string) =>
-      (await attributes.findVerifiedByUserIdAndKey(userId, 'email')).length === 1;
-    const end = () => database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_corp', tx));
+      (await attributes.findVerifiedByUserIdAndKey(userId, 'email')).length ===
+      1;
+    const end = () =>
+      database().db.transaction((tx) => repo.endLinks(alpha, 'oidc_corp', tx));
 
     await end();
     expect(await verified(rests)).toBe(true);
@@ -446,10 +579,19 @@ describe('realm upstream providers (real Postgres, #639)', () => {
       verified: boolean,
       provenance: Record<string, unknown> | null = null
     ) => {
-      const [user] = await database().db.insert(users).values({ realmId: alpha }).returning();
+      const [user] = await database()
+        .db.insert(users)
+        .values({ realmId: alpha })
+        .returning();
       assert.isDefined(user);
       await attributes.upsertMany(user.id, [
-        { source, attrKey: 'email', attrValue: 'ada@example.com', verified, provenance },
+        {
+          source,
+          attrKey: 'email',
+          attrValue: 'ada@example.com',
+          verified,
+          provenance,
+        },
       ]);
       return user.id;
     };
@@ -465,17 +607,24 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     await attributes.setVerified(own, 'self_reported', 'email', true);
 
     const [backfill] = readFileSync(
-      path.resolve(__dirname, '../../../drizzle/0135_upstream_address_proof.sql'),
+      path.resolve(
+        __dirname,
+        '../../../drizzle/0135_upstream_address_proof.sql'
+      ),
       'utf8'
     ).split('--> statement-breakpoint');
     assert.isDefined(backfill);
     await database().pool.query(backfill);
 
     const provenanceOf = async (userId: string) =>
-      (await attributes.findVerifiedByUserIdAndKey(userId, 'email'))[0]?.provenance;
+      (await attributes.findVerifiedByUserIdAndKey(userId, 'email'))[0]
+        ?.provenance;
     expect(await provenanceOf(vouched)).toBeNull();
     expect(await provenanceOf(proved)).toEqual({ addressProved: true });
-    expect(await provenanceOf(provedPreset)).toEqual({ ...preset, addressProved: true });
+    expect(await provenanceOf(provedPreset)).toEqual({
+      ...preset,
+      addressProved: true,
+    });
     expect(await provenanceOf(own)).toBeNull();
   });
 
@@ -498,7 +647,9 @@ describe('realm upstream providers (real Postgres, #639)', () => {
     });
     await holding;
     // Another sign-in shares the lock.
-    await database().db.transaction((tx) => repo.lockTrust(realmId, 'oidc_corp', 'use', tx));
+    await database().db.transaction((tx) =>
+      repo.lockTrust(realmId, 'oidc_corp', 'use', tx)
+    );
     const change = database().db.transaction(async (tx) => {
       await repo.lockTrust(realmId, 'oidc_corp', 'change', tx);
       order.push('change');
@@ -511,7 +662,12 @@ describe('realm upstream providers (real Postgres, #639)', () => {
 
   it('deletes the rows of a deleted realm', async () => {
     const realmId = await realm('alpha');
-    await repo.create({ realmId, type: 'oidc_corp', displayName: 'Example Corp', config: CONFIG });
+    await repo.create({
+      realmId,
+      type: 'oidc_corp',
+      displayName: 'Example Corp',
+      config: CONFIG,
+    });
     await database().pool.query('DELETE FROM realms WHERE id = $1', [realmId]);
     const { rows } = await database().pool.query(
       'SELECT count(*)::int AS count FROM realm_upstream_providers WHERE realm_id = $1',

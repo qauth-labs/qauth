@@ -1,10 +1,19 @@
 import { context } from '@opentelemetry/api';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
-import { LoggerProvider, type LogRecordExporter } from '@opentelemetry/sdk-logs';
+import {
+  defaultResource,
+  resourceFromAttributes,
+} from '@opentelemetry/resources';
+import {
+  LoggerProvider,
+  type LogRecordExporter,
+} from '@opentelemetry/sdk-logs';
 import { Counter } from '@prometheus-io/client';
 import type { EventTelemetrySink } from '@qauth-labs/fastify-plugin-db';
-import { type EventTelemetryEnv, otlpLogsTimeoutMillis } from '@qauth-labs/server-config';
+import {
+  type EventTelemetryEnv,
+  otlpLogsTimeoutMillis,
+} from '@qauth-labs/server-config';
 import { EventValidationError } from '@qauth-labs/shared-events';
 import type { FastifyBaseLogger } from 'fastify';
 
@@ -73,7 +82,8 @@ export function eventTelemetrySettings(
   return {
     enabled: env.OTEL_EVENTS_ENABLED,
     serviceName: env.OTEL_SERVICE_NAME,
-    exporterTimeoutMillis: otlpLogsTimeoutMillis(env) ?? OTLP_DEFAULT_TIMEOUT_MILLIS,
+    exporterTimeoutMillis:
+      otlpLogsTimeoutMillis(env) ?? OTLP_DEFAULT_TIMEOUT_MILLIS,
   };
 }
 
@@ -131,7 +141,8 @@ export function createEventTelemetry(
 
   const limits: EventLogQueueLimits = {
     ...DEFAULT_EVENT_LOG_QUEUE_LIMITS,
-    exportTimeoutMillis: settings.exporterTimeoutMillis + EXPORT_GUARD_MARGIN_MILLIS,
+    exportTimeoutMillis:
+      settings.exporterTimeoutMillis + EXPORT_GUARD_MARGIN_MILLIS,
     ...options.limits,
   };
   const processor = new DropOldestLogRecordProcessor(
@@ -164,7 +175,9 @@ export function createEventTelemetry(
           {
             eventId: event.id,
             eventType: event.type,
-            ...(error instanceof EventValidationError ? { problems: error.problems } : {}),
+            ...(error instanceof EventValidationError
+              ? { problems: error.problems }
+              : {}),
           },
           'Event telemetry: an event failed the event contract and was not exported'
         );

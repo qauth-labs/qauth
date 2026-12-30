@@ -32,6 +32,10 @@ scope:
       it was linked, never a claim of it, drawn by the page that reads it (account.console-linked-sign-ins)'
     - 'the per-address and per-realm rate limits, which answer 429 before the flow runs'
 
+claims:
+  api:
+    - DELETE /account/v1-rc.1/wallets/{walletId}
+
 context:
   token:
     values: [own, delegated]
@@ -51,6 +55,12 @@ context:
     say:
       strongest: "the sign-in's amr holds the account's strongest bound factor: a passkey, else TOTP, else the password"
       weaker: 'it does not'
+  session:
+    values: [live, ended]
+    initial: any
+    say:
+      live: "the browser session the token names (sid) is a live one of the person's"
+      ended: 'it has ended since the sign-in, or the token names none, as a refreshed one does'
   target:
     values: [own, missing]
     initial: any
@@ -68,6 +78,7 @@ context:
 guards:
   delegated: "token == 'delegated'"
   stale: "signIn == 'stale'"
+  sessionEnded: "session == 'ended'"
   weakerFactor: "factor == 'weaker'"
   missingTarget: "target == 'missing'"
   lastWayIn: "otherWayIn == 'none'"
@@ -76,6 +87,7 @@ effects:
   unlink: { set: { unlinked: true } }
 
 failures:
+  readingSession: { from: sessionStore, unavailable: [5xx] }
   readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
   unlinking: { from: walletLinkStore, server: [server_error] }
 
@@ -84,56 +96,81 @@ main:
     token: own
     signIn: fresh
     factor: strongest
+    session: live
     target: own
     otherWayIn: remains
-  events: [UNLINK, DONE, DONE]
+  events: [UNLINK, DONE, DONE, DONE]
 
 initial: idle
 states:
   idle:
     title: Wait for an unlink request with a valid account API token
-    source: apps/auth-server/src/app/routes/account/wallets.ts:98
+    source: apps/auth-server/src/app/routes/account/wallets.ts:102
     on:
       UNLINK:
         target: checkingToken
         say: 'DELETE /account/v1-rc.1/wallets/:walletId, past the token guard'
-        source: apps/auth-server/src/app/routes/account/wallets.ts:99
+        source: apps/auth-server/src/app/routes/account/wallets.ts:103
 
   checkingToken:
     title: Refuse an act-chain token and a stale sign-in
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:374
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:408
     always:
       - guard: delegated
         target: delegated_token_refused.act_chain
         say: 'a token with an act chain'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:375
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
       - guard: stale
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:389
-      - target: readingFactors
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+      - target: readingSession
         say: 'a fresh sign-in'
+
+  readingSession:
+    title: Read the browser session behind the token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:441
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: checkingSession
+        say: 'the session the token names, and when the account was last told to sign in again'
+      FAIL.unavailable:
+        target: service_unavailable.factors
+        say: 'the database cannot answer'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
+
+  checkingSession:
+    title: Refuse a token whose session has ended
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    always:
+      - guard: sessionEnded
+        target: insufficient_user_authentication.session_ended
+        say: 'the session ended since the sign-in, or the token names none'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+      - target: readingFactors
+        say: 'the session is live'
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:402
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:467
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
         target: checkingFactor
         say: "the account's credentials"
       FAIL.unavailable:
-        target: temporarily_unavailable.factors
+        target: service_unavailable.factors
         say: 'the database cannot answer'
 
   checkingFactor:
     title: Ask for the account's strongest factor
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:425
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:493
     always:
       - guard: weakerFactor
         target: insufficient_user_authentication.strongest_factor
         say: "the sign-in did not use the account's strongest factor"
-        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
       - target: unlinking
         say: 'the guard lets the request through'
 
@@ -145,7 +182,7 @@ states:
       refresh tokens ended. After the commit every other session of the account and every sign-in in progress ends. A
       credential marked disabled, one of a method the realm turned off and the identity of a provider switched off
       are no way in.
-    source: apps/auth-server/src/app/helpers/wallet-links.ts:137
+    source: apps/auth-server/src/app/helpers/wallet-links.ts:156
     invoke: { external: walletLinkStore }
     on:
       DONE:
@@ -157,20 +194,20 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink's transaction did
-    source: apps/auth-server/src/app/routes/account/wallets.ts:114
+    source: apps/auth-server/src/app/routes/account/wallets.ts:118
     always:
       - guard: missingTarget
         target: not_found.wallet
         say: "no wallet of the account has that id: another account's reads the same"
-        source: apps/auth-server/src/app/routes/account/wallets.ts:121
+        source: apps/auth-server/src/app/routes/account/wallets.ts:125
       - guard: lastWayIn
         target: last_credential
         say: "the wallet is the account's last way to sign in"
-        source: apps/auth-server/src/app/routes/account/wallets.ts:124
+        source: apps/auth-server/src/app/routes/account/wallets.ts:128
       - target: unlinked
         effect: [unlink]
         say: 'the wallet is removed, and the owner is mailed'
-        source: apps/auth-server/src/app/routes/account/wallets.ts:125
+        source: apps/auth-server/src/app/routes/account/wallets.ts:129
 
   # Exits
 
@@ -225,6 +262,21 @@ states:
         max_age: 0
         trace_id: the request id
 
+  insufficient_user_authentication.session_ended:
+    type: final
+    title: Ask for a sign-in once the session behind the token ended
+    description: request.account_operation_refused is recorded with the reason session_ended.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
   not_found.wallet:
     type: final
     title: Answer an id that names no wallet of the account
@@ -247,16 +299,16 @@ states:
         code: last_credential
         trace_id: the request id
 
-  temporarily_unavailable.factors:
+  service_unavailable.factors:
     type: final
-    title: Answer a guard that cannot read the account's factors
+    title: Answer a guard that cannot read the session or the account's factors
     response:
       status: 503
       headers:
         Retry-After: the seconds to wait
       body:
         status: 503
-        code: temporarily_unavailable
+        code: service_unavailable
         trace_id: the request id
 
   server_error.store:
@@ -270,20 +322,24 @@ assertions:
   - id: no-unlink-on-a-stale-sign-in
     never: 'unlinked and stale'
     say: 'A sign-in older than five minutes never unlinks'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:389
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+  - id: no-unlink-from-an-ended-session
+    never: 'unlinked and sessionEnded'
+    say: 'A token whose browser session has ended never unlinks a sign-in'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
   - id: no-unlink-by-an-agent
     never: 'unlinked and delegated'
     say: 'An act-chain token never unlinks'
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:375
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:409
   - id: no-unlink-without-the-strongest-factor
     never: 'unlinked and weakerFactor'
     say: "Only a sign-in with the account's strongest factor unlinks"
-    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:458
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
   - id: the-last-way-in-stays
     never: 'unlinked and lastWayIn'
     say: 'An unlink never leaves the account without a way to sign in'
-    source: apps/auth-server/src/app/helpers/credential-removal.ts:254
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:278
   - id: only-the-accounts-own-wallet
     never: 'unlinked and missingTarget'
     say: "An unlink removes only a wallet of the token's own account"
-    source: apps/auth-server/src/app/helpers/credential-removal.ts:246
+    source: apps/auth-server/src/app/helpers/credential-removal.ts:266

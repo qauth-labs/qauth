@@ -78,7 +78,10 @@ export interface TokenInspectorProps {
 }
 
 /** The panel's label of a token type, or the type as named. */
-function typeLabel(t: ReturnType<typeof useTranslator>['t'], type: string): string {
+function typeLabel(
+  t: ReturnType<typeof useTranslator>['t'],
+  type: string
+): string {
   switch (type) {
     case 'access_token':
       return t('ui.token-inspector.type.access-token');
@@ -94,7 +97,10 @@ function typeLabel(t: ReturnType<typeof useTranslator>['t'], type: string): stri
 }
 
 /** The panel's label of a key state, or the state as named. */
-function keyStateLabel(t: ReturnType<typeof useTranslator>['t'], state: string): string {
+function keyStateLabel(
+  t: ReturnType<typeof useTranslator>['t'],
+  state: string
+): string {
   switch (state) {
     case 'active':
       return t('ui.token-inspector.key-state.active');
@@ -116,19 +122,26 @@ function endedReasons(
 ): string[] {
   const { revocation } = inspection;
   const reasons: string[] = [];
-  if (revocation.token === true) reasons.push(t('ui.token-inspector.ended.token'));
-  if (revocation.session === true) reasons.push(t('ui.token-inspector.ended.session'));
+  if (revocation.token === true)
+    reasons.push(t('ui.token-inspector.ended.token'));
+  if (revocation.session === true)
+    reasons.push(t('ui.token-inspector.ended.session'));
   if (revocation.key) reasons.push(t('ui.token-inspector.ended.key'));
   if (inspection.expired) reasons.push(t('ui.token-inspector.ended.expired'));
   return reasons;
 }
 
 /** What the live region says of an inspected token: that it was read, and whether it works. */
-function summaryOf(t: ReturnType<typeof useTranslator>['t'], inspection: TokenInspection): string {
+function summaryOf(
+  t: ReturnType<typeof useTranslator>['t'],
+  inspection: TokenInspection
+): string {
   const reasons = endedReasons(t, inspection);
   return [
     t('ui.token-inspector.inspected'),
-    reasons.length === 0 ? t('ui.token-inspector.valid') : t('ui.token-inspector.ended'),
+    reasons.length === 0
+      ? t('ui.token-inspector.valid')
+      : t('ui.token-inspector.ended'),
     ...reasons,
   ].join(' ');
 }
@@ -168,7 +181,8 @@ export function TokenInspectionPanel({
         ? t('ui.token-inspector.yes')
         : t('ui.token-inspector.no');
   const none = t('ui.token-inspector.none');
-  const list = (values: readonly string[]) => (values.length === 0 ? none : values.join(' '));
+  const list = (values: readonly string[]) =>
+    values.length === 0 ? none : values.join(' ');
 
   const items: KeyValueItem[] = [
     {
@@ -258,9 +272,17 @@ export function TokenInspectionPanel({
         {t('ui.token-inspector.result')}
       </Heading>
       {ended.length === 0 ? (
-        <Alert variant="success" title={t('ui.token-inspector.valid')} {...quiet} />
+        <Alert
+          variant="success"
+          title={t('ui.token-inspector.valid')}
+          {...quiet}
+        />
       ) : (
-        <Alert variant="warning" title={t('ui.token-inspector.ended')} {...quiet}>
+        <Alert
+          variant="warning"
+          title={t('ui.token-inspector.ended')}
+          {...quiet}
+        >
           <p>{ended.join(' ')}</p>
         </Alert>
       )}
@@ -296,7 +318,9 @@ export function TokenInspector({
   const { t } = useTranslator();
   const [value, setValue] = useState('');
   const [pending, setPending] = useState(false);
-  const [answer, setAnswer] = useState<TokenInspectorAnswer | undefined>(defaultAnswer);
+  const [answer, setAnswer] = useState<TokenInspectorAnswer | undefined>(
+    defaultAnswer
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -337,7 +361,12 @@ export function TokenInspector({
         autoComplete="off"
       >
         {hiddenFields}
-        <TextField value={value} onChange={setValue} isRequired className="flex flex-col gap-1.5">
+        <TextField
+          value={value}
+          onChange={setValue}
+          isRequired
+          className="flex flex-col gap-1.5"
+        >
           <Label className="text-foreground text-sm font-medium">
             {t('ui.token-inspector.field')}
           </Label>
@@ -367,7 +396,10 @@ export function TokenInspector({
           {renderAuthorityTree?.(answer.inspection)}
         </TokenInspectionPanel>
       ) : answer !== undefined ? (
-        <Alert variant={answer.kind === 'not-issued' ? 'info' : 'error'} role="none">
+        <Alert
+          variant={answer.kind === 'not-issued' ? 'info' : 'error'}
+          role="none"
+        >
           <p>{status}</p>
         </Alert>
       ) : null}

@@ -1,5 +1,6 @@
 import rateLimit from '@fastify/rate-limit';
 import {
+  type AuthMethodRoute,
   type AuthMethodRouteHost,
   mountAuthMethodFamilyRoutes,
   mountAuthMethodRoutes,
@@ -10,12 +11,23 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { env } from '../../config/env';
 import { authMethodPluginEnabledIn } from '../helpers/auth-method-plugins';
 import { createBackgroundTasks } from '../helpers/background-tasks';
-import { createInteractionEngines, type InteractionEngines } from '../helpers/interaction-engines';
+import {
+  createInteractionEngines,
+  type InteractionEngines,
+} from '../helpers/interaction-engines';
 import { realmRateLimitKey } from '../helpers/realm-rate-limit';
 import { answerRouteNotFound } from '../helpers/request-bounds';
 import { requestRealm } from '../helpers/request-realm';
-import { upstreamOidcRoutes, upstreamProviderCatalog } from '../helpers/upstream-providers';
-import { upstreamCallbackRateLimit, upstreamRouteHost } from '../helpers/upstream-sign-in';
+import {
+  upstreamOidcRoutes,
+  upstreamProviderCatalog,
+} from '../helpers/upstream-providers';
+import {
+  upstreamCallbackRateLimit,
+  upstreamPostCeiling,
+  upstreamRouteHost,
+  upstreamRouteType,
+} from '../helpers/upstream-sign-in';
 
 /**
  * THE CALLBACKS OF THE REALM'S UPSTREAM PROVIDERS (ADR-019 Decision 12,
@@ -32,7 +44,8 @@ import { upstreamCallbackRateLimit, upstreamRouteHost } from '../helpers/upstrea
  *
  * Both answer through one host (`helpers/upstream-sign-in.ts`): a callback
  * completes the sign-in its start left pending in this browser, and every
- * callback is rate-limited as a sign-in form post is.
+ * callback is rate-limited as a sign-in form post is, one of a sign-in this
+ * browser did not start in a count apart (`upstreamCallbackRateLimit`).
  *
  * A route of a plugin the request's realm has not enabled answers as a path
  * no route serves: the `not_found` problem document, from a `preParsing`
@@ -46,13 +59,11 @@ import { upstreamCallbackRateLimit, upstreamRouteHost } from '../helpers/upstrea
  */
 
 /** The headers the request ceiling sets before a route answers. */
-const RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
-
-/** The `<type>` segment of a mounted route's path, `/upstream/<type>/...`. */
-function routeType(url: string | undefined): string | undefined {
-  const match = /^\/upstream\/([^/]+)\//.exec(url ?? '');
-  return match?.[1];
-}
+const RATE_LIMIT_HEADERS = [
+  'x-ratelimit-limit',
+  'x-ratelimit-remaining',
+  'x-ratelimit-reset',
+];
 
 const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
   const catalog = upstreamProviderCatalog(fastify);
@@ -65,7 +76,8 @@ const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
     catalog,
     engines: () => (engines ??= createInteractionEngines(fastify, { tasks })),
   });
-  const config = upstreamCallbackRateLimit();
+  const config = (route: AuthMethodRoute) =>
+    upstreamCallbackRateLimit(fastify, route);
 
   // Every callback has the request ceiling of the app's `@fastify/rate-limit`,
   // which `app.ts` registers before the route manifest loads this plugin, and
@@ -81,6 +93,10 @@ const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
       keyGenerator: realmRateLimitKey,
     });
   }
+
+  // Before the scopes below: a hook reaches the routes registered after it.
+  const postCeiling = upstreamPostCeiling(fastify);
+  if (postCeiling !== undefined) fastify.addHook('onRequest', postCeiling);
 
   // The realm's generic OpenID Connect providers (#639), resolved per
   // request: in a scope of their own, outside the plugins' gate below.
@@ -105,22 +121,29 @@ const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
   // the plugin gate.
   const methods = fastify.providerRegistry
     .authMethods()
-    .filter((method) => fastify.authMethodPlugins.ofType(method.type) !== undefined);
+    .filter(
+      (method) => fastify.authMethodPlugins.ofType(method.type) !== undefined
+    );
   // No plugin loaded: no plugin route, and no hook.
   if (methods.length === 0) return;
 
   await fastify.register(async (scope) => {
-    // Checked in `preParsing`, after the request ceiling (a route-level
-    // `onRequest` hook) and before the body is read: a flood of requests to
+    // Checked in `preParsing`, after the request ceiling (`onRequest` hooks:
+    // the route's own for a `GET`, `upstreamPostCeiling` for a `POST`) and before the body is read: a flood of requests to
     // an installed plugin's paths meets the rate limit before it reaches the
     // database.
     const refused = new WeakSet<FastifyRequest>();
     scope.addHook('preParsing', async (request, reply, payload) => {
-      const type = routeType(request.routeOptions.url);
-      const plugin = type === undefined ? undefined : scope.authMethodPlugins.ofType(type);
+      const type = upstreamRouteType(request.routeOptions.url);
+      const plugin =
+        type === undefined ? undefined : scope.authMethodPlugins.ofType(type);
       if (
         plugin !== undefined &&
-        (await authMethodPluginEnabledIn(scope, requestRealm(request).id, plugin))
+        (await authMethodPluginEnabledIn(
+          scope,
+          requestRealm(request).id,
+          plugin
+        ))
       ) {
         return payload;
       }
@@ -139,7 +162,8 @@ const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
         );
       }
     });
-    for (const method of methods) mountAuthMethodRoutes(scope, method, host, { config });
+    for (const method of methods)
+      mountAuthMethodRoutes(scope, method, host, { config });
   });
 };
 

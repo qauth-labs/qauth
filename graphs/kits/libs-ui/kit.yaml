@@ -21,13 +21,21 @@ dark: dark.json
 css: kit.css
 
 fonts:
-  - { family: DM Sans Variable, file: fonts/dm-sans-latin-wght-normal.woff2, weight: '100 1000' }
+  - {
+      family: DM Sans Variable,
+      file: fonts/dm-sans-latin-wght-normal.woff2,
+      weight: '100 1000',
+    }
   - {
       family: JetBrains Mono Variable,
       file: fonts/jetbrains-mono-latin-wght-normal.woff2,
       weight: '100 800',
     }
-  - { family: Instrument Serif, file: fonts/instrument-serif-latin-400-normal.woff2, weight: '400' }
+  - {
+      family: Instrument Serif,
+      file: fonts/instrument-serif-latin-400-normal.woff2,
+      weight: '400',
+    }
 
 tones:
   neutral: q-neutral

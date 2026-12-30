@@ -7,7 +7,9 @@ export const EXPERIMENTAL_FEATURES_PAGE_URL =
   'https://docs.qauth.dev/reference/experimental-features/';
 
 /** The link to an item's section of the docs page. */
-export function experimentalDocsUrl(item: Pick<ExperimentalItem, 'id'>): string {
+export function experimentalDocsUrl(
+  item: Pick<ExperimentalItem, 'id'>
+): string {
   return `${EXPERIMENTAL_FEATURES_PAGE_URL}#${headingAnchor(item.id)}`;
 }
 
@@ -29,9 +31,14 @@ export function enabledExperimentalItems<Config>(
   switches: ExperimentalSwitches<Config>,
   items: readonly ExperimentalItem[] = EXPERIMENTAL_ITEMS
 ): readonly ExperimentalItem[] {
-  const isOn = switches as Readonly<Record<string, ((config: Config) => boolean) | undefined>>;
+  const isOn = switches as Readonly<
+    Record<string, ((config: Config) => boolean) | undefined>
+  >;
   return items.filter(
-    (item) => item.built && item.surface === 'server' && isOn[item.id]?.(config) === true
+    (item) =>
+      item.built &&
+      item.surface === 'server' &&
+      isOn[item.id]?.(config) === true
   );
 }
 
@@ -79,7 +86,9 @@ export interface ExperimentalBootWarning {
 }
 
 /** The boot warning of an item that is on. */
-export function experimentalBootWarning(item: ExperimentalItem): ExperimentalBootWarning {
+export function experimentalBootWarning(
+  item: ExperimentalItem
+): ExperimentalBootWarning {
   const docs = experimentalDocsUrl(item);
   return {
     id: item.id,

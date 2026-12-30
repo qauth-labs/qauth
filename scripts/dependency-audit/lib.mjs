@@ -18,7 +18,13 @@
  */
 
 /** Every severity pnpm reports, most severe first. */
-export const SEVERITIES = Object.freeze(['critical', 'high', 'moderate', 'low', 'info']);
+export const SEVERITIES = Object.freeze([
+  'critical',
+  'high',
+  'moderate',
+  'low',
+  'info',
+]);
 
 /** The severities a change may not bring. */
 export const GATED_SEVERITIES = Object.freeze(['critical', 'high']);
@@ -31,7 +37,8 @@ export class ReportError extends Error {
   }
 }
 
-const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isRecord = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
 const isString = (value) => typeof value === 'string' && value.length > 0;
 
 /**
@@ -61,8 +68,10 @@ export function parseReport(text) {
     throw new ReportError('is not JSON');
   }
   if (!isRecord(report)) throw new ReportError('is not a JSON object');
-  if ('error' in report) throw new ReportError('is an error, not an audit report');
-  if (!isRecord(report.advisories)) throw new ReportError('has no "advisories" object');
+  if ('error' in report)
+    throw new ReportError('is an error, not an audit report');
+  if (!isRecord(report.advisories))
+    throw new ReportError('has no "advisories" object');
 
   return Object.entries(report.advisories)
     .map(([key, advisory]) => readAdvisory(key, advisory))
@@ -71,18 +80,28 @@ export function parseReport(text) {
 
 function readAdvisory(key, advisory) {
   const where = `advisory ${key}`;
-  if (!isRecord(advisory)) throw new ReportError(`has an ${where} that is not an object`);
+  if (!isRecord(advisory))
+    throw new ReportError(`has an ${where} that is not an object`);
 
-  const fields = ['github_advisory_id', 'module_name', 'title', 'url', 'vulnerable_versions'];
+  const fields = [
+    'github_advisory_id',
+    'module_name',
+    'title',
+    'url',
+    'vulnerable_versions',
+  ];
   for (const field of fields) {
-    if (!isString(advisory[field])) throw new ReportError(`has an ${where} with no "${field}"`);
+    if (!isString(advisory[field]))
+      throw new ReportError(`has an ${where} with no "${field}"`);
   }
   if (!SEVERITIES.includes(advisory.severity)) {
     throw new ReportError(`has an ${where} with an unknown severity`);
   }
   const patched = advisory.patched_versions;
   if (patched !== null && patched !== undefined && !isString(patched)) {
-    throw new ReportError(`has an ${where} whose "patched_versions" is not a string`);
+    throw new ReportError(
+      `has an ${where} whose "patched_versions" is not a string`
+    );
   }
   if (!Array.isArray(advisory.findings) || advisory.findings.length === 0) {
     throw new ReportError(`has an ${where} with no findings`);
@@ -91,8 +110,14 @@ function readAdvisory(key, advisory) {
   const versions = new Set();
   const paths = [];
   for (const finding of advisory.findings) {
-    if (!isRecord(finding) || !isString(finding.version) || !Array.isArray(finding.paths)) {
-      throw new ReportError(`has an ${where} with a finding that is not a version and its paths`);
+    if (
+      !isRecord(finding) ||
+      !isString(finding.version) ||
+      !Array.isArray(finding.paths)
+    ) {
+      throw new ReportError(
+        `has an ${where} with a finding that is not a version and its paths`
+      );
     }
     if (!finding.paths.every(isString)) {
       throw new ReportError(`has an ${where} with a path that is not a string`);
@@ -115,9 +140,11 @@ function readAdvisory(key, advisory) {
 }
 
 function compareAdvisories(a, b) {
-  const bySeverity = SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity);
+  const bySeverity =
+    SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity);
   if (bySeverity !== 0) return bySeverity;
-  if (a.packageName !== b.packageName) return a.packageName < b.packageName ? -1 : 1;
+  if (a.packageName !== b.packageName)
+    return a.packageName < b.packageName ? -1 : 1;
   if (a.id !== b.id) return a.id < b.id ? -1 : 1;
   return 0;
 }
@@ -137,7 +164,8 @@ export function broughtAdvisories(change, base) {
   const key = (advisory) => JSON.stringify([advisory.id, advisory.packageName]);
   const known = new Set(base.map(key));
   return change.filter(
-    (advisory) => GATED_SEVERITIES.includes(advisory.severity) && !known.has(key(advisory))
+    (advisory) =>
+      GATED_SEVERITIES.includes(advisory.severity) && !known.has(key(advisory))
   );
 }
 
@@ -169,7 +197,10 @@ function advisoryLink(advisory) {
   }
   if (url.protocol !== 'https:') return label;
   // A parenthesis would close the link; a pipe, which the URL parser leaves as it is, would end the cell.
-  const href = url.href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\|/g, '%7C');
+  const href = url.href
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29')
+    .replace(/\|/g, '%7C');
   return `[${label}](${href})`;
 }
 
@@ -199,7 +230,9 @@ function reportLines(advisories) {
         advisory.severity,
         code(advisory.packageName),
         advisory.installedVersions.map(code).join(', '),
-        advisory.patchedVersions === null ? 'no release' : code(advisory.patchedVersions),
+        advisory.patchedVersions === null
+          ? 'no release'
+          : code(advisory.patchedVersions),
         // A code span, so an `@name` or a `#123` in the title notifies and links nobody in an issue.
         `${advisoryLink(advisory)} ${code(advisory.title)}`,
         pathsCell(advisory.paths),
@@ -232,12 +265,21 @@ export function renderChange(advisories, brought) {
     verdict =
       'This change touches neither `pnpm-lock.yaml` nor `pnpm-workspace.yaml`, so it brings no advisory.';
   } else if (brought.length === 0) {
-    verdict = 'This change brings no high or critical advisory that its base does not have.';
+    verdict =
+      'This change brings no high or critical advisory that its base does not have.';
   } else {
     const links = brought.map(advisoryLink).join(', ');
     verdict = `This change brings ${count(brought)} that its base does not have, high or critical: ${links}. ${FIX}`;
   }
-  return markdown([HEADING, '', verdict, '', reportLines(advisories), '', ACCEPTED]);
+  return markdown([
+    HEADING,
+    '',
+    verdict,
+    '',
+    reportLines(advisories),
+    '',
+    ACCEPTED,
+  ]);
 }
 
 /** The job summary of main's audit. */
@@ -255,7 +297,8 @@ export function renderUnread(reason) {
 }
 
 /** Finds the issue again: the first line of its text, which GitHub does not show. */
-export const ISSUE_MARKER = '<!-- dependency-audit: open advisories on main -->';
+export const ISSUE_MARKER =
+  '<!-- dependency-audit: open advisories on main -->';
 
 /**
  * What to write to the issue that lists the advisories open on main. There is
@@ -271,11 +314,20 @@ export const ISSUE_MARKER = '<!-- dependency-audit: open advisories on main -->'
 export function issueWrites(advisories, body) {
   if (advisories.length === 0) {
     if (body === null) return {};
-    return { update: { body: issueBody([]), state: 'closed', state_reason: 'completed' } };
+    return {
+      update: {
+        body: issueBody([]),
+        state: 'closed',
+        state_reason: 'completed',
+      },
+    };
   }
   if (body === null) {
     return {
-      create: { title: 'fix(deps): open advisories on main', body: issueBody(advisories) },
+      create: {
+        title: 'fix(deps): open advisories on main',
+        body: issueBody(advisories),
+      },
     };
   }
   const rows = body.split('\n');
@@ -283,8 +335,9 @@ export function issueWrites(advisories, body) {
     (advisory) =>
       !rows.some(
         (row) =>
-          row.startsWith(`| ${advisory.severity} | ${code(advisory.packageName)} |`) &&
-          row.includes(advisoryLink(advisory))
+          row.startsWith(
+            `| ${advisory.severity} | ${code(advisory.packageName)} |`
+          ) && row.includes(advisoryLink(advisory))
       )
   );
   const update = { body: issueBody(advisories) };
@@ -295,7 +348,11 @@ export function issueWrites(advisories, body) {
   );
   return {
     comment: {
-      body: markdown(['New since the last audit, or now at another severity:', '', items]),
+      body: markdown([
+        'New since the last audit, or now at another severity:',
+        '',
+        items,
+      ]),
     },
     update,
   };

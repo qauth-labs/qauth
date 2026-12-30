@@ -13,10 +13,17 @@ import { env } from '../../config/env';
 import { MINT_TRANSACTION } from '../constants';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { DEVICE_CODE_GRANT_TYPE } from '../schemas/oauth';
-import { CONSENT_STEP, consentPersonal, consentStep } from './authorization-interaction';
+import {
+  CONSENT_STEP,
+  consentPersonal,
+  consentStep,
+} from './authorization-interaction';
 import { sessionSignInTimeMs, subjectGrant } from './authorization-subject';
 import { liveBrowserSession } from './browser-session';
-import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import {
+  ceremonyErrorPageOf,
+  ceremonyErrorPageUrl,
+} from './ceremony-error-page';
 import { clientAddressKey } from './client-address';
 import {
   findExceedingAgentScopesForClient,
@@ -65,7 +72,11 @@ import {
 } from './protected-resources';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
-import { catalogScopeDisplay, scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
+import {
+  catalogScopeDisplay,
+  scopeCatalogOf,
+  withCatalogCeiling,
+} from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
 import { stepUpWindowMs } from './sign-in-policy';
 import { evaluateStepUp, isDangerousScope } from './step-up';
@@ -126,7 +137,13 @@ export const DEVICE_CONFIRM_STEP = stepUrn('device_confirm');
  * code expired or was used meanwhile; `refused`, the client may no longer be
  * approved.
  */
-export const DEVICE_RESULTS = ['approved', 'denied', 'cancelled', 'expired', 'refused'] as const;
+export const DEVICE_RESULTS = [
+  'approved',
+  'denied',
+  'cancelled',
+  'expired',
+  'refused',
+] as const;
 
 export type DeviceResult = (typeof DEVICE_RESULTS)[number];
 
@@ -170,12 +187,20 @@ const AUTHORIZATION_FAILED = 'urn:qauth:event:authorization.failed:v1-rc.0';
 export type DeviceAnswer =
   | { readonly step: 'device_code'; readonly userCode: string }
   | { readonly step: 'device_confirm'; readonly decision: 'confirm' | 'deny' }
-  | { readonly step: 'consent'; readonly decision: 'allow' | 'deny'; readonly remember: boolean };
+  | {
+      readonly step: 'consent';
+      readonly decision: 'allow' | 'deny';
+      readonly remember: boolean;
+    };
 
 /** What an answer that finished a code entry's interaction asks for next. */
 export type DeviceOutcome =
   /** A user code named a pending device authorization: the confirmation is next. */
-  | { readonly kind: 'found'; readonly found: FoundDeviceAuthorization; readonly userCode: string }
+  | {
+      readonly kind: 'found';
+      readonly found: FoundDeviceAuthorization;
+      readonly userCode: string;
+    }
   /** The person confirmed the device: the consent is next. */
   | { readonly kind: 'confirmed' }
   /** The person denied the request at the confirmation. */
@@ -247,10 +272,17 @@ export function deviceConfirmPersonal(
   record: Pick<DeviceAuthorizationRecord, 'request'>,
   context: DeviceAddressContext
 ): InteractionPersonalData {
-  const userAgent = declaredText(record.request.userAgent, USER_AGENT_MAX_LENGTH);
+  const userAgent = declaredText(
+    record.request.userAgent,
+    USER_AGENT_MAX_LENGTH
+  );
   return {
-    ...(context.location === undefined ? {} : { location: { ...context.location } }),
-    ...(context.network === undefined ? {} : { network: { ...context.network } }),
+    ...(context.location === undefined
+      ? {}
+      : { location: { ...context.location } }),
+    ...(context.network === undefined
+      ? {}
+      : { network: { ...context.network } }),
     ...(userAgent === undefined ? {} : { user_agent: userAgent }),
   };
 }
@@ -259,7 +291,12 @@ export function deviceConfirmPersonal(
  * The key one entry bucket counts under in `window`: never the address,
  * session, account or code itself.
  */
-function entryKey(realmId: string, bucket: EntryBucket, value: string, window: number): string {
+function entryKey(
+  realmId: string,
+  bucket: EntryBucket,
+  value: string,
+  window: number
+): string {
   return REDIS_KEYS.DEVICE_ENTRY_COUNT(
     realmId,
     bucket,
@@ -307,13 +344,20 @@ async function takeEntry(
 }
 
 /** Give back one entry to each of `keys`: one a limit refused, or that found its code. */
-async function giveBack(redis: FastifyInstance['redis'], keys: readonly string[]): Promise<void> {
+async function giveBack(
+  redis: FastifyInstance['redis'],
+  keys: readonly string[]
+): Promise<void> {
   for (const key of keys) await redis.decr(key);
 }
 
 /** What one entry of a user code found. */
 type Entry =
-  | { readonly kind: 'found'; readonly found: FoundDeviceAuthorization; readonly userCode: string }
+  | {
+      readonly kind: 'found';
+      readonly found: FoundDeviceAuthorization;
+      readonly userCode: string;
+    }
   | { readonly kind: 'invalid' }
   | { readonly kind: 'throttled'; readonly retryAfterSeconds: number };
 
@@ -347,7 +391,8 @@ async function enterUserCode(
     [account, entryKey(realmId, account, session.userId, window)],
   ];
   const buckets = [...failures];
-  if (normalized !== null) buckets.push(['code', entryKey(realmId, 'code', normalized, window)]);
+  if (normalized !== null)
+    buckets.push(['code', entryKey(realmId, 'code', normalized, window)]);
   const audit: UserEventOptions = {
     realmId,
     userId: session.userId,
@@ -408,9 +453,15 @@ function entryStart(continuation: EntryContinuation) {
   return {
     transaction,
     carriedSession: { userId: session.userId, sid: session.sid },
-    ...(continuation.secrets === undefined ? {} : { secrets: continuation.secrets }),
-    ...(continuation.expiresAt === undefined ? {} : { expiresAt: continuation.expiresAt }),
-    ...(continuation.locale === undefined ? {} : { locale: continuation.locale }),
+    ...(continuation.secrets === undefined
+      ? {}
+      : { secrets: continuation.secrets }),
+    ...(continuation.expiresAt === undefined
+      ? {}
+      : { expiresAt: continuation.expiresAt }),
+    ...(continuation.locale === undefined
+      ? {}
+      : { locale: continuation.locale }),
   };
 }
 
@@ -437,9 +488,21 @@ export async function startDeviceEntry(
 ): Promise<string> {
   const start = entryStart(continuation);
   if (continuation.userCode !== undefined) {
-    const entry = await enterUserCode(request, continuation.session, continuation.userCode, 'link');
+    const entry = await enterUserCode(
+      request,
+      continuation.session,
+      continuation.userCode,
+      'link'
+    );
     if (entry.kind === 'found') {
-      return startConfirmation(fastify, request, reply, continuation, entry.found, entry.userCode);
+      return startConfirmation(
+        fastify,
+        request,
+        reply,
+        continuation,
+        entry.found,
+        entry.userCode
+      );
     }
     if (entry.kind === 'invalid') {
       const started = await startDeviceInteraction(request, reply, {
@@ -468,9 +531,16 @@ async function approvableClient(
   realmId: string,
   record: DeviceAuthorizationRecord
 ) {
-  const client = await fastify.repositories.oauthClients.findById(realmId, record.clientRowId);
+  const client = await fastify.repositories.oauthClients.findById(
+    realmId,
+    record.clientRowId
+  );
   if (client === undefined || client.clientId !== record.clientId) return null;
-  if (!isClientUsable(client) || !client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE)) return null;
+  if (
+    !isClientUsable(client) ||
+    !client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE)
+  )
+    return null;
   if (clientCredentialRefusal(client, record.createdAt) !== null) return null;
   return client;
 }
@@ -511,7 +581,9 @@ async function startConfirmation(
       ...(env.DEVICE_LOCATION_DB_PATH === undefined
         ? {}
         : { location: env.DEVICE_LOCATION_DB_PATH }),
-      ...(env.DEVICE_NETWORK_DB_PATH === undefined ? {} : { network: env.DEVICE_NETWORK_DB_PATH }),
+      ...(env.DEVICE_NETWORK_DB_PATH === undefined
+        ? {}
+        : { network: env.DEVICE_NETWORK_DB_PATH }),
     },
     request.log
   );
@@ -525,7 +597,10 @@ async function startConfirmation(
   const started = await startDeviceInteraction(request, reply, {
     request: request_,
     step: deviceConfirmStep(record, userCode),
-    personal: deviceConfirmPersonal(record, locator.locate(record.request.ipAddress)),
+    personal: deviceConfirmPersonal(
+      record,
+      locator.locate(record.request.ipAddress)
+    ),
     // Who the client is (#593): a device authorization has no redirect URI.
     client: clientDisplay(client),
     ...entryStart(continuation),
@@ -553,10 +628,16 @@ export async function decideDeviceAnswer(
   decided: (outcome: DeviceOutcome) => void
 ): Promise<InteractionDecision> {
   const { userId, sid } = state.transaction;
-  if (userId === undefined || sid === undefined) throw new InteractionExpiredError();
+  if (userId === undefined || sid === undefined)
+    throw new InteractionExpiredError();
   if (state.step.name === DEVICE_CODE_STEP && answer.step === 'device_code') {
     if (state.request.phase !== 'entry') throw new InteractionExpiredError();
-    const entry = await enterUserCode(request, { userId, sid }, answer.userCode, 'typed');
+    const entry = await enterUserCode(
+      request,
+      { userId, sid },
+      answer.userCode,
+      'typed'
+    );
     if (entry.kind === 'throttled') {
       reply.header('Retry-After', String(entry.retryAfterSeconds));
       throw new TooManyRequestsError('The code entry is throttled.');
@@ -567,7 +648,10 @@ export async function decideDeviceAnswer(
     return { kind: 'finished' };
   }
   if (state.request.phase !== 'found') throw new InteractionExpiredError();
-  if (state.step.name === DEVICE_CONFIRM_STEP && answer.step === 'device_confirm') {
+  if (
+    state.step.name === DEVICE_CONFIRM_STEP &&
+    answer.step === 'device_confirm'
+  ) {
     decided({ kind: answer.decision === 'confirm' ? 'confirmed' : 'denied' });
     return { kind: 'finished' };
   }
@@ -609,7 +693,9 @@ function shownResources(step: InteractionStep): string[] {
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   const left = new Set(a);
   const right = new Set(b);
-  return left.size === right.size && [...right].every((value) => left.has(value));
+  return (
+    left.size === right.size && [...right].every((value) => left.has(value))
+  );
 }
 
 /**
@@ -650,7 +736,9 @@ export async function finishDeviceInteraction(
     session: { userId, sid, authTime },
     secrets: result.continuation.secrets,
     expiresAt: result.continuation.expiresAt,
-    ...(result.continuation.locale === undefined ? {} : { locale: result.continuation.locale }),
+    ...(result.continuation.locale === undefined
+      ? {}
+      : { locale: result.continuation.locale }),
   };
   if (outcome.kind === 'found') {
     return startConfirmation(
@@ -663,7 +751,8 @@ export async function finishDeviceInteraction(
     );
   }
   const held = result.request;
-  if (held.phase !== 'found') throw new Error('a device code entry decided before a code named it');
+  if (held.phase !== 'found')
+    throw new Error('a device code entry decided before a code named it');
   const audit: UserEventOptions = {
     realmId: realm.id,
     userId,
@@ -680,7 +769,12 @@ export async function finishDeviceInteraction(
     return deviceEndUrl(fastify, request, 'expired');
   };
   const refuse = async (error: string, reason: string): Promise<string> => {
-    await emitUserEvent(request, AUTHORIZATION_FAILED, { error, reason }, audit);
+    await emitUserEvent(
+      request,
+      AUTHORIZATION_FAILED,
+      { error, reason },
+      audit
+    );
     return deviceEndUrl(fastify, request, 'refused');
   };
   // The sign-in runs under the client's own sign-in policy when it has one
@@ -696,8 +790,13 @@ export async function finishDeviceInteraction(
       secrets: result.continuation.secrets,
     });
 
-  const pending = await findPendingDeviceAuthorization(fastify.redis, realm.id, held.codeHash);
-  if (pending === undefined || pending.record.id !== held.authorizationId) return ended();
+  const pending = await findPendingDeviceAuthorization(
+    fastify.redis,
+    realm.id,
+    held.codeHash
+  );
+  if (pending === undefined || pending.record.id !== held.authorizationId)
+    return ended();
   const { record } = pending;
 
   // A decision is claimed first, its records written, and only then
@@ -707,8 +806,13 @@ export async function finishDeviceInteraction(
     write: () => Promise<unknown>,
     decision: DeviceDecisionInput
   ): Promise<boolean> =>
-    (await recordDeviceDecision(fastify.redis, realm.id, held.codeHash, write, decision)) ===
-    'decided';
+    (await recordDeviceDecision(
+      fastify.redis,
+      realm.id,
+      held.codeHash,
+      write,
+      decision
+    )) === 'decided';
 
   const deny = async (): Promise<string> => {
     const denied = await decide(
@@ -723,12 +827,16 @@ export async function finishDeviceInteraction(
     );
     return denied ? deviceEndUrl(fastify, request, 'denied') : ended();
   };
-  if (outcome.kind === 'denied' || (outcome.kind === 'consent' && outcome.decision === 'deny')) {
+  if (
+    outcome.kind === 'denied' ||
+    (outcome.kind === 'consent' && outcome.decision === 'deny')
+  ) {
     return deny();
   }
 
   const client = await approvableClient(fastify, realm.id, record);
-  if (client === null) return refuse('unauthorized_client', 'device_client_unusable');
+  if (client === null)
+    return refuse('unauthorized_client', 'device_client_unusable');
   // The session again, with its account: one that ended or was disabled since
   // signs in again, and the code entry starts over after it.
   const session = await liveBrowserSession(fastify, realm.id, sid, userId);
@@ -797,7 +905,10 @@ export async function finishDeviceInteraction(
   const { step, remember } = outcome;
   const scopes = shownScopes(step);
   const resources = shownResources(step);
-  if (!sameSet(scopes, record.scopes) || !sameSet(resources, record.resources)) {
+  if (
+    !sameSet(scopes, record.scopes) ||
+    !sameSet(resources, record.resources)
+  ) {
     return refuse('invalid_scope', 'consent_scope_mismatch');
   }
   // ADR-007 §2: the agent scope-mode cap, against the client as it is now.
@@ -816,7 +927,12 @@ export async function finishDeviceInteraction(
   // scope catalog (#702), or still granted by a registered protected
   // resource the authorization names (#1087).
   const ceiling = withCatalogCeiling(client, catalog);
-  if (!sameSet(grantRequestedScopes(scopes.join(' '), ceiling, resources, registered), scopes)) {
+  if (
+    !sameSet(
+      grantRequestedScopes(scopes.join(' '), ceiling, resources, registered),
+      scopes
+    )
+  ) {
     return refuse('invalid_scope', 'consent_scope_mismatch');
   }
   // ADR-007 §2: the step-up gate. A sign-in too old for a dangerous scope, or
@@ -833,7 +949,8 @@ export async function finishDeviceInteraction(
       realmId: realm.id,
       clientId: client.clientId,
     }),
-    enforceDangerousStepUp: resolveEnvironmentPolicy(client, realm).agentStepUpEnforced,
+    enforceDangerousStepUp: resolveEnvironmentPolicy(client, realm)
+      .agentStepUpEnforced,
     forceFreshLogin: forcedLogin,
   });
   if (stepUp.requiresFreshLogin) {
@@ -841,8 +958,12 @@ export async function finishDeviceInteraction(
       request,
       'urn:qauth:event:step_up.required:v1-rc.0',
       {
-        reason: forcedLogin ? 'native_profile_login_required' : 'fresh_authentication_required',
-        ...(stepUp.dangerous.length > 0 ? { dangerousScopes: stepUp.dangerous } : {}),
+        reason: forcedLogin
+          ? 'native_profile_login_required'
+          : 'fresh_authentication_required',
+        ...(stepUp.dangerous.length > 0
+          ? { dangerousScopes: stepUp.dangerous }
+          : {}),
       },
       audit
     );
@@ -866,7 +987,13 @@ export async function finishDeviceInteraction(
     decide(
       () =>
         fastify.db.transaction(async (tx) => {
-          if (!(await fastify.repositories.sessions.lockLive(realm.id, session.sid, tx))) {
+          if (
+            !(await fastify.repositories.sessions.lockLive(
+              realm.id,
+              session.sid,
+              tx
+            ))
+          ) {
             throw new ApprovingSessionEndedError();
           }
           await fastify.repositories.authorizationCodes.create(
@@ -888,6 +1015,9 @@ export async function finishDeviceInteraction(
               // An upstream sign-in's approval ends with its linked account.
               authTime: grant.authTime,
               upstream: grant.authTime === null ? null : grant.upstream,
+              ...(grant.silentSignIn === undefined
+                ? {}
+                : { silentSignIn: grant.silentSignIn }),
               expiresAt: record.expiresAt,
             },
             tx
@@ -903,7 +1033,9 @@ export async function finishDeviceInteraction(
             );
           }
           if (dangerous.length > 0) {
-            const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+            const scopeMode = agentClient
+              ? highestAgentModeInScopes(scopes)
+              : null;
             await emitUserEvent(
               request,
               'urn:qauth:event:step_up.elevated:v1-rc.0',
@@ -935,6 +1067,9 @@ export async function finishDeviceInteraction(
           authTime: grant.authTime,
           amr: grant.amr === null ? null : [...grant.amr],
           upstream: grant.upstream,
+          ...(grant.silentSignIn === undefined
+            ? {}
+            : { silentSignIn: grant.silentSignIn }),
           assuranceLevel: grant.assuranceLevel,
           sessionExpiresAt: grant.sessionExpiresAt,
           remembered: remember,
@@ -971,13 +1106,20 @@ export async function continueDeviceEntryAfterSignIn(
   const session =
     userId === undefined || sid === undefined
       ? null
-      : await liveBrowserSession(fastify, requestRealm(request).id, sid, userId);
+      : await liveBrowserSession(
+          fastify,
+          requestRealm(request).id,
+          sid,
+          userId
+        );
   if (session === null) return deviceEndUrl(fastify, request, 'refused');
   const userCode = finished.request.device?.userCode;
   return startDeviceEntry(fastify, request, reply, {
     session,
     secrets: finished.continuation.secrets,
-    ...(finished.continuation.locale === undefined ? {} : { locale: finished.continuation.locale }),
+    ...(finished.continuation.locale === undefined
+      ? {}
+      : { locale: finished.continuation.locale }),
     ...(userCode === undefined ? {} : { userCode }),
   });
 }
@@ -987,7 +1129,10 @@ export async function continueDeviceEntryAfterSignIn(
  * nothing was decided. The device authorization stays pending until it
  * expires, and its user code may be entered again.
  */
-export function cancelDeviceInteraction(fastify: FastifyInstance, request: FastifyRequest): string {
+export function cancelDeviceInteraction(
+  fastify: FastifyInstance,
+  request: FastifyRequest
+): string {
   return deviceEndUrl(fastify, request, 'cancelled');
 }
 
@@ -1004,13 +1149,17 @@ export function deviceEndUrl(
   const realm = requestRealm(request);
   const errorPage = ceremonyErrorPageOf(fastify, realm);
   if (errorPage !== null) {
-    return ceremonyErrorPageUrl(request, errorPage, 'device_finished', { result });
+    return ceremonyErrorPageUrl(request, errorPage, 'device_finished', {
+      result,
+    });
   }
   return buildRealmUrl(realm, `${DEVICE_STATUS_PATH}?result=${result}`);
 }
 
 /** What the auth server's own page says, by how the code entry ended. */
-const PAGES: Readonly<Record<DeviceResult, { readonly title: string; readonly text: string }>> = {
+const PAGES: Readonly<
+  Record<DeviceResult, { readonly title: string; readonly text: string }>
+> = {
   approved: {
     title: 'Return to your device',
     text: 'You approved the request. Your device signs in on its own within a few seconds; you can close this page.',
@@ -1047,7 +1196,8 @@ export function answerDeviceStatus(
   result: unknown
 ): FastifyReply {
   const ending: DeviceResult =
-    typeof result === 'string' && (DEVICE_RESULTS as readonly string[]).includes(result)
+    typeof result === 'string' &&
+    (DEVICE_RESULTS as readonly string[]).includes(result)
       ? (result as DeviceResult)
       : 'expired';
   reply.header('Cache-Control', 'no-store');

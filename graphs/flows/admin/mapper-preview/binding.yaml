@@ -1,0 +1,60 @@
+# The preview of a token mapper (#704) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The fake realm's client docs-app holds a mapper of the department, and one account's name is Grace: the console's
+#   server searches the realm and asks its dry run.
+# - A search of no account or of several, a mapper that is missing, what is refused, and a search over claims already
+#   shown are walked on the page alone, by
+#   apps/admin-console/src/routes/_signed-in/mapper-preview.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.mapper-preview
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+scenarios:
+  oneAccount:
+    given: { mapper: chosen, accounts: one }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients/c1000000-0000-4000-8000-000000000001%3Ftab=mappers'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: Back to the clients }
+
+states:
+  searching:
+    call: { url: '**/actions/mapper-preview', method: POST }
+    fail:
+      FAIL.session:
+        status: 401
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+  dryRunning:
+    call: { url: '**/actions/mapper-preview', method: POST }
+    fail:
+      FAIL.session:
+        status: 401
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+  signedOut:
+    url: '{adminConsole}/signed-out*'
+  left:
+    url: '{adminConsole}/clients'
+
+nodes:
+  previewSection: { role: region, name: Preview }
+  mapperSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  findButton:
+    role: button
+    name: Find accounts
+    before:
+      - fill: { role: searchbox, name: Find an account, value: grace }
+  accountsLegend: { text: Account, within: { role: group, name: Account } }
+  accessTokenLabel:
+    { text: Access token, within: { css: '[data-preview-token=access_token]' } } # each token's block, which has no name
+  nothingText:
+    { text: Adds nothing., within: { css: '[data-preview-token=userinfo]' } } # the mapper writes to no userinfo

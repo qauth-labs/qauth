@@ -8,7 +8,9 @@ import { afterEach, assert, describe, expect, it, vi } from 'vitest';
  * exactly like `false` — that is the fail-closed default the ADR-011 gating
  * relies on.
  */
-const { mockEnv } = vi.hoisted(() => ({ mockEnv: {} as Record<string, unknown> }));
+const { mockEnv } = vi.hoisted(() => ({
+  mockEnv: {} as Record<string, unknown>,
+}));
 
 vi.mock('../../config/env', () => ({
   env: mockEnv,
@@ -53,7 +55,9 @@ async function buildApp(overrides?: {
   const app = Fastify({ logger: false });
   // The realm's scope catalog (#702), which gives `scopes_supported`.
   const listByRealm = vi.fn(async () => overrides?.catalog ?? []);
-  app.decorate('repositories', { realmScopes: { listByRealm } } as unknown as never);
+  app.decorate('repositories', {
+    realmScopes: { listByRealm },
+  } as unknown as never);
 
   const jwks = overrides?.jwks ?? {
     keys: [
@@ -81,7 +85,9 @@ async function buildApp(overrides?: {
       testPolicyStore(
         {},
         {
-          ...(overrides?.cimd === undefined ? {} : { registration: { cimd: overrides.cimd } }),
+          ...(overrides?.cimd === undefined
+            ? {}
+            : { registration: { cimd: overrides.cimd } }),
           ...(overrides?.allowSignUp === undefined
             ? {}
             : { accounts: { allowSignUp: overrides.allowSignUp } }),
@@ -124,7 +130,11 @@ describe('GET /.well-known/oauth-authorization-server', () => {
       expect(body['jwks_uri']).toBe(`${ISSUER}/.well-known/jwks.json`);
       expect(body['response_types_supported']).toEqual(['code']);
       expect(body['grant_types_supported']).toEqual(
-        expect.arrayContaining(['authorization_code', 'client_credentials', 'refresh_token'])
+        expect.arrayContaining([
+          'authorization_code',
+          'client_credentials',
+          'refresh_token',
+        ])
       );
       expect(body['code_challenge_methods_supported']).toEqual(['S256']);
       expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
@@ -133,9 +143,12 @@ describe('GET /.well-known/oauth-authorization-server', () => {
       expect(body['authorization_response_iss_parameter_supported']).toBe(true);
       // #384: private_key_jwt is unflagged and always advertised, together with
       // the algorithms the assertion verifier will actually accept.
-      expect(body['token_endpoint_auth_methods_supported']).toContain('private_key_jwt');
+      expect(body['token_endpoint_auth_methods_supported']).toContain(
+        'private_key_jwt'
+      );
       expect(
-        (body['token_endpoint_auth_signing_alg_values_supported'] as string[]).length
+        (body['token_endpoint_auth_signing_alg_values_supported'] as string[])
+          .length
       ).toBeGreaterThan(0);
     } finally {
       await app.close();
@@ -148,10 +161,15 @@ describe('GET /.well-known/oauth-authorization-server', () => {
     const app = await buildApp();
     try {
       const body = (
-        await app.inject({ method: 'GET', url: '/.well-known/oauth-authorization-server' })
+        await app.inject({
+          method: 'GET',
+          url: '/.well-known/oauth-authorization-server',
+        })
       ).json() as Record<string, unknown>;
 
-      expect(body['grant_types_supported']).not.toContain(JWT_BEARER_GRANT_TYPE);
+      expect(body['grant_types_supported']).not.toContain(
+        JWT_BEARER_GRANT_TYPE
+      );
       expect('authorization_grant_profiles_supported' in body).toBe(false);
     } finally {
       await app.close();
@@ -169,9 +187,13 @@ describe('GET /.well-known/oauth-authorization-server', () => {
         '/.well-known/oauth-authorization-server',
         '/.well-known/openid-configuration',
       ]) {
-        const body = (await app.inject({ method: 'GET', url })).json() as Record<string, unknown>;
+        const body = (
+          await app.inject({ method: 'GET', url })
+        ).json() as Record<string, unknown>;
 
-        expect(body['grant_types_supported']).not.toContain(JWT_BEARER_GRANT_TYPE);
+        expect(body['grant_types_supported']).not.toContain(
+          JWT_BEARER_GRANT_TYPE
+        );
         expect('authorization_grant_profiles_supported' in body).toBe(false);
       }
     } finally {
@@ -185,11 +207,16 @@ describe('GET /.well-known/oauth-authorization-server', () => {
     const app = await buildApp();
     try {
       const body = (
-        await app.inject({ method: 'GET', url: '/.well-known/oauth-authorization-server' })
+        await app.inject({
+          method: 'GET',
+          url: '/.well-known/oauth-authorization-server',
+        })
       ).json() as Record<string, unknown>;
 
       expect(body['grant_types_supported']).toContain(JWT_BEARER_GRANT_TYPE);
-      expect(body['authorization_grant_profiles_supported']).toEqual([ID_JAG_GRANT_PROFILE]);
+      expect(body['authorization_grant_profiles_supported']).toEqual([
+        ID_JAG_GRANT_PROFILE,
+      ]);
     } finally {
       await app.close();
     }
@@ -219,13 +246,20 @@ describe('GET /.well-known/oauth-authorization-server', () => {
       const res = await app.inject({
         method: 'GET',
         url: '/.well-known/oauth-authorization-server',
-        headers: { host: 'spoofed.example.net', 'x-forwarded-host': 'spoofed.example.net' },
+        headers: {
+          host: 'spoofed.example.net',
+          'x-forwarded-host': 'spoofed.example.net',
+        },
       });
       const body = res.json() as Record<string, unknown>;
       expect(body['issuer']).toBe('https://b.example.com');
-      expect(body['authorization_endpoint']).toBe('https://b.example.com/oauth/authorize');
+      expect(body['authorization_endpoint']).toBe(
+        'https://b.example.com/oauth/authorize'
+      );
       expect(body['token_endpoint']).toBe('https://b.example.com/oauth/token');
-      expect(body['jwks_uri']).toBe('https://b.example.com/.well-known/jwks.json');
+      expect(body['jwks_uri']).toBe(
+        'https://b.example.com/.well-known/jwks.json'
+      );
       expect(res.body).not.toContain(ISSUER);
       expect(res.body).not.toContain('spoofed');
     } finally {
@@ -235,7 +269,10 @@ describe('GET /.well-known/oauth-authorization-server', () => {
 });
 
 describe("scopes_supported is read from the realm's scope catalog (#702)", () => {
-  const PATHS = ['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'];
+  const PATHS = [
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/openid-configuration',
+  ];
 
   async function scopesSupported(catalog?: readonly Record<string, unknown>[]) {
     const app = await buildApp({ catalog });
@@ -298,9 +335,14 @@ describe("scopes_supported is read from the realm's scope catalog (#702)", () =>
 });
 
 describe('CIMD in the discovery documents follows the realm policy (#534)', () => {
-  const PATHS = ['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'];
+  const PATHS = [
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/openid-configuration',
+  ];
 
-  async function documents(cimd?: CimdPolicy): Promise<Record<string, unknown>[]> {
+  async function documents(
+    cimd?: CimdPolicy
+  ): Promise<Record<string, unknown>[]> {
     const app = await buildApp({ cimd });
     try {
       return await Promise.all(
@@ -348,7 +390,10 @@ describe('CIMD in the discovery documents follows the realm policy (#534)', () =
     const app = await buildApp({
       policyStore: {
         ofRealm: () => {
-          throw new PolicyValidationError('the stored policies are not valid', []);
+          throw new PolicyValidationError(
+            'the stored policies are not valid',
+            []
+          );
         },
       },
     });
@@ -393,7 +438,13 @@ describe('GET /.well-known/openid-configuration', () => {
       expect(body['jwks_uri']).toBe(`${ISSUER}/.well-known/jwks.json`);
       expect(body['subject_types_supported']).toEqual(['public']);
       expect(body['claims_supported']).toEqual(
-        expect.arrayContaining(['sub', 'email', 'email_verified', 'name', 'nonce'])
+        expect.arrayContaining([
+          'sub',
+          'email',
+          'email_verified',
+          'name',
+          'nonce',
+        ])
       );
       // EdDSA is the only ID-token signing algorithm advertised (OIDC Core §16).
       expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
@@ -406,7 +457,9 @@ describe('GET /.well-known/openid-configuration', () => {
   });
 
   it('advertises RS256 + EdDSA when the plugin reports an RS256 key is configured (#309)', async () => {
-    const app = await buildApp({ idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA'] });
+    const app = await buildApp({
+      idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA'],
+    });
     try {
       const res = await app.inject({
         method: 'GET',
@@ -415,9 +468,14 @@ describe('GET /.well-known/openid-configuration', () => {
       const body = res.json() as Record<string, unknown>;
       // Discovery reflects exactly what the plugin can produce keys for; when an
       // RS256 key is present RS256 is advertised (and listed first, the default).
-      expect(body['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
+      expect(body['id_token_signing_alg_values_supported']).toEqual([
+        'RS256',
+        'EdDSA',
+      ]);
       // The keys asked about are the request realm's (#491).
-      expect(app.jwtUtils.getIdTokenSigningAlgValuesSupported).toHaveBeenCalledWith(
+      expect(
+        app.jwtUtils.getIdTokenSigningAlgValuesSupported
+      ).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'realm-1', issuer: ISSUER })
       );
     } finally {
@@ -431,7 +489,10 @@ describe('prompt_values_supported follows whether the realm offers sign-up (#640
   async function promptValues(allowSignUp: boolean) {
     const app = await buildApp({ allowSignUp });
     try {
-      const res = await app.inject({ method: 'GET', url: '/.well-known/openid-configuration' });
+      const res = await app.inject({
+        method: 'GET',
+        url: '/.well-known/openid-configuration',
+      });
       expect(res.statusCode).toBe(200);
       return (res.json() as Record<string, unknown>)['prompt_values_supported'];
     } finally {
@@ -451,7 +512,12 @@ describe('prompt_values_supported follows whether the realm offers sign-up (#640
   });
 
   it('leaves create out while the realm does not allow sign-up', async () => {
-    expect(await promptValues(false)).toEqual(['none', 'login', 'consent', 'select_account']);
+    expect(await promptValues(false)).toEqual([
+      'none',
+      'login',
+      'consent',
+      'select_account',
+    ]);
   });
 
   it('is an OpenID Provider member: the RFC 8414 document does not carry it', async () => {
@@ -526,7 +592,10 @@ describe('GET /.well-known/jwks.json', () => {
 
     const app = await buildApp({ jwks: multiKeyJwks });
     try {
-      const res = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+      const res = await app.inject({
+        method: 'GET',
+        url: '/.well-known/jwks.json',
+      });
       expect(res.statusCode).toBe(200);
 
       const served = res.json() as { keys: Array<Record<string, unknown>> };
@@ -542,8 +611,15 @@ describe('GET /.well-known/jwks.json', () => {
     app.decorate('repositories', {
       realmScopes: { listByRealm: async () => [] },
     } as unknown as never);
-    const jwks = { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'x', alg: 'EdDSA', kid: 'token' }] };
-    const eventKey = { kid: 'event', publicJwk: { kty: 'OKP', crv: 'Ed25519', kid: 'event' } };
+    const jwks = {
+      keys: [
+        { kty: 'OKP', crv: 'Ed25519', x: 'x', alg: 'EdDSA', kid: 'token' },
+      ],
+    };
+    const eventKey = {
+      kid: 'event',
+      publicJwk: { kty: 'OKP', crv: 'Ed25519', kid: 'event' },
+    };
     const getVerificationKeys = vi.fn(async () => [eventKey]);
     app.decorate('jwtUtils', {
       getJwks: async () => jwks,
@@ -553,12 +629,19 @@ describe('GET /.well-known/jwks.json', () => {
     app.decorate('signer', { getVerificationKeys } as unknown as never);
     app.decorateRequest('realm', null);
     app.addHook('onRequest', async (request) => {
-      request.realm = { id: 'realm-id', issuer: ISSUER, ssfTransmitterEnabled: true } as never;
+      request.realm = {
+        id: 'realm-id',
+        issuer: ISSUER,
+        ssfTransmitterEnabled: true,
+      } as never;
     });
     await app.register(wellKnownRoutes);
     await app.ready();
     try {
-      const res = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+      const res = await app.inject({
+        method: 'GET',
+        url: '/.well-known/jwks.json',
+      });
       expect(res.statusCode).toBe(200);
       // The SET keys are published apart, at the transmitter's own JWKS.
       expect(res.json()).toEqual(jwks);
@@ -578,14 +661,18 @@ describe('experimental items in the served discovery documents', () => {
     '/.well-known/oauth-authorization-server',
     '/.well-known/openid-configuration',
   ];
-  const REGISTRY_MEMBERS = EXPERIMENTAL_ITEMS.flatMap((item) => item.discoveryMembers);
+  const REGISTRY_MEMBERS = EXPERIMENTAL_ITEMS.flatMap(
+    (item) => item.discoveryMembers
+  );
 
   async function serve(): Promise<Record<string, Record<string, unknown>>> {
     const app = await buildApp();
     try {
       const served: Record<string, Record<string, unknown>> = {};
       for (const url of DOCUMENTS) {
-        served[url] = (await app.inject({ method: 'GET', url })).json() as Record<string, unknown>;
+        served[url] = (
+          await app.inject({ method: 'GET', url })
+        ).json() as Record<string, unknown>;
       }
       return served;
     } finally {
@@ -607,14 +694,20 @@ describe('experimental items in the served discovery documents', () => {
     mockEnv['WALLET_FEDERATION_ENABLED'] = true;
     mockEnv['OID4VP_VERIFIER_PROFILE'] = 'oid4vp-1.0-base';
     // The route reads the same configuration, so the pilot is on for it too.
-    const { listEnabledExperimental } = await import('../../config/experimental-features');
-    expect(listEnabledExperimental().map((item) => item.id)).toContain('oid4vp-1.0-base');
+    const { listEnabledExperimental } =
+      await import('../../config/experimental-features');
+    expect(listEnabledExperimental().map((item) => item.id)).toContain(
+      'oid4vp-1.0-base'
+    );
     const members: readonly string[] =
-      EXPERIMENTAL_ITEMS.find((item) => item.id === 'oid4vp-1.0-base')?.discoveryMembers ?? [];
+      EXPERIMENTAL_ITEMS.find((item) => item.id === 'oid4vp-1.0-base')
+        ?.discoveryMembers ?? [];
     const served = await serve();
     for (const url of DOCUMENTS) {
       const rest = Object.fromEntries(
-        Object.entries(defined(served[url])).filter(([member]) => !members.includes(member))
+        Object.entries(defined(served[url])).filter(
+          ([member]) => !members.includes(member)
+        )
       );
       expect(rest).toEqual(defaults[url]);
       for (const member of members) expect(served[url]).toHaveProperty(member);
@@ -650,7 +743,11 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
     app.decorate('ssf', {} as never);
     supplyRequestRealm(
       app,
-      testRealm({ id: 'realm-1', issuer: 'https://acme.example.com', ssfTransmitterEnabled: true })
+      testRealm({
+        id: 'realm-1',
+        issuer: 'https://acme.example.com',
+        ssfTransmitterEnabled: true,
+      })
     );
     await app.register(wellKnownRoutes);
     await app.ready();
@@ -680,17 +777,20 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
     }
   );
 
-  it.each(DOCUMENTS)('%s does not name it while hybrid signing is off', async (url) => {
-    mockEnv['HYBRID_SIGNING_ENABLED'] = false;
-    const app = await buildTransmitterApp();
-    try {
-      const response = await app.inject({ method: 'GET', url });
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).not.toHaveProperty('pqc_signature_endpoint');
-    } finally {
-      await app.close();
+  it.each(DOCUMENTS)(
+    '%s does not name it while hybrid signing is off',
+    async (url) => {
+      mockEnv['HYBRID_SIGNING_ENABLED'] = false;
+      const app = await buildTransmitterApp();
+      try {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).not.toHaveProperty('pqc_signature_endpoint');
+      } finally {
+        await app.close();
+      }
     }
-  });
+  );
 
   /**
    * ADR-018 §3 (#1199): the AS metadata and the OpenID Connect discovery
@@ -732,7 +832,12 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
           { kty: 'AKP', alg: 'ML-DSA-87', kid: 'active-ml-dsa', pub: 'x' },
           { kty: 'EC', crv: 'P-384', alg: 'ES384', kid: 'next-es384' },
           { kty: 'AKP', alg: 'ML-DSA-87', kid: 'next-ml-dsa', pub: 'x' },
-          { kty: 'AKP', alg: 'SLH-DSA-SHA2-128f', kid: 'next-slh-dsa', pub: 'x' },
+          {
+            kty: 'AKP',
+            alg: 'SLH-DSA-SHA2-128f',
+            kid: 'next-slh-dsa',
+            pub: 'x',
+          },
         ],
       });
       try {
@@ -769,7 +874,10 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
     mockEnv['HYBRID_SIGNING_ENABLED'] = true;
     const app = await buildTransmitterApp();
     try {
-      const response = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/.well-known/ssf-configuration',
+      });
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toMatchObject({
         pqc_ver_values_supported: ['urn:qauth:jws:parallel-hybrid:v1-rc.0'],
@@ -781,16 +889,28 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
 
   it('the SSF configuration lists v1-rc.1 too once the SSF JWKS publishes an SLH-DSA key, never for a token key (#1235)', async () => {
     mockEnv['HYBRID_SIGNING_ENABLED'] = true;
-    const slhDsa = { kty: 'AKP', alg: 'SLH-DSA-SHA2-128f', kid: 'slh-dsa', pub: 'x' };
+    const slhDsa = {
+      kty: 'AKP',
+      alg: 'SLH-DSA-SHA2-128f',
+      kid: 'slh-dsa',
+      pub: 'x',
+    };
     // A token key's SLH-DSA key does not make the SETs v1-rc.1.
     const tokenOnly = await buildTransmitterApp({ keys: [slhDsa] });
-    const eventSet = await buildTransmitterApp({ keys: [] }, { keys: [slhDsa] });
+    const eventSet = await buildTransmitterApp(
+      { keys: [] },
+      { keys: [slhDsa] }
+    );
     try {
       const url = '/.well-known/ssf-configuration';
-      expect((await tokenOnly.inject({ method: 'GET', url })).json()).toMatchObject({
+      expect(
+        (await tokenOnly.inject({ method: 'GET', url })).json()
+      ).toMatchObject({
         pqc_ver_values_supported: ['urn:qauth:jws:parallel-hybrid:v1-rc.0'],
       });
-      expect((await eventSet.inject({ method: 'GET', url })).json()).toMatchObject({
+      expect(
+        (await eventSet.inject({ method: 'GET', url })).json()
+      ).toMatchObject({
         pqc_ver_values_supported: [
           'urn:qauth:jws:parallel-hybrid:v1-rc.0',
           'urn:qauth:jws:parallel-hybrid:v1-rc.1',

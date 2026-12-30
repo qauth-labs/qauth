@@ -41,7 +41,10 @@ import { tokenUserIdOf } from './token-subject';
  */
 
 /** An address as the contract's `emailAddress` states it; the server normalises it. */
-const newAddressSchema = z.email().max(254).meta({ description: 'The new address.' });
+const newAddressSchema = z
+  .email()
+  .max(254)
+  .meta({ description: 'The new address.' });
 
 const useSchema = z.enum(['sign_in', 'contact']).meta({
   description:
@@ -65,14 +68,19 @@ const addressesSchema = z.strictObject({
 });
 
 /** The start, as the contract's `AddressChangeRequest` states it. */
-const addressChangeBodySchema = z.strictObject({ use: useSchema, address: newAddressSchema });
+const addressChangeBodySchema = z.strictObject({
+  use: useSchema,
+  address: newAddressSchema,
+});
 
 type AddressChangeBody = z.infer<typeof addressChangeBodySchema>;
 
 /** A started change, as the contract's `AddressChange` states it. */
 const addressChangeSchema = z.strictObject({
   use: useSchema,
-  expiresAt: z.iso.datetime().meta({ description: 'When the mailed code lapses.' }),
+  expiresAt: z.iso
+    .datetime()
+    .meta({ description: 'When the mailed code lapses.' }),
 });
 
 /** The confirmation, as the contract's `AddressChangeConfirmRequest` states it. */
@@ -105,7 +113,10 @@ function toAddresses(addresses: AccountAddresses) {
   };
 }
 
-export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: EngineMailer): void {
+export function registerAccountAddressRoutes(
+  fastify: FastifyInstance,
+  mailer: EngineMailer
+): void {
   const deps = { mailer, digest: createServerEmailCodeDigest(fastify) };
   const read = accountOperation({
     operationId: 'account.addresses.get',
@@ -120,8 +131,14 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
     freshAuthentication: 'strongest-factor',
     actChain: 'refused',
   } as const;
-  const start = accountOperation({ operationId: 'account.addressChange.create', ...change });
-  const confirm = accountOperation({ operationId: 'account.addressChange.confirm', ...change });
+  const start = accountOperation({
+    operationId: 'account.addressChange.create',
+    ...change,
+  });
+  const confirm = accountOperation({
+    operationId: 'account.addressChange.confirm',
+    ...change,
+  });
   const tags = ['Account API'];
 
   fastify.get('/addresses', {
@@ -139,7 +156,9 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request) => {
       const owner = ownerOf(request);
-      return toAddresses(await readAddresses(fastify, owner.realm, owner.userId));
+      return toAddresses(
+        await readAddresses(fastify, owner.realm, owner.userId)
+      );
     },
   });
 
@@ -158,21 +177,32 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      const started = await startAddressChange(fastify, request, deps, ownerOf(request), {
-        use: request.body.use,
-        address: request.body.address,
-      });
+      const started = await startAddressChange(
+        fastify,
+        request,
+        deps,
+        ownerOf(request),
+        {
+          use: request.body.use,
+          address: request.body.address,
+        }
+      );
       switch (started.kind) {
         case 'started':
           reply.code(202);
-          return reply.send({ use: started.use, expiresAt: rfc3339(started.expiresAt) });
+          return reply.send({
+            use: started.use,
+            expiresAt: rfc3339(started.expiresAt),
+          });
         case 'conflict':
           throw new AddressChangeConflictError(started.reason);
         case 'blocked':
           throw new DisabledByRealmError('a sign-in address change');
         case 'capped':
           reply.header('Retry-After', String(started.retryAfterSeconds));
-          throw new TooManyRequestsError('Too many codes were asked for. Try again later.');
+          throw new TooManyRequestsError(
+            'Too many codes were asked for. Try again later.'
+          );
       }
     },
   });
@@ -209,7 +239,9 @@ export function registerAccountAddressRoutes(fastify: FastifyInstance, mailer: E
           throw new InvalidCodeError();
         case 'capped':
           reply.header('Retry-After', String(confirmed.retryAfterSeconds));
-          throw new TooManyRequestsError('Too many answers were given. Try again later.');
+          throw new TooManyRequestsError(
+            'Too many answers were given. Try again later.'
+          );
         case 'blocked':
           throw new DisabledByRealmError('a sign-in address change');
         case 'conflict':

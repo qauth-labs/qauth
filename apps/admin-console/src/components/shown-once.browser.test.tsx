@@ -20,10 +20,13 @@ vi.mock('../server/request-context', () => ({ currentRequest: vi.fn() }));
 
 const en = translatorFor('en');
 
-const mount = (node: ReactNode) => render(<I18nProvider locale="en">{node}</I18nProvider>);
+const mount = (node: ReactNode) =>
+  render(<I18nProvider locale="en">{node}</I18nProvider>);
 
 function Added({ url }: { readonly url: string }) {
-  const [enrolment, setEnrolment] = useState<AdminSchemas.AdminAccountCreated['enrolment'] | null>({
+  const [enrolment, setEnrolment] = useState<
+    AdminSchemas.AdminAccountCreated['enrolment'] | null
+  >({
     url,
     expiresAt: '2026-12-01T09:00:00.000Z',
   });
@@ -38,22 +41,29 @@ function Added({ url }: { readonly url: string }) {
 
 describe('a value the page shows once', () => {
   it('is gone from the added admin’s outcome before the browser keeps the page', async () => {
-    const url = 'https://operator.example/ui/admin-enrolment#token=one-time-value';
+    const url =
+      'https://operator.example/ui/admin-enrolment#token=one-time-value';
     await mount(<Added url={url} />);
     await expect
-      .element(page.getByRole('group', { name: en.t('admin.admins.enrolment-link') }))
+      .element(
+        page.getByRole('group', { name: en.t('admin.admins.enrolment-link') })
+      )
       .toBeVisible();
 
     // Read at once: nothing of the page runs after the event.
     window.dispatchEvent(new Event('pagehide'));
 
     expect(document.documentElement.outerHTML).not.toContain('one-time-value');
-    await expect.element(page.getByText(en.t('admin.admins.enrolment-gone'))).toBeVisible();
+    await expect
+      .element(page.getByText(en.t('admin.admins.enrolment-gone')))
+      .toBeVisible();
   });
 
   it('is gone from the import’s outcome before the browser keeps the page', async () => {
     const data = {
-      createdClientSecrets: [{ client_id: 'new-app', clientSecret: 'made-by-import' }],
+      createdClientSecrets: [
+        { client_id: 'new-app', clientSecret: 'made-by-import' },
+      ],
     };
     await mount(
       <ApplyOutcome
@@ -65,7 +75,9 @@ describe('a value the page shows once', () => {
     await expect
       .element(
         page.getByRole('group', {
-          name: en.t('admin.realm-file.apply.secret-label', { client: 'new-app' }),
+          name: en.t('admin.realm-file.apply.secret-label', {
+            client: 'new-app',
+          }),
         })
       )
       .toBeVisible();
@@ -73,6 +85,8 @@ describe('a value the page shows once', () => {
     window.dispatchEvent(new Event('pagehide'));
 
     expect(document.documentElement.outerHTML).not.toContain('made-by-import');
-    await expect.element(page.getByText(en.t('admin.realm-file.apply.secrets-gone'))).toBeVisible();
+    await expect
+      .element(page.getByText(en.t('admin.realm-file.apply.secrets-gone')))
+      .toBeVisible();
   });
 });

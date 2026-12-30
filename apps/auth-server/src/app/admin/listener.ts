@@ -22,7 +22,10 @@ import {
 } from '../api-conventions/family-documents';
 import type { OperationRegistry } from '../helpers/admin-operations';
 import { closeWithApp } from '../helpers/listener-close';
-import { adminAddressRateLimitKey, adminSubjectRateLimitKey } from '../helpers/realm-rate-limit';
+import {
+  adminAddressRateLimitKey,
+  adminSubjectRateLimitKey,
+} from '../helpers/realm-rate-limit';
 import {
   answerClientError,
   answerFrameworkError,
@@ -47,7 +50,11 @@ import { importRoutes } from './imports/routes';
 import { realmKeyRoutes } from './keys/routes';
 import { mapperRoutes } from './mappers/routes';
 import { adminOpenapiOptions } from './openapi-options';
-import { AdminCallsInFlight, adminDpopService, adminPipeline } from './pipeline';
+import {
+  AdminCallsInFlight,
+  adminDpopService,
+  adminPipeline,
+} from './pipeline';
 import { pluginKeyRoutes } from './plugins/key-routes';
 import { pluginRoutes } from './plugins/routes';
 import { brandLogoRoutes } from './realms/brand-logo-routes';
@@ -109,36 +116,38 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * (#607), and the routes of a realm's keys and of its sessions (#1510), whose
  * operations `ADMIN_OPERATIONS` holds.
  */
-export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze([
-  approvalRoutes,
-  secretRoutes,
-  realmRoutes,
-  realmLifecycleRoutes,
-  brandLogoRoutes,
-  pluginRoutes,
-  pluginKeyRoutes,
-  userRoutes,
-  clientRoutes,
-  clientLogoRoutes,
-  cimdRoutes,
-  searchRoutes,
-  resourceServerRoutes,
-  scopeRoutes,
-  mapperRoutes,
-  upstreamProviderRoutes,
-  upstreamProviderMapperRoutes,
-  roleRoutes,
-  groupRoutes,
-  clientRoleRoutes,
-  importRoutes,
-  exportRoutes,
-  webhookRoutes,
-  eventRoutes,
-  administrationRoutes,
-  serverInfoRoutes,
-  realmKeyRoutes,
-  realmSessionRoutes,
-]);
+export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
+  [
+    approvalRoutes,
+    secretRoutes,
+    realmRoutes,
+    realmLifecycleRoutes,
+    brandLogoRoutes,
+    pluginRoutes,
+    pluginKeyRoutes,
+    userRoutes,
+    clientRoutes,
+    clientLogoRoutes,
+    cimdRoutes,
+    searchRoutes,
+    resourceServerRoutes,
+    scopeRoutes,
+    mapperRoutes,
+    upstreamProviderRoutes,
+    upstreamProviderMapperRoutes,
+    roleRoutes,
+    groupRoutes,
+    clientRoleRoutes,
+    importRoutes,
+    exportRoutes,
+    webhookRoutes,
+    eventRoutes,
+    administrationRoutes,
+    serverInfoRoutes,
+    realmKeyRoutes,
+    realmSessionRoutes,
+  ]
+);
 
 /**
  * The id of an admin request: always one the server makes, never the
@@ -176,7 +185,9 @@ export interface AdminServerOptions {
  *
  * No HEAD route is added for a GET route: the admin API serves none.
  */
-export function createAdminServer(options: AdminServerOptions = {}): FastifyInstance {
+export function createAdminServer(
+  options: AdminServerOptions = {}
+): FastifyInstance {
   const server = Fastify({
     ...(options.loggerInstance === undefined
       ? { logger: false }
@@ -243,8 +254,14 @@ export async function closeAdminServer(
 ): Promise<void> {
   const started = Date.now();
   const closing = admin.close();
-  const sweep = setInterval(() => admin.server.closeIdleConnections(), IDLE_SWEEP_MS);
-  const deadline = setTimeout(() => admin.server.closeAllConnections(), ADMIN_CLOSE_GRACE_MS);
+  const sweep = setInterval(
+    () => admin.server.closeIdleConnections(),
+    IDLE_SWEEP_MS
+  );
+  const deadline = setTimeout(
+    () => admin.server.closeAllConnections(),
+    ADMIN_CLOSE_GRACE_MS
+  );
   try {
     await closing;
   } finally {
@@ -252,7 +269,11 @@ export async function closeAdminServer(
     clearTimeout(deadline);
   }
   if (calls === undefined) return;
-  if (!(await calls.drained(Math.max(0, started + ADMIN_CLOSE_BUDGET_MS - Date.now())))) {
+  if (
+    !(await calls.drained(
+      Math.max(0, started + ADMIN_CLOSE_BUDGET_MS - Date.now())
+    ))
+  ) {
     admin.log.warn(
       { calls: calls.size },
       'The admin listener closed while calls still owed their audit rows: rows not written yet are lost'
@@ -295,7 +316,10 @@ const ADMIN_RATE_LIMIT_NAMESPACE = 'qauth-admin-rate-limit-';
  * Each refuses before the realm is read, so a refused call writes no audit
  * row.
  */
-async function registerCeilings(admin: FastifyInstance, source: FastifyInstance) {
+async function registerCeilings(
+  admin: FastifyInstance,
+  source: FastifyInstance
+) {
   const limits = {
     max: DEFAULT_ADMIN_RATE_LIMIT.max,
     timeWindow: DEFAULT_ADMIN_RATE_LIMIT.timeWindow,
@@ -307,8 +331,14 @@ async function registerCeilings(admin: FastifyInstance, source: FastifyInstance)
     ...limits,
   });
   return {
-    refusalsByAddress: admin.createRateLimit({ ...limits, keyGenerator: adminAddressRateLimitKey }),
-    callsBySubject: admin.createRateLimit({ ...limits, keyGenerator: adminSubjectRateLimitKey }),
+    refusalsByAddress: admin.createRateLimit({
+      ...limits,
+      keyGenerator: adminAddressRateLimitKey,
+    }),
+    callsBySubject: admin.createRateLimit({
+      ...limits,
+      keyGenerator: adminSubjectRateLimitKey,
+    }),
     openapiDocument: { ...limits, keyGenerator: adminAddressRateLimitKey },
   };
 }
@@ -352,7 +382,10 @@ export async function installAdminApi(
   // The AuthMethod plugins as their manifests describe them (#950), which the
   // plugin operations list, enable and configure. Never `authMethodPlugins`,
   // the plugins' code, even where the process serves sign-in too.
-  admin.decorate('authMethodPluginDescriptions', source.authMethodPluginDescriptions);
+  admin.decorate(
+    'authMethodPluginDescriptions',
+    source.authMethodPluginDescriptions
+  );
   // The signer's custody of a provider plugin's client-assertion keys
   // (#1073), `null` on a process that holds no KEK, which the plugin key
   // operations import and switch through.
@@ -443,7 +476,8 @@ export async function installAdminApi(
   admin.get(
     ADMIN_OPENAPI_PATH,
     { schema: { hide: true }, config: { rateLimit: ceilings.openapiDocument } },
-    async () => (document ??= familyDocument(admin.swagger() as OpenApiDocument, 'admin'))
+    async () =>
+      (document ??= familyDocument(admin.swagger() as OpenApiDocument, 'admin'))
   );
 
   closeWithApp(source, () => closeAdminServer(admin, calls));

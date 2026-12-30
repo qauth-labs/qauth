@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { clientAddressKey, UNKNOWN_CLIENT_ADDRESS } from './client-address';
 
 const key = (ip?: string, remoteAddress?: string) =>
-  clientAddressKey({ ip, socket: remoteAddress === undefined ? undefined : { remoteAddress } });
+  clientAddressKey({
+    ip,
+    socket: remoteAddress === undefined ? undefined : { remoteAddress },
+  });
 
 describe('clientAddressKey', () => {
   it('keeps an IPv4 address unchanged', () => {
@@ -43,7 +46,9 @@ describe('clientAddressKey', () => {
       '2001:db8:1:2:0:0:0:ff',
       '2001:db8:1:2::ff%eth0',
     ];
-    expect(new Set(forms.map((form) => key(form)))).toEqual(new Set(['2001:db8:1:2::']));
+    expect(new Set(forms.map((form) => key(form)))).toEqual(
+      new Set(['2001:db8:1:2::'])
+    );
   });
 
   it('falls back to the socket peer when request.ip is empty', () => {
@@ -72,7 +77,11 @@ describe('clientAddressKey', () => {
 describe('clientAddressKey as a @fastify/rate-limit keyGenerator', () => {
   async function limitedApp() {
     const app = Fastify();
-    await app.register(rateLimit, { max: 1, timeWindow: 60_000, keyGenerator: clientAddressKey });
+    await app.register(rateLimit, {
+      max: 1,
+      timeWindow: 60_000,
+      keyGenerator: clientAddressKey,
+    });
     app.get('/', async () => 'ok');
     await app.ready();
     return app;
@@ -105,13 +114,16 @@ function resolveAppDir(): string {
       join(dir, 'src', 'app'),
       join(dir, 'apps', 'auth-server', 'src', 'app'),
     ]) {
-      if (existsSync(join(candidate, 'helpers', 'client-address.ts'))) return candidate;
+      if (existsSync(join(candidate, 'helpers', 'client-address.ts')))
+        return candidate;
     }
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error('Could not locate apps/auth-server/src/app from cwd ' + process.cwd());
+  throw new Error(
+    'Could not locate apps/auth-server/src/app from cwd ' + process.cwd()
+  );
 }
 
 describe('rate-limit key functions in the app', () => {
@@ -155,10 +167,14 @@ describe('rate-limit key functions in the app', () => {
     'introspectionSelfRegisteredRateLimitKey',
     'introspectionOverBudgetRateLimitKey',
   ]);
-  const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set(['firstPartyBackendPeerAwareKey']);
+  const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set([
+    'firstPartyBackendPeerAwareKey',
+  ]);
   // The token and revocation endpoints count what proves no client by realm and
   // address, under a prefix of their own.
-  const UNAUTHENTICATED_KEY_FUNCTIONS = new Set(['unauthenticatedRateLimitKey']);
+  const UNAUTHENTICATED_KEY_FUNCTIONS = new Set([
+    'unauthenticatedRateLimitKey',
+  ]);
   // The account API counts a sign-in, or by realm and address what proves none.
   const ACCOUNT_KEY_FUNCTIONS = new Set(['accountCallerRateLimitKey']);
   // The device authorization endpoint (#659) also counts each authenticated
@@ -166,6 +182,13 @@ describe('rate-limit key functions in the app', () => {
   const DEVICE_AUTHORIZATION_KEY_FUNCTIONS = new Set([
     'realmRateLimitKey',
     'deviceAuthorizationClientRateLimitKey',
+  ]);
+  // The callbacks of the upstream providers count those of a sign-in the browser
+  // started apart from the others, and a form post for each sign-in.
+  const UPSTREAM_KEY_FUNCTIONS = new Set([
+    'callbackRateLimitKey',
+    'formPostRateLimitKey',
+    'upstreamPostRateLimitKey',
   ]);
   // The CIMD validator (#604) also counts each signed-in developer, whatever
   // address they call from.
@@ -181,9 +204,10 @@ describe('rate-limit key functions in the app', () => {
 
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
-    const files = readdirSync(appDir, { recursive: true, encoding: 'utf8' }).filter(
-      (file) => file.endsWith('.ts') && !file.endsWith('.test.ts')
-    );
+    const files = readdirSync(appDir, {
+      recursive: true,
+      encoding: 'utf8',
+    }).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'));
     const offenders: string[] = [];
     let keyGenerators = 0;
     for (const file of files) {
@@ -206,10 +230,13 @@ describe('rate-limit key functions in the app', () => {
                       ? UNAUTHENTICATED_KEY_FUNCTIONS
                       : file === join('helpers', 'account-request-counts.ts')
                         ? ACCOUNT_KEY_FUNCTIONS
-                        : PUBLIC_KEY_FUNCTIONS;
+                        : file === join('helpers', 'upstream-sign-in.ts')
+                          ? UPSTREAM_KEY_FUNCTIONS
+                          : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
-        if (!allowed.has(defined(match[1]).trim())) offenders.push(`${file}: ${match[0]}`);
+        if (!allowed.has(defined(match[1]).trim()))
+          offenders.push(`${file}: ${match[0]}`);
       }
     }
     expect(keyGenerators).toBeGreaterThan(20);

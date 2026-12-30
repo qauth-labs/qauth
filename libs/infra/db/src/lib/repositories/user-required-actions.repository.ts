@@ -1,10 +1,24 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, asc, eq, gt, gte, isNull, lte, not, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  isNull,
+  lte,
+  not,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { adminGrants } from '../schema/admin-grants';
 import { users } from '../schema/core';
-import { requiredActionJobs, type RequiredActionJobState } from '../schema/required-action-jobs';
+import {
+  requiredActionJobs,
+  type RequiredActionJobState,
+} from '../schema/required-action-jobs';
 import { groupMembers } from '../schema/roles';
 import { serviceAccounts } from '../schema/service-accounts';
 import {
@@ -110,7 +124,11 @@ export interface UserRequiredActionsRepository {
    */
   add(input: AddUserRequiredActionInput, tx?: DbClient): Promise<boolean>;
   /** The actions the user of the realm still owes, oldest first. */
-  listForUser(realmId: string, userId: string, tx?: DbClient): Promise<PendingUserRequiredAction[]>;
+  listForUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<PendingUserRequiredAction[]>;
   /**
    * Delete the user's row for `action`, once they have done it. With
    * `source`, only a row that has it when it is deleted.
@@ -129,7 +147,10 @@ export interface UserRequiredActionsRepository {
    * count. At most one job runs per group and action: the caller reads
    * {@link findRunningJob} first, under the group's lock.
    */
-  startJob(input: StartRequiredActionJobInput, tx?: DbClient): Promise<RequiredActionJob>;
+  startJob(
+    input: StartRequiredActionJobInput,
+    tx?: DbClient
+  ): Promise<RequiredActionJob>;
   /** The job of the realm's group, or `undefined`: another realm's or another group's is none. */
   findJob(
     realmId: string,
@@ -251,7 +272,9 @@ export function createUserRequiredActionsRepository(
           requestedByType: requestedBy?.type ?? null,
           requestedById: requestedBy?.id ?? null,
         })
-        .onConflictDoNothing({ target: [userRequiredActions.userId, userRequiredActions.action] })
+        .onConflictDoNothing({
+          target: [userRequiredActions.userId, userRequiredActions.action],
+        })
         .returning({ id: userRequiredActions.id });
       if (written.length > 0) return true;
       if (source === 'user_report') {
@@ -300,9 +323,15 @@ export function createUserRequiredActionsRepository(
         })
         .from(userRequiredActions)
         .where(
-          and(eq(userRequiredActions.realmId, realmId), eq(userRequiredActions.userId, userId))
+          and(
+            eq(userRequiredActions.realmId, realmId),
+            eq(userRequiredActions.userId, userId)
+          )
         )
-        .orderBy(asc(userRequiredActions.createdAt), asc(userRequiredActions.id));
+        .orderBy(
+          asc(userRequiredActions.createdAt),
+          asc(userRequiredActions.id)
+        );
       return rows.map(({ requestedByType, requestedById, ...row }) => ({
         ...row,
         requestedBy:
@@ -320,7 +349,9 @@ export function createUserRequiredActionsRepository(
             eq(userRequiredActions.realmId, realmId),
             eq(userRequiredActions.userId, userId),
             eq(userRequiredActions.action, action),
-            source === undefined ? undefined : eq(userRequiredActions.source, source)
+            source === undefined
+              ? undefined
+              : eq(userRequiredActions.source, source)
           )
         )
         .returning({ id: userRequiredActions.id });
@@ -388,7 +419,10 @@ export function createUserRequiredActionsRepository(
             eq(requiredActionJobs.realmId, realmId),
             eq(requiredActionJobs.id, jobId),
             eq(requiredActionJobs.state, 'running'),
-            lte(requiredActionJobs.updatedAt, sql`${NOW_MS} - ${Math.max(0, Math.trunc(idleMs))}`)
+            lte(
+              requiredActionJobs.updatedAt,
+              sql`${NOW_MS} - ${Math.max(0, Math.trunc(idleMs))}`
+            )
           )
         )
         .returning(JOB_COLUMNS);
@@ -428,7 +462,9 @@ export function createUserRequiredActionsRepository(
             and(
               eq(groupMembers.realmId, realmId),
               eq(groupMembers.groupId, job.groupId),
-              job.cursor === null ? undefined : gt(groupMembers.userId, job.cursor)
+              job.cursor === null
+                ? undefined
+                : gt(groupMembers.userId, job.cursor)
             )
           )
           .orderBy(asc(groupMembers.userId))
@@ -440,7 +476,10 @@ export function createUserRequiredActionsRepository(
           job.cursor === null || ahead.length === batchSize
             ? []
             : await tx
-                .select({ userId: groupMembers.userId, excluded: sql<boolean>`false` })
+                .select({
+                  userId: groupMembers.userId,
+                  excluded: sql<boolean>`false`,
+                })
                 .from(groupMembers)
                 .innerJoin(users, isAccount)
                 .leftJoin(
@@ -480,7 +519,10 @@ export function createUserRequiredActionsRepository(
                   }))
                 )
                 .onConflictDoNothing({
-                  target: [userRequiredActions.userId, userRequiredActions.action],
+                  target: [
+                    userRequiredActions.userId,
+                    userRequiredActions.action,
+                  ],
                 })
                 .returning({ userId: userRequiredActions.userId });
         const done = members.length < batchSize;
@@ -490,13 +532,25 @@ export function createUserRequiredActionsRepository(
           .set({
             processed,
             added: job.added + written.length,
-            alreadyPending: job.alreadyPending + eligible.length - written.length,
+            alreadyPending:
+              job.alreadyPending + eligible.length - written.length,
             skipped: job.skipped + members.length - eligible.length,
             cursor: ahead.at(-1)?.userId ?? job.cursor,
             updatedAt: NOW_MS,
-            ...(done ? { state: 'completed' as const, total: processed, finishedAt: NOW_MS } : {}),
+            ...(done
+              ? {
+                  state: 'completed' as const,
+                  total: processed,
+                  finishedAt: NOW_MS,
+                }
+              : {}),
           })
-          .where(and(eq(requiredActionJobs.realmId, realmId), eq(requiredActionJobs.id, jobId)))
+          .where(
+            and(
+              eq(requiredActionJobs.realmId, realmId),
+              eq(requiredActionJobs.id, jobId)
+            )
+          )
           .returning(JOB_COLUMNS);
         return row === undefined ? undefined : jobOf(row);
       });

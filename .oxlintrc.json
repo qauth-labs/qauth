@@ -31,7 +31,10 @@
   // - tools/oxlint/qauth-plugin.mjs: QAuth's own rules, among them the module
   //   boundaries (`qauth/enforce-module-boundaries`) and a port of ESLint's
   //   `no-restricted-syntax` for the key custody guard.
-  "jsPlugins": ["eslint-plugin-simple-import-sort", "./tools/oxlint/qauth-plugin.mjs"],
+  "jsPlugins": [
+    "eslint-plugin-simple-import-sort",
+    "./tools/oxlint/qauth-plugin.mjs"
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -166,7 +169,10 @@
     // would load the module at run time. Node's own type stripping, with which
     // `scripts/experimental-status.mjs` loads libs/shared/stability (#476),
     // reads imports the same way.
-    "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
+    "typescript/consistent-type-imports": [
+      "error",
+      { "disallowTypeAnnotations": false }
+    ],
     "typescript/no-import-type-side-effects": "error",
 
     // Rules that read types (`typeAware` below), which ESLint never ran here.
@@ -178,7 +184,9 @@
     "typescript/no-floating-promises": [
       "error",
       {
-        "allowForKnownSafeCalls": [{ "from": "package", "name": "test", "package": "node:test" }]
+        "allowForKnownSafeCalls": [
+          { "from": "package", "name": "test", "package": "node:test" }
+        ]
       }
     ]
   },
@@ -250,7 +258,12 @@
       // elements chosen for their layout. `control-has-associated-label`, which
       // the `recommended` set leaves out, takes a table cell for a control and
       // does not see a label inside a component.
-      "files": ["libs/ui/**/*.tsx", "libs/ui/**/*.jsx", "apps/**/*.tsx", "apps/**/*.jsx"],
+      "files": [
+        "libs/ui/**/*.tsx",
+        "libs/ui/**/*.jsx",
+        "apps/**/*.tsx",
+        "apps/**/*.jsx"
+      ],
       "rules": {
         "jsx-a11y/alt-text": "error",
         "jsx-a11y/anchor-has-content": "error",
@@ -359,7 +372,11 @@
               // Cannot depend on: server, fastify, app layers
               {
                 "sourceTag": "scope:infra",
-                "onlyDependOnLibsWithTags": ["scope:core", "scope:infra", "scope:shared"]
+                "onlyDependOnLibsWithTags": [
+                  "scope:core",
+                  "scope:infra",
+                  "scope:shared"
+                ]
               },
               // Server utilities layer
               // Server libraries contain business logic utilities (password, config, etc.)
@@ -449,9 +466,16 @@
               // user profile schema (#697, @qauth-labs/shared-user-profile),
               // the one check of a profile value the server, the ceremony
               // app and both consoles call.
+              // Their tests alone reach the testing library, whose
+              // `flow-walk` holds their answers to the flow graphs (#568).
               {
                 "sourceTag": "type:console",
-                "onlyDependOnLibsWithTags": ["scope:ui", "scope:sdk", "type:console-metadata"]
+                "onlyDependOnLibsWithTags": [
+                  "scope:ui",
+                  "scope:sdk",
+                  "type:console-metadata",
+                  "type:testing"
+                ]
               },
               // The delivery role (ADR-019 Decisions 8 and 9, #460) holds no
               // private key and must not be able to load one. It is also
@@ -480,7 +504,11 @@
               // run time, so the auth server and its image ship without it.
               {
                 "sourceTag": "type:kek-adapter",
-                "onlyDependOnLibsWithTags": ["scope:core", "scope:shared", "type:key-custody"]
+                "onlyDependOnLibsWithTags": [
+                  "scope:core",
+                  "scope:shared",
+                  "type:key-custody"
+                ]
               },
               {
                 "sourceTag": "*",
@@ -854,7 +882,10 @@
     // of the project's own package, which the boundary rule reports. The
     // admin SDK's CI example (#669) is such a project too.
     {
-      "files": ["libs/sdk/plugin-sdk/examples/**", "libs/sdk/admin/examples/**"],
+      "files": [
+        "libs/sdk/plugin-sdk/examples/**",
+        "libs/sdk/admin/examples/**"
+      ],
       "rules": {
         "qauth/enforce-module-boundaries": "off"
       }

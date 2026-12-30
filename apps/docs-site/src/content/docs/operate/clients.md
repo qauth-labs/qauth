@@ -89,7 +89,9 @@ narrowing too, needs `clients.security`, `admins.security` and an approval, and
 is refused (`403`) when another admin of the realm holds a permission the
 caller does not: the realm's admins sign in through that client. The same holds
 for a patch that gives a client its first `qauth:admin:*` scope, and for an
-import. Suspending such a client needs `clients.security` and an approval.
+import. Where the realm makes any operation a
+[two-admin one](/reference/security-operations/#two-admin-approval), a second
+admin approves the change too. Suspending such a client needs `clients.security` and an approval.
 
 A member the patch does not name is left as stored, even where the rules of
 a new registration would write it otherwise. A member the patch names may
@@ -169,7 +171,9 @@ client leaves it to the realm:
 | `stepUp.freshSignInSeconds` | How long a sign-in counts as fresh, 60 to 3600 seconds | lower                |
 
 ```json
-{ "signInPolicy": { "mfa": "required", "stepUp": { "freshSignInSeconds": 60 } } }
+{
+  "signInPolicy": { "mfa": "required", "stepUp": { "freshSignInSeconds": 60 } }
+}
 ```
 
 A patch changes only the members it names, and `"signInPolicy": null` gives

@@ -2,14 +2,19 @@ import { join } from 'node:path';
 
 import { defineConfig } from '@playwright/test';
 
-import { loadPages, selectApps, servedApps, WORKSPACE_ROOT } from './src/registry.js';
+import {
+  loadPages,
+  selectApps,
+  servedApps,
+  WORKSPACE_ROOT,
+} from './src/registry.js';
 
 /**
  * The UI checks (#557). `UI_CHECKS_APP` names the projects whose registered pages
  * (`pages.json`) a run checks; each UI project's `ui-checks` target sets its own name, so CI's
  * `nx affected -t ui-checks` checks the projects a change reaches. Each named app's server is
- * started, with those of the apps its end-to-end tests go on to (`alsoServes`), and nine suites run on its pages: `a11y`, `keyboard`, `phone`, `mirror`, `visual` and
- * `links` on every page, `no-js`, `size` and `csp` on its ceremony pages (ADR-020 §5 criterion 5,
+ * started, with those of the apps its end-to-end tests go on to (`alsoServes`), and nine suites run on its pages: `a11y`, `keyboard`, `phone`, `mirror` and
+ * `links` on every page, `visual` on libs/ui's component gallery (ADR-020 §5 criterion 8), `no-js`, `size` and `csp` on its ceremony pages (ADR-020 §5 criterion 5,
  * #618). With no app named, the run is the checks' own tests (`self-test`), on the pages in
  * fixtures/.
  *
@@ -42,7 +47,7 @@ export const PAGE_SUITES = [
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
-  // The baselines of the visual check: snapshots/<app>/<page>[--<state>]-<scheme>-<width>.png,
+  // The baselines of the visual check: snapshots/ui/<page>[--<state>]-<scheme>-<width>.png,
   // with no platform suffix, as only the CI container's image makes them (README).
   snapshotPathTemplate: '{testDir}/../snapshots/{arg}{ext}',
   outputDir: join(OUTPUT, 'test-results'),
@@ -52,7 +57,10 @@ export default defineConfig({
   // CI's runner has four cores, and runs one project's checks at a time.
   workers: CI ? 4 : undefined,
   timeout: 90_000,
-  reporter: [['list'], ['html', { outputFolder: join(OUTPUT, 'report'), open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: join(OUTPUT, 'report'), open: 'never' }],
+  ],
   expect: {
     // Any changed pixel fails, by any amount: Playwright's default tolerance (0.2 per pixel)
     // lets a colour token move a step or two unseen. The baselines come from the same image and

@@ -3,9 +3,18 @@ import {
   type LocalHttpsFixture,
   startLocalHttpsFixture,
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -74,8 +83,13 @@ beforeAll(async () => {
   if (!dockerUp) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-  issuerKey = { privateKey, jwk: { ...(await exportJWK(publicKey)), kid: 'ci-2026' } };
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
+  issuerKey = {
+    privateKey,
+    jwk: { ...(await exportJWK(publicKey)), kid: 'ci-2026' },
+  };
   const served = await startLocalHttpsFixture();
   const origin = served.origin;
   served.handler = (req, _body, res) => {
@@ -85,7 +99,9 @@ beforeAll(async () => {
         : req.url === '/jwks'
           ? { keys: [issuerKey.jwk] }
           : undefined;
-    res.writeHead(document === undefined ? 404 : 200, { 'content-type': 'application/json' });
+    res.writeHead(document === undefined ? 404 : 200, {
+      'content-type': 'application/json',
+    });
     res.end(JSON.stringify(document ?? {}));
   };
   fixture = served;
@@ -106,7 +122,10 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
       { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
       // The server's own operation registry and admin routes; the issuer's
       // documents through the client that reaches the local fixture.
-      { adminListener: async () => ({}), egressClientFactory: createTestEgressClient }
+      {
+        adminListener: async () => ({}),
+        egressClientFactory: createTestEgressClient,
+      }
     );
   }, 240_000);
 
@@ -121,7 +140,8 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -143,7 +163,8 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
   /** The default realm, which is the operator realm of a one-realm deployment. */
   async function operatorRealm(): Promise<{ id: string; issuer: string }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
-    if (!realm?.issuer || !realm.isOperator) throw new Error('operator realm missing');
+    if (!realm?.issuer || !realm.isOperator)
+      throw new Error('operator realm missing');
     return { id: realm.id, issuer: realm.issuer };
   }
 
@@ -152,7 +173,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
    * command creates one. Its client's key is never used: the CI job holds no
    * credential of its own.
    */
-  async function serviceAccount(role: 'viewer' | 'security-admin' = 'security-admin') {
+  async function serviceAccount(
+    role: 'viewer' | 'security-admin' = 'security-admin'
+  ) {
     const realm = await operatorRealm();
     const { publicKey } = await generateKeyPair('ES256', { extractable: true });
     const created = await app().repositories.serviceAccounts.create({
@@ -175,7 +198,8 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
   async function trustTheIssuer(): Promise<void> {
     const { id } = await operatorRealm();
     const current = await app().policyStore.get(id);
-    if (current === undefined) throw new Error('no policies for the operator realm');
+    if (current === undefined)
+      throw new Error('no policies for the operator realm');
     await app().policyStore.update(
       id,
       {
@@ -196,7 +220,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
   }
 
   /** A workload token of the fixture issuer, as a CI platform signs one. */
-  async function workloadToken(claims: Record<string, unknown> = {}): Promise<string> {
+  async function workloadToken(
+    claims: Record<string, unknown> = {}
+  ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     return new SignJWT({
       iss: issuer(),
@@ -255,15 +281,18 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
   async function failureReasons(): Promise<unknown[]> {
-    const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
-      'SELECT data FROM events WHERE type = $1 ORDER BY seq',
-      [TOKEN_REQUEST_FAILED]
-    );
+    const { rows } = await app().dbPool.query<{
+      data: Record<string, unknown>;
+    }>('SELECT data FROM events WHERE type = $1 ORDER BY seq', [
+      TOKEN_REQUEST_FAILED,
+    ]);
     return rows.map((row) => row.data['reason']);
   }
 
@@ -275,7 +304,11 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     const realm = await operatorRealm();
     const key = await dpopTestKey();
 
-    const issued = await exchange(await workloadToken(), key, 'qauth:admin:read');
+    const issued = await exchange(
+      await workloadToken(),
+      key,
+      'qauth:admin:read'
+    );
     expect(issued.statusCode, issued.body).toBe(200);
     const body = issued.json<Record<string, unknown>>();
     expect(body).toMatchObject({
@@ -294,7 +327,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     });
     // The admin token policy: short-lived, at most 900 seconds.
     expect(body['expires_in']).toBeLessThanOrEqual(900);
-    expect((claims['exp'] as number) - (claims['iat'] as number)).toBe(body['expires_in']);
+    expect((claims['exp'] as number) - (claims['iat'] as number)).toBe(
+      body['expires_in']
+    );
     // The issuer's documents were fetched from the fixture.
     expect(fixture?.requests.map((request) => request.url)).toEqual(
       expect.arrayContaining(['/.well-known/openid-configuration', '/jwks'])
@@ -307,7 +342,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
 
     // A workload token is exchanged once.
     const workload = await workloadToken();
-    expect((await exchange(workload, await dpopTestKey())).statusCode).toBe(200);
+    expect((await exchange(workload, await dpopTestKey())).statusCode).toBe(
+      200
+    );
     const replayed = await exchange(workload, await dpopTestKey());
     expect(replayed.statusCode).toBe(400);
     expect(replayed.json()).toMatchObject({ error: 'invalid_request' });
@@ -351,11 +388,23 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
         (id) => !id.startsWith('admin') && !id.startsWith('serviceAccounts')
       ),
     });
-    const policyManager = await adminWith({ kind: 'custom', roleId: lesser.id });
-    const securityAdmin = await adminWith({ kind: 'built-in', name: 'security-admin' });
-    const everywhere = await adminWith({ kind: 'built-in', name: 'security-admin' }, null);
+    const policyManager = await adminWith({
+      kind: 'custom',
+      roleId: lesser.id,
+    });
+    const securityAdmin = await adminWith({
+      kind: 'built-in',
+      name: 'security-admin',
+    });
+    const everywhere = await adminWith(
+      { kind: 'built-in', name: 'security-admin' },
+      null
+    );
 
-    const entry = (serviceAccountName: string, subject = 'repo:acme/infra:*') => ({
+    const entry = (
+      serviceAccountName: string,
+      subject = 'repo:acme/infra:*'
+    ) => ({
       issuer: issuer(),
       audience: WORKLOAD_AUDIENCE,
       subject,
@@ -363,7 +412,8 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     });
     const version = async () => {
       const current = await app().policyStore.get(realm.id);
-      if (current === undefined) throw new Error('no policies for the operator realm');
+      if (current === undefined)
+        throw new Error('no policies for the operator realm');
       return `"${current.version}"`;
     };
     const file = async (token: string, workloadIssuers: unknown[]) =>
@@ -384,7 +434,9 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
       });
     const refusedForAuthority = (answer: LightMyRequestResponse) => {
       expect.soft(answer.statusCode, answer.body).toBe(403);
-      expect.soft(answer.json<{ code: string }>().code).not.toBe('approval_required');
+      expect
+        .soft(answer.json<{ code: string }>().code)
+        .not.toBe('approval_required');
     };
 
     // The policy: neither filed nor run by an admin that holds less.
@@ -424,15 +476,22 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     // The import is the same change.
     const exported = await send('GET', `${path}/realm-file`, policyManager);
     expect(exported.statusCode, exported.body).toBe(200);
-    const realmFile = exported.json<{ policies: { admin: Record<string, unknown> } }>();
+    const realmFile = exported.json<{
+      policies: { admin: Record<string, unknown> };
+    }>();
     realmFile.policies.admin['workloadIssuers'] = [entry(SA_NAME)];
     const planned = await send('POST', `${path}/imports`, policyManager, {
       mode: 'dry-run',
       file: realmFile,
     });
     expect(planned.statusCode, planned.body).toBe(200);
-    const { digest, changes } = planned.json<{ digest: string; changes: { path: string }[] }>();
-    expect(changes.map((change) => change.path)).toEqual(['admin.workloadIssuers']);
+    const { digest, changes } = planned.json<{
+      digest: string;
+      changes: { path: string }[];
+    }>();
+    expect(changes.map((change) => change.path)).toEqual([
+      'admin.workloadIssuers',
+    ]);
     const imported = await send(
       'POST',
       `${path}/imports/apply`,
@@ -457,7 +516,10 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     const removed = await patch(policyManager, []);
     expect(removed.json()).toMatchObject({ code: 'approval_required' });
     refusedForAuthority(
-      await patch(policyManager, [entry(SA_NAME), entry(SA_NAME, 'repo:other/infra:*')])
+      await patch(policyManager, [
+        entry(SA_NAME),
+        entry(SA_NAME, 'repo:other/infra:*'),
+      ])
     );
   });
 
@@ -486,7 +548,10 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
       admin().inject({
         method: 'DELETE',
         url: path,
-        headers: { ...(await adminCallHeaders(token, 'DELETE', path)), 'if-match': '*' },
+        headers: {
+          ...(await adminCallHeaders(token, 'DELETE', path)),
+          'if-match': '*',
+        },
       });
     const refused = await remove();
     expect(refused.statusCode, refused.body).toBe(409);
@@ -495,7 +560,8 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
 
     // With the entry gone it is asked for its approval, as before.
     const current = await app().policyStore.get(realm.id);
-    if (current === undefined) throw new Error('no policies for the operator realm');
+    if (current === undefined)
+      throw new Error('no policies for the operator realm');
     await app().policyStore.update(
       realm.id,
       { admin: { workloadIssuers: [] } },
@@ -506,6 +572,109 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     expect(asked.json()).toMatchObject({ code: 'approval_required' });
   });
 
+  it('deletes no service account an issuer is being trusted for at the same moment', async () => {
+    const realm = await operatorRealm();
+    const { serviceAccount: account } = await serviceAccount('viewer');
+    const { id: userId } = await app().repositories.users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'built-in', name: 'security-admin' },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), realm, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: 'qauth:admin:read qauth:admin:security',
+    });
+    const filed = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      token,
+      {
+        operation: 'serviceAccounts.delete',
+        params: { serviceAccountId: account.id },
+      }
+    );
+    expect(filed.statusCode, filed.body).toBe(201);
+    const approvalId = filed.json<{ id: string }>().id;
+    const engine = await import('./admin/approvals/engine');
+    const decision = {
+      realmId: realm.id,
+      approvalId,
+      approver: { realmId: realm.id, accountId: userId },
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
+    await engine.completeApproval(app(), test.factor, {
+      ...decision,
+      response: test.answer(challenge, decision.approver),
+    });
+
+    const current = await app().policyStore.get(realm.id);
+    if (current === undefined)
+      throw new Error('no policies for the operator realm');
+    const path = `/admin/v1-rc.0/realms/${realm.id}/service-accounts/${account.id}`;
+    const headers = {
+      ...(await adminCallHeaders(token, 'DELETE', path)),
+      'if-match': '*',
+      'qauth-approval': approvalId,
+    };
+    // The entry is written and not committed while the deletion runs.
+    let deletion: Promise<LightMyRequestResponse> | undefined;
+    await app().db.transaction(async (tx) => {
+      await app().policyStore.update(
+        realm.id,
+        {
+          admin: {
+            workloadIssuers: [
+              {
+                issuer: issuer(),
+                audience: WORKLOAD_AUDIENCE,
+                subject: 'repo:acme/infra:*',
+                serviceAccount: SA_NAME,
+              },
+            ],
+          },
+        },
+        { expectedVersion: current.version, tx }
+      );
+      deletion = Promise.resolve(
+        admin().inject({ method: 'DELETE', url: path, headers })
+      );
+      // Until it is answered, or waits for the realm's row.
+      let answered = false;
+      void deletion.then(
+        () => (answered = true),
+        () => (answered = true)
+      );
+      await expect
+        .poll(
+          async () => {
+            const { rows } = await app().dbPool.query(
+              "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%\"realms\"%for no key update%'"
+            );
+            return answered || rows.length > 0;
+          },
+          { timeout: 5_000 }
+        )
+        .toBe(true);
+    });
+    const answer = await deletion;
+    expect(answer?.statusCode, answer?.body).toBe(409);
+    expect(
+      await app().repositories.serviceAccounts.findByName(realm.id, SA_NAME)
+    ).toBeDefined();
+  });
+
   // Acceptance criterion: a disabled service account gets no token.
   it('gives a disabled service account no token', async () => {
     const created = await serviceAccount();
@@ -513,13 +682,19 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     // As the host's `service-accounts disable` command does: the service
     // account and its account, in one transaction.
     const { id: realmId } = await operatorRealm();
-    await app().repositories.serviceAccounts.setEnabled(realmId, created.serviceAccount.id, false);
+    await app().repositories.serviceAccounts.setEnabled(
+      realmId,
+      created.serviceAccount.id,
+      false
+    );
 
     const refused = await exchange(await workloadToken(), await dpopTestKey());
     expect(refused.statusCode).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_request' });
     expect(refused.json()).not.toHaveProperty('access_token');
-    expect(await failureReasons()).toEqual(['workload_service_account_disabled']);
+    expect(await failureReasons()).toEqual([
+      'workload_service_account_disabled',
+    ]);
   });
 
   // Acceptance criterion: the exchange without a DPoP proof is refused.
@@ -552,9 +727,14 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
 
     // A person's account whose address is not confirmed: confirming it is a
     // security operation.
-    const target = await registerPasswordAccount(app(), 'imported-by-ci@example.com', undefined, {
-      emailVerified: false,
-    });
+    const target = await registerPasswordAccount(
+      app(),
+      'imported-by-ci@example.com',
+      undefined,
+      {
+        emailVerified: false,
+      }
+    );
     const verificationUrl = `/admin/v1-rc.0/realms/${realm.id}/users/${target}/verification`;
     const verify = (headers: Record<string, string> = {}) =>
       send('POST', verificationUrl, token, {}, { 'if-match': '*', ...headers });
@@ -563,7 +743,10 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     // filing answer 409 approval_unavailable, as a service account never
     // approves its own request.
     const approverId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId: approverId,
@@ -577,17 +760,30 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
-    const filed = await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, token, {
-      operation: 'users.verify',
-      params: { userId: target },
-      body: {},
-      reason: 'The CI import confirmed the owner out of band.',
-    });
+    const filed = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      token,
+      {
+        operation: 'users.verify',
+        params: { userId: target },
+        body: {},
+        reason: 'The CI import confirmed the owner out of band.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
-    const approval = filed.json<{ id: string; status: string; requester: unknown }>();
+    const approval = filed.json<{
+      id: string;
+      status: string;
+      requester: unknown;
+    }>();
     expect(approval).toMatchObject({
       status: 'pending',
-      requester: { kind: 'service_account', realmId: realm.id, accountId: robot },
+      requester: {
+        kind: 'service_account',
+        realmId: realm.id,
+        accountId: robot,
+      },
     });
 
     // Pending, it runs nothing, and the service account cannot approve it.
@@ -610,7 +806,11 @@ describe('the CI token exchange for the admin API (#526, real containers)', () =
       approver: { realmId: realm.id, accountId: approverId },
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     const approved = await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, decision.approver),

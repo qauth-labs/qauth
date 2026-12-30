@@ -18,8 +18,14 @@ describe('isKeptAccountId (#1341)', () => {
     ['no hyphens', '9f1c2d3e4b5a4c6d8e7f0a1b2c3d4e5f'],
     ['the nil UUID', '00000000-0000-0000-0000-000000000000'],
     ['the max UUID', 'ffffffff-ffff-ffff-ffff-ffffffffffff'],
-    ['a variant RFC 9562 does not have', '9f1c2d3e-4b5a-4c6d-0e7f-0a1b2c3d4e5f'],
-    ['a version RFC 9562 does not have', '9f1c2d3e-4b5a-9c6d-8e7f-0a1b2c3d4e5f'],
+    [
+      'a variant RFC 9562 does not have',
+      '9f1c2d3e-4b5a-4c6d-0e7f-0a1b2c3d4e5f',
+    ],
+    [
+      'a version RFC 9562 does not have',
+      '9f1c2d3e-4b5a-9c6d-8e7f-0a1b2c3d4e5f',
+    ],
     ['text after it', '9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f\n'],
     ['a name', 'user-1'],
     ['nothing', ''],

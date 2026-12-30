@@ -54,7 +54,9 @@ function advisory(overrides: Record<string, unknown> = {}) {
 
 function report(...advisories: Record<string, unknown>[]) {
   return JSON.stringify({
-    advisories: Object.fromEntries(advisories.map((a, index) => [String(1000 + index), a])),
+    advisories: Object.fromEntries(
+      advisories.map((a, index) => [String(1000 + index), a])
+    ),
     metadata: { vulnerabilities: {}, dependencies: 1, devDependencies: 1 },
   });
 }
@@ -99,12 +101,36 @@ describe('parseReport', () => {
   it('orders by severity, most severe first, then by package and advisory', () => {
     const read = parseReport(
       report(
-        advisory({ severity: 'low', module_name: 'deepmerge', github_advisory_id: 'GHSA-l' }),
-        advisory({ severity: 'moderate', module_name: 'seroval', github_advisory_id: 'GHSA-b' }),
-        advisory({ severity: 'critical', module_name: 'zod', github_advisory_id: 'GHSA-c' }),
-        advisory({ severity: 'moderate', module_name: 'seroval', github_advisory_id: 'GHSA-a' }),
-        advisory({ severity: 'moderate', module_name: 'glob', github_advisory_id: 'GHSA-g' }),
-        advisory({ severity: 'high', module_name: 'qs', github_advisory_id: 'GHSA-h' })
+        advisory({
+          severity: 'low',
+          module_name: 'deepmerge',
+          github_advisory_id: 'GHSA-l',
+        }),
+        advisory({
+          severity: 'moderate',
+          module_name: 'seroval',
+          github_advisory_id: 'GHSA-b',
+        }),
+        advisory({
+          severity: 'critical',
+          module_name: 'zod',
+          github_advisory_id: 'GHSA-c',
+        }),
+        advisory({
+          severity: 'moderate',
+          module_name: 'seroval',
+          github_advisory_id: 'GHSA-a',
+        }),
+        advisory({
+          severity: 'moderate',
+          module_name: 'glob',
+          github_advisory_id: 'GHSA-g',
+        }),
+        advisory({
+          severity: 'high',
+          module_name: 'qs',
+          github_advisory_id: 'GHSA-h',
+        })
       )
     );
 
@@ -121,18 +147,42 @@ describe('parseReport', () => {
   // A change in pnpm's output must fail the run, not pass as an audit
   // that quietly finds nothing.
   it.each([
-    ['text that is not JSON', 'npm ERR! audit endpoint returned an error', /is not JSON/],
+    [
+      'text that is not JSON',
+      'npm ERR! audit endpoint returned an error',
+      /is not JSON/,
+    ],
     ['a JSON array', '[]', /is not a JSON object/],
     [
       'a registry error',
       JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' } }),
       /is an error/,
     ],
-    ['a report with no advisories', JSON.stringify({ metadata: {} }), /no "advisories" object/],
-    ['an advisories list', JSON.stringify({ advisories: [] }), /no "advisories" object/],
-    ['an advisory that is not an object', report('high' as never), /is not an object/],
-    ['an unknown severity', report(advisory({ severity: 'severe' })), /unknown severity/],
-    ['no advisory id', report(advisory({ github_advisory_id: undefined })), /"github_advisory_id"/],
+    [
+      'a report with no advisories',
+      JSON.stringify({ metadata: {} }),
+      /no "advisories" object/,
+    ],
+    [
+      'an advisories list',
+      JSON.stringify({ advisories: [] }),
+      /no "advisories" object/,
+    ],
+    [
+      'an advisory that is not an object',
+      report('high' as never),
+      /is not an object/,
+    ],
+    [
+      'an unknown severity',
+      report(advisory({ severity: 'severe' })),
+      /unknown severity/,
+    ],
+    [
+      'no advisory id',
+      report(advisory({ github_advisory_id: undefined })),
+      /"github_advisory_id"/,
+    ],
     ['no package name', report(advisory({ module_name: '' })), /"module_name"/],
     ['no title', report(advisory({ title: 7 })), /"title"/],
     ['no url', report(advisory({ url: undefined })), /"url"/],
@@ -168,7 +218,8 @@ describe('parseReport', () => {
   });
 });
 
-const read = (...advisories: Record<string, unknown>[]) => parseReport(report(...advisories));
+const read = (...advisories: Record<string, unknown>[]) =>
+  parseReport(report(...advisories));
 
 const GHSA = {
   old: 'GHSA-aaaa-aaaa-aaaa',
@@ -182,7 +233,10 @@ describe('broughtAdvisories', () => {
   // The acceptance criterion of #1552: an advisory published against what main
   // already holds is in both reports, and fails no pull request.
   it('is empty when the base has every advisory of the change', () => {
-    const both = read(advisory(), advisory({ severity: 'critical', github_advisory_id: GHSA.old }));
+    const both = read(
+      advisory(),
+      advisory({ severity: 'critical', github_advisory_id: GHSA.old })
+    );
 
     expect(broughtAdvisories(both, both)).toEqual([]);
   });
@@ -192,7 +246,10 @@ describe('broughtAdvisories', () => {
     const change = read(
       advisory({ github_advisory_id: GHSA.old }),
       advisory({ github_advisory_id: GHSA.new }),
-      advisory({ github_advisory_id: 'GHSA-cccc-cccc-cccc', severity: 'critical' })
+      advisory({
+        github_advisory_id: 'GHSA-cccc-cccc-cccc',
+        severity: 'critical',
+      })
     );
 
     expect(broughtAdvisories(change, base).map((a) => a.id)).toEqual([
@@ -201,17 +258,24 @@ describe('broughtAdvisories', () => {
     ]);
   });
 
-  it.each(['moderate', 'low', 'info'])('leaves out a %s advisory the change brings', (severity) => {
-    expect(broughtAdvisories(read(advisory({ severity })), [])).toEqual([]);
-  });
+  it.each(['moderate', 'low', 'info'])(
+    'leaves out a %s advisory the change brings',
+    (severity) => {
+      expect(broughtAdvisories(read(advisory({ severity })), [])).toEqual([]);
+    }
+  );
 
   it('is empty when the change fixes what the base has', () => {
     expect(broughtAdvisories([], read(advisory()))).toEqual([]);
   });
 
   it('knows an advisory again at another vulnerable version of the package', () => {
-    const base = read(advisory({ findings: [{ version: '1.16.0', paths: ['a>b'] }] }));
-    const change = read(advisory({ findings: [{ version: '1.16.1', paths: ['c>b'] }] }));
+    const base = read(
+      advisory({ findings: [{ version: '1.16.0', paths: ['a>b'] }] })
+    );
+    const change = read(
+      advisory({ findings: [{ version: '1.16.1', paths: ['c>b'] }] })
+    );
 
     expect(broughtAdvisories(change, base)).toEqual([]);
   });
@@ -237,7 +301,9 @@ describe('renderChange', () => {
     expect(summary).toContain(
       'This change touches neither `pnpm-lock.yaml` nor `pnpm-workspace.yaml`, so it brings no advisory.'
     );
-    expect(summary).toContain('| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |');
+    expect(summary).toContain(
+      '| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |'
+    );
   });
 
   it('says when a compared change brings nothing, and lists what is open', () => {
@@ -246,13 +312,18 @@ describe('renderChange', () => {
     expect(summary).toContain(
       'This change brings no high or critical advisory that its base does not have.'
     );
-    expect(summary).toContain('| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |');
+    expect(summary).toContain(
+      '| high | `follow-redirects` | `1.16.1` | `>=1.16.2` |'
+    );
   });
 
   it('names what fails the change, and where an advisory is accepted', () => {
     const change = read(
       advisory(),
-      advisory({ github_advisory_id: GHSA.new, url: `https://example.test/${GHSA.new}` })
+      advisory({
+        github_advisory_id: GHSA.new,
+        url: `https://example.test/${GHSA.new}`,
+      })
     );
     const summary = renderChange(
       change,
@@ -268,7 +339,14 @@ describe('renderChange', () => {
 describe('renderMain', () => {
   it('says so when the report holds no advisory', () => {
     expect(renderMain([])).toBe(
-      ['## Dependency audit', '', '`pnpm audit` reports no advisory.', '', ACCEPTED, ''].join('\n')
+      [
+        '## Dependency audit',
+        '',
+        '`pnpm audit` reports no advisory.',
+        '',
+        ACCEPTED,
+        '',
+      ].join('\n')
     );
   });
 
@@ -283,7 +361,10 @@ describe('renderMain', () => {
           title: 'Glob: AbortSignal cancellation bypass',
           patched_versions: '>=14.0.2',
           findings: [
-            { version: '13.0.6', paths: ['apps__auth-server>@fastify/static>glob'] },
+            {
+              version: '13.0.6',
+              paths: ['apps__auth-server>@fastify/static>glob'],
+            },
             { version: '10.5.0', paths: ['.>archiver>archiver-utils>glob'] },
           ],
         }),
@@ -315,7 +396,9 @@ describe('renderMain', () => {
   });
 
   it('uses the singular for one advisory', () => {
-    expect(renderMain(read(advisory()))).toContain('`pnpm audit` reports 1 advisory: 1 high.');
+    expect(renderMain(read(advisory()))).toContain(
+      '`pnpm audit` reports 1 advisory: 1 high.'
+    );
   });
 
   // The registry's text lands in Markdown the job summary renders as HTML: none of
@@ -336,7 +419,9 @@ describe('renderMain', () => {
     );
     const row = summary.split('\n').find((line) => line.startsWith('| high '));
 
-    expect(summary.split('\n').filter((line) => line.startsWith('| high ')).length).toBe(1);
+    expect(
+      summary.split('\n').filter((line) => line.startsWith('| high ')).length
+    ).toBe(1);
     expect(row).toBe(
       "| high | `pkg\\|name'` | `1.0.0` | `>=1 \\| <2` | [GHSA-mrwp-f3q8-3g9p](https://example.test/advisories/GHSA-mrwp-f3q8-3g9p) `a \\| b \\| x \\| <img src=x onerror=alert(1)> [link](https://evil.test) *bold* 'tick'` | 1, e.g. `.>a\\|b>'c'` |"
     );
@@ -364,7 +449,10 @@ describe('renderMain', () => {
   });
 
   it.each([
-    ['a URL that is not https', 'http://example.test/advisories/GHSA-mrwp-f3q8-3g9p'],
+    [
+      'a URL that is not https',
+      'http://example.test/advisories/GHSA-mrwp-f3q8-3g9p',
+    ],
     ['a javascript: URL', 'javascript:alert(1)'],
     ['text that is not a URL', 'see the advisory database'],
   ])('does not link %s', (_label, url) => {
@@ -380,7 +468,9 @@ describe('renderMain', () => {
     );
     const row = summary.split('\n').find((line) => line.startsWith('| high '));
 
-    expect(row).toContain('[GHSA-mrwp-f3q8-3g9p](https://example.test/a%7Cb?q=c%7Cd)');
+    expect(row).toContain(
+      '[GHSA-mrwp-f3q8-3g9p](https://example.test/a%7Cb?q=c%7Cd)'
+    );
     expect(cellBoundaries(row)).toBe(7);
   });
 
@@ -389,20 +479,34 @@ describe('renderMain', () => {
       parseReport(report(advisory({ url: 'https://example.test/a(b)c' })))
     );
 
-    expect(summary).toContain('[GHSA-mrwp-f3q8-3g9p](https://example.test/a%28b%29c)');
+    expect(summary).toContain(
+      '[GHSA-mrwp-f3q8-3g9p](https://example.test/a%28b%29c)'
+    );
   });
 
   it('escapes an advisory id that is not a GHSA id', () => {
     const summary = renderMain(
-      parseReport(report(advisory({ github_advisory_id: '[x](https://evil.test)', url: 'nope' })))
+      parseReport(
+        report(
+          advisory({
+            github_advisory_id: '[x](https://evil.test)',
+            url: 'nope',
+          })
+        )
+      )
     );
 
-    expect(summary).toContain('| \\[x\\]\\(https://evil.test\\) `follow-redirects');
+    expect(summary).toContain(
+      '| \\[x\\]\\(https://evil.test\\) `follow-redirects'
+    );
   });
 });
 
 describe('issueWrites', () => {
-  const OLD = advisory({ github_advisory_id: GHSA.old, url: `https://example.test/${GHSA.old}` });
+  const OLD = advisory({
+    github_advisory_id: GHSA.old,
+    url: `https://example.test/${GHSA.old}`,
+  });
   const NEW = advisory({
     github_advisory_id: GHSA.new,
     url: `https://example.test/${GHSA.new}`,
@@ -431,7 +535,9 @@ describe('issueWrites', () => {
   it('rewrites the open issue without a comment when it lists every advisory already', () => {
     const body = bodyListing(OLD, NEW);
 
-    expect(issueWrites(read(NEW), body)).toEqual({ update: { body: bodyListing(NEW) } });
+    expect(issueWrites(read(NEW), body)).toEqual({
+      update: { body: bodyListing(NEW) },
+    });
   });
 
   // A rewritten text notifies nobody; a comment does.
@@ -448,7 +554,10 @@ describe('issueWrites', () => {
     ['reaches another package', { module_name: 'http-proxy' }],
     ['is at another severity', { severity: 'critical' }],
   ])('comments when a listed advisory %s', (_label, change) => {
-    const { comment } = issueWrites(read({ ...OLD, ...change }), bodyListing(OLD));
+    const { comment } = issueWrites(
+      read({ ...OLD, ...change }),
+      bodyListing(OLD)
+    );
 
     expect((comment as { body: string }).body).toContain(GHSA.old);
   });
@@ -457,8 +566,13 @@ describe('issueWrites', () => {
     const { update, ...others } = issueWrites([], bodyListing(OLD));
 
     expect(others).toEqual({});
-    expect(update).toMatchObject({ state: 'closed', state_reason: 'completed' });
-    expect((update as { body: string }).body).toContain('`pnpm audit` reports no advisory.');
+    expect(update).toMatchObject({
+      state: 'closed',
+      state_reason: 'completed',
+    });
+    expect((update as { body: string }).body).toContain(
+      '`pnpm audit` reports no advisory.'
+    );
   });
 
   // GitHub notifies an `@name` and links a `#12` anywhere but in code.

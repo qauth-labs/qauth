@@ -1,6 +1,7 @@
 # The sign-in engine (PRO-09, #614; ADR-017 Decisions 4 and 7, ADR-019 Decision 6): the one engine that decides every
 # step of a sign-in, whatever the transport. Written before the code (status: proposed), as ADR-021 Decision 4 asks of
-# a new core flow. Every browser sign-in runs on it, its steps drawn by the ceremony app (#709).
+# a new core flow; its states cite the code since. Every browser sign-in runs on it, its steps drawn by the ceremony
+# app (#709).
 #
 # - This flow has no screen and no HTTP route. A transport calls the engine once per round with the transaction it
 #   holds, the round's answer and the round's context: the Interaction API for browser ceremonies (#616) and the FiPA
@@ -14,8 +15,8 @@
 #   so that every verified credential was reserved first.
 # - The identifier and password steps exist here, and the inline verification of an unverified account after its
 #   correct password (PRO-15, #638), which flows/core/account-verification draws: an emailed code that proves the
-#   address and is never a factor. Passkeys (#651) are a step handler of the engine, drawn by flows/core/passkey; TOTP
-#   (#653) is one a later issue registers, and until then a sign-in that needs it is answered with a redirect.
+#   address and is never a factor. Passkeys (#651) and TOTP (#653) are step handlers of the engine, drawn by
+#   flows/core/passkey and flows/core/totp: a sign-in that owes a second factor, or the set-up of one, goes on there.
 # - The breach-list check and the forced password update (#635; ADR-017 Decision 4 rule 8 and Decision 8, ADR-018 §3,
 #   ADR-020 §3): a right password is checked against the realm's breach list (password.breachListSource) before the
 #   subject is fixed, since QAuth keeps only its hash. A listed password, or an update_password required action an
@@ -69,8 +70,8 @@ summary: >-
   account all get the password step again with invalid_credentials, after one Argon2id verification and the 500 ms
   floor. A correct password fixes the subject; an account whose address is not proved yet then verifies it with an
   emailed code under the realm's gate, where a code can arrive (with the gate off it signs in unverified; under it,
-  where no code can arrive, it is refused); the sign-in completes when the account's strongest bound factor (a new
-  one, #1064, is not) and the MFA policy are met, and the transport then mints the session or the code. A right
+  where no code can arrive, it is refused like a wrong password); the sign-in completes when the account's strongest
+  bound factor (a new one, #1064, is not), its second factor and the MFA policy are met, and the transport then mints the session or the code. A right
   password on the realm's breach list, or an update the account owes, first asks for a new password, after a mailed
   code when the password is the account's only factor. A different identifier in a later round ends the transaction.
 
@@ -87,8 +88,11 @@ scope:
       captcha step (#643), the ladder's waits, counts and disable ceiling (#615); with no hook registered, each one lets
       the round through"
     - 'the steps drawn by their own flows: passkeys, passkey-first, the downgrade rule and the enrolment offer
-      (flows/core/passkey, #651), registration (#640), reset (#642), recovery codes (#649); and TOTP (#653), until
-      which an MFA policy that requires a second factor answers a redirect'
+      (flows/core/passkey, #651), registration (#640), reset (#642), recovery codes (#649), and TOTP (#653), asked for
+      and set up (flows/core/totp)'
+    - 'the answers to the alternatives beside a step, each drawn by its own flow: a passkey (flows/core/passkey), a
+      recovery code before any first factor (flows/core/passkey-sign-up, #655) and the reset beside the password
+      (flows/core/password-reset, #642)'
     - 'the rounds of the inline verification, drawn by flows/core/account-verification: the code, its mail through
       the send caps, its ladder, its expiry and its burn. An engine built without email codes, which no transport of
       the auth server is, refuses an unverified account under REQUIRE_VERIFIED_ACCOUNT like a wrong password instead'
@@ -96,8 +100,9 @@ scope:
     - "the registration a register answer switches to, drawn by flows/core/sign-up from its gate: the bot challenge
       first where the realm or the client requires one, and the sign_in marker beside its address step, which leads
       back here; the Interaction API's start, which offers the marker beside the identifier step under the same gate"
-    - 'the second factor an account has, which it answers before the forced update (TOTP, #653): until its step exists
-      the engine answers a redirect; an account with a passkey proves it by the downgrade rule before the update (#651)'
+    - 'the second factor an account has, which it answers before the forced update (flows/core/totp, #653), as an
+      account with a passkey proves it by the downgrade rule (#651): the update then follows as drawn here, with no
+      mailed code'
     - "how the breach list is checked: the operator's local list (BREACHED_PASSWORD_LIST_PATH), loaded at boot and
       again when its file changes, matched by the password's SHA-1; or a k-anonymity range lookup through the egress client to
       the operator's host (BREACHED_PASSWORD_RANGE_URL), which carries the first five hex characters of that SHA-1 and
@@ -116,7 +121,7 @@ scope:
     - 'an answer to a step the engine did not ask for, a password_reset answer included, is ignored with its
       login_hint; only the identifier and password answers carry one'
     - "a failure of the password verifier or of the identifier key refuses the round as unavailable, alike for every
-      identifier; a failure to settle the ladder's reservation is reported and changes no answer; a failure to write
+      identifier; so does one of the read that says whether a code mailed now can arrive (#1051); a failure to settle the ladder's reservation is reported and changes no answer; a failure to write
       the identifier's audit record leaves the identifier unfixed, so the next round records it"
     - "a later round of a transaction whose subject is fixed reads the account again: one that is gone, belongs to
       another user or was disabled since ends the transaction, audited under the subject; another user's proof does
@@ -134,6 +139,14 @@ scope:
       the upstream providers (flows/federation/upstream-sign-in) and the wallet (flows/federation/wallet-sign-in)'
     - 'an update_password required action while the realm allows no password (#1504): no new password is asked for, and
       the action stays on the account until the realm allows passwords again'
+
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+    - GET /interaction/v1-rc.0/{interactionId}/personal
+    - POST /interaction/v1-rc.0/{interactionId}/answer
+  ceremony-app:
+    - /interaction/{interactionId}
 
 context:
   # The transport's authorization request carries a login_hint. It is frozen at round 0, so every round sees the same.
@@ -177,8 +190,8 @@ context:
         an enabled account with a password whose primary identity, its address, is not proven yet: it is verified
         inline after its correct password
       passwordAndSecondFactor: >-
-        an enabled, verified account with a password and a second factor (TOTP, #653), which the MFA policy may or may
-        not ask for; a new one (#1064) is asked for only by the MFA policy
+        an enabled, verified account with a password and a TOTP (#653) that is not new, which it owes after the
+        password whatever the MFA policy says; a new one (#1064) is asked for only by the MFA policy
   password:
     values: [right, rightWeakHash, wrong]
     initial: any
@@ -193,7 +206,14 @@ context:
     initial: any
     say:
       'true': 'REQUIRE_VERIFIED_ACCOUNT is on, the default; an unverified account is verified inline'
-      'false': 'REQUIRE_VERIFIED_ACCOUNT=false; an unverified account is verified inline all the same'
+      'false': 'REQUIRE_VERIFIED_ACCOUNT=false: an unverified account signs in unverified, and no code is asked for'
+  # Whether a code mailed now can arrive (#1051): the realm can send mail.
+  mailReaches:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the realm can send no mail, so no emailed code can be answered'
+      'true': 'the realm can send mail'
   # The realm allows the password (signIn.methods holds password, #1504), as the engine reads it on this round, never
   # from the transaction: an admin may turn it off or on between two rounds.
   passwordAllowed:
@@ -241,17 +261,21 @@ context:
       userReport: 'the person reported a sign-in that was not theirs'
   # The new password the person answers the forced update with, as the policy and the breach list judge it.
   newPassword:
-    values: [accepted, rejected, listed, checkFailed]
+    values: [accepted, rejected, listed, current, checkFailed]
     initial: any
     say:
       accepted: "the realm's password policy accepts it, and it is not on the realm's breach list or the realm checks none"
       rejected: 'the password policy refuses it: too short, too long, a whole blocklisted word, or too weak'
       listed: "it is on the realm's breach list"
-      checkFailed: 'the policy accepts it and the breach-list check fails: it is accepted, the failure recorded'
+      current: 'it passes both, and it is the password the account has now: it would change nothing'
+      checkFailed: >-
+        the policy accepts it, the breach-list check fails and it is not the current password: it is accepted, the
+        failure recorded
   # The checks of rules 3 to 5 run in a fixed order and each refuses on its own, so one variable says which of them a
   # round fails first, if any; the ladder's check is the last before the password is verified.
   gate:
-    values: [open, switchClosed, limited, requestRefused, botChallengeDue, lockedOut]
+    values:
+      [open, switchClosed, limited, requestRefused, botChallengeDue, lockedOut]
     initial: any
     say:
       open: >-
@@ -366,6 +390,9 @@ guards:
   unverified: "account == 'unverified'"
   passkeyBound: "account == 'passwordAndPasskey'"
   mfaRequired: "mfa == 'required'"
+  # the realm's gate asks for a verified address the account does not have
+  verificationDue: "account == 'unverified' and requireVerified"
+  noMail: 'not mailReaches'
   breachListChecked: "breachList != 'off'"
   passwordListed: "breachList == 'listed'"
   breachCheckFailed: "breachList == 'failed'"
@@ -374,6 +401,8 @@ guards:
   mailboxShown: 'addressVerified or mailboxProved'
   newPasswordRejected: "newPassword == 'rejected'"
   newPasswordListed: "newPassword == 'listed'"
+  newPasswordCurrent: "newPassword == 'current'"
+  newPasswordUnchecked: "newPassword == 'checkFailed'"
 
 effects:
   # each round starts with nothing done
@@ -421,22 +450,36 @@ failures:
   replacingWeakHash: { from: passwordRehash, store: [unavailable] }
   verifyingAccount:
     from: core.account-verification
-    throttled: [sendCapped, lockedOut]
+    throttled: [sendCapped, lockedOut, throttled]
     ended: [burned, ended]
     invalid: [answerRefused]
     store: [unavailable]
   checkingBreachList:
     from: breachList
-    lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
+    lookup:
+      [
+        not_configured,
+        list_not_loaded,
+        lookup_blocked,
+        lookup_failed,
+        bad_response,
+      ]
   confirmingMailbox:
     from: core.account-verification
-    throttled: [sendCapped, lockedOut]
+    throttled: [sendCapped, lockedOut, throttled]
     ended: [burned, ended]
     invalid: [answerRefused]
     store: [unavailable]
   checkingNewBreachList:
     from: breachList
-    lookup: [not_configured, list_not_loaded, lookup_blocked, lookup_failed, bad_response]
+    lookup:
+      [
+        not_configured,
+        list_not_loaded,
+        lookup_blocked,
+        lookup_failed,
+        bad_response,
+      ]
   writingPassword:
     from: passwordUpdates
     ended: [account_disabled, subject_mismatch]
@@ -450,6 +493,7 @@ main:
     account: passwordOnly
     password: right
     requireVerified: true
+    mailReaches: true
     passwordAllowed: true
     mfa: notRequired
     gate: open
@@ -466,6 +510,7 @@ states:
     description: >-
       The transport starts a transaction: the Interaction API when /oauth/authorize starts an interaction, the FiPA
       endpoint on its first request. The first round may already carry an answer (an eager answer).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1214
     on:
       ROUND:
         target: readingPolicy
@@ -499,6 +544,7 @@ states:
       transaction: the methods the realm allows, passkey-first, the MFA policy and the step-up window (#1504), each
       with what the client sets of its own (#1511). The stricter of the two holds for the whole round. A policy that
       cannot be read refuses the round before anything else, as a store outage does.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4215
     invoke: { external: mfaPolicy }
     on:
       DONE:
@@ -517,11 +563,13 @@ states:
       block, or above the client's rounds a minute, is refused. A credential round is reserved on them again before
       the ladder's reservation, so a delay or a hard limit refuses it before it is verified. With no limiter
       registered, the round goes on.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4249
     always:
       - guard: limited
         target: throttled
         effect: [waitFloor]
         say: 'a limiter refuses the round; the floor is waited out'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4250
       - target: checkingRequest
         say: 'the limiters let the round through'
 
@@ -530,14 +578,17 @@ states:
     description: >-
       response_type, PKCE, acr_values, prompt, scope, negotiation and frozen parameters, as each transport checks them.
       With no check registered, the round goes on.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4265
     always:
       - guard: requestRefused
         target: requestRefused
         effect: [waitFloor]
         say: 'the request checks refuse the round; the floor is waited out'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4266
       - guard: registerAnswered
         target: checkingSwitch
         say: 'the request checks let the round through, and it answers the register marker'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4289
       - target: checkingBotChallenge
         say: 'the request checks let the round through'
 
@@ -547,13 +598,16 @@ states:
       The register marker is offered at the sign-in's first step only. Once the transaction holds an identifier, an
       answer naming it is refused as a malformed one is; the Interaction API refuses it before the engine, since its
       step did not offer it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4286
     always:
       - guard: 'identifierHeld or subjectFixed'
         target: answerRefused
         effect: [waitFloor]
         say: 'the transaction holds an identifier: refused as invalid_answer, audited'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1361
       - target: readingSwitchGate
         say: 'nobody is named yet'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4290
 
   readingSwitchGate:
     title: Read the switch's gate again
@@ -562,15 +616,18 @@ states:
       the client's hosted_flows. Nothing about any account is read (ADR-017 Decision 4), so the answer is the same
       for every identifier. A gate that closed since the step was offered refuses the answer with the generic
       invalid_answer, and the transaction stays as it was. A store error refuses the round.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1335
     invoke: { external: accountRegistrations }
     on:
       DONE:
         - guard: switchOpen
           target: switchedToRegistration
           say: 'the gate holds: the register marker is recorded as a passed step'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4316
         - target: answerRefused
           effect: [waitFloor]
           say: 'the gate no longer holds: refused as invalid_answer, audited, the transaction unchanged'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:4314
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -583,22 +640,27 @@ states:
       the delay, and a pass of an earlier challenge in this transaction answers it until a credential round spends
       it. A due challenge comes before every other step, so an eager password is ignored and gives no password
       oracle. A transport that does not serve the captcha step meets the delay and the 429 alone.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4667
     always:
       - guard: challengeUnanswerable
         target: unavailable
         effect: [waitFloor]
         say: 'a bot challenge is due and no provider can answer it: refused, never waved through'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4672
       - guard: challengeOffered
         target: botChallengeDue
         effect: [waitFloor]
         say: 'a bot challenge is due; any other answer is ignored, and the floor is waited out'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4678
       - guard: botChallengeDue
         target: checkingMethods
         say: >-
           a bot challenge is due and the transport does not serve the captcha step: the round goes on, under the delay
           and the 429 of the limiters and the ladder alone, never a redirect
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4669
       - target: checkingMethods
         say: 'no bot challenge is due'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4668
 
   checkingMethods:
     title: Ask whether the realm allows the password (#1504)
@@ -607,10 +669,12 @@ states:
       transport sent unasked or one offered before the realm turned it off, is refused before anything of it is read:
       neither reserved nor verified, and audited as method_not_allowed naming nobody. No account is read to decide it,
       so the answer is the same for every identifier.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4418
     always:
       - guard: passwordOff
         target: allowedMethodsOffered
         say: 'the realm allows no password: the round goes on with the methods it allows'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4833
       - target: takingIdentifier
         say: 'the realm allows the password'
 
@@ -620,6 +684,7 @@ states:
       From the request's login_hint, else from the answer: an identifier answer, or the login_hint of a password
       answer. It is checked (an email address of at most 254 bytes) and normalised. The first one is fixed for the
       transaction; a different one later ends it. No account is read here.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4750
     always:
       - guard: malformedAnswer
         target: answerRefused
@@ -627,21 +692,25 @@ states:
         say: >-
           the answer's login_hint is not an identifier (an email address of at most 254 bytes); nothing is verified or
           counted
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4730
       - guard: identifierMismatch
         target: ended
         effect: [auditByHmac, waitFloor]
         say: >-
           the round brings another identifier than the one the transaction holds, or the request's and the answer's
           differ: the transaction ends, and subject_mismatch is audited under the identifier HMAC
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4765
       - guard: noIdentifier
         target: offeringIdentifier
         effect: [waitFloor]
         say: >-
           no identifier is held and the round brings none; a password answer is ignored, with no verification and no
           failure counted, and the floor is waited out
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4827
       - target: choosingFirstFactor
         effect: [holdIdentifier]
         say: 'the transaction holds the identifier'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4760
 
   choosingFirstFactor:
     title: Pick the first factor (rule 7)
@@ -649,13 +718,16 @@ states:
       The password, required, with a passkey offered beside it where the transport serves webauthn_get
       (flows/core/passkey; ADR-017 Decision 4: the same password-required shape for every account). An answer is
       verified only when its step is the one the engine asks for next: here, a password answer.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4988
     always:
       - guard: passwordAnswered
         target: reservingAttempt
         say: 'the round answers the password step, the one the engine asks for'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5001
       - target: offeringPassword
         effect: [waitFloor]
         say: 'the round answered the identifier, or nothing; the floor is waited out'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5000
 
   reservingAttempt:
     title: Reserve the attempt on the ladder
@@ -663,6 +735,7 @@ states:
       The ladder hook of PRO-12, keyed on the identifier HMAC whether or not an account holds it: one atomic operation
       reads the wait, refuses an attempt inside it, and otherwise counts the attempt as a failure until it settles. A
       store error refuses the round before the password is checked.
+    source: libs/server/sign-in-engine/src/lib/steps/password.ts:177
     invoke: { external: ladder }
     on:
       DONE:
@@ -672,6 +745,7 @@ states:
           say: >-
             the identifier is inside a wait: the round is refused, neither verified nor counted, and audited under the
             identifier HMAC
+          source: libs/server/sign-in-engine/src/lib/steps/password.ts:187
         - target: readingAccount
           effect: [reserveAttempt]
           say: 'the attempt is reserved'
@@ -686,6 +760,7 @@ states:
       Its user, its enabled flag, whether its primary identity is proven, and its password. Nothing more, so an
       account that exists costs and risks one read more than none, and nothing about it reaches the answer before a
       factor succeeds.
+    source: libs/server/sign-in-engine/src/lib/steps/password.ts:195
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -705,8 +780,9 @@ states:
       hash costs that hash's own time instead, so timing tells that it exists until the hash is replaced or retired
       (#1342, a known limit). Every refusal is the same: the password step
       again with invalid_credentials. A disabled user is refused after its password checked out, and nothing about it
-      changes. An unverified account's right password proves it under the realm's gate, where a code can arrive: rule 8
-      verifies its address. A right password is then checked against the realm's breach list, when it names one.
+      changes. A right password is then checked against the realm's breach list, when it names one, and only after that
+      is an unverified account refused where the gate asks for a code that cannot arrive.
+    source: libs/server/sign-in-engine/src/lib/steps/password.ts:218
     always:
       - guard: noUsablePassword
         target: passwordRefused
@@ -714,32 +790,37 @@ states:
         say: >-
           no usable password: the dummy hash is verified, the attempt settles as a failure, invalid_credentials is
           audited under the identifier HMAC, and the floor is waited out
+        source: libs/server/sign-in-engine/src/lib/steps/password.ts:208
       - guard: wrongPassword
         target: passwordRefused
         effect: [verifyHash, auditByHmac, waitFloor]
         say: 'the password is wrong; the attempt settles as a failure, audited under the identifier HMAC'
+        source: libs/server/sign-in-engine/src/lib/steps/password.ts:255
       - guard: userDisabled
         target: passwordRefused
         effect: [verifyHash, auditByHmac, waitFloor]
         say: >-
           the password is right and the user is disabled: refused like a wrong password, audited as account_disabled
           under the identifier HMAC; no subject is fixed and the user is not changed
+        source: libs/server/sign-in-engine/src/lib/steps/password.ts:258
       - guard: weakHash
         target: replacingWeakHash
         effect: [verifyHash]
         say: >-
           the password is right and its hash is weaker than the server's own: the attempt settles as a success, and
           the hash is replaced first
+        source: libs/fastify/plugins/sign-in-engine/src/lib/password-rehash.ts:68
       - guard: breachListChecked
         target: checkingBreachList
         effect: [verifyHash]
         say: "the password is right: the attempt settles as a success, and the realm's breach list is checked"
-      - target: readingProvenAccount
-        effect: [verifyHash, fixSubject]
+        source: libs/server/sign-in-engine/src/lib/steps/password.ts:288
+      - target: fixingSubject
+        effect: [verifyHash]
         say: >-
-          the password is right and the realm checks no breach list: the attempt settles as a success, the subject is
-          fixed, auth_time is now, and the step is audited with the user as its subject; nothing is checked or sent
-          anywhere
+          the password is right and the realm checks no breach list: the attempt settles as a success; nothing is
+          checked or sent anywhere
+        source: libs/server/sign-in-engine/src/lib/steps/password.ts:288
 
   replacingWeakHash:
     title: Replace a hash weaker than the server's own (#1342)
@@ -750,26 +831,29 @@ states:
       sign-ins at once one replaces it, and a password changed meanwhile stays. The replacement writes one
       user.password_rehashed event in the same transaction, which names the old format and holds no hash. The answer
       waits for it and never depends on it.
+    source: libs/fastify/plugins/sign-in-engine/src/lib/password-rehash.ts:77
     invoke: { external: passwordRehash }
     on:
       DONE:
         - guard: breachListChecked
           target: checkingBreachList
           say: "the hash is replaced, or was already: the realm's breach list is checked"
-        - target: readingProvenAccount
-          effect: [fixSubject]
-          say: 'the hash is replaced, or was already, and the realm checks no breach list: the subject is fixed'
+          source: libs/server/sign-in-engine/src/lib/steps/password.ts:288
+        - target: fixingSubject
+          say: 'the hash is replaced, or was already, and the realm checks no breach list'
+          source: libs/server/sign-in-engine/src/lib/steps/password.ts:288
       FAIL.store:
         - guard: breachListChecked
           target: checkingBreachList
           say: >-
             the hash cannot be computed or stored: the failure is reported, the old hash stays for the next sign-in to
             replace, and the breach list is checked
-        - target: readingProvenAccount
-          effect: [fixSubject]
+          source: libs/server/sign-in-engine/src/lib/steps/password.ts:156
+        - target: fixingSubject
           say: >-
             the hash cannot be computed or stored: the failure is reported, the old hash stays for the next sign-in to
-            replace, and the subject is fixed all the same
+            replace, and the sign-in goes on all the same
+          source: libs/server/sign-in-engine/src/lib/steps/password.ts:156
 
   checkingBreachList:
     title: Check the right password against the realm's breach list
@@ -777,28 +861,56 @@ states:
       Only now, once the password proved the account: QAuth keeps only its hash, so the check runs when the person
       types the password. The SHA-1 of the password against the operator's local list, or its first five hex
       characters to the operator's k-anonymity range host through the egress client; nothing else of the password
-      leaves the server. A check that fails never blocks the sign-in: it is counted on the metric, recorded in the
-      audit log, and the sign-in goes on as for a password that is not listed.
+      leaves the server. A check that fails never blocks the sign-in: it is counted on the metric, and recorded in the
+      audit log once the password proved the account, and the sign-in goes on as for a password that is not listed.
+    source: libs/server/sign-in-engine/src/lib/steps/password.ts:288
     invoke: { external: breachList }
     on:
       DONE:
         - guard: passwordListed
-          target: readingProvenAccount
-          effect: [fixSubject, holdBreached]
-          say: >-
-            the password is listed: the subject is fixed, and the transaction holds that the password must be replaced
-            before the sign-in completes
+          target: fixingSubject
+          say: 'the password is listed'
         - guard: "breachList == 'notListed'"
-          target: readingProvenAccount
-          effect: [fixSubject]
-          say: 'the password is not on the list: the subject is fixed'
+          target: fixingSubject
+          say: 'the password is not on the list'
       FAIL.lookup:
         guard: breachCheckFailed
+        target: fixingSubject
+        say: 'the list is not loaded or configured, or the lookup fails: the sign-in goes on as for one not on the list'
+
+  fixingSubject:
+    title: Fix the account the password proved as the transaction's subject
+    description: >-
+      The password proved an enabled account. Under the realm's gate an unverified one goes on only where a code can
+      arrive (#1051; ADR-017, amended 2026-11-08): rule 8 then verifies its address. Where none can, the round is
+      refused like a wrong password, so no page asks for a code nobody can have.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1931
+    always:
+      - guard: verificationDue and noMail
+        target: passwordRefused
+        effect: [auditByHmac, waitFloor]
+        say: >-
+          the address is not proved, the gate is on and no code can arrive: refused with invalid_credentials, audited
+          as account_not_verified under the identifier HMAC; no subject is fixed
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1937
+      - guard: passwordListed
+        target: readingProvenAccount
+        effect: [fixSubject, holdBreached]
+        say: >-
+          the password is on the breach list: the subject is fixed, and the transaction holds that the password must
+          be replaced before the sign-in completes
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1965
+      - guard: breachCheckFailed
         target: readingProvenAccount
         effect: [fixSubject, recordBreachFailure]
         say: >-
-          the list is not loaded or configured, or the lookup fails: the failure is counted and audited, and the
-          subject is fixed as for a password not on the list
+          the breach list could not be checked: the subject is fixed as for a password not on the list, and the
+          failure is audited after the step
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1970
+      - target: readingProvenAccount
+        effect: [fixSubject]
+        say: 'the subject is fixed, auth_time is now, and the step is audited with the user as its subject'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1945
 
   readingProvenAccount:
     title: Read the whole account the password proved
@@ -806,6 +918,7 @@ states:
       Every factor bound to it, disabled ones included, whether it holds an admin role in the realm, and its pending
       required actions: what the downgrade rule, the MFA policy and the forced update need, read only once a factor
       proved the account.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5021
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -822,27 +935,42 @@ states:
     description: >-
       The downgrade rule: the transaction must prove the account's strongest bound factor (a passkey above a password),
       and a disabled factor still counts as bound; a factor bound after a password-only sign-in does not while it is
-      new (#1064), though the MFA policy reads every factor. Then the MFA policy just read: when it requires a second factor, the
-      transaction's amr must carry mfa, and an account with no usable second factor gets the set-up step, never a
-      code. Then an address not proved yet is verified inline, before a second factor the account has is asked for
-      (ADR-017 Decision 4, rule 8). flows/core/passkey draws the passkey the first rule asks for; the second factor the
-      MFA policy asks for is a later issue's (#653), and until it exists the engine answers a redirect.
+      new (#1064), though the MFA policy reads every factor. Then a TOTP the account holds, which it owes whatever the
+      policy says, a new one excepted. Then the MFA policy just read: when it requires a second factor, the
+      transaction's amr must carry mfa, and an account with none gets the set-up step, never a code. flows/core/passkey
+      draws the passkey the first rule asks for, and flows/core/totp the code and the set-up of the others, each with
+      the address verified first. With none of them owed, an address not proved yet is verified inline under the
+      realm's gate (ADR-017 Decision 8, amended 2026-11-08).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5926
     always:
       - guard: passkeyBound
         target: passkeyOwed
         effect: [waitFloor]
         say: 'the account has a passkey bound: the password does not complete the sign-in'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6003
+      - guard: secondFactorBound
+        target: secondFactorOwed
+        effect: [waitFloor]
+        say: 'the account holds a TOTP: its code is owed after the password, whatever the MFA policy says'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6026
       - guard: mfaRequired
-        target: redirected
+        target: secondFactorOwed
         effect: [waitFloor]
         say: >-
-          the policy requires a second factor, and no second-factor step exists yet (#653): the set-up step, which a
-          later issue builds, and never a code
-      - guard: unverified
+          the policy requires a second factor: a new one the account holds is asked for, and an account with none
+          sets one up, never a code in its place
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6100
+      - guard: verificationDue
         target: verifyingAccount
-        say: "the account's address is not proved yet: it is verified inline"
+        say: "the account's address is not proved yet and the gate is on: it is verified inline"
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6227
+      - guard: unverified
+        target: checkingPasswordUpdate
+        say: 'the gate is off: the account goes on unverified, and no code is mailed'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3066
       - target: checkingPasswordUpdate
         say: 'every factor the sign-in needs is proved'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6161
 
   verifyingAccount:
     title: Verify the account's address with an emailed code
@@ -850,6 +978,7 @@ states:
       flows/core/account-verification, round by round: a 6-digit code mailed to the transaction's identifier through
       the send caps, asked for with the email_code step and the purpose verify_account. A right code marks the
       address verified and adds no amr value; the sign-in then goes on with the rules after it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6228
     invoke: { flow: core.account-verification }
     on:
       DONE:
@@ -859,15 +988,18 @@ states:
       FAIL.throttled:
         target: verificationThrottled
         effect: [waitFloor]
-        say: "the send caps or the email-code ladder's wait refuse the round"
+        say: "the send caps, the limiters or the email-code ladder's wait refuse the round"
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2977
       FAIL.ended:
         target: verificationEnded
         effect: [waitFloor]
         say: 'the fifth wrong code burned the code, or the account changed: the transaction ends'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3013
       FAIL.invalid:
         target: answerRefused
         effect: [waitFloor]
         say: 'the code is not of the offered length'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2943
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -879,23 +1011,26 @@ states:
       After every factor the sign-in needs and the address verified, before any session or code: the password the
       person typed is on the realm's breach list, or the account holds an update_password required action. The person
       then chooses a new password, and the password alone never sets one (ADR-017 Decision 4 rule 8, decided
-      2026-10-23): a second factor the account has comes first, and on an account whose only factor is its password a
-      code mailed to its address. A code this transaction already took for that mailbox, to verify its address, counts:
+      2026-10-23): a second factor the account has came first, above, and on an account whose only factor is its
+      password a code mailed to its address does. Where no code can arrive, nothing proves the mailbox, so the update
+      is not offered and the sign-in does not complete (#1051). A code this transaction already took for that mailbox, to verify its address, counts:
       no second code is mailed.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6234
     always:
       - guard: updateDue and mailboxShown
         target: offeringNewPassword
         effect: [waitFloor]
         say: 'the code that verified the address in this transaction proved the mailbox: the new password is asked for'
-      - guard: updateDue and secondFactorBound
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5178
+      - guard: updateDue and noMail
         target: redirected
         effect: [waitFloor]
-        say: >-
-          the account has a second factor: it is asked for before the update; until the TOTP step exists (#653), the
-          engine answers a redirect
+        say: "the password is the account's only factor and no code can arrive: a redirect, with nothing mailed"
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5172
       - guard: updateDue
         target: confirmingMailbox
         say: "the password is the account's only factor: a code is mailed to its address first, as a reset asks"
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5168
       - target: completed
         effect: [waitFloor]
         say: 'no update is due: every rule is met'
@@ -906,24 +1041,29 @@ states:
       The code rounds of flows/core/account-verification, with the purpose recovery and 8 digits, as a reset asks for
       one: the send caps, the email-code ladder, the 10 minutes, the burn at the 5th wrong answer. A right code proves
       the mailbox and adds no amr value; without it no new password is asked for, and no session or code is issued.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5175
     invoke: { flow: core.account-verification }
     on:
       DONE:
         target: offeringNewPassword
         effect: [proveMailbox, waitFloor]
         say: 'the code is right: the mailbox is proved, and the new password is asked for'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5178
       FAIL.throttled:
         target: verificationThrottled
         effect: [waitFloor]
-        say: "the send caps or the email-code ladder's wait refuse the round"
+        say: "the send caps, the limiters or the email-code ladder's wait refuse the round"
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2977
       FAIL.ended:
         target: verificationEnded
         effect: [waitFloor]
         say: 'the fifth wrong code burned the code, or the account changed: the transaction ends'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3013
       FAIL.invalid:
         target: answerRefused
         effect: [waitFloor]
         say: 'the code is not of the offered length'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2943
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -934,11 +1074,13 @@ states:
     description: >-
       The one password policy (ADR-017 Decision 8, #634): the length as typed, NFC, the realm's minimum length, the
       whole-password blocklist with the address and the service and realm names as context words, and the score floor.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3185
     always:
       - guard: newPasswordRejected
         target: newPasswordRefused
         effect: [waitFloor]
         say: 'the policy refuses it: the step again with password_rejected and its reasons, audited under the subject'
+        source: libs/server/sign-in-engine/src/lib/new-password.ts:139
       - target: checkingNewBreachList
         say: 'the policy accepts it'
 
@@ -946,8 +1088,9 @@ states:
     title: Check the new password against the realm's breach list
     description: >-
       The same check as the presented password's, on the new password in NFC, when the realm names a source. A listed
-      one is refused as blocklisted. A check that fails accepts it: counted on the metric and recorded in the audit
-      log.
+      one is refused as blocklisted, and so, after the check, is the password the account has now. A check that fails
+      accepts it: counted on the metric, and recorded in the audit log once the password is written.
+    source: libs/server/sign-in-engine/src/lib/new-password.ts:146
     invoke: { external: breachList }
     on:
       DONE:
@@ -955,14 +1098,23 @@ states:
           target: newPasswordRefused
           effect: [waitFloor]
           say: 'the new password is listed: refused as blocklisted, audited under the subject'
+          source: libs/server/sign-in-engine/src/lib/new-password.ts:151
+        - guard: newPasswordCurrent
+          target: newPasswordRefused
+          effect: [waitFloor]
+          say: >-
+            it is the password the account has now: refused as blocklisted, audited as password_rejected under the
+            subject, since it would change nothing
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3192
         - guard: "newPassword == 'accepted'"
           target: writingPassword
           say: 'the new password is not on the list, or the realm checks none'
+          source: libs/server/sign-in-engine/src/lib/new-password.ts:158
       FAIL.lookup:
-        guard: "newPassword == 'checkFailed'"
+        guard: newPasswordUnchecked
         target: writingPassword
-        effect: [recordBreachFailure]
-        say: 'the check fails: counted and audited, and the new password is accepted'
+        say: 'the check fails: counted on the metric, and the new password is accepted'
+        source: libs/server/sign-in-engine/src/lib/new-password.ts:162
 
   writingPassword:
     title: Replace the password and clear the required action
@@ -974,16 +1126,26 @@ states:
       no amr value, and is audited as passed under the subject. After the commit every other sign-in in progress and
       every browser session of the account ends, while this transaction goes on, and the account's contact address is
       mailed that the password changed.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5183
     invoke: { external: passwordUpdates }
     on:
       DONE:
-        target: completed
-        effect: [updatePassword, waitFloor]
-        say: 'the password is replaced: every rule is met'
+        - guard: newPasswordUnchecked
+          target: completed
+          effect: [updatePassword, recordBreachFailure, waitFloor]
+          say: >-
+            the password is replaced, and only then is the breach-list check that failed audited, after the step: every
+            rule is met
+          source: libs/server/sign-in-engine/src/lib/engine.ts:3209
+        - target: completed
+          effect: [updatePassword, waitFloor]
+          say: 'the password is replaced: every rule is met'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5194
       FAIL.ended:
         target: verificationEnded
         effect: [waitFloor]
         say: 'the account was disabled or lost its password credential since the read: nothing is written'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5215
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -995,15 +1157,18 @@ states:
     title: Ask for the identifier
     description: >-
       The same for everyone: no account was read. Try another way offers nothing before a factor succeeds but what
-      this first step offers every account: here, the realm's upstream identity providers (#639), the register marker
-      while the switch's gate holds (#1079), and nothing otherwise.
+      this first step offers every account: here, a passkey where the realm starts at the identifier
+      (signIn.passkeyFirst off), the realm's upstream identity providers (#639), a recovery code on the hosted pages
+      (#655), and the register marker while the switch's gate holds (#1079).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4933
     response:
       kind: step
       body:
         current: { step: identifier, params: {} }
         alternatives: >-
-          upstream, with the realm's providers, while it shows any (#639); register, last, while the switch's gate
-          holds (#1079); none otherwise
+          webauthn_get, while the realm allows passkeys and the transport serves the step (#1504); upstream, with the
+          realm's providers, while it shows any (#639); recovery_code, on the hosted pages, while the realm allows
+          passkeys (#655); register, last, while the switch's gate holds (#1079)
         personal: {}
     on:
       ROUND:
@@ -1034,18 +1199,22 @@ states:
         guard: providersListed
         target: providerPicked
         say: "the person picks one of the realm's upstream identity providers (#639)"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1843
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4926
 
   offeringPassword:
     title: Ask for the password
     description: >-
-      The same for every account the identifier may name, and for none: no account was read. The personal data is
-      the identifier as the person gave it, normalised.
+      The same for every account the identifier may name, and for none: no account was read. Beside it, alike for
+      every account, a passkey (flows/core/passkey) and a reset (#642), the reset only where a code can arrive. The
+      personal data is the identifier as the person gave it, normalised.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4995
     response:
       kind: step
       body:
         current: { step: password, params: {} }
-        alternatives: []
+        alternatives: >-
+          webauthn_get, while the realm allows passkeys and the transport serves the step; password_reset, last, while
+          the client may reset, the request asks for no fresh sign-in and a code can arrive (#642)
         personal: { identifier: "the transaction's identifier" }
     on:
       ROUND:
@@ -1078,11 +1247,14 @@ states:
     description: >-
       The same answer for an unknown identifier, a wrong password, a passkey-only account, a disabled password and a
       disabled user, in body and in timing.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2026
     response:
       kind: step
       body:
         current: { step: password, params: {}, error: invalid_credentials }
-        alternatives: []
+        alternatives: >-
+          webauthn_get, while the realm allows passkeys and the transport serves the step; password_reset, last, while
+          the client may reset, the request asks for no fresh sign-in and a code can arrive (#642)
         personal: { identifier: "the transaction's identifier" }
     on:
       ROUND:
@@ -1111,6 +1283,7 @@ states:
     description: >-
       The new_password step with the purpose update_required, the realm's minimum length and the longest password
       accepted; the personal data is the transaction's identifier. No session and no code is issued before it is set.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3178
     response:
       kind: step
       body:
@@ -1135,12 +1308,14 @@ states:
         target: methodTurnedOff
         effect: [newRound, turnPasswordOff, waitFloor]
         say: 'the realm turned the password off since: the next round, whatever it answers, ends the transaction'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4225
 
   newPasswordRefused:
     title: Ask for a new password again
     description: >-
       The same step with password_rejected and the reasons: too_short, too_long, blocklisted (a whole dictionary or
       context word, or a password on the realm's breach list) or too_weak.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3175
     response:
       kind: step
       body:
@@ -1167,6 +1342,7 @@ states:
         target: methodTurnedOff
         effect: [newRound, turnPasswordOff, waitFloor]
         say: 'the realm turned the password off since: the next round, whatever it answers, ends the transaction'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:4225
 
   # Exits
 
@@ -1177,6 +1353,7 @@ states:
       The transport mints the session (the Interaction API) or the code (the FiPA endpoint) from what the engine
       returns; the engine itself writes nothing to the account. The transaction ends with it, so nothing completes
       twice.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6383
     response:
       kind: complete
       body:
@@ -1192,6 +1369,7 @@ states:
     description: >-
       The pick is a round of its own, past the policy and the limiters as any other; the provider's start, its callback
       and how the sign-in goes on from there are drawn by federation.upstream-sign-in.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2198
     response:
       kind: upstream
       body: { next: 'federation.upstream-sign-in, from resolvingProvider' }
@@ -1202,6 +1380,7 @@ states:
     description: >-
       The downgrade rule, drawn by flows/core/passkey: webauthn_get next, a recovery code beside it on the hosted
       pages, or a redirect where no step of it can be served. The password alone never completes the sign-in.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6206
     response:
       kind: continue
       body: { next: 'flows/core/passkey, from afterFirstFactor' }
@@ -1216,10 +1395,13 @@ states:
       (signIn.passkeyFirst off). A transport that can serve none of them is answered a redirect
       (step_not_available); the hosted pages keep the identifier step, where the wallet's own sign-in is offered. A
       reset is refused, and a registration is offered a passkey alone (flows/core/password-reset, flows/core/sign-up).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4050
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4904
     response:
       kind: continue
-      body: { next: "the first step of the realm's allowed methods, from rule 6; else a redirect" }
+      body:
+        {
+          next: "the first step of the realm's allowed methods, from rule 6; else a redirect",
+        }
 
   methodTurnedOff:
     type: final
@@ -1228,18 +1410,37 @@ states:
       Before any other rule of the round, whatever the transaction still owes: nothing it proved with that method signs
       anyone in. Audited as method_not_allowed under the subject. The Interaction API starts the sign-in again at its
       first step, with the methods the realm allows now and the notice expired.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:3537
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4225
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: method_not_allowed }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: method_not_allowed,
+        }
+
+  secondFactorOwed:
+    type: final
+    title: Ask for the account's second factor, or set one up
+    description: >-
+      Drawn by flows/core/totp: the code of the TOTP the account holds, a recovery code beside it on the hosted pages,
+      or the set-up of a first one, each after the inline verification of an address not proved yet under the gate; or
+      a redirect where the transport serves no such step. A new passkey the policy asks for (#1064) is
+      flows/core/passkey's. The password alone never completes the sign-in.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6206
+    response:
+      kind: continue
+      body: { next: 'flows/core/totp, from afterFirstFactor' }
 
   redirected:
     type: final
     title: Continue elsewhere
     description: >-
-      A rule after the first factor needs a step that does not exist yet or that the transport cannot serve, the forced
-      update's included. The FiPA endpoint answers redirect_to_web; the Interaction API ends the interaction. The
+      The forced update needs a step the transport cannot serve, or a code mailed to an address where no mail can
+      arrive. The FiPA endpoint answers redirect_to_web; the Interaction API ends the interaction. The
       transaction ends with it, and nothing is minted.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5173
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -1251,20 +1452,30 @@ states:
       One subject per transaction: a different identifier, or a factor of another user once one is proven, ends it.
       The transport discards it; the FiPA endpoint answers invalid_session. The Interaction API starts the sign-in
       again at its first step, with the notice subject_mismatch (#1081).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:514
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4744
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
+      body:
+        {
+          reason: transaction_ended,
+          transaction: null,
+          cause: subject_mismatch,
+        }
 
   verificationThrottled:
     type: final
-    title: Refuse a round of the inline verification for the send caps or the email-code ladder
+    title: Refuse a round of an emailed code for the send caps, the limiters or the email-code ladder
     description: >-
-      The same 429 for every address at the send caps; inside the email-code ladder's wait the answer is neither
-      compared nor counted. The transaction and a code it holds stay.
+      The same 429 for every address at the send caps; past a limit of the limiters or inside the email-code ladder's
+      wait the answer is neither compared nor counted. The transaction and a code it holds stay.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2889
     response:
       kind: refused
-      body: { reason: throttled, retryAfterSeconds: "the send cap's or the email-code ladder's" }
+      body:
+        {
+          reason: throttled,
+          retryAfterSeconds: "the send cap's, the limiter's or the email-code ladder's",
+        }
 
   verificationEnded:
     type: final
@@ -1274,7 +1485,7 @@ states:
       again; the email-code ladder counts on across transactions. The first step's read carries the notice
       code_burned for the fifth wrong code, subject_mismatch for an address that now names another account, and
       expired for a disabled account (#1081): no notice says what became of an account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:514
+    source: libs/server/sign-in-engine/src/lib/engine.ts:3116
     response:
       kind: refused
       body:
@@ -1288,6 +1499,7 @@ states:
     description: >-
       Audited as rate_limited, under the identifier HMAC when the transaction holds one and naming nobody otherwise. The
       transaction stays as far as the round took it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4252
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the limiter's" }
@@ -1298,6 +1510,7 @@ states:
     description: >-
       The same answer for every identifier inside a wait, held by an account or not. Neither verified nor counted; the
       transaction stays as far as the round took it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2036
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the ladder's" }
@@ -1307,6 +1520,7 @@ states:
     title: Refuse the round for the request checks
     description: >-
       Audited as request_refused, under the identifier HMAC when the transaction holds one and naming nobody otherwise.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4268
     response:
       kind: refused
       body:
@@ -1322,6 +1536,7 @@ states:
       is refused with captcha_failed and a new puzzle, and counted as a failed round on the limiters, so a stream of
       wrong answers meets the hard 429. A provider that cannot check an answer refuses the round (unavailable). The
       answer, captcha_token, is never logged or audited.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4629
     response:
       kind: step
       body:
@@ -1339,6 +1554,7 @@ states:
       time, and runs the registration's rules in this same round, from its gate (flows/core/sign-up): the bot
       challenge first where the realm or the client requires one, then the address step with the sign_in marker
       beside it. The held request is unchanged, so the interaction ends in a code for it, as prompt=create's does.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4321
     response:
       kind: continue
       body:
@@ -1350,6 +1566,7 @@ states:
     description: >-
       A fault of the request, audited as invalid_answer (under the identifier HMAC when the transaction holds one); the
       transaction stays as far as the round took it. So is a register marker the round can no longer take (#1079).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1521
     response:
       kind: refused
       body: { reason: invalid_answer }
@@ -1360,6 +1577,7 @@ states:
     description: >-
       The policy, the ladder or the account directory cannot be read: the round is refused before any credential is
       checked (fail closed), and the transaction stays as far as the round took it.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1278
     response:
       kind: refused
       body: { reason: unavailable }
@@ -1392,11 +1610,14 @@ assertions:
       account the identifier may name, and for none; login_hint changes it for no account
   - id: no-completion-without-a-usable-enabled-account
     never: >-
-      state == 'completed' and (noUsablePassword or wrongPassword or userDisabled or (unverified and not
+      state == 'completed' and (noUsablePassword or wrongPassword or userDisabled or (verificationDue and not
       addressVerified))
     say: >-
-      A sign-in completes only for an enabled account, its right password and a verified address, whatever
-      REQUIRE_VERIFIED_ACCOUNT says
+      A sign-in completes only for an enabled account and its right password, and, while REQUIRE_VERIFIED_ACCOUNT is
+      on, a verified address (ADR-017 Decision 8, amended 2026-11-08)
+  - id: no-code-where-none-can-arrive
+    never: "noMail and state in ['verifyingAccount', 'confirmingMailbox']"
+    say: 'No emailed code is asked for where no mail can arrive (#1051)'
   - id: disabled-user-never-gets-a-subject
     never: "subjectFixed and account == 'disabled'"
     say: 'A disabled user is answered as a wrong password: no subject is fixed, so no transport mints anything for it'
@@ -1435,13 +1656,13 @@ assertions:
       A round that brings another identifier than the one the transaction holds ends it, and the end is audited as
       subject_mismatch
   - id: no-completion-below-the-strongest-factor
-    never: "state == 'completed' and (passkeyBound or mfaRequired)"
+    never: "state == 'completed' and (passkeyBound or secondFactorBound or mfaRequired)"
     say: >-
       A sign-in never completes below the account's strongest bound factor, a disabled one included, or without the
-      second factor the policy requires
+      second factor it holds or the policy requires
   - id: every-round-waits-the-floor
     never: >-
-      state in ['offeringIdentifier', 'offeringPassword', 'passwordRefused', 'completed', 'redirected', 'ended', 'throttled', 'lockedOut',
+      state in ['offeringIdentifier', 'offeringPassword', 'passwordRefused', 'completed', 'redirected', 'secondFactorOwed', 'ended', 'throttled', 'lockedOut',
       'requestRefused', 'botChallengeDue', 'answerRefused', 'unavailable', 'verificationThrottled',
       'verificationEnded', 'offeringNewPassword', 'newPasswordRefused', 'methodTurnedOff'] and not floorWaited
     say: >-
@@ -1460,11 +1681,13 @@ assertions:
     never: "state in ['offeringNewPassword', 'newPasswordRefused', 'writingPassword'] and not mailboxShown"
     say: >-
       A new password is asked for only after a proof beyond the password: here, a code that proved the account's
-      mailbox in this transaction; a second factor the account has is asked for first and, until its step exists,
-      answers a redirect
+      mailbox in this transaction; a second factor the account has is asked for first (flows/core/totp)
   - id: the-new-password-passes-the-checks
-    never: "passwordUpdated and newPassword in ['rejected', 'listed']"
-    say: "A new password the policy refuses or the realm's breach list holds is never written"
+    never: "passwordUpdated and newPassword in ['rejected', 'listed', 'current']"
+    say: "A new password the policy refuses, the realm's breach list holds or the account has already is never written"
+  - id: an-unchecked-new-password-is-recorded
+    never: 'passwordUpdated and newPasswordUnchecked and not breachFailureRecorded'
+    say: 'A new password written without its breach-list check is recorded in the audit log'
   - id: a-failed-check-never-blocks
     never: "breachCheckFailed and state in ['passwordRefused', 'lockedOut'] and subjectFixed"
     say: >-

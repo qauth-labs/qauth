@@ -16,15 +16,22 @@ const TOKEN = 'dG9rZW4tb2YtMzItcmFuZG9tLWJ5dGVzLW9mLWEtbGluaw';
 function run(url: string): void {
   window.history.replaceState({ kept: true }, '', url);
   document.body.innerHTML = renderToString(
-    createElement(I18nProvider, { locale: 'en', children: createElement(AdminEnrolmentPage) })
+    createElement(I18nProvider, {
+      locale: 'en',
+      children: createElement(AdminEnrolmentPage),
+    })
   );
   new Function(SOURCE)();
 }
 
-const form = () => document.querySelector('form[data-enrolment-start]') as HTMLFormElement;
-const token = () => (form().elements.namedItem('token') as HTMLInputElement).value;
-const missing = () => document.querySelector('[data-enrolment-missing]') as HTMLElement;
-const noScript = () => document.querySelector('[data-enrolment-no-script]') as HTMLElement;
+const form = () =>
+  document.querySelector('form[data-enrolment-start]') as HTMLFormElement;
+const token = () =>
+  (form().elements.namedItem('token') as HTMLInputElement).value;
+const missing = () =>
+  document.querySelector('[data-enrolment-missing]') as HTMLElement;
+const noScript = () =>
+  document.querySelector('[data-enrolment-no-script]') as HTMLElement;
 
 afterEach(() => {
   document.body.innerHTML = '';

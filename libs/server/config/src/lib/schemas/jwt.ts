@@ -12,14 +12,21 @@ function readKeyFromFile(filePath: string): string {
   } catch (error) {
     if (error instanceof Error) {
       if ('code' in error && error.code === 'ENOENT') {
-        throw new Error(`JWT key file not found: ${filePath}`, { cause: error });
+        throw new Error(`JWT key file not found: ${filePath}`, {
+          cause: error,
+        });
       }
       if ('code' in error && error.code === 'EACCES') {
-        throw new Error(`Permission denied reading JWT key file: ${filePath}`, { cause: error });
+        throw new Error(`Permission denied reading JWT key file: ${filePath}`, {
+          cause: error,
+        });
       }
-      throw new Error(`Failed to read JWT key file ${filePath}: ${error.message}`, {
-        cause: error,
-      });
+      throw new Error(
+        `Failed to read JWT key file ${filePath}: ${error.message}`,
+        {
+          cause: error,
+        }
+      );
     }
     throw error;
   }
@@ -205,15 +212,24 @@ export const jwtEnvSchema = z
   .transform((data) => {
     // Resolve the OPTIONAL private key: prefer file path, fallback to direct key.
     // Undefined when unconfigured: the key store holds the realm's keys.
-    const privateKey = resolveKey(data.JWT_PRIVATE_KEY, data.JWT_PRIVATE_KEY_PATH);
+    const privateKey = resolveKey(
+      data.JWT_PRIVATE_KEY,
+      data.JWT_PRIVATE_KEY_PATH
+    );
 
     // Resolve public key: prefer file path, fallback to direct key
     const publicKey = resolveKey(data.JWT_PUBLIC_KEY, data.JWT_PUBLIC_KEY_PATH);
 
     // Resolve the OPTIONAL RS256 key pair (#309). Undefined when unconfigured,
     // which keeps the server EdDSA-only (backward compatible).
-    const rs256PrivateKey = resolveKey(data.JWT_RS256_PRIVATE_KEY, data.JWT_RS256_PRIVATE_KEY_PATH);
-    const rs256PublicKey = resolveKey(data.JWT_RS256_PUBLIC_KEY, data.JWT_RS256_PUBLIC_KEY_PATH);
+    const rs256PrivateKey = resolveKey(
+      data.JWT_RS256_PRIVATE_KEY,
+      data.JWT_RS256_PRIVATE_KEY_PATH
+    );
+    const rs256PublicKey = resolveKey(
+      data.JWT_RS256_PUBLIC_KEY,
+      data.JWT_RS256_PUBLIC_KEY_PATH
+    );
 
     // Return resolved configuration
     return {

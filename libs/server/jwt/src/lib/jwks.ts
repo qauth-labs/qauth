@@ -1,4 +1,8 @@
-import { isMlDsaAlgorithm, type MlDsaAlgorithm, type MlDsaKey } from '@qauth-labs/core-crypto';
+import {
+  isMlDsaAlgorithm,
+  type MlDsaAlgorithm,
+  type MlDsaKey,
+} from '@qauth-labs/core-crypto';
 import { exportJWK } from 'jose';
 
 import type { KeyLike } from '../types/key-management';
@@ -87,7 +91,10 @@ const RSA_PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi'] as const;
  * @param kid - Optional stable key identifier; must be distinct from the EdDSA kid.
  * @returns Promise resolving to a public RSA JWK.
  */
-export async function exportRs256PublicJwk(publicKey: KeyLike, kid?: string): Promise<Rs256Jwk> {
+export async function exportRs256PublicJwk(
+  publicKey: KeyLike,
+  kid?: string
+): Promise<Rs256Jwk> {
   const raw = (await exportJWK(publicKey)) as Record<string, unknown>;
 
   // Fail closed: a private key would expose `d`/`p`/`q`/… here. Never publish it.
@@ -101,7 +108,9 @@ export async function exportRs256PublicJwk(publicKey: KeyLike, kid?: string): Pr
 
   const { n, e } = raw;
   if (typeof n !== 'string' || typeof e !== 'string') {
-    throw new Error('exportRs256PublicJwk requires an RSA public key with `n` and `e` members');
+    throw new Error(
+      'exportRs256PublicJwk requires an RSA public key with `n` and `e` members'
+    );
   }
 
   const jwk: Rs256Jwk = {
@@ -148,7 +157,10 @@ export interface AkpJwk extends Record<string, unknown> {
  * `/.well-known/jwks.json` (#246, #1198), its `alg` the key's own. NEVER
  * emits private key material — only the raw public key bytes.
  */
-export function exportMlDsaPublicJwk(publicKey: MlDsaKey, kid?: string): AkpJwk {
+export function exportMlDsaPublicJwk(
+  publicKey: MlDsaKey,
+  kid?: string
+): AkpJwk {
   if (!isMlDsaAlgorithm(publicKey.alg) || publicKey.kind !== 'public') {
     throw new Error('exportMlDsaPublicJwk requires a public ML-DSA key');
   }
@@ -186,7 +198,10 @@ export function exportMlDsaPublicJwk(publicKey: MlDsaKey, kid?: string): AkpJwk 
  * // { kty: 'OKP', crv: 'Ed25519', x: '...', use: 'sig', alg: 'EdDSA', kid: '2025-04' }
  * ```
  */
-export async function exportPublicJwk(publicKey: KeyLike, kid?: string): Promise<PublicJwk> {
+export async function exportPublicJwk(
+  publicKey: KeyLike,
+  kid?: string
+): Promise<PublicJwk> {
   const raw = await exportJWK(publicKey);
 
   // Defensive: `exportJWK` on a public key should never emit `d`, but we

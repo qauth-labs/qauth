@@ -1,4 +1,7 @@
-import { InvalidRealmHostError, normaliseRealmHost } from '@qauth-labs/shared-validation';
+import {
+  InvalidRealmHostError,
+  normaliseRealmHost,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -11,7 +14,10 @@ import { z } from 'zod';
  * Refuses the boot, naming the variable and the entry, when an entry cannot be
  * a realm host: a wildcard, a URL, white space inside a name, an empty label.
  */
-export function parseRealmEndpointHosts(raw: string, ctx: z.RefinementCtx): readonly string[] {
+export function parseRealmEndpointHosts(
+  raw: string,
+  ctx: z.RefinementCtx
+): readonly string[] {
   const hosts = new Set<string>();
   let valid = true;
   for (const entry of raw.split(',').map((value) => value.trim())) {

@@ -1,0 +1,60 @@
+# The approvals page of the admin console (#680) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm.
+# - A list the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+# - Cancelling, trying again and every other way through the page:
+#   apps/admin-console/src/routes/_signed-in/administration.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.approvals
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  operation: Change the realm policies
+  traceId: fake-trace-0001
+
+scenarios:
+  # The admin's own requests: one that waits for a second admin, and one that ran.
+  ownRequests:
+    given: { tab: mine, requests: ownPending, approvers: enough, blocked: none }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=twoApprovers&to=/approvals'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20approvals&status=401&code=unauthorized&to=/approvals'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20approvals&status=403&code=forbidden&to=/approvals'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20approvals&status=500&to=/approvals'
+
+states:
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+  # The requester's note is in the details, which open in place.
+  listing:
+    before:
+      - click: { css: main summary, nth: 0 } # a summary has no role
+
+nodes:
+  approvalsPage: { role: main }
+  requestList: { css: main section > ul } # it has no name, and the tabs are a list too
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  statusSelect:
+    {
+      role: combobox,
+      name: Status,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  cardOperation: { css: main dd, hasText: realms.policies.update } # the value beside its term
+  cardStatus:
+    { css: main dd, hasText: '/^(?:Waiting for approval|Withdrawn)$/' } # the value beside its term
+  cardRequester: { css: main dd, hasText: '(you)' } # the value beside its term
+  cardApprovals: { css: main dd, hasText: 1 of 2 } # the value beside its term
+  detailsTable:
+    skip: 'the fake realm renders no line for this request; the page test opens one that has lines'

@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The event emitter's module imports `config/env`, which validates required
@@ -22,7 +25,13 @@ import ssfRoutes from './index';
  */
 
 const REALM_ID = '0192a000-0000-7000-8000-000000000001';
-const EVENT_KEY = { kty: 'OKP', crv: 'Ed25519', x: 'event-x', alg: 'EdDSA', kid: 'event' };
+const EVENT_KEY = {
+  kty: 'OKP',
+  crv: 'Ed25519',
+  x: 'event-x',
+  alg: 'EdDSA',
+  kid: 'event',
+};
 
 const apps: FastifyInstance[] = [];
 
@@ -40,7 +49,9 @@ async function buildApp(
   apps.push(app);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  const getJwks = vi.fn(options.getJwks ?? (async () => ({ keys: [EVENT_KEY] })));
+  const getJwks = vi.fn(
+    options.getJwks ?? (async () => ({ keys: [EVENT_KEY] }))
+  );
   const requireJwt = vi.fn();
   app.decorate('ssf', {} as never);
   app.decorate('signer', { getJwks } as unknown as never);
@@ -66,7 +77,9 @@ describe('GET /ssf/jwks.json', () => {
     const res = await app.inject({ method: 'GET', url: '/ssf/jwks.json' });
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toBe('application/jwk-set+json; charset=utf-8');
+    expect(res.headers['content-type']).toBe(
+      'application/jwk-set+json; charset=utf-8'
+    );
     expect(res.headers['cache-control']).toBe('public, max-age=300');
     expect(res.json()).toEqual({ keys: [EVENT_KEY] });
     // The published SET keys, a next key included (#542).

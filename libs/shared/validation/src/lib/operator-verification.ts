@@ -19,9 +19,13 @@
  */
 
 /** The ways an operator verifies an account. The set may grow in a minor release. */
-export const OPERATOR_VERIFICATION_METHODS = ['operator', 'operator_cli'] as const;
+export const OPERATOR_VERIFICATION_METHODS = [
+  'operator',
+  'operator_cli',
+] as const;
 
-export type OperatorVerificationMethod = (typeof OPERATOR_VERIFICATION_METHODS)[number];
+export type OperatorVerificationMethod =
+  (typeof OPERATOR_VERIFICATION_METHODS)[number];
 
 /** The longest operating-system user name the CLI's form records. */
 export const OPERATOR_CLI_USER_MAX_LENGTH = 255;
@@ -58,10 +62,14 @@ export function operatorVerifiedBy(verifier: OperatorVerifier): string {
         ? 'operator_cli'
         : `operator_cli:${verifier.osUser}`;
   if (verifier.method === 'operator' && !UUID.test(verifier.accountId)) {
-    throw new TypeError('operatorVerifiedBy: the admin account id is not a UUID');
+    throw new TypeError(
+      'operatorVerifiedBy: the admin account id is not a UUID'
+    );
   }
   if (!OPERATOR_VERIFIED_BY_PATTERN.test(value)) {
-    throw new TypeError('operatorVerifiedBy: the operator cannot be recorded in this form');
+    throw new TypeError(
+      'operatorVerifiedBy: the operator cannot be recorded in this form'
+    );
   }
   return value;
 }
@@ -70,14 +78,17 @@ export function operatorVerifiedBy(verifier: OperatorVerifier): string {
  * The verifier `value`, a stored `users.operator_verified_by`, names, or
  * `null` when it is not one of the forms.
  */
-export function parseOperatorVerifiedBy(value: string): OperatorVerifier | null {
+export function parseOperatorVerifiedBy(
+  value: string
+): OperatorVerifier | null {
   if (!OPERATOR_VERIFIED_BY_PATTERN.test(value)) return null;
   if (value.startsWith('operator:')) {
     return { method: 'operator', accountId: value.slice('operator:'.length) };
   }
   return {
     method: 'operator_cli',
-    osUser: value === 'operator_cli' ? null : value.slice('operator_cli:'.length),
+    osUser:
+      value === 'operator_cli' ? null : value.slice('operator_cli:'.length),
   };
 }
 

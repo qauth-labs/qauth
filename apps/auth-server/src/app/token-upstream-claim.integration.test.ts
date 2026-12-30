@@ -38,7 +38,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { formAnswerTarget } from '../testing/leave-page';
-import { SESSION_COOKIE, sessionIdOfCookie } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionIdOfCookie,
+} from '../testing/session-cookie-value';
 import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
 
 /**
@@ -80,8 +83,14 @@ const ORIGIN = 'https://auth.example.com';
 const RP_ID = new URL(ORIGIN).hostname;
 const SCOPES = ['openid', 'email'];
 /** The relying party that routes to the provider, and a second one of the same browser. */
-const CLIENT = { id: 'upstream-claim-app', redirectUri: 'https://app.example.com/callback' };
-const OTHER = { id: 'upstream-claim-other', redirectUri: 'https://other.example.com/callback' };
+const CLIENT = {
+  id: 'upstream-claim-app',
+  redirectUri: 'https://app.example.com/callback',
+};
+const OTHER = {
+  id: 'upstream-claim-other',
+  redirectUri: 'https://other.example.com/callback',
+};
 const STATE = 'upstream-claim-state';
 
 const TYPE = 'oidc_corp';
@@ -224,8 +233,11 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
   }, 240_000);
 
   /** Boot the server with `extra` over the suite's environment, its egress through the test-only client. */
-  async function boot(extra: Record<string, string> = {}): Promise<BootedAuthServer> {
-    if (infra === undefined || jwt === undefined) throw new Error('no infrastructure');
+  async function boot(
+    extra: Record<string, string> = {}
+  ): Promise<BootedAuthServer> {
+    if (infra === undefined || jwt === undefined)
+      throw new Error('no infrastructure');
     return bootAuthServer(
       {
         ...baseEnvironment(infra, jwt),
@@ -260,7 +272,10 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     const config: UpstreamOidcConfigInput = {
       issuer: provider.issuer,
       clientId: UPSTREAM_CLIENT_ID,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: UPSTREAM_CLIENT_SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: UPSTREAM_CLIENT_SECRET,
+      },
     };
     await app.repositories.realmUpstreamProviders.create({
       realmId,
@@ -284,7 +299,11 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
       realmId,
       providerType: TYPE,
       externalSub: PERSON.sub,
-      credentialData: { kind: 'upstream', iss: provider.issuer, verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: provider.issuer,
+        verified: true,
+      },
     });
     for (const client of [CLIENT, OTHER]) {
       const row = await app.repositories.oauthClients.create({
@@ -303,7 +322,12 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
       });
       // A remembered consent: no consent step, and the code buys a refresh
       // token (a family) as well.
-      await app.repositories.oauthConsents.upsertGrant(realmId, userId, row.id, SCOPES);
+      await app.repositories.oauthConsents.upsertGrant(
+        realmId,
+        userId,
+        row.id,
+        SCOPES
+      );
     }
     serverLog.length = 0;
   }, 120_000);
@@ -315,11 +339,16 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
 
   /** `body`, with the server's warnings and errors of this test after it. */
   function withServerLog(body: string): string {
-    return serverLog.length === 0 ? body : `${body}\nserver log:\n${serverLog.join('')}`;
+    return serverLog.length === 0
+      ? body
+      : `${body}\nserver log:\n${serverLog.join('')}`;
   }
 
   /** A GET from the browser holding `jar`, which keeps what the answer sets. */
-  async function get(jar: CookieJar, url: string): Promise<LightMyRequestResponse> {
+  async function get(
+    jar: CookieJar,
+    url: string
+  ): Promise<LightMyRequestResponse> {
     const cookie = jar.header();
     const response = await app().inject({
       method: 'GET',
@@ -335,7 +364,10 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     jar: CookieJar,
     client: Client,
     extra: Record<string, string> = {}
-  ): Promise<{ readonly request: CodeRequest; readonly response: LightMyRequestResponse }> {
+  ): Promise<{
+    readonly request: CodeRequest;
+    readonly response: LightMyRequestResponse;
+  }> {
     const { verifier, challenge } = pkcePair();
     const response = await get(
       jar,
@@ -355,7 +387,10 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async function read(id: string): Promise<StepView> {
-    const response = await app().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, withServerLog(response.body)).toBe(200);
     return response.json();
   }
@@ -379,11 +414,16 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
   }
 
   /** The account's identifier and password at the interaction `id`: the answer to the password. */
-  async function passwordAt(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+  async function passwordAt(
+    jar: CookieJar,
+    id: string
+  ): Promise<LightMyRequestResponse> {
     let view = await read(id);
     if (view.step !== PASSWORD) {
       expect([view.step, ...(view.alternatives ?? [])]).toContain(IDENTIFIER);
-      const identified = await answer(jar, id, IDENTIFIER, { login_hint: EMAIL });
+      const identified = await answer(jar, id, IDENTIFIER, {
+        login_hint: EMAIL,
+      });
       expect(identified.statusCode, withServerLog(identified.body)).toBe(303);
       view = await read(id);
     }
@@ -399,8 +439,14 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
   async function startProvider(
     jar: CookieJar,
     client: Client
-  ): Promise<{ readonly request: CodeRequest; readonly interactionId: string; readonly at: URL }> {
-    const { request, response } = await authorize(jar, client, { qauth_upstream: TYPE });
+  ): Promise<{
+    readonly request: CodeRequest;
+    readonly interactionId: string;
+    readonly at: URL;
+  }> {
+    const { request, response } = await authorize(jar, client, {
+      qauth_upstream: TYPE,
+    });
     expect(response.statusCode, withServerLog(response.body)).toBe(302);
     const start = new URL(String(response.headers['location']), ORIGIN);
     expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${TYPE}/start`);
@@ -410,7 +456,8 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     expect(page.statusCode, withServerLog(page.body)).toBe(200);
     expect(page.body).toContain(WAITING_TITLE);
     const link = /<a class="alt-action" href="([^"]+)"/.exec(page.body)?.[1];
-    if (link === undefined) throw new Error('no provider link on the waiting page');
+    if (link === undefined)
+      throw new Error('no provider link on the waiting page');
     const at = new URL(decodeHtmlEntities(link));
     expect(`${at.origin}${at.pathname}`).toBe(provider.authorizationEndpoint);
     return { request, interactionId, at };
@@ -418,7 +465,10 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
 
   /** The provider's callback with the response `params`, from the browser holding `jar`. */
   function callbackAt(jar: CookieJar, params: Record<string, string>) {
-    return get(jar, `/upstream/${TYPE}/callback?${new URLSearchParams(params).toString()}`);
+    return get(
+      jar,
+      `/upstream/${TYPE}/callback?${new URLSearchParams(params).toString()}`
+    );
   }
 
   /** Route `client`'s request to the provider, sign the person in there, and come back to the callback. */
@@ -435,7 +485,11 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     expect(answered['error']).toBeUndefined();
     const callback = await callbackAt(jar, answered);
     expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
-    return { request: started.request, interactionId: started.interactionId, callback };
+    return {
+      request: started.request,
+      interactionId: started.interactionId,
+      callback,
+    };
   }
 
   /** The decoded tokens of a successful token response. */
@@ -448,13 +502,20 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     };
     return {
       access: decodeJwtClaims(body.access_token),
-      ...(body.id_token === undefined ? {} : { id: decodeJwtClaims(body.id_token) }),
-      ...(body.refresh_token === undefined ? {} : { refreshToken: body.refresh_token }),
+      ...(body.id_token === undefined
+        ? {}
+        : { id: decodeJwtClaims(body.id_token) }),
+      ...(body.refresh_token === undefined
+        ? {}
+        : { refreshToken: body.refresh_token }),
     };
   }
 
   /** The code exchange of `request` for `code`. */
-  async function exchange(request: CodeRequest, code: string): Promise<IssuedTokens> {
+  async function exchange(
+    request: CodeRequest,
+    code: string
+  ): Promise<IssuedTokens> {
     return tokensOf(
       await app().inject({
         method: 'POST',
@@ -472,7 +533,10 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
   }
 
   /** The refresh grant of `client` for `refreshToken`. */
-  async function refresh(client: Client, refreshToken: string): Promise<IssuedTokens> {
+  async function refresh(
+    client: Client,
+    refreshToken: string
+  ): Promise<IssuedTokens> {
     return tokensOf(
       await app().inject({
         method: 'POST',
@@ -503,7 +567,9 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
   }
 
   /** The session's stored methods and upstream provider. */
-  async function sessionRow(sid: string): Promise<{ amr: unknown; upstream: string | null }> {
+  async function sessionRow(
+    sid: string
+  ): Promise<{ amr: unknown; upstream: string | null }> {
     const [row] = await query<{ amr: unknown; upstream: string | null }>(
       'SELECT amr, upstream FROM sessions WHERE id = $1',
       [sid]
@@ -525,7 +591,10 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
           [client.id]
         )
       ).map((row) => row.upstream);
-    return { codes: await of('authorization_codes'), refreshTokens: await of('refresh_tokens') };
+    return {
+      codes: await of('authorization_codes'),
+      refreshTokens: await of('refresh_tokens'),
+    };
   }
 
   it('names the provider on the ID token and the access token, with no amr, and keeps it across refreshes', async () => {
@@ -542,12 +611,16 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     expect(issued.id).not.toHaveProperty('amr');
     expect(issued.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(issued.access).not.toHaveProperty('amr');
+    // The provider's answer names no time of its sign-in, so neither do the tokens.
+    expect(issued.id).not.toHaveProperty('auth_time');
+    expect(issued.access).not.toHaveProperty('auth_time');
     expect(issued.refreshToken).toBeDefined();
 
     // Refreshed twice: the family names the same provider on every token.
     const first = await refresh(CLIENT, issued.refreshToken as string);
     expect(first.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(first.access).not.toHaveProperty('amr');
+    expect(first.access).not.toHaveProperty('auth_time');
     const second = await refresh(CLIENT, first.refreshToken as string);
     expect(second.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(await storedUpstreams(CLIENT)).toEqual({
@@ -564,11 +637,17 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     // The same browser, another client: the session serves it at once.
     const { request, response } = await authorize(jar, OTHER);
     expect(response.statusCode, withServerLog(response.body)).toBe(302);
-    const issued = await exchange(request, codeAt(response.headers['location'], OTHER));
+    const issued = await exchange(
+      request,
+      codeAt(response.headers['location'], OTHER)
+    );
 
     expect(issued.id).toMatchObject({ sub: userId, qauth_upstream: TYPE });
     expect(issued.access).toMatchObject({ sub: userId, qauth_upstream: TYPE });
-    expect(await storedUpstreams(OTHER)).toEqual({ codes: [TYPE], refreshTokens: [TYPE] });
+    expect(await storedUpstreams(OTHER)).toEqual({
+      codes: [TYPE],
+      refreshTokens: [TYPE],
+    });
   });
 
   it('names no provider on a code minted after a new sign-in through another method', async () => {
@@ -577,19 +656,36 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     codeAt(callback.headers['location'], CLIENT);
     // The provider's sign-in two minutes ago: too old for `max_age=60`.
     const sid = sidOf(jar);
-    await query(`UPDATE sessions SET auth_time = auth_time - ${2 * MINUTE} WHERE id = $1`, [sid]);
+    await query(
+      `UPDATE sessions SET auth_time = auth_time - ${2 * MINUTE} WHERE id = $1`,
+      [sid]
+    );
     await app().redis.del(sessionCacheKey(realmId, sid));
 
-    const { request, response } = await authorize(jar, OTHER, { max_age: '60' });
-    const done = await passwordAt(jar, ceremonyIdOf(response.headers['location']));
-    const issued = await exchange(request, codeAt(formAnswerTarget(done), OTHER));
+    const { request, response } = await authorize(jar, OTHER, {
+      max_age: '60',
+    });
+    const done = await passwordAt(
+      jar,
+      ceremonyIdOf(response.headers['location'])
+    );
+    const issued = await exchange(
+      request,
+      codeAt(formAnswerTarget(done), OTHER)
+    );
 
     expect(issued.id).toMatchObject({ sub: userId, amr: ['pwd'] });
     expect(issued.id).not.toHaveProperty('qauth_upstream');
     expect(issued.access).toMatchObject({ sub: userId, amr: ['pwd'] });
     expect(issued.access).not.toHaveProperty('qauth_upstream');
-    expect(await sessionRow(sidOf(jar))).toEqual({ amr: ['pwd'], upstream: null });
-    expect(await storedUpstreams(OTHER)).toEqual({ codes: [null], refreshTokens: [null] });
+    expect(await sessionRow(sidOf(jar))).toEqual({
+      amr: ['pwd'],
+      upstream: null,
+    });
+    expect(await storedUpstreams(OTHER)).toEqual({
+      codes: [null],
+      refreshTokens: [null],
+    });
   });
 
   it('lets no request set it: routed to the provider, cancelled there and finished with the password, the tokens name none', async () => {
@@ -603,20 +699,31 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
     // Back to the ceremony page, which says the provider did not sign the
     // person in (#1081); the person goes on with the password.
     expect(cancelled.statusCode, withServerLog(cancelled.body)).toBe(303);
-    expect(ceremonyIdOf(cancelled.headers['location'])).toBe(started.interactionId);
+    expect(ceremonyIdOf(cancelled.headers['location'])).toBe(
+      started.interactionId
+    );
     const refused = await read(started.interactionId);
     expect(refused.step).toBe(UPSTREAM);
     expect(refused.error).toBe('provider_declined');
 
     const done = await passwordAt(jar, started.interactionId);
-    const issued = await exchange(started.request, codeAt(formAnswerTarget(done), CLIENT));
+    const issued = await exchange(
+      started.request,
+      codeAt(formAnswerTarget(done), CLIENT)
+    );
 
     expect(issued.id).toMatchObject({ sub: userId, amr: ['pwd'] });
     expect(issued.id).not.toHaveProperty('qauth_upstream');
     expect(issued.access).toMatchObject({ sub: userId, amr: ['pwd'] });
     expect(issued.access).not.toHaveProperty('qauth_upstream');
-    expect(await sessionRow(sidOf(jar))).toEqual({ amr: ['pwd'], upstream: null });
-    expect(await storedUpstreams(CLIENT)).toEqual({ codes: [null], refreshTokens: [null] });
+    expect(await sessionRow(sidOf(jar))).toEqual({
+      amr: ['pwd'],
+      upstream: null,
+    });
+    expect(await storedUpstreams(CLIENT)).toEqual({
+      codes: [null],
+      refreshTokens: [null],
+    });
   });
 
   // Last in the suite: this block replaces the server with one that has
@@ -652,7 +759,8 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
       const step = await read(interactionId);
       expect(step.step).toBe(WEBAUTHN_GET);
       const options = step.params?.[WEBAUTHN_GET];
-      if (options === undefined) throw new Error('the webauthn_get step carries no options');
+      if (options === undefined)
+        throw new Error('the webauthn_get step carries no options');
       let done = await answer(jar, interactionId, WEBAUTHN_GET, {
         webauthn_response: passkey.assert({
           challenge: String(options['challenge']),
@@ -663,20 +771,32 @@ describe('qauth_upstream on the tokens of an upstream sign-in (#1176, real conta
       // A first sign-in that proves the passkey shows the account its recovery set.
       if (!target.startsWith(CLIENT.redirectUri)) {
         expect((await read(interactionId)).step).toBe(RECOVERY_CODES);
-        done = await answer(jar, interactionId, RECOVERY_CODES, { acknowledged: 'true' });
+        done = await answer(jar, interactionId, RECOVERY_CODES, {
+          acknowledged: 'true',
+        });
         target = formAnswerTarget(done);
       }
       const issued = await exchange(request, codeAt(target, CLIENT));
 
-      expect(await sessionRow(sidOf(jar))).toEqual({ amr: ['pop', 'mfa'], upstream: TYPE });
-      expect(issued.id).toMatchObject({ sub: userId, amr: ['pop', 'mfa'], qauth_upstream: TYPE });
+      expect(await sessionRow(sidOf(jar))).toEqual({
+        amr: ['pop', 'mfa'],
+        upstream: TYPE,
+      });
+      expect(issued.id).toMatchObject({
+        sub: userId,
+        amr: ['pop', 'mfa'],
+        qauth_upstream: TYPE,
+      });
       expect(issued.access).toMatchObject({
         sub: userId,
         amr: ['pop', 'mfa'],
         qauth_upstream: TYPE,
       });
       const refreshed = await refresh(CLIENT, issued.refreshToken as string);
-      expect(refreshed.access).toMatchObject({ amr: ['pop', 'mfa'], qauth_upstream: TYPE });
+      expect(refreshed.access).toMatchObject({
+        amr: ['pop', 'mfa'],
+        qauth_upstream: TYPE,
+      });
     });
   });
 });

@@ -21,7 +21,10 @@ describe('TemporarilyUnavailableError', () => {
   });
 
   it('keeps the reason on details, out of the fixed message', () => {
-    const err = new TemporarilyUnavailableError(1, { reason: 'argon2_queue_full', queued: 32 });
+    const err = new TemporarilyUnavailableError(1, {
+      reason: 'argon2_queue_full',
+      queued: 32,
+    });
 
     expect(err.details).toEqual({ reason: 'argon2_queue_full', queued: 32 });
     expect(new TemporarilyUnavailableError(1).details).toBeUndefined();

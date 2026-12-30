@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -54,7 +57,8 @@ const SANDBOX_SMTP_PASSWORD = `sandbox-smtp-password-${randomUUID()}`;
 
 const CEILING = '/policies/posture/maxEnvironmentLaxity';
 const LOCALHOST_URI = 'http://localhost:3000/callback';
-const LOCALHOST_PATH = '/clients/portal/redirect_uris/http:~1~1localhost:3000~1callback';
+const LOCALHOST_PATH =
+  '/clients/portal/redirect_uris/http:~1~1localhost:3000~1callback';
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair | undefined;
@@ -85,7 +89,11 @@ interface PlanChange {
 
 interface PlanBody {
   realmId: string;
-  source: { type: 'file' | 'sandbox'; realmId: string | null; select: string[] };
+  source: {
+    type: 'file' | 'sandbox';
+    realmId: string | null;
+    select: string[];
+  };
   baseVersion: number;
   digest: string;
   class: 'write' | 'security';
@@ -134,7 +142,8 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -181,7 +190,10 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       live.id,
       { name: `${name}-sandbox`, issuer: `https://${name}-sandbox.example.com` }
     );
-    return { live, sandbox: { id: created.realm.id, name: created.realm.name } };
+    return {
+      live,
+      sandbox: { id: created.realm.id, name: created.realm.name },
+    };
   }
 
   type Admin = Awaited<ReturnType<typeof adminOf>>;
@@ -193,7 +205,10 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
   ) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     for (const grant of grants) {
       await app().repositories.adminGrants.create({
@@ -209,11 +224,18 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: operator.id, accountId: userId },
+    };
   }
 
   /** A client of `realmId` as the seed manifest or the admin API stores it. */
-  async function operatorClient(realmId: string, overrides: Record<string, unknown> = {}) {
+  async function operatorClient(
+    realmId: string,
+    overrides: Record<string, unknown> = {}
+  ) {
     return app().repositories.oauthClients.create({
       realmId,
       clientId: 'portal',
@@ -226,13 +248,17 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       tokenEndpointAuthMethod: 'client_secret_basic',
       provisionedByOperator: true,
       ...overrides,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   /** Change `realmId`'s policies by `patch`, as the store does. */
   async function setPolicies(realmId: string, patch: Record<string, unknown>) {
     const current = await app().policyStore.get(realmId);
-    await app().policyStore.update(realmId, patch, { expectedVersion: current?.version ?? 0 });
+    await app().policyStore.update(realmId, patch, {
+      expectedVersion: current?.version ?? 0,
+    });
   }
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
@@ -248,7 +274,9 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       url,
       headers: {
         ...(await adminCallHeaders(token, method, url)),
-        ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(payload === undefined
+          ? {}
+          : { 'content-type': 'application/json' }),
         ...headers,
       },
       ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }),
@@ -265,7 +293,12 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
   });
 
   /** The dry run of promoting `sandboxId` into `liveId`, as it answers. */
-  function dryRun(liveId: string, by: Admin, sandboxId: string, select?: string[]) {
+  function dryRun(
+    liveId: string,
+    by: Admin,
+    sandboxId: string,
+    select?: string[]
+  ) {
     return send('POST', `${realmPath(liveId)}/imports`, by.token, {
       mode: 'dry-run',
       source: sourceOf(sandboxId, select),
@@ -273,7 +306,12 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
   }
 
   /** The dry run of promoting `sandboxId` into `liveId`, which must answer a plan. */
-  async function plan(liveId: string, by: Admin, sandboxId: string, select?: string[]) {
+  async function plan(
+    liveId: string,
+    by: Admin,
+    sandboxId: string,
+    select?: string[]
+  ) {
     const response = await dryRun(liveId, by, sandboxId, select);
     expect(response.statusCode, response.body).toBe(200);
     return { plan: response.json<PlanBody>(), body: response.body };
@@ -301,7 +339,9 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       applyBody(sandboxId, digest, options.select),
       {
         'if-match': `"${digest}"`,
-        ...(options.approvalId === undefined ? {} : { 'qauth-approval': options.approvalId }),
+        ...(options.approvalId === undefined
+          ? {}
+          : { 'qauth-approval': options.approvalId }),
       }
     );
   }
@@ -314,13 +354,22 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     digest: string,
     select?: string[]
   ) {
-    const filed = await send('POST', `${realmPath(liveId)}/approvals`, requester.token, {
-      operation: APPLY,
-      body: applyBody(sandboxId, digest, select),
-      reason: 'Promote the sandbox configuration reviewed in ticket OPS-555.',
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath(liveId)}/approvals`,
+      requester.token,
+      {
+        operation: APPLY,
+        body: applyBody(sandboxId, digest, select),
+        reason: 'Promote the sandbox configuration reviewed in ticket OPS-555.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
-    return filed.json<{ id: string; status: string; approvalsRequired: number }>();
+    return filed.json<{
+      id: string;
+      status: string;
+      approvalsRequired: number;
+    }>();
   }
 
   /** Give `approvalId` `approver`'s approval with the test factor, as the approval page will. */
@@ -332,7 +381,11 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       approver: approver.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver.approver),
@@ -350,7 +403,9 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
 
   /** The audit rows of the realm's imports: the export a test reads to check is audited too. */
   async function applyRows(realmId: string): Promise<AuditRow[]> {
-    return (await auditRows(realmId)).filter((row) => row.operation_id === APPLY);
+    return (await auditRows(realmId)).filter(
+      (row) => row.operation_id === APPLY
+    );
   }
 
   /**
@@ -358,7 +413,10 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
    * the test created has no stored policies until one is written, and reads
    * as the environment's seeds.
    */
-  async function accessTokenLifespan(realmId: string, by: Admin): Promise<number> {
+  async function accessTokenLifespan(
+    realmId: string,
+    by: Admin
+  ): Promise<number> {
     const lifespan = (await exportedPolicies(realmId, by))['tokens']?.[
       'accessTokenLifespanSeconds'
     ];
@@ -372,9 +430,16 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     realmId: string,
     by: Admin
   ): Promise<Record<string, Record<string, unknown> | undefined>> {
-    const response = await send('GET', `${realmPath(realmId)}/realm-file`, by.token);
+    const response = await send(
+      'GET',
+      `${realmPath(realmId)}/realm-file`,
+      by.token
+    );
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ policies?: Record<string, Record<string, unknown>> }>().policies ?? {};
+    return (
+      response.json<{ policies?: Record<string, Record<string, unknown>> }>()
+        .policies ?? {}
+    );
   }
 
   // Acceptance criterion 1 of #555.
@@ -400,13 +465,25 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       approvalRequired: false,
     });
     expect(
-      planned.changes.map(({ section, path, op, selected }) => [section, path, op, selected])
-    ).toEqual([['policies', 'tokens.accessTokenLifespanSeconds', 'update', false]]);
-    expect(planned.changes[0]).toMatchObject({ before: lifespan, after: Math.floor(lifespan / 2) });
+      planned.changes.map(({ section, path, op, selected }) => [
+        section,
+        path,
+        op,
+        selected,
+      ])
+    ).toEqual([
+      ['policies', 'tokens.accessTokenLifespanSeconds', 'update', false],
+    ]);
+    expect(planned.changes[0]).toMatchObject({
+      before: lifespan,
+      after: Math.floor(lifespan / 2),
+    });
 
     const applied = await apply(live.id, editor, sandbox.id, planned.digest);
     expect(applied.statusCode, applied.body).toBe(200);
-    expect(await accessTokenLifespan(live.id, editor)).toBe(Math.floor(lifespan / 2));
+    expect(await accessTokenLifespan(live.id, editor)).toBe(
+      Math.floor(lifespan / 2)
+    );
     // The sandbox's ceiling stayed in the sandbox.
     const row = await app().repositories.realms.findById(live.id);
     expect(row?.maxEnvironmentLaxity).toBe('production');
@@ -433,17 +510,29 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
 
     const { plan: planned } = await plan(live.id, viewer, sandbox.id);
     expect(planned.changes).toEqual([]);
-    expect(planned.withheld.map((entry) => entry.path)).toEqual([CEILING, '/clients/dev-tool']);
+    expect(planned.withheld.map((entry) => entry.path)).toEqual([
+      CEILING,
+      '/clients/dev-tool',
+    ]);
     for (const entry of planned.withheld) expect(entry.reason).not.toBe('');
     expect(planned.withheld[1]?.reason).toContain('development');
 
     // The plan of the same sandbox as a file shows both as changes.
-    const exported = await send('GET', `${realmPath(sandbox.id)}/realm-file`, viewer.token);
+    const exported = await send(
+      'GET',
+      `${realmPath(sandbox.id)}/realm-file`,
+      viewer.token
+    );
     expect(exported.statusCode, exported.body).toBe(200);
-    const asFile = await send('POST', `${realmPath(live.id)}/imports`, viewer.token, {
-      mode: 'dry-run',
-      file: exported.json(),
-    });
+    const asFile = await send(
+      'POST',
+      `${realmPath(live.id)}/imports`,
+      viewer.token,
+      {
+        mode: 'dry-run',
+        file: exported.json(),
+      }
+    );
     expect(asFile.statusCode, asFile.body).toBe(200);
     const fileChanges = asFile.json<PlanBody>().changes;
     expect(fileChanges.map(({ key, path, op }) => [key, path, op])).toEqual([
@@ -470,9 +559,14 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
 
     const { plan: unselected } = await plan(live.id, viewer, sandbox.id);
     expect(unselected.changes).toEqual([]);
-    expect(unselected.withheld.map((entry) => entry.path)).toEqual([CEILING, LOCALHOST_PATH]);
+    expect(unselected.withheld.map((entry) => entry.path)).toEqual([
+      CEILING,
+      LOCALHOST_PATH,
+    ]);
 
-    const { plan: selected } = await plan(live.id, viewer, sandbox.id, [LOCALHOST_PATH]);
+    const { plan: selected } = await plan(live.id, viewer, sandbox.id, [
+      LOCALHOST_PATH,
+    ]);
     expect(selected.source).toEqual({
       type: 'sandbox',
       realmId: sandbox.id,
@@ -494,11 +588,15 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     expect(selected.digest).not.toBe(unselected.digest);
 
     // A path that is no withheld value of this promotion is refused.
-    const refused = await dryRun(live.id, viewer, sandbox.id, ['/policies/password/minScore']);
-    expect(refused.statusCode, refused.body).toBe(422);
-    expect(refused.json<{ errors: { pointer: string }[] }>().errors.map((e) => e.pointer)).toEqual([
-      '/source/select/0',
+    const refused = await dryRun(live.id, viewer, sandbox.id, [
+      '/policies/password/minScore',
     ]);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(
+      refused
+        .json<{ errors: { pointer: string }[] }>()
+        .errors.map((e) => e.pointer)
+    ).toEqual(['/source/select/0']);
   });
 
   // Acceptance criterion 6 of #555.
@@ -531,7 +629,11 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       { realmId: sandbox.id, role: 'viewer' },
     ]);
 
-    const { plan: withheld, body: withheldBody } = await plan(live.id, viewer, sandbox.id);
+    const { plan: withheld, body: withheldBody } = await plan(
+      live.id,
+      viewer,
+      sandbox.id
+    );
     const mail = withheld.withheld
       .map((entry) => entry.path)
       .filter((path) => path.startsWith('/policies/mail/'));
@@ -546,11 +648,18 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     expect(withheld.changes).toEqual([]);
     expect(withheld.secretsToSet).toEqual([]);
 
-    const { plan: promoted, body: promotedBody } = await plan(live.id, viewer, sandbox.id, mail);
+    const { plan: promoted, body: promotedBody } = await plan(
+      live.id,
+      viewer,
+      sandbox.id,
+      mail
+    );
     expect(promoted.secretsToSet).toEqual(['mail.smtp.password']);
     expect(promoted.changes.length).toBeGreaterThan(0);
     expect(promoted.changes.every((change) => change.selected)).toBe(true);
-    expect(promoted.changes.find((change) => change.path === 'mail.provider')).toMatchObject({
+    expect(
+      promoted.changes.find((change) => change.path === 'mail.provider')
+    ).toMatchObject({
       before: 'mock',
       after: 'smtp',
       needsSecret: true,
@@ -561,7 +670,11 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       expect(body).not.toContain(SECRET_HASH);
       expect(body).not.toContain(SANDBOX_SECRET_HASH);
     }
-    for (const secret of [SANDBOX_SMTP_PASSWORD, SECRET_HASH, SANDBOX_SECRET_HASH]) {
+    for (const secret of [
+      SANDBOX_SMTP_PASSWORD,
+      SECRET_HASH,
+      SANDBOX_SECRET_HASH,
+    ]) {
       expect(logged.join('\n')).not.toContain(secret);
     }
     expect(await store.isSet(live.id, 'mail.smtp.password')).toBe(false);
@@ -595,19 +708,27 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       expect(refused.statusCode, refused.body).toBe(422);
       expect(refused.json()).toMatchObject({ code: 'unprocessable_content' });
       expect(
-        refused.json<{ errors: { pointer: string }[] }>().errors.map((e) => e.pointer)
+        refused
+          .json<{ errors: { pointer: string }[] }>()
+          .errors.map((e) => e.pointer)
       ).toEqual(['/source/realmId']);
     }
 
     // The import alone is not enough: the caller exports the sandbox too.
-    const liveOnly = await adminOf([{ realmId: live.id, role: 'security-admin' }]);
+    const liveOnly = await adminOf([
+      { realmId: live.id, role: 'security-admin' },
+    ]);
     const forbidden = await dryRun(live.id, liveOnly, sandbox.id);
     expect(forbidden.statusCode, forbidden.body).toBe(403);
     expect(forbidden.json()).toMatchObject({ code: 'forbidden' });
 
     // A body with both a file and a source, or neither, is refused.
     for (const payload of [
-      { mode: 'dry-run', file: { realm: 'echo' }, source: sourceOf(sandbox.id) },
+      {
+        mode: 'dry-run',
+        file: { realm: 'echo' },
+        source: sourceOf(sandbox.id),
+      },
       { mode: 'dry-run' },
     ]) {
       const response = await send(
@@ -628,24 +749,39 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       { realmId: sandbox.id, role: 'viewer' },
     ]);
     const select = ['/policies/mail/fromName'];
-    const { plan: planned } = await plan(live.id, securityAdmin, sandbox.id, select);
-    expect(planned.changes.map(({ path, selected }) => [path, selected])).toEqual([
-      ['mail.fromName', true],
-    ]);
+    const { plan: planned } = await plan(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      select
+    );
+    expect(
+      planned.changes.map(({ path, selected }) => [path, selected])
+    ).toEqual([['mail.fromName', true]]);
 
     // The sandbox takes the live realm's value back: the path is no longer offered.
-    const liveName = (await exportedPolicies(live.id, securityAdmin))['mail']?.['fromName'];
+    const liveName = (await exportedPolicies(live.id, securityAdmin))['mail']?.[
+      'fromName'
+    ];
     expect(typeof liveName).toBe('string');
     await setPolicies(sandbox.id, { mail: { fromName: liveName } });
-    const stale = await apply(live.id, securityAdmin, sandbox.id, planned.digest, { select });
+    const stale = await apply(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest,
+      { select }
+    );
     expect(stale.statusCode, stale.body).toBe(409);
     expect(stale.json()).toMatchObject({ code: 'plan_changed' });
     // A dry run with the same selection is refused, pointing at the path.
     const refused = await dryRun(live.id, securityAdmin, sandbox.id, select);
     expect(refused.statusCode, refused.body).toBe(422);
-    expect(refused.json<{ errors: { pointer: string }[] }>().errors.map((e) => e.pointer)).toEqual([
-      '/source/select/0',
-    ]);
+    expect(
+      refused
+        .json<{ errors: { pointer: string }[] }>()
+        .errors.map((e) => e.pointer)
+    ).toEqual(['/source/select/0']);
   });
 
   // Acceptance criterion 8 of #555.
@@ -657,38 +793,75 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     ]);
     const lifespan = await accessTokenLifespan(live.id, securityAdmin);
     // A longer lifetime loosens the realm: a security change.
-    await setPolicies(sandbox.id, { tokens: { accessTokenLifespanSeconds: lifespan + 60 } });
+    await setPolicies(sandbox.id, {
+      tokens: { accessTokenLifespanSeconds: lifespan + 60 },
+    });
 
     const { plan: planned } = await plan(live.id, securityAdmin, sandbox.id);
-    expect(planned).toMatchObject({ class: 'security', approvalRequired: true });
-    expect(planned.changes.map(({ path }) => path)).toEqual(['tokens.accessTokenLifespanSeconds']);
+    expect(planned).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+    });
+    expect(planned.changes.map(({ path }) => path)).toEqual([
+      'tokens.accessTokenLifespanSeconds',
+    ]);
 
-    const unapproved = await apply(live.id, securityAdmin, sandbox.id, planned.digest);
+    const unapproved = await apply(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest
+    );
     expect(unapproved.statusCode, unapproved.body).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
     expect(await accessTokenLifespan(live.id, securityAdmin)).toBe(lifespan);
 
-    const filed = await file(live.id, securityAdmin, sandbox.id, planned.digest);
+    const filed = await file(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest
+    );
     expect(filed).toMatchObject({ status: 'pending', approvalsRequired: 1 });
-    expect((await approve(live.id, filed.id, securityAdmin)).status).toBe('approved');
+    expect((await approve(live.id, filed.id, securityAdmin)).status).toBe(
+      'approved'
+    );
 
     // The sandbox moves after the approval: its plan is another, and the
     // approval of the first applies nothing.
-    await setPolicies(sandbox.id, { tokens: { accessTokenLifespanSeconds: lifespan + 120 } });
-    const moved = await apply(live.id, securityAdmin, sandbox.id, planned.digest, {
-      approvalId: filed.id,
+    await setPolicies(sandbox.id, {
+      tokens: { accessTokenLifespanSeconds: lifespan + 120 },
     });
+    const moved = await apply(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest,
+      {
+        approvalId: filed.id,
+      }
+    );
     expect(moved.statusCode, moved.body).toBe(409);
     expect(moved.json()).toMatchObject({ code: 'plan_changed' });
     expect(await accessTokenLifespan(live.id, securityAdmin)).toBe(lifespan);
 
     // Back to the plan that was approved: the approval applies it.
-    await setPolicies(sandbox.id, { tokens: { accessTokenLifespanSeconds: lifespan + 60 } });
-    const applied = await apply(live.id, securityAdmin, sandbox.id, planned.digest, {
-      approvalId: filed.id,
+    await setPolicies(sandbox.id, {
+      tokens: { accessTokenLifespanSeconds: lifespan + 60 },
     });
+    const applied = await apply(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest,
+      {
+        approvalId: filed.id,
+      }
+    );
     expect(applied.statusCode, applied.body).toBe(200);
-    expect(await accessTokenLifespan(live.id, securityAdmin)).toBe(lifespan + 60);
+    expect(await accessTokenLifespan(live.id, securityAdmin)).toBe(
+      lifespan + 60
+    );
     expect((await applyRows(live.id)).at(-1)).toMatchObject({
       operation_id: APPLY,
       operation_class: 'security',
@@ -710,7 +883,12 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     });
     const select = ['/policies/mail/fromName'];
 
-    const { plan: planned } = await plan(live.id, securityAdmin, sandbox.id, select);
+    const { plan: planned } = await plan(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      select
+    );
     expect(
       planned.changes.map(({ path, environmentBound, selected }) => [
         path,
@@ -723,13 +901,27 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     ]);
     expect(planned.withheld.map((entry) => entry.path)).toEqual([CEILING]);
 
-    const filed = await file(live.id, securityAdmin, sandbox.id, planned.digest, select);
-    expect((await approve(live.id, filed.id, securityAdmin)).status).toBe('approved');
+    const filed = await file(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest,
+      select
+    );
+    expect((await approve(live.id, filed.id, securityAdmin)).status).toBe(
+      'approved'
+    );
     const rowsBefore = (await auditRows(live.id)).length;
-    const applied = await apply(live.id, securityAdmin, sandbox.id, planned.digest, {
-      approvalId: filed.id,
-      select,
-    });
+    const applied = await apply(
+      live.id,
+      securityAdmin,
+      sandbox.id,
+      planned.digest,
+      {
+        approvalId: filed.id,
+        select,
+      }
+    );
     expect(applied.statusCode, applied.body).toBe(200);
 
     const rows = (await auditRows(live.id)).slice(rowsBefore);

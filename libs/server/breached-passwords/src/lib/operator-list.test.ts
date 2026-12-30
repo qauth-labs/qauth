@@ -49,7 +49,9 @@ async function listFile(text: string | Buffer): Promise<string> {
 
 describe('parseLocalBreachList: the format', () => {
   it('reads bare digests and HASH:COUNT lines, in either case', () => {
-    const list = parseLocalBreachList([A, `${B.toLowerCase()}:24230577`, `${C}:0`].join('\n'));
+    const list = parseLocalBreachList(
+      [A, `${B.toLowerCase()}:24230577`, `${C}:0`].join('\n')
+    );
     expect(list.size).toBe(3);
     expectHolds(list, [A, B, C]);
     expect(list.has(ABSENT)).toBe(false);
@@ -117,7 +119,9 @@ describe('parseLocalBreachList: the format', () => {
 describe('parseLocalBreachList: order and repeats', () => {
   it('finds every digest of a sorted list, and none in between', () => {
     const digests = ascending(
-      ...Array.from({ length: 2000 }, (_, index) => passwordSha1(`sorted-${index}`))
+      ...Array.from({ length: 2000 }, (_, index) =>
+        passwordSha1(`sorted-${index}`)
+      )
     );
     const list = parseLocalBreachList(digests.join('\n'));
     expect(list.size).toBe(2000);
@@ -129,7 +133,9 @@ describe('parseLocalBreachList: order and repeats', () => {
 
   it('finds every digest of an unsorted list, past the first buffer', () => {
     // More than the 4096 the first buffer holds, so it grows, in hash order.
-    const digests = Array.from({ length: 5000 }, (_, index) => passwordSha1(`unsorted-${index}`));
+    const digests = Array.from({ length: 5000 }, (_, index) =>
+      passwordSha1(`unsorted-${index}`)
+    );
     const list = parseLocalBreachList(digests.join('\n'));
     expect(list.size).toBe(5000);
     expectHolds(list, digests);
@@ -145,7 +151,9 @@ describe('parseLocalBreachList: order and repeats', () => {
     expect(sorted.size).toBe(3);
     expectHolds(sorted, [A, B, C]);
 
-    const unsorted = parseLocalBreachList([C, A, B, A, `${C}:9`, B.toLowerCase()].join('\n'));
+    const unsorted = parseLocalBreachList(
+      [C, A, B, A, `${C}:9`, B.toLowerCase()].join('\n')
+    );
     expect(unsorted.size).toBe(3);
     expectHolds(unsorted, [A, B, C]);
   });
@@ -167,8 +175,12 @@ describe('the size of a list', () => {
 
   it('refuses a list past maxDigests, naming the line of the first digest past it', () => {
     const digests = ascending(A, B, C);
-    expect(parseLocalBreachList(digests.join('\n'), { maxDigests: 3 }).size).toBe(3);
-    expect(() => parseLocalBreachList([...digests, ABSENT].join('\n'), { maxDigests: 3 })).toThrow(
+    expect(
+      parseLocalBreachList(digests.join('\n'), { maxDigests: 3 }).size
+    ).toBe(3);
+    expect(() =>
+      parseLocalBreachList([...digests, ABSENT].join('\n'), { maxDigests: 3 })
+    ).toThrow(
       expect.objectContaining({
         name: 'BreachListError',
         lineNumber: 4,
@@ -178,16 +190,21 @@ describe('the size of a list', () => {
   });
 
   it('counts distinct digests: a repeat of the line before does not count', () => {
-    const list = parseLocalBreachList([A, `${A}:2`, B, B.toLowerCase()].join('\n'), {
-      maxDigests: 2,
-    });
+    const list = parseLocalBreachList(
+      [A, `${A}:2`, B, B.toLowerCase()].join('\n'),
+      {
+        maxDigests: 2,
+      }
+    );
     expect(list.size).toBe(2);
     expectHolds(list, [A, B]);
   });
 
   it('refuses a maxDigests that holds no digest', () => {
     expect(() => parseLocalBreachList(A, { maxDigests: 0 })).toThrow(TypeError);
-    expect(() => parseLocalBreachList(A, { maxDigests: 1.5 })).toThrow(TypeError);
+    expect(() => parseLocalBreachList(A, { maxDigests: 1.5 })).toThrow(
+      TypeError
+    );
   });
 
   it('stops reading a file at the first digest past maxDigests, and the reload keeps the list in use', async () => {
@@ -197,22 +214,32 @@ describe('the size of a list', () => {
     await writeFile(path, ascending(A, B, C).join('\n'));
     const result = await reloadable.reload();
     expect(result.loaded).toBe(false);
-    expect(result.loaded === false && result.error).toBeInstanceOf(BreachListError);
+    expect(result.loaded === false && result.error).toBeInstanceOf(
+      BreachListError
+    );
     expect(reloadable.current()?.size).toBe(2);
-    await expect(loadLocalBreachList(path, { maxDigests: 2 })).rejects.toThrow(/line 3/);
+    await expect(loadLocalBreachList(path, { maxDigests: 2 })).rejects.toThrow(
+      /line 3/
+    );
   });
 });
 
 describe('loadLocalBreachList', () => {
   it('reads a file as the text parser does, sorted or not', async () => {
-    const digests = Array.from({ length: 3000 }, (_, index) => passwordSha1(`file-${index}`));
+    const digests = Array.from({ length: 3000 }, (_, index) =>
+      passwordSha1(`file-${index}`)
+    );
     const unsorted = await loadLocalBreachList(
-      await listFile(`# header\r\n${digests.map((digest) => `${digest}:1`).join('\r\n')}\r\n`)
+      await listFile(
+        `# header\r\n${digests.map((digest) => `${digest}:1`).join('\r\n')}\r\n`
+      )
     );
     expect(unsorted.size).toBe(3000);
     expectHolds(unsorted, digests);
 
-    const sorted = await loadLocalBreachList(await listFile(ascending(...digests).join('\n')));
+    const sorted = await loadLocalBreachList(
+      await listFile(ascending(...digests).join('\n'))
+    );
     expect(sorted.size).toBe(3000);
     expectHolds(sorted, digests);
     expect(sorted.has(ABSENT)).toBe(false);
@@ -230,10 +257,12 @@ describe('loadLocalBreachList', () => {
   });
 
   it('refuses a file that is missing or not a regular file', async () => {
-    await expect(loadLocalBreachList(join(directory, 'missing.txt'))).rejects.toThrow(
-      /could not be read \(ENOENT\)/
+    await expect(
+      loadLocalBreachList(join(directory, 'missing.txt'))
+    ).rejects.toThrow(/could not be read \(ENOENT\)/);
+    await expect(loadLocalBreachList(directory)).rejects.toThrow(
+      BreachListError
     );
-    await expect(loadLocalBreachList(directory)).rejects.toThrow(BreachListError);
   });
 });
 
@@ -278,7 +307,9 @@ describe('createReloadableBreachList', () => {
   });
 
   it('holds no list while every load has failed', async () => {
-    const reloadable = createReloadableBreachList(join(directory, 'never-written.txt'));
+    const reloadable = createReloadableBreachList(
+      join(directory, 'never-written.txt')
+    );
     const result = await reloadable.reload();
     expect(result.loaded).toBe(false);
     expect(reloadable.current()).toBeNull();

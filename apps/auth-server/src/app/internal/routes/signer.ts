@@ -118,7 +118,10 @@ function costOf(request: FastifyRequest, operation: SignerOperation): number {
   const limit = SIGNER_REQUEST_BODY_LIMITS[operation];
   const declared = Number(request.headers['content-length']);
   // No declared length, as a chunked body has: charged as the largest it may be.
-  const bytes = Number.isSafeInteger(declared) && declared >= 0 ? Math.min(declared, limit) : limit;
+  const bytes =
+    Number.isSafeInteger(declared) && declared >= 0
+      ? Math.min(declared, limit)
+      : limit;
   return 1 + Math.floor(bytes / SIGNER_RATE_UNIT_BYTES);
 }
 
@@ -137,9 +140,19 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
   const slots = new WeakMap<FastifyRequest, ReturnType<typeof inFlightSlot>>();
 
   /** Count a refusal of the peer's role, and log it once a minute per peer and operation. */
-  const refusedRole = (request: FastifyRequest, caller: string, operation: SignerOperation) => {
-    fastify.metrics.signerRefusals.inc({ role: caller, operation, reason: 'not_allowed' });
-    const suppressed = refusalLogs.take(`${requestPeerIdentity(request)}\u0000${operation}`);
+  const refusedRole = (
+    request: FastifyRequest,
+    caller: string,
+    operation: SignerOperation
+  ) => {
+    fastify.metrics.signerRefusals.inc({
+      role: caller,
+      operation,
+      reason: 'not_allowed',
+    });
+    const suppressed = refusalLogs.take(
+      `${requestPeerIdentity(request)}\u0000${operation}`
+    );
     if (suppressed !== undefined) {
       request.log.warn(
         { peerRole: requestPeerRole(request), operation, suppressed },
@@ -153,22 +166,34 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
   // parser's message, which quotes the body. Any other media type is 415.
   fastify.removeAllContentTypeParsers();
   const parseJson = fastify.getDefaultJsonParser('error', 'error');
-  fastify.addContentTypeParser(JSON_MEDIA_TYPE, { parseAs: 'string' }, (request, body, done) => {
-    // Answers through its callback; only a parser that takes none returns a promise.
-    void parseJson(
-      request,
-      typeof body === 'string' ? body : body.toString('utf8'),
-      (error, value) => {
-        if (error) {
-          done(new BadRequestError('The request body is not a JSON object'), undefined);
-          return;
+  fastify.addContentTypeParser(
+    JSON_MEDIA_TYPE,
+    { parseAs: 'string' },
+    (request, body, done) => {
+      // Answers through its callback; only a parser that takes none returns a promise.
+      void parseJson(
+        request,
+        typeof body === 'string' ? body : body.toString('utf8'),
+        (error, value) => {
+          if (error) {
+            done(
+              new BadRequestError('The request body is not a JSON object'),
+              undefined
+            );
+            return;
+          }
+          done(null, value);
         }
-        done(null, value);
-      }
-    );
-  });
+      );
+    }
+  );
   fastify.addContentTypeParser('*', (_request, _payload, done) => {
-    done(new UnsupportedMediaTypeError('A signer call is sent as application/json.'), undefined);
+    done(
+      new UnsupportedMediaTypeError(
+        'A signer call is sent as application/json.'
+      ),
+      undefined
+    );
   });
 
   fastify.addHook('onSend', async (_request, reply, payload) => {
@@ -185,39 +210,65 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
    */
   const admitPeer =
     (operation: SignerOperation) =>
-    async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> => {
+    async (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ): Promise<FastifyReply | undefined> => {
       const identity = requestPeerIdentity(request);
       const role = requestPeerRole(request);
       const verdict = rates.take(identity, costOf(request, operation));
       if (!verdict.allowed) {
-        fastify.metrics.signerRefusals.inc({ role, operation, reason: 'rate_limited' });
+        fastify.metrics.signerRefusals.inc({
+          role,
+          operation,
+          reason: 'rate_limited',
+        });
         if (verdict.logSuppressed !== undefined) {
           request.log.warn(
             { peerRole: role, operation, suppressed: verdict.logSuppressed },
             "Refused a signer call: the peer called faster than the signer service's rate"
           );
         }
-        reply.header('Retry-After', String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000))));
+        reply.header(
+          'Retry-After',
+          String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000)))
+        );
         reply.header('Connection', 'close');
-        throw new TooManyRequestsError('The peer called the signer service too often');
+        throw new TooManyRequestsError(
+          'The peer called the signer service too often'
+        );
       }
       const refused = service.precheck(role, operation);
       if (refused !== undefined) {
         refusedRole(request, refused.refused?.caller ?? role, operation);
-        return reply.code(refused.status).header('Connection', 'close').send(refused.body);
+        return reply
+          .code(refused.status)
+          .header('Connection', 'close')
+          .send(refused.body);
       }
       if (!inFlight.enter(identity)) {
-        fastify.metrics.signerRefusals.inc({ role, operation, reason: 'in_flight' });
+        fastify.metrics.signerRefusals.inc({
+          role,
+          operation,
+          reason: 'in_flight',
+        });
         const suppressed = refusalLogs.take(`${identity}\u0000in-flight`);
         if (suppressed !== undefined) {
           request.log.warn(
-            { peerRole: role, operation, suppressed, inFlight: SIGNER_PEER_MAX_IN_FLIGHT },
+            {
+              peerRole: role,
+              operation,
+              suppressed,
+              inFlight: SIGNER_PEER_MAX_IN_FLIGHT,
+            },
             'Refused a signer call: the peer has the most calls in flight one peer may'
           );
         }
         reply.header('Retry-After', '1');
         reply.header('Connection', 'close');
-        throw new TooManyRequestsError('The peer has too many signer calls in flight');
+        throw new TooManyRequestsError(
+          'The peer has too many signer calls in flight'
+        );
       }
       const slot = inFlightSlot(() => inFlight.leave(identity));
       slots.set(request, slot);
@@ -238,16 +289,19 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
         if (slot?.start() === false) {
           // Its caller hung up before it ran: no one waits for the answer.
           throw new TemporarilyUnavailableError(1, {
-            reason: 'The caller closed the connection before its signer call ran',
+            reason:
+              'The caller closed the connection before its signer call ran',
           });
         }
         const answer = await service
           .call(role, operation, request.body)
           .finally(() => slot?.settled());
-        if (answer.refused !== undefined) refusedRole(request, answer.refused.caller, operation);
+        if (answer.refused !== undefined)
+          refusedRole(request, answer.refused.caller, operation);
         if (answer.fault !== undefined) {
           const unavailable =
-            'error' in answer.body && answer.body.error.code === 'SIGNER_UNAVAILABLE';
+            'error' in answer.body &&
+            answer.body.error.code === 'SIGNER_UNAVAILABLE';
           request.log.error(
             { peerRole: role, operation, fault: answer.fault },
             unavailable
@@ -256,7 +310,10 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
           );
         }
         // A full signing pool (#1248): the caller may ask again in a moment.
-        if ('error' in answer.body && answer.body.error.code === 'SIGNER_BUSY') {
+        if (
+          'error' in answer.body &&
+          answer.body.error.code === 'SIGNER_BUSY'
+        ) {
           reply.header('Retry-After', String(PQC_HBS_SIGNING_RETRY_SECONDS));
         }
         return reply.code(answer.status).send(answer.body);

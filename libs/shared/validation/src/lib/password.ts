@@ -50,7 +50,9 @@ export const passwordValidationConfigSchema = z.object({
 /**
  * Password validation configuration
  */
-export type PasswordValidationConfig = z.infer<typeof passwordValidationConfigSchema>;
+export type PasswordValidationConfig = z.infer<
+  typeof passwordValidationConfigSchema
+>;
 
 /**
  * Password validator interface
@@ -166,7 +168,9 @@ export const ZXCVBN_MAX_L33T_SUBSTITUTIONS = 16;
 // that it takes effect, so an upgrade that stops honouring it fails them.
 const enumerateL33tSubs = matching.enumerate_l33t_subs;
 matching.enumerate_l33t_subs = function (table) {
-  return enumerateL33tSubs.call(this, table).slice(0, ZXCVBN_MAX_L33T_SUBSTITUTIONS);
+  return enumerateL33tSubs
+    .call(this, table)
+    .slice(0, ZXCVBN_MAX_L33T_SUBSTITUTIONS);
 };
 
 /**
@@ -221,7 +225,9 @@ export function createPasswordValidator(
         return {
           valid: false,
           score: 0,
-          feedback: [`Password must be at most ${PASSWORD_MAX_LENGTH} characters`],
+          feedback: [
+            `Password must be at most ${PASSWORD_MAX_LENGTH} characters`,
+          ],
         };
       }
 
@@ -239,14 +245,20 @@ export function createPasswordValidator(
       if (analysis.feedback.warning) {
         feedback.push(analysis.feedback.warning);
       }
-      if (analysis.feedback.suggestions && analysis.feedback.suggestions.length > 0) {
+      if (
+        analysis.feedback.suggestions &&
+        analysis.feedback.suggestions.length > 0
+      ) {
         feedback.push(...analysis.feedback.suggestions);
       }
 
       // Extract crack time - zxcvbn returns it as number or string, ensure it's a number
-      const crackTime = analysis.crack_times_seconds.offline_slow_hashing_1e4_per_second;
+      const crackTime =
+        analysis.crack_times_seconds.offline_slow_hashing_1e4_per_second;
       const crackTimeSeconds =
-        typeof crackTime === 'number' ? crackTime : parseFloat(crackTime) || undefined;
+        typeof crackTime === 'number'
+          ? crackTime
+          : parseFloat(crackTime) || undefined;
 
       return {
         valid: analysis.score >= validatedConfig.minScore,
@@ -308,7 +320,8 @@ export const PASSWORD_REJECTION_REASONS = [
 ] as const;
 
 /** One of {@link PASSWORD_REJECTION_REASONS}. */
-export type PasswordRejectionReason = (typeof PASSWORD_REJECTION_REASONS)[number];
+export type PasswordRejectionReason =
+  (typeof PASSWORD_REJECTION_REASONS)[number];
 
 /**
  * The normalisation a new password is hashed after: Unicode NFC. The password
@@ -342,7 +355,9 @@ export function passwordForVerification(
   presented: string,
   normalization: PasswordNormalization | undefined
 ): string {
-  return normalization === PASSWORD_NORMALIZATION_NFC ? normalizePassword(presented) : presented;
+  return normalization === PASSWORD_NORMALIZATION_NFC
+    ? normalizePassword(presented)
+    : presented;
 }
 
 /**
@@ -359,7 +374,10 @@ export interface PasswordPolicy {
 
 /** What a {@link PasswordPolicy} may hold. */
 export const passwordPolicySchema = z.object({
-  minLength: z.int().min(PASSWORD_MIN_LENGTH_FLOOR).max(PASSWORD_MIN_LENGTH_CEILING),
+  minLength: z
+    .int()
+    .min(PASSWORD_MIN_LENGTH_FLOOR)
+    .max(PASSWORD_MIN_LENGTH_CEILING),
   minScore: z.int().min(0).max(4),
 });
 
@@ -466,7 +484,10 @@ let dictionaryWords: ReadonlySet<string> | undefined;
  * NIST SP 800-63B-4 §3.1.1.2 says "The entire password SHALL be subject to
  * comparison, not substrings or words that might be contained therein".
  */
-function isBlocklisted(password: string, contextWords: readonly string[]): boolean {
+function isBlocklisted(
+  password: string,
+  contextWords: readonly string[]
+): boolean {
   dictionaryWords ??= new Set(Object.values(frequencyLists).flat());
   const lowered = password.toLowerCase();
   const words = dictionaryWords;
@@ -483,7 +504,8 @@ function isBlocklisted(password: string, contextWords: readonly string[]): boole
 const UNPAIRED_SURROGATE = /\p{Cs}/u;
 
 /** The feedback beside `too_weak` for a password with an unpaired surrogate. */
-const UNPAIRED_SURROGATE_MESSAGE = 'Password contains characters that are not text';
+const UNPAIRED_SURROGATE_MESSAGE =
+  'Password contains characters that are not text';
 
 /** The number of Unicode code points of `value`: what a minimum length counts. */
 function codePointLength(value: string): number {
@@ -491,7 +513,10 @@ function codePointLength(value: string): number {
 }
 
 /** The message `errors` carries for each reason a password was refused. */
-function reasonMessage(reason: PasswordRejectionReason, policy: PasswordPolicy): string {
+function reasonMessage(
+  reason: PasswordRejectionReason,
+  policy: PasswordPolicy
+): string {
   switch (reason) {
     case 'too_long':
       return `Password must be at most ${PASSWORD_MAX_LENGTH} characters`;
@@ -565,7 +590,10 @@ export function createPasswordPolicyValidator(
   const strength = createPasswordValidator({ minScore: checked.minScore });
   return Object.freeze({
     policy: checked,
-    check(password: string, context: PasswordContext = {}): PasswordPolicyCheck {
+    check(
+      password: string,
+      context: PasswordContext = {}
+    ): PasswordPolicyCheck {
       if (password.length > PASSWORD_MAX_LENGTH) {
         return {
           valid: false,
@@ -587,12 +615,16 @@ export function createPasswordPolicyValidator(
       }
       const contextWords = passwordContextWords(context);
       const reasons: PasswordRejectionReason[] = [];
-      if (codePointLength(normalized) < checked.minLength) reasons.push('too_short');
+      if (codePointLength(normalized) < checked.minLength)
+        reasons.push('too_short');
       if (isBlocklisted(normalized, contextWords)) reasons.push('blocklisted');
       const refused = (feedback: readonly string[]): PasswordPolicyCheck => ({
         valid: false,
         reasons,
-        feedback: [...reasons.map((reason) => reasonMessage(reason, checked)), ...feedback],
+        feedback: [
+          ...reasons.map((reason) => reasonMessage(reason, checked)),
+          ...feedback,
+        ],
       });
       // Refused whatever its score, so it is not scored.
       if (UNPAIRED_SURROGATE.test(normalized)) {
@@ -605,7 +637,8 @@ export function createPasswordPolicyValidator(
         contextWords
       );
       if (!scored.valid) reasons.push('too_weak');
-      if (reasons.length > 0) return refused(scored.valid ? [] : (scored.feedback ?? []));
+      if (reasons.length > 0)
+        return refused(scored.valid ? [] : (scored.feedback ?? []));
       return {
         valid: true,
         password: normalized,

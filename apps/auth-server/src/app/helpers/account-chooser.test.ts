@@ -9,7 +9,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The fixture signs session cookies, which reads the cookie secret.
 vi.mock('../../config/env', () => ({
-  env: { SESSION_COOKIE_SECRET: 'test-secret-at-least-32-characters-long-padding' },
+  env: {
+    SESSION_COOKIE_SECRET: 'test-secret-at-least-32-characters-long-padding',
+  },
 }));
 
 import {
@@ -33,8 +35,14 @@ import { interactionStepSchema } from './interaction-record';
  */
 
 const REALM_ID = '22222222-2222-4222-8222-222222222222';
-const ALICE = { userId: '11111111-1111-4111-8111-111111111111', identifier: 'alice@example.com' };
-const BOB = { userId: '33333333-3333-4333-8333-333333333333', identifier: 'bob@work.example' };
+const ALICE = {
+  userId: '11111111-1111-4111-8111-111111111111',
+  identifier: 'alice@example.com',
+};
+const BOB = {
+  userId: '33333333-3333-4333-8333-333333333333',
+  identifier: 'bob@work.example',
+};
 
 let sessions: BrowserSessionFixture;
 let fastify: FastifyInstance;
@@ -43,7 +51,10 @@ let warn: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   sessions = createBrowserSessionFixture();
   warn = vi.fn();
-  fastify = { redis: sessions.redis, log: { warn } } as unknown as FastifyInstance;
+  fastify = {
+    redis: sessions.redis,
+    log: { warn },
+  } as unknown as FastifyInstance;
 });
 
 /** A live session of `account`, with its sign-in identifier in its side record unless `side` is false. */
@@ -85,15 +96,21 @@ describe('the account references (#657)', () => {
     expect(reference).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(reference).not.toContain(SID);
     expect(reference).not.toContain(SID.replaceAll('-', ''));
-    expect(Buffer.from(reference, 'base64url').toString('latin1')).not.toContain(SID);
+    expect(
+      Buffer.from(reference, 'base64url').toString('latin1')
+    ).not.toContain(SID);
   });
 
   it('is the same on every read of one interaction, and another for another session or interaction', () => {
     const key = mintCsrfKey();
 
     expect(accountReference(key, SID)).toBe(accountReference(key, SID));
-    expect(accountReference(key, `${SID.slice(0, -1)}b`)).not.toBe(accountReference(key, SID));
-    expect(accountReference(mintCsrfKey(), SID)).not.toBe(accountReference(key, SID));
+    expect(accountReference(key, `${SID.slice(0, -1)}b`)).not.toBe(
+      accountReference(key, SID)
+    );
+    expect(accountReference(mintCsrfKey(), SID)).not.toBe(
+      accountReference(key, SID)
+    );
   });
 
   it('names its own session under its own key, and nothing else', () => {
@@ -124,7 +141,9 @@ describe('the accounts the chooser lists (#657)', () => {
     const alice = await signedIn(ALICE);
     const bob = await signedIn(BOB);
 
-    await expect(accountChoicesOf(fastify, [alice, bob], bob.sid)).resolves.toEqual([
+    await expect(
+      accountChoicesOf(fastify, [alice, bob], bob.sid)
+    ).resolves.toEqual([
       { sid: bob.sid, identifier: BOB.identifier, current: true },
       { sid: alice.sid, identifier: ALICE.identifier, current: false },
     ]);
@@ -133,7 +152,9 @@ describe('the accounts the chooser lists (#657)', () => {
   it('lists one account, as it lists several', async () => {
     const alice = await signedIn(ALICE);
 
-    await expect(accountChoicesOf(fastify, [alice], alice.sid)).resolves.toEqual([
+    await expect(
+      accountChoicesOf(fastify, [alice], alice.sid)
+    ).resolves.toEqual([
       { sid: alice.sid, identifier: ALICE.identifier, current: true },
     ]);
   });
@@ -157,7 +178,9 @@ describe('the accounts the chooser lists (#657)', () => {
       return {};
     });
 
-    await expect(accountChoicesOf(fastify, [alice, bob], alice.sid)).resolves.toEqual([
+    await expect(
+      accountChoicesOf(fastify, [alice, bob], alice.sid)
+    ).resolves.toEqual([
       { sid: alice.sid, identifier: ALICE.userId, current: true },
       { sid: bob.sid, identifier: BOB.userId, current: false },
     ]);
@@ -168,9 +191,14 @@ describe('the accounts the chooser lists (#657)', () => {
 
   it('leaves out an account whose identifier and sub the step cannot show', async () => {
     const shown = await signedIn(ALICE);
-    const unshowable = await signedIn({ userId: 'not\nshowable', identifier: '<b>x</b>' });
+    const unshowable = await signedIn({
+      userId: 'not\nshowable',
+      identifier: '<b>x</b>',
+    });
 
-    await expect(accountChoicesOf(fastify, [shown, unshowable], unshowable.sid)).resolves.toEqual([
+    await expect(
+      accountChoicesOf(fastify, [shown, unshowable], unshowable.sid)
+    ).resolves.toEqual([
       { sid: shown.sid, identifier: ALICE.identifier, current: false },
     ]);
     expect(warn).toHaveBeenCalledOnce();
@@ -186,11 +214,21 @@ describe('the accounts the chooser lists (#657)', () => {
 
     expect(personal).toEqual({
       accounts: [
-        { account: accountReference(key, alice.sid), identifier: ALICE.identifier, current: true },
-        { account: accountReference(key, bob.sid), identifier: BOB.identifier, current: false },
+        {
+          account: accountReference(key, alice.sid),
+          identifier: ALICE.identifier,
+          current: true,
+        },
+        {
+          account: accountReference(key, bob.sid),
+          identifier: BOB.identifier,
+          current: false,
+        },
       ],
     });
-    expect(() => interactionPersonalView(accountChooserStep(), personal)).not.toThrow();
+    expect(() =>
+      interactionPersonalView(accountChooserStep(), personal)
+    ).not.toThrow();
     const text = JSON.stringify(personal);
     expect(text).not.toContain(alice.sid);
     expect(text).not.toContain(bob.sid);

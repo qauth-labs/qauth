@@ -25,7 +25,11 @@ export function formatWebhookSecret(secret: Uint8Array): string {
  * the body, joined by full stops. The body is taken as the exact bytes that
  * are sent, so a receiver that verifies the raw body verifies these bytes.
  */
-export function webhookSignedContent(id: string, timestamp: number, body: Uint8Array): Buffer {
+export function webhookSignedContent(
+  id: string,
+  timestamp: number,
+  body: Uint8Array
+): Buffer {
   return Buffer.concat([Buffer.from(`${id}.${timestamp}.`, 'utf8'), body]);
 }
 
@@ -51,5 +55,9 @@ export function isWebhookId(id: unknown): id is string {
 
 /** Whether `timestamp` can be a `webhook-timestamp`: whole seconds since the epoch. */
 export function isWebhookTimestamp(timestamp: unknown): timestamp is number {
-  return typeof timestamp === 'number' && Number.isSafeInteger(timestamp) && timestamp >= 0;
+  return (
+    typeof timestamp === 'number' &&
+    Number.isSafeInteger(timestamp) &&
+    timestamp >= 0
+  );
 }

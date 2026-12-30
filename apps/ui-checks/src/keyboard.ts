@@ -105,7 +105,9 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 60);
-    const labelled = (element as HTMLInputElement).labels?.[0]?.innerText?.trim().slice(0, 60);
+    const labelled = (element as HTMLInputElement).labels?.[0]?.innerText
+      ?.trim()
+      .slice(0, 60);
     return `<${tag}${role ? ` role="${role}"` : ''}>${name ? ` "${name}"` : ''}${
       !name && labelled ? ` labelled "${labelled}"` : ''
     }`;
@@ -139,7 +141,10 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
     if (element.closest('[inert], [aria-hidden="true"]')) return false;
     if (modal && !modal.contains(element)) return false;
     if (!element.checkVisibility({ checkVisibilityCSS: true })) return false;
-    if (element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true') {
+    if (
+      element.matches(':disabled') ||
+      element.getAttribute('aria-disabled') === 'true'
+    ) {
       return false;
     }
     // A native control is one whatever its tabindex: `tabindex="-1"` takes it out of the tab
@@ -152,19 +157,29 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
     }
     const role = element.getAttribute('role');
     const focusable =
-      element.matches(NATIVE) || (element.tabIndex >= 0 && element.hasAttribute('tabindex'));
+      element.matches(NATIVE) ||
+      (element.tabIndex >= 0 && element.hasAttribute('tabindex'));
     return focusable || (role !== null && INTERACTIVE_ROLES.has(role));
   });
-  (window as unknown as { __uiChecksCandidates: Element[] }).__uiChecksCandidates = elements;
+  (
+    window as unknown as { __uiChecksCandidates: Element[] }
+  ).__uiChecksCandidates = elements;
 
   const containers: Element[] = [];
   return elements.map((element, index) => {
     let group = `#${index}`;
-    if (element instanceof HTMLInputElement && element.type === 'radio' && element.name) {
+    if (
+      element instanceof HTMLInputElement &&
+      element.type === 'radio' &&
+      element.name
+    ) {
       group = `radio:${element.form?.id ?? ''}:${element.name}`;
     } else {
       let parent = element.parentElement;
-      while (parent && !COMPOSITE_ROLES.has(parent.getAttribute('role') ?? '')) {
+      while (
+        parent &&
+        !COMPOSITE_ROLES.has(parent.getAttribute('role') ?? '')
+      ) {
         parent = parent.parentElement;
       }
       // A listbox a text field controls (`aria-controls`), which keeps the focus while the arrow
@@ -175,8 +190,12 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
           ? elements.find(
               (candidate) =>
                 candidate !== element &&
-                (candidate.getAttribute('aria-controls') ?? '').split(/\s+/).includes(parent.id) &&
-                candidate.matches('input, [role="combobox"], [role="searchbox"], [role="textbox"]')
+                (candidate.getAttribute('aria-controls') ?? '')
+                  .split(/\s+/)
+                  .includes(parent.id) &&
+                candidate.matches(
+                  'input, [role="combobox"], [role="searchbox"], [role="textbox"]'
+                )
             )
           : undefined;
       if (controller !== undefined) {
@@ -191,7 +210,8 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
       group,
       description: describe(element),
       region: regionOf(element),
-      staticRing: staticFocusRing !== null && element.closest(staticFocusRing) !== null,
+      staticRing:
+        staticFocusRing !== null && element.closest(staticFocusRing) !== null,
     };
   });
 }
@@ -199,14 +219,23 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
 /** The focused element. Runs in the page. */
 function focusedStop(): Stop {
   let active = document.activeElement;
-  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-  if (!active || active === document.body || active === document.documentElement) {
+  while (active?.shadowRoot?.activeElement)
+    active = active.shadowRoot.activeElement;
+  if (
+    !active ||
+    active === document.body ||
+    active === document.documentElement
+  ) {
     return { index: -1, description: 'the page', left: true, segmented: false };
   }
   const candidates = (window as unknown as { __uiChecksCandidates: Element[] })
     .__uiChecksCandidates;
   const tag = active.tagName.toLowerCase();
-  const name = (active.getAttribute('aria-label') ?? (active as HTMLElement).innerText ?? '')
+  const name = (
+    active.getAttribute('aria-label') ??
+    (active as HTMLElement).innerText ??
+    ''
+  )
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 60);
@@ -239,9 +268,17 @@ export async function checkKeyboard(
 ): Promise<void> {
   await openPage(page, url, options.scheme);
   await options.prepare?.(page);
-  const candidates = await page.evaluate(collectCandidates, options.staticFocusRing ?? null);
+  const candidates = await page.evaluate(
+    collectCandidates,
+    options.staticFocusRing ?? null
+  );
   const shot = (region: Region) =>
-    page.screenshot({ clip: region, fullPage: true, animations: 'disabled', caret: 'hide' });
+    page.screenshot({
+      clip: region,
+      fullPage: true,
+      animations: 'disabled',
+      caret: 'hide',
+    });
 
   // An element the page focused itself (a dialog's first control) would show its focus in the
   // shots below. Blur it first, so every element is judged against how it looks without focus;
@@ -255,7 +292,9 @@ export async function checkKeyboard(
   const startsPartWay = !initial.left;
   let refocus = false;
   if (startsOnCandidate) {
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.evaluate(() =>
+      (document.activeElement as HTMLElement | null)?.blur()
+    );
     await settle(page);
     const afterBlur = await page.evaluate(focusedStop);
     refocus = afterBlur.left || afterBlur.index !== initial.index;
@@ -264,7 +303,8 @@ export async function checkKeyboard(
   // What each candidate looks like before any element has focus.
   const before = new Map<number, Buffer>();
   for (const candidate of candidates) {
-    if (!candidate.staticRing) before.set(candidate.index, await shot(candidate.region));
+    if (!candidate.staticRing)
+      before.set(candidate.index, await shot(candidate.region));
   }
 
   const problems: string[] = [];
@@ -276,8 +316,9 @@ export async function checkKeyboard(
     visited.add(first.index);
     if (refocus) {
       await page.evaluate((index) => {
-        const elements = (window as unknown as { __uiChecksCandidates: HTMLElement[] })
-          .__uiChecksCandidates;
+        const elements = (
+          window as unknown as { __uiChecksCandidates: HTMLElement[] }
+        ).__uiChecksCandidates;
         elements[index]?.focus();
       }, initial.index);
       await settle(page);
@@ -311,7 +352,11 @@ export async function checkKeyboard(
       ended = true;
       break;
     }
-    if (previous && stop.index === previous.index && stop.description === previous.description) {
+    if (
+      previous &&
+      stop.index === previous.index &&
+      stop.description === previous.description
+    ) {
       if (stop.segmented && segments < MAX_SEGMENT_STOPS) {
         segments++;
         // The parts of one field are one element's stops: they do not count towards the walk's.
@@ -332,7 +377,8 @@ export async function checkKeyboard(
     }
     visited.add(stop.index);
     const candidate = candidates[stop.index];
-    if (candidate === undefined) throw new Error(`No candidate has the index ${stop.index}`);
+    if (candidate === undefined)
+      throw new Error(`No candidate has the index ${stop.index}`);
     reached.add(candidate.group);
     if (candidate.staticRing) continue;
     const now = await shot(candidate.region);
@@ -342,9 +388,14 @@ export async function checkKeyboard(
       );
     }
   }
-  if (!ended) problems.push(`focus never leaves the page after ${maxTabs} presses of Tab`);
+  if (!ended)
+    problems.push(
+      `focus never leaves the page after ${maxTabs} presses of Tab`
+    );
 
-  const unreached = candidates.filter((candidate) => !reached.has(candidate.group));
+  const unreached = candidates.filter(
+    (candidate) => !reached.has(candidate.group)
+  );
   const seenGroups = new Set<string>();
   for (const candidate of unreached) {
     if (seenGroups.has(candidate.group)) continue;

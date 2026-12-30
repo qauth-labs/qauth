@@ -6,7 +6,14 @@ import {
   type JwsAlgorithm,
   type SigningKeyPair,
 } from '@qauth-labs/core-crypto';
-import { CompactEncrypt, CompactSign, compactVerify, importJWK, importSPKI, type JWK } from 'jose';
+import {
+  CompactEncrypt,
+  CompactSign,
+  compactVerify,
+  importJWK,
+  importSPKI,
+  type JWK,
+} from 'jose';
 
 /**
  * A REFERENCE / MOCK WALLET (issue #240, OID4VP 1.0, ADR-004).
@@ -178,8 +185,12 @@ export const DEFAULT_VCT = 'https://credentials.example.com/pid';
 const ALGORITHM: JwsAlgorithm = 'ES256';
 
 /** Generate a signing key pair and export its public JWK. */
-export async function generateWalletKeys(kid?: string): Promise<MockWalletKeys> {
-  const keyPair = await generateSigningKeyPair(ALGORITHM, { extractable: true });
+export async function generateWalletKeys(
+  kid?: string
+): Promise<MockWalletKeys> {
+  const keyPair = await generateSigningKeyPair(ALGORITHM, {
+    extractable: true,
+  });
   const jwk = await exportPublicSigningJwk(keyPair.publicKey, {
     alg: ALGORITHM,
     ...(kid === undefined ? {} : { kid }),
@@ -233,13 +244,20 @@ export async function createMockIssuer(
       const hashAlgorithm = 'sha256';
       const holderKeys = options.holderKeys ?? (await generateWalletKeys());
       const credentialType = options.credentialType ?? DEFAULT_VCT;
-      const claims = options.claims ?? { given_name: 'Alice', family_name: 'Doe' };
+      const claims = options.claims ?? {
+        given_name: 'Alice',
+        family_name: 'Doe',
+      };
 
       const disclosures: string[] = [];
       const digests: string[] = [];
 
       for (const [name, value] of Object.entries(claims)) {
-        const encoded = encodeDisclosure([randomBytes(16).toString('base64url'), name, value]);
+        const encoded = encodeDisclosure([
+          randomBytes(16).toString('base64url'),
+          name,
+          value,
+        ]);
         disclosures.push(encoded);
         digests.push(digestDisclosure(encoded, hashAlgorithm));
       }
@@ -249,8 +267,12 @@ export async function createMockIssuer(
           iss: identifier,
           vct: credentialType,
           iat: Math.floor(Date.now() / 1000),
-          ...(options.notBefore === undefined ? {} : { nbf: options.notBefore }),
-          ...(options.expiresAt === undefined ? {} : { exp: options.expiresAt }),
+          ...(options.notBefore === undefined
+            ? {}
+            : { nbf: options.notBefore }),
+          ...(options.expiresAt === undefined
+            ? {}
+            : { exp: options.expiresAt }),
           ...(options.status === undefined ? {} : { status: options.status }),
           _sd_alg: 'sha-256',
           _sd: digests,
@@ -286,9 +308,18 @@ export type WalletPresentationBuilder = (
 ) => Promise<string>;
 
 /** SD-JWT VC presentation with a Key Binding JWT (SD-JWT §4.3, HAIP §5). */
-const buildSdJwtVcPresentation: WalletPresentationBuilder = async (credential, binding) => {
-  const prefix = [credential.issuerSignedJwt, ...credential.disclosures, ''].join('~');
-  const sdHash = createHash(credential.hashAlgorithm).update(prefix, 'ascii').digest('base64url');
+const buildSdJwtVcPresentation: WalletPresentationBuilder = async (
+  credential,
+  binding
+) => {
+  const prefix = [
+    credential.issuerSignedJwt,
+    ...credential.disclosures,
+    '',
+  ].join('~');
+  const sdHash = createHash(credential.hashAlgorithm)
+    .update(prefix, 'ascii')
+    .digest('base64url');
 
   const keyBindingJwt = await signCompactJws(
     {
@@ -313,10 +344,11 @@ const buildSdJwtVcPresentation: WalletPresentationBuilder = async (credential, b
  * never receive in production. Absence is the honest state, and
  * {@link presentCredential} refuses rather than falling through.
  */
-export const WALLET_PRESENTATION_BUILDERS: Readonly<Record<string, WalletPresentationBuilder>> =
-  Object.freeze({
-    [MOCK_WALLET_SD_JWT_VC_FORMAT]: buildSdJwtVcPresentation,
-  });
+export const WALLET_PRESENTATION_BUILDERS: Readonly<
+  Record<string, WalletPresentationBuilder>
+> = Object.freeze({
+  [MOCK_WALLET_SD_JWT_VC_FORMAT]: buildSdJwtVcPresentation,
+});
 
 /**
  * Present a held credential in its own format.
@@ -355,7 +387,9 @@ export function parseOid4vpRequest(invocationUri: string): Oid4vpRequestView {
   const required = (name: string): string => {
     const value = params.get(name);
     if (value === null || value === '') {
-      throw new Error(`OID4VP authorization request is missing required parameter '${name}'`);
+      throw new Error(
+        `OID4VP authorization request is missing required parameter '${name}'`
+      );
     }
     return value;
   };
@@ -372,7 +406,9 @@ export function parseOid4vpRequest(invocationUri: string): Oid4vpRequestView {
     state: required('state'),
     dcqlQuery,
     clientMetadata:
-      rawMetadata === null ? {} : (JSON.parse(rawMetadata) as Record<string, unknown>),
+      rawMetadata === null
+        ? {}
+        : (JSON.parse(rawMetadata) as Record<string, unknown>),
   };
 }
 
@@ -425,10 +461,14 @@ const PREFERRED_ENC = 'A256GCM';
  *
  * @throws Error when no usable key is published.
  */
-export function selectResponseEncryptionKey(clientMetadata: Record<string, unknown>): JWK {
+export function selectResponseEncryptionKey(
+  clientMetadata: Record<string, unknown>
+): JWK {
   const jwks = clientMetadata['jwks'] as { keys?: unknown } | undefined;
   const keys = Array.isArray(jwks?.keys) ? (jwks.keys as JWK[]) : [];
-  const key = keys.find((candidate) => candidate.use === undefined || candidate.use === 'enc');
+  const key = keys.find(
+    (candidate) => candidate.use === undefined || candidate.use === 'enc'
+  );
 
   if (key === undefined) {
     throw new Error(
@@ -436,7 +476,9 @@ export function selectResponseEncryptionKey(clientMetadata: Record<string, unkno
     );
   }
   if (typeof key.kid !== 'string' || key.kid === '') {
-    throw new Error("the Verifier's encryption key carries no kid (OID4VP 1.0 §5.1)");
+    throw new Error(
+      "the Verifier's encryption key carries no kid (OID4VP 1.0 §5.1)"
+    );
   }
   return key;
 }
@@ -486,11 +528,14 @@ export async function encryptAuthorizationResponse(
   parameters: Record<string, unknown>,
   options: EncryptResponseOptions = {}
 ): Promise<string> {
-  const recipient = options.recipient ?? selectResponseEncryptionKey(request.clientMetadata);
+  const recipient =
+    options.recipient ?? selectResponseEncryptionKey(request.clientMetadata);
   const enc = selectResponseEnc(request.clientMetadata);
   const kid = options.kid ?? (recipient.kid as string);
 
-  return new CompactEncrypt(new TextEncoder().encode(JSON.stringify(parameters)))
+  return new CompactEncrypt(
+    new TextEncoder().encode(JSON.stringify(parameters))
+  )
     .setProtectedHeader({ alg: 'ECDH-ES', enc, kid } as never)
     .encrypt(await importJWK(recipient, 'ECDH-ES'));
 }
@@ -511,7 +556,9 @@ export interface MockWallet {
    * parameters came out of a verified request object rather than off the URI
    * (#377). {@link MockWallet.buildResponse} is this, plus the parse.
    */
-  buildResponseForRequest(request: Oid4vpRequestView): Promise<WalletAuthorizationResponse>;
+  buildResponseForRequest(
+    request: Oid4vpRequestView
+  ): Promise<WalletAuthorizationResponse>;
   /**
    * Answer with an OAuth-style error instead of a `vp_token` (§8.2).
    *
@@ -555,7 +602,9 @@ function selectForQuery(
  *
  * @param credentials - credentials to hold from the start.
  */
-export function createMockWallet(credentials: readonly HeldCredential[] = []): MockWallet {
+export function createMockWallet(
+  credentials: readonly HeldCredential[] = []
+): MockWallet {
   const held: HeldCredential[] = [...credentials];
 
   return {
@@ -567,7 +616,9 @@ export function createMockWallet(credentials: readonly HeldCredential[] = []): M
       return held;
     },
 
-    async buildResponse(invocationUri: string): Promise<WalletAuthorizationResponse> {
+    async buildResponse(
+      invocationUri: string
+    ): Promise<WalletAuthorizationResponse> {
       return this.buildResponseForRequest(parseOid4vpRequest(invocationUri));
     },
 
@@ -632,7 +683,10 @@ export function createMockWallet(credentials: readonly HeldCredential[] = []): M
         return {
           request,
           formBody: {
-            response: await encryptAuthorizationResponse(request, { state: request.state, error }),
+            response: await encryptAuthorizationResponse(request, {
+              state: request.state,
+              error,
+            }),
           },
         };
       }
@@ -684,7 +738,9 @@ const RESPONSE_CODE_PARAMETER = 'response_code';
  */
 export function parseOid4vpResponseAck(body: unknown): Oid4vpResponseAck {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw new Error('the Response Endpoint did not answer with a JSON object (OID4VP 1.0 §8.2)');
+    throw new Error(
+      'the Response Endpoint did not answer with a JSON object (OID4VP 1.0 §8.2)'
+    );
   }
 
   const { redirect_uri: redirectUri } = body as { redirect_uri?: unknown };
@@ -698,7 +754,9 @@ export function parseOid4vpResponseAck(body: unknown): Oid4vpResponseAck {
   try {
     target = new URL(redirectUri);
   } catch {
-    throw new Error(`redirect_uri is not an absolute URI a wallet could open: '${redirectUri}'`);
+    throw new Error(
+      `redirect_uri is not an absolute URI a wallet could open: '${redirectUri}'`
+    );
   }
 
   if (target.protocol !== 'https:' && target.protocol !== 'http:') {
@@ -722,7 +780,9 @@ export function parseOid4vpResponseAck(body: unknown): Oid4vpResponseAck {
 
   const [responseCode] = codes;
   if (responseCode === undefined || responseCode === '') {
-    throw new Error(`redirect_uri carries an empty '${RESPONSE_CODE_PARAMETER}'`);
+    throw new Error(
+      `redirect_uri carries an empty '${RESPONSE_CODE_PARAMETER}'`
+    );
   }
 
   return { redirectUri, responseCode };
@@ -735,7 +795,9 @@ export function parseOid4vpResponseAck(body: unknown): Oid4vpResponseAck {
  * key that does not match the one the credential was signed with — which would
  * make every presentation fail for an uninteresting reason.
  */
-export function issuerJwksConfig(issuers: readonly MockCredentialIssuer[]): string {
+export function issuerJwksConfig(
+  issuers: readonly MockCredentialIssuer[]
+): string {
   const map: Record<string, JWK[]> = {};
   for (const issuer of issuers) map[issuer.identifier] = [issuer.jwk];
   return JSON.stringify(map);
@@ -766,17 +828,25 @@ export interface Oid4vpRequestReference {
  * @throws Error when a required parameter is missing or the unsigned parameters
  * are present alongside the reference.
  */
-export function parseOid4vpRequestReference(invocationUri: string): Oid4vpRequestReference {
-  const params = new URLSearchParams(invocationUri.slice(invocationUri.indexOf('?') + 1));
+export function parseOid4vpRequestReference(
+  invocationUri: string
+): Oid4vpRequestReference {
+  const params = new URLSearchParams(
+    invocationUri.slice(invocationUri.indexOf('?') + 1)
+  );
 
   const clientId = params.get('client_id');
   const requestUri = params.get('request_uri');
 
   if (clientId === null || clientId === '') {
-    throw new Error("a request_uri invocation is missing required parameter 'client_id'");
+    throw new Error(
+      "a request_uri invocation is missing required parameter 'client_id'"
+    );
   }
   if (requestUri === null || requestUri === '') {
-    throw new Error("a request_uri invocation is missing required parameter 'request_uri'");
+    throw new Error(
+      "a request_uri invocation is missing required parameter 'request_uri'"
+    );
   }
   if (params.has('dcql_query') || params.has('client_metadata')) {
     throw new Error(
@@ -813,7 +883,9 @@ export interface VerifiedOid4vpRequest {
 
 /** Decode one base64url JOSE segment into an object. */
 function decodeJoseSegment(segment: string): Record<string, unknown> {
-  return JSON.parse(Buffer.from(segment, 'base64url').toString('utf8')) as Record<string, unknown>;
+  return JSON.parse(
+    Buffer.from(segment, 'base64url').toString('utf8')
+  ) as Record<string, unknown>;
 }
 
 /** Whether `certificate` is inside its validity window at `now`. */
@@ -854,12 +926,15 @@ export async function verifyOid4vpRequestObject(
   const now = trust.now ?? new Date();
   const segments = requestObject.split('.');
 
-  if (segments.length !== 3) throw new Error('request object is not a compact JWS');
+  if (segments.length !== 3)
+    throw new Error('request object is not a compact JWS');
 
   const header = decodeJoseSegment(segments[0] as string);
 
   if (header['alg'] !== 'ES256') {
-    throw new Error(`request object must be signed with ES256; got '${String(header['alg'])}'`);
+    throw new Error(
+      `request object must be signed with ES256; got '${String(header['alg'])}'`
+    );
   }
   if (header['typ'] !== REQUEST_OBJECT_TYP) {
     throw new Error(`request object must carry typ '${REQUEST_OBJECT_TYP}'`);
@@ -885,7 +960,9 @@ export async function verifyOid4vpRequestObject(
 
   for (const certificate of chain) {
     if (!isTemporallyValid(certificate, now)) {
-      throw new Error(`certificate '${certificate.subject}' is outside its validity window`);
+      throw new Error(
+        `certificate '${certificate.subject}' is outside its validity window`
+      );
     }
   }
 
@@ -904,7 +981,9 @@ export async function verifyOid4vpRequestObject(
     !top.checkIssued(anchor) ||
     !top.verify(anchor.publicKey)
   ) {
-    throw new Error('x5c chain does not terminate at the trust anchor this wallet holds');
+    throw new Error(
+      'x5c chain does not terminate at the trust anchor this wallet holds'
+    );
   }
 
   const leaf = chain[0] as X509Certificate;
@@ -912,11 +991,17 @@ export async function verifyOid4vpRequestObject(
 
   const { payload } = await compactVerify(
     requestObject,
-    await importSPKI(leaf.publicKey.export({ type: 'spki', format: 'pem' }).toString(), 'ES256'),
+    await importSPKI(
+      leaf.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+      'ES256'
+    ),
     { algorithms: ['ES256'] }
   );
 
-  const claims = JSON.parse(Buffer.from(payload).toString('utf8')) as Record<string, unknown>;
+  const claims = JSON.parse(Buffer.from(payload).toString('utf8')) as Record<
+    string,
+    unknown
+  >;
 
   if (claims['client_id'] !== expectedClientId) {
     throw new Error(
@@ -927,7 +1012,9 @@ export async function verifyOid4vpRequestObject(
   const required = (name: string): string => {
     const value = claims[name];
     if (typeof value !== 'string' || value === '') {
-      throw new Error(`signed OID4VP request is missing required claim '${name}'`);
+      throw new Error(
+        `signed OID4VP request is missing required claim '${name}'`
+      );
     }
     return value;
   };
@@ -941,7 +1028,10 @@ export async function verifyOid4vpRequestObject(
       nonce: required('nonce'),
       state: required('state'),
       dcqlQuery: claims['dcql_query'] as DcqlQueryView,
-      clientMetadata: (claims['client_metadata'] ?? {}) as Record<string, unknown>,
+      clientMetadata: (claims['client_metadata'] ?? {}) as Record<
+        string,
+        unknown
+      >,
     },
     x5c: x5c as readonly string[],
     chain,

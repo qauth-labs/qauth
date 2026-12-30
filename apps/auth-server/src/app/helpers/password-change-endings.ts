@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { endBrowserSessions } from './browser-session';
 import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -21,7 +21,11 @@ export async function endCodesAndFamiliesOf(
   tx: EventTransaction
 ): Promise<void> {
   await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
-  await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'password_changed', tx);
+  await fastify.repositories.refreshTokens.revokeAllForUser(
+    userId,
+    'password_changed',
+    tx
+  );
 }
 
 /**
@@ -37,14 +41,17 @@ export async function endAfterPasswordChange(
   fastify: FastifyInstance,
   account: { readonly realmId: string; readonly userId: string },
   exceptSid?: string
-): Promise<{ readonly at: number; readonly previous: number | null } | undefined> {
+): Promise<
+  { readonly at: number; readonly previous: number | null } | undefined
+> {
   const { realmId, userId } = account;
   // The cutoff first: a sign-in that proved the old password and finishes
   // after it gets no session, and one that finished before is ended below.
-  let cutoff: { readonly at: number; readonly previous: number | null } | undefined;
+  let cutoff:
+    | { readonly at: number; readonly previous: number | null }
+    | undefined;
   try {
-    const at = Date.now();
-    cutoff = { at, previous: await recordPasswordChange(fastify, realmId, userId, at) };
+    cutoff = await endSignInsInProgress(fastify, realmId, userId);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId },

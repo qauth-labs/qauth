@@ -5,7 +5,11 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import type { ApprovalView } from '../server/step-up';
-import { realmPolicySetting, RealmSettingRow, useStepUpState } from './settings';
+import {
+  realmPolicySetting,
+  RealmSettingRow,
+  useStepUpState,
+} from './settings';
 import type { SecurityOperationState } from './step-up';
 
 const en = translatorFor('en');
@@ -15,7 +19,8 @@ const render = (node: React.ReactNode) =>
 
 const APPROVAL: ApprovalView = {
   approvalId: 'b3d6a1c2-0000-4000-8000-000000000001',
-  approvalUrl: 'https://operator.example/approvals/realm-1/b3d6a1c2-0000-4000-8000-000000000001',
+  approvalUrl:
+    'https://operator.example/approvals/realm-1/b3d6a1c2-0000-4000-8000-000000000001',
   twoAdmin: 'mandatory',
   approvalsRequired: 2,
   eligibleApprovers: 2,
@@ -41,7 +46,9 @@ describe('a realm policy setting on a screen', () => {
   });
 
   it('shows a secret as set or not set, never its value', () => {
-    const secret = REALM_POLICY_SETTINGS.settings.find((setting) => setting.secret);
+    const secret = REALM_POLICY_SETTINGS.settings.find(
+      (setting) => setting.secret
+    );
     expect(secret).toBeDefined();
     const html = render(
       <RealmSettingRow
@@ -52,7 +59,9 @@ describe('a realm policy setting on a screen', () => {
       />
     );
     expect(html).not.toContain('the-real-password');
-    expect(html).toContain(en.t('ui.setting-row.secret', { state: en.t('ui.secret-value.set') }));
+    expect(html).toContain(
+      en.t('ui.setting-row.secret', { state: en.t('ui.secret-value.set') })
+    );
   });
 
   it('is never one the metadata lacks', () => {
@@ -83,27 +92,44 @@ describe('the step-up dialog of a security operation', () => {
   });
 
   it('closes once the operation ran', () => {
-    expect(stateOf({ kind: 'finished', result: { kind: 'done', status: 200, data: {} } })).toBe(
-      null
-    );
+    expect(
+      stateOf({
+        kind: 'finished',
+        result: { kind: 'done', status: 200, data: {} },
+      })
+    ).toBe(null);
   });
 
   it('says why it failed, with the trace id of a refusal', () => {
-    expect(stateOf({ kind: 'finished', result: { kind: 'closed', reason: 'denied' } })).toEqual({
+    expect(
+      stateOf({
+        kind: 'finished',
+        result: { kind: 'closed', reason: 'denied' },
+      })
+    ).toEqual({
       kind: 'failed',
       message: en.t('admin.step-up.closed', { reason: 'denied' }),
     });
     expect(
       stateOf({
         kind: 'finished',
-        result: { kind: 'refused', status: 403, code: 'insufficient_scope', traceId: 'tr-1' },
+        result: {
+          kind: 'refused',
+          status: 403,
+          code: 'insufficient_scope',
+          traceId: 'tr-1',
+        },
       })
     ).toEqual({
       kind: 'failed',
-      message: en.t('admin.step-up.refused', { errorCode: 'insufficient_scope' }),
+      message: en.t('admin.step-up.refused', {
+        errorCode: 'insufficient_scope',
+      }),
       traceId: 'tr-1',
     });
-    expect(stateOf({ kind: 'finished', result: { kind: 'signedOut' } })).toEqual({
+    expect(
+      stateOf({ kind: 'finished', result: { kind: 'signedOut' } })
+    ).toEqual({
       kind: 'failed',
       message: en.t('admin.step-up.signed-out'),
     });
@@ -111,7 +137,10 @@ describe('the step-up dialog of a security operation', () => {
 
   it('sends the admin to a fresh sign-in', () => {
     expect(
-      stateOf({ kind: 'finished', result: { kind: 'signInAgain', url: '/auth/login?fresh' } })
+      stateOf({
+        kind: 'finished',
+        result: { kind: 'signInAgain', url: '/auth/login?fresh' },
+      })
     ).toEqual({ kind: 'signInAgain', url: '/auth/login?fresh' });
   });
 });

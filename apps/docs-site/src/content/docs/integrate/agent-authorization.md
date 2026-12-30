@@ -68,7 +68,10 @@ curl -s -X POST http://localhost:3000/oauth/register \
 > ```jsonc
 > {
 >   "client_name": "My Agent",
->   "grant_types": ["client_credentials", "urn:ietf:params:oauth:grant-type:token-exchange"],
+>   "grant_types": [
+>     "client_credentials",
+>     "urn:ietf:params:oauth:grant-type:token-exchange",
+>   ],
 >   "response_types": [],
 >   "token_endpoint_auth_method": "client_secret_basic",
 >   "is_agent": true,

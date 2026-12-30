@@ -2,9 +2,17 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { describedChange, ListFailureNotice, ScreenHeading } from '../../components/administration';
+import {
+  describedChange,
+  ListFailureNotice,
+  ScreenHeading,
+} from '../../components/administration';
 import { useAskedReview } from '../../components/client-review';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { usersHref } from '../../components/users';
 import {
   NEW_WEBHOOK,
@@ -39,7 +47,14 @@ export const Route = createFileRoute('/_signed-in/webhooks_/new')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.webhooks.create.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.webhooks.create.title')
+          ),
+        },
+      ],
     };
   },
   component: NewWebhookPage,
@@ -53,16 +68,24 @@ function NewWebhookPage() {
     <ConsoleShell view={view} current="webhooks">
       <div className="flex flex-col gap-6">
         <WebhooksNavigation view={view} />
-        <section aria-labelledby="new-webhook-heading" className="flex flex-col gap-6">
+        <section
+          aria-labelledby="new-webhook-heading"
+          className="flex flex-col gap-6"
+        >
           <ScreenHeading
             id="new-webhook-heading"
             heading={t('admin.webhooks.create.title')}
-            body={t('admin.webhooks.create.body', { realm: view.selected.name })}
+            body={t('admin.webhooks.create.body', {
+              realm: view.selected.name,
+            })}
           />
           {data.kind === 'shown' ? (
             <NewWebhook data={data} view={view} />
           ) : (
-            <ListFailureNotice failure={data} refused={t('admin.webhooks.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.webhooks.refused')}
+            />
           )}
         </section>
       </div>
@@ -128,7 +151,9 @@ function NewWebhook({
           rotated={false}
           onDone={() =>
             window.location.assign(
-              usersHref(view, webhookPath(secret.answered.id), { done: 'created' })
+              usersHref(view, webhookPath(secret.answered.id), {
+                done: 'created',
+              })
             )
           }
         />

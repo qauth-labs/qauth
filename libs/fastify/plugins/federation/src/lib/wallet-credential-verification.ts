@@ -200,7 +200,9 @@ export interface WalletCredentialVerificationOptions {
  * @throws Error when an entry is unusable (a mis-provisioned deployment).
  */
 export function createConfiguredIssuerKeyResolver(
-  issuerJwks: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>
+  issuerJwks: Readonly<
+    Record<string, readonly Readonly<Record<string, unknown>>[]>
+  >
 ): IssuerKeyResolver {
   const entries: StaticIssuerKeyEntry[] = Object.entries(issuerJwks ?? {}).map(
     ([issuer, jwks]) => ({ issuer, jwks: jwks as StaticIssuerKeyEntry['jwks'] })
@@ -224,7 +226,10 @@ export async function verifyWalletPresentations(
   presentations: readonly PresentedCredential[],
   options: WalletCredentialVerificationOptions
 ): Promise<readonly ValidatedCredential[]> {
-  const refuse = (gate: WalletCredentialRefusal['gate'], detail: string): never => {
+  const refuse = (
+    gate: WalletCredentialRefusal['gate'],
+    detail: string
+  ): never => {
     try {
       options.onRefusal?.({ gate, detail });
     } catch {
@@ -259,7 +264,10 @@ export async function verifyWalletPresentations(
       // caller's logger sees WHICH gate refused. The error a caller receives is
       // byte-identical either way — that is the non-enumeration property, and
       // the reason the identifier is not on it.
-      refuse('issuer-trust', 'the credential issuer is not trusted by this realm');
+      refuse(
+        'issuer-trust',
+        'the credential issuer is not trusted by this realm'
+      );
     }
   };
 

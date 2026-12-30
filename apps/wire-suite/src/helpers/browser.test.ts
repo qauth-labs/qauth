@@ -27,7 +27,10 @@ let requested: string[] = [];
 /** The address the identifier step was answered with last. */
 let address = '';
 
-function cookieOf(header: string | undefined, name: string): string | undefined {
+function cookieOf(
+  header: string | undefined,
+  name: string
+): string | undefined {
   return header
     ?.split('; ')
     .find((pair) => pair.startsWith(`${name}=`))
@@ -64,19 +67,31 @@ beforeAll(async () => {
       response.end(JSON.stringify(body));
     };
     const redirect = (location: string, cookie?: string) => {
-      response.writeHead(302, { location, ...(cookie ? { 'set-cookie': cookie } : {}) });
+      response.writeHead(302, {
+        location,
+        ...(cookie ? { 'set-cookie': cookie } : {}),
+      });
       response.end();
     };
     const leave = (location: string, cookie?: string) =>
       json(200, { result: 'redirect', location }, cookie);
 
     if (url.pathname === '/authorize') {
-      if (url.searchParams.has('other')) return redirect(`/ui/interaction/${OTHER_ID}`);
+      if (url.searchParams.has('other'))
+        return redirect(`/ui/interaction/${OTHER_ID}`);
       if (url.searchParams.get('prompt') === 'create') {
-        return redirect(`/ui/interaction/${SIGN_UP_ID}`, 'flow=f1; Path=/; HttpOnly');
+        return redirect(
+          `/ui/interaction/${SIGN_UP_ID}`,
+          'flow=f1; Path=/; HttpOnly'
+        );
       }
-      if (!session) return redirect(`/ui/interaction/${SIGN_IN_ID}`, 'flow=f1; Path=/; HttpOnly');
-      if (remembered.has(session)) return redirect(`${REDIRECT_URI}?code=c2&state=s&iss=x`);
+      if (!session)
+        return redirect(
+          `/ui/interaction/${SIGN_IN_ID}`,
+          'flow=f1; Path=/; HttpOnly'
+        );
+      if (remembered.has(session))
+        return redirect(`${REDIRECT_URI}?code=c2&state=s&iss=x`);
       return redirect(`/ui/interaction/${CONSENT_ID}`);
     }
 
@@ -88,22 +103,31 @@ beforeAll(async () => {
     if (request.method === 'GET') return json(200, step(first));
 
     const origin = `http://${request.headers.host}`;
-    if (request.headers.origin !== origin || request.headers['sec-fetch-site'] !== 'same-origin') {
+    if (
+      request.headers.origin !== origin ||
+      request.headers['sec-fetch-site'] !== 'same-origin'
+    ) {
       return json(403, { code: 'forbidden' });
     }
-    if (operation !== 'answer' || cookieOf(request.headers.cookie, 'flow') !== 'f1') {
+    if (
+      operation !== 'answer' ||
+      cookieOf(request.headers.cookie, 'flow') !== 'f1'
+    ) {
       return json(410, { code: 'interaction_expired' });
     }
     const body = JSON.parse(rawBody) as Record<string, unknown>;
     posts.push(body);
-    if (body['csrf'] !== `csrf-of-${String(body['type'])}`) return json(403, { code: 'forbidden' });
+    if (body['csrf'] !== `csrf-of-${String(body['type'])}`)
+      return json(403, { code: 'forbidden' });
 
     switch (body['type']) {
       case STEPS.identifier:
         address = String(body['login_hint']);
         return json(200, {
           result: 'step',
-          interaction: step(id === SIGN_UP_ID ? STEPS.emailCode : STEPS.password),
+          interaction: step(
+            id === SIGN_UP_ID ? STEPS.emailCode : STEPS.password
+          ),
         });
       case STEPS.emailCode:
         return json(200, {
@@ -125,7 +149,10 @@ beforeAll(async () => {
           });
         }
         // Signed in: the consent is a second interaction.
-        return leave(`${origin}/ui/interaction/${CONSENT_ID}`, `sid=${address}; Path=/`);
+        return leave(
+          `${origin}/ui/interaction/${CONSENT_ID}`,
+          `sid=${address}; Path=/`
+        );
       default:
         if (body['decision'] !== 'allow') {
           return leave(`${REDIRECT_URI}?error=access_denied&state=s&iss=x`);
@@ -171,7 +198,11 @@ describe('a browser answering the sign-in and consent steps', () => {
         csrf: `csrf-of-${STEPS.identifier}`,
         login_hint: 'a@example.com',
       },
-      { type: STEPS.password, csrf: `csrf-of-${STEPS.password}`, password: PASSWORD },
+      {
+        type: STEPS.password,
+        csrf: `csrf-of-${STEPS.password}`,
+        password: PASSWORD,
+      },
       {
         type: STEPS.consent,
         csrf: `csrf-of-${STEPS.consent}`,
@@ -188,7 +219,9 @@ describe('a browser answering the sign-in and consent steps', () => {
     const credentials = { email: 'b@example.com', password: PASSWORD };
     await browser.authorize(authorizationUrl(), REDIRECT_URI, { credentials });
 
-    const again = await browser.authorize(authorizationUrl(), REDIRECT_URI, { credentials });
+    const again = await browser.authorize(authorizationUrl(), REDIRECT_URI, {
+      credentials,
+    });
 
     expect(again.pages).toEqual([]);
     expect(again.steps).toEqual([]);
@@ -216,7 +249,9 @@ describe('a browser answering the sign-in and consent steps', () => {
       browser.authorize(authorizationUrl(), REDIRECT_URI, {
         credentials: { email: 'd@example.com', password: 'wrong' },
       })
-    ).rejects.toThrow(/refused the answer of d@example\.com and asked again.*invalid_credentials/s);
+    ).rejects.toThrow(
+      /refused the answer of d@example\.com and asked again.*invalid_credentials/s
+    );
   });
 
   it('signs up with the mailed code and a new password, gives no name, then allows', async () => {
@@ -238,8 +273,16 @@ describe('a browser answering the sign-in and consent steps', () => {
       STEPS.consent,
     ]);
     expect(posts.slice(1, 4)).toEqual([
-      { type: STEPS.emailCode, csrf: `csrf-of-${STEPS.emailCode}`, otp: MAILED_CODE },
-      { type: STEPS.newPassword, csrf: `csrf-of-${STEPS.newPassword}`, new_password: PASSWORD },
+      {
+        type: STEPS.emailCode,
+        csrf: `csrf-of-${STEPS.emailCode}`,
+        otp: MAILED_CODE,
+      },
+      {
+        type: STEPS.newPassword,
+        csrf: `csrf-of-${STEPS.newPassword}`,
+        new_password: PASSWORD,
+      },
       { type: STEPS.profile, csrf: `csrf-of-${STEPS.profile}` },
     ]);
     expect(response.params.get('code')).toBe('c1');
@@ -247,9 +290,13 @@ describe('a browser answering the sign-in and consent steps', () => {
 
   it('does not sign up where a sign-in was meant', async () => {
     await expect(
-      new Browser().authorize(new URL('/authorize?prompt=create', server.url), REDIRECT_URI, {
-        credentials: { email: 'h@example.com', password: PASSWORD },
-      })
+      new Browser().authorize(
+        new URL('/authorize?prompt=create', server.url),
+        REDIRECT_URI,
+        {
+          credentials: { email: 'h@example.com', password: PASSWORD },
+        }
+      )
     ).rejects.toThrow(/asked a sign-in to sign up.*email_code/s);
   });
 
@@ -257,10 +304,16 @@ describe('a browser answering the sign-in and consent steps', () => {
     const browser = new Browser();
 
     await expect(
-      browser.authorize(new URL('/authorize?other=1', server.url), REDIRECT_URI, {
-        credentials: { email: 'e@example.com', password: PASSWORD },
-      })
-    ).rejects.toThrow(/expected the identifier, password or consent step.*totp/s);
+      browser.authorize(
+        new URL('/authorize?other=1', server.url),
+        REDIRECT_URI,
+        {
+          credentials: { email: 'e@example.com', password: PASSWORD },
+        }
+      )
+    ).rejects.toThrow(
+      /expected the identifier, password or consent step.*totp/s
+    );
     expect(posts).toEqual([]);
   });
 
@@ -271,6 +324,8 @@ describe('a browser answering the sign-in and consent steps', () => {
       browser.authorize(new URL('/elsewhere', server.url), REDIRECT_URI, {
         credentials: { email: 'f@example.com', password: PASSWORD },
       })
-    ).rejects.toThrow(/expected a redirect to a ceremony page or to the redirect URI.*404/s);
+    ).rejects.toThrow(
+      /expected a redirect to a ceremony page or to the redirect URI.*404/s
+    );
   });
 });

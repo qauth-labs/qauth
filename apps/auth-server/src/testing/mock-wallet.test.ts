@@ -1,4 +1,10 @@
-import { compactDecrypt, decodeProtectedHeader, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  compactDecrypt,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -30,7 +36,10 @@ import {
 const CLIENT_ID = 'redirect_uri:https://auth.example.com/oid4vp/response';
 
 /** A request URI shaped exactly as `encodeOid4vpRequestUri` produces one. */
-function invocationUri(dcqlQuery: unknown, overrides: Record<string, string> = {}): string {
+function invocationUri(
+  dcqlQuery: unknown,
+  overrides: Record<string, string> = {}
+): string {
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: 'vp_token',
@@ -62,7 +71,8 @@ function presentationOf(vpToken: VpToken): string {
   expect(Array.isArray(entry)).toBe(true);
   expect(entry).toHaveLength(1);
   const presentation = entry?.[0];
-  if (presentation === undefined) throw new Error('vp_token entry carried no presentation');
+  if (presentation === undefined)
+    throw new Error('vp_token entry carried no presentation');
   return presentation;
 }
 
@@ -86,15 +96,22 @@ describe('parseOid4vpRequest — a wallet reads the request off the WIRE', () =>
     ['nonce'],
     ['state'],
     ['dcql_query'],
-  ] as const)('refuses a request missing %s rather than guessing a default', (parameter) => {
-    // A wallet that defaulted a missing parameter would hide the exact
-    // regression this fixture exists to catch: QAuth silently stopping sending
-    // one. The E2E must fail loudly at the wallet, not pass on a guess.
-    const params = new URLSearchParams(invocationUri(LOGIN_QUERY).split('?')[1]);
-    params.delete(parameter);
+  ] as const)(
+    'refuses a request missing %s rather than guessing a default',
+    (parameter) => {
+      // A wallet that defaulted a missing parameter would hide the exact
+      // regression this fixture exists to catch: QAuth silently stopping sending
+      // one. The E2E must fail loudly at the wallet, not pass on a guess.
+      const params = new URLSearchParams(
+        invocationUri(LOGIN_QUERY).split('?')[1]
+      );
+      params.delete(parameter);
 
-    expect(() => parseOid4vpRequest(`openid4vp://?${params.toString()}`)).toThrow(parameter);
-  });
+      expect(() =>
+        parseOid4vpRequest(`openid4vp://?${params.toString()}`)
+      ).toThrow(parameter);
+    }
+  );
 });
 
 describe('the format seam — one builder per DCQL credential format', () => {
@@ -103,7 +120,9 @@ describe('the format seam — one builder per DCQL credential format', () => {
     // tracked fast-follow; a wallet that answered an mdoc query with an SD-JWT
     // VC would make the E2E pass for a credential the verifier can never
     // receive in production.
-    expect(Object.keys(WALLET_PRESENTATION_BUILDERS)).toEqual([MOCK_WALLET_SD_JWT_VC_FORMAT]);
+    expect(Object.keys(WALLET_PRESENTATION_BUILDERS)).toEqual([
+      MOCK_WALLET_SD_JWT_VC_FORMAT,
+    ]);
     expect(WALLET_PRESENTATION_BUILDERS['mso_mdoc']).toBeUndefined();
   });
 
@@ -112,7 +131,10 @@ describe('the format seam — one builder per DCQL credential format', () => {
     const credential = await issuer.issue();
 
     await expect(
-      presentCredential({ ...credential, format: 'mso_mdoc' }, { nonce: 'n', audience: CLIENT_ID })
+      presentCredential(
+        { ...credential, format: 'mso_mdoc' },
+        { nonce: 'n', audience: CLIENT_ID }
+      )
     ).rejects.toThrow('mso_mdoc');
   });
 });
@@ -129,12 +151,16 @@ describe('answering a DCQL query', () => {
 
     expect(Object.keys(response.vpToken)).toEqual(['qauth_wallet_login']);
     expect(response.formBody['state']).toBe('state-value');
-    expect(JSON.parse(response.formBody['vp_token'] as string)).toEqual(response.vpToken);
+    expect(JSON.parse(response.formBody['vp_token'] as string)).toEqual(
+      response.vpToken
+    );
   });
 
   it('produces a presentation with disclosures and a Key Binding JWT', async () => {
     const issuer = await createMockIssuer('https://issuer.example.com');
-    const wallet = createMockWallet([await issuer.issue({ claims: { given_name: 'Alice' } })]);
+    const wallet = createMockWallet([
+      await issuer.issue({ claims: { given_name: 'Alice' } }),
+    ]);
 
     const response = await wallet.buildResponse(invocationUri(LOGIN_QUERY));
     const presentation = presentationOf(response.vpToken);
@@ -143,11 +169,9 @@ describe('answering a DCQL query', () => {
     // issuer-signed JWT ~ one Disclosure ~ Key Binding JWT
     expect(segments).toHaveLength(3);
     expect(segments[2]).not.toBe('');
-    expect(JSON.parse(Buffer.from(segments[1] as string, 'base64url').toString())).toEqual([
-      expect.any(String),
-      'given_name',
-      'Alice',
-    ]);
+    expect(
+      JSON.parse(Buffer.from(segments[1] as string, 'base64url').toString())
+    ).toEqual([expect.any(String), 'given_name', 'Alice']);
   });
 
   it('binds the Key Binding JWT to the request nonce and the PREFIXED client_id', async () => {
@@ -171,23 +195,31 @@ describe('answering a DCQL query', () => {
 
   it('refuses a query it holds no credential for, rather than sending an empty token', async () => {
     const issuer = await createMockIssuer('https://issuer.example.com');
-    const wallet = createMockWallet([await issuer.issue({ credentialType: 'https://other/type' })]);
+    const wallet = createMockWallet([
+      await issuer.issue({ credentialType: 'https://other/type' }),
+    ]);
 
-    await expect(wallet.buildResponse(invocationUri(LOGIN_QUERY))).rejects.toThrow(
-      'qauth_wallet_login'
-    );
+    await expect(
+      wallet.buildResponse(invocationUri(LOGIN_QUERY))
+    ).rejects.toThrow('qauth_wallet_login');
   });
 
   it('matches on vct as well as format', async () => {
     const issuer = await createMockIssuer('https://issuer.example.com');
     const wallet = createMockWallet([
       await issuer.issue({ credentialType: 'https://other/type' }),
-      await issuer.issue({ credentialType: DEFAULT_VCT, claims: { given_name: 'Wanted' } }),
+      await issuer.issue({
+        credentialType: DEFAULT_VCT,
+        claims: { given_name: 'Wanted' },
+      }),
     ]);
 
     const response = await wallet.buildResponse(invocationUri(LOGIN_QUERY));
     const disclosure = JSON.parse(
-      Buffer.from(presentationOf(response.vpToken).split('~')[1] as string, 'base64url').toString()
+      Buffer.from(
+        presentationOf(response.vpToken).split('~')[1] as string,
+        'base64url'
+      ).toString()
     ) as unknown[];
 
     expect(disclosure[2]).toBe('Wanted');
@@ -199,7 +231,9 @@ describe('answering a DCQL query', () => {
     // this wrong would make the revocation E2E fail for the wrong reason —
     // `forbidden-selective-disclosure` rather than a bit that says revoked.
     const issuer = await createMockIssuer('https://issuer.example.com');
-    const status = { status_list: { idx: 7, uri: 'https://status.issuer.example/lists/1' } };
+    const status = {
+      status_list: { idx: 7, uri: 'https://status.issuer.example/lists/1' },
+    };
     const wallet = createMockWallet([
       await issuer.issue({ claims: { given_name: 'Alice' }, status }),
     ]);
@@ -209,12 +243,17 @@ describe('answering a DCQL query', () => {
     );
     const [issuerSignedJwt, disclosure] = presentation.split('~');
     const payload = JSON.parse(
-      Buffer.from((issuerSignedJwt as string).split('.')[1] as string, 'base64url').toString()
+      Buffer.from(
+        (issuerSignedJwt as string).split('.')[1] as string,
+        'base64url'
+      ).toString()
     ) as Record<string, unknown>;
 
     expect(payload['status']).toEqual(status);
     expect(
-      JSON.parse(Buffer.from(disclosure as string, 'base64url').toString()) as unknown[]
+      JSON.parse(
+        Buffer.from(disclosure as string, 'base64url').toString()
+      ) as unknown[]
     ).not.toContain('status');
   });
 
@@ -237,9 +276,14 @@ describe('answering a DCQL query', () => {
 
   it('can answer with a wallet error instead of a vp_token (§8.2)', async () => {
     const wallet = createMockWallet();
-    const response = await wallet.buildErrorResponse(invocationUri(LOGIN_QUERY));
+    const response = await wallet.buildErrorResponse(
+      invocationUri(LOGIN_QUERY)
+    );
 
-    expect(response.formBody).toEqual({ state: 'state-value', error: 'access_denied' });
+    expect(response.formBody).toEqual({
+      state: 'state-value',
+      error: 'access_denied',
+    });
     expect(response.formBody['vp_token']).toBeUndefined();
   });
 });
@@ -257,12 +301,22 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
   async function verifierKey(
     kid = 'req-kid-1'
   ): Promise<{ published: JWK; privateKey: CryptoKey }> {
-    const { publicKey, privateKey } = await generateKeyPair('ECDH-ES', { crv: 'P-256' });
-    const published = { ...(await exportJWK(publicKey)), alg: 'ECDH-ES', use: 'enc', kid };
+    const { publicKey, privateKey } = await generateKeyPair('ECDH-ES', {
+      crv: 'P-256',
+    });
+    const published = {
+      ...(await exportJWK(publicKey)),
+      alg: 'ECDH-ES',
+      use: 'enc',
+      kid,
+    };
     return { published, privateKey };
   }
 
-  function encryptedInvocation(published: JWK, metadata: Record<string, unknown> = {}): string {
+  function encryptedInvocation(
+    published: JWK,
+    metadata: Record<string, unknown> = {}
+  ): string {
     return invocationUri(LOGIN_QUERY, {
       response_mode: 'direct_post.jwt',
       client_metadata: JSON.stringify({
@@ -291,7 +345,9 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
     const { published } = await verifierKey('the-kid');
 
     const response = await wallet.buildResponse(encryptedInvocation(published));
-    const header = decodeProtectedHeader(response.formBody['response'] as string);
+    const header = decodeProtectedHeader(
+      response.formBody['response'] as string
+    );
 
     expect(header.alg).toBe('ECDH-ES');
     // Both advertised, so HAIP §5's SHOULD: A256GCM.
@@ -306,8 +362,14 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
     const { published, privateKey } = await verifierKey();
 
     const response = await wallet.buildResponse(encryptedInvocation(published));
-    const { plaintext } = await compactDecrypt(response.formBody['response'] as string, privateKey);
-    const payload = JSON.parse(new TextDecoder().decode(plaintext)) as Record<string, unknown>;
+    const { plaintext } = await compactDecrypt(
+      response.formBody['response'] as string,
+      privateKey
+    );
+    const payload = JSON.parse(new TextDecoder().decode(plaintext)) as Record<
+      string,
+      unknown
+    >;
 
     expect(payload['state']).toBe('state-value');
     // §8.3: the payload is JSON, so vp_token is the object itself, not a string.
@@ -324,7 +386,9 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
       })
     );
 
-    const jwe = await encryptAuthorizationResponse(request, { state: 'state-value' });
+    const jwe = await encryptAuthorizationResponse(request, {
+      state: 'state-value',
+    });
 
     expect(decodeProtectedHeader(jwe).enc).toBe('A128GCM');
   });
@@ -340,7 +404,9 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
       })
     );
 
-    const jwe = await encryptAuthorizationResponse(request, { state: 'state-value' });
+    const jwe = await encryptAuthorizationResponse(request, {
+      state: 'state-value',
+    });
 
     expect(decodeProtectedHeader(jwe).enc).toBe('A256GCM');
   });
@@ -353,7 +419,9 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
       })
     );
 
-    const jwe = await encryptAuthorizationResponse(request, { state: 'state-value' });
+    const jwe = await encryptAuthorizationResponse(request, {
+      state: 'state-value',
+    });
 
     expect(decodeProtectedHeader(jwe).enc).toBe('A128GCM');
   });
@@ -362,8 +430,13 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
     const wallet = createMockWallet();
     const { published, privateKey } = await verifierKey();
 
-    const response = await wallet.buildErrorResponse(encryptedInvocation(published));
-    const { plaintext } = await compactDecrypt(response.formBody['response'] as string, privateKey);
+    const response = await wallet.buildErrorResponse(
+      encryptedInvocation(published)
+    );
+    const { plaintext } = await compactDecrypt(
+      response.formBody['response'] as string,
+      privateKey
+    );
 
     expect(Object.keys(response.formBody)).toEqual(['response']);
     expect(JSON.parse(new TextDecoder().decode(plaintext))).toEqual({
@@ -377,7 +450,9 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
     const wallet = createMockWallet([await issuer.issue()]);
 
     await expect(
-      wallet.buildResponse(invocationUri(LOGIN_QUERY, { response_mode: 'direct_post.jwt' }))
+      wallet.buildResponse(
+        invocationUri(LOGIN_QUERY, { response_mode: 'direct_post.jwt' })
+      )
     ).rejects.toThrow(/publishes no encryption key/);
   });
 
@@ -385,9 +460,9 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
     const { published } = await verifierKey();
     const unnamed: JWK = { ...published, kid: undefined };
 
-    expect(() => selectResponseEncryptionKey({ jwks: { keys: [unnamed] } })).toThrow(
-      /carries no kid/
-    );
+    expect(() =>
+      selectResponseEncryptionKey({ jwks: { keys: [unnamed] } })
+    ).toThrow(/carries no kid/);
   });
 
   it('still posts in the clear under plain direct_post, exactly as before', async () => {
@@ -396,7 +471,10 @@ describe('the encrypted-response seam — direct_post.jwt (#377 Phase C)', () =>
 
     const response = await wallet.buildResponse(invocationUri(LOGIN_QUERY));
 
-    expect(Object.keys(response.formBody).sort()).toEqual(['state', 'vp_token']);
+    expect(Object.keys(response.formBody).sort()).toEqual([
+      'state',
+      'vp_token',
+    ]);
     expect(response.formBody).not.toHaveProperty('response');
   });
 });
@@ -418,7 +496,11 @@ describe("parseOid4vpResponseAck — a wallet reads the Response Endpoint's answ
   });
 
   it('accepts a redirect_uri carrying exactly one response_code, and hands both back', () => {
-    expect(parseOid4vpResponseAck({ redirect_uri: `${RETURN}?response_code=${CODE}` })).toEqual({
+    expect(
+      parseOid4vpResponseAck({
+        redirect_uri: `${RETURN}?response_code=${CODE}`,
+      })
+    ).toEqual({
       redirectUri: `${RETURN}?response_code=${CODE}`,
       responseCode: CODE,
     });
@@ -457,7 +539,9 @@ describe("parseOid4vpResponseAck — a wallet reads the Response Endpoint's answ
 
   it('refuses a redirect_uri that is not http(s) — it is for the user agent to open', () => {
     expect(() =>
-      parseOid4vpResponseAck({ redirect_uri: `javascript:alert(1)?response_code=${CODE}` })
+      parseOid4vpResponseAck({
+        redirect_uri: `javascript:alert(1)?response_code=${CODE}`,
+      })
     ).toThrow(/http\(s\)/);
   });
 
@@ -465,15 +549,26 @@ describe("parseOid4vpResponseAck — a wallet reads the Response Endpoint's answ
     ['a code in the fragment', `${RETURN}#response_code=${CODE}`],
     ['a fragment beside the code', `${RETURN}?response_code=${CODE}#done`],
     ['an empty fragment', `${RETURN}?response_code=${CODE}#`],
-  ])('refuses %s — QAuth passes the code as a query parameter', (_label, redirectUri) => {
-    expect(() => parseOid4vpResponseAck({ redirect_uri: redirectUri })).toThrow(/fragment/);
-  });
+  ])(
+    'refuses %s — QAuth passes the code as a query parameter',
+    (_label, redirectUri) => {
+      expect(() =>
+        parseOid4vpResponseAck({ redirect_uri: redirectUri })
+      ).toThrow(/fragment/);
+    }
+  );
 
   it.each([
     ['no query at all', RETURN],
     ['a different parameter', `${RETURN}?code=${CODE}`],
-    ['a second parameter beside the code', `${RETURN}?response_code=${CODE}&state=x`],
-    ['two response_code parameters', `${RETURN}?response_code=${CODE}&response_code=${CODE}`],
+    [
+      'a second parameter beside the code',
+      `${RETURN}?response_code=${CODE}&state=x`,
+    ],
+    [
+      'two response_code parameters',
+      `${RETURN}?response_code=${CODE}&response_code=${CODE}`,
+    ],
   ])('refuses a redirect_uri with %s', (_label, redirectUri) => {
     expect(() => parseOid4vpResponseAck({ redirect_uri: redirectUri })).toThrow(
       /exactly one 'response_code'/
@@ -481,15 +576,17 @@ describe("parseOid4vpResponseAck — a wallet reads the Response Endpoint's answ
   });
 
   it('refuses an empty response_code', () => {
-    expect(() => parseOid4vpResponseAck({ redirect_uri: `${RETURN}?response_code=` })).toThrow(
-      /empty 'response_code'/
-    );
+    expect(() =>
+      parseOid4vpResponseAck({ redirect_uri: `${RETURN}?response_code=` })
+    ).toThrow(/empty 'response_code'/);
   });
 
   it("is opaque to the code — a wallet does not know the Verifier's code shape (§14.2)", () => {
     // The code is the Verifier's secret in the Verifier's format; the wallet
     // carries it and passes it on. Shape assertions belong in the E2E.
-    expect(parseOid4vpResponseAck({ redirect_uri: `${RETURN}?response_code=short` })).toEqual({
+    expect(
+      parseOid4vpResponseAck({ redirect_uri: `${RETURN}?response_code=short` })
+    ).toEqual({
       redirectUri: `${RETURN}?response_code=short`,
       responseCode: 'short',
     });
@@ -506,7 +603,10 @@ describe('issuerJwksConfig', () => {
       Record<string, unknown>[]
     >;
 
-    expect(Object.keys(parsed).sort()).toEqual(['https://a.example.com', 'https://b.example.com']);
+    expect(Object.keys(parsed).sort()).toEqual([
+      'https://a.example.com',
+      'https://b.example.com',
+    ]);
     expect(parsed['https://a.example.com']?.[0]?.['kid']).toBe('k1');
     // PUBLIC keys only — a private member here would fail the server's boot, and
     // silently weaken every test that configured it.

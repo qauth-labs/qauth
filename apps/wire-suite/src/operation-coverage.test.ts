@@ -21,12 +21,23 @@ import { EXPERIMENTAL_OPERATIONS } from './fixtures/experimental';
 
 const SOURCE_ROOT = dirname(fileURLToPath(import.meta.url));
 const SUITES_ROOT = join(SOURCE_ROOT, 'suites');
-const OPENAPI_DOCUMENT = join(SOURCE_ROOT, '../../docs-site/public/openapi.json');
+const OPENAPI_DOCUMENT = join(
+  SOURCE_ROOT,
+  '../../docs-site/public/openapi.json'
+);
 
 /** The paths whose every operation needs a wire test. */
 const COVERED_PREFIXES = ['/oauth/', '/.well-known/'];
 
-const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options'];
+const HTTP_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'patch',
+  'head',
+  'options',
+];
 
 /** `call('POST /oauth/token'` or `operationUrl('GET /oauth/authorize'`, with either quote. */
 const OPERATION_LITERAL =
@@ -84,7 +95,9 @@ describe('wire coverage of the published OAuth and discovery operations', () => 
 
     const missing = publishedOperations()
       .filter(isCovered)
-      .filter((operation) => !called.has(operation) && !experimental.has(operation));
+      .filter(
+        (operation) => !called.has(operation) && !experimental.has(operation)
+      );
 
     expect(missing, 'operations no wire test calls').toEqual([]);
   });
@@ -92,9 +105,13 @@ describe('wire coverage of the published OAuth and discovery operations', () => 
   it('names only operations the published document has', () => {
     const published = new Set(publishedOperations());
 
-    const unknown = [...calledOperations().keys()].filter((operation) => !published.has(operation));
+    const unknown = [...calledOperations().keys()].filter(
+      (operation) => !published.has(operation)
+    );
 
-    expect(unknown, 'call() literals that name no published operation').toEqual([]);
+    expect(unknown, 'call() literals that name no published operation').toEqual(
+      []
+    );
   });
 
   it('checks every experimental operation in the experimental suite', () => {

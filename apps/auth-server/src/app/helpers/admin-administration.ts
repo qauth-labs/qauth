@@ -29,8 +29,14 @@ export const MAX_ADMIN_ENROLMENT_MINUTES = 24 * 60;
 
 /** The repositories an admin account's creation writes through. */
 export interface AdminAccountRepositories {
-  readonly adminEnrolments: Pick<FastifyInstance['repositories']['adminEnrolments'], 'issue'>;
-  readonly adminGrants: Pick<FastifyInstance['repositories']['adminGrants'], 'create'>;
+  readonly adminEnrolments: Pick<
+    FastifyInstance['repositories']['adminEnrolments'],
+    'issue'
+  >;
+  readonly adminGrants: Pick<
+    FastifyInstance['repositories']['adminGrants'],
+    'create'
+  >;
 }
 
 /** A grant's role, as the repositories take it. */
@@ -39,10 +45,14 @@ export type AdminGrantRoleInput = Parameters<
 >[0]['role'];
 
 /** A transaction of the repositories. */
-type Transaction = Parameters<FastifyInstance['repositories']['adminGrants']['create']>[1];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['adminGrants']['create']
+>[1];
 
 /** The realm an enrolment URL starts at: its row, which holds its issuer. */
-type EnrolmentRealm = Parameters<typeof buildRealmUrl>[0] & { readonly id: string };
+type EnrolmentRealm = Parameters<typeof buildRealmUrl>[0] & {
+  readonly id: string;
+};
 
 /** An admin account to create, with its enrolment and its first grant. */
 export interface NewAdminAccount {
@@ -70,7 +80,9 @@ export interface CreatedAdminAccount {
   readonly accountId: string;
   /** Epoch ms: the account's creation, as the database wrote it. */
   readonly accountCreatedAt: number;
-  readonly grant: Awaited<ReturnType<FastifyInstance['repositories']['adminGrants']['create']>>;
+  readonly grant: Awaited<
+    ReturnType<FastifyInstance['repositories']['adminGrants']['create']>
+  >;
   /**
    * The enrolment URL: the only copy of its token. Give it once to whoever
    * creates the account, and keep it nowhere: no event, log or audit row
@@ -132,7 +144,8 @@ export async function createAdminAccount(
     grant,
     url: adminEnrolmentUrl(input.realm, issued.token),
     expiresAt: input.expiresAt,
-    approvesFrom: Math.max(issued.account.createdAt, grant.createdAt) + TWO_ADMIN_WINDOW_MS,
+    approvesFrom:
+      Math.max(issued.account.createdAt, grant.createdAt) + TWO_ADMIN_WINDOW_MS,
   };
 }
 
@@ -146,10 +159,19 @@ export type ServiceAccountAuditState = {
 
 /** {@link ServiceAccountAuditState} of a service account, `enabled` as given. */
 export function serviceAccountAuditState(
-  account: { readonly id: string; readonly name: string; readonly userId: string },
+  account: {
+    readonly id: string;
+    readonly name: string;
+    readonly userId: string;
+  },
   enabled: boolean
 ): ServiceAccountAuditState {
-  return { id: account.id, name: account.name, userId: account.userId, enabled };
+  return {
+    id: account.id,
+    name: account.name,
+    userId: account.userId,
+    enabled,
+  };
 }
 
 /** What {@link switchServiceAccount} changed: `null` when it was switched already. */
@@ -178,7 +200,12 @@ export async function switchServiceAccount(
   tx: Transaction
 ): Promise<ServiceAccountSwitch> {
   if (account.enabled === enabled) return { change: null };
-  const switched = await repositories.serviceAccounts.setEnabled(realmId, account.id, enabled, tx);
+  const switched = await repositories.serviceAccounts.setEnabled(
+    realmId,
+    account.id,
+    enabled,
+    tx
+  );
   if (switched === undefined) return { change: null };
   return {
     change: {

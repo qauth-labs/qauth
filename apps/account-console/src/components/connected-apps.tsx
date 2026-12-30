@@ -1,4 +1,11 @@
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -67,7 +74,8 @@ function scopeText(t: Translator['t'], scope: string): string | undefined {
 /** What the person let an app do: QAuth's own scopes in words, any other as the app asked for it. */
 function Scopes({ scopes }: { readonly scopes: readonly string[] }) {
   const { t } = useTranslator();
-  if (scopes.length === 0) return <>{t('account.connected-apps.scopes.none')}</>;
+  if (scopes.length === 0)
+    return <>{t('account.connected-apps.scopes.none')}</>;
   return (
     <ul className="flex flex-col gap-1">
       {scopes.map((scope, index) => (
@@ -119,9 +127,15 @@ function AppLead({ app }: { readonly app: ConnectedApp }) {
   return (
     <span data-client-lead="verified">
       {prefix === '' ? null : (
-        <span className={registrable === '' ? undefined : 'text-muted-foreground'}>{prefix}</span>
+        <span
+          className={registrable === '' ? undefined : 'text-muted-foreground'}
+        >
+          {prefix}
+        </span>
       )}
-      {registrable === '' ? null : <strong className="font-semibold">{registrable}</strong>}
+      {registrable === '' ? null : (
+        <strong className="font-semibold">{registrable}</strong>
+      )}
     </span>
   );
 }
@@ -142,7 +156,13 @@ interface DetailIds {
 }
 
 /** What is known of an app under its first line, and what it says of itself. */
-function AppDetails({ app, ids }: { readonly app: ConnectedApp; readonly ids?: DetailIds }) {
+function AppDetails({
+  app,
+  ids,
+}: {
+  readonly app: ConnectedApp;
+  readonly ids?: DetailIds;
+}) {
   const { t, rich } = useTranslator();
   const { verified, declaredName } = app;
   return (
@@ -168,7 +188,9 @@ function AppDetails({ app, ids }: { readonly app: ConnectedApp; readonly ids?: D
         >
           {rich('account.connected-apps.declared-name', {
             name: () => (
-              <bdi className="text-foreground wrap-anywhere">{plainText(declaredName)}</bdi>
+              <bdi className="text-foreground wrap-anywhere">
+                {plainText(declaredName)}
+              </bdi>
             ),
           })}
         </Text>
@@ -209,7 +231,10 @@ export function appName(t: Translator['t'], app: ConnectedApp): string {
   const id = plainText(app.clientId);
   return app.declaredName === undefined
     ? t('account.connected-apps.unverified-nameless', { id })
-    : t('account.connected-apps.unverified-named', { name: plainText(app.declaredName), id });
+    : t('account.connected-apps.unverified-named', {
+        name: plainText(app.declaredName),
+        id,
+      });
 }
 
 /** One app: who it is, what it may do, since when, and the removal of its access. */
@@ -289,11 +314,15 @@ function RemovalMessage({ outcome }: { readonly outcome: RemovalOutcome }) {
   const app = appName(t, outcome.app);
   return outcome.kind === 'removed' ? (
     <Alert variant="success">
-      <span className="wrap-anywhere">{t('account.connected-apps.removed', { app })}</span>
+      <span className="wrap-anywhere">
+        {t('account.connected-apps.removed', { app })}
+      </span>
     </Alert>
   ) : (
     <Alert variant="info">
-      <span className="wrap-anywhere">{t('account.connected-apps.already-removed', { app })}</span>
+      <span className="wrap-anywhere">
+        {t('account.connected-apps.already-removed', { app })}
+      </span>
     </Alert>
   );
 }
@@ -301,7 +330,9 @@ function RemovalMessage({ outcome }: { readonly outcome: RemovalOutcome }) {
 /** How the removal's answer leaves the app: gone, now or before, or still there. */
 function removalOf(result: ActionResult): RemovalOutcome['kind'] | undefined {
   if (result.kind === 'done') return 'removed';
-  return result.kind === 'refused' && result.code === 'not_found' ? 'already-removed' : undefined;
+  return result.kind === 'refused' && result.code === 'not_found'
+    ? 'already-removed'
+    : undefined;
 }
 
 /**
@@ -325,14 +356,17 @@ function RemoveDialog({
   const { state, run } = useAccountAction(csrf);
   const result = state.kind === 'finished' ? state.result : undefined;
   // Following a sign-in: the page is leaving, and nothing more is pressed.
-  const leaving = result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
+  const leaving =
+    result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
   const pending = state.kind === 'running' || leaving;
 
   const confirm = () => {
-    void run(CONNECTED_APP_REMOVE_ACTION, { consentId: app.id }).then((answer) => {
-      const kind = removalOf(answer);
-      if (kind !== undefined) onGone(kind);
-    });
+    void run(CONNECTED_APP_REMOVE_ACTION, { consentId: app.id }).then(
+      (answer) => {
+        const kind = removalOf(answer);
+        if (kind !== undefined) onGone(kind);
+      }
+    );
   };
 
   return (
@@ -343,10 +377,20 @@ function RemoveDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.connected-apps.remove.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={confirm}
+            loading={pending}
+          >
             {t('account.connected-apps.remove.confirm')}
           </Button>
         </>
@@ -378,7 +422,9 @@ function NoApps({ none }: { readonly none: boolean }): ReactNode {
   const { t } = useTranslator();
   return (
     <Text data-no-apps="">
-      {none ? t('account.connected-apps.none') : t('account.connected-apps.none-here')}
+      {none
+        ? t('account.connected-apps.none')
+        : t('account.connected-apps.none-here')}
     </Text>
   );
 }
@@ -427,12 +473,21 @@ function AppList({
   const shown = items.filter((app) => !removed.has(app.id));
   const onlyPage = nextCursor === null && !view.later;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-connected-apps="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-connected-apps=""
+    >
       <Heading level={2} id={headingId}>
         {t('account.connected-apps.list.heading')}
       </Heading>
       {outcome === undefined ? null : (
-        <div ref={outcomeRef} tabIndex={-1} data-removal-outcome="" className="outline-none">
+        <div
+          ref={outcomeRef}
+          tabIndex={-1}
+          data-removal-outcome=""
+          className="outline-none"
+        >
           <RemovalMessage outcome={outcome} />
         </div>
       )}
@@ -446,12 +501,19 @@ function AppList({
         </ul>
       )}
       {onlyPage ? null : (
-        <div className="flex flex-wrap gap-x-6 gap-y-2" data-connected-apps-pages="">
+        <div
+          className="flex flex-wrap gap-x-6 gap-y-2"
+          data-connected-apps-pages=""
+        >
           {nextCursor === null ? null : (
-            <Link href={connectedAppsHref(nextCursor)}>{t('account.connected-apps.more')}</Link>
+            <Link href={connectedAppsHref(nextCursor)}>
+              {t('account.connected-apps.more')}
+            </Link>
           )}
           {view.later ? (
-            <Link href={connectedAppsHref()}>{t('account.connected-apps.first')}</Link>
+            <Link href={connectedAppsHref()}>
+              {t('account.connected-apps.first')}
+            </Link>
           ) : null}
         </div>
       )}
@@ -490,7 +552,11 @@ export function ConnectedAppsPage({
         <Heading level={1}>{sectionName(t, 'connected-apps')}</Heading>
         <Text>{sectionIntro(t, 'connected-apps')}</Text>
       </div>
-      <AppList view={view} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+      <AppList
+        view={view}
+        csrf={csrf}
+        {...(preview === undefined ? {} : { preview })}
+      />
     </div>
   );
 }

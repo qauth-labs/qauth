@@ -13,10 +13,13 @@ import { fileURLToPath } from 'node:url';
  */
 
 /** The repository's root. */
-export const WORKSPACE_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+export const WORKSPACE_ROOT = fileURLToPath(
+  new URL('../../../', import.meta.url)
+);
 
 /** The docs page whose commands the suite runs, from the repository's root. */
-export const CONSOLES_PAGE = 'apps/docs-site/src/content/docs/operate/consoles.md';
+export const CONSOLES_PAGE =
+  'apps/docs-site/src/content/docs/operate/consoles.md';
 
 /** Where the suite writes what it did, from the repository's root. */
 export const RUN_RECORD = 'dist/consoles-e2e/run.log';
@@ -29,7 +32,10 @@ export const RUN_RECORD = 'dist/consoles-e2e/run.log';
  * @param line - what the suite did or saw; it may hold line breaks
  * @param file - the record's path
  */
-export function record(line: string, file = `${WORKSPACE_ROOT}${RUN_RECORD}`): void {
+export function record(
+  line: string,
+  file = `${WORKSPACE_ROOT}${RUN_RECORD}`
+): void {
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, `${line}\n`);
   console.info(`consoles-e2e: ${line}`);
@@ -58,7 +64,11 @@ export function takesSuite(shard: string | undefined): boolean {
 }
 
 /** True on a CI runner: `CI` set, and not to `0` or `false`, as the integration config reads it. */
-export function onCi(env: Readonly<Record<string, string | undefined>>): boolean {
+export function onCi(
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
   const ci = env['CI'];
-  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
+  return (
+    ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false'
+  );
 }

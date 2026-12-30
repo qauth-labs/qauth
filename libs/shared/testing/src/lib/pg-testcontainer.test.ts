@@ -76,7 +76,9 @@ describe('requireDockerOrSkip', () => {
   it('THROWS when Docker is absent on CI, so the lane cannot pass vacuously', async () => {
     getContainerRuntimeClient.mockRejectedValue(NO_DAEMON);
     process.env['CI'] = 'true';
-    await expect(requireDockerOrSkip()).rejects.toThrow(/must never skip on CI/i);
+    await expect(requireDockerOrSkip()).rejects.toThrow(
+      /must never skip on CI/i
+    );
   });
 
   it.each(['false', '0', ''])(

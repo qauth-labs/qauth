@@ -140,14 +140,17 @@ export interface ExperimentalItem {
   readonly built: boolean;
   /** It has become stable. Every condition then has evidence. */
   readonly stable: boolean;
-  readonly conditions: Readonly<Record<PromotionConditionId, ConditionEvidence>>;
+  readonly conditions: Readonly<
+    Record<PromotionConditionId, ConditionEvidence>
+  >;
 }
 
 /** The form of an item id. Starlight's heading anchor of the id is the docs link's fragment. */
 export const ITEM_ID_PATTERN = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
 
 /** The form of the `adr` path. */
-export const ADR_PATH_PATTERN = /^docs\/adr\/\d{3}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+export const ADR_PATH_PATTERN =
+  /^docs\/adr\/\d{3}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 
 /** The form of a server switch: an environment variable name. */
 export const CONFIG_KEY_PATTERN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;

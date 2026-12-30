@@ -148,7 +148,7 @@ INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx start ceremony-app
 INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx dev ceremony-app   # Vite, reloading on change
 pnpm nx test ceremony-app           # the routes and loaders, rendered behind the request handler
 pnpm nx lint ceremony-app
-pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js, size and csp (apps/ui-checks)
+pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, no-js, size and csp (apps/ui-checks)
 ```
 
 The dev server runs the same request handler as the built server around its pages
@@ -431,7 +431,8 @@ No page has the code in its URL, and nothing on them is ever sent by itself.
   and where the request came from: when it started, its approximate location, network and user
   agent, each said to be unknown when the server knows nothing. All but the start time is personal
   data, so the app's server never has it: the script (`src/enhance/device-confirm.js`) draws it from
-  the personal read and holds "Continue" back until it is on the page. When that read failed,
+  the personal read and holds "Continue" back until it is on the page, and `src/enhance/consent.js`
+  for a second more, as it holds "Allow". When that read failed,
   "Continue" stays held back and "Try again" loads the page anew, so nobody is led past the check by
   a read made to fail. Without JavaScript the page asks the person to look first, and a link shows
   the same as plain text (`…/device-details`). "Deny" and "Continue" are two buttons of the same

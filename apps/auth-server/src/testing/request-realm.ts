@@ -12,7 +12,9 @@ import type { RealmRow } from '../app/helpers/request-realm';
  * gets; `overrides` sets any other, such as a `maxEnvironmentLaxity` ceiling
  * or an `ssoMaxLifespan`.
  */
-export function testRealm(overrides: Partial<RealmRow> & { id: string }): RealmRow {
+export function testRealm(
+  overrides: Partial<RealmRow> & { id: string }
+): RealmRow {
   return {
     name: 'master',
     enabled: true,
@@ -29,7 +31,10 @@ export function testRealm(overrides: Partial<RealmRow> & { id: string }): RealmR
  * for a request to the realm's host. For a unit test that registers routes on
  * a bare Fastify instance without the resolver.
  */
-export function supplyRequestRealm(app: FastifyInstance, realm: RealmRow): void {
+export function supplyRequestRealm(
+  app: FastifyInstance,
+  realm: RealmRow
+): void {
   app.decorateRequest('realm', null);
   app.decorateRequest('realmHost', null);
   app.addHook('onRequest', async (request) => {

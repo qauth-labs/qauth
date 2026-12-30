@@ -42,7 +42,7 @@ Copy `src/` and `tsconfig.json`, and add a `package.json` like this one:
   },
   "devDependencies": {
     "@types/node": "^22",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "zod": "^4.6.7"
   }
 }

@@ -7,7 +7,10 @@ import { join } from 'node:path';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as contract from '@qauth-labs/shared-account-contract';
-import { INTERACTION_API_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  INTERACTION_API_PREFIX,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -84,7 +87,8 @@ const SIGN_IN_REPORTED = 'urn:qauth:event:user.sign_in_reported:v1-rc.0';
 const BERLIN_ADDRESS = '192.0.2.10';
 /** An address the suite's location database holds nothing for. */
 const UNKNOWN_ADDRESS = '198.51.100.7';
-const FIREFOX_ON_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+const FIREFOX_ON_LINUX =
+  'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 const SAFARI_ON_IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 
@@ -104,16 +108,20 @@ const AUTHORIZE_REQUEST = {
 
 /** Start an interaction at the identifier step, as the authorization endpoint does (#628). */
 async function startRoute(app: FastifyInstance): Promise<void> {
-  app.post('/test/interactions', { config: { surface: 'browser' } }, async (request, reply) => {
-    // Imported here, after the boot reset the module registry, so this is the
-    // instance the app loaded.
-    const { startInteraction } = await import('./helpers/interaction');
-    const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
-    return startInteraction(request, reply, {
-      request: AUTHORIZE_REQUEST,
-      step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-    });
-  });
+  app.post(
+    '/test/interactions',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      // Imported here, after the boot reset the module registry, so this is the
+      // instance the app loaded.
+      const { startInteraction } = await import('./helpers/interaction');
+      const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
+      return startInteraction(request, reply, {
+        request: AUTHORIZE_REQUEST,
+        step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
+      });
+    }
+  );
 }
 
 /** An HTTP response, as the browser sees it. */
@@ -140,7 +148,10 @@ interface Entry {
   readonly reportable: boolean;
   readonly device?: { readonly label: string };
   readonly location?: { readonly country: string; readonly region?: string };
-  readonly client?: { readonly client_id: string; readonly client_name?: string };
+  readonly client?: {
+    readonly client_id: string;
+    readonly client_name?: string;
+  };
 }
 
 /**
@@ -153,14 +164,22 @@ class Browser {
   readonly address: string;
   readonly cookies = new Map<string, string>();
 
-  constructor(port: number, userAgent = FIREFOX_ON_LINUX, address = BERLIN_ADDRESS) {
+  constructor(
+    port: number,
+    userAgent = FIREFOX_ON_LINUX,
+    address = BERLIN_ADDRESS
+  ) {
     this.port = port;
     this.userAgent = userAgent;
     this.address = address;
   }
 
   absorb(header: string | string[] | undefined): void {
-    for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
+    for (const line of header === undefined
+      ? []
+      : Array.isArray(header)
+        ? header
+        : [header]) {
       const [pair] = line.split(';');
       assert.isDefined(pair);
       const eq = pair.indexOf('=');
@@ -174,7 +193,9 @@ class Browser {
     path: string,
     options: { body?: string; headers?: Record<string, string> } = {}
   ): Promise<Answer> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     return new Promise((resolve, reject) => {
       const req = httpRequest(
         {
@@ -223,13 +244,20 @@ class Browser {
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async read(id: string): Promise<StepRead> {
-    const read = await new Browser(this.port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    const read = await new Browser(this.port).send(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}`
+    );
     expect(read.status, read.body).toBe(200);
     return JSON.parse(read.body) as StepRead;
   }
 
   /** Answer the current step with a form post from a page of the realm origin. */
-  async answer(id: string, type: string, fields: Record<string, string>): Promise<Answer> {
+  async answer(
+    id: string,
+    type: string,
+    fields: Record<string, string>
+  ): Promise<Answer> {
     const { csrf } = await this.read(id);
     return this.send('POST', `${INTERACTION_API_PREFIX}/${id}/answer`, {
       body: new URLSearchParams({ type, csrf, ...fields }).toString(),
@@ -241,7 +269,9 @@ class Browser {
 /** Assert that an answer completed the sign-in: the leave page, on to the client with a code. */
 function expectCompleted(answer: Answer): void {
   const location = new URL(leavePageTarget(answer));
-  expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+  expect(`${location.origin}${location.pathname}`).toBe(
+    AUTHORIZE_REQUEST.redirect_uri
+  );
   expect(location.searchParams.get('code')).toMatch(/.+/);
 }
 
@@ -271,7 +301,10 @@ function totpCodeAt(secret: Buffer, at: number): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(at / STEP_MS)));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const offset = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 describe('the account API’s security log and “this wasn’t me” (#689, real containers)', () => {
@@ -283,12 +316,15 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
   /** The codes mailed to each address, in order. */
   const codes = new Map<string, string[]>();
   /** The new-device notices, in order, with what the realm's mail service did with each. */
-  const deviceNotices: { to: string; device?: string; switchedOff: boolean }[] = [];
+  const deviceNotices: { to: string; device?: string; switchedOff: boolean }[] =
+    [];
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
-    locationDir = await mkdtemp(join(tmpdir(), 'account-security-log-location-'));
+    locationDir = await mkdtemp(
+      join(tmpdir(), 'account-security-log-location-')
+    );
     const locationDb = join(locationDir, 'city.mmdb');
     await writeFile(
       locationDb,
@@ -317,11 +353,21 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     );
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if (mail.template === 'code')
+        codes.set(to, [...(codes.get(to) ?? []), mail.code]);
       const result = await original(realm, to, mail, context);
       if (mail.template === 'new_device') {
-        deviceNotices.push({ to, device: mail.device, switchedOff: result.switchedOff === true });
+        deviceNotices.push({
+          to,
+          device: mail.device,
+          switchedOff: result.switchedOff === true,
+        });
       }
       return result;
     };
@@ -332,7 +378,8 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
-    if (locationDir !== undefined) await rm(locationDir, { recursive: true, force: true });
+    if (locationDir !== undefined)
+      await rm(locationDir, { recursive: true, force: true });
     for (const key of SUITE_KEYS) delete process.env[key];
   });
 
@@ -400,10 +447,12 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
   ): Promise<{ email: string; userId: string }> {
     const userId = await registerPasswordAccount(app(), email);
     const { id } = await client();
-    await app().repositories.oauthConsents.upsertGrant(await realmId(), userId, id, [
-      'openid',
-      'email',
-    ]);
+    await app().repositories.oauthConsents.upsertGrant(
+      await realmId(),
+      userId,
+      id,
+      ['openid', 'email']
+    );
     return { email, userId };
   }
 
@@ -414,7 +463,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     password = E2E_PASSWORD
   ): Promise<{ id: string; answer: Answer }> {
     const id = await browser.start();
-    const identified = await browser.answer(id, IDENTIFIER, { login_hint: email });
+    const identified = await browser.answer(id, IDENTIFIER, {
+      login_hint: email,
+    });
     expect(identified.status, identified.body).toBe(303);
     return { id, answer: await browser.answer(id, PASSWORD, { password }) };
   }
@@ -422,7 +473,10 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
   /** Wait until `count` codes went to `to`, and return the last. */
   async function mailedCode(to: string, count: number): Promise<string> {
     const deadline = performance.now() + 5_000;
-    while ((codes.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (codes.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const mailed = codes.get(to) ?? [];
@@ -431,7 +485,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
   }
 
   /** The live sessions of the account, oldest first. */
-  async function liveSessions(userId: string): Promise<{ id: string; auth_time: string }[]> {
+  async function liveSessions(
+    userId: string
+  ): Promise<{ id: string; auth_time: string }[]> {
     return query<{ id: string; auth_time: string }>(
       `SELECT id::text AS id, auth_time::text AS auth_time FROM sessions
         WHERE user_id = $1 AND revoked_at IS NULL ORDER BY auth_time, id`,
@@ -443,7 +499,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
    * The account console's own session and an account API token issued
    * through it, as the code exchange mints it.
    */
-  async function consoleToken(userId: string): Promise<{ sid: string; token: string }> {
+  async function consoleToken(
+    userId: string
+  ): Promise<{ sid: string; token: string }> {
     const realm = await realmId();
     const session = await app().sessionService.create({
       realmId: realm,
@@ -518,7 +576,10 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       const response = await call('GET', `/security-log?${params}`, bearer);
       expect(response.statusCode, response.body).toBe(200);
       expect(response.headers['cache-control']).toBe('no-store');
-      const page = response.json<{ items: Entry[]; nextCursor: string | null }>();
+      const page = response.json<{
+        items: Entry[];
+        nextCursor: string | null;
+      }>();
       entries.push(...page.items);
       cursor = page.nextCursor;
     } while (cursor !== null);
@@ -537,7 +598,10 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const entries = await log((await consoleToken(alice.userId)).token);
 
     // The sign-in and its new device, newest first; nothing of Bob's.
-    expect(entries.map((entry) => entry.kind).sort()).toEqual(['new_device', 'signed_in']);
+    expect(entries.map((entry) => entry.kind).sort()).toEqual([
+      'new_device',
+      'signed_in',
+    ]);
     expect(Date.parse(entries[0]?.occurredAt ?? '')).toBeGreaterThanOrEqual(
       Date.parse(entries[1]?.occurredAt ?? '')
     );
@@ -550,7 +614,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     for (const { id } of bobs) expect(listed.has(id)).toBe(false);
     // A filter lists that kind only.
     expect(
-      (await log((await consoleToken(alice.userId)).token, 'new_device')).map((entry) => entry.kind)
+      (await log((await consoleToken(alice.userId)).token, 'new_device')).map(
+        (entry) => entry.kind
+      )
     ).toEqual(['new_device']);
 
     // 91 days on, past the realm's 90, the sign-in is no longer listed.
@@ -558,11 +624,16 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     vi.setSystemTime(Date.now() + 91 * DAY_MS);
     expect(await log((await consoleToken(alice.userId)).token)).toEqual([]);
     // The window is the realm's own: kept for a year, it is listed again.
-    await query('UPDATE realms SET user_event_retention_days = 365 WHERE id = $1', [realm]);
-    app().realmHostCache.clear();
-    expect((await log((await consoleToken(alice.userId)).token)).map((entry) => entry.id)).toEqual(
-      entries.map((entry) => entry.id)
+    await query(
+      'UPDATE realms SET user_event_retention_days = 365 WHERE id = $1',
+      [realm]
     );
+    app().realmHostCache.clear();
+    expect(
+      (await log((await consoleToken(alice.userId)).token)).map(
+        (entry) => entry.id
+      )
+    ).toEqual(entries.map((entry) => entry.id));
   });
 
   // ── Criterion 2 ────────────────────────────────────────────────────────
@@ -571,7 +642,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const alice = await account();
     const laptop = new Browser(port);
     expectCompleted((await signIn(laptop, alice.email)).answer);
-    expect(laptop.cookies.get('__Host-qauth_device')).toMatch(/^[^.]+\.[A-Za-z0-9_-]{43}\.[^.]+$/);
+    expect(laptop.cookies.get('__Host-qauth_device')).toMatch(
+      /^[^.]+\.[A-Za-z0-9_-]{43}\.[^.]+$/
+    );
     expectCompleted((await signIn(laptop, alice.email)).answer);
     const { token } = await consoleToken(alice.userId);
     const twice = await log(token);
@@ -595,18 +668,24 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       [alice.userId]
     );
     expect(rows).toHaveLength(2);
-    const laptopId = (laptop.cookies.get('__Host-qauth_device') ?? '').split('.')[1] ?? '';
+    const laptopId =
+      (laptop.cookies.get('__Host-qauth_device') ?? '').split('.')[1] ?? '';
     // The hash covers the account the row names, so the same browser leaves
     // another account an unrelated hash.
     const owner = rows[0]?.user_id ?? '';
     expect(owner).toBe(alice.userId);
     expect(rows.map((row) => row.device_hash)).toContain(
       createHash('sha256')
-        .update(`qauth-device-record/v1-rc.0\u0000${owner}\u0000${laptopId}`, 'utf8')
+        .update(
+          `qauth-device-record/v1-rc.0\u0000${owner}\u0000${laptopId}`,
+          'utf8'
+        )
         .digest('hex')
     );
     const stored = JSON.stringify(
-      await query('SELECT * FROM user_devices WHERE user_id = $1', [alice.userId])
+      await query('SELECT * FROM user_devices WHERE user_id = $1', [
+        alice.userId,
+      ])
     );
     expect(stored).not.toContain(laptopId);
   });
@@ -631,16 +710,23 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     // Switched off, the mail stops and the log goes on.
     const { token } = await consoleToken(alice.userId);
     const current = await app().policyStore.get(await realmId());
-    if (current === undefined) throw new Error('no policies for the default realm');
+    if (current === undefined)
+      throw new Error('no policies for the default realm');
     await app().policyStore.update(
       await realmId(),
-      { notices: { newDevice: false }, accounts: { consoleUrl: 'https://account.example.com' } },
+      {
+        notices: { newDevice: false },
+        accounts: { consoleUrl: 'https://account.example.com' },
+      },
       { expectedVersion: current.version }
     );
     app().realmHostCache.clear();
     expectCompleted((await signIn(new Browser(port), alice.email)).answer);
     await expect.poll(() => deviceNotices.length, { timeout: 5_000 }).toBe(3);
-    expect(deviceNotices[2]).toMatchObject({ to: alice.email, switchedOff: true });
+    expect(deviceNotices[2]).toMatchObject({
+      to: alice.email,
+      switchedOff: true,
+    });
     expect(await log(token, 'new_device')).toHaveLength(3);
 
     // The account's preferences say the same, and what no realm may switch off.
@@ -656,12 +742,18 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       { notice: 'new_device', mandatory: false, enabled: false },
       { notice: 'recovery_codes_failed', mandatory: false, enabled: true },
     ]);
-    expect(notices.filter(({ mandatory }) => mandatory).every(({ enabled }) => enabled)).toBe(true);
+    expect(
+      notices
+        .filter(({ mandatory }) => mandatory)
+        .every(({ enabled }) => enabled)
+    ).toBe(true);
 
     // Where a notice's link leads: the log of the console the realm named.
     const link = await phone.send('GET', '/auth/security-log');
     expect(link.status).toBe(303);
-    expect(link.headers['location']).toBe('https://account.example.com/security-log');
+    expect(link.headers['location']).toBe(
+      'https://account.example.com/security-log'
+    );
   });
 
   // ── Criterion 3 ────────────────────────────────────────────────────────
@@ -696,12 +788,16 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     expect(refused.status, refused.body).toBe(303);
     const elsewhere = new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS);
     const other = await signIn(elsewhere, alice.email);
-    const proved = await elsewhere.answer(other.id, TOTP, { otp: totpCodeAt(secret, Date.now()) });
+    const proved = await elsewhere.answer(other.id, TOTP, {
+      otp: totpCodeAt(secret, Date.now()),
+    });
     expect(proved.status, proved.body).toBe(303);
     // The account holds no confirmed recovery codes: its first set is shown
     // before the sign-in completes.
     expect((await elsewhere.read(other.id)).step).toBe(RECOVERY_CODES);
-    expectCompleted(await elsewhere.answer(other.id, RECOVERY_CODES, { acknowledged: 'true' }));
+    expectCompleted(
+      await elsewhere.answer(other.id, RECOVERY_CODES, { acknowledged: 'true' })
+    );
     const { token } = await consoleToken(alice.userId);
 
     const list = await call('GET', '/security-log', token);
@@ -711,7 +807,11 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       expect(list.body).not.toContain(address);
     }
     const entries = list.json<{ items: Entry[] }>().items;
-    expect(kindsOf(entries)).toEqual(['new_device', 'signed_in', 'second_factor_failed']);
+    expect(kindsOf(entries)).toEqual([
+      'new_device',
+      'signed_in',
+      'second_factor_failed',
+    ]);
     const failed = entries[2];
     expect(failed?.kind).toBe('second_factor_failed');
     expect(failed?.device?.label).toMatch(/Firefox/);
@@ -719,7 +819,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     // An address the database knows nothing of places the entry nowhere.
     const signedIn = entries.find((entry) => entry.kind === 'signed_in');
     expect(signedIn?.location).toBeUndefined();
-    expect(signedIn?.client).toMatchObject({ client_id: AUTHORIZE_REQUEST.client_id });
+    expect(signedIn?.client).toMatchObject({
+      client_id: AUTHORIZE_REQUEST.client_id,
+    });
     for (const entry of entries) {
       expect(Object.keys(entry)).not.toContain('ip');
       expect(Object.keys(entry)).not.toContain('ipAddress');
@@ -742,7 +844,11 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
 
     const [entry] = await log(token);
 
-    expect(entry).toMatchObject({ id: ended, initiator: 'admin', reportable: false });
+    expect(entry).toMatchObject({
+      id: ended,
+      initiator: 'admin',
+      reportable: false,
+    });
     expect(entry).not.toHaveProperty('device');
     expect(entry).not.toHaveProperty('location');
   });
@@ -771,32 +877,49 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     });
     const own = await consoleToken(alice.userId);
     const signedIn = (await log(own.token, 'signed_in'))[0];
-    expect(signedIn).toMatchObject({ kind: 'signed_in', reportable: true, initiator: 'user' });
+    expect(signedIn).toMatchObject({
+      kind: 'signed_in',
+      reportable: true,
+      initiator: 'user',
+    });
 
-    const reported = await call('POST', `/security-log/${signedIn?.id}/report`, own.token);
+    const reported = await call(
+      'POST',
+      `/security-log/${signedIn?.id}/report`,
+      own.token
+    );
 
     expect(reported.statusCode, reported.body).toBe(204);
     expect(reported.body).toBe('');
     // The stranger's session ends, with its refresh family; the console's stays.
-    expect((await liveSessions(alice.userId)).map((session) => session.id)).toEqual([own.sid]);
+    expect(
+      (await liveSessions(alice.userId)).map((session) => session.id)
+    ).toEqual([own.sid]);
     const [token] = await query<{ revoked: boolean }>(
       'SELECT revoked FROM refresh_tokens WHERE id = $1::uuid',
       [family.id]
     );
     expect(token?.revoked).toBe(true);
     await expect(
-      query('SELECT action, source FROM user_required_actions WHERE user_id = $1', [alice.userId])
+      query(
+        'SELECT action, source FROM user_required_actions WHERE user_id = $1',
+        [alice.userId]
+      )
     ).resolves.toEqual([{ action: 'update_password', source: 'user_report' }]);
     await expect(
-      query<{ data: unknown }>('SELECT data FROM events WHERE type = $1 AND subject_id = $2', [
-        SIGN_IN_REPORTED,
-        alice.userId,
-      ])
+      query<{ data: unknown }>(
+        'SELECT data FROM events WHERE type = $1 AND subject_id = $2',
+        [SIGN_IN_REPORTED, alice.userId]
+      )
     ).resolves.toEqual([{ data: { entry: signedIn?.id, sid: strangers.id } }]);
     // Reported, the sign-in and its new device are no longer reportable.
     const after = await log(own.token);
     expect(after.filter((entry) => entry.reportable)).toEqual([]);
-    const again = await call('POST', `/security-log/${signedIn?.id}/report`, own.token);
+    const again = await call(
+      'POST',
+      `/security-log/${signedIn?.id}/report`,
+      own.token
+    );
     expect(again.statusCode, again.body).toBe(409);
     expect(again.json()).toMatchObject({ code: 'conflict' });
     // Nor is the console's own session, nor another account's entry.
@@ -806,7 +929,11 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       'SELECT id::text AS id FROM events WHERE subject_id = $1 AND type = $2',
       [bob.userId, SIGNED_IN]
     );
-    const foreign = await call('POST', `/security-log/${bobs?.id}/report`, own.token);
+    const foreign = await call(
+      'POST',
+      `/security-log/${bobs?.id}/report`,
+      own.token
+    );
     expect(foreign.statusCode, foreign.body).toBe(404);
     expect((await liveSessions(bob.userId)).length).toBe(1);
 
@@ -815,7 +942,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const next = await signIn(owner, alice.email);
     expect(next.answer.status, next.answer.body).toBe(303);
     expect((await owner.read(next.id)).step).toBe(EMAIL_CODE);
-    await owner.answer(next.id, EMAIL_CODE, { otp: await mailedCode(alice.email, 1) });
+    await owner.answer(next.id, EMAIL_CODE, {
+      otp: await mailedCode(alice.email, 1),
+    });
     const step = await owner.read(next.id);
     expect(step.step).toBe(NEW_PASSWORD);
     expect(step.params?.[NEW_PASSWORD]).toMatchObject({
@@ -828,7 +957,12 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const alice = await account();
     const { id: clientRow } = await client();
     expectCompleted(
-      (await signIn(new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS), alice.email)).answer
+      (
+        await signIn(
+          new Browser(port, SAFARI_ON_IPHONE, UNKNOWN_ADDRESS),
+          alice.email
+        )
+      ).answer
     );
     const [strangers] = await liveSessions(alice.userId);
     if (strangers === undefined) throw new Error('the sign-in made no session');
@@ -852,7 +986,11 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     const signedIn = (await log(own.token, 'signed_in'))[0];
     expect(signedIn).toMatchObject({ kind: 'signed_in', reportable: true });
 
-    const reported = await call('POST', `/security-log/${signedIn?.id}/report`, own.token);
+    const reported = await call(
+      'POST',
+      `/security-log/${signedIn?.id}/report`,
+      own.token
+    );
 
     expect(reported.statusCode, reported.body).toBe(204);
     const [token] = await query<{ revoked: boolean }>(
@@ -861,7 +999,9 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
     );
     expect(token?.revoked).toBe(true);
     // The console's own session stays.
-    expect((await liveSessions(alice.userId)).map((session) => session.id)).toEqual([own.sid]);
+    expect(
+      (await liveSessions(alice.userId)).map((session) => session.id)
+    ).toEqual([own.sid]);
   });
 
   it('never offers the sign-in a refreshed console token came from, and refuses its report', async () => {
@@ -875,12 +1015,21 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
 
     const entries = await log(token);
 
-    expect(entries.map((entry) => entry.kind).sort()).toEqual(['new_device', 'signed_in']);
+    expect(entries.map((entry) => entry.kind).sort()).toEqual([
+      'new_device',
+      'signed_in',
+    ]);
     expect(entries.filter((entry) => entry.reportable)).toEqual([]);
     const signedIn = entries.find((entry) => entry.kind === 'signed_in');
-    const refused = await call('POST', `/security-log/${signedIn?.id}/report`, token);
+    const refused = await call(
+      'POST',
+      `/security-log/${signedIn?.id}/report`,
+      token
+    );
     expect(refused.statusCode, refused.body).toBe(409);
-    expect((await liveSessions(alice.userId)).map((live) => live.id)).toEqual([session.id]);
+    expect((await liveSessions(alice.userId)).map((live) => live.id)).toEqual([
+      session.id,
+    ]);
   });
 
   // ── Criterion 5 ────────────────────────────────────────────────────────
@@ -903,7 +1052,11 @@ describe('the account API’s security log and “this wasn’t me” (#689, rea
       actor: { type: 'user', id: userId },
       subject: { type: 'user', id: userId },
       request: { ip: BERLIN_ADDRESS, userAgent: FIREFOX_ON_LINUX },
-      data: { method: 'passkey', sid: randomUUID(), authenticatedAt: new Date().toISOString() },
+      data: {
+        method: 'passkey',
+        sid: randomUUID(),
+        authenticatedAt: new Date().toISOString(),
+      },
     });
     const { token } = await consoleToken(userId);
 

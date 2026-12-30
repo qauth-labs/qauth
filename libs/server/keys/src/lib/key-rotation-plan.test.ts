@@ -1,5 +1,8 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
-import { ROTATING_KEY_ALGORITHMS, ROTATING_KEY_PURPOSES } from '@qauth-labs/shared-events';
+import {
+  ROTATING_KEY_ALGORITHMS,
+  ROTATING_KEY_PURPOSES,
+} from '@qauth-labs/shared-events';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -31,7 +34,9 @@ const T0 = 1_800_000_000_000;
 const SETTINGS = resolveKeyRotationSettings(DEFAULT_KEY_ROTATION_SETTINGS);
 
 /** A stored key, active since `T0` unless the overrides say otherwise. */
-function key(overrides: Partial<StoredKeySummary> & { kid: string }): StoredKeySummary {
+function key(
+  overrides: Partial<StoredKeySummary> & { kid: string }
+): StoredKeySummary {
   return {
     algorithm: 'EdDSA',
     status: 'active',
@@ -64,7 +69,9 @@ describe('rotation settings', () => {
       retiredRetentionMs: DEFAULT_KEY_RETIRED_RETENTION_DAYS * DAY,
       activationDelayMs: KEY_ACTIVATION_DELAY_MS,
     });
-    expect(KEY_ACTIVATION_DELAY_MS).toBe(2 * DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS);
+    expect(KEY_ACTIVATION_DELAY_MS).toBe(
+      2 * DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS
+    );
   });
 
   it("counts the windows in the test's day when one is given (#543), and in real days otherwise", () => {
@@ -81,36 +88,61 @@ describe('rotation settings', () => {
     });
     // The activation delay stays the key caches' real interval.
     expect(
-      resolveKeyRotationSettings(keyRotationSettingsFromDays({ ...days, dayMs: 30_000 }))
-        .activationDelayMs
+      resolveKeyRotationSettings(
+        keyRotationSettingsFromDays({ ...days, dayMs: 30_000 })
+      ).activationDelayMs
     ).toBe(KEY_ACTIVATION_DELAY_MS);
   });
 
   it('refuses a period shorter than the pre-publication window', () => {
     expect(() =>
       resolveKeyRotationSettings(
-        keyRotationSettingsFromDays({ periodDays: 6, prepublishDays: 7, retiredRetentionDays: 14 })
+        keyRotationSettingsFromDays({
+          periodDays: 6,
+          prepublishDays: 7,
+          retiredRetentionDays: 14,
+        })
       )
     ).toThrow(InvalidConfigurationError);
     // As long as the window is allowed: the next key is created as the old one starts.
     expect(() =>
       resolveKeyRotationSettings(
-        keyRotationSettingsFromDays({ periodDays: 7, prepublishDays: 7, retiredRetentionDays: 0 })
+        keyRotationSettingsFromDays({
+          periodDays: 7,
+          prepublishDays: 7,
+          retiredRetentionDays: 0,
+        })
       )
     ).not.toThrow();
   });
 
   it.each([
     ['a zero period', { periodMs: 0, prepublishMs: 0, retiredRetentionMs: 0 }],
-    ['a negative window', { periodMs: DAY, prepublishMs: -1, retiredRetentionMs: 0 }],
-    ['a fraction of a ms', { periodMs: DAY, prepublishMs: 0.5, retiredRetentionMs: 0 }],
-    ['a NaN', { periodMs: DAY, prepublishMs: 0, retiredRetentionMs: Number.NaN }],
+    [
+      'a negative window',
+      { periodMs: DAY, prepublishMs: -1, retiredRetentionMs: 0 },
+    ],
+    [
+      'a fraction of a ms',
+      { periodMs: DAY, prepublishMs: 0.5, retiredRetentionMs: 0 },
+    ],
+    [
+      'a NaN',
+      { periodMs: DAY, prepublishMs: 0, retiredRetentionMs: Number.NaN },
+    ],
     [
       'a negative activation delay',
-      { periodMs: DAY, prepublishMs: 0, retiredRetentionMs: 0, activationDelayMs: -1 },
+      {
+        periodMs: DAY,
+        prepublishMs: 0,
+        retiredRetentionMs: 0,
+        activationDelayMs: -1,
+      },
     ],
   ])('refuses %s', (_name, settings) => {
-    expect(() => resolveKeyRotationSettings(settings)).toThrow(InvalidConfigurationError);
+    expect(() => resolveKeyRotationSettings(settings)).toThrow(
+      InvalidConfigurationError
+    );
   });
 });
 
@@ -128,9 +160,13 @@ describe('the rotating purposes', () => {
   });
 
   it('are the purposes and algorithms the key events name', () => {
-    expect([...AUTOMATIC_ROTATION_PURPOSES].sort()).toEqual([...ROTATING_KEY_PURPOSES].sort());
+    expect([...AUTOMATIC_ROTATION_PURPOSES].sort()).toEqual(
+      [...ROTATING_KEY_PURPOSES].sort()
+    );
     const algorithms = new Set(
-      AUTOMATIC_ROTATION_PURPOSES.flatMap((purpose) => KEY_PURPOSES[purpose].algorithms)
+      AUTOMATIC_ROTATION_PURPOSES.flatMap(
+        (purpose) => KEY_PURPOSES[purpose].algorithms
+      )
     );
     expect([...algorithms].sort()).toEqual([...ROTATING_KEY_ALGORITHMS].sort());
   });
@@ -151,7 +187,9 @@ describe('planKeyRotation', () => {
   });
 
   it('counts the period from the activation, not the creation', () => {
-    const keys = [key({ kid: 'old', createdAt: T0 - 50 * DAY, activateAt: T0 })];
+    const keys = [
+      key({ kid: 'old', createdAt: T0 - 50 * DAY, activateAt: T0 }),
+    ];
     expect(plan({ keys, now: T0 + 83 * DAY - 1 })).toEqual({ action: 'none' });
   });
 
@@ -183,7 +221,12 @@ describe('planKeyRotation', () => {
 
   it('waits for the period even when the next key has been published long enough', () => {
     // A next key the job made, or one an operator made by hand: no approval cut the period short.
-    const next = key({ kid: 'new', status: 'next', activateAt: null, publishAt: T0 });
+    const next = key({
+      kid: 'new',
+      status: 'next',
+      activateAt: null,
+      publishAt: T0,
+    });
     const keys = [key({ kid: 'old' }), next];
     expect(plan({ keys, now: T0 + 90 * DAY - 1 })).toEqual({ action: 'none' });
     expect(plan({ keys, now: T0 + 90 * DAY }).action).toBe('activate');
@@ -222,7 +265,12 @@ describe('planKeyRotation', () => {
     const pair = [
       key({ kid: 'old-ed', pairId: 'p1' }),
       key({ kid: 'old-ml', algorithm: 'ML-DSA-65', pairId: 'p1' }),
-      key({ kid: 'new-ed', status: 'next', activateAt: T0 + 7 * DAY, pairId: 'p2' }),
+      key({
+        kid: 'new-ed',
+        status: 'next',
+        activateAt: T0 + 7 * DAY,
+        pairId: 'p2',
+      }),
       key({
         kid: 'new-ml',
         algorithm: 'ML-DSA-65',
@@ -231,15 +279,24 @@ describe('planKeyRotation', () => {
         pairId: 'p2',
       }),
     ];
-    expect(plan({ keys: pair, hybridSigning: true, now: T0 + 89 * DAY })).toEqual({
+    expect(
+      plan({ keys: pair, hybridSigning: true, now: T0 + 89 * DAY })
+    ).toEqual({
       action: 'none',
     });
-    expect(plan({ keys: pair, hybridSigning: true, now: T0 + 90 * DAY }).action).toBe('activate');
+    expect(
+      plan({ keys: pair, hybridSigning: true, now: T0 + 90 * DAY }).action
+    ).toBe('activate');
   });
 
   it('does nothing while a written switch is still ahead', () => {
     const keys = [
-      key({ kid: 'old', status: 'retired', retireAt: T0 + DAY, unpublishAt: T0 + 15 * DAY }),
+      key({
+        kid: 'old',
+        status: 'retired',
+        retireAt: T0 + DAY,
+        unpublishAt: T0 + 15 * DAY,
+      }),
       key({ kid: 'new', activateAt: T0 + DAY }),
     ];
     expect(plan({ keys, now: T0 + DAY - 1 })).toEqual({ action: 'none' });
@@ -247,7 +304,9 @@ describe('planKeyRotation', () => {
 
   it('does nothing for a realm without an active key of the algorithm', () => {
     expect(plan({ keys: [], now: T0 + 400 * DAY })).toEqual({ action: 'none' });
-    expect(plan({ algorithm: 'RS256', now: T0 + 400 * DAY })).toEqual({ action: 'none' });
+    expect(plan({ algorithm: 'RS256', now: T0 + 400 * DAY })).toEqual({
+      action: 'none',
+    });
   });
 
   it('measures a key without an activation time from its creation', () => {
@@ -282,7 +341,9 @@ describe('planKeyRotation', () => {
       key({ kid: 'old-ml', algorithm: 'ML-DSA-65', pairId: 'p1' }),
       key({ kid: 'new', status: 'next', activateAt: null }),
     ];
-    expect(plan({ keys, hybridSigning: true, now: T0 + 90 * DAY })).toMatchObject({
+    expect(
+      plan({ keys, hybridSigning: true, now: T0 + 90 * DAY })
+    ).toMatchObject({
       action: 'refuse',
       reason: 'SPLIT_HYBRID_PAIR',
     });
@@ -292,8 +353,13 @@ describe('planKeyRotation', () => {
   // signing was just turned on for, loses nothing by a switch to another
   // lone key, and moves to a set after it.
   it('switches a lone classical key to a lone next key while hybrid signing is on', () => {
-    const keys = [key({ kid: 'old' }), key({ kid: 'new', status: 'next', activateAt: null })];
-    expect(plan({ keys, hybridSigning: true, now: T0 + 90 * DAY })).toMatchObject({
+    const keys = [
+      key({ kid: 'old' }),
+      key({ kid: 'new', status: 'next', activateAt: null }),
+    ];
+    expect(
+      plan({ keys, hybridSigning: true, now: T0 + 90 * DAY })
+    ).toMatchObject({
       action: 'activate',
       incoming: [keys[1]],
       outgoing: [keys[0]],
@@ -314,7 +380,10 @@ describe('planKeyRotation', () => {
       }),
     ];
     const result = plan({ keys, hybridSigning: true, now: T0 + 90 * DAY });
-    expect(result).toMatchObject({ action: 'activate', outgoing: [keys[0], keys[1]] });
+    expect(result).toMatchObject({
+      action: 'activate',
+      outgoing: [keys[0], keys[1]],
+    });
   });
 
   it.each([
@@ -345,13 +414,27 @@ describe('planKeyRotation', () => {
         unpublishAt: T0 + 120 * DAY,
       }),
       key({ kid: 'old', algorithm: 'HS256', publishAt: null }),
-      key({ kid: 'new', algorithm: 'HS256', status: 'next', publishAt: null, activateAt: null }),
+      key({
+        kid: 'new',
+        algorithm: 'HS256',
+        status: 'next',
+        publishAt: null,
+        activateAt: null,
+      }),
     ];
-    const cookie = { purpose: 'cookie_hmac' as const, algorithm: 'HS256' as const, keys };
-    expect(plan({ ...cookie, now: T0 + 120 * DAY - 1 })).toEqual({ action: 'none' });
+    const cookie = {
+      purpose: 'cookie_hmac' as const,
+      algorithm: 'HS256' as const,
+      keys,
+    };
+    expect(plan({ ...cookie, now: T0 + 120 * DAY - 1 })).toEqual({
+      action: 'none',
+    });
     expect(plan({ ...cookie, now: T0 + 120 * DAY }).action).toBe('activate');
     // The next key's planned activation names the hold already.
-    expect(plan({ ...cookie, keys: keys.slice(0, 2), now: T0 + 83 * DAY })).toEqual({
+    expect(
+      plan({ ...cookie, keys: keys.slice(0, 2), now: T0 + 83 * DAY })
+    ).toEqual({
       action: 'create',
       activatesAt: T0 + 120 * DAY,
       algorithm: 'HS256',
@@ -360,7 +443,12 @@ describe('planKeyRotation', () => {
     // A data-at-rest key decrypts with any retired key it keeps: no hold.
     const data = keys.map((stored) => ({ ...stored, algorithm: 'A256GCM' }));
     expect(
-      plan({ purpose: 'data_at_rest', algorithm: 'A256GCM', keys: data, now: T0 + 90 * DAY }).action
+      plan({
+        purpose: 'data_at_rest',
+        algorithm: 'A256GCM',
+        keys: data,
+        now: T0 + 90 * DAY,
+      }).action
     ).toBe('activate');
   });
 });
@@ -395,14 +483,18 @@ describe('planKeyRotationNow', () => {
       publishAt: T0 + 2 * DAY,
       createdAt: T0 + 2 * DAY,
     });
-    expect(now({ keys: [key({ kid: 'old' }), manual], now: T0 + 3 * DAY })).toEqual({
+    expect(
+      now({ keys: [key({ kid: 'old' }), manual], now: T0 + 3 * DAY })
+    ).toEqual({
       action: 'keep',
       keys: [manual],
       activatesAt: T0 + 9 * DAY,
     });
     // One the job or an operator made keeps its own schedule: the end of the period.
     const byHand = { ...manual, activateAt: null };
-    expect(now({ keys: [key({ kid: 'old' }), byHand], now: T0 + 3 * DAY })).toEqual({
+    expect(
+      now({ keys: [key({ kid: 'old' }), byHand], now: T0 + 3 * DAY })
+    ).toEqual({
       action: 'keep',
       keys: [byHand],
       activatesAt: T0 + 90 * DAY,
@@ -436,7 +528,12 @@ describe('planKeyRotationNow', () => {
 
   it('signs no earlier than a switch still ahead, or the previous cookie key’s retention', () => {
     const switching = [
-      key({ kid: 'older', status: 'retired', retireAt: T0 + 30 * DAY, unpublishAt: T0 + 44 * DAY }),
+      key({
+        kid: 'older',
+        status: 'retired',
+        retireAt: T0 + 30 * DAY,
+        unpublishAt: T0 + 44 * DAY,
+      }),
       key({ kid: 'old', activateAt: T0 + 30 * DAY }),
     ];
     expect(now({ keys: switching, now: T0 + 25 * DAY })).toEqual({
@@ -457,12 +554,26 @@ describe('planKeyRotationNow', () => {
       key({ kid: 'old', algorithm: 'HS256', publishAt: null }),
     ];
     expect(
-      now({ purpose: 'cookie_hmac', algorithm: 'HS256', keys: cookies, now: T0 + DAY })
-    ).toEqual({ action: 'create', activatesAt: T0 + 30 * DAY, algorithm: 'HS256', move: false });
+      now({
+        purpose: 'cookie_hmac',
+        algorithm: 'HS256',
+        keys: cookies,
+        now: T0 + DAY,
+      })
+    ).toEqual({
+      action: 'create',
+      activatesAt: T0 + 30 * DAY,
+      algorithm: 'HS256',
+      move: false,
+    });
   });
 
   it.each([
-    ['two active keys', [key({ kid: 'a' }), key({ kid: 'b' })], 'AMBIGUOUS_KEYS'],
+    [
+      'two active keys',
+      [key({ kid: 'a' }), key({ kid: 'b' })],
+      'AMBIGUOUS_KEYS',
+    ],
     [
       'two next keys',
       [
@@ -518,9 +629,14 @@ describe('plannedKeyRotation: when the next rotation comes, for a page that show
       createdAt: dates.publishAt,
     });
     const keys = [key({ kid: 'old' }), next];
-    expect(planned({ keys, now: T0 + 84 * DAY })).toEqual({ next: [next], ...dates });
+    expect(planned({ keys, now: T0 + 84 * DAY })).toEqual({
+      next: [next],
+      ...dates,
+    });
     expect(plan({ keys, now: dates.switchAt - 1 })).toEqual({ action: 'none' });
-    expect(plan({ keys, now: dates.switchAt })).toMatchObject({ action: 'activate' });
+    expect(plan({ keys, now: dates.switchAt })).toMatchObject({
+      action: 'activate',
+    });
   });
 
   it('keeps the whole window when the rotation is overdue', () => {
@@ -544,13 +660,20 @@ describe('plannedKeyRotation: when the next rotation comes, for a page that show
       key({ kid: 'old', algorithm: 'HS256', publishAt: null }),
     ];
     expect(
-      planned({ purpose: 'cookie_hmac', algorithm: 'HS256', keys: cookies, now: T0 })
+      planned({
+        purpose: 'cookie_hmac',
+        algorithm: 'HS256',
+        keys: cookies,
+        now: T0,
+      })
     ).toMatchObject({ switchAt: T0 + 120 * DAY });
   });
 
   it('is null where the job rotates nothing', () => {
     expect(planned({ keys: [], now: T0 })).toBeNull();
-    expect(planned({ keys: [key({ kid: 'a' }), key({ kid: 'b' })], now: T0 })).toBeNull();
+    expect(
+      planned({ keys: [key({ kid: 'a' }), key({ kid: 'b' })], now: T0 })
+    ).toBeNull();
     expect(
       planned({
         purpose: 'webhook_signing',
@@ -564,7 +687,12 @@ describe('plannedKeyRotation: when the next rotation comes, for a page that show
 
 describe('planKeyRetirement: what an emergency retirement takes out (#551, #1510)', () => {
   const lead = key({ kid: 'ed', pairId: 'p1', activateAt: T0 + DAY });
-  const partner = key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p1', activateAt: T0 + DAY });
+  const partner = key({
+    kid: 'ml',
+    algorithm: 'ML-DSA-87',
+    pairId: 'p1',
+    activateAt: T0 + DAY,
+  });
   const other = key({ kid: 'rs', algorithm: 'RS256' });
 
   it('takes the whole hybrid set, whichever of its keys is named, and no other key', () => {
@@ -575,19 +703,28 @@ describe('planKeyRetirement: what an emergency retirement takes out (#551, #1510
       retiring: [partner, lead],
       signedSince,
     });
-    expect(planKeyRetirement(other, keys, at)).toEqual({ retiring: [other], signedSince: T0 });
+    expect(planKeyRetirement(other, keys, at)).toEqual({
+      retiring: [other],
+      signedSince: T0,
+    });
   });
 
   it('leaves a partner retired in an emergency already', () => {
     const gone = { ...partner, status: 'compromised' as const };
-    expect(planKeyRetirement(lead, [lead, gone], T0 + 2 * DAY).retiring).toEqual([lead]);
+    expect(
+      planKeyRetirement(lead, [lead, gone], T0 + 2 * DAY).retiring
+    ).toEqual([lead]);
   });
 
   it('never bounds later than now, and ends nothing for a key that never signed', () => {
     const ahead = key({ kid: 'ed', activateAt: T0 + 30 * DAY, createdAt: T0 });
-    expect(planKeyRetirement(ahead, [ahead], T0 + DAY).signedSince).toBe(T0 + DAY);
+    expect(planKeyRetirement(ahead, [ahead], T0 + DAY).signedSince).toBe(
+      T0 + DAY
+    );
     const next = key({ kid: 'next', status: 'next', activateAt: T0 + DAY });
-    expect(planKeyRetirement(next, [next], T0 + 2 * DAY).signedSince).toBeNull();
+    expect(
+      planKeyRetirement(next, [next], T0 + 2 * DAY).signedSince
+    ).toBeNull();
   });
 });
 
@@ -599,12 +736,18 @@ describe('keySignedSince (#551)', () => {
     expect(keySignedSince({ activateAt, createdAt: CREATED })).toBe(
       activateAt - KEY_ACTIVATION_DELAY_MS
     );
-    expect(keySignedSince({ activateAt: CREATED + 1, createdAt: CREATED })).toBe(CREATED);
-    expect(keySignedSince({ activateAt, createdAt: CREATED }, 0)).toBe(activateAt);
+    expect(
+      keySignedSince({ activateAt: CREATED + 1, createdAt: CREATED })
+    ).toBe(CREATED);
+    expect(keySignedSince({ activateAt, createdAt: CREATED }, 0)).toBe(
+      activateAt
+    );
   });
 
   it('is the moment the key was made for a key with no activation time', () => {
-    expect(keySignedSince({ activateAt: null, createdAt: CREATED })).toBe(CREATED);
+    expect(keySignedSince({ activateAt: null, createdAt: CREATED })).toBe(
+      CREATED
+    );
   });
 });
 
@@ -612,7 +755,14 @@ describe('keySignedSince (#551)', () => {
 // realm moves to it once (ADR-005 and ADR-022, the 2026-12-05 amendments).
 describe('keyMoveOf and the move it plans (#1195)', () => {
   /** The enabled lists of the default modes (`SIGNING_ALGORITHM_MODES`). */
-  const HYBRID = ['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f', 'ML-DSA-65', 'ML-DSA-44', 'EdDSA'];
+  const HYBRID = [
+    'ES384',
+    'ML-DSA-87',
+    'SLH-DSA-SHA2-128f',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+  ];
   const HYBRID_NO_HBS = [
     'ES384',
     'ML-DSA-87',
@@ -626,7 +776,13 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
     keys: readonly StoredKeySummary[],
     enabledSignatureAlgorithms: readonly string[] = HYBRID,
     hybridSigning = true
-  ) => keyMoveOf({ purpose: 'token_signing', keys, enabledSignatureAlgorithms, hybridSigning });
+  ) =>
+    keyMoveOf({
+      purpose: 'token_signing',
+      keys,
+      enabledSignatureAlgorithms,
+      hybridSigning,
+    });
 
   it('moves an Ed25519 key alone to a P-384, ML-DSA-87 and SLH-DSA set', () => {
     const from = key({ kid: 'ed' });
@@ -641,7 +797,10 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
 
   it('moves an Ed25519 and ML-DSA-65 pair to the default set, never keeping a key', () => {
     const from = key({ kid: 'ed', pairId: 'p1' });
-    const keys = [from, key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' })];
+    const keys = [
+      from,
+      key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' }),
+    ];
     expect(move(keys)).toEqual({
       from,
       algorithm: 'ES384',
@@ -653,7 +812,10 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
 
   it('moves an Ed25519 key to a P-384 key alone with hybrid signing off', () => {
     const from = key({ kid: 'ed', pairId: 'p1' });
-    const keys = [from, key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' })];
+    const keys = [
+      from,
+      key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' }),
+    ];
     expect(move(keys, CLASSICAL, false)).toEqual({
       from,
       algorithm: 'ES384',
@@ -665,7 +827,10 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
 
   it("keeps a P-384 realm's own ML-DSA set when only its SLH-DSA key is missing", () => {
     const from = key({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' });
-    const keys = [from, key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' })];
+    const keys = [
+      from,
+      key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' }),
+    ];
     expect(move(keys)).toMatchObject({
       algorithm: 'ES384',
       companion: 'ML-DSA-65',
@@ -684,12 +849,18 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
     // A mode without the hash-based set asks for none.
     expect(move(set.slice(0, 2), HYBRID_NO_HBS)).toBeUndefined();
     // A P-384 key alone with hybrid signing off.
-    expect(move([key({ kid: 'ec', algorithm: 'ES384' })], CLASSICAL, false)).toBeUndefined();
+    expect(
+      move([key({ kid: 'ec', algorithm: 'ES384' })], CLASSICAL, false)
+    ).toBeUndefined();
     // A fresh realm, and two active classical keys, are not the move's.
     expect(move([])).toBeUndefined();
-    expect(move([key({ kid: 'a' }), key({ kid: 'b', algorithm: 'ES384' })])).toBeUndefined();
+    expect(
+      move([key({ kid: 'a' }), key({ kid: 'b', algorithm: 'ES384' })])
+    ).toBeUndefined();
     // The RS256 key is a place of its own: the lead place does not see it.
-    expect(move([...set, key({ kid: 'rsa', algorithm: 'RS256' })])).toBeUndefined();
+    expect(
+      move([...set, key({ kid: 'rsa', algorithm: 'RS256' })])
+    ).toBeUndefined();
   });
 
   describe('the RS256 token key and the event key (#1235)', () => {
@@ -699,7 +870,14 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
       keys: readonly StoredKeySummary[],
       enabledSignatureAlgorithms: readonly string[] = HYBRID,
       hybridSigning = true
-    ) => keyMoveOf({ purpose, place, keys, enabledSignatureAlgorithms, hybridSigning });
+    ) =>
+      keyMoveOf({
+        purpose,
+        place,
+        keys,
+        enabledSignatureAlgorithms,
+        hybridSigning,
+      });
 
     it('moves an RS256 key alone to a new RS256 set, never pairing it with a key that exists', () => {
       const realmSet = [
@@ -716,7 +894,9 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
         reasons: ['hybrid_set'],
       });
       // Under a mode that names ML-DSA-65 and no hash-based set, a pair.
-      expect(placeMove('token_signing', 'RS256', [rsa], HYBRID_NO_HBS)).toMatchObject({
+      expect(
+        placeMove('token_signing', 'RS256', [rsa], HYBRID_NO_HBS)
+      ).toMatchObject({
         algorithm: 'RS256',
         companion: expect.stringMatching(/^ML-DSA-/),
         hashBased: false,
@@ -741,7 +921,9 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
         )
       ).toBeUndefined();
       // A set without the hash-based key moves to one that has it.
-      expect(placeMove('token_signing', 'RS256', rsaSet.slice(0, 2))).toMatchObject({
+      expect(
+        placeMove('token_signing', 'RS256', rsaSet.slice(0, 2))
+      ).toMatchObject({
         algorithm: 'RS256',
         companion: 'ML-DSA-87',
         hashBased: true,
@@ -758,7 +940,9 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
         hashBased: true,
         reasons: ['classical_algorithm', 'hybrid_set'],
       });
-      expect(placeMove('event_signing', 'ES384', [ed], CLASSICAL, false)).toBeUndefined();
+      expect(
+        placeMove('event_signing', 'ES384', [ed], CLASSICAL, false)
+      ).toBeUndefined();
       expect(
         placeMove('event_signing', 'ES384', [
           key({ kid: 'ec', algorithm: 'ES384', pairId: 'p3' }),
@@ -774,8 +958,18 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
         key({ kid: 'ml1', algorithm: 'ML-DSA-87', pairId: 'p1' }),
         key({ kid: 'rsa', algorithm: 'RS256', pairId: 'p2' }),
         key({ kid: 'ml2', algorithm: 'ML-DSA-87', pairId: 'p2' }),
-        key({ kid: 'rsa-next', algorithm: 'RS256', pairId: 'p3', status: 'next' }),
-        key({ kid: 'ml3', algorithm: 'ML-DSA-87', pairId: 'p3', status: 'next' }),
+        key({
+          kid: 'rsa-next',
+          algorithm: 'RS256',
+          pairId: 'p3',
+          status: 'next',
+        }),
+        key({
+          kid: 'ml3',
+          algorithm: 'ML-DSA-87',
+          pairId: 'p3',
+          status: 'next',
+        }),
       ];
       const result = planKeyRotation({
         purpose: 'token_signing',
@@ -787,8 +981,14 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
       });
       expect(result).toMatchObject({ action: 'activate' });
       if (result.action !== 'activate') return;
-      expect(result.incoming.map((incoming) => incoming.kid)).toEqual(['rsa-next', 'ml3']);
-      expect(result.outgoing.map((outgoing) => outgoing.kid).sort()).toEqual(['ml2', 'rsa']);
+      expect(result.incoming.map((incoming) => incoming.kid)).toEqual([
+        'rsa-next',
+        'ml3',
+      ]);
+      expect(result.outgoing.map((outgoing) => outgoing.kid).sort()).toEqual([
+        'ml2',
+        'rsa',
+      ]);
     });
   });
 
@@ -804,7 +1004,15 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
     expect(moving).toBeDefined();
     // Long before the period ends, whichever lead names the place.
     for (const algorithm of ['EdDSA', 'ES384'] as const) {
-      expect(plan({ keys, algorithm, hybridSigning: true, now: T0 + DAY, move: moving })).toEqual({
+      expect(
+        plan({
+          keys,
+          algorithm,
+          hybridSigning: true,
+          now: T0 + DAY,
+          move: moving,
+        })
+      ).toEqual({
         action: 'create',
         activatesAt: T0 + 8 * DAY,
         algorithm: 'ES384',
@@ -822,7 +1030,12 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
         now: T0 + DAY,
         ...(moving === undefined ? {} : { move: moving }),
       })
-    ).toEqual({ action: 'create', activatesAt: T0 + 8 * DAY, algorithm: 'ES384', move: true });
+    ).toEqual({
+      action: 'create',
+      activatesAt: T0 + 8 * DAY,
+      algorithm: 'ES384',
+      move: true,
+    });
   });
 
   it('switches from the Ed25519 pair to the planned set once its window has run, retiring the pair', () => {
@@ -855,7 +1068,9 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
       }),
     ];
     // The move's set waits for its window, not the active key's period.
-    expect(plan({ keys, hybridSigning: true, now: T0 + 8 * DAY - 1 })).toEqual({ action: 'none' });
+    expect(plan({ keys, hybridSigning: true, now: T0 + 8 * DAY - 1 })).toEqual({
+      action: 'none',
+    });
     const result = plan({ keys, hybridSigning: true, now: T0 + 8 * DAY });
     expect(result).toEqual({
       action: 'activate',

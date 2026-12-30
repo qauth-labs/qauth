@@ -28,7 +28,10 @@ const journal: { entries: JournalEntry[] } = JSON.parse(
 );
 
 /** The migration's statements, split where drizzle-kit splits them, without comments. */
-const statements = readFileSync(path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`), 'utf8')
+const statements = readFileSync(
+  path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`),
+  'utf8'
+)
   .split('--> statement-breakpoint')
   .map((chunk) =>
     chunk
@@ -43,28 +46,41 @@ describe('migration 0122 (the format of an imported password hash)', () => {
   const read = statements[0] ?? '';
 
   it('is in the journal, after 0121', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0121_upstream_provider_mappers');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0121_upstream_provider_mappers'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
 
   it('only adds the function: no statement changes a table or a row', () => {
     expect(statements).toHaveLength(2);
-    expect(read).toMatch(/^CREATE FUNCTION "user_credentials_imported_hash_formats"/);
-    expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${SIGNATURE} FROM PUBLIC;`);
+    expect(read).toMatch(
+      /^CREATE FUNCTION "user_credentials_imported_hash_formats"/
+    );
+    expect(statements[1]).toBe(
+      `REVOKE ALL ON FUNCTION ${SIGNATURE} FROM PUBLIC;`
+    );
   });
 
   it('runs as a definer with a pinned search path, the admin role alone executing it', () => {
@@ -84,6 +100,8 @@ describe('migration 0122 (the format of an imported password hash)', () => {
     const group = /FROM '\^\\\$\((.+)\)\\\$'\)/.exec(read)?.[1];
     expect(group).toBe('pbkdf2-sha(?:1|256|512)');
     // The role still reads no credential data through a grant of its own.
-    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain('credential_data');
+    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain(
+      'credential_data'
+    );
   });
 });

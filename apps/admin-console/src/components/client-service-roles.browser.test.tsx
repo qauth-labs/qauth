@@ -59,7 +59,8 @@ async function section(
       />
     </I18nProvider>
   );
-  const press = (name: string) => userEvent.click(page.getByRole('button', { name }));
+  const press = (name: string) =>
+    userEvent.click(page.getByRole('button', { name }));
   return { container, onReview, press };
 }
 
@@ -99,7 +100,9 @@ describe('the service-account roles of a client', () => {
     await press(en.t('admin.users.roles.remove-label', { role: 'auditor' }));
     expect(onReview).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        change: expect.objectContaining({ operation: 'clients.serviceAccountRoles.remove' }),
+        change: expect.objectContaining({
+          operation: 'clients.serviceAccountRoles.remove',
+        }),
       }),
       'service-role-removed'
     );
@@ -111,26 +114,44 @@ describe('the service-account roles of a client', () => {
       { held: { kind: 'shown', roles: [AUDITOR] }, offered: null },
       web
     );
-    expect(container.textContent).toContain(en.t('admin.clients.service-roles.dormant'));
+    expect(container.textContent).toContain(
+      en.t('admin.clients.service-roles.dormant')
+    );
     expect(container.querySelector('select')).toBeNull();
     await press(en.t('admin.users.roles.remove-label', { role: 'auditor' }));
     expect(onReview).toHaveBeenCalledOnce();
   });
 
   it('says when the roles could not be read', async () => {
-    const { container } = await section({ held: { kind: 'refused' }, offered: null });
-    expect(container.textContent).toContain(en.t('admin.clients.service-roles.refused'));
-    const empty = await section({ held: { kind: 'shown', roles: [] }, offered: null });
-    expect(empty.container.textContent).toContain(en.t('admin.users.roles.unreadable'));
+    const { container } = await section({
+      held: { kind: 'refused' },
+      offered: null,
+    });
+    expect(container.textContent).toContain(
+      en.t('admin.clients.service-roles.refused')
+    );
+    const empty = await section({
+      held: { kind: 'shown', roles: [] },
+      offered: null,
+    });
+    expect(empty.container.textContent).toContain(
+      en.t('admin.users.roles.unreadable')
+    );
   });
 
   it('are given only with the client_credentials grant, and never to a document’s client', () => {
     expect(takesServiceRoles(MACHINE as never)).toBe(true);
-    expect(takesServiceRoles({ ...MACHINE, grantTypes: ['authorization_code'] } as never)).toBe(
-      false
-    );
     expect(
-      takesServiceRoles({ ...MACHINE, metadataDocument: 'https://agent.example.com/c' } as never)
+      takesServiceRoles({
+        ...MACHINE,
+        grantTypes: ['authorization_code'],
+      } as never)
+    ).toBe(false);
+    expect(
+      takesServiceRoles({
+        ...MACHINE,
+        metadataDocument: 'https://agent.example.com/c',
+      } as never)
     ).toBe(false);
   });
 });

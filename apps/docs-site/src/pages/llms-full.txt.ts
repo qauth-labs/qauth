@@ -8,6 +8,9 @@ import { resolveRepoRoot } from '../lib/repo-root.ts';
 export const prerender = true;
 
 export const GET: APIRoute = async () =>
-  new Response(llmsFullTxt(await getCollection('docs'), loadFlowGraphs(resolveRepoRoot())), {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-  });
+  new Response(
+    llmsFullTxt(await getCollection('docs'), loadFlowGraphs(resolveRepoRoot())),
+    {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    }
+  );

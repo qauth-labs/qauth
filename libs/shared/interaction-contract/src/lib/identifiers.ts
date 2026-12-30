@@ -156,7 +156,8 @@ export const STEP_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** The step name `urn:qauth:ia:<name>:v1-rc.0` for a short name. */
 export function stepUrn(name: string): string {
-  if (!STEP_NAME_PATTERN.test(name)) throw new Error(`not a step name: ${name}`);
+  if (!STEP_NAME_PATTERN.test(name))
+    throw new Error(`not a step name: ${name}`);
   return `${STEP_URN_PREFIX}${name}:${INTERACTION_API_VERSION}`;
 }
 

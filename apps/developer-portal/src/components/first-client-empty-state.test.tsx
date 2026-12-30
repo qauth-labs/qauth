@@ -3,10 +3,13 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    Link: ({ children }: { children: React.ReactNode }) => (
+      <span>{children}</span>
+    ),
   };
 });
 
@@ -14,7 +17,11 @@ import { FirstClientEmptyState } from './first-client-empty-state';
 
 /** The text React renders for a value: HTML-escaped. */
 const escaped = (value: string) =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#x27;');
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/'/g, '&#x27;');
 
 describe('FirstClientEmptyState (DEV-01)', () => {
   const html = renderToString(<FirstClientEmptyState />);
@@ -31,7 +38,7 @@ describe('FirstClientEmptyState (DEV-01)', () => {
       expect(html).toContain(escaped(snippet.install));
       expect(html).toContain(escaped(snippet.code.split('\n')[0] ?? ''));
       expect(html).toContain(`href="${snippet.guide}"`);
-      expect(html).toContain(`aria-label="Copy ${snippet.packageName} code"`);
+      expect(html).toContain(`>${snippet.packageName} code</span>`);
     }
   });
 

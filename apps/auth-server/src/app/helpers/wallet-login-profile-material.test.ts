@@ -41,13 +41,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 /** Split a concatenated PEM bundle the way the env schema does. */
 function pemBlocks(bundle: string): readonly string[] {
-  return (bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? []).map(
-    (pem) => pem.trim()
-  );
+  return (
+    bundle.match(
+      /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g
+    ) ?? []
+  ).map((pem) => pem.trim());
 }
 
 vi.mock('../../config/env', async () => {
-  const { createMockVerifierPki } = await import('../../testing/mock-verifier-pki');
+  const { createMockVerifierPki } =
+    await import('../../testing/mock-verifier-pki');
   const pki = createMockVerifierPki();
 
   return {
@@ -84,7 +87,9 @@ describe('a deployment that provisioned a verifier identity and selected haip-1.
   it('exposes the boot-validated material through one shared helper', () => {
     // The helper `app.ts`'s boot gate and both request-path call sites read.
     // A call site that computed its own answer is the drift it removes.
-    expect(provisionedVerifierMaterial().available).toContain('non-self-signed-chain');
+    expect(provisionedVerifierMaterial().available).toContain(
+      'non-self-signed-chain'
+    );
   });
 
   it('does not report an unprovisioned profile', () => {

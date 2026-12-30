@@ -39,7 +39,9 @@ import { returnedRow } from './returned-row';
  */
 
 /** One provider of a realm. */
-export type RealmUpstreamProvider = InferSelectModel<typeof realmUpstreamProviders>;
+export type RealmUpstreamProvider = InferSelectModel<
+  typeof realmUpstreamProviders
+>;
 
 /**
  * What names one provider of a realm and says whether it is on (#1507): never
@@ -47,11 +49,18 @@ export type RealmUpstreamProvider = InferSelectModel<typeof realmUpstreamProvide
  */
 export type RealmUpstreamProviderSummary = Pick<
   RealmUpstreamProvider,
-  'type' | 'displayName' | 'displayOrder' | 'hidden' | 'enabled' | 'marksVerified'
+  | 'type'
+  | 'displayName'
+  | 'displayOrder'
+  | 'hidden'
+  | 'enabled'
+  | 'marksVerified'
 >;
 
 /** What {@link RealmUpstreamProvidersRepository.create} writes. */
-export type NewRealmUpstreamProvider = InferInsertModel<typeof realmUpstreamProviders>;
+export type NewRealmUpstreamProvider = InferInsertModel<
+  typeof realmUpstreamProviders
+>;
 
 /** What {@link RealmUpstreamProvidersRepository.update} may change: all but the key. */
 export type RealmUpstreamProviderChanges = Partial<
@@ -84,13 +93,20 @@ export interface RealmUpstreamProvidersRepository {
   /** Every provider of the realm, by display order, then type. `[]` for an id that is not a UUID. */
   listByRealm(realmId: string, tx?: DbClient): Promise<RealmUpstreamProvider[]>;
   /** The realm's provider of the type, or `undefined`. */
-  find(realmId: string, type: string, tx?: DbClient): Promise<RealmUpstreamProvider | undefined>;
+  find(
+    realmId: string,
+    type: string,
+    tx?: DbClient
+  ): Promise<RealmUpstreamProvider | undefined>;
   /**
    * {@link listByRealm} without the configs (#1507), in the same order. It
    * and {@link findSummary} read only the columns the `api` role's database
    * user may read.
    */
-  listSummaries(realmId: string, tx?: DbClient): Promise<RealmUpstreamProviderSummary[]>;
+  listSummaries(
+    realmId: string,
+    tx?: DbClient
+  ): Promise<RealmUpstreamProviderSummary[]>;
   /** {@link find} without the config (#1507). */
   findSummary(
     realmId: string,
@@ -103,7 +119,10 @@ export interface RealmUpstreamProvidersRepository {
    * @throws UniqueConstraintError when the realm already has a provider of
    *   the type.
    */
-  create(data: NewRealmUpstreamProvider, tx?: DbClient): Promise<RealmUpstreamProvider>;
+  create(
+    data: NewRealmUpstreamProvider,
+    tx?: DbClient
+  ): Promise<RealmUpstreamProvider>;
   /**
    * Change the realm's provider of the type, raise its version by one and
    * stamp `updated_at`.
@@ -144,7 +163,12 @@ export interface RealmUpstreamProvidersRepository {
    * Take it before any row lock, so the two cannot deadlock. The type is an
    * AuthMethod plugin's as well as a generic provider's.
    */
-  lockTrust(realmId: string, type: string, mode: 'use' | 'change', tx: DbClient): Promise<void>;
+  lockTrust(
+    realmId: string,
+    type: string,
+    mode: 'use' | 'change',
+    tx: DbClient
+  ): Promise<void>;
   /** How many accounts of the realm are linked to its provider of the type (#714). */
   countLinks(realmId: string, type: string, tx?: DbClient): Promise<number>;
   /**
@@ -155,7 +179,11 @@ export interface RealmUpstreamProvidersRepository {
    *
    * @returns the links it deleted
    */
-  endLinks(realmId: string, type: string, tx: DbClient): Promise<EndedUpstreamLink[]>;
+  endLinks(
+    realmId: string,
+    type: string,
+    tx: DbClient
+  ): Promise<EndedUpstreamLink[]>;
   /**
    * Whose client the signer signs the realm's provider's client assertions
    * for (#1073): the client id and the algorithm its config names when it
@@ -188,10 +216,12 @@ const SUMMARY_COLUMNS = {
   marksVerified: realmUpstreamProviders.marksVerified,
 };
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse a realm id Postgres would refuse with an error (22P02) before it reaches it. */
-const isRealmId = (realmId: string) => typeof realmId === 'string' && UUID_PATTERN.test(realmId);
+const isRealmId = (realmId: string) =>
+  typeof realmId === 'string' && UUID_PATTERN.test(realmId);
 
 /**
  * Factory for the upstream provider repository (#639).
@@ -202,7 +232,10 @@ export function createRealmUpstreamProvidersRepository(
   defaultDb: DbClient
 ): RealmUpstreamProvidersRepository {
   const inRealm = (realmId: string, type: string) =>
-    and(eq(realmUpstreamProviders.realmId, realmId), eq(realmUpstreamProviders.type, type));
+    and(
+      eq(realmUpstreamProviders.realmId, realmId),
+      eq(realmUpstreamProviders.type, type)
+    );
   const atVersion = (
     realmId: string,
     type: string,
@@ -222,7 +255,10 @@ export function createRealmUpstreamProvidersRepository(
         .select()
         .from(realmUpstreamProviders)
         .where(eq(realmUpstreamProviders.realmId, realmId))
-        .orderBy(asc(realmUpstreamProviders.displayOrder), asc(realmUpstreamProviders.type));
+        .orderBy(
+          asc(realmUpstreamProviders.displayOrder),
+          asc(realmUpstreamProviders.type)
+        );
     },
 
     async findAssertionClient(realmId, type, tx) {
@@ -230,15 +266,26 @@ export function createRealmUpstreamProvidersRepository(
       const [row] = await (tx ?? defaultDb)
         .select({ config: realmUpstreamProviders.config })
         .from(realmUpstreamProviders)
-        .where(and(inRealm(realmId, type), eq(realmUpstreamProviders.enabled, true)))
+        .where(
+          and(inRealm(realmId, type), eq(realmUpstreamProviders.enabled, true))
+        )
         .limit(1);
       const config: unknown = row?.config;
       if (typeof config !== 'object' || config === null) return undefined;
-      const { clientId, clientAuthentication } = config as Record<string, unknown>;
-      if (typeof clientAuthentication !== 'object' || clientAuthentication === null) {
+      const { clientId, clientAuthentication } = config as Record<
+        string,
+        unknown
+      >;
+      if (
+        typeof clientAuthentication !== 'object' ||
+        clientAuthentication === null
+      ) {
         return undefined;
       }
-      const { method, signingAlgorithm } = clientAuthentication as Record<string, unknown>;
+      const { method, signingAlgorithm } = clientAuthentication as Record<
+        string,
+        unknown
+      >;
       if (
         method !== 'private_key_jwt' ||
         typeof clientId !== 'string' ||
@@ -266,7 +313,10 @@ export function createRealmUpstreamProvidersRepository(
         .select(SUMMARY_COLUMNS)
         .from(realmUpstreamProviders)
         .where(eq(realmUpstreamProviders.realmId, realmId))
-        .orderBy(asc(realmUpstreamProviders.displayOrder), asc(realmUpstreamProviders.type));
+        .orderBy(
+          asc(realmUpstreamProviders.displayOrder),
+          asc(realmUpstreamProviders.type)
+        );
     },
 
     async findSummary(realmId, type, tx) {
@@ -289,7 +339,8 @@ export function createRealmUpstreamProvidersRepository(
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
-            extractConstraintName(error) || 'idx_realm_upstream_providers_realm_type_unique';
+            extractConstraintName(error) ||
+            'idx_realm_upstream_providers_realm_type_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -333,17 +384,28 @@ export function createRealmUpstreamProvidersRepository(
       const [row] = await (tx ?? defaultDb)
         .select({ links: count() })
         .from(userCredentials)
-        .where(and(eq(userCredentials.realmId, realmId), eq(userCredentials.providerType, type)));
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.providerType, type)
+          )
+        );
       return row?.links ?? 0;
     },
 
     async endLinks(realmId, type, tx) {
       if (!isRealmId(realmId)) return [];
       await allowLongStatement(tx);
-      const { rows } = await tx.execute<{ credential_id: string; user_id: string }>(
+      const { rows } = await tx.execute<{
+        credential_id: string;
+        user_id: string;
+      }>(
         sql`select "credential_id", "user_id" from "upstream_provider_end_links"(${realmId}::uuid, ${type}::text)`
       );
-      return rows.map((row) => ({ credentialId: row.credential_id, userId: row.user_id }));
+      return rows.map((row) => ({
+        credentialId: row.credential_id,
+        userId: row.user_id,
+      }));
     },
   };
 }

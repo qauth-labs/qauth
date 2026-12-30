@@ -1,4 +1,9 @@
-import type { AdminAuditDiff, FieldAnnotations, JsonObject, JsonValue } from './types';
+import type {
+  AdminAuditDiff,
+  FieldAnnotations,
+  JsonObject,
+  JsonValue,
+} from './types';
 
 /**
  * What a secret field holds once masked. It is the same for every secret and
@@ -25,7 +30,9 @@ function secretPaths(annotations: FieldAnnotations): PathRest[] {
     .map(([path]) => {
       const segments = path.split('.');
       if (segments.some((segment) => segment === '')) {
-        throw new TypeError(`maskSecrets: annotation path "${path}" has an empty segment`);
+        throw new TypeError(
+          `maskSecrets: annotation path "${path}" has an empty segment`
+        );
       }
       return { segments, wild: false };
     });
@@ -48,7 +55,8 @@ function descend(paths: PathRest[], key: string): PathRest[] {
 const ARRAY_INDEX = /^(0|[1-9][0-9]*)$/;
 
 function mask(value: JsonValue, paths: PathRest[], at: string): JsonValue {
-  if (paths.length === 0 || value === null || typeof value !== 'object') return value;
+  if (paths.length === 0 || value === null || typeof value !== 'object')
+    return value;
 
   const maskMember = (key: string, member: JsonValue): JsonValue => {
     const below = descend(paths, key);
@@ -61,7 +69,8 @@ function mask(value: JsonValue, paths: PathRest[], at: string): JsonValue {
     // A path that named every step and finds an array where it names a member
     // has forgotten a `*`: it would mask nothing, so it is refused.
     const misplaced = paths.find(
-      ({ segments: [head], wild }) => !wild && head !== '*' && !ARRAY_INDEX.test(head ?? '')
+      ({ segments: [head], wild }) =>
+        !wild && head !== '*' && !ARRAY_INDEX.test(head ?? '')
     );
     if (misplaced) {
       throw new TypeError(
@@ -81,7 +90,11 @@ function mask(value: JsonValue, paths: PathRest[], at: string): JsonValue {
   );
 }
 
-function maskSide(side: JsonObject | null, paths: PathRest[], at: string): JsonObject | null {
+function maskSide(
+  side: JsonObject | null,
+  paths: PathRest[],
+  at: string
+): JsonObject | null {
   return side === null ? null : (mask(side, paths, at) as JsonObject);
 }
 
@@ -108,7 +121,10 @@ function maskSide(side: JsonObject | null, paths: PathRest[], at: string): JsonO
  * @throws TypeError on an annotation path with an empty segment, a member name
  *   where the diff holds an array, or a value that is not plain JSON.
  */
-export function maskSecrets(diff: AdminAuditDiff, annotations: FieldAnnotations): AdminAuditDiff {
+export function maskSecrets(
+  diff: AdminAuditDiff,
+  annotations: FieldAnnotations
+): AdminAuditDiff {
   const paths = secretPaths(annotations);
   return {
     before: maskSide(diff.before, paths, 'before'),

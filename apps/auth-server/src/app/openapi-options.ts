@@ -4,8 +4,15 @@ import {
   createJsonSchemaTransformObject,
 } from 'fastify-type-provider-zod';
 
-import { OAUTH_ERROR_MEDIA_TYPE, OAUTH_ERROR_SCHEMA_REF } from './api-conventions/oauth-error';
-import { PROBLEM_MEDIA_TYPE, PROBLEM_SCHEMA_REF, statusTitle } from './api-conventions/problem';
+import {
+  OAUTH_ERROR_MEDIA_TYPE,
+  OAUTH_ERROR_SCHEMA_REF,
+} from './api-conventions/oauth-error';
+import {
+  PROBLEM_MEDIA_TYPE,
+  PROBLEM_SCHEMA_REF,
+  statusTitle,
+} from './api-conventions/problem';
 import { releaseVersion, UNRELEASED_VERSION } from './helpers/release-version';
 
 /**
@@ -79,7 +86,9 @@ const BODY_OPTIONAL_KEY = 'x-qauth-body-optional';
  */
 function documentedErrorStatuses(
   declared: readonly number[] | undefined,
-  config: { surface?: string; rateLimit?: unknown; countedByPlugin?: boolean } | undefined,
+  config:
+    | { surface?: string; rateLimit?: unknown; countedByPlugin?: boolean }
+    | undefined,
   securityOperation = false
 ): number[] {
   const statuses = new Set(declared ?? []);
@@ -87,7 +96,8 @@ function documentedErrorStatuses(
   // `approval_unavailable` where its realm requires a second admin no one can
   // be now (#521).
   if (securityOperation) statuses.add(409);
-  if (config?.rateLimit !== false || config.countedByPlugin === true) statuses.add(429);
+  if (config?.rateLimit !== false || config.countedByPlugin === true)
+    statuses.add(429);
   if (config?.surface !== 'none') {
     statuses.add(421);
     statuses.add(500);
@@ -96,7 +106,16 @@ function documentedErrorStatuses(
 }
 
 /** The HTTP methods an OpenAPI path item holds operations under. */
-const OPERATION_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const OPERATION_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+];
 
 /**
  * Add each operation's error responses (#513), from what
@@ -106,24 +125,39 @@ const OPERATION_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'p
  * operation already declares is left as declared. The two extension keys are
  * removed.
  */
-function withErrorResponses<Document extends { paths?: unknown }>(document: Document): Document {
-  const paths = (document.paths ?? {}) as Record<string, Record<string, unknown>>;
+function withErrorResponses<Document extends { paths?: unknown }>(
+  document: Document
+): Document {
+  const paths = (document.paths ?? {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
   for (const pathItem of Object.values(paths)) {
     for (const method of OPERATION_METHODS) {
       const operation = pathItem[method] as Record<string, unknown> | undefined;
       if (operation === undefined) continue;
-      const statuses = (operation[ERROR_STATUSES_KEY] as number[] | undefined) ?? [];
+      const statuses =
+        (operation[ERROR_STATUSES_KEY] as number[] | undefined) ?? [];
       const oauth = operation[ERROR_FORMAT_KEY] === 'oauth';
       delete operation[ERROR_STATUSES_KEY];
       delete operation[ERROR_FORMAT_KEY];
-      const responses = (operation['responses'] ?? {}) as Record<string, unknown>;
+      const responses = (operation['responses'] ?? {}) as Record<
+        string,
+        unknown
+      >;
       for (const status of statuses) {
         if (Object.hasOwn(responses, String(status))) continue;
         responses[String(status)] = {
           description: statusTitle(status),
           content: oauth
-            ? { [OAUTH_ERROR_MEDIA_TYPE]: { schema: { $ref: OAUTH_ERROR_SCHEMA_REF } } }
-            : { [PROBLEM_MEDIA_TYPE]: { schema: { $ref: PROBLEM_SCHEMA_REF } } },
+            ? {
+                [OAUTH_ERROR_MEDIA_TYPE]: {
+                  schema: { $ref: OAUTH_ERROR_SCHEMA_REF },
+                },
+              }
+            : {
+                [PROBLEM_MEDIA_TYPE]: { schema: { $ref: PROBLEM_SCHEMA_REF } },
+              },
         };
       }
       operation['responses'] = responses;
@@ -138,8 +172,12 @@ function withErrorResponses<Document extends { paths?: unknown }>(document: Docu
  * takes it and a merely `.optional()` one refuses it with 400.
  */
 function acceptsNoBody(body: unknown): boolean {
-  const schema = body as { safeParse?: (value: unknown) => { success: boolean } } | undefined;
-  return typeof schema?.safeParse === 'function' && schema.safeParse(null).success;
+  const schema = body as
+    | { safeParse?: (value: unknown) => { success: boolean } }
+    | undefined;
+  return (
+    typeof schema?.safeParse === 'function' && schema.safeParse(null).success
+  );
 }
 
 /**
@@ -148,15 +186,22 @@ function acceptsNoBody(body: unknown): boolean {
  * body is optional ({@link acceptsNoBody}) says so here (#1110). The extension
  * key is removed.
  */
-function withOptionalBodies<Document extends { paths?: unknown }>(document: Document): Document {
-  const paths = (document.paths ?? {}) as Record<string, Record<string, unknown>>;
+function withOptionalBodies<Document extends { paths?: unknown }>(
+  document: Document
+): Document {
+  const paths = (document.paths ?? {}) as Record<
+    string,
+    Record<string, unknown>
+  >;
   for (const pathItem of Object.values(paths)) {
     for (const method of OPERATION_METHODS) {
       const operation = pathItem[method] as Record<string, unknown> | undefined;
       if (operation === undefined) continue;
       const optional = operation[BODY_OPTIONAL_KEY] === true;
       delete operation[BODY_OPTIONAL_KEY];
-      const requestBody = operation['requestBody'] as { required?: boolean } | undefined;
+      const requestBody = operation['requestBody'] as
+        | { required?: boolean }
+        | undefined;
       if (optional && requestBody !== undefined) requestBody.required = false;
     }
   }
@@ -179,7 +224,10 @@ const COMPONENT_SCHEMA_REF = '#/components/schemas/';
  * what a reference reaches is published.
  */
 export function withReferencedSchemasOnly<
-  Document extends { paths?: unknown; components?: { schemas?: Record<string, unknown> } },
+  Document extends {
+    paths?: unknown;
+    components?: { schemas?: Record<string, unknown> };
+  },
 >(document: Document): Document {
   const schemas: Record<string, unknown> = { ...document.components?.schemas };
   const referenced = new Set<string>();
@@ -191,7 +239,11 @@ export function withReferencedSchemasOnly<
     }
     if (node === null || typeof node !== 'object') return;
     for (const [key, value] of Object.entries(node)) {
-      if (key === '$ref' && typeof value === 'string' && value.startsWith(COMPONENT_SCHEMA_REF)) {
+      if (
+        key === '$ref' &&
+        typeof value === 'string' &&
+        value.startsWith(COMPONENT_SCHEMA_REF)
+      ) {
         const name = value.slice(COMPONENT_SCHEMA_REF.length);
         if (!referenced.has(name)) {
           referenced.add(name);
@@ -208,14 +260,18 @@ export function withReferencedSchemasOnly<
     ...document,
     components: {
       ...document.components,
-      schemas: Object.fromEntries(Object.entries(schemas).filter(([name]) => referenced.has(name))),
+      schemas: Object.fromEntries(
+        Object.entries(schemas).filter(([name]) => referenced.has(name))
+      ),
     },
   };
 }
 
 const zodToJsonConfig = { target: 'draft-2020-12' } as const;
 
-const addComponentSchemas = createJsonSchemaTransformObject({ zodToJsonConfig });
+const addComponentSchemas = createJsonSchemaTransformObject({
+  zodToJsonConfig,
+});
 
 /**
  * The per-route transform: Zod to JSON Schema, then the route's error statuses
@@ -230,7 +286,12 @@ const transformRoute: SwaggerPlugin.SwaggerTransform = (input) => {
     'x-qauth-errors'?: readonly number[];
   };
   const config = input.route.config as
-    | { surface?: string; rateLimit?: unknown; countedByPlugin?: boolean; errorFormat?: string }
+    | {
+        surface?: string;
+        rateLimit?: unknown;
+        countedByPlugin?: boolean;
+        errorFormat?: string;
+      }
     | undefined;
   return {
     url,
@@ -242,7 +303,9 @@ const transformRoute: SwaggerPlugin.SwaggerTransform = (input) => {
         (rest as Record<string, unknown>)['x-qauth-two-admin'] !== undefined
       ),
       [ERROR_FORMAT_KEY]: config?.errorFormat === 'oauth' ? 'oauth' : 'problem',
-      ...(acceptsNoBody(input.schema?.body) ? { [BODY_OPTIONAL_KEY]: true } : {}),
+      ...(acceptsNoBody(input.schema?.body)
+        ? { [BODY_OPTIONAL_KEY]: true }
+        : {}),
     },
   };
 };
@@ -259,7 +322,9 @@ export { UNRELEASED_VERSION };
  * not made. The stable-surface check never reads it: it compares release
  * tags (`scripts/stable-surface/lib.mjs`).
  */
-export function openapiVersion(value: string | undefined = process.env['QAUTH_VERSION']): string {
+export function openapiVersion(
+  value: string | undefined = process.env['QAUTH_VERSION']
+): string {
   return releaseVersion(value);
 }
 
@@ -322,7 +387,8 @@ export const openapiOptions: SwaggerPlugin.FastifyDynamicSwaggerOptions = {
           type: 'http',
           scheme: 'bearer',
           bearerFormat: 'JWT',
-          description: 'Access token obtained from login, refresh, or OAuth token endpoint.',
+          description:
+            'Access token obtained from login, refresh, or OAuth token endpoint.',
         },
         // The account and developer operations take a family token as a
         // Bearer token or a DPoP-bound one (`familyTokenSecurity`, #525).
@@ -338,6 +404,8 @@ export const openapiOptions: SwaggerPlugin.FastifyDynamicSwaggerOptions = {
   transform: transformRoute,
   transformObject: (documentObject) =>
     withReferencedSchemasOnly(
-      withOptionalBodies(withErrorResponses(addComponentSchemas(documentObject)))
+      withOptionalBodies(
+        withErrorResponses(addComponentSchemas(documentObject))
+      )
     ),
 };

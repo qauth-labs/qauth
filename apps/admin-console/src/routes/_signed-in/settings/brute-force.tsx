@@ -2,8 +2,15 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ListFailureNotice, ScreenHeading } from '../../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../../components/console-shell';
+import {
+  ListFailureNotice,
+  ScreenHeading,
+} from '../../../components/administration';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../../components/console-shell';
 import { BruteForceScreen } from '../../../components/sign-in-settings';
 import { loadRealmPolicies } from '../../../server/realm-settings';
 import { useConsoleView } from '../../_signed-in';
@@ -19,7 +26,13 @@ export const Route = createFileRoute('/_signed-in/settings/brute-force')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.brute-force.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.brute-force.title')),
+        },
+      ],
+    };
   },
   component: Page,
 });
@@ -30,7 +43,10 @@ function Page() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="settings-brute-force">
-      <section aria-labelledby="settings-brute-force-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="settings-brute-force-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="settings-brute-force-heading"
           heading={t('admin.brute-force.heading')}
@@ -39,7 +55,10 @@ function Page() {
         {data.kind === 'shown' ? (
           <BruteForceScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realm-settings.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realm-settings.refused')}
+          />
         )}
       </section>
     </ConsoleShell>

@@ -6,15 +6,27 @@ import { env } from '../../config/env';
 import { engineClientIdOf } from '../helpers/account-interaction';
 import { accountPoliciesOf } from '../helpers/account-policies';
 import { createBackgroundTasks } from '../helpers/background-tasks';
-import { answerInteraction, type InteractionAnswerResult } from '../helpers/interaction';
-import { createInteractionEngines, decisionOf } from '../helpers/interaction-engines';
+import {
+  answerInteraction,
+  type InteractionAnswerResult,
+} from '../helpers/interaction';
+import {
+  createInteractionEngines,
+  decisionOf,
+} from '../helpers/interaction-engines';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { newSignInRoundOf } from '../helpers/new-sign-in';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
 import { sendUpstreamErrorPage } from '../helpers/upstream-pages';
-import { allowedUpstreamProvider, upstreamProviderCatalog } from '../helpers/upstream-providers';
+import {
+  allowedUpstreamProvider,
+  upstreamProviderCatalog,
+} from '../helpers/upstream-providers';
 import {
   auditUpstreamRefusal,
   ceremonyPageUrlOf,
@@ -54,7 +66,8 @@ export default async function (fastify: FastifyInstance) {
   // the server started.
   const tasks = createBackgroundTasks(fastify);
   let engines: ReturnType<typeof createInteractionEngines> | undefined;
-  const enginesOf = () => (engines ??= createInteractionEngines(fastify, { tasks }));
+  const enginesOf = () =>
+    (engines ??= createInteractionEngines(fastify, { tasks }));
   const config = {
     surface: 'browser' as const,
     rateLimit: {
@@ -99,7 +112,9 @@ export default async function (fastify: FastifyInstance) {
         await auditUpstreamRefusal(request, 'upstream_unavailable');
         return sendUpstreamErrorPage(request, reply);
       }
-      const engine = enginesOf().of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      const engine = enginesOf().of(
+        accountPoliciesOf(fastify, realm).requireVerifiedAccount
+      );
       let started: UpstreamStarted | undefined;
       let wayBack: string | undefined;
       let result: InteractionAnswerResult;
@@ -111,7 +126,10 @@ export default async function (fastify: FastifyInstance) {
           reply,
           { id: interactionId, revision: 0 },
           async (state) => {
-            if (state.purpose !== 'authorization' && state.purpose !== 'account') {
+            if (
+              state.purpose !== 'authorization' &&
+              state.purpose !== 'account'
+            ) {
               throw new UpstreamSignInRefusal('transaction_mismatch');
             }
             // A link the request asked for (#670) starts only the provider it
@@ -119,7 +137,8 @@ export default async function (fastify: FastifyInstance) {
             const link = state.upstreamLink;
             if (
               link !== undefined &&
-              (link.state !== 'requested' || link.provider !== provider.method.type)
+              (link.state !== 'requested' ||
+                link.provider !== provider.method.type)
             ) {
               throw new UpstreamSignInRefusal('transaction_mismatch');
             }
@@ -130,7 +149,11 @@ export default async function (fastify: FastifyInstance) {
               null,
               upstreamRoundContext(request, state, {
                 receivedAt,
-                environment: await roundEnvironment(fastify, realm, engineClientIdOf(state)),
+                environment: await roundEnvironment(
+                  fastify,
+                  realm,
+                  engineClientIdOf(state)
+                ),
                 ...newSignIn,
                 upstreamRoute: provider.entry,
                 startUpstream: upstreamStarter(
@@ -150,7 +173,10 @@ export default async function (fastify: FastifyInstance) {
             );
             // The provider could not start: the engine audited it.
             if (round.kind !== 'upstream') {
-              throw new UpstreamSignInRefusal('upstream_unavailable', round.kind === 'step');
+              throw new UpstreamSignInRefusal(
+                'upstream_unavailable',
+                round.kind === 'step'
+              );
             }
             return decisionOf(reply, round, receivedAt);
           }
@@ -166,7 +192,11 @@ export default async function (fastify: FastifyInstance) {
         }
         throw error;
       }
-      if (result.kind !== 'step' || started === undefined || wayBack === undefined) {
+      if (
+        result.kind !== 'step' ||
+        started === undefined ||
+        wayBack === undefined
+      ) {
         // Started already (a reload of the waiting page), or the interaction
         // moved on: the person starts again.
         await auditUpstreamRefusal(request, 'interaction_expired');

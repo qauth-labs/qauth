@@ -1,6 +1,10 @@
 import { setResponseHeader } from '@tanstack/react-start/server';
 
-import { authServerClient, type Result, type SearchResults } from '../auth-server-client';
+import {
+  authServerClient,
+  type Result,
+  type SearchResults,
+} from '../auth-server-client';
 import { UNAUTHENTICATED } from './clients';
 import { readAccessToken } from './session.server';
 
@@ -43,7 +47,8 @@ export async function searchHandler({
     const clients = await authServerClient.listClients(token);
     if (clients.ok) {
       for (const client of clients.data.clients) {
-        if (named.has(client.clientId)) clientPages[client.clientId] = client.id;
+        if (named.has(client.clientId))
+          clientPages[client.clientId] = client.id;
       }
     }
   }

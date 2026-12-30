@@ -7,7 +7,11 @@ import {
   type RealmSignOutSettings,
   seenSinceOf,
 } from '../../helpers/realm-session-settings';
-import { familiesReasonOf, type RealmSignOut, runRealmSignOut } from '../../helpers/realm-sign-out';
+import {
+  familiesReasonOf,
+  type RealmSignOut,
+  runRealmSignOut,
+} from '../../helpers/realm-sign-out';
 import { type AdminTransaction, afterAdminCommit } from '../pipeline';
 
 /**
@@ -48,18 +52,25 @@ export async function startRealmSignOut(
   const { realmId, reason, activeSince } = request;
   // The codes first: a redemption in flight holds its code and then waits for
   // the realm's token lock, so the other order would deadlock with it.
-  await server.repositories.authorizationCodes.invalidateForRealm(realmId, activeSince, tx);
-  const { families } = await server.repositories.refreshTokens.revokeFamiliesOfRealmActiveSince(
+  await server.repositories.authorizationCodes.invalidateForRealm(
     realmId,
     activeSince,
-    familiesReasonOf(reason),
     tx
   );
+  const { families } =
+    await server.repositories.refreshTokens.revokeFamiliesOfRealmActiveSince(
+      realmId,
+      activeSince,
+      familiesReasonOf(reason),
+      tx
+    );
   return server.repositories.realmSessionRevocations.start(
     {
       realmId,
       reason,
-      ...(request.retiredKid === undefined ? {} : { retiredKid: request.retiredKid }),
+      ...(request.retiredKid === undefined
+        ? {}
+        : { retiredKid: request.retiredKid }),
       activeSince,
       seenSince: seenSinceOf(activeSince, settings),
       // This node's clock plus the skew allowance, so a session another node

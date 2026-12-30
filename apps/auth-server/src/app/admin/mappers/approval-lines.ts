@@ -67,17 +67,29 @@ function attachmentLine(input: MapperLineInput): string | undefined {
 
 /** The lines of a mapper's document, each member a line, in a fixed order. */
 function definitionLines(definition: unknown): Line[] {
-  if (typeof definition !== 'object' || definition === null || Array.isArray(definition)) {
+  if (
+    typeof definition !== 'object' ||
+    definition === null ||
+    Array.isArray(definition)
+  ) {
     return [];
   }
   const document = definition as Record<string, unknown>;
   const lines: Line[] = [];
   const add = (label: string, member: string, value: unknown) =>
-    lines.push({ label, value: shown(value), pointer: `/definition/${member}` });
+    lines.push({
+      label,
+      value: shown(value),
+      pointer: `/definition/${member}`,
+    });
   add('type', 'type', document['type']);
   if (document['claim'] !== undefined) add('claim', 'claim', document['claim']);
   if (Array.isArray(document['tokens'])) {
-    add('written to', 'tokens', (document['tokens'] as unknown[]).map(shown).join(', '));
+    add(
+      'written to',
+      'tokens',
+      (document['tokens'] as unknown[]).map(shown).join(', ')
+    );
   }
   switch (document['type']) {
     case 'attribute':
@@ -136,7 +148,9 @@ function collected(lines: readonly Line[]): MapperLineProblem[] {
 
 /** What an approver is shown of an addition: the mapper as the body names it. */
 export function mapperCreateLines(body: unknown): MapperLines {
-  const input = (typeof body === 'object' && body !== null ? body : {}) as MapperLineInput;
+  const input = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as MapperLineInput;
   const lines = mapperLinesOf(input);
   const fields = lines.map(({ label, value }) => ({ label, value }));
   return { fields, problems: collected(lines) };
@@ -161,7 +175,10 @@ export function mapperChangeLines(
     definition: after.definition,
   });
   const labels = [
-    ...new Set([...old.map((line) => line.label), ...next.map((line) => line.label)]),
+    ...new Set([
+      ...old.map((line) => line.label),
+      ...next.map((line) => line.label),
+    ]),
   ];
   const fields: RenderedField[] = [];
   const lines: Line[] = [];
@@ -177,6 +194,8 @@ export function mapperChangeLines(
 }
 
 /** What an approver is shown of a deletion: the mapper as it stood. */
-export function mapperDeleteLines(state: AdminTokenMapper): readonly RenderedField[] {
+export function mapperDeleteLines(
+  state: AdminTokenMapper
+): readonly RenderedField[] {
   return mapperLinesOf(state).map(({ label, value }) => ({ label, value }));
 }

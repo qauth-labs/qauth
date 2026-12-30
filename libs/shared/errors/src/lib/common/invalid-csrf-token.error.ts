@@ -6,7 +6,9 @@ export class InvalidCsrfTokenError extends Error {
   readonly statusCode = 400;
   readonly code = 'INVALID_CSRF_TOKEN';
 
-  constructor(message = 'The CSRF token is missing or does not match the session') {
+  constructor(
+    message = 'The CSRF token is missing or does not match the session'
+  ) {
     super(message);
     this.name = 'InvalidCsrfTokenError';
     // Ensure proper prototype chain for instanceof checks

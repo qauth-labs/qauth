@@ -1,4 +1,7 @@
-import { idJagSubjectIssuer, isIdJagSubjectType } from '@qauth-labs/fastify-plugin-federation';
+import {
+  idJagSubjectIssuer,
+  isIdJagSubjectType,
+} from '@qauth-labs/fastify-plugin-federation';
 import { ForbiddenError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 
@@ -75,7 +78,10 @@ export const ID_JAG_SUBJECT_OPERATION_IDS = Object.freeze({
 const PLAN_PERMISSIONS: readonly string[] = Object.freeze(['users.read']);
 
 /** What an import's apply needs: the plan's, and a credential change's. */
-const APPLY_PERMISSIONS: readonly string[] = Object.freeze(['users.read', 'users.security']);
+const APPLY_PERMISSIONS: readonly string[] = Object.freeze([
+  'users.read',
+  'users.security',
+]);
 
 /** The message of a single link whose issuer or subject is refused. */
 export const LINK_REFUSED_MESSAGE =
@@ -125,7 +131,8 @@ async function loadLinkState(
     Date.now(),
     pipeline.transaction
   );
-  if (refusal !== undefined) throw new AccountAdministrationConflictError(refusal);
+  if (refusal !== undefined)
+    throw new AccountAdministrationConflictError(refusal);
   const body = (input.body ?? {}) as LinkBody;
   const issuer = typeof body.issuer === 'string' ? body.issuer : '';
   const subject = typeof body.subject === 'string' ? body.subject : '';
@@ -144,7 +151,8 @@ async function loadLinkState(
     throw new UnprocessableContentError(
       tooLong.map((pointer) => ({
         pointer,
-        message: 'is too long to show an approver in full: an approval shows it whole',
+        message:
+          'is too long to show an approver in full: an approval shows it whole',
       })),
       LINK_REFUSED_MESSAGE
     );
@@ -155,7 +163,9 @@ async function loadLinkState(
 /** Whether the account holds the enterprise subject's link the path names. */
 const holdsLink = (state: AccountState, params: CredentialParams): boolean =>
   state.credentials.some(
-    (credential) => credential.id === params.credentialId && isIdJagSubjectType(credential.type)
+    (credential) =>
+      credential.id === params.credentialId &&
+      isIdJagSubjectType(credential.type)
   );
 
 /** What an approver is shown of a single link: the account, and the subject at its issuer, whole. */
@@ -183,10 +193,15 @@ function renderLink(input: RenderInput): RenderedOperation {
 function renderUnlink(input: RenderInput): RenderedOperation {
   const state = stateOf(input, ID_JAG_SUBJECT_OPERATION_IDS.delete);
   const { credentialId } = (input.params ?? {}) as CredentialParams;
-  const link = state.credentials.find((credential) => credential.id === credentialId);
+  const link = state.credentials.find(
+    (credential) => credential.id === credentialId
+  );
   const fields: RenderedField[] = [
     ...accountFields(state),
-    { label: 'removes', value: typeof credentialId === 'string' ? credentialId : 'none' },
+    {
+      label: 'removes',
+      value: typeof credentialId === 'string' ? credentialId : 'none',
+    },
   ];
   if (link !== undefined) {
     fields.push(
@@ -200,7 +215,10 @@ function renderUnlink(input: RenderInput): RenderedOperation {
       value:
         "An ID-JAG for this subject is refused from then on (invalid_grant); an access token the grant issued before works until it expires. The account's sessions stay. The account is told at its contact address.",
     },
-    ...credentialFields(state, typeof credentialId === 'string' ? credentialId : undefined)
+    ...credentialFields(
+      state,
+      typeof credentialId === 'string' ? credentialId : undefined
+    )
   );
   return { title: 'Unlink an enterprise subject from an account', fields };
 }
@@ -239,7 +257,11 @@ async function loadApplyState(
       ? [
           ...new Set(
             missing
-              .map((id) => ADMIN_PERMISSIONS.find((permission) => permission.id === id)?.class)
+              .map(
+                (id) =>
+                  ADMIN_PERMISSIONS.find((permission) => permission.id === id)
+                    ?.class
+              )
               .filter((permissionClass) => permissionClass !== undefined)
               .map((permissionClass) => ADMIN_SCOPES[permissionClass])
               .filter((scope) => !granted.has(scope))
@@ -275,7 +297,8 @@ async function loadApplyState(
 /** What an approver of an import is shown: the plan, and every link it makes, whole. */
 function renderApply(input: RenderInput): RenderedOperation {
   const plan = input.state as IdJagSubjectImportPlan | undefined;
-  if (plan === undefined) throw new Error('An import renders from the plan its state holds');
+  if (plan === undefined)
+    throw new Error('An import renders from the plan its state holds');
   const count = plan.changes.length;
   return {
     title: `Link ${count} enterprise ${count === 1 ? 'subject' : 'subjects'} to accounts of realm ${plan.realmId}`,
@@ -296,7 +319,8 @@ export const ID_JAG_SUBJECT_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       permissions: ['users.security'],
       description: `Link an enterprise ID-JAG subject to an account, the one link an admin may make (ADR-011 gate 14): an ID-JAG its issuer signs for it is redeemed for a token whose subject is the account. It refuses an issuer ID_JAG_TRUSTED_ISSUERS does not list and a subject another account holds, and reads no address and no assertion; the account is told.${NOT_AN_ADMIN}`,
       loadState: loadLinkState as AdminOperationDefinition['loadState'],
-      stateVersion: (state: unknown) => accountStateVersion((state as IdJagLinkState).account),
+      stateVersion: (state: unknown) =>
+        accountStateVersion((state as IdJagLinkState).account),
       render: renderLink,
     },
     {
@@ -307,7 +331,8 @@ export const ID_JAG_SUBJECT_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       description: `Unlink an enterprise ID-JAG subject from an account, whatever its issuer, one the allowlist no longer holds included: an ID-JAG for it is refused from then on; the account is told.${NOT_AN_ADMIN}`,
       loadState: (request: FastifyRequest, input: ClassifyInput) =>
         loadCredentialState(request, input, holdsLink),
-      stateVersion: (state: unknown) => accountStateVersion(state as AccountState),
+      stateVersion: (state: unknown) =>
+        accountStateVersion(state as AccountState),
       render: renderUnlink,
     },
     {
@@ -326,7 +351,8 @@ export const ID_JAG_SUBJECT_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       description:
         "Apply the import of many enterprise ID-JAG subject links whose dry-run plan the request names by its digest, in one transaction, under one approval bound to the whole diff and, where the realm's mandatory set lists users.idJagSubjects.create, a second admin's; refused with 409 plan_changed when the plan moved since. Each link is refused as users.idJagSubjects.create refuses it.",
       loadState: loadApplyState as AdminOperationDefinition['loadState'],
-      stateVersion: (state: unknown) => (state as IdJagSubjectImportPlan).digest,
+      stateVersion: (state: unknown) =>
+        (state as IdJagSubjectImportPlan).digest,
       render: renderApply,
     },
   ] as AdminOperationDefinition[]);

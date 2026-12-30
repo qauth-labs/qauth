@@ -1,7 +1,15 @@
 import { markdownHeadingAnchors } from './anchor';
 import { evidenceKind, evidencePath, evidenceSection } from './evidence';
-import { ADR_PATH_PATTERN, type ExperimentalItem, PROMOTION_CONDITIONS } from './item';
-import { missingEvidence, registryShapeProblems, validateExperimentalRegistry } from './validate';
+import {
+  ADR_PATH_PATTERN,
+  type ExperimentalItem,
+  PROMOTION_CONDITIONS,
+} from './item';
+import {
+  missingEvidence,
+  registryShapeProblems,
+  validateExperimentalRegistry,
+} from './validate';
 
 /**
  * The promotion status that `scripts/experimental-status.mjs` prints: per
@@ -32,12 +40,18 @@ export function repositoryPathCheck(files: RepositoryFiles): PathExists {
   return (path, section) => {
     if (!files.isFile(path)) return false;
     if (section === undefined) return true;
-    return path.endsWith('.md') && markdownHeadingAnchors(files.readText(path)).has(section);
+    return (
+      path.endsWith('.md') &&
+      markdownHeadingAnchors(files.readText(path)).has(section)
+    );
   };
 }
 
 /** The `path` evidence of `item` that names no file or no section, as `<condition>: <evidence>`. */
-export function missingEvidencePaths(item: ExperimentalItem, pathExists: PathExists): string[] {
+export function missingEvidencePaths(
+  item: ExperimentalItem,
+  pathExists: PathExists
+): string[] {
   const missing: string[] = [];
   for (const condition of PROMOTION_CONDITIONS) {
     for (const evidence of item.conditions[condition.id]?.evidence ?? []) {
@@ -56,7 +70,10 @@ export function missingEvidencePaths(item: ExperimentalItem, pathExists: PathExi
  * Built, not yet stable, and every condition has evidence: the maintainer may
  * promote it in the next minor release.
  */
-export function mayBecomeStable(item: ExperimentalItem, pathExists: PathExists): boolean {
+export function mayBecomeStable(
+  item: ExperimentalItem,
+  pathExists: PathExists
+): boolean {
   return (
     item.built &&
     !item.stable &&
@@ -80,12 +97,16 @@ export function stableCheckFailures(
   const failures = validateExperimentalRegistry(items);
   for (const item of items) {
     if (ADR_PATH_PATTERN.test(item.adr ?? '') && !pathExists(item.adr)) {
-      failures.push(`${item.id}: the ADR link ${item.adr} names a file that does not exist`);
+      failures.push(
+        `${item.id}: the ADR link ${item.adr} names a file that does not exist`
+      );
     }
   }
   for (const item of items.filter((candidate) => candidate.stable)) {
     for (const missing of missingEvidencePaths(item, pathExists)) {
-      failures.push(`${item.id}: stable, but the evidence of ${missing} does not exist`);
+      failures.push(
+        `${item.id}: stable, but the evidence of ${missing} does not exist`
+      );
     }
   }
   return failures;
@@ -97,8 +118,12 @@ const yesNo = (value: boolean) => (value ? 'yes' : 'no');
 export function describeSwitch(item: ExperimentalItem): string {
   if (item.switchKey === null) return 'none named yet';
   const setting =
-    item.switchValue === null ? item.switchKey : `${item.switchKey}=${item.switchValue}`;
-  return item.requires.length === 0 ? setting : `${setting}, with ${item.requires.join(', ')}`;
+    item.switchValue === null
+      ? item.switchKey
+      : `${item.switchKey}=${item.switchValue}`;
+  return item.requires.length === 0
+    ? setting
+    : `${setting}, with ${item.requires.join(', ')}`;
 }
 
 /** The status of every item, as the script prints it. */
@@ -116,9 +141,13 @@ export function renderPromotionStatus(
     PROMOTION_CONDITIONS.forEach((condition, index) => {
       const entry = item.conditions[condition.id];
       const evidence = entry?.evidence ?? [];
-      lines.push(`  [${evidence.length > 0 ? 'x' : ' '}] ${index + 1}. ${condition.text}`);
+      lines.push(
+        `  [${evidence.length > 0 ? 'x' : ' '}] ${index + 1}. ${condition.text}`
+      );
       for (const piece of evidence) {
-        const absent = missingPaths.has(`${condition.id}: ${piece}`) ? ' (does not exist)' : '';
+        const absent = missingPaths.has(`${condition.id}: ${piece}`)
+          ? ' (does not exist)'
+          : '';
         lines.push(`        ${piece}${absent}`);
       }
       if (entry?.note !== undefined) lines.push(`        ${entry.note}`);
@@ -127,7 +156,9 @@ export function renderPromotionStatus(
     const reasons = [
       ...(item.built ? [] : ['not built']),
       ...(lacking > 0 ? [`${lacking} of 4 conditions lack evidence`] : []),
-      ...(missingPaths.size > 0 ? [`${missingPaths.size} evidence path(s) do not exist`] : []),
+      ...(missingPaths.size > 0
+        ? [`${missingPaths.size} evidence path(s) do not exist`]
+        : []),
     ];
     lines.push(
       item.stable
@@ -137,7 +168,11 @@ export function renderPromotionStatus(
     return lines.join('\n');
   });
 
-  const ready = items.filter((item) => mayBecomeStable(item, pathExists)).map((item) => item.id);
-  blocks.push(`May become stable: ${ready.length > 0 ? ready.join(', ') : 'none'}.`);
+  const ready = items
+    .filter((item) => mayBecomeStable(item, pathExists))
+    .map((item) => item.id);
+  blocks.push(
+    `May become stable: ${ready.length > 0 ? ready.join(', ') : 'none'}.`
+  );
   return `${blocks.join('\n\n')}\n`;
 }

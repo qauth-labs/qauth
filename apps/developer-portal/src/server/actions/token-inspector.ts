@@ -1,7 +1,10 @@
 import { createServerFn } from '@tanstack/react-start';
 
 import { tokenOf } from '../../components/search-query';
-import { type InspectionAnswer, inspectTokenHandler } from './token-inspector.server';
+import {
+  type InspectionAnswer,
+  inspectTokenHandler,
+} from './token-inspector.server';
 
 /**
  * Inspect a token a realm issued to one of the developer's clients (#607),
@@ -15,7 +18,8 @@ export const inspectTokenFn = createServerFn({ method: 'POST' })
       typeof data === 'object' && data !== null
         ? tokenOf((data as { token?: unknown }).token)
         : undefined;
-    if (token === undefined) throw new Error('Invalid input: expected { token: string }');
+    if (token === undefined)
+      throw new Error('Invalid input: expected { token: string }');
     return { token };
   })
   .handler(inspectTokenHandler);

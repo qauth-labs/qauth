@@ -64,7 +64,10 @@ export function kmsErrorName(error: unknown): string | undefined {
 export function toKeyCustodyError(error: unknown): KeyCustodyError {
   const name = kmsErrorName(error);
   if (name !== undefined && DECRYPTION_FAILURES.has(name)) {
-    return new KeyDecryptionError({ detail: `KMS refused the ciphertext (${name})`, cause: error });
+    return new KeyDecryptionError({
+      detail: `KMS refused the ciphertext (${name})`,
+      cause: error,
+    });
   }
   if (name !== undefined && ACCESS_REFUSALS.has(name)) {
     return new KekAccessDeniedError({ cause: error });

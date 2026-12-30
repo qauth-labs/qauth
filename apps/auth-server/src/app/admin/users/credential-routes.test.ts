@@ -42,7 +42,9 @@ const mailOf = (providerType: string, upstream = true) =>
 
 describe('the notice of a removed credential (#681, #950)', () => {
   beforeEach(() => {
-    listByRealm.mockReset().mockResolvedValue([{ type: 'oidc_corp', displayName: 'Corp ID' }]);
+    listByRealm
+      .mockReset()
+      .mockResolvedValue([{ type: 'oidc_corp', displayName: 'Corp ID' }]);
     listPluginStates.mockReset().mockResolvedValue([]);
   });
 
@@ -52,7 +54,9 @@ describe('the notice of a removed credential (#681, #950)', () => {
       providerName: 'Corp SSO',
       by: 'admin',
     });
-    expect(await mailOf('oidc_corp')).toMatchObject({ providerName: 'Corp ID' });
+    expect(await mailOf('oidc_corp')).toMatchObject({
+      providerName: 'Corp ID',
+    });
   });
 
   it('names a plugin as the realm named it, when an admin did (#714)', async () => {
@@ -63,21 +67,37 @@ describe('the notice of a removed credential (#681, #950)', () => {
       displayName: 'Staff sign-in',
     };
     listPluginStates.mockResolvedValue([state]);
-    expect(await mailOf('corp_sso')).toMatchObject({ providerName: 'Staff sign-in' });
+    expect(await mailOf('corp_sso')).toMatchObject({
+      providerName: 'Staff sign-in',
+    });
     // The state another package of the same id left names nothing.
-    listPluginStates.mockResolvedValue([{ ...state, pluginPackage: '@example/another' }]);
-    expect(await mailOf('corp_sso')).toMatchObject({ providerName: 'Corp SSO' });
+    listPluginStates.mockResolvedValue([
+      { ...state, pluginPackage: '@example/another' },
+    ]);
+    expect(await mailOf('corp_sso')).toMatchObject({
+      providerName: 'Corp SSO',
+    });
   });
 
   it('names it by its type when no provider has one, or the names cannot be read', async () => {
-    expect(await mailOf('gone_sso')).toMatchObject({ providerName: 'gone_sso' });
+    expect(await mailOf('gone_sso')).toMatchObject({
+      providerName: 'gone_sso',
+    });
     listByRealm.mockRejectedValue(new Error('the database is gone'));
-    expect(await mailOf('oidc_corp')).toMatchObject({ providerName: 'oidc_corp' });
+    expect(await mailOf('oidc_corp')).toMatchObject({
+      providerName: 'oidc_corp',
+    });
   });
 
   it('has a template of its own for a passkey, an authenticator app and a wallet', async () => {
-    expect(await mailOf('webauthn', false)).toEqual({ template: 'passkey_removed', by: 'admin' });
-    expect(await mailOf('totp', false)).toEqual({ template: 'totp_removed', by: 'admin' });
+    expect(await mailOf('webauthn', false)).toEqual({
+      template: 'passkey_removed',
+      by: 'admin',
+    });
+    expect(await mailOf('totp', false)).toEqual({
+      template: 'totp_removed',
+      by: 'admin',
+    });
     expect(await mailOf('wallet', false)).toEqual({
       template: 'admin_account_change',
       change: 'wallet_unlinked',

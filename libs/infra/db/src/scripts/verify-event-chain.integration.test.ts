@@ -12,8 +12,14 @@ import path from 'node:path';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createEventsRepository, createRealmsRepository } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  createEventsRepository,
+  createRealmsRepository,
+} from '../lib/repositories';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import type { AdminEventInput, DbTransaction } from '../types';
 import { VERIFY_CHAIN_EXIT } from './event-chain';
 
@@ -48,7 +54,12 @@ function verifyChain(databaseUrl: string, ...args: string[]): Promise<CliRun> {
         timeout: 60_000,
       },
       (error, stdout, stderr) => {
-        const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
+        const code =
+          error === null
+            ? 0
+            : typeof error.code === 'number'
+              ? error.code
+              : null;
         resolve({ code, stdout, stderr });
       }
     );
@@ -83,7 +94,9 @@ describe('events:verify-chain (real Postgres)', () => {
   }
 
   /** A realm named `name` with three admin events, and their ids in chain order. */
-  async function realmWithEvents(name: string): Promise<{ realmId: string; ids: string[] }> {
+  async function realmWithEvents(
+    name: string
+  ): Promise<{ realmId: string; ids: string[] }> {
     const { db } = integration().database;
     const realm = await createRealmsRepository(db).create({ name });
     const store = createEventsRepository(db);
@@ -97,7 +110,11 @@ describe('events:verify-chain (real Postgres)', () => {
         before: { fromName: `Ops ${i}` },
         after: { fromName: `Ops ${i + 1}` },
       };
-      ids.push(await db.transaction((tx: DbTransaction) => store.emitAdminEvent(tx, input)));
+      ids.push(
+        await db.transaction((tx: DbTransaction) =>
+          store.emitAdminEvent(tx, input)
+        )
+      );
     }
     return { realmId: realm.id, ids };
   }
@@ -108,26 +125,41 @@ describe('events:verify-chain (real Postgres)', () => {
 
     const byName = await verifyChain(url, '--realm=ops');
     expect(byName.code).toBe(VERIFY_CHAIN_EXIT.verified);
-    expect(byName.stdout).toContain('verifies from its start: 3 admin event(s) checked');
+    expect(byName.stdout).toContain(
+      'verifies from its start: 3 admin event(s) checked'
+    );
 
     const byId = await verifyChain(url, `--realm-id=${realmId}`, '--json');
     expect(byId.code).toBe(VERIFY_CHAIN_EXIT.verified);
-    expect(JSON.parse(byId.stdout)).toMatchObject({ ok: true, realmId, rowsChecked: 3 });
+    expect(JSON.parse(byId.stdout)).toMatchObject({
+      ok: true,
+      realmId,
+      rowsChecked: 3,
+    });
   });
 
   // The acceptance criterion of #827: 1 only for a break.
   it('exits 1 when the chain breaks', async () => {
     const { ids } = await realmWithEvents('ops');
-    await integration().database.pool.query('DELETE FROM events WHERE id = $1', [ids[1]]);
+    await integration().database.pool.query(
+      'DELETE FROM events WHERE id = $1',
+      [ids[1]]
+    );
 
-    const run = await verifyChain(integration().connectionString, '--realm=ops');
+    const run = await verifyChain(
+      integration().connectionString,
+      '--realm=ops'
+    );
     expect(run.code).toBe(VERIFY_CHAIN_EXIT.broken);
     expect(run.stdout).toContain(`BREAKS from its start, at event ${ids[2]}`);
   });
 
   it('exits 0 for a deleted realm that left its admin events, named by id', async () => {
     const { realmId } = await realmWithEvents('gone');
-    await integration().database.pool.query('DELETE FROM realms WHERE id = $1', [realmId]);
+    await integration().database.pool.query(
+      'DELETE FROM realms WHERE id = $1',
+      [realmId]
+    );
 
     expect(
       await verifyChain(integration().connectionString, `--realm-id=${realmId}`)
@@ -140,25 +172,40 @@ describe('events:verify-chain (real Postgres)', () => {
     const url = integration().connectionString;
 
     const byName = await verifyChain(url, '--realm=nowhere');
-    expect(byName).toMatchObject({ code: VERIFY_CHAIN_EXIT.cannotRun, stdout: '' });
+    expect(byName).toMatchObject({
+      code: VERIFY_CHAIN_EXIT.cannotRun,
+      stdout: '',
+    });
     expect(byName.stderr).toContain('Realm "nowhere" not found');
 
     const id = randomUUID();
     const byId = await verifyChain(url, `--realm-id=${id}`, '--json');
-    expect(byId).toMatchObject({ code: VERIFY_CHAIN_EXIT.cannotRun, stdout: '' });
+    expect(byId).toMatchObject({
+      code: VERIFY_CHAIN_EXIT.cannotRun,
+      stdout: '',
+    });
     expect(byId.stderr).toContain(`Realm ${id} not found`);
   });
 
   it('exits 3 when the database cannot be reached', async () => {
     const run = await verifyChain(UNREACHABLE_URL, '--realm=ops');
-    expect(run).toMatchObject({ code: VERIFY_CHAIN_EXIT.cannotRun, stdout: '' });
-    expect(run.stderr).toContain('The chain could not be checked: connect ECONNREFUSED');
+    expect(run).toMatchObject({
+      code: VERIFY_CHAIN_EXIT.cannotRun,
+      stdout: '',
+    });
+    expect(run.stderr).toContain(
+      'The chain could not be checked: connect ECONNREFUSED'
+    );
   });
 
   it('exits 2 on a usage error, before it connects', async () => {
-    expect(await verifyChain(UNREACHABLE_URL, '--realm=a', '--fix')).toMatchObject({
+    expect(
+      await verifyChain(UNREACHABLE_URL, '--realm=a', '--fix')
+    ).toMatchObject({
       code: VERIFY_CHAIN_EXIT.usage,
     });
-    expect(await verifyChain('', '--realm=a')).toMatchObject({ code: VERIFY_CHAIN_EXIT.usage });
+    expect(await verifyChain('', '--realm=a')).toMatchObject({
+      code: VERIFY_CHAIN_EXIT.usage,
+    });
   });
 });

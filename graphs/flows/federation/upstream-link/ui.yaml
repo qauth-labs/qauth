@@ -73,7 +73,11 @@ nodes:
   accountLine:
     type: text
     component: Text
-    text: { key: UpstreamLink.account, params: { provider: provider, account: account } }
+    text:
+      {
+        key: UpstreamLink.account,
+        params: { provider: provider, account: account },
+      }
     in: [choosing]
     source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
   notYoursLine:
@@ -164,23 +168,22 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
-    text: { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
+    text:
+      { key: UpstreamLink.error.alreadyLinked, params: { provider: provider } }
     in: [link_refused.held_at_callback, link_refused.already_linked]
     source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
   providerLinkedAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
-    text: { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
+    text:
+      { key: UpstreamLink.error.providerLinked, params: { provider: provider } }
     in: [link_refused.provider_linked]
     source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx
   accountUnavailableAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamLink.error.accountUnavailable }
     text: { key: UpstreamLink.error.accountUnavailable }
     in: [link_refused.account_unavailable]
     source: apps/ceremony-app/src/screens/upstream/upstream-link-screen.tsx

@@ -7,7 +7,11 @@ import {
   operationStateVersion,
 } from '../../helpers/admin-operations';
 import type { PreviewedChange } from '../change-preview';
-import { clientsDirection, scopesDirection, statusDirection } from './directions';
+import {
+  clientsDirection,
+  scopesDirection,
+  statusDirection,
+} from './directions';
 import {
   applyResourceServerPatch,
   RESOURCE_SERVER_OPERATION_IDS,
@@ -70,7 +74,10 @@ export function previewResourceServerPatch(
       `The admin operation registry holds no ${RESOURCE_SERVER_OPERATION_IDS.update}`
     );
   }
-  const settings: ResourceServerSettings = applyResourceServerPatch(state, body);
+  const settings: ResourceServerSettings = applyResourceServerPatch(
+    state,
+    body
+  );
   const classification = classifyRequest(
     registry,
     update,

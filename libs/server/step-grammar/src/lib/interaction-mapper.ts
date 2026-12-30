@@ -40,7 +40,9 @@ export type InteractionStepMapper<S extends AnyGrammarStep> = (
  * One mapper per step. The table is keyed by the step union, so a step added
  * to the grammar without a mapper here fails the type check.
  */
-export type InteractionMapperTable<S extends AnyGrammarStep = GrammarStepUnion> = {
+export type InteractionMapperTable<
+  S extends AnyGrammarStep = GrammarStepUnion,
+> = {
   readonly [K in S as K['name']]: InteractionStepMapper<K>;
 };
 
@@ -53,7 +55,10 @@ export const INTERACTION_STEP_MAPPERS: InteractionMapperTable = Object.freeze({
     // The contract: `confirm_sign_in` is the FiPA endpoint's alone, and the
     // Interaction API never offers it.
     if (params.purpose === 'confirm_sign_in') {
-      throw new StepMappingError('not_served', 'email_code.purpose confirm_sign_in');
+      throw new StepMappingError(
+        'not_served',
+        'email_code.purpose confirm_sign_in'
+      );
     }
     return params;
   },
@@ -160,9 +165,15 @@ export function createInteractionMapper(
   const serves = new Set<StepName>();
   for (const name of config.serves) {
     if (!isStepName(name))
-      throw new StepMappingError('invalid_configuration', `serves ${String(name)}`);
+      throw new StepMappingError(
+        'invalid_configuration',
+        `serves ${String(name)}`
+      );
     if (serves.has(name))
-      throw new StepMappingError('invalid_configuration', `serves ${name} twice`);
+      throw new StepMappingError(
+        'invalid_configuration',
+        `serves ${name} twice`
+      );
     serves.add(name);
   }
 
@@ -178,36 +189,55 @@ export function createInteractionMapper(
   const stepView = (offer: StepOffer): InteractionStepView => {
     const read = readOffer(offer);
     const { current } = read;
-    if (!serves.has(current.step)) throw new StepMappingError('not_served', current.step);
-    const alternatives = read.alternatives.filter((alternative) => serves.has(alternative.step));
+    if (!serves.has(current.step))
+      throw new StepMappingError('not_served', current.step);
+    const alternatives = read.alternatives.filter((alternative) =>
+      serves.has(alternative.step)
+    );
     if (alternatives.length > MAX_INTERACTION_ALTERNATIVES) {
-      throw new StepMappingError('too_many_alternatives', String(alternatives.length));
+      throw new StepMappingError(
+        'too_many_alternatives',
+        String(alternatives.length)
+      );
     }
     const offered = [current, ...alternatives];
     return {
       step: STEP_URNS[current.step],
       ...(current.error === undefined ? {} : { error: current.error }),
-      alternatives: alternatives.map((alternative) => STEP_URNS[alternative.step]),
+      alternatives: alternatives.map(
+        (alternative) => STEP_URNS[alternative.step]
+      ),
       params: Object.fromEntries(
-        offered.map((step) => [STEP_URNS[step.step], mapParams(step.step, step.params)])
+        offered.map((step) => [
+          STEP_URNS[step.step],
+          mapParams(step.step, step.params),
+        ])
       ),
     };
   };
 
-  const personalView = (offer: StepOffer, data: unknown): InteractionPersonalView => {
+  const personalView = (
+    offer: StepOffer,
+    data: unknown
+  ): InteractionPersonalView => {
     const { step: urn } = stepView(offer);
     const name = offer.current.step;
     const schema = grammarStep(name).personal;
     const parsed = schema.safeParse(data);
     if (!parsed.success) {
       // Paths only: personal data never goes to the log.
-      const paths = parsed.error.issues.map((issue) => issue.path.join('.') || '(root)');
+      const paths = parsed.error.issues.map(
+        (issue) => issue.path.join('.') || '(root)'
+      );
       throw new StepMappingError(
         'invalid_personal_data',
         `${name}: ${[...new Set(paths)].join(', ')}`
       );
     }
-    return { step: urn, data: schema === EMPTY_OBJECT ? {} : { [urn]: parsed.data } };
+    return {
+      step: urn,
+      data: schema === EMPTY_OBJECT ? {} : { [urn]: parsed.data },
+    };
   };
 
   return {

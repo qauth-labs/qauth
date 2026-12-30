@@ -37,10 +37,13 @@ export const hostedFlowsSchema = z
  * a list of strings allows none, and a member this version does not know is
  * ignored, never read as another flow.
  */
-export function hostedFlowsOf(client: { readonly hostedFlows?: unknown }): readonly HostedFlow[] {
+export function hostedFlowsOf(client: {
+  readonly hostedFlows?: unknown;
+}): readonly HostedFlow[] {
   const stored = client.hostedFlows;
   if (!Array.isArray(stored)) return [];
-  if (!stored.every((flow): flow is string => typeof flow === 'string')) return [];
+  if (!stored.every((flow): flow is string => typeof flow === 'string'))
+    return [];
   return HOSTED_FLOWS.filter((flow) => stored.includes(flow));
 }
 

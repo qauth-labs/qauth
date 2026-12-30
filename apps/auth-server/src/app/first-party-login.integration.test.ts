@@ -9,7 +9,16 @@ import {
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 
 import {
   type ClientAssertionKey,
@@ -114,7 +123,8 @@ const PEER_CAP = 5_000;
 const ROUTE_CAP = 5;
 
 const EVENT = {
-  redirectedToWeb: 'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
+  redirectedToWeb:
+    'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
   signInFailed: 'urn:qauth:event:user.sign_in_failed:v1-rc.0',
   unclaimedEnded: 'urn:qauth:event:user.unclaimed_ended:v1-rc.0',
   clientSessionEnded: 'urn:qauth:event:user.client_session_ended:v1-rc.0',
@@ -180,18 +190,29 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
         INTROSPECT_RATE_LIMIT: String(ROUTE_CAP),
       },
       {
-        logStream: { write: (line) => void log.push(JSON.parse(line) as LogLine) },
+        logStream: {
+          write: (line) => void log.push(JSON.parse(line) as LogLine),
+        },
         mfaPolicy: { read: async () => policy },
       }
     );
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       mails.push({
         to,
         template: mail.template,
-        ...('code' in mail && typeof mail.code === 'string' ? { code: mail.code } : {}),
-        ...('purpose' in mail && typeof mail.purpose === 'string' ? { purpose: mail.purpose } : {}),
+        ...('code' in mail && typeof mail.code === 'string'
+          ? { code: mail.code }
+          : {}),
+        ...('purpose' in mail && typeof mail.purpose === 'string'
+          ? { purpose: mail.purpose }
+          : {}),
       });
       return original(realm, to, mail, context);
     };
@@ -275,7 +296,13 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       [clientId, `The ${name.toLowerCase()} app.`]
     );
     return {
-      backend: new FirstPartyBackend({ app, clientId, key, audience, peer: BACKEND_PEER }),
+      backend: new FirstPartyBackend({
+        app,
+        clientId,
+        key,
+        audience,
+        peer: BACKEND_PEER,
+      }),
       rowId: client.id,
     };
   }
@@ -283,7 +310,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   // ── Helpers ───────────────────────────────────────────────────────────
 
   /** A sign-in session of one end user, at `endUserIp`, listing `listing`. */
-  function session(endUserIp = END_USER_IP, listing: readonly string[] = LISTING) {
+  function session(
+    endUserIp = END_USER_IP,
+    listing: readonly string[] = LISTING
+  ) {
     return backend.session({ endUserIp, listing });
   }
 
@@ -297,7 +327,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   }
 
   /** A 403 that asks for `step`: its params. */
-  function expectStep(answer: ChallengeAnswer, step: string): Record<string, unknown> {
+  function expectStep(
+    answer: ChallengeAnswer,
+    step: string
+  ): Record<string, unknown> {
     expect(answer.status, JSON.stringify(answer.body)).toBe(403);
     expect(answer.response.headers['cache-control']).toBe('no-store');
     expect(answer.body).toMatchObject({
@@ -306,7 +339,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       interaction_type_required: step,
     });
     expect(answer.body['auth_session']).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const params = answer.body['qauth_interaction_params'] as Record<string, unknown> | undefined;
+    const params = answer.body['qauth_interaction_params'] as
+      | Record<string, unknown>
+      | undefined;
     return (params?.[step] ?? {}) as Record<string, unknown>;
   }
 
@@ -319,11 +354,17 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   /** A 200 with a code. */
   function expectCode(answer: ChallengeAnswer): void {
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
-    expect(Object.keys(answer.body).sort()).toEqual(['authorization_code', 'iss']);
+    expect(Object.keys(answer.body).sort()).toEqual([
+      'authorization_code',
+      'iss',
+    ]);
   }
 
   /** Wait until `read` gives a value `done` takes, for five seconds at most. */
-  async function eventually<T>(read: () => T | Promise<T>, done: (value: T) => boolean) {
+  async function eventually<T>(
+    read: () => T | Promise<T>,
+    done: (value: T) => boolean
+  ) {
     const deadline = performance.now() + 5_000;
     let value = await read();
     while (!done(value) && performance.now() < deadline) {
@@ -337,7 +378,11 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
    * The first mail to `to` of `template` (and `purpose`) not taken yet: taken
    * now, so the next call waits for the next one.
    */
-  async function nextMail(to: string, template: string, purpose?: string): Promise<SentMail> {
+  async function nextMail(
+    to: string,
+    template: string,
+    purpose?: string
+  ): Promise<SentMail> {
     const matches = (mail: SentMail) =>
       mail.to === to &&
       mail.template === template &&
@@ -390,7 +435,11 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   }
 
   /** The tokens of a 200 token response. */
-  function tokensOf(response: { statusCode: number; body: string; json(): unknown }) {
+  function tokensOf(response: {
+    statusCode: number;
+    body: string;
+    json(): unknown;
+  }) {
     expect(response.statusCode, response.body).toBe(200);
     return response.json() as {
       access_token: string;
@@ -426,25 +475,39 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     // Sign-up: the mailed code proves the address, then the password is set.
     const signUp = session();
     const started = await signUp.start({ prompt: 'create', login_hint: email });
-    expect(expectStep(started, EMAIL_CODE)).toMatchObject({ purpose: 'verify_account' });
+    expect(expectStep(started, EMAIL_CODE)).toMatchObject({
+      purpose: 'verify_account',
+    });
     const verified = await signUp.answer(EMAIL_CODE, {
       otp: await mailedCode(email, 'verify_account'),
     });
-    expect(expectStep(verified, NEW_PASSWORD)).toMatchObject({ purpose: 'register' });
-    const registered = await signUp.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    expect(expectStep(verified, NEW_PASSWORD)).toMatchObject({
+      purpose: 'register',
+    });
+    const registered = await signUp.answer(NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     expectCode(registered);
     expect(signUp.authSession).toBeUndefined();
     const sub = String(
-      decodeJwtClaims(tokensOf(await signUp.exchange(registered)).access_token)['sub']
+      decodeJwtClaims(tokensOf(await signUp.exchange(registered)).access_token)[
+        'sub'
+      ]
     );
     // The account exists from the password on, its address verified.
-    const credentials = await query<{ external_sub: string; data: Record<string, unknown> }>(
+    const credentials = await query<{
+      external_sub: string;
+      data: Record<string, unknown>;
+    }>(
       `SELECT external_sub, credential_data AS data FROM user_credentials
         WHERE user_id = $1 AND provider_type = 'password'`,
       [sub]
     );
     expect(credentials).toEqual([
-      { external_sub: email, data: expect.objectContaining({ email_verified: true }) },
+      {
+        external_sub: email,
+        data: expect.objectContaining({ email_verified: true }),
+      },
     ]);
 
     // Sign-in: the password step, a code, tokens for the same subject.
@@ -452,10 +515,16 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     const asked = await login.start({ login_hint: email });
     expectStep(asked, PASSWORD);
     // A password is the factor; an email code is never offered in its place.
-    expect(asked.body['qauth_interaction_types_offered']).not.toContain(EMAIL_CODE);
-    const signedIn = await login.answer(PASSWORD, { password: NEW_PASSWORD_VALUE });
+    expect(asked.body['qauth_interaction_types_offered']).not.toContain(
+      EMAIL_CODE
+    );
+    const signedIn = await login.answer(PASSWORD, {
+      password: NEW_PASSWORD_VALUE,
+    });
     expectCode(signedIn);
-    expect(decodeJwtClaims(tokensOf(await login.exchange(signedIn)).access_token)).toMatchObject({
+    expect(
+      decodeJwtClaims(tokensOf(await login.exchange(signedIn)).access_token)
+    ).toMatchObject({
       sub,
       amr: ['pwd'],
     });
@@ -466,12 +535,24 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       qauth_interaction_type: PASSWORD_RESET,
       login_hint: email,
     });
-    expect(expectStep(resetStarted, EMAIL_CODE)).toMatchObject({ purpose: 'recovery' });
-    const recovered = await reset.answer(EMAIL_CODE, { otp: await mailedCode(email, 'recovery') });
-    expect(expectStep(recovered, NEW_PASSWORD)).toMatchObject({ purpose: 'reset' });
-    const replaced = await reset.answer(NEW_PASSWORD, { new_password: SECOND_PASSWORD_VALUE });
+    expect(expectStep(resetStarted, EMAIL_CODE)).toMatchObject({
+      purpose: 'recovery',
+    });
+    const recovered = await reset.answer(EMAIL_CODE, {
+      otp: await mailedCode(email, 'recovery'),
+    });
+    expect(expectStep(recovered, NEW_PASSWORD)).toMatchObject({
+      purpose: 'reset',
+    });
+    const replaced = await reset.answer(NEW_PASSWORD, {
+      new_password: SECOND_PASSWORD_VALUE,
+    });
     expectCode(replaced);
-    expect(decodeJwtClaims(tokensOf(await reset.exchange(replaced)).access_token)['sub']).toBe(sub);
+    expect(
+      decodeJwtClaims(tokensOf(await reset.exchange(replaced)).access_token)[
+        'sub'
+      ]
+    ).toBe(sub);
 
     // The old password is refused, the new one signs in.
     const old = await signIn(email, NEW_PASSWORD_VALUE);
@@ -490,9 +571,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
 
     // Sign-out: the app revokes its refresh token and ends the session with
     // its ID token (RP-initiated logout); no browser holds the session.
-    expect((await backend.revoke(tokens.refresh_token as string, 'refresh_token')).statusCode).toBe(
-      200
-    );
+    expect(
+      (await backend.revoke(tokens.refresh_token as string, 'refresh_token'))
+        .statusCode
+    ).toBe(200);
     const refused = await backend.refresh(tokens.refresh_token as string);
     expect(refused.statusCode, refused.body).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
@@ -503,9 +585,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       }).toString()}`
     );
     expect(logout.statusCode, logout.body).toBe(200);
-    expect(await query('SELECT revoked_reason FROM sessions WHERE id = $1', [sid])).toEqual([
-      { revoked_reason: 'sign_out' },
-    ]);
+    expect(
+      await query('SELECT revoked_reason FROM sessions WHERE id = $1', [sid])
+    ).toEqual([{ revoked_reason: 'sign_out' }]);
   }, 120_000);
 
   // ── The fallback ──────────────────────────────────────────────────────
@@ -545,7 +627,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     if (code === null) throw new Error('no code at the loopback port');
 
     // The backend exchanges it, with the redirect URI the request named.
-    const tokens = tokensOf(await backend.exchange(code, pkce.verifier, LOOPBACK_REDIRECT));
+    const tokens = tokensOf(
+      await backend.exchange(code, pkce.verifier, LOOPBACK_REDIRECT)
+    );
     expect(decodeJwtClaims(tokens.access_token)['sub']).toBe(userId);
   });
 
@@ -555,15 +639,18 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     'gives no code on a registration or a reset where the %s requires MFA, and sends the user on to the browser (#1511)',
     async (whose) => {
       if (whose === 'client') {
-        await query('UPDATE oauth_clients SET sign_in_policy = $2::jsonb WHERE client_id = $1', [
-          NATIVE_ID,
-          JSON.stringify({
-            methods: null,
-            mfa: 'required',
-            passkeyFirst: null,
-            stepUp: { freshSignInSeconds: null },
-          }),
-        ]);
+        await query(
+          'UPDATE oauth_clients SET sign_in_policy = $2::jsonb WHERE client_id = $1',
+          [
+            NATIVE_ID,
+            JSON.stringify({
+              methods: null,
+              mfa: 'required',
+              passkeyFirst: null,
+              stepUp: { freshSignInSeconds: null },
+            }),
+          ]
+        );
       } else {
         policy = { realm: 'required', client: null };
       }
@@ -571,8 +658,12 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
 
       const signUp = session();
       await signUp.start({ prompt: 'create', login_hint: email });
-      await signUp.answer(EMAIL_CODE, { otp: await mailedCode(email, 'verify_account') });
-      expectRedirectToWeb(await signUp.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }));
+      await signUp.answer(EMAIL_CODE, {
+        otp: await mailedCode(email, 'verify_account'),
+      });
+      expectRedirectToWeb(
+        await signUp.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE })
+      );
       expect(signUp.authSession).toBeUndefined();
       // The account stands: the user signs in to it in the browser.
       expect(
@@ -583,14 +674,24 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       ).toHaveLength(1);
 
       const reset = session();
-      await reset.start({ qauth_interaction_type: PASSWORD_RESET, login_hint: email });
-      await reset.answer(EMAIL_CODE, { otp: await mailedCode(email, 'recovery') });
+      await reset.start({
+        qauth_interaction_type: PASSWORD_RESET,
+        login_hint: email,
+      });
+      await reset.answer(EMAIL_CODE, {
+        otp: await mailedCode(email, 'recovery'),
+      });
       expectRedirectToWeb(
-        await reset.answer(NEW_PASSWORD, { new_password: SECOND_PASSWORD_VALUE })
+        await reset.answer(NEW_PASSWORD, {
+          new_password: SECOND_PASSWORD_VALUE,
+        })
       );
 
       expect(
-        (await eventData(EVENT.redirectedToWeb)).map((data) => [data['flow'], data['reason']])
+        (await eventData(EVENT.redirectedToWeb)).map((data) => [
+          data['flow'],
+          data['reason'],
+        ])
       ).toEqual([
         ['register', 'step_not_available'],
         ['reset', 'step_not_available'],
@@ -606,24 +707,33 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     },
     {
       name: 'a reset under prompt=login',
-      extra: { qauth_interaction_type: PASSWORD_RESET, login_hint: ACCOUNT, prompt: 'login' },
+      extra: {
+        qauth_interaction_type: PASSWORD_RESET,
+        login_hint: ACCOUNT,
+        prompt: 'login',
+      },
     },
-  ])('sends $name on to the browser (ADR-017 status table)', async (redirected) => {
-    await registerPasswordAccount(server(), ACCOUNT);
+  ])(
+    'sends $name on to the browser (ADR-017 status table)',
+    async (redirected) => {
+      await registerPasswordAccount(server(), ACCOUNT);
 
-    expectRedirectToWeb(await session().start(redirected.extra));
-    expect((await eventData(EVENT.redirectedToWeb)).map((data) => data['reason'])).toEqual([
-      'fresh_sign_in',
-    ]);
-    // Nothing was mailed: the flow never started.
-    expect(await mailsTo(ACCOUNT)).toEqual([]);
-    expect(await mailsTo('new@example.test')).toEqual([]);
-  });
+      expectRedirectToWeb(await session().start(redirected.extra));
+      expect(
+        (await eventData(EVENT.redirectedToWeb)).map((data) => data['reason'])
+      ).toEqual(['fresh_sign_in']);
+      // Nothing was mailed: the flow never started.
+      expect(await mailsTo(ACCOUNT)).toEqual([]);
+      expect(await mailsTo('new@example.test')).toEqual([]);
+    }
+  );
 
   it('offers no passwordless email-code sign-in: an app that lists only the code continues in a browser (ADR-017 status table)', async () => {
     await registerPasswordAccount(server(), ACCOUNT);
 
-    expectRedirectToWeb(await session(END_USER_IP, [EMAIL_CODE]).start({ login_hint: ACCOUNT }));
+    expectRedirectToWeb(
+      await session(END_USER_IP, [EMAIL_CODE]).start({ login_hint: ACCOUNT })
+    );
     expect(await mailsTo(ACCOUNT)).toEqual([]);
   });
 
@@ -648,9 +758,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     // The token endpoint redeems the code once and refreshes; what it cannot
     // answer is an OAuth error, never insufficient_authorization.
     const tokens = tokensOf(await login.exchange(done));
-    expect(tokensOf(await backend.refresh(tokens.refresh_token as string)).access_token).toEqual(
-      expect.any(String)
-    );
+    expect(
+      tokensOf(await backend.refresh(tokens.refresh_token as string))
+        .access_token
+    ).toEqual(expect.any(String));
     const replayed = await backend.exchange(
       String(done.body['authorization_code']),
       login.pkce.verifier
@@ -673,7 +784,11 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   /** The three answers are one, and the engine's floor holds each. */
   function expectAlike(
     first: { elapsed: number; status: number; body: Record<string, unknown> },
-    ...others: { elapsed: number; status: number; body: Record<string, unknown> }[]
+    ...others: {
+      elapsed: number;
+      status: number;
+      body: Record<string, unknown>;
+    }[]
   ): void {
     for (const other of others) {
       expect({ status: other.status, body: other.body }).toEqual({
@@ -693,7 +808,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     await query('UPDATE users SET enabled = false WHERE id = $1', [disabledId]);
 
     const reset = (email: string) =>
-      firstAnswer({ qauth_interaction_type: PASSWORD_RESET, login_hint: email });
+      firstAnswer({
+        qauth_interaction_type: PASSWORD_RESET,
+        login_hint: email,
+      });
     const account = await reset(ACCOUNT);
     const unknown = await reset(UNKNOWN);
     const disabled = await reset(DISABLED);
@@ -706,9 +824,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     });
     expectAlike(account, unknown, disabled);
     // Only the account's mailbox gets a code.
-    expect((await mailsTo(ACCOUNT)).map((mail) => [mail.template, mail.purpose])).toEqual([
-      ['code', 'recovery'],
-    ]);
+    expect(
+      (await mailsTo(ACCOUNT)).map((mail) => [mail.template, mail.purpose])
+    ).toEqual([['code', 'recovery']]);
     expect(await mailsTo(UNKNOWN)).toEqual([]);
     expect(await mailsTo(DISABLED)).toEqual([]);
   });
@@ -719,7 +837,8 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     const disabledId = await registerPasswordAccount(server(), DISABLED);
     await query('UPDATE users SET enabled = false WHERE id = $1', [disabledId]);
 
-    const register = (email: string) => firstAnswer({ prompt: 'create', login_hint: email });
+    const register = (email: string) =>
+      firstAnswer({ prompt: 'create', login_hint: email });
     const open = await register(free);
     const taken = await register(ACCOUNT);
     const disabled = await register(DISABLED);
@@ -734,10 +853,12 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     // The mailboxes alone tell them apart: a code for the free address, the
     // code and a note that the account exists for the taken one, nothing for
     // the disabled account's.
-    expect((await mailsTo(free)).map((mail) => [mail.template, mail.purpose])).toEqual([
-      ['code', 'verify_account'],
+    expect(
+      (await mailsTo(free)).map((mail) => [mail.template, mail.purpose])
+    ).toEqual([['code', 'verify_account']]);
+    expect((await mailsTo(ACCOUNT)).map((mail) => mail.template)).toEqual([
+      'account_exists',
     ]);
-    expect((await mailsTo(ACCOUNT)).map((mail) => mail.template)).toEqual(['account_exists']);
     expect(await mailsTo(DISABLED)).toEqual([]);
   });
 
@@ -745,7 +866,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
 
   it("serves a listed backend's volume at the endpoint, /oauth/token and /oauth/revoke, and holds another address to the routes' caps", async () => {
     const volume = 5 * ROUTE_CAP;
-    const routes: { url: string; form: (n: number) => Promise<Record<string, string>> }[] = [
+    const routes: {
+      url: string;
+      form: (n: number) => Promise<Record<string, string>>;
+    }[] = [
       {
         url: ROUTE,
         // Each for an end user of its own, as a backend's traffic is.
@@ -757,14 +881,20 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
           scope: 'openid email',
         }),
       },
-      { url: '/oauth/token', form: async () => ({ grant_type: 'client_credentials' }) },
+      {
+        url: '/oauth/token',
+        form: async () => ({ grant_type: 'client_credentials' }),
+      },
       { url: '/oauth/revoke', form: async () => ({ token: 'not-a-token' }) },
     ];
 
     for (const route of routes) {
       for (let n = 1; n <= volume; n += 1) {
         const response = await backend.post(route.url, await route.form(n));
-        expect(response.statusCode, `${route.url} #${n}: ${response.body}`).not.toBe(429);
+        expect(
+          response.statusCode,
+          `${route.url} #${n}: ${response.body}`
+        ).not.toBe(429);
         expect(response.headers['x-ratelimit-limit']).toBe(String(PEER_CAP));
       }
 
@@ -778,11 +908,14 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
         });
       for (let n = 1; n <= ROUTE_CAP; n += 1) {
         const response = await fromOther(100 + n);
-        expect(response.statusCode, `${route.url} from another address #${n}`).not.toBe(429);
-        // The token and revocation endpoints show their wide limit; what proves
-        // no client counts under the route's cap all the same.
+        expect(
+          response.statusCode,
+          `${route.url} from another address #${n}`
+        ).not.toBe(429);
+        // The token endpoint shows its wide limit for a request it refuses
+        // unread; what proves no client counts under the route's cap all the same.
         expect(response.headers['x-ratelimit-limit']).toBe(
-          route.url === ROUTE ? String(ROUTE_CAP) : '600'
+          route.url === '/oauth/token' ? '600' : String(ROUTE_CAP)
         );
       }
       const over = await fromOther(200);
@@ -797,7 +930,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     await registerPasswordAccount(server(), ACCOUNT);
 
     // Each its own transaction, from an end-user address of its own, all at once.
-    const sessions = Array.from({ length: 200 }, (_, n) => session(`198.18.0.${n + 1}`));
+    const sessions = Array.from({ length: 200 }, (_, n) =>
+      session(`198.18.0.${n + 1}`)
+    );
     const startedAt = performance.now();
     const answers = await Promise.all(
       sessions.map((each, n) =>
@@ -823,14 +958,19 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       });
     }
     for (const answer of throttled) {
-      expect(answer.body).toMatchObject({ error: 'temporarily_unavailable', iss: issuer });
+      expect(answer.body).toMatchObject({
+        error: 'temporarily_unavailable',
+        iss: issuer,
+      });
       expect(Number(answer.response.headers['retry-after'])).toBeGreaterThan(0);
     }
     // One at a time, the ladder lets five through, then one more each time a
     // wait (1 s, doubling) runs out: within `t` seconds, at most
     // 5 + log2(t + 1). The burst meets the same bound.
     expect(verified.length).toBeGreaterThanOrEqual(5);
-    expect(verified.length).toBeLessThanOrEqual(5 + Math.floor(Math.log2(elapsedSeconds + 1)));
+    expect(verified.length).toBeLessThanOrEqual(
+      5 + Math.floor(Math.log2(elapsedSeconds + 1))
+    );
     // The audit agrees: one invalid_credentials per verification.
     const failed = await eventually(
       async () =>
@@ -850,14 +990,23 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       expectCode(await signIn(ACCOUNT, E2E_PASSWORD, `198.51.100.${10 + n}`));
     }
     for (let n = 0; n < 2; n += 1) {
-      expectStep(await signIn(OTHER, WRONG_PASSWORD, `198.51.100.${20 + n}`), PASSWORD);
+      expectStep(
+        await signIn(OTHER, WRONG_PASSWORD, `198.51.100.${20 + n}`),
+        PASSWORD
+      );
     }
 
     // Five successes of one account are one member of the client's credential
     // rounds, beside the two failures: the ratio is 2 in 3, not 2 in 7.
-    const credential = await server().redis.zrange(clientRow('credential'), 0, -1);
+    const credential = await server().redis.zrange(
+      clientRow('credential'),
+      0,
+      -1
+    );
     const failures = await server().redis.zrange(clientRow('failures'), 0, -1);
-    expect(credential.filter((member) => member.startsWith('a:'))).toHaveLength(1);
+    expect(credential.filter((member) => member.startsWith('a:'))).toHaveLength(
+      1
+    );
     expect(credential).toHaveLength(3);
     expect(failures).toHaveLength(2);
     expect(failures.every((member) => credential.includes(member))).toBe(true);
@@ -873,7 +1022,8 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       seeded.zadd(clientRow('credential'), now, `seeded-${n}`);
       seeded.zadd(clientRow('failures'), now, `seeded-${n}`);
     }
-    for (let n = 0; n < 400; n += 1) seeded.zadd(clientRow('credential'), now, `a:seeded-${n}`);
+    for (let n = 0; n < 400; n += 1)
+      seeded.zadd(clientRow('credential'), now, `a:seeded-${n}`);
     await seeded.exec();
 
     expectStep(await signIn(ACCOUNT, WRONG_PASSWORD), PASSWORD);
@@ -891,7 +1041,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     // even with the right password, and signs nobody in.
     const early = await signIn(ACCOUNT, E2E_PASSWORD, '198.51.100.40');
     expect(early.status, JSON.stringify(early.body)).toBe(429);
-    expect(early.body).toMatchObject({ error: 'temporarily_unavailable', iss: issuer });
+    expect(early.body).toMatchObject({
+      error: 'temporarily_unavailable',
+      iss: issuer,
+    });
     expect(Number(early.response.headers['retry-after'])).toBeGreaterThan(0);
   });
 
@@ -919,7 +1072,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     const owner = await spend(ACCOUNT, 1);
     const unknown = await spend(UNKNOWN, 2);
     for (const answers of [owner, unknown]) {
-      expect(answers.map((answer) => answer.status)).toEqual([...Array(10).fill(403), 429]);
+      expect(answers.map((answer) => answer.status)).toEqual([
+        ...Array(10).fill(403),
+        429,
+      ]);
     }
     const capped = [owner[10], unknown[10]].map((answer) => {
       if (answer === undefined) throw new Error('an answer is missing');
@@ -929,7 +1085,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       delete body['auth_session'];
       return body;
     });
-    expect(capped[0]).toMatchObject({ error: 'temporarily_unavailable', iss: issuer });
+    expect(capped[0]).toMatchObject({
+      error: 'temporarily_unavailable',
+      iss: issuer,
+    });
     expect(capped[1]).toEqual(capped[0]);
 
     // The owner, from the address the account knows, still gets the code and
@@ -938,14 +1097,19 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     forgetMails(ACCOUNT);
     const reset = session(ownerIp);
     expectStep(
-      await reset.start({ qauth_interaction_type: PASSWORD_RESET, login_hint: ACCOUNT }),
+      await reset.start({
+        qauth_interaction_type: PASSWORD_RESET,
+        login_hint: ACCOUNT,
+      }),
       EMAIL_CODE
     );
     const recovered = await reset.answer(EMAIL_CODE, {
       otp: await mailedCode(ACCOUNT, 'recovery'),
     });
     expectStep(recovered, NEW_PASSWORD);
-    expectCode(await reset.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }));
+    expectCode(
+      await reset.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE })
+    );
     expectCode(await signIn(ACCOUNT, NEW_PASSWORD_VALUE, ownerIp));
   }, 120_000);
 
@@ -958,7 +1122,11 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       (await nativeBackend('tasks-backend', 'Tasks')).backend,
       (await nativeBackend('photos-backend', 'Photos')).backend,
     ];
-    const resetStart = (app: FirstPartyBackend, email: string, endUserIp: string) =>
+    const resetStart = (
+      app: FirstPartyBackend,
+      email: string,
+      endUserIp: string
+    ) =>
       app
         .session({ endUserIp, listing: LISTING })
         .start({ qauth_interaction_type: PASSWORD_RESET, login_hint: email });
@@ -975,7 +1143,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
             resetStart(app, email, `198.18.${net}.${index * 10 + n + 1}`)
           )
         );
-        expect(answers.map((answer) => answer.status)).toEqual(Array(10).fill(403));
+        expect(answers.map((answer) => answer.status)).toEqual(
+          Array(10).fill(403)
+        );
       }
     }
 
@@ -991,7 +1161,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       delete body['auth_session'];
       return body;
     });
-    expect(bodies[0]).toMatchObject({ error: 'temporarily_unavailable', iss: issuer });
+    expect(bodies[0]).toMatchObject({
+      error: 'temporarily_unavailable',
+      iss: issuer,
+    });
     expect(bodies[1]).toEqual(bodies[0]);
 
     // The operator is alerted once per address, by its HMAC alone, and the
@@ -1002,21 +1175,30 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     expect(JSON.stringify(alerted)).not.toContain(ACCOUNT);
     expect(JSON.stringify(alerted)).not.toContain(UNKNOWN);
     await nextMail(ACCOUNT, 'send_ceiling');
-    expect((await mailsTo(UNKNOWN)).filter((mail) => mail.template === 'send_ceiling')).toEqual([]);
+    expect(
+      (await mailsTo(UNKNOWN)).filter(
+        (mail) => mail.template === 'send_ceiling'
+      )
+    ).toEqual([]);
 
     // The owner, from the address the account knows, is past every
     // per-address tier, the ceiling included, and resets.
     forgetMails(ACCOUNT);
     const reset = session(ownerIp);
     expectStep(
-      await reset.start({ qauth_interaction_type: PASSWORD_RESET, login_hint: ACCOUNT }),
+      await reset.start({
+        qauth_interaction_type: PASSWORD_RESET,
+        login_hint: ACCOUNT,
+      }),
       EMAIL_CODE
     );
     const recovered = await reset.answer(EMAIL_CODE, {
       otp: await mailedCode(ACCOUNT, 'recovery'),
     });
     expectStep(recovered, NEW_PASSWORD);
-    expectCode(await reset.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }));
+    expectCode(
+      await reset.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE })
+    );
     expectCode(await signIn(ACCOUNT, NEW_PASSWORD_VALUE, ownerIp));
   }, 120_000);
 
@@ -1025,19 +1207,26 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     const userId = await registerPasswordAccount(server(), ACCOUNT);
     expectCode(await signIn(ACCOUNT, E2E_PASSWORD, ownerIp));
     // A deployment that can send no mail: the owner could not be told.
-    const canSend = vi.spyOn(server().emailService, 'canSend').mockResolvedValue(false);
+    const canSend = vi
+      .spyOn(server().emailService, 'canSend')
+      .mockResolvedValue(false);
     onTestFinished(() => canSend.mockRestore());
 
     // A run of 99 counted failures, as a slow campaign leaves one: the next is the 100th.
-    const identifierHmac = await createServerDigests(server()).identifierDigest({
-      realmId,
-      identifier: ACCOUNT,
-    });
-    await server().redis.hset(ladderCounterKey(realmId, identifierHmac, 'password'), {
-      n: '99',
-      until: '0',
-      run: 'a-slow-campaign',
-    });
+    const identifierHmac = await createServerDigests(server()).identifierDigest(
+      {
+        realmId,
+        identifier: ACCOUNT,
+      }
+    );
+    await server().redis.hset(
+      ladderCounterKey(realmId, identifierHmac, 'password'),
+      {
+        n: '99',
+        until: '0',
+        run: 'a-slow-campaign',
+      }
+    );
     expectStep(await signIn(ACCOUNT, WRONG_PASSWORD, '198.18.9.1'), PASSWORD);
 
     // The ceiling is reached, and the password stays usable: the hard action
@@ -1082,9 +1271,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     policy = POLICY_REQUIRED;
     const answered = await live.answer(PASSWORD, { password: E2E_PASSWORD });
     expectRedirectToWeb(answered);
-    expect((await eventData(EVENT.redirectedToWeb)).map((data) => data['reason'])).toEqual([
-      'step_not_available',
-    ]);
+    expect(
+      (await eventData(EVENT.redirectedToWeb)).map((data) => data['reason'])
+    ).toEqual(['step_not_available']);
     // An eager password from the start meets the same policy.
     expectRedirectToWeb(await signIn(ACCOUNT, E2E_PASSWORD));
     // No email code stands in for the factor.
@@ -1119,7 +1308,9 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   }
 
   /** A relying party of the realm, with a back-channel logout URI if one is given. */
-  async function relyingParty(uri: string | null): Promise<{ id: string; clientId: string }> {
+  async function relyingParty(
+    uri: string | null
+  ): Promise<{ id: string; clientId: string }> {
     const clientId = `rp-${randomUUID()}`;
     const [row] = await query<{ id: string }>(
       `INSERT INTO oauth_clients
@@ -1136,8 +1327,13 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   it('ends an unclaimed account at the first proof of its mailbox through the endpoint, under a new sub, and queues its back-channel logouts', async () => {
     const email = 'squatted@example.test';
     // Someone registered the address with a password and never proved it.
-    await registerPasswordAccount(server(), email, E2E_PASSWORD, { emailVerified: false });
-    const [unclaimed] = await query<{ user_id: string; data: Record<string, unknown> }>(
+    await registerPasswordAccount(server(), email, E2E_PASSWORD, {
+      emailVerified: false,
+    });
+    const [unclaimed] = await query<{
+      user_id: string;
+      data: Record<string, unknown>;
+    }>(
       `SELECT user_id::text AS user_id, credential_data AS data
          FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1`,
       [email]
@@ -1157,10 +1353,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     const notified = await relyingParty('https://rp.example/backchannel');
     const silent = await relyingParty(null);
     for (const client of [notified, silent]) {
-      await query('INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)', [
-        signedIn.sid,
-        client.id,
-      ]);
+      await query(
+        'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
+        [signedIn.sid, client.id]
+      );
     }
     await query(
       `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
@@ -1177,19 +1373,30 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     // The address's owner resets through the app: the code proves the mailbox.
     const reset = session();
     expectStep(
-      await reset.start({ qauth_interaction_type: PASSWORD_RESET, login_hint: email }),
+      await reset.start({
+        qauth_interaction_type: PASSWORD_RESET,
+        login_hint: email,
+      }),
       EMAIL_CODE
     );
-    const proved = await reset.answer(EMAIL_CODE, { otp: await mailedCode(email) });
+    const proved = await reset.answer(EMAIL_CODE, {
+      otp: await mailedCode(email),
+    });
     // The code ends nothing yet: a person who leaves here loses nothing.
     expect((await holdings(oldId))['users']).toBe(1);
     // Then a new password, as a registration's, which ends the account.
-    expect(expectStep(proved, NEW_PASSWORD)).toMatchObject({ purpose: 'register' });
-    const done = await reset.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    expect(expectStep(proved, NEW_PASSWORD)).toMatchObject({
+      purpose: 'register',
+    });
+    const done = await reset.answer(NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     expectCode(done);
 
     // A new sub: nothing bound before the proof carries over.
-    const sub = String(decodeJwtClaims(tokensOf(await reset.exchange(done)).id_token)['sub']);
+    const sub = String(
+      decodeJwtClaims(tokensOf(await reset.exchange(done)).id_token)['sub']
+    );
     expect(sub).not.toBe(oldId);
     // Every row of the old user is gone, but its audit record.
     expect(await holdings(oldId)).toEqual({
@@ -1201,9 +1408,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       refresh_tokens: 0,
       oauth_clients: 0,
     });
-    const audit = await query<{ type: string }>('SELECT type FROM events WHERE subject_id = $1', [
-      oldId,
-    ]);
+    const audit = await query<{ type: string }>(
+      'SELECT type FROM events WHERE subject_id = $1',
+      [oldId]
+    );
     expect(audit.map((event) => event.type)).toEqual(
       expect.arrayContaining([EVENT.unclaimedEnded])
     );
@@ -1211,18 +1419,26 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       subject_id: string;
       actor_id: string;
       data: Record<string, unknown>;
-    }>('SELECT subject_id, actor_id, data FROM events WHERE type = $1', [EVENT.unclaimedEnded]);
+    }>('SELECT subject_id, actor_id, data FROM events WHERE type = $1', [
+      EVENT.unclaimedEnded,
+    ]);
     expect(more).toEqual([]);
     expect(ended).toMatchObject({ subject_id: oldId, actor_id: sub });
     expect(ended?.data).toMatchObject({ successor: sub, flow: 'reset' });
     // A back-channel logout for the old sub is queued for the app with a
     // back-channel logout URI, and none for the app without one.
-    const notices = await query<{ client_id: string; data: Record<string, unknown> }>(
+    const notices = await query<{
+      client_id: string;
+      data: Record<string, unknown>;
+    }>(
       'SELECT client_id, data FROM events WHERE type = $1 AND subject_id = $2',
       [EVENT.clientSessionEnded, oldId]
     );
     expect(notices).toEqual([
-      { client_id: notified.clientId, data: { sid: signedIn.sid, reason: 'account_disabled' } },
+      {
+        client_id: notified.clientId,
+        data: { sid: signedIn.sid, reason: 'account_disabled' },
+      },
     ]);
     // The new account: the address's verified password, and nothing else.
     expect(
@@ -1231,7 +1447,10 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
         [sub]
       )
     ).toEqual([
-      { provider_type: 'password', data: expect.objectContaining({ email_verified: true }) },
+      {
+        provider_type: 'password',
+        data: expect.objectContaining({ email_verified: true }),
+      },
     ]);
   });
 });

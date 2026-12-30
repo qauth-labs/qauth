@@ -1,6 +1,9 @@
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import * as accountContract from '@qauth-labs/shared-account-contract';
-import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
+import {
+  type ProofOfWorkParams,
+  solveProofOfWork,
+} from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -8,7 +11,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -150,21 +162,30 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       const unusedCodes =
         'unusedCodes' in mail && typeof mail.unusedCodes === 'number'
           ? mail.unusedCodes
           : undefined;
       mails.set(to, [
         ...(mails.get(to) ?? []),
-        { template: mail.template, ...(unusedCodes === undefined ? {} : { unusedCodes }) },
+        {
+          template: mail.template,
+          ...(unusedCodes === undefined ? {} : { unusedCodes }),
+        },
       ]);
       return original(realm, to, mail, context);
     };
     // The account API's regeneration (ACC-02, #687) calls these. Imported
     // after the boot, as the harness imports the app: the module reads the
     // environment the boot sets, and shares the app's module instances.
-    const { createInteractionEngines } = await import('./helpers/interaction-engines');
+    const { createInteractionEngines } =
+      await import('./helpers/interaction-engines');
     engines = createInteractionEngines(booted.app, { tasks: TASKS });
   }, 240_000);
 
@@ -230,7 +251,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
    * The account: a password, a passkey bound and a set of recovery codes,
    * with the client's consent given. Returns its id and its codes as shown.
    */
-  async function passkeyAccount(): Promise<{ userId: string; codes: readonly string[] }> {
+  async function passkeyAccount(): Promise<{
+    userId: string;
+    codes: readonly string[];
+  }> {
     const userId = await registerPasswordAccount(server(), EMAIL);
     await server().repositories.userCredentials.create({
       userId,
@@ -253,9 +277,15 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
         sign_counter_regressed_at: null,
       },
     });
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES
+    );
     const issued = await recoveryCodes().issue({ realmId, userId });
-    if (issued === null) throw new Error('no set issued');
+    if (issued === null || issued === 'reset_since')
+      throw new Error('no set issued');
     const { codes } = issued;
     mails.clear();
     return { userId, codes };
@@ -265,7 +295,9 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
@@ -300,7 +332,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
    * A new sign-in from `ip`, answered up to the recovery-code step, for a code
    * bound to the RFC 8707 `resource` given.
    */
-  async function atRecoveryCodeStep(ip: string, resource?: string): Promise<SignIn> {
+  async function atRecoveryCodeStep(
+    ip: string,
+    resource?: string
+  ): Promise<SignIn> {
     const jar = new CookieJar();
     const { verifier, challenge } = pkcePair();
     const authorized = await server().inject({
@@ -341,7 +376,9 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
    * next code is read: the answer brings the challenge, which is solved.
    */
   async function throughChallenge(signIn: SignIn): Promise<void> {
-    const challenged = await answer(signIn, RECOVERY_CODE, { recovery_code: WRONG });
+    const challenged = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: WRONG,
+    });
     expect(challenged.statusCode, challenged.body).toBe(303);
     const offered = await read(signIn.id);
     expect(offered.step).toBe(CAPTCHA);
@@ -358,13 +395,18 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
    * asked: a `303` to the consent's ceremony page, or the page that leaves
    * the realm origin for the client (#619).
    */
-  async function codeOf(signIn: SignIn, response: LightMyRequestResponse): Promise<string> {
+  async function codeOf(
+    signIn: SignIn,
+    response: LightMyRequestResponse
+  ): Promise<string> {
     let location = formAnswerTarget(response);
     if (!location.startsWith(REDIRECT_URI)) {
       const path = locationOf(response);
       const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
-      const allowed = await answer({ ...signIn, id: consentId }, CONSENT, { decision: 'allow' });
+      const allowed = await answer({ ...signIn, id: consentId }, CONSENT, {
+        decision: 'allow',
+      });
       location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
@@ -374,7 +416,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     return code;
   }
 
-  async function exchange(code: string, verifier: string): Promise<LightMyRequestResponse> {
+  async function exchange(
+    code: string,
+    verifier: string
+  ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -389,7 +434,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     });
   }
 
-  async function eventsOf(type: string, userId: string): Promise<Record<string, unknown>[]> {
+  async function eventsOf(
+    type: string,
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     const rows = await query<{ data: Record<string, unknown> }>(
       'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [`urn:qauth:event:${type}:v1-rc.0`, userId]
@@ -408,9 +456,14 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
   }
 
   /** The templates mailed to `to` once `count` of `template` went out. */
-  async function mailedWith(to: string, template: string, count: number): Promise<string[]> {
+  async function mailedWith(
+    to: string,
+    template: string,
+    count: number
+  ): Promise<string[]> {
     const deadline = performance.now() + 5_000;
-    const sent = () => (mails.get(to) ?? []).filter((mail) => mail.template === template);
+    const sent = () =>
+      (mails.get(to) ?? []).filter((mail) => mail.template === template);
     while (sent().length < count && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
@@ -430,13 +483,17 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     expect(stored).toHaveLength(10);
     for (const row of stored) expect(row.code_hash).toMatch(/^\$argon2id\$/);
     const rows = JSON.stringify(stored);
-    for (const code of codes) expect(rows).not.toContain(code.replaceAll('-', ''));
+    for (const code of codes)
+      expect(rows).not.toContain(code.replaceAll('-', ''));
 
     const signIn = await atRecoveryCodeStep(IP_A);
 
     // The decision the answer route makes of the engine's result: the
     // sign-in it finishes with, and the `amr` the interaction carries on.
-    const decided = vi.spyOn(await import('./helpers/interaction-engines'), 'decisionOf');
+    const decided = vi.spyOn(
+      await import('./helpers/interaction-engines'),
+      'decisionOf'
+    );
     // Typed in capitals with spaces: the same code.
     const done = await answer(signIn, RECOVERY_CODE, {
       recovery_code: first.toUpperCase().replaceAll('-', ' '),
@@ -447,7 +504,11 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     expect(decided.mock.results.map((result) => result.value)).toEqual([
       {
         kind: 'authenticated',
-        signIn: expect.objectContaining({ userId, amr: ['pwd'], recoveryCodeUsed: true }),
+        signIn: expect.objectContaining({
+          userId,
+          amr: ['pwd'],
+          recoveryCodeUsed: true,
+        }),
       },
     ]);
     expect(
@@ -458,23 +519,30 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     ).toEqual([{ recovery_code_used: true, amr: ['pwd'] }]);
     const tokens = await exchange(await codeOf(signIn, done), signIn.verifier);
     expect(tokens.statusCode, tokens.body).toBe(200);
-    expect(decodeJwtClaims((tokens.json() as { id_token: string }).id_token)['sub']).toBe(userId);
+    expect(
+      decodeJwtClaims((tokens.json() as { id_token: string }).id_token)['sub']
+    ).toBe(userId);
 
     // Its use is recorded with the take, and the user is told what is left.
     expect(await eventsOf(USED_EVENT, userId)).toEqual([{ remaining: 9 }]);
     await mailedWith(EMAIL, 'recovery_code_used', 1);
-    expect((mails.get(EMAIL) ?? []).find((mail) => mail.template === 'recovery_code_used')).toEqual(
-      { template: 'recovery_code_used', unusedCodes: 9 }
-    );
     expect(
-      await query('SELECT 1 FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NOT NULL', [
-        userId,
-      ])
+      (mails.get(EMAIL) ?? []).find(
+        (mail) => mail.template === 'recovery_code_used'
+      )
+    ).toEqual({ template: 'recovery_code_used', unusedCodes: 9 });
+    expect(
+      await query(
+        'SELECT 1 FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NOT NULL',
+        [userId]
+      )
     ).toHaveLength(1);
 
     // The same code again, in a new sign-in: refused.
     const again = await atRecoveryCodeStep(IP_B);
-    const refused = await answer(again, RECOVERY_CODE, { recovery_code: first });
+    const refused = await answer(again, RECOVERY_CODE, {
+      recovery_code: first,
+    });
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await read(again.id)).toMatchObject({
       step: RECOVERY_CODE,
@@ -486,17 +554,24 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
 
   it('takes the code to the account API, through sid: a rebind passes, nothing else does (#663)', async () => {
     const { userId, codes } = await passkeyAccount();
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES, [
-      ACCOUNT_AUDIENCE,
-    ]);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES,
+      [ACCOUNT_AUDIENCE]
+    );
     const signIn = await atRecoveryCodeStep(IP_A, ACCOUNT_AUDIENCE);
-    const done = await answer(signIn, RECOVERY_CODE, { recovery_code: codes[0] as string });
+    const done = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: codes[0] as string,
+    });
     const tokens = await exchange(await codeOf(signIn, done), signIn.verifier);
     expect(tokens.statusCode, tokens.body).toBe(200);
 
     // The account API's token names the session the sign-in started, which
     // records the code; its `amr` holds the password alone.
-    const accessToken = (tokens.json() as { access_token: string }).access_token;
+    const accessToken = (tokens.json() as { access_token: string })
+      .access_token;
     const [session] = await query<{ id: string }>(
       'SELECT id FROM sessions WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1',
       [userId]
@@ -512,7 +587,9 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
 
     const call = (id: Called, passkeyId?: string) =>
       server().inject({
-        method: accountContract.operationNamed(id).method.toUpperCase() as 'POST' | 'DELETE',
+        method: accountContract.operationNamed(id).method.toUpperCase() as
+          | 'POST'
+          | 'DELETE',
         url: accountUrl(id, passkeyId),
         headers: { authorization: `Bearer ${accessToken}` },
       });
@@ -523,14 +600,16 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     expect(change.headers['www-authenticate']).toBe(
       'Bearer error="insufficient_user_authentication", max_age="0"'
     );
-    expect(await eventsOf('request.account_operation_refused', userId)).toEqual([
-      {
-        operation: 'account.password.change',
-        reason: 'strongest_factor_missing',
-        requiredFactor: 'pop',
-        maxAge: 0,
-      },
-    ]);
+    expect(await eventsOf('request.account_operation_refused', userId)).toEqual(
+      [
+        {
+          operation: 'account.password.change',
+          reason: 'strongest_factor_missing',
+          requiredFactor: 'pop',
+          maxAge: 0,
+        },
+      ]
+    );
     // Removing the lost passkey, one half of the rebind, takes the code.
     const passkeys = () =>
       query<{ id: string }>(
@@ -546,7 +625,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
   it('invalidates every code of the old set when the set is regenerated, and tells the user', async () => {
     const { userId, codes: old } = await passkeyAccount();
 
-    const { codes: fresh } = await recoveryCodes().regenerate({ realmId, userId });
+    const { codes: fresh } = await recoveryCodes().regenerate({
+      realmId,
+      userId,
+    });
 
     expect(fresh).toHaveLength(10);
     expect(fresh.filter((code) => old.includes(code))).toEqual([]);
@@ -554,20 +636,30 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
       'recovery_codes_regenerated',
     ]);
     expect(
-      await query('SELECT 1 FROM user_recovery_codes WHERE user_id = $1', [userId])
+      await query('SELECT 1 FROM user_recovery_codes WHERE user_id = $1', [
+        userId,
+      ])
     ).toHaveLength(10);
     // Every code of the old set is refused against what is stored now.
     const redeemed = await Promise.all(
-      old.map((code) => recoveryCodes().redeem({ realmId, userId, clientId: CLIENT_ID, code }))
+      old.map((code) =>
+        recoveryCodes().redeem({ realmId, userId, clientId: CLIENT_ID, code })
+      )
     );
     expect(redeemed).toEqual(old.map(() => ({ kind: 'refused' })));
 
     // And at sign-in: an old code is refused, a new one is taken.
     const signIn = await atRecoveryCodeStep(IP_A);
-    const refused = await answer(signIn, RECOVERY_CODE, { recovery_code: old[0] as string });
+    const refused = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: old[0] as string,
+    });
     expect(refused.statusCode, refused.body).toBe(303);
-    expect(await read(signIn.id)).toMatchObject({ error: 'invalid_credentials' });
-    const done = await answer(signIn, RECOVERY_CODE, { recovery_code: fresh[0] as string });
+    expect(await read(signIn.id)).toMatchObject({
+      error: 'invalid_credentials',
+    });
+    const done = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: fresh[0] as string,
+    });
     await codeOf(signIn, done);
     expect(await eventsOf(USED_EVENT, userId)).toEqual([{ remaining: 9 }]);
   });
@@ -585,7 +677,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const refused = await answer(a, RECOVERY_CODE, { recovery_code: WRONG });
       expect(refused.statusCode, refused.body).toBe(303);
-      expect(await read(a.id)).toMatchObject({ step: RECOVERY_CODE, error: 'invalid_credentials' });
+      expect(await read(a.id)).toMatchObject({
+        step: RECOVERY_CODE,
+        error: 'invalid_credentials',
+      });
     }
     expect(await failures(userId)).toBe('3');
 
@@ -613,7 +708,9 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
     // once (#1369).
     const waited = await answer(c, RECOVERY_CODE, { recovery_code: right });
     expect(waited.statusCode, waited.body).toBe(303);
-    expect(String(waited.headers.location).endsWith(`/ui/interaction/${c.id}`)).toBe(true);
+    expect(
+      String(waited.headers.location).endsWith(`/ui/interaction/${c.id}`)
+    ).toBe(true);
     expect(waited.headers['retry-after']).toBeUndefined();
     expect(await read(c.id)).toMatchObject({
       step: RECOVERY_CODE,
@@ -643,11 +740,17 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
 
     const signIn = await atRecoveryCodeStep(IP_A);
     await throughChallenge(signIn);
-    const hundredth = await answer(signIn, RECOVERY_CODE, { recovery_code: WRONG });
+    const hundredth = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: WRONG,
+    });
     expect(hundredth.statusCode, hundredth.body).toBe(303);
-    expect(await read(signIn.id)).toMatchObject({ error: 'invalid_credentials' });
+    expect(await read(signIn.id)).toMatchObject({
+      error: 'invalid_credentials',
+    });
     expect(await failures(userId)).toBe('100');
-    expect(await mailedWith(EMAIL, 'recovery_codes_failed', 1)).toEqual(['recovery_codes_failed']);
+    expect(await mailedWith(EMAIL, 'recovery_codes_failed', 1)).toEqual([
+      'recovery_codes_failed',
+    ]);
     expect(await eventsOf(FAILED_EVENT, userId)).toEqual([{}]);
 
     // The 101st, its wait skipped: the day's notice is told already.
@@ -667,7 +770,8 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
   it('sends no notice of 100 wrong codes in a realm that switched it off, and records it all the same (#693)', async () => {
     const { userId } = await passkeyAccount();
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await server().policyStore.update(
       realmId,
       { notices: { recoveryCodesFailed: false } },
@@ -681,7 +785,10 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
           'm'
         ).exec(await server().metrics.registry.metrics())?.[1] ?? 0
       );
-    const [sent, switchedOff] = [await counted('sent'), await counted('switched_off')];
+    const [sent, switchedOff] = [
+      await counted('sent'),
+      await counted('switched_off'),
+    ];
     await server().redis.hset(counterKey(userId), {
       n: '99',
       until: String(Date.now() - 1_000),
@@ -690,12 +797,16 @@ describe('the recovery codes at a sign-in (#649, real containers)', () => {
 
     const signIn = await atRecoveryCodeStep(IP_A);
     await throughChallenge(signIn);
-    const hundredth = await answer(signIn, RECOVERY_CODE, { recovery_code: WRONG });
+    const hundredth = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: WRONG,
+    });
     expect(hundredth.statusCode, hundredth.body).toBe(303);
     expect(await failures(userId)).toBe('100');
 
     // The realm's mail service got the notice and dropped it.
-    await expect.poll(() => counted('switched_off'), { timeout: 5_000 }).toBe(switchedOff + 1);
+    await expect
+      .poll(() => counted('switched_off'), { timeout: 5_000 })
+      .toBe(switchedOff + 1);
     expect(await counted('sent')).toBe(sent);
     expect(await eventsOf(FAILED_EVENT, userId)).toEqual([{}]);
   });

@@ -16,9 +16,15 @@ import {
   type OAuthClientLike,
   unlistedReservedAudiences,
 } from './client-auth';
-import { type AdministrativeConsent, administrativeConsentFor } from './consent';
+import {
+  type AdministrativeConsent,
+  administrativeConsentFor,
+} from './consent';
 import { resolveEnvironmentPolicy } from './environment-policy';
-import { isRedirectUriAllowedForPolicy, redirectUriMatchesRegistered } from './oauth-redirect';
+import {
+  isRedirectUriAllowedForPolicy,
+  redirectUriMatchesRegistered,
+} from './oauth-redirect';
 import {
   grantRequestedScopes,
   registeredResourcesOf,
@@ -92,7 +98,8 @@ export const AUTHORIZATION_REQUEST_PARAMETERS = [
   'interaction_types_supported',
 ] as const;
 
-export type AuthorizationRequestParameter = (typeof AUTHORIZATION_REQUEST_PARAMETERS)[number];
+export type AuthorizationRequestParameter =
+  (typeof AUTHORIZATION_REQUEST_PARAMETERS)[number];
 
 /** The longest value of a frozen parameter: the endpoint's body limit (16 KiB). */
 export const FROZEN_PARAMETER_MAX_LENGTH = 16 * 1024;
@@ -111,7 +118,10 @@ const CHALLENGE_PROMPT_VALUES: ReadonlySet<string> = new Set([
 ]);
 
 /** A parameter's value, or `undefined` when it is absent or empty (RFC 6749 §3.1). */
-function valueOf(body: Readonly<Record<string, unknown>>, name: string): string | undefined {
+function valueOf(
+  body: Readonly<Record<string, unknown>>,
+  name: string
+): string | undefined {
   const value = body[name];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
@@ -120,8 +130,13 @@ function valueOf(body: Readonly<Record<string, unknown>>, name: string): string 
 export function frozenRequestOf(
   body: Readonly<Record<string, unknown>>
 ): FrozenAuthorizationRequest {
-  const frozen: Partial<Record<AuthorizationRequestParameter | 'login_hint', string>> = {};
-  for (const name of [...AUTHORIZATION_REQUEST_PARAMETERS, 'login_hint'] as const) {
+  const frozen: Partial<
+    Record<AuthorizationRequestParameter | 'login_hint', string>
+  > = {};
+  for (const name of [
+    ...AUTHORIZATION_REQUEST_PARAMETERS,
+    'login_hint',
+  ] as const) {
     const value = valueOf(body, name);
     if (value !== undefined) frozen[name] = value;
   }
@@ -133,18 +148,27 @@ export function frozenRequestOf(
  * each is refused there (ADR-017 Decision 3). `login_hint` is not among
  * them: it is an answer member too.
  */
-export function frozenParametersIn(body: Readonly<Record<string, unknown>>): string[] {
-  return AUTHORIZATION_REQUEST_PARAMETERS.filter((name) => valueOf(body, name) !== undefined);
+export function frozenParametersIn(
+  body: Readonly<Record<string, unknown>>
+): string[] {
+  return AUTHORIZATION_REQUEST_PARAMETERS.filter(
+    (name) => valueOf(body, name) !== undefined
+  );
 }
 
 /** The values of a `prompt`, each once. */
 export function promptValuesOf(prompt: string | undefined): string[] {
-  return [...new Set((prompt ?? '').split(' ').filter((value) => value.length > 0))];
+  return [
+    ...new Set((prompt ?? '').split(' ').filter((value) => value.length > 0)),
+  ];
 }
 
 /** Whether the request asks for a fresh sign-in: `max_age` or `prompt=login` (ADR-017 Decision 3). */
 export function asksFreshSignIn(frozen: FrozenAuthorizationRequest): boolean {
-  return frozen.max_age !== undefined || promptValuesOf(frozen.prompt).includes('login');
+  return (
+    frozen.max_age !== undefined ||
+    promptValuesOf(frozen.prompt).includes('login')
+  );
 }
 
 /** Why a request is sent on to a browser with `redirect_to_web`. */
@@ -219,7 +243,10 @@ export type ChallengeClient = OAuthClientLike & {
   readonly signInPolicy: unknown;
 };
 
-const refuse = (error: string, reason: ChallengeRequestRefusalReason): ChallengeRequestRefusal => ({
+const refuse = (
+  error: string,
+  reason: ChallengeRequestRefusalReason
+): ChallengeRequestRefusal => ({
   kind: 'refuse',
   error,
   reason,
@@ -252,7 +279,8 @@ export async function checkChallengeRequest(
   }
   if (challenge === undefined) {
     const fields = firstPartyFieldsOf(client);
-    if (fields === null || !waivesPkce(fields)) return refuse('invalid_request', 'pkce_missing');
+    if (fields === null || !waivesPkce(fields))
+      return refuse('invalid_request', 'pkce_missing');
   }
 
   // 3. redirect_uri, as /oauth/authorize matches it.
@@ -262,7 +290,13 @@ export async function checkChallengeRequest(
       return refuse('invalid_request', 'redirect_uri_not_registered');
     }
     const policy = resolveEnvironmentPolicy(client, realm);
-    if (!isRedirectUriAllowedForPolicy(redirectUri, policy, env.REDIRECT_URI_CUSTOM_SCHEMES)) {
+    if (
+      !isRedirectUriAllowedForPolicy(
+        redirectUri,
+        policy,
+        env.REDIRECT_URI_CUSTOM_SCHEMES
+      )
+    ) {
       return refuse('invalid_request', 'redirect_uri_not_permitted');
     }
   }
@@ -271,7 +305,8 @@ export async function checkChallengeRequest(
   let loginHint: string | undefined;
   if (frozen.login_hint !== undefined) {
     const identifier = readIdentifier(frozen.login_hint);
-    if (identifier === null) return refuse('invalid_request', 'login_hint_invalid');
+    if (identifier === null)
+      return refuse('invalid_request', 'login_hint_invalid');
     loginHint = identifier;
   }
 
@@ -290,11 +325,14 @@ export async function checkChallengeRequest(
       ? refuse('invalid_request', 'prompt_unsupported')
       : refuse('login_required', 'prompt_none');
   }
-  const requested = (frozen.scope ?? '').split(/\s+/).filter((scope) => scope.length > 0);
+  const requested = (frozen.scope ?? '')
+    .split(/\s+/)
+    .filter((scope) => scope.length > 0);
   if (prompts.includes('create') && !requested.includes('openid')) {
     return refuse('invalid_request', 'create_without_openid');
   }
-  if (prompts.includes('consent')) return { kind: 'redirect', reason: 'prompt_consent' };
+  if (prompts.includes('consent'))
+    return { kind: 'redirect', reason: 'prompt_consent' };
 
   // 7. scope and resource, as at /oauth/authorize.
   if (findExceedingAgentScopesForClient(frozen.scope, client).length > 0) {
@@ -303,7 +341,10 @@ export async function checkChallengeRequest(
   const resources = frozen.resource === undefined ? [] : [frozen.resource];
   const registered =
     resources.length > 0 || requested.length > 0
-      ? await registeredResourcesOf(fastify, realm.id, { resources, scopes: requested })
+      ? await registeredResourcesOf(fastify, realm.id, {
+          resources,
+          scopes: requested,
+        })
       : [];
   if (resources.length > 0 && needsRegisteredResources(resources)) {
     // #605: a registered resource the realm has not approved is the audience
@@ -311,7 +352,10 @@ export async function checkChallengeRequest(
     if (withheldResources(resources, registered).length > 0) {
       return refuse('invalid_target', RESOURCE_NOT_APPROVED_REASON);
     }
-    if (unlistedAlgorithmResources(client.audience, resources, registered).length > 0) {
+    if (
+      unlistedAlgorithmResources(client.audience, resources, registered)
+        .length > 0
+    ) {
       return refuse('invalid_target', RESOURCE_NOT_LISTED_REASON);
     }
     if (accessTokenAlgorithmOf(resources, registered).kind === 'conflict') {
@@ -323,7 +367,12 @@ export async function checkChallengeRequest(
     requested.length > 0
       ? withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id))
       : client;
-  const scopes = grantRequestedScopes(frozen.scope, ceiling, resources, registered);
+  const scopes = grantRequestedScopes(
+    frozen.scope,
+    ceiling,
+    resources,
+    registered
+  );
   if (unlistedReservedAudiences(client, resources).length > 0) {
     return refuse('invalid_target', 'reserved_audience_not_listed');
   }
@@ -336,7 +385,8 @@ export async function checkChallengeRequest(
           scopes,
           scopesOnlyAResourceGrants(scopes, ceiling, registered)
         );
-  if (administrativeConsent === null) return { kind: 'redirect', reason: 'consent_required' };
+  if (administrativeConsent === null)
+    return { kind: 'redirect', reason: 'consent_required' };
 
   return {
     kind: 'checked',

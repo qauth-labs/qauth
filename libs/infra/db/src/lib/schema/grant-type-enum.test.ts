@@ -55,11 +55,15 @@ describe('grantTypeEnum — the seed manifest allowlist', () => {
     // The device authorization endpoint and the token endpoint both refuse a
     // client whose `grant_types` lacks it (`unauthorized_client`): without
     // the value here no operator could give a client the grant.
-    expect(grantTypeEnum.enumValues).toContain('urn:ietf:params:oauth:grant-type:device_code');
+    expect(grantTypeEnum.enumValues).toContain(
+      'urn:ietf:params:oauth:grant-type:device_code'
+    );
   });
 
   it('carries the RFC 8693 token-exchange URN the token endpoint gates on (#381)', () => {
-    expect(grantTypeEnum.enumValues).toContain('urn:ietf:params:oauth:grant-type:token-exchange');
+    expect(grantTypeEnum.enumValues).toContain(
+      'urn:ietf:params:oauth:grant-type:token-exchange'
+    );
   });
 
   /**
@@ -71,7 +75,10 @@ describe('grantTypeEnum — the seed manifest allowlist', () => {
   it('every URN value is added to the database type by a checked-in migration', () => {
     // Non-vacuity: if the directory were not found, the loop below would pass
     // by reading nothing at all.
-    expect(DRIZZLE_DIR, `no drizzle directory found from cwd ${process.cwd()}`).toBeDefined();
+    expect(
+      DRIZZLE_DIR,
+      `no drizzle directory found from cwd ${process.cwd()}`
+    ).toBeDefined();
     const sql = readdirSync(DRIZZLE_DIR as string)
       .filter((f) => f.endsWith('.sql'))
       .map((f) => readFileSync(path.join(DRIZZLE_DIR as string, f), 'utf8'))

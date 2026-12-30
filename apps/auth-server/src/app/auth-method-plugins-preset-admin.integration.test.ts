@@ -6,8 +6,15 @@ import {
   exampleTenantIssuer,
   exampleTenantPresetPackage,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
-import type { FastifyInstance, FastifyRequest, LightMyRequestResponse } from 'fastify';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
+import type {
+  FastifyInstance,
+  FastifyRequest,
+  LightMyRequestResponse,
+} from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -116,7 +123,8 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -151,7 +159,10 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
   async function securityAdmin(realmId: string) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -195,11 +206,15 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     operation: 'plugins.update' | 'plugins.enable',
     body: unknown
   ): Promise<string> {
-    const filed = await send(`/admin/v1-rc.0/realms/${realmId}/approvals`, requester.token, {
-      operation,
-      params: { plugin: PLUGIN },
-      body,
-    });
+    const filed = await send(
+      `/admin/v1-rc.0/realms/${realmId}/approvals`,
+      requester.token,
+      {
+        operation,
+        params: { plugin: PLUGIN },
+        body,
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
 
@@ -210,7 +225,11 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -226,7 +245,12 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     suffix: string,
     body: unknown
   ): Promise<LightMyRequestResponse> {
-    const approvalId = await fileAndApprove(realmId, requester, operation, body);
+    const approvalId = await fileAndApprove(
+      realmId,
+      requester,
+      operation,
+      body
+    );
     return send(pluginPath(realmId, suffix), requester.token, body, {
       'qauth-approval': approvalId,
       'if-match': `"${String((body as { version: number }).version)}"`,
@@ -234,13 +258,21 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
   }
 
   /** Seal `value` for the preset's client secret in the realm (`secrets.seal`, #984). */
-  async function seal(realmId: string, token: string, value: string): Promise<string> {
-    const sealed = await send(`/admin/v1-rc.0/realms/${realmId}/secrets/seal`, token, {
-      operation: 'plugins.update',
-      member: SECRET_MEMBER,
-      params: { plugin: PLUGIN },
-      value,
-    });
+  async function seal(
+    realmId: string,
+    token: string,
+    value: string
+  ): Promise<string> {
+    const sealed = await send(
+      `/admin/v1-rc.0/realms/${realmId}/secrets/seal`,
+      token,
+      {
+        operation: 'plugins.update',
+        member: SECRET_MEMBER,
+        params: { plugin: PLUGIN },
+        value,
+      }
+    );
     expect(sealed.statusCode, sealed.body).toBe(200);
     return sealed.json<{ sealed: string }>().sealed;
   }
@@ -254,11 +286,17 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     value = SECRET
   ): Promise<LightMyRequestResponse> {
     const sealed = await seal(realmId, requester.token, value);
-    const done = await sendApproved(realmId, requester, 'plugins.update', '/config', {
-      version,
-      config,
-      secrets: { [EXAMPLE_TENANT_PRESET_SECRET_PATH]: { sealed } },
-    });
+    const done = await sendApproved(
+      realmId,
+      requester,
+      'plugins.update',
+      '/config',
+      {
+        version,
+        config,
+        secrets: { [EXAMPLE_TENANT_PRESET_SECRET_PATH]: { sealed } },
+      }
+    );
     expect(done.statusCode, done.body).toBe(200);
     return done;
   }
@@ -274,26 +312,43 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     requester: Requester,
     version: number
   ): Promise<unknown> {
-    const enabled = await sendApproved(realmId, requester, 'plugins.enable', '/enable', {
-      version,
-    });
+    const enabled = await sendApproved(
+      realmId,
+      requester,
+      'plugins.enable',
+      '/enable',
+      {
+        version,
+      }
+    );
     expect(enabled.statusCode, enabled.body).toBe(200);
     // Imported once the boot reset the modules, as the engine is.
-    const { authMethodPluginContext } = await import('./helpers/auth-method-plugins');
+    const { authMethodPluginContext } =
+      await import('./helpers/auth-method-plugins');
     const realmRow = await app().repositories.realms.findById(realmId);
-    const method = app().authMethodPlugins.ofType(EXAMPLE_TENANT_PRESET_TYPE)?.method;
-    if (realmRow === undefined || method === undefined) throw new Error('realm or plugin missing');
+    const method = app().authMethodPlugins.ofType(
+      EXAMPLE_TENANT_PRESET_TYPE
+    )?.method;
+    if (realmRow === undefined || method === undefined)
+      throw new Error('realm or plugin missing');
     // The context the preset's routes build for a request on the realm's host.
-    const request = { realm: realmRow, log: app().log } as unknown as FastifyRequest;
+    const request = {
+      realm: realmRow,
+      log: app().log,
+    } as unknown as FastifyRequest;
     return (await authMethodPluginContext(app(), request, method)).config;
   }
 
   /** Expect `response` to be the refusal of a kept secret that would follow a new destination. */
   function expectSecretMovedRefusal(response: LightMyRequestResponse): void {
     expect(response.statusCode, response.body).toBe(400);
-    expect(response.headers['content-type']).toContain('application/problem+json');
+    expect(response.headers['content-type']).toContain(
+      'application/problem+json'
+    );
     const detail = response.json<{ detail?: string }>().detail;
-    expect(detail).toContain('a member that decides where the plugin sends its secrets changes');
+    expect(detail).toContain(
+      'a member that decides where the plugin sends its secrets changes'
+    );
     expect(detail).toContain(
       `the stored secret "${EXAMPLE_TENANT_PRESET_SECRET_PATH}" was set for the old one: seal it again`
     );
@@ -312,7 +367,13 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
 
     const moved = { version: 1, config: { ...CONFIG, tenant: 'beta' } };
     expectSecretMovedRefusal(
-      await sendApproved(realm.id, requester, 'plugins.update', '/config', moved)
+      await sendApproved(
+        realm.id,
+        requester,
+        'plugins.update',
+        '/config',
+        moved
+      )
     );
     expect(await stored(realm.id)).toMatchObject({
       version: 1,
@@ -331,14 +392,29 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     const before = await stored(realm.id);
 
     // Another path of the same origin: the URL rule would see no new origin.
-    const moved = { version: 1, config: { ...withToken, tokenEndpoint: `${TOKEN_ENDPOINT}-2` } };
+    const moved = {
+      version: 1,
+      config: { ...withToken, tokenEndpoint: `${TOKEN_ENDPOINT}-2` },
+    };
     expectSecretMovedRefusal(
-      await sendApproved(realm.id, requester, 'plugins.update', '/config', moved)
+      await sendApproved(
+        realm.id,
+        requester,
+        'plugins.update',
+        '/config',
+        moved
+      )
     );
     // Back to the discovered token endpoint.
     const discovered = { version: 1, config: CONFIG };
     expectSecretMovedRefusal(
-      await sendApproved(realm.id, requester, 'plugins.update', '/config', discovered)
+      await sendApproved(
+        realm.id,
+        requester,
+        'plugins.update',
+        '/config',
+        discovered
+      )
     );
     expect(await stored(realm.id)).toMatchObject({
       version: 1,
@@ -378,10 +454,16 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     const before = await stored(realm.id);
 
     const renamed = { ...withToken, clientId: 'qauth-2' };
-    const kept = await sendApproved(realm.id, requester, 'plugins.update', '/config', {
-      version: 1,
-      config: renamed,
-    });
+    const kept = await sendApproved(
+      realm.id,
+      requester,
+      'plugins.update',
+      '/config',
+      {
+        version: 1,
+        config: renamed,
+      }
+    );
     expect(kept.statusCode, kept.body).toBe(200);
     expect(kept.json()).toMatchObject({
       version: 2,

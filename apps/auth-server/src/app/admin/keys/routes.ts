@@ -19,14 +19,20 @@ import { z } from 'zod';
 
 import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
 import { rfc3339, rfc3339OrNull } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { invalidateKeyDenylist } from '../../helpers/key-denylist';
 import { KEY_EMERGENCY_RETIRED_EVENT } from '../../helpers/key-retirement';
 import { RealmKeyConflictError } from '../../helpers/realm-key-errors';
 import type { RealmSignOut } from '../../helpers/realm-sign-out';
 import { emitUserEvent } from '../../helpers/user-events';
-import { KEY_NEXT_CREATED_EVENT, nextCreatedData } from '../../jobs/key-rotation';
+import {
+  KEY_NEXT_CREATED_EVENT,
+  nextCreatedData,
+} from '../../jobs/key-rotation';
 import { requestClassification } from '../../plugins/admin-operations';
 import { pathIdSchema } from '../path-id';
 import {
@@ -58,7 +64,10 @@ import {
   readRealmKeys,
 } from './keys';
 import { KEY_OPERATION_IDS } from './operations';
-import { KEY_RETIREMENT_WINDOW_MS, KEY_RETIREMENTS_PER_HOUR } from './retirement-limit';
+import {
+  KEY_RETIREMENT_WINDOW_MS,
+  KEY_RETIREMENTS_PER_HOUR,
+} from './retirement-limit';
 
 /**
  * THE KEY ROUTES OF THE ADMIN API (ADR-019 Decisions 7 and 9, issue #1510),
@@ -123,10 +132,12 @@ export const adminKeyRotationSchema = z
             description: 'The next key, or every key of the next hybrid set.',
           }),
           created: z.boolean().meta({
-            description: 'Whether this call created it: false when it waited already.',
+            description:
+              'Whether this call created it: false when it waited already.',
           }),
           signsAt: timestamp.meta({
-            description: 'The earliest moment it signs: once it has been published long enough.',
+            description:
+              'The earliest moment it signs: once it has been published long enough.',
           }),
         })
       )
@@ -138,11 +149,13 @@ export const adminKeyRotationSchema = z
 export const adminKeyRetirementSchema = z
   .object({
     retired: z.array(namedKeySchema).meta({
-      description: 'The keys that went: the one named, and the rest of its hybrid set.',
+      description:
+        'The keys that went: the one named, and the rest of its hybrid set.',
     }),
     retiredAt: timestamp,
     replacements: z.array(namedKeySchema).meta({
-      description: 'The keys that sign in their place; empty when none of them signed.',
+      description:
+        'The keys that sign in their place; empty when none of them signed.',
     }),
     signedSince: timestamp.nullable(),
     sessionRevocation: adminRealmSessionRevocationSchema.nullable().meta({
@@ -167,13 +180,18 @@ function keyOperations(fastify: FastifyInstance): KeyOperations | undefined {
   const held = entries.filter(([, operation]) => operation !== undefined);
   if (held.length === 0) return undefined;
   if (held.length < entries.length) {
-    throw new Error('The admin operation registry holds only some key operations');
+    throw new Error(
+      'The admin operation registry holds only some key operations'
+    );
   }
   return Object.fromEntries(entries) as KeyOperations;
 }
 
 /** The signer's key library on this process, or 503 when it holds no KEK. */
-function keyCustody(request: FastifyRequest, operationId: string): ScheduledKeyRotation {
+function keyCustody(
+  request: FastifyRequest,
+  operationId: string
+): ScheduledKeyRotation {
   const keys = request.server.keyRotation;
   if (keys === null || keys === undefined) {
     throw new TemporarilyUnavailableError(60, {
@@ -191,14 +209,19 @@ function keyCustody(request: FastifyRequest, operationId: string): ScheduledKeyR
  */
 function keyRefusal(error: unknown, kid: string): never {
   if (!(error instanceof KeyChangeRefusedError)) throw error;
-  if (error.reason === 'UNKNOWN_KEY') throw new NotFoundError(REALM_KEY_ENTITY, kid);
+  if (error.reason === 'UNKNOWN_KEY')
+    throw new NotFoundError(REALM_KEY_ENTITY, kid);
   throw error.statusCode === 409
     ? new RealmKeyConflictError(error.message)
     : new BadRequestError(error.message);
 }
 
 /** Refuses with 412 when the key or one of its purpose is no longer as it was approved. */
-function unmovedSince(request: FastifyRequest, realmId: string, kid: string): UnmovedCheck {
+function unmovedSince(
+  request: FastifyRequest,
+  realmId: string,
+  kid: string
+): UnmovedCheck {
   const { operationId, stateVersion } = requestClassification(request);
   const tx = adminTransaction(request);
   return async () => {
@@ -209,7 +232,13 @@ function unmovedSince(request: FastifyRequest, realmId: string, kid: string): Un
   };
 }
 
-const namedKey = ({ kid, algorithm }: { readonly kid: string; readonly algorithm: string }) => ({
+const namedKey = ({
+  kid,
+  algorithm,
+}: {
+  readonly kid: string;
+  readonly algorithm: string;
+}) => ({
   kid,
   algorithm,
 });
@@ -273,7 +302,12 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const state = await readRealmKey(request.server, realmId, request.params.kid, tx);
+      const state = await readRealmKey(
+        request.server,
+        realmId,
+        request.params.kid,
+        tx
+      );
       const answer = await readRealmKeyDetail(
         request.server,
         realmId,
@@ -328,11 +362,16 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
           // The hooks run in a savepoint of the call's transaction; what they
           // write goes through the call's own handle, as every write does.
           onStep: async (step: NextKeyCreatedStep) => {
-            await emitUserEvent(request, KEY_NEXT_CREATED_EVENT, nextCreatedData(step), {
-              tx,
-              realmId,
-              actor,
-            });
+            await emitUserEvent(
+              request,
+              KEY_NEXT_CREATED_EVENT,
+              nextCreatedData(step),
+              {
+                tx,
+                realmId,
+                actor,
+              }
+            );
           },
           // The pipeline writes the audit row from the change recorded below.
           onAudit: async () => undefined,
@@ -435,7 +474,10 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
       const signOutRecord = started as RealmSignOut | null;
 
       const { server } = request;
-      const denied = record.retired.map((retired) => ({ realmId, kid: retired.kid }));
+      const denied = record.retired.map((retired) => ({
+        realmId,
+        kid: retired.kid,
+      }));
       afterAdminCommit(request, () => {
         // This node refuses the keys before the answer is sent; the others as
         // soon as the snapshot is replaced.
@@ -446,7 +488,8 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
               server.keyDenylist,
               {
                 redis: () => server.redis,
-                listDenied: () => server.repositories.realmPublicKeys.listDenied(),
+                listDenied: () =>
+                  server.repositories.realmPublicKeys.listDenied(),
               },
               server.log,
               denied
@@ -462,7 +505,9 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
         replacements: record.replacements.map(namedKey),
         signedSince: rfc3339OrNull(record.signedSince),
         sessionRevocation:
-          signOutRecord === null ? null : adminRealmSessionRevocationOf(signOutRecord),
+          signOutRecord === null
+            ? null
+            : adminRealmSessionRevocationOf(signOutRecord),
       };
       recordAdminChange(request, {
         change: {
@@ -478,7 +523,10 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
                 ...namedKey(retired),
                 status: 'compromised',
               })),
-              ...record.replacements.map((key) => ({ ...namedKey(key), status: 'active' })),
+              ...record.replacements.map((key) => ({
+                ...namedKey(key),
+                status: 'active',
+              })),
             ],
             signedSince: answer.signedSince,
             sessionRevocationId: signOutRecord?.id ?? null,

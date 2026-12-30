@@ -124,7 +124,9 @@
       "grant_types": ["authorization_code"],
       "response_types": [],
       "scopes": ["openid", "profile"],
-      "redirect_uris": ["https://authorization-no-code-response.example/callback"],
+      "redirect_uris": [
+        "https://authorization-no-code-response.example/callback"
+      ],
       "require_pkce": true,
       "token_endpoint_auth_method": "none"
     },
@@ -234,7 +236,11 @@
       "client_id": "token-agent",
       "name": "Token replay agent",
       "description": "The token graph's agent, whose scope mode is readonly. Replay fixture: never seed it into a deployment that serves real users.",
-      "grant_types": ["authorization_code", "client_credentials", "refresh_token"],
+      "grant_types": [
+        "authorization_code",
+        "client_credentials",
+        "refresh_token"
+      ],
       "response_types": ["code"],
       "scopes": ["openid", "agent:readonly", "agent:exec"],
       "redirect_uris": ["https://token-agent.example/callback"],
@@ -293,7 +299,10 @@
       "client_id": "token-exchange-agent",
       "name": "Token exchange replay agent",
       "description": "The token exchange graph's agent, whose scope mode is readonly and which lists no audience. Replay fixture: never seed it into a deployment that serves real users.",
-      "grant_types": ["client_credentials", "urn:ietf:params:oauth:grant-type:token-exchange"],
+      "grant_types": [
+        "client_credentials",
+        "urn:ietf:params:oauth:grant-type:token-exchange"
+      ],
       "response_types": [],
       "scopes": ["read:notes", "agent:readonly", "qauth:account:read"],
       "redirect_uris": [],

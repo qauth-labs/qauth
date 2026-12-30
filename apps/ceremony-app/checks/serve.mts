@@ -87,8 +87,11 @@ function referencePolicy(): string {
     'utf8'
   );
   const block = conf.slice(conf.indexOf('location ^~ /ui/ {'));
-  const policy = /add_header Content-Security-Policy "([^"]+)" always;/.exec(block)?.[1];
-  if (policy === undefined) throw new Error('realm.conf sets no policy on /ui/');
+  const policy = /add_header Content-Security-Policy "([^"]+)" always;/.exec(
+    block
+  )?.[1];
+  if (policy === undefined)
+    throw new Error('realm.conf sets no policy on /ui/');
   return policy;
 }
 
@@ -108,33 +111,49 @@ const SITE_VALUES: Readonly<Record<string, string>> = {
 
 /** The `default` policy of `nginx.conf`'s map that sets `variable`, with {@link SITE_VALUES} in it. */
 function nginxPolicy(variable: string): string {
-  const conf = readFileSync(join(WORKSPACE_ROOT, 'deploy/reference/proxy/nginx.conf'), 'utf8');
-  const block = new RegExp(`map [^{\\n]+ \\$${variable} \\{([^}]+)\\}`).exec(conf)?.[1];
+  const conf = readFileSync(
+    join(WORKSPACE_ROOT, 'deploy/reference/proxy/nginx.conf'),
+    'utf8'
+  );
+  const block = new RegExp(`map [^{\\n]+ \\$${variable} \\{([^}]+)\\}`).exec(
+    conf
+  )?.[1];
   const value = /default\s+"([^"]+)";/.exec(block ?? '')?.[1];
-  if (value === undefined) throw new Error(`nginx.conf sets no default ${variable}`);
+  if (value === undefined)
+    throw new Error(`nginx.conf sets no default ${variable}`);
   return value.replace(/\$qauth_[a-z_]+/g, (name) => {
     const named = SITE_VALUES[name];
     if (named === undefined) {
-      throw new Error(`${variable} names ${name}, which the front does not set`);
+      throw new Error(
+        `${variable} names ${name}, which the front does not set`
+      );
     }
     return named;
   });
 }
 
 /** The headers `qauth/challenge.conf` adds in its location for `location`. */
-function challengeHeaders(location: string): { policy: string | undefined; referrer: string } {
+function challengeHeaders(location: string): {
+  policy: string | undefined;
+  referrer: string;
+} {
   const conf = readFileSync(
     join(WORKSPACE_ROOT, 'deploy/reference/proxy/qauth/challenge.conf'),
     'utf8'
   );
   const start = conf.indexOf(`location ${location} {`);
-  if (start === -1) throw new Error(`challenge.conf has no location ${location}`);
+  if (start === -1)
+    throw new Error(`challenge.conf has no location ${location}`);
   const block = conf.slice(start, conf.indexOf('\n}', start));
-  const referrer = /add_header Referrer-Policy "([^"]+)" always;/.exec(block)?.[1];
+  const referrer = /add_header Referrer-Policy "([^"]+)" always;/.exec(
+    block
+  )?.[1];
   if (referrer === undefined)
     throw new Error(`challenge.conf sets no Referrer-Policy on ${location}`);
   return {
-    policy: /add_header Content-Security-Policy "([^"]+)" always;/.exec(block)?.[1],
+    policy: /add_header Content-Security-Policy "([^"]+)" always;/.exec(
+      block
+    )?.[1],
     referrer,
   };
 }
@@ -143,7 +162,12 @@ function challengeHeaders(location: string): { policy: string | undefined; refer
 const HASHED_ASSET =
   /^\/ui\/assets\/(?:[A-Za-z0-9._-]+-)?[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2|woff|svg|png|jpg|jpeg|gif|webp|avif|ico)$/;
 
-function cacheControlOf(method: string, path: string, status: number, setsCookie: boolean): string {
+function cacheControlOf(
+  method: string,
+  path: string,
+  status: number,
+  setsCookie: boolean
+): string {
   const cacheable =
     (method === 'GET' || method === 'HEAD') &&
     (status === 200 || status === 304) &&
@@ -177,21 +201,25 @@ const LOGOS: ReadonlyMap<string, string> = new Map([
 
 const api = createInteractionStub();
 
-const app = spawn(process.execPath, ['../../dist/apps/ceremony-app/server/index.mjs'], {
-  cwd: join(import.meta.dirname, '..'),
-  env: {
-    ...process.env,
-    PORT: String(APP_PORT),
-    HOST,
-    INTERACTION_API_URL: `http://${HOST}:${API_PORT}`,
-    // The test locale, for the page pages.json registers in it.
-    CEREMONY_PSEUDO_LOCALE: 'on',
-    CEREMONY_TRUST_PROXY: HOST,
-    // The challenge host a hosted bot challenge's frame comes from (#1021).
-    CEREMONY_CHALLENGE_ORIGIN: CHALLENGE_ORIGIN,
-  },
-  stdio: ['ignore', 'inherit', 'inherit'],
-});
+const app = spawn(
+  process.execPath,
+  ['../../dist/apps/ceremony-app/server/index.mjs'],
+  {
+    cwd: join(import.meta.dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(APP_PORT),
+      HOST,
+      INTERACTION_API_URL: `http://${HOST}:${API_PORT}`,
+      // The test locale, for the page pages.json registers in it.
+      CEREMONY_PSEUDO_LOCALE: 'on',
+      CEREMONY_TRUST_PROXY: HOST,
+      // The challenge host a hosted bot challenge's frame comes from (#1021).
+      CEREMONY_CHALLENGE_ORIGIN: CHALLENGE_ORIGIN,
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  }
+);
 
 /**
  * The address the front forwards for a browser connection: one of
@@ -208,10 +236,16 @@ function browserAddress(request: IncomingMessage): string {
  * The request's headers for the app: the browser's, without its cookies and
  * with the front's own `X-Forwarded-For`, as the reference proxy sets it.
  */
-function forwardedHeaders(request: IncomingMessage): Record<string, string | string[]> {
+function forwardedHeaders(
+  request: IncomingMessage
+): Record<string, string | string[]> {
   const headers: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(request.headers)) {
-    if (value !== undefined && name !== 'cookie' && !name.startsWith('x-forwarded-')) {
+    if (
+      value !== undefined &&
+      name !== 'cookie' &&
+      !name.startsWith('x-forwarded-')
+    ) {
       headers[name] = value;
     }
   }
@@ -222,16 +256,21 @@ function forwardedHeaders(request: IncomingMessage): Record<string, string | str
 const front = createServer((request, response) => {
   const path = new URL(request.url ?? '/', `http://${HOST}`).pathname;
   if (path === '/') {
-    const probe = httpRequest({ host: HOST, port: APP_PORT, path: '/health' }, (answer) => {
-      answer.resume();
-      const up = answer.statusCode === 200;
-      response.writeHead(up ? 200 : 503, { 'content-type': 'text/plain; charset=utf-8' });
-      response.end(
-        up
-          ? 'The ceremony app, for the browser checks: its pages are under /ui/.\n'
-          : 'The ceremony app is not ready.\n'
-      );
-    });
+    const probe = httpRequest(
+      { host: HOST, port: APP_PORT, path: '/health' },
+      (answer) => {
+        answer.resume();
+        const up = answer.statusCode === 200;
+        response.writeHead(up ? 200 : 503, {
+          'content-type': 'text/plain; charset=utf-8',
+        });
+        response.end(
+          up
+            ? 'The ceremony app, for the browser checks: its pages are under /ui/.\n'
+            : 'The ceremony app is not ready.\n'
+        );
+      }
+    );
     probe.on('error', () => {
       response.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' });
       response.end('The ceremony app is not listening yet.\n');
@@ -321,7 +360,12 @@ function toApp(
       sent['referrer-policy'] = headers.referrer;
       sent['cache-control'] = headers.noStore
         ? 'no-store'
-        : cacheControlOf(request.method ?? 'GET', path, answer.statusCode ?? 502, setsCookie);
+        : cacheControlOf(
+            request.method ?? 'GET',
+            path,
+            answer.statusCode ?? 502,
+            setsCookie
+          );
       response.writeHead(answer.statusCode ?? 502, sent);
       answer.pipe(response);
     }
@@ -338,8 +382,14 @@ const challengeHost = createServer((request, response) => {
   const path = new URL(request.url ?? '/', `http://${HOST}`).pathname;
   if (path === '/ui/challenge/') {
     toApp(request, response, path, { ...frameDocument, noStore: true });
-  } else if (path.startsWith('/ui/assets/') && frameAssets.policy !== undefined) {
-    toApp(request, response, path, { policy: frameAssets.policy, referrer: frameAssets.referrer });
+  } else if (
+    path.startsWith('/ui/assets/') &&
+    frameAssets.policy !== undefined
+  ) {
+    toApp(request, response, path, {
+      policy: frameAssets.policy,
+      referrer: frameAssets.referrer,
+    });
   } else {
     notFound(response);
   }
@@ -352,17 +402,27 @@ const challengeHost = createServer((request, response) => {
  */
 const client = createServer((request, response) => {
   const denied =
-    new URL(request.url ?? '/', `http://${HOST}`).searchParams.get('error') === 'access_denied';
+    new URL(request.url ?? '/', `http://${HOST}`).searchParams.get('error') ===
+    'access_denied';
   response.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': "default-src 'none'",
   });
   response.end(
     `<!DOCTYPE html><html lang="en"><title>Example client</title><h1>${
-      denied ? 'The example client was denied access' : 'Signed in to the example client'
+      denied
+        ? 'The example client was denied access'
+        : 'Signed in to the example client'
     }</h1></html>`
   );
 });
+
+// A replay's engine is far away and keeps its connections between walks. Node
+// closes an idle one after some seconds, and a request sent before the engine
+// hears of it is lost, so these stay open for longer than a walk takes.
+const IDLE_LIMIT = 10 * 60_000;
+for (const server of [api, front, client, challengeHost])
+  server.keepAliveTimeout = IDLE_LIMIT;
 
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);

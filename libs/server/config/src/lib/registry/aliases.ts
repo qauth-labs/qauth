@@ -56,7 +56,10 @@ function isSet(value: string | undefined): value is string {
  *
  * @throws KeyAliasConflictError when an old and a current name disagree
  */
-export function applyKeyAliases(rawEnv: RawEnv, registry: readonly ConfigKey[]): AliasedEnv {
+export function applyKeyAliases(
+  rawEnv: RawEnv,
+  registry: readonly ConfigKey[]
+): AliasedEnv {
   const env: Record<string, string | undefined> = { ...rawEnv };
   const deprecations: EnvDeprecationWarning[] = [];
   const sources = new Map<string, string>();

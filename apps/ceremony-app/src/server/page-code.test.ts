@@ -1,12 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { otherOrigins, readPage } from '../testing/page-code';
-import { createTestApp, INTERACTION_ID, json, REALM_ORIGIN } from '../testing/render';
+import {
+  createTestApp,
+  INTERACTION_ID,
+  json,
+  REALM_ORIGIN,
+} from '../testing/render';
 
 // Vitest builds no stylesheet and reads a CSS import as an empty string, so
 // the pages get the URL the build gives it: a file under /ui/assets/ named by
 // a hash of its content.
-vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/ui/assets/app-T3sTHa5h.css' }));
+vi.mock('../styles/stylesheet', () => ({
+  STYLESHEET_URL: '/ui/assets/app-T3sTHa5h.css',
+}));
 // Every script URL the pages can name, so a screen's start page renders rather than failing on
 // the mock (and the check reads its scripts too).
 vi.mock('../enhance/scripts', () => ({
@@ -22,7 +29,10 @@ vi.mock('../enhance/scripts', () => ({
 // A screen, so a page with a step's form is read too (`testing/screens.tsx`).
 vi.mock('../screens/registry', async () => {
   const { TEST_SCREENS } = await import('../testing/screens');
-  return { SCREENS: TEST_SCREENS, screenFor: (step: string) => TEST_SCREENS.get(step) };
+  return {
+    SCREENS: TEST_SCREENS,
+    screenFor: (step: string) => TEST_SCREENS.get(step),
+  };
 });
 
 /**
@@ -59,7 +69,8 @@ const PAGES: ReadonlyArray<{
   {
     name: 'the start page of a realm with dark mode off',
     path: `/ui/interaction/${INTERACTION_ID}`,
-    answer: () => json(200, { ...STEP, brand: { font: 'system', darkMode: 'disabled' } }),
+    answer: () =>
+      json(200, { ...STEP, brand: { font: 'system', darkMode: 'disabled' } }),
   },
   { name: 'an ended interaction', path: `/ui/interaction/${INTERACTION_ID}` },
   {
@@ -95,7 +106,9 @@ describe('the server-rendered HTML', () => {
     it(`of ${name} holds no inline code and nothing of another origin`, async () => {
       const app = createTestApp(answer);
       const response = await app.fetch(path, headers ? { headers } : undefined);
-      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(response.headers.get('content-type')).toBe(
+        'text/html; charset=utf-8'
+      );
       const page = readPage(await response.text());
 
       expect(page.scripts).toEqual([]);
@@ -110,7 +123,10 @@ describe('the server-rendered HTML', () => {
         url: expect.stringMatching(/^\/ui\/assets\/[^/]+\.css$/),
       });
       const scripts = page.urls.filter(({ at }) => at.startsWith('script'));
-      expect(scripts[0]).toEqual({ at: 'script[src]', url: '/ui/assets/theme-T3sTHa5h.js' });
+      expect(scripts[0]).toEqual({
+        at: 'script[src]',
+        url: '/ui/assets/theme-T3sTHa5h.js',
+      });
       for (const script of scripts) {
         expect(script).toEqual({
           at: 'script[src]',

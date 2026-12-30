@@ -246,7 +246,9 @@
             "iss": "https://auth.example.com",
             "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
             "interaction_type_required": "urn:qauth:ia:email_code:v1-rc.0",
-            "qauth_interaction_types_offered": ["urn:qauth:ia:email_code:v1-rc.0"],
+            "qauth_interaction_types_offered": [
+              "urn:qauth:ia:email_code:v1-rc.0"
+            ],
             "qauth_interaction_params": {
               "urn:qauth:ia:email_code:v1-rc.0": {
                 "purpose": "verify_account",
@@ -317,7 +319,9 @@
             "iss": "https://auth.example.com",
             "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
             "interaction_type_required": "urn:qauth:ia:new_password:v1-rc.0",
-            "qauth_interaction_types_offered": ["urn:qauth:ia:new_password:v1-rc.0"],
+            "qauth_interaction_types_offered": [
+              "urn:qauth:ia:new_password:v1-rc.0"
+            ],
             "qauth_interaction_params": {
               "urn:qauth:ia:new_password:v1-rc.0": {
                 "purpose": "reset",
@@ -373,7 +377,9 @@
             "iss": "https://auth.example.com",
             "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
             "interaction_type_required": "urn:qauth:ia:password_reset:v1-rc.0",
-            "qauth_interaction_types_offered": ["urn:qauth:ia:password_reset:v1-rc.0"],
+            "qauth_interaction_types_offered": [
+              "urn:qauth:ia:password_reset:v1-rc.0"
+            ],
             "qauth_interaction_params": {
               "urn:qauth:ia:password_reset:v1-rc.0": {}
             }
@@ -501,7 +507,9 @@
             "iss": "https://auth.example.com",
             "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
             "interaction_type_required": "urn:qauth:ia:webauthn_get:v1-rc.0",
-            "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_get:v1-rc.0"],
+            "qauth_interaction_types_offered": [
+              "urn:qauth:ia:webauthn_get:v1-rc.0"
+            ],
             "qauth_interaction_params": {
               "urn:qauth:ia:webauthn_get:v1-rc.0": {
                 "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
@@ -624,7 +632,9 @@
             "iss": "https://auth.example.com",
             "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
             "interaction_type_required": "urn:qauth:ia:webauthn_create:v1-rc.0",
-            "qauth_interaction_types_offered": ["urn:qauth:ia:webauthn_create:v1-rc.0"],
+            "qauth_interaction_types_offered": [
+              "urn:qauth:ia:webauthn_create:v1-rc.0"
+            ],
             "qauth_interaction_params": {
               "urn:qauth:ia:webauthn_create:v1-rc.0": {
                 "optional": true,
@@ -2086,7 +2096,10 @@
       "expected": {
         "interaction": {
           "step": "urn:qauth:ia:wallet_presentation:v1-rc.0",
-          "alternatives": ["urn:qauth:ia:wallet:v1-rc.0", "urn:qauth:ia:sign_in:v1-rc.0"],
+          "alternatives": [
+            "urn:qauth:ia:wallet:v1-rc.0",
+            "urn:qauth:ia:sign_in:v1-rc.0"
+          ],
           "params": {
             "urn:qauth:ia:wallet_presentation:v1-rc.0": {
               "purpose": "sign_in",

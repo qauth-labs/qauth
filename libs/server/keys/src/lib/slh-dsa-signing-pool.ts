@@ -1,4 +1,8 @@
-import { createPrivateKey, type JsonWebKeyInput, type KeyObject } from 'node:crypto';
+import {
+  createPrivateKey,
+  type JsonWebKeyInput,
+  type KeyObject,
+} from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 
 import { SLH_DSA_LENGTHS, SlhDsaKey } from '@qauth-labs/core-crypto';
@@ -188,9 +192,12 @@ interface ThreadAnswer {
  * @throws TypeError when `threads`, `queuePerThread` or `maxWaitMs` is not a
  *   whole number from 1 up
  */
-export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhDsaSigningPool {
+export function createSlhDsaSigningPool(
+  options: SlhDsaSigningPoolOptions
+): SlhDsaSigningPool {
   const { threads } = options;
-  const queuePerThread = options.queuePerThread ?? DEFAULT_SLH_DSA_QUEUE_PER_THREAD;
+  const queuePerThread =
+    options.queuePerThread ?? DEFAULT_SLH_DSA_QUEUE_PER_THREAD;
   const maxWaitMs = options.maxWaitMs ?? DEFAULT_SLH_DSA_MAX_WAIT_MS;
   for (const [name, value] of [
     ['threads', threads],
@@ -198,7 +205,9 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     ['maxWaitMs', maxWaitMs],
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 1) {
-      throw new TypeError(`The SLH-DSA signing pool's ${name} is a whole number from 1 up`);
+      throw new TypeError(
+        `The SLH-DSA signing pool's ${name} is a whole number from 1 up`
+      );
     }
   }
   const capacityPerRealm = threads * queuePerThread;
@@ -208,9 +217,11 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
    * each caller's realms in theirs. No empty queue is kept.
    */
   const queues = new Map<string, Map<string, Job[]>>();
-  const queueOf = (realmId: string, caller: string) => queues.get(caller)?.get(realmId);
+  const queueOf = (realmId: string, caller: string) =>
+    queues.get(caller)?.get(realmId);
   /** The signatures `caller` has queued for the realm. */
-  const waiting = (realmId: string, caller: string) => queueOf(realmId, caller)?.length ?? 0;
+  const waiting = (realmId: string, caller: string) =>
+    queueOf(realmId, caller)?.length ?? 0;
   /** Drop the caller's queue for the realm once it is empty, and the caller with its last one. */
   const dropEmpty = (realmId: string, caller: string) => {
     if (waiting(realmId, caller) > 0) return;
@@ -243,7 +254,8 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
 
   /** Refuses when the pool is closing or the caller's queue for the realm is full. */
   const assertRoom = (realmId: string, caller: string): void => {
-    if (closing || waiting(realmId, caller) >= capacityPerRealm) refuse(realmId, caller);
+    if (closing || waiting(realmId, caller) >= capacityPerRealm)
+      refuse(realmId, caller);
   };
 
   /** A queued signature past its deadline: out of its queue, and refused. */
@@ -283,7 +295,9 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
       key: {
         kty: 'AKP',
         alg: key.alg,
-        pub: Buffer.from(material.subarray(material.length - half)).toString('base64url'),
+        pub: Buffer.from(material.subarray(material.length - half)).toString(
+          'base64url'
+        ),
         priv: Buffer.from(material).toString('base64url'),
       },
       format: 'jwk',
@@ -314,7 +328,9 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     worker.on('error', (error: unknown) =>
       fail(thread, error instanceof Error ? error : new Error(String(error)))
     );
-    worker.on('exit', (code) => fail(thread, new Error(`The signing thread exited (${code})`)));
+    worker.on('exit', (code) =>
+      fail(thread, new Error(`The signing thread exited (${code})`))
+    );
     return thread;
   };
 
@@ -326,7 +342,9 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     const { job } = thread;
     thread.job = undefined;
     if (job !== undefined) {
-      job.reject(new Error('The SLH-DSA signing thread failed', { cause: error }));
+      job.reject(
+        new Error('The SLH-DSA signing thread failed', { cause: error })
+      );
     }
     void thread.worker.terminate().catch(() => undefined);
     dispatch();
@@ -335,7 +353,12 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
   const settle = (thread: Thread, answer: ThreadAnswer) => {
     const { job } = thread;
     if (job === undefined || answer.id !== job.id) {
-      fail(thread, new Error('The signing thread answered a signature it was not asked for'));
+      fail(
+        thread,
+        new Error(
+          'The signing thread answered a signature it was not asked for'
+        )
+      );
       return;
     }
     thread.job = undefined;
@@ -361,7 +384,10 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
     while (queued > 0) {
       const thread = idle();
       if (thread === undefined) break;
-      const [caller, realms] = queues.entries().next().value as [string, Map<string, Job[]>];
+      const [caller, realms] = queues.entries().next().value as [
+        string,
+        Map<string, Job[]>,
+      ];
       const [realmId, jobs] = realms.entries().next().value as [string, Job[]];
       const job = jobs.shift() as Job;
       queued -= 1;
@@ -375,9 +401,17 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
       thread.job = job;
       // Held open while it signs, so a caller that waits for it is not cut off.
       thread.worker.ref();
-      thread.worker.postMessage({ id: job.id, key: job.key, message: job.message });
+      thread.worker.postMessage({
+        id: job.id,
+        key: job.key,
+        message: job.message,
+      });
     }
-    if (closing && queued === 0 && pool.every((thread) => thread.job === undefined)) {
+    if (
+      closing &&
+      queued === 0 &&
+      pool.every((thread) => thread.job === undefined)
+    ) {
       drained?.();
     }
   };
@@ -395,7 +429,9 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
       caller = 'local'
     ): Promise<Uint8Array> {
       if (!(key instanceof SlhDsaKey) || key.kind !== 'private') {
-        return Promise.reject(new TypeError('The SLH-DSA signing pool signs with a private key'));
+        return Promise.reject(
+          new TypeError('The SLH-DSA signing pool signs with a private key')
+        );
       }
       let keyObject: KeyObject;
       try {
@@ -447,7 +483,9 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
         dispatch();
       }).then(async () => {
         const threadsLeft = pool.splice(0);
-        await Promise.all(threadsLeft.map((thread) => thread.worker.terminate()));
+        await Promise.all(
+          threadsLeft.map((thread) => thread.worker.terminate())
+        );
       });
       return closed;
     },

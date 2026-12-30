@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import {
   createRepositoryAccountDirectory,
+  type RecoveryCodeSet,
+  RecoveryCodesNotAdmittedError,
   type RepositoryRecoveryCodes,
   type TotpCredentials,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
@@ -18,7 +20,7 @@ import type { EngineMailer } from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
 import { createServerLadderParts } from './password-attempts';
-import { emitUserEvent } from './user-events';
+import { emitUserEvent, type EventTransaction } from './user-events';
 
 /**
  * THE AUTHENTICATOR APP AND THE RECOVERY CODES OF AN ACCOUNT (#844, #1109;
@@ -66,9 +68,12 @@ export const TOTP_ENROLMENT_RETRY_SECONDS = 5;
 /** The ports the account API's changes of these factors use. */
 export interface AccountFactors {
   readonly totp: TotpCredentials;
-  readonly recoveryCodes: RepositoryRecoveryCodes;
+  readonly recoveryCodes: RepositoryRecoveryCodes<EventTransaction>;
   /** Run `work` as `request`'s: a binding's event carries its trace id and client. */
-  readonly forRequest: <T>(request: FastifyRequest, work: () => Promise<T>) => Promise<T>;
+  readonly forRequest: <T>(
+    request: FastifyRequest,
+    work: () => Promise<T>
+  ) => Promise<T>;
   /** The account as the sign-in engine reads it: claimed, its address, its factors. */
   readonly accounts: ReturnType<typeof createRepositoryAccountDirectory>;
 }
@@ -83,10 +88,13 @@ export function createAccountFactors(
   mailer: EngineMailer
 ): AccountFactors {
   const requests = new AsyncLocalStorage<FastifyRequest>();
-  const ladder = createServerLadderParts(fastify, { notices: mailer.passwordDisabledNotices });
+  const ladder = createServerLadderParts(fastify, {
+    notices: mailer.passwordDisabledNotices,
+  });
   const realmOf = async (realmId: string) => {
     const realm = await fastify.repositories.realms.findById(realmId);
-    if (realm === undefined) throw new Error('a notice for a realm that does not exist');
+    if (realm === undefined)
+      throw new Error('a notice for a realm that does not exist');
     return realm;
   };
   const { totp, recoveryCodes } = createServerFactorPorts(fastify, {
@@ -131,7 +139,10 @@ export function createAccountFactors(
 
 /** A store the enrolment needs could not be reached: 503, with `Retry-After`. */
 function enrolmentStoreUnavailable(fastify: FastifyInstance, cause: unknown) {
-  fastify.log.error({ err: cause }, 'the authenticator app enrolment store could not be reached');
+  fastify.log.error(
+    { err: cause },
+    'the authenticator app enrolment store could not be reached'
+  );
   return new TemporarilyUnavailableError(TOTP_ENROLMENT_RETRY_SECONDS, {
     reason: 'authenticator app enrolment unavailable',
   });
@@ -154,9 +165,12 @@ function heldEnrolmentOf(raw: string | null): HeldEnrolment | undefined {
   } catch {
     return undefined;
   }
-  const { sealed, expiresAt } = (parsed ?? {}) as Partial<Record<keyof HeldEnrolment, unknown>>;
+  const { sealed, expiresAt } = (parsed ?? {}) as Partial<
+    Record<keyof HeldEnrolment, unknown>
+  >;
   if (typeof sealed !== 'string' || sealed.length === 0) return undefined;
-  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt)) return undefined;
+  if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt))
+    return undefined;
   return { sealed, expiresAt };
 }
 
@@ -182,7 +196,10 @@ export type TotpEnrolmentStart =
    * The account holds an authenticator app already, is unclaimed, or has no
    * address an authenticator app could show beside the code.
    */
-  | { readonly kind: 'conflict'; readonly reason: 'bound' | 'unclaimed' | 'no_address' };
+  | {
+      readonly kind: 'conflict';
+      readonly reason: 'bound' | 'unclaimed' | 'no_address';
+    };
 
 /**
  * Start an authenticator-app enrolment for the account
@@ -226,7 +243,11 @@ export async function startTotpEnrolment(
   // A binding this sign-in would make new must have a session to name it:
   // refused now, before the person scans a secret that could not bind.
   await bindingOfToken(request, realmId, userId, now);
-  const started = await factors.totp.start({ realmId, userId, identifier: label });
+  const started = await factors.totp.start({
+    realmId,
+    userId,
+    identifier: label,
+  });
   const expiresAt = now + TOTP_ENROLMENT_LIFETIME_MS;
   const held: HeldEnrolment = { sealed: started.sealed, expiresAt };
   try {
@@ -301,7 +322,12 @@ export async function confirmTotpEnrolment(
   }
   const held = heldEnrolmentOf(raw);
   if (held === undefined || held.expiresAt <= now) return { kind: 'not_found' };
-  const checked = await factors.totp.check({ realmId, userId, sealed: held.sealed, code });
+  const checked = await factors.totp.check({
+    realmId,
+    userId,
+    sealed: held.sealed,
+    code,
+  });
   if (checked.kind !== 'valid') return { kind: 'invalid_code' };
   // Read before the enrolment is taken, so a read that fails leaves it to
   // confirm again. The account as it is now: an app bound meanwhile voids
@@ -337,7 +363,12 @@ export async function confirmTotpEnrolment(
   // one was named on the token's session in the binding's transaction.
   if (binding.kind !== 'bound') return { kind: 'not_found' };
   const enabledAt = Date.now();
-  const recoveryCodes = await firstRecoveryCodes(fastify, request, factors, owner);
+  const recoveryCodes = await firstRecoveryCodes(
+    fastify,
+    request,
+    factors,
+    owner
+  );
   return {
     kind: 'bound',
     enabledAt,
@@ -361,7 +392,8 @@ async function bindingOfToken(
   now: number
 ): Promise<{ readonly isNew: boolean }> {
   const claims = request.jwtPayload;
-  if (claims === undefined) throw new Error('an account change without its token');
+  if (claims === undefined)
+    throw new Error('an account change without its token');
   const credentials = await accountCredentials(request.server, realmId, userId);
   const session = await tokenSessionOf(request, claims, realmId, now);
   const isNew = bindsNewFactor(
@@ -370,7 +402,11 @@ async function bindingOfToken(
     realmId,
     now
   );
-  if (isNew && session === undefined && !(await namesSignIn(request, realmId, userId))) {
+  if (
+    isNew &&
+    session === undefined &&
+    !(await namesSignIn(request, realmId, userId))
+  ) {
     throw new InsufficientUserAuthenticationError(0);
   }
   return { isNew };
@@ -388,7 +424,10 @@ async function rebindsLostFactor(
 ): Promise<boolean> {
   const claims = request.jwtPayload;
   if (claims === undefined) return false;
-  return (await tokenSessionOf(request, claims, realmId, now))?.recoveryCodeUsed === true;
+  return (
+    (await tokenSessionOf(request, claims, realmId, now))?.recoveryCodeUsed ===
+    true
+  );
 }
 
 /**
@@ -402,8 +441,12 @@ async function namesSignIn(
   userId: string
 ): Promise<boolean> {
   const { sid, authTime } = request.jwtPayload ?? {};
-  if (typeof sid !== 'string' || sid.length === 0 || authTime === undefined) return false;
-  const session = await request.server.repositories.sessions.findById(realmId, sid);
+  if (typeof sid !== 'string' || sid.length === 0 || authTime === undefined)
+    return false;
+  const session = await request.server.repositories.sessions.findById(
+    realmId,
+    sid
+  );
   return (
     session !== undefined &&
     // A logout-only session (#1144) is no sign-in.
@@ -429,9 +472,11 @@ async function firstRecoveryCodes(
   try {
     const status = await factors.recoveryCodes.status(account);
     if (status.issued && status.confirmed) return undefined;
-    const set = await factors.forRequest(request, () => factors.recoveryCodes.issue(account));
+    const set = await factors.forRequest(request, () =>
+      factors.recoveryCodes.issue(account)
+    );
     // A sign-in showed and confirmed one meanwhile: that set stands.
-    if (set === null) return undefined;
+    if (set === null || set === 'reset_since') return undefined;
     return await answeredSet(fastify, factors, owner, set);
   } catch (error) {
     fastify.log.error(
@@ -454,9 +499,16 @@ async function answeredSet(
   set: { readonly codes: readonly string[]; readonly setId: string }
 ): Promise<IssuedRecoveryCodes | undefined> {
   const { realmId, userId } = owner;
-  const confirmed = await factors.recoveryCodes.confirm({ realmId, userId, setId: set.setId });
+  const confirmed = await factors.recoveryCodes.confirm({
+    realmId,
+    userId,
+    setId: set.setId,
+  });
   if (!confirmed) return undefined;
-  const current = await fastify.repositories.userRecoveryCodes.currentSet(realmId, userId);
+  const current = await fastify.repositories.userRecoveryCodes.currentSet(
+    realmId,
+    userId
+  );
   if (current === undefined) return undefined;
   return { codes: set.codes, issuedAt: current.issuedAt };
 }
@@ -477,54 +529,106 @@ export async function readRecoveryCodeSummary(
   realmId: string,
   userId: string
 ): Promise<RecoveryCodeSummary> {
-  const set = await fastify.repositories.userRecoveryCodes.currentSet(realmId, userId);
+  const set = await fastify.repositories.userRecoveryCodes.currentSet(
+    realmId,
+    userId
+  );
   return set === undefined
     ? { remaining: 0, issuedAt: null }
     : { remaining: set.unused, issuedAt: set.issuedAt };
 }
 
+/** A credential row of an account, as the repository reads it. */
+type UserCredential = Awaited<
+  ReturnType<
+    FastifyInstance['repositories']['userCredentials']['findAllByUserId']
+  >
+>[number];
+
 /** The ports a regeneration uses: the hosted page's engines, or the account API's. */
 export interface RecoveryCodePorts {
-  readonly recoveryCodes: Pick<RepositoryRecoveryCodes, 'regenerate'>;
-  readonly forRequest: <T>(request: FastifyRequest, work: () => Promise<T>) => Promise<T>;
+  readonly recoveryCodes: Pick<
+    RepositoryRecoveryCodes<EventTransaction>,
+    'regenerate'
+  >;
+  readonly forRequest: <T>(
+    request: FastifyRequest,
+    work: () => Promise<T>
+  ) => Promise<T>;
 }
 
 /** What a regeneration did. */
 export type RecoveryCodesResult =
-  | { readonly kind: 'issued'; readonly codes: readonly string[]; readonly setId: string }
+  | {
+      readonly kind: 'issued';
+      readonly codes: readonly string[];
+      readonly setId: string;
+    }
   /** The account holds no second factor and no passkey: a set would stand in for nothing. */
   | { readonly kind: 'conflict' };
 
 /**
  * Issue a new set of recovery codes (`account.recoveryCodes.regenerate`),
  * returned once: every code of the old set stops working, and the notice
- * goes out. The caller has checked a fresh sign-in with the strongest factor
+ * goes out. Whether the account may have one is decided in the transaction
+ * that writes the set, under the lock of the account's row and on the
+ * credentials it holds there: that it holds a second factor or a passkey, and
+ * `admit`, which throws to refuse. Both are asked before too, so a refusal
+ * costs no hashing. The caller has checked a fresh sign-in with the strongest factor
  * (and, on the page, the CSRF token), and answers the codes with
  * `Cache-Control: no-store`. The store writes the set itself, so
  * `user.recovery_codes_regenerated` is recorded right after it, naming the
  * client the change came through; a record that fails is logged, and the
  * codes are still answered: the old set is gone either way.
  *
- * The store keeps its own transaction, so the event cannot commit with the
- * set. The two-admin rule's record (#521) is written first, outside the
- * logged failure: a new set stops an admin approving for 7 days, and a record
- * that fails refuses the regeneration rather than leave the admin eligible.
+ * The two-admin rule's record (#521) commits with the set: a new set stops an
+ * admin approving for 7 days, and a record that fails refuses the
+ * regeneration rather than leave the admin eligible.
  */
 export async function regenerateRecoveryCodes(
   fastify: FastifyInstance,
   request: FastifyRequest,
   ports: RecoveryCodePorts,
-  owner: AccountOwner
+  owner: AccountOwner,
+  admit: (held: readonly UserCredential[]) => void = () => undefined
 ): Promise<RecoveryCodesResult> {
   const { realmId, userId } = owner;
-  const held = (await fastify.repositories.userCredentials.findAllByUserId(userId)).filter(
-    (row) => row.realmId === realmId
-  );
-  if (!held.some(isSecondFactor)) return { kind: 'conflict' };
-  await recordAdminSecurityChange(fastify, { realmId, accountId: userId }, 'credentials');
-  const set = await ports.forRequest(request, () =>
-    ports.recoveryCodes.regenerate({ realmId, userId })
-  );
+  const admitted = async (tx?: EventTransaction): Promise<boolean> => {
+    const held = (
+      await fastify.repositories.userCredentials.findAllByUserId(userId, tx)
+    ).filter((row) => row.realmId === realmId);
+    if (!held.some(isSecondFactor)) return false;
+    admit(held);
+    return true;
+  };
+  if (!(await admitted())) return { kind: 'conflict' };
+  let set: RecoveryCodeSet;
+  try {
+    set = await ports.forRequest(request, () =>
+      ports.recoveryCodes.regenerate({ realmId, userId }, async (tx) => {
+        if (
+          !(await fastify.repositories.userCredentials.lockUser(
+            realmId,
+            userId,
+            tx
+          ))
+        )
+          return false;
+        if (!(await admitted(tx))) return false;
+        await recordAdminSecurityChange(
+          fastify,
+          { realmId, accountId: userId },
+          'credentials',
+          tx
+        );
+        return true;
+      })
+    );
+  } catch (error) {
+    if (error instanceof RecoveryCodesNotAdmittedError)
+      return { kind: 'conflict' };
+    throw error;
+  }
   try {
     await emitUserEvent(
       request,
@@ -533,7 +637,10 @@ export async function regenerateRecoveryCodes(
       { realmId, userId, clientId: owner.clientId ?? null, actor: 'user' }
     );
   } catch (error) {
-    fastify.log.error({ err: error, realmId }, 'recovery codes were regenerated, but not recorded');
+    fastify.log.error(
+      { err: error, realmId },
+      'recovery codes were regenerated, but not recorded'
+    );
   }
   return { kind: 'issued', codes: set.codes, setId: set.setId };
 }
@@ -548,9 +655,16 @@ export async function regenerateAnsweredRecoveryCodes(
   fastify: FastifyInstance,
   request: FastifyRequest,
   factors: AccountFactors,
-  owner: AccountOwner
+  owner: AccountOwner,
+  admit?: (held: readonly UserCredential[]) => void
 ): Promise<IssuedRecoveryCodes | 'conflict'> {
-  const result = await regenerateRecoveryCodes(fastify, request, factors, owner);
+  const result = await regenerateRecoveryCodes(
+    fastify,
+    request,
+    factors,
+    owner,
+    admit
+  );
   if (result.kind === 'conflict') return 'conflict';
   return (await answeredSet(fastify, factors, owner, result)) ?? 'conflict';
 }

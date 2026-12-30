@@ -7,7 +7,11 @@ import {
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import { EVENT_TYPE_PATTERN, webhookTest } from '@qauth-labs/shared-events';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -16,10 +20,17 @@ import {
   MERGE_PATCH_MEDIA_TYPE,
   requireMergePatch,
 } from '../../api-conventions/conditional-requests';
-import { decodeCursor, encodeCursor, readPage } from '../../api-conventions/cursor';
+import {
+  decodeCursor,
+  encodeCursor,
+  readPage,
+} from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { emitUserEvent } from '../../helpers/user-events';
 import {
@@ -111,7 +122,10 @@ const DESCRIPTION_MAX_LENGTH = 500;
 const EVENT_TYPE_MAX_LENGTH = 255;
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const subscriptionParams = z.object({ realmId: pathIdSchema, subscriptionId: pathIdSchema });
+const subscriptionParams = z.object({
+  realmId: pathIdSchema,
+  subscriptionId: pathIdSchema,
+});
 const deliveryParams = z.object({
   realmId: pathIdSchema,
   subscriptionId: pathIdSchema,
@@ -144,7 +158,10 @@ const webhookUrlSchema = z
     try {
       url = new URL(value);
     } catch {
-      context.addIssue({ code: 'custom', message: 'url must be an absolute https URL' });
+      context.addIssue({
+        code: 'custom',
+        message: 'url must be an absolute https URL',
+      });
       return;
     }
     if (url.protocol !== 'https:') {
@@ -157,7 +174,10 @@ const webhookUrlSchema = z
       });
     }
     if (value.includes('#')) {
-      context.addIssue({ code: 'custom', message: 'url must not carry a fragment' });
+      context.addIssue({
+        code: 'custom',
+        message: 'url must not carry a fragment',
+      });
     }
     if (url.href.length > URL_MAX_LENGTH) {
       context.addIssue({
@@ -186,12 +206,17 @@ const descriptionSchema = z
     message:
       'description is too long to show an approver in full: an approval shows every value whole',
   })
-  .meta({ description: 'What the subscription is for, shown to admins and approvers.' });
+  .meta({
+    description: 'What the subscription is for, shown to admins and approvers.',
+  });
 
 const eventTypesSchema = z
   .union([
     z.literal(ALL_EVENT_TYPES),
-    z.array(z.string().min(1).max(EVENT_TYPE_MAX_LENGTH)).min(1).max(MAX_LISTED_EVENT_TYPES),
+    z
+      .array(z.string().min(1).max(EVENT_TYPE_MAX_LENGTH))
+      .min(1)
+      .max(MAX_LISTED_EVENT_TYPES),
   ])
   .meta({
     description:
@@ -220,8 +245,15 @@ export const webhookCreateBodySchema = z
     enabled: z.boolean().optional(),
   })
   .superRefine((body, context) => {
-    for (const problem of eventTypeProblems(body.eventTypes ?? ALL_EVENT_TYPES, body.categories)) {
-      context.addIssue({ code: 'custom', message: problem.message, path: pathOf(problem.pointer) });
+    for (const problem of eventTypeProblems(
+      body.eventTypes ?? ALL_EVENT_TYPES,
+      body.categories
+    )) {
+      context.addIssue({
+        code: 'custom',
+        message: problem.message,
+        path: pathOf(problem.pointer),
+      });
     }
   })
   .meta({ id: 'AdminWebhookSubscriptionCreateRequest' });
@@ -251,10 +283,15 @@ export const webhookPatchBodySchema = z
  */
 export const webhookRotateBodySchema = z
   .strictObject({
-    overlapSeconds: z.int().min(0).max(MAX_SECRET_OVERLAP_SECONDS).optional().meta({
-      description:
-        'How long the old secret keeps signing beside the new one, in seconds: 86400 (24 hours) when left out, at most 604800 (7 days); 0 stops it now, as after a leak. A signer node reads a subscription’s keys again within a minute, so the change reaches every delivery within that minute.',
-    }),
+    overlapSeconds: z
+      .int()
+      .min(0)
+      .max(MAX_SECRET_OVERLAP_SECONDS)
+      .optional()
+      .meta({
+        description:
+          'How long the old secret keeps signing beside the new one, in seconds: 86400 (24 hours) when left out, at most 604800 (7 days); 0 stops it now, as after a leak. A signer node reads a subscription’s keys again within a minute, so the change reaches every delivery within that minute.',
+      }),
   })
   .nullable()
   .optional()
@@ -269,11 +306,10 @@ const deleteBody = z.strictObject({}).nullable().optional().meta({
   description: 'No body, or an empty object.',
 });
 
-const testBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminWebhookTestRequest', description: 'No body, or an empty object.' });
+const testBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminWebhookTestRequest',
+  description: 'No body, or an empty object.',
+});
 
 const testQueuedSchema = z
   .object({
@@ -284,7 +320,9 @@ const testQueuedSchema = z
   })
   .meta({ id: 'AdminWebhookTestQueued' });
 
-const subscriptionPageSchema = pageSchema(adminWebhookSubscriptionReadSchema).meta({
+const subscriptionPageSchema = pageSchema(
+  adminWebhookSubscriptionReadSchema
+).meta({
   id: 'AdminWebhookSubscriptionPage',
 });
 
@@ -299,7 +337,10 @@ export const webhookDeliveryQuerySchema = pageQuerySchema.extend({
     .describe(
       'Only deliveries that stand so now: `pending` while attempts remain, `delivered`, or `failed` for good.'
     ),
-  eventType: repeated(z.string().regex(EVENT_TYPE_PATTERN), EVENT_TYPE_FILTER_MAX)
+  eventType: repeated(
+    z.string().regex(EVENT_TYPE_PATTERN),
+    EVENT_TYPE_FILTER_MAX
+  )
     .optional()
     .describe(
       'Only deliveries of events of this type, `urn:qauth:event:<name>:v<N>`. Repeat the parameter to read several types.'
@@ -310,19 +351,21 @@ const deliveryPageSchema = pageSchema(adminWebhookDeliverySchema).meta({
   id: 'AdminWebhookDeliveryPage',
 });
 
-const redeliverBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminWebhookRedeliverRequest', description: 'No body, or an empty object.' });
+const redeliverBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminWebhookRedeliverRequest',
+  description: 'No body, or an empty object.',
+});
 
 const redeliveryQueuedSchema = z
   .object({
     deliveryId: z.uuid().meta({ description: 'The delivery, pending again.' }),
     eventId: z.uuid().meta({
-      description: 'Its event: the webhook-id of every attempt, the same as before.',
+      description:
+        'Its event: the webhook-id of every attempt, the same as before.',
     }),
-    nextAttemptAt: z.iso.datetime().meta({ description: 'When its first attempt is due.' }),
+    nextAttemptAt: z.iso
+      .datetime()
+      .meta({ description: 'When its first attempt is due.' }),
   })
   .meta({ id: 'AdminWebhookRedeliveryQueued' });
 
@@ -331,11 +374,15 @@ const etagOf = (subscription: AdminWebhookSubscription): string =>
   `"${adminWebhookSubscriptionVersion(subscription)}"`;
 
 /** The stored event types of `settings`: `null` for all. */
-const storedEventTypes = (eventTypes: WebhookSettings['eventTypes']): string[] | null =>
-  eventTypes === ALL_EVENT_TYPES ? null : [...eventTypes];
+const storedEventTypes = (
+  eventTypes: WebhookSettings['eventTypes']
+): string[] | null => (eventTypes === ALL_EVENT_TYPES ? null : [...eventTypes]);
 
 /** The signer's custody of the subscriptions' secrets on this process, or 503 when it holds no KEK. */
-function secretCustody(request: FastifyRequest, operationId: string): WebhookSecrets {
+function secretCustody(
+  request: FastifyRequest,
+  operationId: string
+): WebhookSecrets {
   const secrets = request.server.webhookSecrets;
   if (secrets === null || secrets === undefined) {
     throw new TemporarilyUnavailableError(60, {
@@ -352,12 +399,14 @@ async function lockedSubscription(
   realmId: string,
   subscriptionId: string
 ): Promise<WebhookSubscriptionRecord> {
-  const row = await request.server.repositories.webhookSubscriptions.findByIdForUpdate(
-    realmId,
-    subscriptionId,
-    adminTransaction(request)
-  );
-  if (row === undefined) throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, subscriptionId);
+  const row =
+    await request.server.repositories.webhookSubscriptions.findByIdForUpdate(
+      realmId,
+      subscriptionId,
+      adminTransaction(request)
+    );
+  if (row === undefined)
+    throw new NotFoundError(WEBHOOK_SUBSCRIPTION_ENTITY, subscriptionId);
   return row;
 }
 
@@ -370,10 +419,16 @@ async function classifiedSubscription(
   operationId: string,
   realmId: string,
   subscriptionId: string
-): Promise<{ readonly row: WebhookSubscriptionRecord; readonly state: AdminWebhookSubscription }> {
+): Promise<{
+  readonly row: WebhookSubscriptionRecord;
+  readonly state: AdminWebhookSubscription;
+}> {
   const row = await lockedSubscription(request, realmId, subscriptionId);
   const state = adminWebhookSubscriptionOf(row);
-  if (adminWebhookSubscriptionVersion(state) !== requestClassification(request).stateVersion) {
+  if (
+    adminWebhookSubscriptionVersion(state) !==
+    requestClassification(request).stateVersion
+  ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
   return { row, state };
@@ -386,7 +441,10 @@ interface ListedSubscription {
 }
 
 /** The webhook operations, by their key in {@link WEBHOOK_OPERATION_IDS}. */
-type WebhookOperations = Record<keyof typeof WEBHOOK_OPERATION_IDS, AdminOperation>;
+type WebhookOperations = Record<
+  keyof typeof WEBHOOK_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The webhook operations in the pipeline's registry, or `undefined` when it
@@ -396,7 +454,9 @@ type WebhookOperations = Record<keyof typeof WEBHOOK_OPERATION_IDS, AdminOperati
  *
  * @throws {Error} when it holds some and not the others
  */
-function webhookOperations(fastify: FastifyInstance): WebhookOperations | undefined {
+function webhookOperations(
+  fastify: FastifyInstance
+): WebhookOperations | undefined {
   const entries = Object.entries(WEBHOOK_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -405,7 +465,10 @@ function webhookOperations(fastify: FastifyInstance): WebhookOperations | undefi
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some webhook operations; it lacks ${missing
-        .map(([key]) => WEBHOOK_OPERATION_IDS[key as keyof typeof WEBHOOK_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            WEBHOOK_OPERATION_IDS[key as keyof typeof WEBHOOK_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -448,22 +511,30 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
           list: WEBHOOK_LIST,
           limit,
           cursor,
-          position: ({ row }: ListedSubscription) => ({ at: row.createdAt, id: row.id }),
+          position: ({ row }: ListedSubscription) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: ({ row, latest }: ListedSubscription) =>
-            adminWebhookSubscriptionReadOf(adminWebhookSubscriptionOf(row), latest),
+            adminWebhookSubscriptionReadOf(
+              adminWebhookSubscriptionOf(row),
+              latest
+            ),
         },
         async (keyset) => {
-          const rows = await request.server.repositories.webhookSubscriptions.pageByRealm(
-            realmId,
-            keyset,
-            tx
-          );
+          const rows =
+            await request.server.repositories.webhookSubscriptions.pageByRealm(
+              realmId,
+              keyset,
+              tx
+            );
           // One read for the page, not one a subscription.
-          const latest = await request.server.repositories.webhookSubscriptions.latestDeliveries(
-            realmId,
-            rows.map((row) => row.id),
-            tx
-          );
+          const latest =
+            await request.server.repositories.webhookSubscriptions.latestDeliveries(
+              realmId,
+              rows.map((row) => row.id),
+              tx
+            );
           return rows.map((row) => ({ row, latest: latest.get(row.id) }));
         }
       );
@@ -496,13 +567,19 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.subscriptionId,
         tx
       );
-      const latest = await request.server.repositories.webhookSubscriptions.latestDeliveries(
-        realmId,
-        [subscription.id],
-        tx
+      const latest =
+        await request.server.repositories.webhookSubscriptions.latestDeliveries(
+          realmId,
+          [subscription.id],
+          tx
+        );
+      reply
+        .header('etag', etagOf(subscription))
+        .header('cache-control', 'no-store');
+      return adminWebhookSubscriptionReadOf(
+        subscription,
+        latest.get(subscription.id)
       );
-      reply.header('etag', etagOf(subscription)).header('cache-control', 'no-store');
-      return adminWebhookSubscriptionReadOf(subscription, latest.get(subscription.id));
     }
   );
 
@@ -535,10 +612,11 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const settings = createSettingsOf(request.body);
 
       const tx = adminTransaction(request);
-      const held = await request.server.repositories.webhookSubscriptions.countForCreate(
-        realm.id,
-        tx
-      );
+      const held =
+        await request.server.repositories.webhookSubscriptions.countForCreate(
+          realm.id,
+          tx
+        );
       if (held >= MAX_WEBHOOK_SUBSCRIPTIONS) {
         throw new UnprocessableContentError(
           [
@@ -550,8 +628,13 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
           'The webhook subscription was refused.'
         );
       }
-      const id = await request.server.repositories.webhookSubscriptions.newId(tx);
-      const generated = await secrets.create({ realmId: realm.id, subscriptionId: id, tx });
+      const id =
+        await request.server.repositories.webhookSubscriptions.newId(tx);
+      const generated = await secrets.create({
+        realmId: realm.id,
+        subscriptionId: id,
+        tx,
+      });
       const row = await request.server.repositories.webhookSubscriptions.create(
         realm.id,
         {
@@ -571,7 +654,10 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       // The secret is in the change only to show that one was set: the
       // audit log masks it before it stores the diff.
       recordAdminChange(request, {
-        change: { before: null, after: { ...subscription, secret: generated.secret } },
+        change: {
+          before: null,
+          after: { ...subscription, secret: generated.secret },
+        },
         annotations: { secret: 'secret' },
       } as AdminChange);
       reply
@@ -630,22 +716,28 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
           : state.enabled
             ? DISABLED_BY_ADMIN
             : (row.disabledReason ?? DISABLED_BY_ADMIN);
-        const updated = await request.server.repositories.webhookSubscriptions.update(
-          realm.id,
-          row.id,
-          {
-            url: settings.url,
-            description: settings.description,
-            eventTypes: storedEventTypes(settings.eventTypes),
-            categories: [...settings.categories],
-            enabled: settings.enabled,
-            disabledReason,
-          },
-          { expectedVersion: row.version, resetFailures: settings.enabled && !state.enabled },
-          tx
-        );
+        const updated =
+          await request.server.repositories.webhookSubscriptions.update(
+            realm.id,
+            row.id,
+            {
+              url: settings.url,
+              description: settings.description,
+              eventTypes: storedEventTypes(settings.eventTypes),
+              categories: [...settings.categories],
+              enabled: settings.enabled,
+              disabledReason,
+            },
+            {
+              expectedVersion: row.version,
+              resetFailures: settings.enabled && !state.enabled,
+            },
+            tx
+          );
         if (updated === undefined) {
-          throw new PreconditionFailedError({ operation: operations.update.id });
+          throw new PreconditionFailedError({
+            operation: operations.update.id,
+          });
         }
         after = adminWebhookSubscriptionOf(updated);
       }
@@ -674,7 +766,9 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: deleteBody,
-        response: { 204: z.null().meta({ description: 'The subscription is deleted.' }) },
+        response: {
+          204: z.null().meta({ description: 'The subscription is deleted.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -688,13 +782,15 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.subscriptionId
       );
       await secrets.delete({ realmId, subscriptionId: row.id, tx });
-      const removed = await request.server.repositories.webhookSubscriptions.delete(
-        realmId,
-        row.id,
-        row.version,
-        tx
-      );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
+      const removed =
+        await request.server.repositories.webhookSubscriptions.delete(
+          realmId,
+          row.id,
+          row.version,
+          tx
+        );
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
       recordAdminChange(request, {
         change: { before: state, after: null },
         annotations: {},
@@ -724,7 +820,11 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const secrets = secretCustody(request, operations.rotateSecret.id);
       const tx = adminTransaction(request);
-      const row = await lockedSubscription(request, realmId, request.params.subscriptionId);
+      const row = await lockedSubscription(
+        request,
+        realmId,
+        request.params.subscriptionId
+      );
       const before = adminWebhookSubscriptionOf(row);
       const overlapSeconds = overlapSecondsOf(request.body);
       const rotated = await secrets.rotate({
@@ -733,16 +833,18 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         overlap: overlapSeconds > 0,
         tx,
       });
-      const updated = await request.server.repositories.webhookSubscriptions.recordSecretRotation(
-        realmId,
-        row.id,
-        {
-          secretRef: rotated.kid,
-          previousSecretExpiresAt: overlapSeconds > 0 ? Date.now() + overlapSeconds * 1000 : null,
-        },
-        row.version,
-        tx
-      );
+      const updated =
+        await request.server.repositories.webhookSubscriptions.recordSecretRotation(
+          realmId,
+          row.id,
+          {
+            secretRef: rotated.kid,
+            previousSecretExpiresAt:
+              overlapSeconds > 0 ? Date.now() + overlapSeconds * 1000 : null,
+          },
+          row.version,
+          tx
+        );
       // The row is locked since it was read: no other writer moved it.
       if (updated === undefined) {
         throw new Error('The webhook subscription changed under its own lock');
@@ -779,7 +881,11 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const caller = requestAdminCaller(request);
       const realmId = caller.targetRealm.id;
       const tx = adminTransaction(request);
-      const row = await lockedSubscription(request, realmId, request.params.subscriptionId);
+      const row = await lockedSubscription(
+        request,
+        realmId,
+        request.params.subscriptionId
+      );
       if (!row.enabled) throw new WebhookSubscriptionDisabledError();
       const eventId = await emitUserEvent(
         request,
@@ -792,16 +898,25 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
           actor: adminEventActor(caller),
         }
       );
-      const queued = await request.server.repositories.webhookSubscriptions.enqueueForEvent(tx, {
-        subscriptionId: row.id,
-        eventId,
-        now: Date.now(),
-      });
+      const queued =
+        await request.server.repositories.webhookSubscriptions.enqueueForEvent(
+          tx,
+          {
+            subscriptionId: row.id,
+            eventId,
+            now: Date.now(),
+          }
+        );
       if (!queued) {
-        throw new Error('The test event was not queued for its own subscription');
+        throw new Error(
+          'The test event was not queued for its own subscription'
+        );
       }
       recordAdminChange(request, {
-        change: { before: null, after: { subscription: row.id, event: eventId } },
+        change: {
+          before: null,
+          after: { subscription: row.id, event: eventId },
+        },
         annotations: {},
       } as AdminChange);
       reply.code(202).header('cache-control', 'no-store');
@@ -830,10 +945,16 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const tx = adminTransaction(request);
       const { subscriptionId } = request.params;
       // 404 for a subscription of another realm, as for one that does not exist.
-      await readWebhookSubscriptionState(request.server, realmId, subscriptionId, tx);
+      await readWebhookSubscriptionState(
+        request.server,
+        realmId,
+        subscriptionId,
+        tx
+      );
       const { limit, cursor, status, eventType } = request.query;
       const list = `${WEBHOOK_LIST}.${subscriptionId}.deliveries`;
-      const after = cursor === undefined ? undefined : decodeCursor(list, cursor);
+      const after =
+        cursor === undefined ? undefined : decodeCursor(list, cursor);
       const { deliveries, scannedTo } =
         await request.server.repositories.webhookSubscriptions.pageDeliveries(
           realmId,
@@ -883,11 +1004,19 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const tx = adminTransaction(request);
       const { subscriptionId, deliveryId } = request.params;
       const row = await lockedSubscription(request, realmId, subscriptionId);
-      if (!row.enabled) throw new WebhookSubscriptionDisabledError('send the delivery again');
+      if (!row.enabled)
+        throw new WebhookSubscriptionDisabledError('send the delivery again');
       const subscriptions = request.server.repositories.webhookSubscriptions;
-      const delivery = await subscriptions.findDelivery(realmId, row.id, deliveryId, tx);
-      if (delivery === undefined) throw new NotFoundError(WEBHOOK_DELIVERY_ENTITY, deliveryId);
-      if (delivery.status === 'pending') throw new WebhookDeliveryPendingError();
+      const delivery = await subscriptions.findDelivery(
+        realmId,
+        row.id,
+        deliveryId,
+        tx
+      );
+      if (delivery === undefined)
+        throw new NotFoundError(WEBHOOK_DELIVERY_ENTITY, deliveryId);
+      if (delivery.status === 'pending')
+        throw new WebhookDeliveryPendingError();
       const moved = await subscriptions.redeliver(tx, {
         realmId,
         subscriptionId: row.id,
@@ -898,8 +1027,16 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       if (moved === undefined) throw new WebhookDeliveryPendingError();
       recordAdminChange(request, {
         change: {
-          before: { subscription: row.id, delivery: delivery.id, status: delivery.status },
-          after: { subscription: row.id, delivery: delivery.id, status: 'pending' },
+          before: {
+            subscription: row.id,
+            delivery: delivery.id,
+            status: delivery.status,
+          },
+          after: {
+            subscription: row.id,
+            delivery: delivery.id,
+            status: 'pending',
+          },
         },
         annotations: {},
       } as AdminChange);

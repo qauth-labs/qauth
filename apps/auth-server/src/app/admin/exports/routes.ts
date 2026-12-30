@@ -9,13 +9,28 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
-import { MAX_IMPORT_CLIENTS, readImportState, TooManyClientsError } from '../imports/state';
+import {
+  MAX_IMPORT_CLIENTS,
+  readImportState,
+  TooManyClientsError,
+} from '../imports/state';
 import { pathIdSchema } from '../path-id';
-import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
+import {
+  ADMIN_SECURITY_SCHEME,
+  adminTransaction,
+  requestAdminCaller,
+} from '../pipeline';
 import { EXPORT_OPERATION_IDS } from './operations';
-import { exportRealmFile, realmFileDisposition, RealmFileExportError } from './realm-file';
+import {
+  exportRealmFile,
+  realmFileDisposition,
+  RealmFileExportError,
+} from './realm-file';
 
 /**
  * THE EXPORT ROUTE OF THE ADMIN API (ADR-018 §5, ADR-019 Decision 11,
@@ -103,10 +118,15 @@ export const exportRoutes: FastifyPluginAsync = async (fastify) => {
         );
         text = serializeRealmFile(exportRealmFile(state));
       } catch (error) {
-        if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
+        if (
+          error instanceof PolicySchemaVersionError &&
+          error.reason === 'newer'
+        ) {
           // A later release's policies, during a rolling upgrade: a node of
           // that release exports them.
-          throw new TemporarilyUnavailableError(30, { operation: EXPORT_OPERATION_IDS.export });
+          throw new TemporarilyUnavailableError(30, {
+            operation: EXPORT_OPERATION_IDS.export,
+          });
         }
         if (error instanceof TooManyClientsError) {
           throw new UnprocessableContentError(
@@ -115,7 +135,10 @@ export const exportRoutes: FastifyPluginAsync = async (fastify) => {
           );
         }
         if (error instanceof RealmFileExportError) {
-          throw new UnprocessableContentError(error.issues, REALM_NOT_EXPORTABLE_MESSAGE);
+          throw new UnprocessableContentError(
+            error.issues,
+            REALM_NOT_EXPORTABLE_MESSAGE
+          );
         }
         throw error;
       }

@@ -8,7 +8,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -66,9 +69,13 @@ import { requiredActionRoutes } from './required-action-routes';
  */
 
 /** The path of an account's verification, as the admin listener routes it. */
-const VERIFICATION_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId/verification';
+const VERIFICATION_PATH =
+  '/admin/v1-rc.0/realms/:realmId/users/:userId/verification';
 
-const verificationParams = z.object({ realmId: pathIdSchema, userId: pathIdSchema });
+const verificationParams = z.object({
+  realmId: pathIdSchema,
+  userId: pathIdSchema,
+});
 
 const verificationHeaders = z.looseObject({
   'if-match': z.string().meta({
@@ -83,13 +90,17 @@ const verificationHeaders = z.looseObject({
  * same, so the request an approval binds is the one the handler reads, and
  * `{}` is always the same body.
  */
-const verificationBody = z.strictObject({}).meta({ id: 'AdminAccountVerificationRequest' });
+const verificationBody = z
+  .strictObject({})
+  .meta({ id: 'AdminAccountVerificationRequest' });
 
 /** An operator's verification of an account, as the admin API answers it. */
 export const accountVerificationSchema = z
   .object({
     userId: z.uuid(),
-    verifiedAt: z.iso.datetime().meta({ description: 'When the operator verified the account.' }),
+    verifiedAt: z.iso
+      .datetime()
+      .meta({ description: 'When the operator verified the account.' }),
     method: z.enum(OPERATOR_VERIFICATION_METHODS).meta({
       description:
         "How it was verified: operator, an admin's approved users.verify; operator_cli, the verify-account command on the server host. The set may grow.",
@@ -110,15 +121,20 @@ export function accountVerificationOf(user: {
   readonly operatorVerifiedBy: string | null;
 }): AccountVerification {
   const verifier =
-    user.operatorVerifiedBy === null ? null : parseOperatorVerifiedBy(user.operatorVerifiedBy);
+    user.operatorVerifiedBy === null
+      ? null
+      : parseOperatorVerifiedBy(user.operatorVerifiedBy);
   if (user.operatorVerifiedAt === null || verifier === null) {
-    throw new Error('The account holds no operator verification of a known form');
+    throw new Error(
+      'The account holds no operator verification of a known form'
+    );
   }
   return {
     userId: user.id,
     verifiedAt: rfc3339(user.operatorVerifiedAt),
     method: verifier.method,
-    verifiedBy: verifier.method === 'operator' ? verifier.accountId : verifier.osUser,
+    verifiedBy:
+      verifier.method === 'operator' ? verifier.accountId : verifier.osUser,
   };
 }
 
@@ -139,11 +155,10 @@ const deletionHeaders = z.looseObject({
  * request as it is sent, so one filed without a body approves only a call
  * without one, and one filed with `{}` only a call with `{}`.
  */
-const deletionBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminAccountDeletionRequest', description: 'No body, or an empty object.' });
+const deletionBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminAccountDeletionRequest',
+  description: 'No body, or an empty object.',
+});
 
 /**
  * What the audit row keeps of a deleted account: its id, when it was created,
@@ -155,7 +170,10 @@ export function deletedAccountAudit(
   userId: string,
   account: DeletableAccount,
   endedSessions: number
-): Record<string, string | number | boolean | Record<string, string | boolean>[]> {
+): Record<
+  string,
+  string | number | boolean | Record<string, string | boolean>[]
+> {
   return {
     userId,
     createdAt: rfc3339(account.createdAt),
@@ -192,8 +210,10 @@ function userOperations(fastify: FastifyInstance): UserOperations {
 /** Register the account routes behind the admin pipeline. */
 export const userRoutes: FastifyPluginAsync = async (fastify) => {
   const operations = userOperations(fastify);
-  if (operations.verify !== undefined) verificationRoute(fastify, operations.verify);
-  if (operations.delete !== undefined) deletionRoute(fastify, operations.delete);
+  if (operations.verify !== undefined)
+    verificationRoute(fastify, operations.verify);
+  if (operations.delete !== undefined)
+    deletionRoute(fastify, operations.delete);
   // List, read, invite, edit, disable and enable (#1322).
   accountRoutes(fastify);
   // Links, the address and the removals of a user's credentials (#1323).
@@ -207,7 +227,10 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
 };
 
 /** `users.verify`'s route (#1052). */
-function verificationRoute(fastify: FastifyInstance, verify: AdminOperation): void {
+function verificationRoute(
+  fastify: FastifyInstance,
+  verify: AdminOperation
+): void {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   typed.post(
     VERIFICATION_PATH,
@@ -237,18 +260,24 @@ function verificationRoute(fastify: FastifyInstance, verify: AdminOperation): vo
 
       // The account as the call was classified, and approved, against: read
       // again in the transaction the verification commits in.
-      const state = await readAccountVerificationState(request.server, realmId, userId, tx);
+      const state = await readAccountVerificationState(
+        request.server,
+        realmId,
+        userId,
+        tx
+      );
       if (accountVerificationStateVersion(state) !== stateVersion) {
         throw new PreconditionFailedError({ operation: verify.id });
       }
       // Through `users_record_operator_verification` (migration 0070): the
       // admin role writes these two columns of the account and no other.
-      const user = await request.server.repositories.users.recordOperatorVerification(
-        realmId,
-        userId,
-        caller.userId,
-        tx
-      );
+      const user =
+        await request.server.repositories.users.recordOperatorVerification(
+          realmId,
+          userId,
+          caller.userId,
+          tx
+        );
       // Disabled, or verified by another call, since the read.
       if (user === undefined) {
         throw new PreconditionFailedError({ operation: verify.id });
@@ -263,7 +292,11 @@ function verificationRoute(fastify: FastifyInstance, verify: AdminOperation): vo
       const verification = accountVerificationOf(user);
       recordAdminChange(request, {
         change: {
-          before: { userId, operatorVerifiedAt: null, operatorVerifiedBy: null },
+          before: {
+            userId,
+            operatorVerifiedAt: null,
+            operatorVerifiedBy: null,
+          },
           after: {
             userId,
             operatorVerifiedAt: verification.verifiedAt,

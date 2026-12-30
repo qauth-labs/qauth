@@ -33,7 +33,10 @@ const noRestrictedSyntax = {
           { type: 'string' },
           {
             type: 'object',
-            properties: { selector: { type: 'string' }, message: { type: 'string' } },
+            properties: {
+              selector: { type: 'string' },
+              message: { type: 'string' },
+            },
             required: ['selector'],
             additionalProperties: false,
           },
@@ -47,14 +50,20 @@ const noRestrictedSyntax = {
   create(context) {
     return context.options.reduce((visitor, selectorOrObject) => {
       const isStringFormat = typeof selectorOrObject === 'string';
-      const selector = isStringFormat ? selectorOrObject : selectorOrObject.selector;
+      const selector = isStringFormat
+        ? selectorOrObject
+        : selectorOrObject.selector;
       const message =
         !isStringFormat && selectorOrObject.message
           ? selectorOrObject.message
           : `Using '${selector}' is not allowed.`;
       return Object.assign(visitor, {
         [selector](node) {
-          context.report({ node, messageId: 'restrictedSyntax', data: { message } });
+          context.report({
+            node,
+            messageId: 'restrictedSyntax',
+            data: { message },
+          });
         },
       });
     }, {});
@@ -102,7 +111,8 @@ const GLOBAL_OBJECTS = new Set(['globalThis', 'global', 'window', 'self']);
 
 /** The name of a non-computed or string-keyed member access, or `undefined`. */
 function memberName(node) {
-  if (!node.computed && node.property.type === 'Identifier') return node.property.name;
+  if (!node.computed && node.property.type === 'Identifier')
+    return node.property.name;
   if (
     node.computed &&
     node.property.type === 'Literal' &&
@@ -159,7 +169,9 @@ function importedName(specifier) {
 const noDirectNetwork = {
   meta: {
     type: 'problem',
-    docs: { description: 'Disallow outbound HTTP calls that bypass the egress client' },
+    docs: {
+      description: 'Disallow outbound HTTP calls that bypass the egress client',
+    },
     schema: [],
     messages: {
       direct:
@@ -169,14 +181,19 @@ const noDirectNetwork = {
   create(context) {
     /** Local names bound to a network module object, with the module each names. */
     const modules = new Map();
-    const report = (node, what) => context.report({ node, messageId: 'direct', data: { what } });
+    const report = (node, what) =>
+      context.report({ node, messageId: 'direct', data: { what } });
 
     return {
       ImportDeclaration(node) {
         const source = node.source.value;
         if (node.importKind === 'type' || !isNetworkModule(source)) return;
         for (const specifier of node.specifiers) {
-          if (specifier.type === 'ImportSpecifier' && specifier.importKind === 'type') continue;
+          if (
+            specifier.type === 'ImportSpecifier' &&
+            specifier.importKind === 'type'
+          )
+            continue;
           if (isClientModule(source)) {
             report(specifier, `An import from '${source}'`);
           } else if (
@@ -195,8 +212,13 @@ const noDirectNetwork = {
         if (node.exportKind === 'type' || !isNetworkModule(source)) return;
         for (const specifier of node.specifiers) {
           const local =
-            specifier.local.type === 'Identifier' ? specifier.local.name : specifier.local.value;
-          if (specifier.exportKind !== 'type' && opensConnection(source, local)) {
+            specifier.local.type === 'Identifier'
+              ? specifier.local.name
+              : specifier.local.value;
+          if (
+            specifier.exportKind !== 'type' &&
+            opensConnection(source, local)
+          ) {
             report(specifier, `${local} from '${source}'`);
           }
         }
@@ -213,7 +235,10 @@ const noDirectNetwork = {
         }
       },
       ImportExpression(node) {
-        if (node.source.type === 'Literal' && isNetworkModule(node.source.value)) {
+        if (
+          node.source.type === 'Literal' &&
+          isNetworkModule(node.source.value)
+        ) {
           report(node, `A dynamic import of '${node.source.value}'`);
         }
       },
@@ -234,8 +259,12 @@ const noDirectNetwork = {
         if (node.id.type !== 'ObjectPattern') return;
         for (const property of node.id.properties) {
           if (property.type !== 'Property') continue;
-          const key = property.key.type === 'Identifier' ? property.key.name : property.key.value;
-          if (opensConnection(source, key)) report(property, `${key} from '${source}'`);
+          const key =
+            property.key.type === 'Identifier'
+              ? property.key.name
+              : property.key.value;
+          if (opensConnection(source, key))
+            report(property, `${key} from '${source}'`);
         }
       },
       // As ESLint's `no-restricted-globals` finds a global: a reference that
@@ -245,16 +274,25 @@ const noDirectNetwork = {
         const globalScope = context.sourceCode.getScope(node);
         const declared = globalScope.set.get('fetch');
         const references = [
-          ...(declared !== undefined && declared.defs.length === 0 ? declared.references : []),
-          ...globalScope.through.filter((reference) => reference.identifier.name === 'fetch'),
+          ...(declared !== undefined && declared.defs.length === 0
+            ? declared.references
+            : []),
+          ...globalScope.through.filter(
+            (reference) => reference.identifier.name === 'fetch'
+          ),
         ];
-        for (const reference of references) report(reference.identifier, 'The global fetch');
+        for (const reference of references)
+          report(reference.identifier, 'The global fetch');
       },
       MemberExpression(node) {
         const name = memberName(node);
         if (name === undefined) return;
         const { object } = node;
-        if (name === 'fetch' && object.type === 'Identifier' && GLOBAL_OBJECTS.has(object.name)) {
+        if (
+          name === 'fetch' &&
+          object.type === 'Identifier' &&
+          GLOBAL_OBJECTS.has(object.name)
+        ) {
           report(node, `${object.name}.fetch`);
           return;
         }
@@ -266,7 +304,11 @@ const noDirectNetwork = {
         }
         const source = requiredModule(object);
         // A client module's require call is reported as a call.
-        if (source !== undefined && !isClientModule(source) && opensConnection(source, name)) {
+        if (
+          source !== undefined &&
+          !isClientModule(source) &&
+          opensConnection(source, name)
+        ) {
           report(node, `require('${source}').${name}`);
         }
       },
@@ -284,7 +326,13 @@ const REQUEST_TYPES = new Set(['FastifyRequest', 'IncomingMessage']);
  * Request properties Fastify derives from the `Host` header or `X-Forwarded-*`,
  * and Node's `rawHeaders`, which holds the `Host` header among the rest.
  */
-const AUTHORITY_PROPERTIES = new Set(['host', 'hostname', 'port', 'protocol', 'rawHeaders']);
+const AUTHORITY_PROPERTIES = new Set([
+  'host',
+  'hostname',
+  'port',
+  'protocol',
+  'rawHeaders',
+]);
 
 /** Header names that carry the request's authority, compared in lower case. */
 const AUTHORITY_HEADERS = new Set(['host', ':authority', 'forwarded']);
@@ -379,7 +427,9 @@ function checksFor(requestNames) {
     if (value?.type !== 'MemberExpression') return false;
     const name = propertyName(value.property, value.computed);
     if (name === undefined) return false;
-    return REQUEST_NAME.test(name) || (name === 'raw' && isRequest(value.object));
+    return (
+      REQUEST_NAME.test(name) || (name === 'raw' && isRequest(value.object))
+    );
   }
 
   /** `headers`, or any `<x>.headers`, such as `request.headers` or `request.raw.headers`. */
@@ -426,14 +476,17 @@ function checksFor(requestNames) {
  * default value (`{ host = '' }`) is looked through.
  */
 function checkPattern(pattern, source, report) {
-  if (pattern?.type === 'AssignmentPattern') return checkPattern(pattern.left, source, report);
+  if (pattern?.type === 'AssignmentPattern')
+    return checkPattern(pattern.left, source, report);
   if (pattern?.type !== 'ObjectPattern' || source === undefined) return;
   for (const property of pattern.properties) {
     if (property.type !== 'Property') continue;
     const name = propertyName(property.key, property.computed);
     if (name === undefined) continue;
-    if (source === 'request' && AUTHORITY_PROPERTIES.has(name)) report(property);
-    else if (source === 'headers' && AUTHORITY_HEADERS.has(name.toLowerCase())) report(property);
+    if (source === 'request' && AUTHORITY_PROPERTIES.has(name))
+      report(property);
+    else if (source === 'headers' && AUTHORITY_HEADERS.has(name.toLowerCase()))
+      report(property);
     else if (source === 'socket' && name === 'encrypted') report(property);
     else if (source === 'request' && name === 'headers') {
       checkPattern(property.value, 'headers', report);
@@ -479,7 +532,10 @@ function checkPattern(pattern, source, report) {
 const noRequestAuthority = {
   meta: {
     type: 'problem',
-    docs: { description: "Disallow reading the request's authority outside the realm resolver" },
+    docs: {
+      description:
+        "Disallow reading the request's authority outside the realm resolver",
+    },
     schema: [],
     messages: {
       requestAuthority:
@@ -487,19 +543,30 @@ const noRequestAuthority = {
     },
   },
   create(context) {
-    const report = (node) => context.report({ node, messageId: 'requestAuthority' });
+    const report = (node) =>
+      context.report({ node, messageId: 'requestAuthority' });
     const requestNames = new Set();
     const { readsAuthority, sourceOf } = checksFor(requestNames);
     return {
       Identifier(node) {
         // A parameter or variable declared with a request type.
-        if (REQUEST_TYPES.has(annotatedTypeName(node))) requestNames.add(node.name);
+        if (REQUEST_TYPES.has(annotatedTypeName(node)))
+          requestNames.add(node.name);
       },
       MemberExpression(node) {
-        if (readsAuthority(node.object, propertyName(node.property, node.computed))) report(node);
+        if (
+          readsAuthority(
+            node.object,
+            propertyName(node.property, node.computed)
+          )
+        )
+          report(node);
       },
       VariableDeclarator(node) {
-        if (node.id?.type === 'Identifier' && REQUEST_TYPES.has(annotatedTypeName(node.id))) {
+        if (
+          node.id?.type === 'Identifier' &&
+          REQUEST_TYPES.has(annotatedTypeName(node.id))
+        ) {
           requestNames.add(node.id.name);
         }
         checkPattern(node.id, sourceOf(node.init), report);
@@ -508,10 +575,12 @@ const noRequestAuthority = {
         checkPattern(node.left, sourceOf(node.right), report);
       },
       ObjectPattern(node) {
-        if (REQUEST_TYPES.has(annotatedTypeName(node))) checkPattern(node, 'request', report);
+        if (REQUEST_TYPES.has(annotatedTypeName(node)))
+          checkPattern(node, 'request', report);
       },
       Literal(node) {
-        if (typeof node.value === 'string' && FORWARDED_HEADER.test(node.value)) report(node);
+        if (typeof node.value === 'string' && FORWARDED_HEADER.test(node.value))
+          report(node);
       },
       TemplateElement(node) {
         if (FORWARDED_HEADER.test(node.value.raw)) report(node);
@@ -524,11 +593,13 @@ const noRequestAuthority = {
  * What the ceremony app may not import from the design system: the
  * interactive entry, its stylesheet, and any path into the library's sources.
  */
-const NOT_THE_STATIC_ENTRY = /^@qauth-labs\/ui\/(?:interactive(?:[./]|$)|src(?:\/|$))/;
+const NOT_THE_STATIC_ENTRY =
+  /^@qauth-labs\/ui\/(?:interactive(?:[./]|$)|src(?:\/|$))/;
 
 /** The module a string literal or a template literal without expressions names. */
 function literalModule(node) {
-  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'Literal' && typeof node.value === 'string')
+    return node.value;
   if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
     return node.quasis[0]?.value.cooked ?? undefined;
   }
@@ -556,7 +627,9 @@ function literalModule(node) {
 const uiStaticEntry = {
   meta: {
     type: 'problem',
-    docs: { description: 'Allow the ceremony app the static entry of libs/ui only' },
+    docs: {
+      description: 'Allow the ceremony app the static entry of libs/ui only',
+    },
     schema: [],
     messages: {
       entry:
@@ -605,8 +678,12 @@ const READABLE = /[\p{L}\p{N}]/u;
  */
 function jsxText(raw) {
   return raw
-    .replace(/&#x([0-9a-f]{1,6});/giu, (_, hex) => safeCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#([0-9]{1,7});/gu, (_, decimal) => safeCodePoint(Number.parseInt(decimal, 10)))
+    .replace(/&#x([0-9a-f]{1,6});/giu, (_, hex) =>
+      safeCodePoint(Number.parseInt(hex, 16))
+    )
+    .replace(/&#([0-9]{1,7});/gu, (_, decimal) =>
+      safeCodePoint(Number.parseInt(decimal, 10))
+    )
     .replace(/&[a-z][a-z0-9]{1,31};/giu, ' ');
 }
 
@@ -635,9 +712,14 @@ const READABLE_ATTRIBUTES = new Set([
  * of a `?:`, `&&`, `||` or `??` (`{copied ? 'Copied' : 'Copy'}`). Empty for any other expression.
  */
 function literalTexts(node) {
-  if (node?.type === 'Literal' && typeof node.value === 'string') return [node.value];
+  if (node?.type === 'Literal' && typeof node.value === 'string')
+    return [node.value];
   if (node?.type === 'TemplateLiteral') {
-    return [node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(' ')];
+    return [
+      node.quasis
+        .map((quasi) => quasi.value.cooked ?? quasi.value.raw)
+        .join(' '),
+    ];
   }
   if (node?.type === 'ConditionalExpression') {
     return [...literalTexts(node.consequent), ...literalTexts(node.alternate)];
@@ -694,15 +776,19 @@ function elementOf(attribute) {
 /** The literal value of another attribute of the same element, such as an input's `type`. */
 function siblingValue(opening, wanted) {
   const attribute = opening?.attributes?.find(
-    (candidate) => candidate.type === 'JSXAttribute' && attributeName(candidate) === wanted
+    (candidate) =>
+      candidate.type === 'JSXAttribute' && attributeName(candidate) === wanted
   );
-  return attribute?.value?.type === 'Literal' ? attribute.value.value : undefined;
+  return attribute?.value?.type === 'Literal'
+    ? attribute.value.value
+    : undefined;
 }
 
 /** The attribute's name, `aria-label` or `xlink:title`, as written. */
 function attributeName(node) {
   const name = node.name;
-  if (name?.type === 'JSXNamespacedName') return `${name.namespace.name}:${name.name.name}`;
+  if (name?.type === 'JSXNamespacedName')
+    return `${name.namespace.name}:${name.name.name}`;
   return name?.name;
 }
 
@@ -734,7 +820,10 @@ function attributeName(node) {
 const jsxNoLiterals = {
   meta: {
     type: 'suggestion',
-    docs: { description: 'Disallow text literals in JSX: take text from the message catalog' },
+    docs: {
+      description:
+        'Disallow text literals in JSX: take text from the message catalog',
+    },
     schema: [],
     messages: {
       literal:
@@ -779,9 +868,12 @@ const jsxNoLiterals = {
           !name.startsWith('data-');
         if (!read && !prose) return;
         const value =
-          node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
+          node.value?.type === 'JSXExpressionContainer'
+            ? node.value.expression
+            : node.value;
         for (const text of literalTexts(value)) {
-          if (READABLE.test(text) && (read || PROSE.test(text))) report(node, text);
+          if (READABLE.test(text) && (read || PROSE.test(text)))
+            report(node, text);
         }
       },
     };
@@ -837,7 +929,9 @@ function utilityStart(className) {
  */
 function logicalClass(className) {
   const start = utilityStart(className);
-  const [, before, utility, after] = /^(!?-?)(.*?)(!?)$/s.exec(className.slice(start));
+  const [, before, utility, after] = /^(!?-?)(.*?)(!?)$/s.exec(
+    className.slice(start)
+  );
   for (const [physical, logical] of PHYSICAL_UTILITIES) {
     if (physical.test(utility)) {
       return `${className.slice(0, start)}${before}${utility.replace(physical, logical)}${after}`;
@@ -869,7 +963,10 @@ function logicalClass(className) {
 const noPhysicalDirection = {
   meta: {
     type: 'problem',
-    docs: { description: 'Disallow Tailwind classes that name the left or the right side' },
+    docs: {
+      description:
+        'Disallow Tailwind classes that name the left or the right side',
+    },
     schema: [],
     messages: {
       physical:
@@ -881,7 +978,11 @@ const noPhysicalDirection = {
       for (const word of new Set(text.split(/\s+/))) {
         const logical = logicalClass(word);
         if (logical !== undefined) {
-          context.report({ node, messageId: 'physical', data: { physical: word, logical } });
+          context.report({
+            node,
+            messageId: 'physical',
+            data: { physical: word, logical },
+          });
         }
       }
     };

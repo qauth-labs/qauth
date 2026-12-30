@@ -14,7 +14,10 @@
       "scopes": ["chat.read"],
       "clientCredentialsScopes": null,
       "audience": null,
-      "idJagTargets": ["https://auth.partner.example", "https://mcp.partner.example/mcp"],
+      "idJagTargets": [
+        "https://auth.partner.example",
+        "https://mcp.partner.example/mcp"
+      ],
       "requirePkce": true,
       "tokenEndpointAuthMethod": "client_secret_basic",
       "grantTypes": ["urn:ietf:params:oauth:grant-type:token-exchange"],

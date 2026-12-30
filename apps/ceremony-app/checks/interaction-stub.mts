@@ -393,7 +393,12 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
 
 /** The contract's example interaction id (`EXAMPLE_INTERACTION_ID`). */
 export const INTERACTION_ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
@@ -415,10 +420,12 @@ export const PASSWORD_ID = 'cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI';
  * address leads: the choice made on one holds for both.
  */
 export const LANGUAGE_ID = 'bGFuZ3VhZ2UtY2hvaWNlLWludGVyYWN0aW9uLTMyYi0';
-export const LANGUAGE_PASSWORD_ID = 'bGFuZ3VhZ2UtY2hvaWNlLXBhc3N3b3JkLTMyLWJ5dGU';
+export const LANGUAGE_PASSWORD_ID =
+  'bGFuZ3VhZ2UtY2hvaWNlLXBhc3N3b3JkLTMyLWJ5dGU';
 
 /** An interaction at the password step after a wrong password. */
-export const PASSWORD_REFUSED_ID = 'cGFzc3dvcmQtcmVmdXNlZC1pbnRlcmFjdGlvbi0zMmI';
+export const PASSWORD_REFUSED_ID =
+  'cGFzc3dvcmQtcmVmdXNlZC1pbnRlcmFjdGlvbi0zMmI';
 
 /**
  * The example interaction's identifier step after a form post the server
@@ -438,7 +445,8 @@ export const PATHS_ID = 'c2lnbi1pbi1wYXRocy1pbnRlcmFjdGlvbi1vZi0zMmI';
 export const CONSENT_ID = 'Y29uc2VudC12ZXJpZmllZC1pbnRlcmFjdGlvbi0zMmI';
 
 /** An interaction at the consent step of an unverified client. */
-export const CONSENT_UNVERIFIED_ID = 'Y29uc2VudC11bnZlcmlmaWVkLWludGVyYWN0aW9uLTM';
+export const CONSENT_UNVERIFIED_ID =
+  'Y29uc2VudC11bnZlcmlmaWVkLWludGVyYWN0aW9uLTM';
 
 /** An interaction at the consent step of a homograph host on a shared-hosting suffix. */
 export const CONSENT_SHARED_ID = 'Y29uc2VudC1zaGFyZWQtaG9zdC1pbnRlcmFjdGlvbi0';
@@ -447,7 +455,8 @@ export const CONSENT_SHARED_ID = 'Y29uc2VudC1zaGFyZWQtaG9zdC1pbnRlcmFjdGlvbi0';
 export const CONSENT_AGENT_ID = 'Y29uc2VudC1hZ2VudC1pbnRlcmFjdGlvbi1vZi0zMmI';
 
 /** An interaction at the consent step of a federation client. */
-export const CONSENT_FEDERATION_ID = 'Y29uc2VudC1mZWRlcmF0aW9uLWludGVyYWN0aW9uLTM';
+export const CONSENT_FEDERATION_ID =
+  'Y29uc2VudC1mZWRlcmF0aW9uLWludGVyYWN0aW9uLTM';
 
 /** An interaction at a registration's address step, with "I have an account" beside it. */
 export const SIGN_UP_ID = 'c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0';
@@ -457,10 +466,12 @@ export const PASSKEY_OFFER_ID = 'cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8';
 
 /** The passkey-first sign-in (#652), and the same after a refused passkey. */
 export const PASSKEY_FIRST_ID = 'cGFzc2tleS1maXJzdC1zaWduLWluLW9mLTMyLWJ5dGU';
-export const PASSKEY_FIRST_REFUSED_ID = 'cGFzc2tleS1maXJzdC1yZWZ1c2VkLW9mLTMyLWJ5dGU';
+export const PASSKEY_FIRST_REFUSED_ID =
+  'cGFzc2tleS1maXJzdC1yZWZ1c2VkLW9mLTMyLWJ5dGU';
 
 /** The password step with the passkey beside it: a sign-in with a `login_hint` (#652). */
-export const PASSWORD_PASSKEY_ID = 'cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI';
+export const PASSWORD_PASSKEY_ID =
+  'cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI';
 
 /** A passkey-bound account's passkey after its password, and the passkey alone (#652). */
 export const PASSKEY_ACCOUNT_ID = 'cGFzc2tleS1hY2NvdW50LWludGVyYWN0aW9uLW9mMzI';
@@ -475,52 +486,66 @@ export const ENROL_REQUIRED_ID = 'cGFzc2tleS1lbnJvbG1lbnQtcmVxdWlyZWQtb2YzMmI';
 export const SIGN_UP_CODE_ID = 'c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0';
 
 /** An interaction at a registration's code step, for an address an account holds: the same read. */
-export const SIGN_UP_CODE_HELD_ID = 'c2lnbi11cC1jb2RlLWhlbGQtYWRkcmVzcy1pbnRlci0';
+export const SIGN_UP_CODE_HELD_ID =
+  'c2lnbi11cC1jb2RlLWhlbGQtYWRkcmVzcy1pbnRlci0';
 
 /** An interaction at a registration's code step after a wrong code. */
-export const SIGN_UP_CODE_REFUSED_ID = 'c2lnbi11cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24';
+export const SIGN_UP_CODE_REFUSED_ID =
+  'c2lnbi11cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24';
 
 /** An interaction at a new account's password step. */
 export const NEW_PASSWORD_ID = 'bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8';
 
 /** The same step after the engine refused a password for each reason. */
-export const NEW_PASSWORD_TOO_SHORT_ID = 'bmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnRlcmFjdGk';
-export const NEW_PASSWORD_TOO_LONG_ID = 'bmV3LXBhc3N3b3JkLXRvby1sb25nLWludGVyYWN0aW8';
-export const NEW_PASSWORD_BLOCKLISTED_ID = 'bmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWludGVyYWM';
-export const NEW_PASSWORD_TOO_WEAK_ID = 'bmV3LXBhc3N3b3JkLXRvby13ZWFrLWludGVyYWN0aW8';
+export const NEW_PASSWORD_TOO_SHORT_ID =
+  'bmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnRlcmFjdGk';
+export const NEW_PASSWORD_TOO_LONG_ID =
+  'bmV3LXBhc3N3b3JkLXRvby1sb25nLWludGVyYWN0aW8';
+export const NEW_PASSWORD_BLOCKLISTED_ID =
+  'bmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWludGVyYWM';
+export const NEW_PASSWORD_TOO_WEAK_ID =
+  'bmV3LXBhc3N3b3JkLXRvby13ZWFrLWludGVyYWN0aW8';
 
 /** An interaction at the new-password step at the end of a reset. */
-export const NEW_PASSWORD_RESET_ID = 'bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLTM';
+export const NEW_PASSWORD_RESET_ID =
+  'bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLTM';
 
 /** An interaction at the new-password step of a forced update. */
-export const NEW_PASSWORD_UPDATE_ID = 'bmV3LXBhc3N3b3JkLXVwZGF0ZS1pbnRlcmFjdGlvbi0';
+export const NEW_PASSWORD_UPDATE_ID =
+  'bmV3LXBhc3N3b3JkLXVwZGF0ZS1pbnRlcmFjdGlvbi0';
 
 /**
  * The same forced update right after a recovery code the answer took: its
  * read carries the notice `recovery_code_used` (#650).
  */
-export const NEW_PASSWORD_AFTER_CODE_ID = 'bmV3LXBhc3N3b3JkLWFmdGVyLWNvZGUtaW50ZXJhY3Q';
+export const NEW_PASSWORD_AFTER_CODE_ID =
+  'bmV3LXBhc3N3b3JkLWFmdGVyLWNvZGUtaW50ZXJhY3Q';
 
 /** An interaction at an unverified account's code step, after its first right password. */
 export const VERIFY_CODE_ID = 'dmVyaWZpY2F0aW9uLWNvZGUtaW50ZXJhY3Rpb24tMzI';
 
 /** The same step after an expired code. */
-export const VERIFY_CODE_EXPIRED_ID = 'dmVyaWZpY2F0aW9uLWNvZGUtZXhwaXJlZC1pbnRlci0';
+export const VERIFY_CODE_EXPIRED_ID =
+  'dmVyaWZpY2F0aW9uLWNvZGUtZXhwaXJlZC1pbnRlci0';
 
 /** An interaction at the bot challenge, the built-in proof of work. */
 export const CHALLENGE_ID = 'Ym90LWNoYWxsZW5nZS1pbnRlcmFjdGlvbi1vZi0zMmI';
 
 /** The same step after a refused answer, with a new puzzle. */
-export const CHALLENGE_FAILED_ID = 'Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24';
+export const CHALLENGE_FAILED_ID =
+  'Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24';
 
 /** An interaction at a bot challenge of a hosted provider. */
-export const CHALLENGE_HOSTED_ID = 'Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24';
+export const CHALLENGE_HOSTED_ID =
+  'Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24';
 
 /** An interaction at a hosted Turnstile challenge, before a registration (#1021). */
-export const CHALLENGE_TURNSTILE_ID = 'aG9zdGVkLXR1cm5zdGlsZS1zaWduLXVwLWludGVyYWM';
+export const CHALLENGE_TURNSTILE_ID =
+  'aG9zdGVkLXR1cm5zdGlsZS1zaWduLXVwLWludGVyYWM';
 
 /** An interaction at a hosted hCaptcha challenge, before a sign-in's password (#1021). */
-export const CHALLENGE_HCAPTCHA_ID = 'aG9zdGVkLWhjYXB0Y2hhLXNpZ24taW4taW50ZXJhY3Q';
+export const CHALLENGE_HCAPTCHA_ID =
+  'aG9zdGVkLWhjYXB0Y2hhLXNpZ24taW4taW50ZXJhY3Q';
 
 /** The token each hosted provider's stand-in script hands the frame, which the stub takes. */
 export const HOSTED_CHALLENGE_TOKENS = {
@@ -538,36 +563,46 @@ export const LOGOUT_ONE_ID = 'bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI';
 export const SELECT_ACCOUNT_ID = 'c2VsZWN0LWFjY291bnQtdHdvLWludGVyYWN0aW9uLW8';
 
 /** The same step once the second of the two was signed out, and once the first was. */
-export const SELECT_ACCOUNT_ONE_ID = 'c2VsZWN0LWFjY291bnQtb25lLWludGVyYWN0aW9uLW8';
-export const SELECT_ACCOUNT_WORK_ID = 'c2VsZWN0LWFjY291bnQtd29yay1pbnRlcmFjdGlvbi0';
+export const SELECT_ACCOUNT_ONE_ID =
+  'c2VsZWN0LWFjY291bnQtb25lLWludGVyYWN0aW9uLW8';
+export const SELECT_ACCOUNT_WORK_ID =
+  'c2VsZWN0LWFjY291bnQtd29yay1pbnRlcmFjdGlvbi0';
 
 /** The same step after an answer that named an account no longer signed in. */
-export const SELECT_ACCOUNT_GONE_ID = 'c2VsZWN0LWFjY291bnQtZ29uZS1pbnRlcmFjdGlvbi0';
+export const SELECT_ACCOUNT_GONE_ID =
+  'c2VsZWN0LWFjY291bnQtZ29uZS1pbnRlcmFjdGlvbi0';
 
 /** A chooser whose list the service cannot answer. */
-export const SELECT_ACCOUNT_FAILED_ID = 'c2VsZWN0LWFjY291bnQtZmFpbGVkLWludGVyYWN0aW8';
+export const SELECT_ACCOUNT_FAILED_ID =
+  'c2VsZWN0LWFjY291bnQtZmFpbGVkLWludGVyYWN0aW8';
 
 /** A chooser that ended once its page was drawn: its list and its answers are `410`. */
-export const SELECT_ACCOUNT_ENDED_ID = 'c2VsZWN0LWFjY291bnQtZW5kZWQtaW50ZXJhY3Rpb24';
+export const SELECT_ACCOUNT_ENDED_ID =
+  'c2VsZWN0LWFjY291bnQtZW5kZWQtaW50ZXJhY3Rpb24';
 
 /** A chooser on a browser with no account left: its list is `410`, and its answers work. */
-export const SELECT_ACCOUNT_EMPTY_ID = 'c2VsZWN0LWFjY291bnQtZW1wdHktaW50ZXJhY3Rpb24';
+export const SELECT_ACCOUNT_EMPTY_ID =
+  'c2VsZWN0LWFjY291bnQtZW1wdHktaW50ZXJhY3Rpb24';
 
 /** An interaction at "use a recovery code", with "Not you?" beside it. */
 export const RECOVERY_CODE_ID = 'cmVjb3ZlcnktY29kZS1zdGVwLWludGVyYWN0aW9uLTM';
 
 /** The same step after a refused code. */
-export const RECOVERY_CODE_REFUSED_ID = 'cmVjb3ZlcnktY29kZS1yZWZ1c2VkLWludGVyYWN0aW8';
+export const RECOVERY_CODE_REFUSED_ID =
+  'cmVjb3ZlcnktY29kZS1yZWZ1c2VkLWludGVyYWN0aW8';
 
 /** An interaction at a new recovery-code set, whose codes every read answers. */
 export const RECOVERY_CODES_ID = 'cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk';
 
 /** The same step once a read took its codes. */
-export const RECOVERY_CODES_SHOWN_ID = 'cmVjb3ZlcnktY29kZXMtc2hvd24taW50ZXJhY3Rpb24';
+export const RECOVERY_CODES_SHOWN_ID =
+  'cmVjb3ZlcnktY29kZXMtc2hvd24taW50ZXJhY3Rpb24';
 
 /** Two new sets whose codes are shown once, as the auth server shows them: one per check. */
-export const RECOVERY_CODES_ONCE_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1qcy1pbnRlcmFjdGk';
-export const RECOVERY_CODES_ONCE_NO_JS_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1uby1qcy1pbnRlcmE';
+export const RECOVERY_CODES_ONCE_ID =
+  'cmVjb3ZlcnktY29kZXMtb25jZS1qcy1pbnRlcmFjdGk';
+export const RECOVERY_CODES_ONCE_NO_JS_ID =
+  'cmVjb3ZlcnktY29kZXMtb25jZS1uby1qcy1pbnRlcmE';
 
 /** A sign-in's TOTP code after the password, with "Not you?" and a recovery code beside it (#654). */
 export const TOTP_ID = 'dG90cC1jb2RlLXNpZ24taW4taW50ZXJhY3Rpb24tMzI';
@@ -579,7 +614,8 @@ export const TOTP_REFUSED_ID = 'dG90cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24tMzI';
 export const TOTP_SETUP_ID = 'dG90cC1zZXR1cC1yZXF1aXJlZC1pbnRlcmFjdGlvbjM';
 
 /** The same step after a refused first code. */
-export const TOTP_SETUP_REFUSED_ID = 'dG90cC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
+export const TOTP_SETUP_REFUSED_ID =
+  'dG90cC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
 
 /** The set-up of an account an admin created, offering a passkey and a password (#1388). */
 export const SETUP_ID = 'YWNjb3VudC1zZXR1cC1ib3RoLWludGVyYWN0aW9uLTM';
@@ -588,7 +624,8 @@ export const SETUP_ID = 'YWNjb3VudC1zZXR1cC1ib3RoLWludGVyYWN0aW9uLTM';
 export const SETUP_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0LTM';
 
 /** The same step after a refused passkey. */
-export const SETUP_PASSKEY_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LXJlZnVzZWQtLS0';
+export const SETUP_PASSKEY_REFUSED_ID =
+  'YWNjb3VudC1zZXR1cC1wYXNza2V5LXJlZnVzZWQtLS0';
 
 /** A set-up that offers a passkey only: its link held no address. */
 export const SETUP_PASSKEY_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LWludGVyYWN0LTM';
@@ -600,10 +637,12 @@ export const PROFILE_ID = 'cHJvZmlsZS1zaWduLXVwLWludGVyYWN0aW9uLW9mcy0';
 export const PROFILE_REFUSED_ID = 'cHJvZmlsZS1yZWZ1c2VkLWludGVyYWN0aW9uLTMyYi0';
 
 /** The details at a first sign-in through a provider, which sent some of them. */
-export const PROFILE_UPSTREAM_ID = 'cHJvZmlsZS11cHN0cmVhbS1pbnRlcmFjdGlvbi0zMi0';
+export const PROFILE_UPSTREAM_ID =
+  'cHJvZmlsZS11cHN0cmVhbS1pbnRlcmFjdGlvbi0zMi0';
 
 /** The details at a later sign-in: an admin asked for them. */
-export const PROFILE_REQUESTED_ID = 'cHJvZmlsZS1yZXF1ZXN0ZWQtaW50ZXJhY3Rpb24tMy0';
+export const PROFILE_REQUESTED_ID =
+  'cHJvZmlsZS1yZXF1ZXN0ZWQtaW50ZXJhY3Rpb24tMy0';
 
 /** The details at a later sign-in: a required field has no value. */
 export const PROFILE_MISSING_ID = 'cHJvZmlsZS1taXNzaW5nLWludGVyYWN0aW9uLTMyYi0';
@@ -614,42 +653,53 @@ export const PROFILE_MISSING_ID = 'cHJvZmlsZS1taXNzaW5nLWludGVyYWN0aW9uLTMyYi0';
  */
 export const APPROVAL_ID = 'YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV';
 export const APPROVAL_OWN_ID = 'YXBwcm92YWwtb2YteW91ci1vd24tcmVxdWVzdC1pbnR';
-export const APPROVAL_REFUSED_ID = 'YXBwcm92YWwtcmVmdXNlZC1wYXNza2V5LWludGVyYWN';
-export const APPROVAL_EXPIRED_ID = 'YXBwcm92YWwtZXhwaXJlZC1yZXF1ZXN0LWludGVyYWN';
+export const APPROVAL_REFUSED_ID =
+  'YXBwcm92YWwtcmVmdXNlZC1wYXNza2V5LWludGVyYWN';
+export const APPROVAL_EXPIRED_ID =
+  'YXBwcm92YWwtZXhwaXJlZC1yZXF1ZXN0LWludGVyYWN';
 
 /** The admin enrolment's step (#622), and the same after a refused passkey. */
 export const ADMIN_ENROLMENT_ID = 'YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24';
-export const ADMIN_ENROLMENT_REFUSED_ID = 'YWRtaW4tZW5yb2xtZW50LXJlZnVzZWQtaW50ZXJhY3R';
+export const ADMIN_ENROLMENT_REFUSED_ID =
+  'YWRtaW4tZW5yb2xtZW50LXJlZnVzZWQtaW50ZXJhY3R';
 
 /** The enrolment token the stub's start takes, as the break-glass CLI prints one in its link. */
-export const ADMIN_ENROLMENT_TOKEN = 'YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR';
+export const ADMIN_ENROLMENT_TOKEN =
+  'YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR';
 
 /** Where the ceremony app's enrolment page posts its token: the auth server's start. */
 export const ADMIN_ENROLMENT_START = '/auth/admin-enrolment';
 
 /** An interaction at the password step with "Forgot password?" beside it (#645). */
-export const PASSWORD_RESET_OFFERED_ID = 'cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI';
+export const PASSWORD_RESET_OFFERED_ID =
+  'cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI';
 
 /** An interaction at "Forgot password": a reset with no address held. */
 export const RESET_START_ID = 'cmVzZXQtc3RhcnQtaW50ZXJhY3Rpb24tb2YtMzItYnk';
 
 /** The reset's code step, as an address an account holds, an unknown one, a passkey account's and a TOTP account's reach it: the same read. */
 export const RESET_CODE_ID = 'cmVzZXQtY29kZS1rbm93bi1hZGRyZXNzLW9mLTMyYnk';
-export const RESET_CODE_UNKNOWN_ID = 'cmVzZXQtY29kZS11bmtub3duLWFkZHJlc3Mtb2YtMzI';
-export const RESET_CODE_PASSKEY_ID = 'cmVzZXQtY29kZS1wYXNza2V5LWFjY291bnQtb2YtMzI';
+export const RESET_CODE_UNKNOWN_ID =
+  'cmVzZXQtY29kZS11bmtub3duLWFkZHJlc3Mtb2YtMzI';
+export const RESET_CODE_PASSKEY_ID =
+  'cmVzZXQtY29kZS1wYXNza2V5LWFjY291bnQtb2YtMzI';
 export const RESET_CODE_TOTP_ID = 'cmVzZXQtY29kZS10b3RwLWFjY291bnQtb2YtMzItYnk';
 
 /** The reset's code step after a wrong code. */
-export const RESET_CODE_REFUSED_ID = 'cmVzZXQtY29kZS1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
+export const RESET_CODE_REFUSED_ID =
+  'cmVzZXQtY29kZS1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
 
 /** The reset's factor page: a passkey account's, a TOTP account's, and the TOTP's after a wrong code. */
 export const RESET_PASSKEY_ID = 'cmVzZXQtZmFjdG9yLXBhc3NrZXktaW50ZXJhY3Rpb24';
 export const RESET_TOTP_ID = 'cmVzZXQtZmFjdG9yLXRvdHAtaW50ZXJhY3Rpb24tMzI';
-export const RESET_TOTP_REFUSED_ID = 'cmVzZXQtZmFjdG9yLXRvdHAtcmVmdXNlZC1pbnRlci0';
+export const RESET_TOTP_REFUSED_ID =
+  'cmVzZXQtZmFjdG9yLXRvdHAtcmVmdXNlZC1pbnRlci0';
 
 /** The reset's new password after the engine refused one as too short, and as listed. */
-export const RESET_NEW_PASSWORD_TOO_SHORT_ID = 'cmVzZXQtbmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnQ';
-export const RESET_NEW_PASSWORD_BLOCKLISTED_ID = 'cmVzZXQtbmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWk';
+export const RESET_NEW_PASSWORD_TOO_SHORT_ID =
+  'cmVzZXQtbmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnQ';
+export const RESET_NEW_PASSWORD_BLOCKLISTED_ID =
+  'cmVzZXQtbmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWk';
 
 /** The forced update's code, which proves the mailbox before the new password. */
 export const UPDATE_CODE_ID = 'dXBkYXRlLWNvZGUtaW50ZXJhY3Rpb24tb2YtMzItYnk';
@@ -660,10 +710,12 @@ export const UPDATE_ADMIN_ID = 'dXBkYXRlLWFkbWluLWludGVyYWN0aW9uLW9mLTMyLWI';
 export const UPDATE_REPORT_ID = 'dXBkYXRlLXVzZXItcmVwb3J0LWludGVyYWN0aW9uLTM';
 
 /** The listed password's update after a new password the engine refused as listed. */
-export const UPDATE_BLOCKLISTED_ID = 'dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLTM';
+export const UPDATE_BLOCKLISTED_ID =
+  'dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLTM';
 
 /** A registration the engine ended once sign-up stopped being allowed: ended, as any unknown id. */
-export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
+export const REGISTRATION_CLOSED_ID =
+  'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
 
 /** The first sign-in page of a realm that accepts wallets, and the page its button leads to (#620). */
 export const WALLET_OFFERED_ID = 'c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24';
@@ -680,17 +732,22 @@ export const WALLET_NO_LINK_ID = 'd2FsbGV0LXJlcXVlc3Qtbm8tbGluay1pbnRlcmFjdGk';
 
 /** The page that links a wallet's credential to the signed-in account, and its wait. */
 export const WALLET_LINK_ID = 'd2FsbGV0LWxpbmstc3RlcC1pbnRlcmFjdGlvbi1vZi0';
-export const WALLET_LINK_HERE_ID = 'd2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0';
+export const WALLET_LINK_HERE_ID =
+  'd2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0';
 
 /** The code entry of the device authorization grant (#661), after a refused code, and once throttled. */
 export const DEVICE_CODE_ID = 'ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI';
-export const DEVICE_CODE_REFUSED_ID = 'ZGV2aWNlLWNvZGUtcmVmdXNlZC1pbnRlcmFjdGlvbi0';
-export const DEVICE_CODE_THROTTLED_ID = 'ZGV2aWNlLWNvZGUtdGhyb3R0bGVkLWludGVyYWN0aW8';
+export const DEVICE_CODE_REFUSED_ID =
+  'ZGV2aWNlLWNvZGUtcmVmdXNlZC1pbnRlcmFjdGlvbi0';
+export const DEVICE_CODE_THROTTLED_ID =
+  'ZGV2aWNlLWNvZGUtdGhyb3R0bGVkLWludGVyYWN0aW8';
 
 /** A device's confirmation: all of its request known, nothing known, and a read that fails. */
 export const DEVICE_CONFIRM_ID = 'ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q';
-export const DEVICE_CONFIRM_UNKNOWN_ID = 'ZGV2aWNlLWNvbmZpcm0tdW5rbm93bi1pbnRlcmFjdGk';
-export const DEVICE_CONFIRM_FAILED_ID = 'ZGV2aWNlLWNvbmZpcm0tZmFpbGVkLWludGVyYWN0aW8';
+export const DEVICE_CONFIRM_UNKNOWN_ID =
+  'ZGV2aWNlLWNvbmZpcm0tdW5rbm93bi1pbnRlcmFjdGk';
+export const DEVICE_CONFIRM_FAILED_ID =
+  'ZGV2aWNlLWNvbmZpcm0tZmFpbGVkLWludGVyYWN0aW8';
 
 /** The consent that follows a confirmed device. */
 export const DEVICE_CONSENT_ID = 'ZGV2aWNlLWNvbnNlbnQtaW50ZXJhY3Rpb24tb2YtMzI';
@@ -714,7 +771,8 @@ export const WALLET_LINK_RESULTS = {
 } as const;
 
 /** The identifier step with two upstream identity providers beside it (#639). */
-export const UPSTREAM_OFFERED_ID = 'c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0';
+export const UPSTREAM_OFFERED_ID =
+  'c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0';
 
 /** The `upstream` step after a sign-in a provider did not complete (#639, #1081), by its error. */
 export const UPSTREAM_REFUSED = {
@@ -728,7 +786,8 @@ export const UPSTREAM_REFUSED = {
 
 /** What a new upstream identity joins (#670): with a new account offered, and without. */
 export const UPSTREAM_LINK_ID = 'dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0';
-export const UPSTREAM_LINK_EXISTING_ID = 'dXBzdHJlYW0tbGluay1leGlzdGluZy1vbmx5LS0tLS0';
+export const UPSTREAM_LINK_EXISTING_ID =
+  'dXBzdHJlYW0tbGluay1leGlzdGluZy1vbmx5LS0tLS0';
 
 /** The same step once the link was refused, which only its cancel ends, by its error. */
 export const UPSTREAM_LINK_REFUSED = {
@@ -738,7 +797,8 @@ export const UPSTREAM_LINK_REFUSED = {
 } as const;
 
 /** The sign-in to the account the provider is linked to (`upstreamLink`, #670). */
-export const UPSTREAM_LINKING_ID = 'dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0';
+export const UPSTREAM_LINKING_ID =
+  'dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0';
 
 /** An interaction whose step read is refused with `429`, and one with `503`. */
 export const READ_LIMITED_ID = 'c3RlcC1yZWFkLWxpbWl0ZWQtLS0tLS0tLS0tLS0tLS0';
@@ -764,13 +824,16 @@ const LOGO_PREFIX = '/interaction/v1-rc.0/brand/logo/';
 export const PAGE_SETTINGS_START = '/__checks/page-settings';
 
 /** Where a right password sends the browser: the client, on an origin of its own (`serve.mts`). */
-export const CLIENT_CALLBACK = 'http://127.0.0.1:4433/callback?code=stub-authorization-code';
+export const CLIENT_CALLBACK =
+  'http://127.0.0.1:4433/callback?code=stub-authorization-code';
 
 /** The realm's error page after a sign-out, as the auth server names it (`logout_finished`, #708). */
-const SIGNED_OUT_PAGE = '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true';
+const SIGNED_OUT_PAGE =
+  '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true';
 
 /** Where a denied consent sends the browser: the client, with `access_denied`. */
-export const CLIENT_DENIED = 'http://127.0.0.1:4433/callback?error=access_denied';
+export const CLIENT_DENIED =
+  'http://127.0.0.1:4433/callback?error=access_denied';
 
 /** The account the stub's personal reads name. */
 export const ACCOUNT = 'alice@example.com';
@@ -809,10 +872,16 @@ export const TOTP_URI = `otpauth://totp/Example:totp%40example.com?secret=${TOTP
  * with its encoder (`apps/auth-server/src/app/helpers/qr-code.ts`), as the
  * stub runs on Node built-ins alone.
  */
-const TOTP_QR_CODE = readFileSync(new URL('./totp-qr-code.svg', import.meta.url), 'utf8');
+const TOTP_QR_CODE = readFileSync(
+  new URL('./totp-qr-code.svg', import.meta.url),
+  'utf8'
+);
 
 /** The QR code of a wallet's request: the auth server's image of `WALLET_INVOCATION_URI`, drawn the same way. */
-const WALLET_QR_CODE = readFileSync(new URL('./wallet-qr-code.svg', import.meta.url), 'utf8');
+const WALLET_QR_CODE = readFileSync(
+  new URL('./wallet-qr-code.svg', import.meta.url),
+  'utf8'
+);
 
 /** The address a registration names when no account holds it. */
 export const NEW_ACCOUNT = 'new@example.com';
@@ -842,6 +911,9 @@ export const RECOVERY_CODES: readonly string[] = [
   'n3lh-b7cs-y2ua-r4gp',
 ];
 
+/** A recovery code the stub takes every time, so that each walk of a replay signs in with it. */
+export const REPLAYED_RECOVERY_CODE = 'j8pw-4mtx-k3vb-s6hc';
+
 /** A recovery code the stub answers as throttled. */
 export const THROTTLED_RECOVERY_CODE = 'tttt-tttt-tttt-tttt';
 
@@ -864,8 +936,14 @@ const MIN_LENGTH = 15;
 const MAX_LENGTH = 64;
 
 /** The bot challenge's puzzles: a challenge (base64url text) and a difficulty the checks solve fast. */
-const PUZZLE = { challenge: 'c3R1Yi1ib3QtY2hhbGxlbmdlLW9mLTMyLXJhbmRvbS0', difficulty: 12 };
-const NEW_PUZZLE = { challenge: 'c3R1Yi1ib3QtY2hhbGxlbmdlLXRoZS1zZWNvbmQtb24', difficulty: 12 };
+const PUZZLE = {
+  challenge: 'c3R1Yi1ib3QtY2hhbGxlbmdlLW9mLTMyLXJhbmRvbS0',
+  difficulty: 12,
+};
+const NEW_PUZZLE = {
+  challenge: 'c3R1Yi1ib3QtY2hhbGxlbmdlLXRoZS1zZWNvbmQtb24',
+  difficulty: 12,
+};
 
 const step = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
 const IDENTIFIER = step('identifier');
@@ -923,7 +1001,10 @@ const CREATION_OPTIONS = {
     { type: 'public-key', alg: -257 },
   ],
   timeout: 300000,
-  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  authenticatorSelection: {
+    residentKey: 'required',
+    userVerification: 'required',
+  },
   attestation: 'none',
 };
 
@@ -951,7 +1032,12 @@ function brand(darkMode: 'enabled' | 'disabled') {
       privacy: 'https://example.com/privacy',
       help: 'https://example.com/help',
     },
-    strings: { en: { name: 'Example realm', footer: 'Example realm is run by Example Ltd.' } },
+    strings: {
+      en: {
+        name: 'Example realm',
+        footer: 'Example realm is run by Example Ltd.',
+      },
+    },
     darkMode,
   };
 }
@@ -996,9 +1082,19 @@ function stepRead(
 }
 
 /** A consent step read: its client (`ClientDisplay`) and its params, with the account switches beside it. */
-function consentRead(client: Record<string, unknown>, params: Record<string, unknown>): StepRead {
+function consentRead(
+  client: Record<string, unknown>,
+  params: Record<string, unknown>
+): StepRead {
   return stepRead('consent', 'enabled', ['identifier', 'add_account'], {
-    params: { [CONSENT]: { scopes: [], resources: [], remember_default: true, ...params } },
+    params: {
+      [CONSENT]: {
+        scopes: [],
+        resources: [],
+        remember_default: true,
+        ...params,
+      },
+    },
     client,
   });
 }
@@ -1020,8 +1116,18 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
       },
       {
         scopes: [
-          { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
-          { scope: 'notes:read', text: 'Read your notes', sensitive: true, dangerous: false },
+          {
+            scope: 'openid',
+            text: 'Verify your identity',
+            sensitive: false,
+            dangerous: false,
+          },
+          {
+            scope: 'notes:read',
+            text: 'Read your notes',
+            sensitive: true,
+            dangerous: false,
+          },
           {
             scope: 'write:notes',
             text: 'Change and delete your notes',
@@ -1056,14 +1162,20 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
           registrableDomain: 'xn--pple-43d.pages.dev',
           sharedHosting: true,
         },
-        clientIdUrl: 'https://notes.xn--pple-43d.pages.dev/~notes/oauth/client.json',
+        clientIdUrl:
+          'https://notes.xn--pple-43d.pages.dev/~notes/oauth/client.json',
         redirect: { target: 'app', scheme: 'com.example.notes' },
         declaredName: 'Apple Notes',
         newClient: false,
       },
       {
         scopes: [
-          { scope: 'email', text: 'View your email address', sensitive: false, dangerous: false },
+          {
+            scope: 'email',
+            text: 'View your email address',
+            sensitive: false,
+            dangerous: false,
+          },
           { scope: 'notes:sync', sensitive: false, dangerous: false },
         ],
         audience: ['https://api.example.com'],
@@ -1087,8 +1199,18 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
       },
       {
         scopes: [
-          { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
-          { scope: 'agent:exec', text: 'Run tasks for you', sensitive: false, dangerous: true },
+          {
+            scope: 'openid',
+            text: 'Verify your identity',
+            sensitive: false,
+            dangerous: false,
+          },
+          {
+            scope: 'agent:exec',
+            text: 'Run tasks for you',
+            sensitive: false,
+            dangerous: true,
+          },
         ],
         agent: { max_lifespan: 2_592_000 },
       }
@@ -1114,7 +1236,12 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
       },
       {
         scopes: [
-          { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+          {
+            scope: 'openid',
+            text: 'Verify your identity',
+            sensitive: false,
+            dangerous: false,
+          },
           {
             scope: 'profile',
             text: 'View your basic profile information',
@@ -1154,16 +1281,27 @@ function resetCodeRead(
 ): StepRead {
   return stepRead('email_code', 'enabled', alternatives, {
     params: {
-      [EMAIL_CODE]: { purpose: 'recovery', length: 8, expires_in: 600, resend_after: 60 },
+      [EMAIL_CODE]: {
+        purpose: 'recovery',
+        length: 8,
+        expires_in: 600,
+        resend_after: 60,
+      },
     },
     ...extra,
   });
 }
 
 /** A reset's factor step: `name` with a recovery code beside it, and no email code. */
-function factorRead(name: 'webauthn_get' | 'totp', extra: Record<string, unknown> = {}): StepRead {
+function factorRead(
+  name: 'webauthn_get' | 'totp',
+  extra: Record<string, unknown> = {}
+): StepRead {
   return stepRead(name, 'enabled', ['recovery_code'], {
-    params: name === 'totp' ? { [TOTP]: { digits: 6 } } : { [WEBAUTHN_GET]: ASSERTION_PARAMS },
+    params:
+      name === 'totp'
+        ? { [TOTP]: { digits: 6 } }
+        : { [WEBAUTHN_GET]: ASSERTION_PARAMS },
     ...extra,
   });
 }
@@ -1185,7 +1323,10 @@ function totpSetupRead(extra: Record<string, unknown> = {}): StepRead {
 }
 
 /** A `webauthn_get` step read with `alternatives` beside it (#652). */
-function assertionRead(alternatives: readonly string[], extra: Record<string, unknown> = {}) {
+function assertionRead(
+  alternatives: readonly string[],
+  extra: Record<string, unknown> = {}
+) {
   return stepRead('webauthn_get', 'enabled', alternatives, {
     params: { [WEBAUTHN_GET]: ASSERTION_PARAMS },
     ...extra,
@@ -1211,7 +1352,10 @@ function creationRead(
 function newPasswordRead(
   purpose: 'register' | 'reset' | 'update_required',
   reasons?: readonly string[],
-  update: { readonly cause?: string; readonly alternatives?: readonly string[] } = {}
+  update: {
+    readonly cause?: string;
+    readonly alternatives?: readonly string[];
+  } = {}
 ): StepRead {
   return stepRead('new_password', 'enabled', update.alternatives ?? [], {
     params: {
@@ -1225,7 +1369,10 @@ function newPasswordRead(
     },
     ...(reasons === undefined
       ? {}
-      : { error: 'password_rejected', trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b' }),
+      : {
+          error: 'password_rejected',
+          trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+        }),
   });
 }
 
@@ -1235,7 +1382,8 @@ function walletWaitRead(
   device: 'this' | 'other',
   presentable = true
 ): StepRead {
-  const alternatives = purpose === 'sign_in' ? ['wallet', 'sign_in'] : ['wallet_link'];
+  const alternatives =
+    purpose === 'sign_in' ? ['wallet', 'sign_in'] : ['wallet_link'];
   return stepRead('wallet_presentation', 'enabled', alternatives, {
     params: {
       [WALLET_PRESENTATION]: {
@@ -1250,8 +1398,12 @@ function walletWaitRead(
 }
 
 /** How a wallet's presentation ended (#620): a sign-in that did not complete offers another way. */
-function walletResultRead(purpose: 'sign_in' | 'link', outcome: string): StepRead {
-  const alternatives = purpose === 'sign_in' && outcome !== 'signed_in' ? ['sign_in'] : [];
+function walletResultRead(
+  purpose: 'sign_in' | 'link',
+  outcome: string
+): StepRead {
+  const alternatives =
+    purpose === 'sign_in' && outcome !== 'signed_in' ? ['sign_in'] : [];
   return stepRead('wallet_result', 'enabled', alternatives, {
     params: { [WALLET_RESULT]: { purpose, outcome } },
   });
@@ -1260,7 +1412,9 @@ function walletResultRead(purpose: 'sign_in' | 'link', outcome: string): StepRea
 /** A new recovery-code set's read, its codes shown already or not. */
 function codesRead(shown: boolean): StepRead {
   return stepRead('recovery_codes', 'enabled', [], {
-    params: { [RECOVERY_CODES_STEP]: { count: 10, ...(shown ? { shown: true } : {}) } },
+    params: {
+      [RECOVERY_CODES_STEP]: { count: 10, ...(shown ? { shown: true } : {}) },
+    },
   });
 }
 
@@ -1277,7 +1431,10 @@ function challengeRead(
   params: Record<string, unknown>,
   extra: Record<string, unknown> = {}
 ): StepRead {
-  return stepRead('captcha', 'enabled', [], { params: { [CAPTCHA]: params }, ...extra });
+  return stepRead('captcha', 'enabled', [], {
+    params: { [CAPTCHA]: params },
+    ...extra,
+  });
 }
 
 /** The realm's profile fields the person edits (#1506): one of each type, the first required. */
@@ -1310,7 +1467,13 @@ const PROFILE_FIELDS = [
     required: false,
     min: '2000-01-01',
   },
-  { name: 'nickname', label: 'Nickname', type: 'text', required: false, max_length: 255 },
+  {
+    name: 'nickname',
+    label: 'Nickname',
+    type: 'text',
+    required: false,
+    max_length: 255,
+  },
 ] as const;
 
 /** A profile step's read (#1506), with the refused fields when given. */
@@ -1326,7 +1489,9 @@ function profileRead(
         ...(rejected === undefined ? {} : { rejected }),
       },
     },
-    ...(rejected === undefined ? {} : { error: 'profile_rejected', trace_id: TRACE_ID }),
+    ...(rejected === undefined
+      ? {}
+      : { error: 'profile_rejected', trace_id: TRACE_ID }),
   });
 }
 
@@ -1355,7 +1520,9 @@ function setupRead(
         options: CREATION_OPTIONS,
       },
     },
-    ...(reasons === undefined ? {} : { error: 'password_rejected', trace_id: TRACE_ID }),
+    ...(reasons === undefined
+      ? {}
+      : { error: 'password_rejected', trace_id: TRACE_ID }),
     ...extra,
   });
 }
@@ -1399,7 +1566,9 @@ function upstreamRead(error: string): StepRead {
     'enabled',
     ['identifier', 'recovery_code', 'password_reset', 'register'],
     {
-      params: { [UPSTREAM]: { providers: PROVIDERS, error_provider: PARTNER_ID } },
+      params: {
+        [UPSTREAM]: { providers: PROVIDERS, error_provider: PARTNER_ID },
+      },
       error,
       trace_id: TRACE_ID,
     }
@@ -1417,27 +1586,44 @@ function upstreamLinkRead(create: boolean, error?: string): StepRead {
 const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [
     UPSTREAM_OFFERED_ID,
-    stepRead('identifier', 'enabled', ['upstream', 'password_reset', 'register'], {
-      params: { [UPSTREAM]: { providers: PROVIDERS } },
-    }),
+    stepRead(
+      'identifier',
+      'enabled',
+      ['upstream', 'password_reset', 'register'],
+      {
+        params: { [UPSTREAM]: { providers: PROVIDERS } },
+      }
+    ),
   ],
-  ...Object.entries(UPSTREAM_REFUSED).map(([error, id]) => [id, upstreamRead(error)] as const),
+  ...Object.entries(UPSTREAM_REFUSED).map(
+    ([error, id]) => [id, upstreamRead(error)] as const
+  ),
   [UPSTREAM_LINK_ID, upstreamLinkRead(true)],
   [UPSTREAM_LINK_EXISTING_ID, upstreamLinkRead(false)],
   ...Object.entries(UPSTREAM_LINK_REFUSED).map(
     ([error, id]) => [id, upstreamLinkRead(false, error)] as const
   ),
-  [UPSTREAM_LINKING_ID, stepRead('identifier', 'enabled', [], { upstreamLink: EXAMPLE_CORP })],
+  [
+    UPSTREAM_LINKING_ID,
+    stepRead('identifier', 'enabled', [], { upstreamLink: EXAMPLE_CORP }),
+  ],
   [DEVICE_CODE_ID, deviceCodeRead()],
   [
     DEVICE_CODE_REFUSED_ID,
     deviceCodeRead({ error: 'invalid_user_code', trace_id: 'stub-api-trace' }),
   ],
-  [DEVICE_CODE_THROTTLED_ID, deviceCodeRead({ notice: 'throttled', retryAfter: 900 })],
+  [
+    DEVICE_CODE_THROTTLED_ID,
+    deviceCodeRead({ notice: 'throttled', retryAfter: 900 }),
+  ],
   [DEVICE_CONFIRM_ID, deviceConfirmRead(TV_CLIENT)],
   [
     DEVICE_CONFIRM_UNKNOWN_ID,
-    deviceConfirmRead({ kind: 'unverified', declaredName: 'Example CLI', newClient: true }),
+    deviceConfirmRead({
+      kind: 'unverified',
+      declaredName: 'Example CLI',
+      newClient: true,
+    }),
   ],
   [DEVICE_CONFIRM_FAILED_ID, deviceConfirmRead(TV_CLIENT)],
   [
@@ -1446,7 +1632,12 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
       params: {
         [CONSENT]: {
           scopes: [
-            { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+            {
+              scope: 'openid',
+              text: 'Verify your identity',
+              sensitive: false,
+              dangerous: false,
+            },
             { scope: 'offline_access', sensitive: false, dangerous: false },
           ],
           resources: [],
@@ -1457,8 +1648,17 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [INTERACTION_ID, stepRead('identifier', 'enabled')],
-  [THROTTLED_ID, stepRead('identifier', 'enabled', [], { notice: 'throttled', retryAfter: 30 })],
-  [UNAVAILABLE_ID, stepRead('identifier', 'enabled', [], { notice: 'unavailable' })],
+  [
+    THROTTLED_ID,
+    stepRead('identifier', 'enabled', [], {
+      notice: 'throttled',
+      retryAfter: 30,
+    }),
+  ],
+  [
+    UNAVAILABLE_ID,
+    stepRead('identifier', 'enabled', [], { notice: 'unavailable' }),
+  ],
   [DARK_MODE_OFF_ID, stepRead('identifier', 'disabled')],
   [
     TEXTS_ID,
@@ -1470,7 +1670,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
       textOverrides: OWN_TEXTS,
     }),
   ],
-  [TEXTS_CONSENT_ID, { ...(CONSENT_READS[0]?.[1] as StepRead), textOverrides: OWN_TEXTS }],
+  [
+    TEXTS_CONSENT_ID,
+    { ...(CONSENT_READS[0]?.[1] as StepRead), textOverrides: OWN_TEXTS },
+  ],
   [UNKNOWN_STEP_ID, stepRead('not_a_step', 'enabled')],
   [PASSWORD_ID, stepRead('password', 'enabled', ['identifier'])],
   [LANGUAGE_ID, stepRead('identifier', 'enabled')],
@@ -1483,20 +1686,36 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [AGAIN_ID, stepRead('identifier', 'enabled', ['add_account'])],
-  [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'recovery_code', 'register'])],
+  [
+    PATHS_ID,
+    stepRead('identifier', 'enabled', [
+      'password_reset',
+      'recovery_code',
+      'register',
+    ]),
+  ],
   ...CONSENT_READS,
   [SIGN_UP_ID, stepRead('identifier', 'enabled', ['sign_in'])],
   [PASSKEY_OFFER_ID, creationRead(false, ['identifier', 'sign_in'])],
   [
     PASSKEY_FIRST_ID,
-    assertionRead(['password', 'identifier', 'recovery_code', 'password_reset', 'register']),
+    assertionRead([
+      'password',
+      'identifier',
+      'recovery_code',
+      'password_reset',
+      'register',
+    ]),
   ],
   [
     PASSKEY_FIRST_REFUSED_ID,
-    assertionRead(['password', 'identifier', 'recovery_code', 'password_reset', 'register'], {
-      error: 'invalid_credentials',
-      trace_id: TRACE_ID,
-    }),
+    assertionRead(
+      ['password', 'identifier', 'recovery_code', 'password_reset', 'register'],
+      {
+        error: 'invalid_credentials',
+        trace_id: TRACE_ID,
+      }
+    ),
   ],
   [
     PASSWORD_PASSKEY_ID,
@@ -1507,7 +1726,13 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [PASSKEY_ACCOUNT_ID, assertionRead(['identifier', 'recovery_code'])],
   [PASSKEY_ALONE_ID, assertionRead([])],
   [ENROL_ID, creationRead(true)],
-  [ENROL_REFUSED_ID, creationRead(true, [], { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [
+    ENROL_REFUSED_ID,
+    creationRead(true, [], {
+      error: 'invalid_credentials',
+      trace_id: TRACE_ID,
+    }),
+  ],
   [ENROL_REQUIRED_ID, creationRead(false)],
   [SIGN_UP_CODE_ID, codeRead(8, 60, [])],
   [SIGN_UP_CODE_HELD_ID, codeRead(8, 60, [])],
@@ -1542,20 +1767,35 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     CHALLENGE_FAILED_ID,
     challengeRead(
       { provider: 'pow', ...NEW_PUZZLE },
-      { error: 'captcha_failed', trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b' }
+      {
+        error: 'captcha_failed',
+        trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+      }
     ),
   ],
   [
     CHALLENGE_HOSTED_ID,
-    challengeRead({ provider: 'hosted', name: 'example-captcha', site_key: 'example-site-key' }),
+    challengeRead({
+      provider: 'hosted',
+      name: 'example-captcha',
+      site_key: 'example-site-key',
+    }),
   ],
   [
     CHALLENGE_TURNSTILE_ID,
-    challengeRead({ provider: 'hosted', name: 'turnstile', site_key: 'ui-checks-site-key' }),
+    challengeRead({
+      provider: 'hosted',
+      name: 'turnstile',
+      site_key: 'ui-checks-site-key',
+    }),
   ],
   [
     CHALLENGE_HCAPTCHA_ID,
-    challengeRead({ provider: 'hosted', name: 'hcaptcha', site_key: 'ui-checks-site-key' }),
+    challengeRead({
+      provider: 'hosted',
+      name: 'hcaptcha',
+      site_key: 'ui-checks-site-key',
+    }),
   ],
   [
     LOGOUT_ID,
@@ -1573,7 +1813,12 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
       },
     }),
   ],
-  [LOGOUT_ONE_ID, stepRead('logout_confirm', 'enabled', [], { params: { [LOGOUT_CONFIRM]: {} } })],
+  [
+    LOGOUT_ONE_ID,
+    stepRead('logout_confirm', 'enabled', [], {
+      params: { [LOGOUT_CONFIRM]: {} },
+    }),
+  ],
   ...[
     SELECT_ACCOUNT_ID,
     SELECT_ACCOUNT_ONE_ID,
@@ -1597,32 +1842,58 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
       trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
     }),
   ],
-  ...[RECOVERY_CODES_ID, RECOVERY_CODES_ONCE_ID, RECOVERY_CODES_ONCE_NO_JS_ID].map(
-    (id) => [id, codesRead(false)] as const
-  ),
+  ...[
+    RECOVERY_CODES_ID,
+    RECOVERY_CODES_ONCE_ID,
+    RECOVERY_CODES_ONCE_NO_JS_ID,
+  ].map((id) => [id, codesRead(false)] as const),
   [RECOVERY_CODES_SHOWN_ID, codesRead(true)],
-  [PASSWORD_RESET_OFFERED_ID, stepRead('password', 'enabled', ['identifier', 'password_reset'])],
+  [
+    PASSWORD_RESET_OFFERED_ID,
+    stepRead('password', 'enabled', ['identifier', 'password_reset']),
+  ],
   [RESET_START_ID, stepRead('password_reset', 'enabled')],
-  ...[RESET_CODE_ID, RESET_CODE_UNKNOWN_ID, RESET_CODE_PASSKEY_ID, RESET_CODE_TOTP_ID].map(
-    (id) => [id, resetCodeRead([])] as const
-  ),
-  [RESET_CODE_REFUSED_ID, resetCodeRead([], { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  ...[
+    RESET_CODE_ID,
+    RESET_CODE_UNKNOWN_ID,
+    RESET_CODE_PASSKEY_ID,
+    RESET_CODE_TOTP_ID,
+  ].map((id) => [id, resetCodeRead([])] as const),
+  [
+    RESET_CODE_REFUSED_ID,
+    resetCodeRead([], { error: 'invalid_credentials', trace_id: TRACE_ID }),
+  ],
   [RESET_PASSKEY_ID, factorRead('webauthn_get')],
   [RESET_TOTP_ID, factorRead('totp')],
-  [RESET_TOTP_REFUSED_ID, factorRead('totp', { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [
+    RESET_TOTP_REFUSED_ID,
+    factorRead('totp', { error: 'invalid_credentials', trace_id: TRACE_ID }),
+  ],
   [TOTP_ID, totpRead()],
-  [TOTP_REFUSED_ID, totpRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [
+    TOTP_REFUSED_ID,
+    totpRead({ error: 'invalid_credentials', trace_id: TRACE_ID }),
+  ],
   [TOTP_SETUP_ID, totpSetupRead()],
-  [TOTP_SETUP_REFUSED_ID, totpSetupRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [
+    TOTP_SETUP_REFUSED_ID,
+    totpSetupRead({ error: 'invalid_credentials', trace_id: TRACE_ID }),
+  ],
   [SETUP_ID, setupRead(false)],
   [SETUP_REFUSED_ID, setupRead(false, ['too_short'])],
   [
     SETUP_PASSKEY_REFUSED_ID,
-    setupRead(false, undefined, { error: 'invalid_credentials', trace_id: TRACE_ID }),
+    setupRead(false, undefined, {
+      error: 'invalid_credentials',
+      trace_id: TRACE_ID,
+    }),
   ],
   [SETUP_PASSKEY_ID, setupRead(true)],
   [PROFILE_ID, profileRead('sign_up')],
-  [PROFILE_REFUSED_ID, profileRead('sign_up', [{ field: 'jobTitle', code: 'too_short' }])],
+  [
+    PROFILE_REFUSED_ID,
+    profileRead('sign_up', [{ field: 'jobTitle', code: 'too_short' }]),
+  ],
   [PROFILE_UPSTREAM_ID, profileRead('first_upstream')],
   [PROFILE_REQUESTED_ID, profileRead('requested')],
   [PROFILE_MISSING_ID, profileRead('missing')],
@@ -1630,7 +1901,9 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     (id) =>
       [
         id,
-        stepRead('approval', 'enabled', [], { params: { [APPROVAL]: ASSERTION_PARAMS } }),
+        stepRead('approval', 'enabled', [], {
+          params: { [APPROVAL]: ASSERTION_PARAMS },
+        }),
       ] as const
   ),
   [
@@ -1656,7 +1929,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [RESET_NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('reset', ['too_short'])],
-  [RESET_NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('reset', ['blocklisted'])],
+  [
+    RESET_NEW_PASSWORD_BLOCKLISTED_ID,
+    newPasswordRead('reset', ['blocklisted']),
+  ],
   [UPDATE_CODE_ID, resetCodeRead(['identifier'])],
   [WALLET_OFFERED_ID, stepRead('identifier', 'enabled', ['wallet'])],
   [WALLET_ID, stepRead('wallet', 'enabled', ['sign_in'])],
@@ -1683,7 +1959,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     ([id, cause]) =>
       [
         id,
-        newPasswordRead('update_required', undefined, { cause, alternatives: ['identifier'] }),
+        newPasswordRead('update_required', undefined, {
+          cause,
+          alternatives: ['identifier'],
+        }),
       ] as const
   ),
   [
@@ -1734,7 +2013,10 @@ const APPROVAL_TIME_LEFT: ReadonlyMap<string, number> = new Map([
 function askedForAgo(read: StepRead): StepRead {
   const params = (read['params'] as Record<string, object>)[DEVICE_CONFIRM];
   const requestedAt = new Date(Date.now() - 125_000).toISOString();
-  return { ...read, params: { [DEVICE_CONFIRM]: { ...params, requested_at: requestedAt } } };
+  return {
+    ...read,
+    params: { [DEVICE_CONFIRM]: { ...params, requested_at: requestedAt } },
+  };
 }
 
 /**
@@ -1755,7 +2037,9 @@ function readOf(id: string, state: StubState): StepRead | undefined {
           ? askedForAgo(known)
           : known;
   const chosen = state.chosen.get(interactionOf(id));
-  return read === undefined || chosen === undefined ? read : { ...read, chosenLocale: chosen };
+  return read === undefined || chosen === undefined
+    ? read
+    : { ...read, chosenLocale: chosen };
 }
 
 /**
@@ -1763,7 +2047,10 @@ function readOf(id: string, state: StubState): StepRead | undefined {
  * the set's step is another or its codes were shown (`410 already_shown`).
  * A set shown once is taken by this read.
  */
-function takeCodes(id: string, state: StubState): readonly string[] | undefined {
+function takeCodes(
+  id: string,
+  state: StubState
+): readonly string[] | undefined {
   if (id === RECOVERY_CODES_ID) return RECOVERY_CODES;
   if (!SHOWN_ONCE.has(id) || state.taken.has(id)) return undefined;
   state.taken.add(id);
@@ -1797,20 +2084,22 @@ const WORK_LISTED = {
 };
 
 /** Each chooser's list. The rest of them answer no list: `NO_LIST`. */
-const CHOOSER_LISTS: ReadonlyMap<string, readonly (typeof ALICE_LISTED)[]> = new Map([
-  [SELECT_ACCOUNT_ID, [ALICE_LISTED, WORK_LISTED]],
-  [SELECT_ACCOUNT_ONE_ID, [ALICE_LISTED]],
-  [SELECT_ACCOUNT_WORK_ID, [{ ...WORK_LISTED, current: true }]],
-  [SELECT_ACCOUNT_GONE_ID, [ALICE_LISTED]],
-]);
+const CHOOSER_LISTS: ReadonlyMap<string, readonly (typeof ALICE_LISTED)[]> =
+  new Map([
+    [SELECT_ACCOUNT_ID, [ALICE_LISTED, WORK_LISTED]],
+    [SELECT_ACCOUNT_ONE_ID, [ALICE_LISTED]],
+    [SELECT_ACCOUNT_WORK_ID, [{ ...WORK_LISTED, current: true }]],
+    [SELECT_ACCOUNT_GONE_ID, [ALICE_LISTED]],
+  ]);
 
 /** The choosers and the device confirmation whose personal read is refused, by status. */
-const NO_LIST: ReadonlyMap<string, readonly [status: number, code: string]> = new Map([
-  [SELECT_ACCOUNT_FAILED_ID, [503, 'temporarily_unavailable']],
-  [SELECT_ACCOUNT_ENDED_ID, [410, 'interaction_expired']],
-  [SELECT_ACCOUNT_EMPTY_ID, [410, 'interaction_expired']],
-  [DEVICE_CONFIRM_FAILED_ID, [503, 'temporarily_unavailable']],
-]);
+const NO_LIST: ReadonlyMap<string, readonly [status: number, code: string]> =
+  new Map([
+    [SELECT_ACCOUNT_FAILED_ID, [503, 'temporarily_unavailable']],
+    [SELECT_ACCOUNT_ENDED_ID, [410, 'interaction_expired']],
+    [SELECT_ACCOUNT_EMPTY_ID, [410, 'interaction_expired']],
+    [DEVICE_CONFIRM_FAILED_ID, [503, 'temporarily_unavailable']],
+  ]);
 
 /** Where a device's request came from (#661), as the contract's example has it. */
 const DEVICE_DETAILS = {
@@ -1872,7 +2161,9 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   [RECOVERY_CODE_ID, { identifier: ACCOUNT }],
   [RECOVERY_CODE_REFUSED_ID, { identifier: ACCOUNT }],
   // The passkey steps (#652): the account a passkey is asked of, and the user entity of a new one.
-  ...[PASSWORD_PASSKEY_ID, PASSKEY_ACCOUNT_ID].map((id) => [id, { identifier: ACCOUNT }] as const),
+  ...[PASSWORD_PASSKEY_ID, PASSKEY_ACCOUNT_ID].map(
+    (id) => [id, { identifier: ACCOUNT }] as const
+  ),
   ...[ENROL_ID, ENROL_REFUSED_ID].map(
     (id) =>
       [
@@ -1887,16 +2178,26 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   [
     PASSKEY_OFFER_ID,
     {
-      user: { id: USER_HANDLE, name: 'Passkey account', displayName: 'Passkey account' },
+      user: {
+        id: USER_HANDLE,
+        name: 'Passkey account',
+        displayName: 'Passkey account',
+      },
       excludeCredentials: [],
     },
   ],
   [
     ENROL_REQUIRED_ID,
     {
-      user: { id: USER_HANDLE, name: 'Passkey account', displayName: 'Passkey account' },
+      user: {
+        id: USER_HANDLE,
+        name: 'Passkey account',
+        displayName: 'Passkey account',
+      },
       // The lost passkey, which the browser is asked not to create again.
-      excludeCredentials: [{ type: 'public-key', id: 'bG9zdC1wYXNza2V5LWNyZWRlbnRpYWwtaWQ' }],
+      excludeCredentials: [
+        { type: 'public-key', id: 'bG9zdC1wYXNza2V5LWNyZWRlbnRpYWwtaWQ' },
+      ],
     },
   ],
   // The link that opens the wallet on this device (#620): personal data, read by the browser alone.
@@ -1908,32 +2209,62 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   ...[RESET_CODE_PASSKEY_ID, RESET_PASSKEY_ID].map(
     (id) => [id, { identifier: PASSKEY_ACCOUNT }] as const
   ),
-  ...[RESET_CODE_TOTP_ID, RESET_TOTP_ID, RESET_TOTP_REFUSED_ID, TOTP_ID, TOTP_REFUSED_ID].map(
-    (id) => [id, { identifier: TOTP_ACCOUNT }] as const
-  ),
+  ...[
+    RESET_CODE_TOTP_ID,
+    RESET_TOTP_ID,
+    RESET_TOTP_REFUSED_ID,
+    TOTP_ID,
+    TOTP_REFUSED_ID,
+  ].map((id) => [id, { identifier: TOTP_ACCOUNT }] as const),
   // The set-up's key and its URI: personal data, which only the personal read answers (#654).
   ...[TOTP_SETUP_ID, TOTP_SETUP_REFUSED_ID].map(
-    (id) => [id, { identifier: TOTP_ACCOUNT, secret: TOTP_SECRET, otpauth_uri: TOTP_URI }] as const
+    (id) =>
+      [
+        id,
+        {
+          identifier: TOTP_ACCOUNT,
+          secret: TOTP_SECRET,
+          otpauth_uri: TOTP_URI,
+        },
+      ] as const
   ),
   // The account set-up (#1388): the address its password signs in with, and the passkey's user.
   ...[SETUP_ID, SETUP_REFUSED_ID, SETUP_PASSKEY_REFUSED_ID].map(
     (id) =>
       [
         id,
-        { identifier: ACCOUNT, user: { id: USER_HANDLE, name: ACCOUNT, displayName: ACCOUNT } },
+        {
+          identifier: ACCOUNT,
+          user: { id: USER_HANDLE, name: ACCOUNT, displayName: ACCOUNT },
+        },
       ] as const
   ),
   [
     SETUP_PASSKEY_ID,
-    { user: { id: USER_HANDLE, name: 'New account', displayName: 'New account' } },
+    {
+      user: {
+        id: USER_HANDLE,
+        name: 'New account',
+        displayName: 'New account',
+      },
+    },
   ],
   // The profile details (#1506): what is known of each field, or what a refused answer typed.
   [PROFILE_ID, { identifier: NEW_ACCOUNT, values: {} }],
-  [PROFILE_REFUSED_ID, { identifier: NEW_ACCOUNT, values: { jobTitle: 'x', nickname: 'Ali' } }],
-  [PROFILE_UPSTREAM_ID, { values: { jobTitle: 'Site engineer', department: 'eng' } }],
+  [
+    PROFILE_REFUSED_ID,
+    { identifier: NEW_ACCOUNT, values: { jobTitle: 'x', nickname: 'Ali' } },
+  ],
+  [
+    PROFILE_UPSTREAM_ID,
+    { values: { jobTitle: 'Site engineer', department: 'eng' } },
+  ],
   [
     PROFILE_REQUESTED_ID,
-    { identifier: ACCOUNT, values: { jobTitle: 'Site engineer', startDate: '2024-02-29' } },
+    {
+      identifier: ACCOUNT,
+      values: { jobTitle: 'Site engineer', startDate: '2024-02-29' },
+    },
   ],
   [PROFILE_MISSING_ID, { identifier: ACCOUNT, values: { nickname: 'Ali' } }],
   // The approval (#622): the operation as its renderer showed it, and the requester's note.
@@ -1956,13 +2287,24 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   ),
   [
     APPROVAL_OWN_ID,
-    { operation: KEY_ROTATION, ownRequest: true, approvalsRequired: 2, approvalsGiven: 0 },
+    {
+      operation: KEY_ROTATION,
+      ownRequest: true,
+      approvalsRequired: 2,
+      approvalsGiven: 0,
+    },
   ],
   ...[ADMIN_ENROLMENT_ID, ADMIN_ENROLMENT_REFUSED_ID].map(
     (id) =>
       [
         id,
-        { user: { id: USER_HANDLE, name: 'admin@example.com', displayName: 'admin@example.com' } },
+        {
+          user: {
+            id: USER_HANDLE,
+            name: 'admin@example.com',
+            displayName: 'admin@example.com',
+          },
+        },
       ] as const
   ),
   ...[
@@ -1986,12 +2328,22 @@ const page = (id: string) => `/ui/interaction/${id}`;
 /** What an answer leads to: a page or the client, or a problem the API would answer. */
 type Outcome =
   | { readonly kind: 'go'; readonly location: string }
-  | { readonly kind: 'problem'; readonly status: number; readonly retryAfter?: number };
+  | {
+      readonly kind: 'problem';
+      readonly status: number;
+      readonly retryAfter?: number;
+    };
 
 /** Whether `token` solves `puzzle`: a nonce whose `<challenge>:<nonce>` digest starts with enough zero bits. */
-function solves(puzzle: { challenge: string; difficulty: number }, token: unknown): boolean {
-  if (typeof token !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(token)) return false;
-  const digest = createHash('sha256').update(`${puzzle.challenge}:${token}`).digest();
+function solves(
+  puzzle: { challenge: string; difficulty: number },
+  token: unknown
+): boolean {
+  if (typeof token !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(token))
+    return false;
+  const digest = createHash('sha256')
+    .update(`${puzzle.challenge}:${token}`)
+    .digest();
   let bits = 0;
   for (const byte of digest) {
     if (byte !== 0) {
@@ -2006,7 +2358,9 @@ function solves(puzzle: { challenge: string; difficulty: number }, token: unknow
 type RefusalReason = 'too_short' | 'too_long' | 'blocklisted' | 'too_weak';
 
 /** The page of each refusal, by the step's purpose: a registration has one for each reason. */
-const REFUSED_PAGES: Readonly<Record<string, Partial<Record<RefusalReason, string>>>> = {
+const REFUSED_PAGES: Readonly<
+  Record<string, Partial<Record<RefusalReason, string>>>
+> = {
   register: {
     too_short: NEW_PASSWORD_TOO_SHORT_ID,
     too_long: NEW_PASSWORD_TOO_LONG_ID,
@@ -2025,7 +2379,10 @@ const REFUSED_PAGES: Readonly<Record<string, Partial<Record<RefusalReason, strin
  * refusal leads to its purpose's page for the reason, or to the
  * registration's when the purpose has none.
  */
-function newPasswordOutcome(password: unknown, purpose: string | undefined): Outcome {
+function newPasswordOutcome(
+  password: unknown,
+  purpose: string | undefined
+): Outcome {
   if (typeof password !== 'string') return { kind: 'problem', status: 400 };
   const length = Array.from(password).length;
   const reason: RefusalReason | undefined =
@@ -2042,11 +2399,13 @@ function newPasswordOutcome(password: unknown, purpose: string | undefined): Out
     // This one's realm asks a new account for its profile details (#1506).
     return {
       kind: 'go',
-      location: password === PROFILE_PASSWORD ? page(PROFILE_ID) : CLIENT_CALLBACK,
+      location:
+        password === PROFILE_PASSWORD ? page(PROFILE_ID) : CLIENT_CALLBACK,
     };
   }
   const refused =
-    REFUSED_PAGES[purpose ?? 'register']?.[reason] ?? REFUSED_PAGES['register']?.[reason];
+    REFUSED_PAGES[purpose ?? 'register']?.[reason] ??
+    REFUSED_PAGES['register']?.[reason];
   return { kind: 'go', location: page(refused ?? NEW_PASSWORD_TOO_SHORT_ID) };
 }
 
@@ -2057,13 +2416,22 @@ const normalCode = (code: string) => code.toLowerCase().replace(/[\s-]/g, '');
  * The `recovery_code` step's answer: each of the set's codes signs in once,
  * which leads to `next`.
  */
-function recoveryCodeOutcome(typed: unknown, state: StubState, next: string): Outcome {
+function recoveryCodeOutcome(
+  typed: unknown,
+  state: StubState,
+  next: string
+): Outcome {
   if (typeof typed !== 'string') return { kind: 'problem', status: 400 };
   const code = normalCode(typed);
   if (code === normalCode(THROTTLED_RECOVERY_CODE)) {
     return { kind: 'problem', status: 429, retryAfter: 30 };
   }
-  if (!RECOVERY_CODES.some((known) => normalCode(known) === code) || state.usedCodes.has(code)) {
+  if (code === normalCode(REPLAYED_RECOVERY_CODE))
+    return { kind: 'go', location: next };
+  if (
+    !RECOVERY_CODES.some((known) => normalCode(known) === code) ||
+    state.usedCodes.has(code)
+  ) {
     return { kind: 'go', location: page(RECOVERY_CODE_REFUSED_ID) };
   }
   state.usedCodes.add(code);
@@ -2085,7 +2453,9 @@ const AFTER_RESET_CODE: ReadonlyMap<string, string> = new Map([
 
 /** Bytes of base64url `text`, or an empty buffer for anything else. */
 function fromBase64url(text: unknown): Buffer {
-  return typeof text === 'string' ? Buffer.from(text, 'base64url') : Buffer.alloc(0);
+  return typeof text === 'string'
+    ? Buffer.from(text, 'base64url')
+    : Buffer.alloc(0);
 }
 
 /**
@@ -2095,32 +2465,47 @@ function fromBase64url(text: unknown): Buffer {
  * authenticator data for the RP ID with user presence and user
  * verification. Its signature is not checked: the stub holds no passkey.
  */
-function passkeyRight(read: StepRead, answer: Record<string, unknown>): boolean {
+function passkeyRight(
+  read: StepRead,
+  answer: Record<string, unknown>
+): boolean {
   let response: { type?: unknown; response?: Record<string, unknown> };
   try {
-    response = JSON.parse(String(answer['webauthn_response'])) as typeof response;
+    response = JSON.parse(
+      String(answer['webauthn_response'])
+    ) as typeof response;
   } catch {
     return false;
   }
   const inner = response.response ?? {};
   let client: { type?: unknown; challenge?: unknown; origin?: unknown };
   try {
-    client = JSON.parse(fromBase64url(inner['clientDataJSON']).toString('utf8')) as typeof client;
+    client = JSON.parse(
+      fromBase64url(inner['clientDataJSON']).toString('utf8')
+    ) as typeof client;
   } catch {
     return false;
   }
   const get = read.step === WEBAUTHN_GET;
-  if (response.type !== 'public-key' || client.type !== (get ? 'webauthn.get' : 'webauthn.create'))
+  if (
+    response.type !== 'public-key' ||
+    client.type !== (get ? 'webauthn.get' : 'webauthn.create')
+  )
     return false;
   if (client.challenge !== PASSKEY_CHALLENGE) return false;
-  if (typeof client.origin !== 'string' || new URL(client.origin).hostname !== PASSKEY_RP_ID)
+  if (
+    typeof client.origin !== 'string' ||
+    new URL(client.origin).hostname !== PASSKEY_RP_ID
+  )
     return false;
   if (!get) return fromBase64url(inner['attestationObject']).length > 0;
   const data = fromBase64url(inner['authenticatorData']);
   const rpIdHash = createHash('sha256').update(PASSKEY_RP_ID).digest();
   // Flags: user present (0x01) and user verified (0x04).
   return (
-    data.length >= 37 && data.subarray(0, 32).equals(rpIdHash) && ((data[32] ?? 0) & 0x05) === 0x05
+    data.length >= 37 &&
+    data.subarray(0, 32).equals(rpIdHash) &&
+    ((data[32] ?? 0) & 0x05) === 0x05
   );
 }
 
@@ -2141,14 +2526,23 @@ const PASSKEY_REFUSED: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** What a passkey answer to `id` leads to (#652). */
-function passkeyOutcome(id: string, read: StepRead, answer: Record<string, unknown>): Outcome {
+function passkeyOutcome(
+  id: string,
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome {
   const nickname = answer['nickname'];
-  if (nickname !== undefined && (typeof nickname !== 'string' || nickname.length > 64)) {
+  if (
+    nickname !== undefined &&
+    (typeof nickname !== 'string' || nickname.length > 64)
+  ) {
     return { kind: 'problem', status: 400 };
   }
   if (answer['webauthn_response'] === undefined) {
     // No response declines an offered passkey; nothing skips a required one, or a sign-in's.
-    const params = (read['params'] as Record<string, { optional?: boolean }>)[WEBAUTHN_CREATE];
+    const params = (read['params'] as Record<string, { optional?: boolean }>)[
+      WEBAUTHN_CREATE
+    ];
     return read.step === WEBAUTHN_CREATE && params?.optional === true
       ? { kind: 'go', location: CLIENT_CALLBACK }
       : { kind: 'problem', status: 400 };
@@ -2182,11 +2576,15 @@ function profileOutcome(id: string, answer: Record<string, unknown>): Outcome {
   ) {
     return { kind: 'problem', status: 400 };
   }
-  const known = PERSONAL.get(id)?.['values'] as Record<string, string> | undefined;
-  const title = (values as Record<string, string>)['jobTitle'] ?? known?.['jobTitle'] ?? '';
+  const known = PERSONAL.get(id)?.['values'] as
+    | Record<string, string>
+    | undefined;
+  const title =
+    (values as Record<string, string>)['jobTitle'] ?? known?.['jobTitle'] ?? '';
   return {
     kind: 'go',
-    location: title.trim().length < 2 ? page(PROFILE_REFUSED_ID) : CLIENT_CALLBACK,
+    location:
+      title.trim().length < 2 ? page(PROFILE_REFUSED_ID) : CLIENT_CALLBACK,
   };
 }
 
@@ -2196,7 +2594,11 @@ function profileOutcome(id: string, answer: Record<string, unknown>): Outcome {
  * step again with why, a wrong passkey the same page; a saved one goes on to
  * the sign-in, at the address step.
  */
-function setupOutcome(id: string, read: StepRead, answer: Record<string, unknown>): Outcome {
+function setupOutcome(
+  id: string,
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome {
   const password = answer['new_password'];
   const response = answer['webauthn_response'];
   if ((password === undefined) === (response === undefined))
@@ -2211,10 +2613,16 @@ function setupOutcome(id: string, read: StepRead, answer: Record<string, unknown
       length > MAX_LENGTH ||
       password === BLOCKLISTED_PASSWORD ||
       password === WEAK_PASSWORD;
-    return { kind: 'go', location: page(refused ? SETUP_REFUSED_ID : INTERACTION_ID) };
+    return {
+      kind: 'go',
+      location: page(refused ? SETUP_REFUSED_ID : INTERACTION_ID),
+    };
   }
   if (!passkeyRight({ ...read, step: ACCOUNT_SETUP }, answer)) {
-    return { kind: 'go', location: page(id === SETUP_PASSKEY_ID ? id : SETUP_PASSKEY_REFUSED_ID) };
+    return {
+      kind: 'go',
+      location: page(id === SETUP_PASSKEY_ID ? id : SETUP_PASSKEY_REFUSED_ID),
+    };
   }
   return { kind: 'go', location: page(INTERACTION_ID) };
 }
@@ -2228,19 +2636,24 @@ const enrolmentEnd = (enrolled: boolean) =>
   `/ui/error?code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=${enrolled}`;
 
 /** The realm's error page for an enrolment token that started nothing (#622). */
-const ENROLMENT_REFUSED_PAGE = '/ui/error?code=admin_enrolment_refused&trace_id=stub-api-trace';
+const ENROLMENT_REFUSED_PAGE =
+  '/ui/error?code=admin_enrolment_refused&trace_id=stub-api-trace';
 
 /**
  * What an approval's answer leads to (#622): `deny` with no response declines; `approve` with a
  * right passkey approves, a wrong one shows the step refused; anything else is refused.
  */
-function approvalOutcome(read: StepRead, answer: Record<string, unknown>): Outcome {
+function approvalOutcome(
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome {
   const decision = answer['decision'];
   const response = answer['webauthn_response'];
   if (decision === 'deny' && response === undefined) {
     return { kind: 'go', location: approvalEnd('denied') };
   }
-  if (decision !== 'approve' || response === undefined) return { kind: 'problem', status: 400 };
+  if (decision !== 'approve' || response === undefined)
+    return { kind: 'problem', status: 400 };
   if (!passkeyRight({ ...read, step: WEBAUTHN_GET }, answer)) {
     return { kind: 'go', location: page(APPROVAL_REFUSED_ID) };
   }
@@ -2248,13 +2661,20 @@ function approvalOutcome(read: StepRead, answer: Record<string, unknown>): Outco
 }
 
 /** The members an admin enrolment's answer takes (#622): the step's answer is closed. */
-const ENROLMENT_MEMBERS: ReadonlySet<string> = new Set(['type', 'csrf', 'webauthn_response']);
+const ENROLMENT_MEMBERS: ReadonlySet<string> = new Set([
+  'type',
+  'csrf',
+  'webauthn_response',
+]);
 
 /**
  * What an admin enrolment's answer leads to (#622): a right new passkey enrols, a wrong one shows
  * the step refused; an answer without one, or with a member the step does not take, is refused.
  */
-function enrolmentOutcome(read: StepRead, answer: Record<string, unknown>): Outcome {
+function enrolmentOutcome(
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome {
   if (
     answer['webauthn_response'] === undefined ||
     Object.keys(answer).some((member) => !ENROLMENT_MEMBERS.has(member))
@@ -2269,7 +2689,9 @@ function enrolmentOutcome(read: StepRead, answer: Record<string, unknown>): Outc
 
 /** The params of a wallet step's read, by the step (#620). */
 function walletParams(read: StepRead): { purpose?: string; outcome?: string } {
-  return (read['params'] as Record<string, object> | undefined)?.[read.step] ?? {};
+  return (
+    (read['params'] as Record<string, object> | undefined)?.[read.step] ?? {}
+  );
 }
 
 /** What an answer to a wallet step leads to (#620), or `undefined` for any other step's. */
@@ -2284,38 +2706,59 @@ function walletOutcome(
     const hint = answer['login_hint'];
     if (hint === undefined && device === undefined)
       return { kind: 'go', location: page(WALLET_ID) };
-    if (typeof hint !== 'string' || hint === '' || (device !== 'this' && device !== 'other')) {
+    if (
+      typeof hint !== 'string' ||
+      hint === '' ||
+      (device !== 'this' && device !== 'other')
+    ) {
       return { kind: 'problem', status: 400 };
     }
-    if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
-    return { kind: 'go', location: page(device === 'this' ? WALLET_HERE_ID : WALLET_ANSWERED_ID) };
+    if (hint === 'throttled@example.com')
+      return { kind: 'problem', status: 429, retryAfter: 30 };
+    return {
+      kind: 'go',
+      location: page(device === 'this' ? WALLET_HERE_ID : WALLET_ANSWERED_ID),
+    };
   }
   if (type === WALLET_LINK) {
-    if (device === undefined) return { kind: 'go', location: page(WALLET_LINK_ID) };
+    if (device === undefined)
+      return { kind: 'go', location: page(WALLET_LINK_ID) };
     return device === 'this'
       ? { kind: 'go', location: page(WALLET_LINK_HERE_ID) }
       : { kind: 'problem', status: 400 };
   }
   if (type === WALLET_PRESENTATION) {
-    if (id === WALLET_ANSWERED_ID) return { kind: 'go', location: CLIENT_CALLBACK };
+    if (id === WALLET_ANSWERED_ID)
+      return { kind: 'go', location: CLIENT_CALLBACK };
     return {
       kind: 'go',
-      location: page(id === WALLET_LINK_HERE_ID ? WALLET_LINK_RESULTS.linked : id),
+      location: page(
+        id === WALLET_LINK_HERE_ID ? WALLET_LINK_RESULTS.linked : id
+      ),
     };
   }
   if (type !== WALLET_RESULT) return undefined;
   const { purpose, outcome } = walletParams(read);
   if (outcome === 'signed_in') return { kind: 'go', location: CLIENT_CALLBACK };
   if (outcome === 'rejected' || outcome === 'expired') {
-    return { kind: 'go', location: page(purpose === 'link' ? WALLET_LINK_ID : WALLET_ID) };
+    return {
+      kind: 'go',
+      location: page(purpose === 'link' ? WALLET_LINK_ID : WALLET_ID),
+    };
   }
-  return { kind: 'go', location: purpose === 'link' ? accountEnd('closed') : page(INTERACTION_ID) };
+  return {
+    kind: 'go',
+    location: purpose === 'link' ? accountEnd('closed') : page(INTERACTION_ID),
+  };
 }
 
 /** What the account chooser's own answer does (#658): the account, or its sign-out. */
 function chooserOutcome(id: string, answer: Record<string, unknown>): Outcome {
   const { account, decision = 'select' } = answer;
-  if (typeof account !== 'string' || (decision !== 'select' && decision !== 'sign_out')) {
+  if (
+    typeof account !== 'string' ||
+    (decision !== 'select' && decision !== 'sign_out')
+  ) {
     return { kind: 'problem', status: 400 };
   }
   const listed = CHOOSER_LISTS.get(id) ?? [];
@@ -2324,11 +2767,14 @@ function chooserOutcome(id: string, answer: Record<string, unknown>): Outcome {
   }
   if (decision === 'select') return { kind: 'go', location: CLIENT_CALLBACK };
   // The account left, or the sign-in when none is.
-  if (listed.length === 1) return { kind: 'go', location: page(INTERACTION_ID) };
+  if (listed.length === 1)
+    return { kind: 'go', location: page(INTERACTION_ID) };
   return {
     kind: 'go',
     location: page(
-      account === ALICE_LISTED.account ? SELECT_ACCOUNT_WORK_ID : SELECT_ACCOUNT_ONE_ID
+      account === ALICE_LISTED.account
+        ? SELECT_ACCOUNT_WORK_ID
+        : SELECT_ACCOUNT_ONE_ID
     ),
   };
 }
@@ -2343,8 +2789,13 @@ function deviceEnd(result: 'approved' | 'denied'): Outcome {
 
 /** The page a device's code leads to (#661): the confirmation, or the code entry with its error. */
 function deviceCodePage(typed: unknown): string {
-  const letters = (code: unknown) => String(code).replace(/[ -]/g, '').toUpperCase();
-  return page(letters(typed) === letters(USER_CODE) ? DEVICE_CONFIRM_ID : DEVICE_CODE_REFUSED_ID);
+  const letters = (code: unknown) =>
+    String(code).replace(/[ -]/g, '').toUpperCase();
+  return page(
+    letters(typed) === letters(USER_CODE)
+      ? DEVICE_CONFIRM_ID
+      : DEVICE_CODE_REFUSED_ID
+  );
 }
 
 /** What the stub does with an answer of the device grant's steps, or its consent; else `undefined`. */
@@ -2356,7 +2807,11 @@ function deviceOutcome(
   const { decision } = answer;
   if (read.step === DEVICE_CODE) {
     const code = answer['user_code'];
-    if (typeof code !== 'string' || code.length > 32 || !/^[A-Za-z -]+$/.test(code)) {
+    if (
+      typeof code !== 'string' ||
+      code.length > 32 ||
+      !/^[A-Za-z -]+$/.test(code)
+    ) {
       return { kind: 'problem', status: 400 };
     }
     return code.toUpperCase().replace(/ /g, '-') === THROTTLED_USER_CODE
@@ -2364,16 +2819,24 @@ function deviceOutcome(
       : { kind: 'go', location: deviceCodePage(code) };
   }
   if (read.step === DEVICE_CONFIRM) {
-    if (decision === 'confirm') return { kind: 'go', location: page(DEVICE_CONSENT_ID) };
-    return decision === 'deny' ? deviceEnd('denied') : { kind: 'problem', status: 400 };
+    if (decision === 'confirm')
+      return { kind: 'go', location: page(DEVICE_CONSENT_ID) };
+    return decision === 'deny'
+      ? deviceEnd('denied')
+      : { kind: 'problem', status: 400 };
   }
   if (id !== DEVICE_CONSENT_ID) return undefined;
   if (decision === 'allow') return deviceEnd('approved');
-  return decision === 'deny' ? deviceEnd('denied') : { kind: 'problem', status: 400 };
+  return decision === 'deny'
+    ? deviceEnd('denied')
+    : { kind: 'problem', status: 400 };
 }
 
 /** What an answer to an upstream step leads to (#639, #670), or `undefined` for any other step's. */
-function upstreamOutcome(read: StepRead, answer: Record<string, unknown>): Outcome | undefined {
+function upstreamOutcome(
+  read: StepRead,
+  answer: Record<string, unknown>
+): Outcome | undefined {
   const refused: Outcome = { kind: 'problem', status: 400 };
   if (answer['type'] === UPSTREAM) {
     // The provider's own pages are skipped: the browser is back from them at once.
@@ -2381,15 +2844,21 @@ function upstreamOutcome(read: StepRead, answer: Record<string, unknown>): Outco
       case EXAMPLE_CORP.provider:
         return { kind: 'go', location: page(UPSTREAM_LINK_ID) };
       case PARTNER_ID.provider:
-        return { kind: 'go', location: page(UPSTREAM_REFUSED.provider_declined) };
+        return {
+          kind: 'go',
+          location: page(UPSTREAM_REFUSED.provider_declined),
+        };
       default:
         return refused;
     }
   }
   if (answer['type'] !== UPSTREAM_LINK) return undefined;
   if (read['error'] !== undefined) return refused;
-  if (answer['decision'] === 'link') return { kind: 'go', location: page(UPSTREAM_LINKING_ID) };
-  const { create } = (read['params'] as Record<string, { create: boolean }>)[UPSTREAM_LINK] ?? {};
+  if (answer['decision'] === 'link')
+    return { kind: 'go', location: page(UPSTREAM_LINKING_ID) };
+  const { create } =
+    (read['params'] as Record<string, { create: boolean }>)[UPSTREAM_LINK] ??
+    {};
   return answer['decision'] === 'create' && create === true
     ? { kind: 'go', location: CLIENT_CALLBACK }
     : refused;
@@ -2404,7 +2873,10 @@ function outcomeOf(
 ): Outcome {
   const type = answer['type'];
   if (answer['csrf'] !== CSRF) return { kind: 'problem', status: 403 };
-  if (typeof type !== 'string' || (type !== read.step && !read.alternatives.includes(type))) {
+  if (
+    typeof type !== 'string' ||
+    (type !== read.step && !read.alternatives.includes(type))
+  ) {
     return { kind: 'problem', status: 400 };
   }
   const wallet = walletOutcome(id, read, answer);
@@ -2416,50 +2888,71 @@ function outcomeOf(
   const registration = read.alternatives.includes(step('sign_in'));
   if (type === PASSWORD_RESET) {
     // Beside the password the sign-in holds the address: the code goes to it.
-    if (read.step === PASSWORD_STEP) return { kind: 'go', location: page(RESET_CODE_ID) };
-    if (read.step !== PASSWORD_RESET) return { kind: 'go', location: page(RESET_START_ID) };
+    if (read.step === PASSWORD_STEP)
+      return { kind: 'go', location: page(RESET_CODE_ID) };
+    if (read.step !== PASSWORD_RESET)
+      return { kind: 'go', location: page(RESET_START_ID) };
     const hint = answer['login_hint'];
-    if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
-    if (hint === 'unavailable@example.com') return { kind: 'problem', status: 503 };
-    if (typeof hint !== 'string' || hint === '') return { kind: 'problem', status: 400 };
+    if (hint === 'throttled@example.com')
+      return { kind: 'problem', status: 429, retryAfter: 30 };
+    if (hint === 'unavailable@example.com')
+      return { kind: 'problem', status: 503 };
+    if (typeof hint !== 'string' || hint === '')
+      return { kind: 'problem', status: 400 };
     // Every address reaches the same code page (#645): only the mail differs.
-    return { kind: 'go', location: page(RESET_CODE_PAGES.get(hint) ?? RESET_CODE_UNKNOWN_ID) };
+    return {
+      kind: 'go',
+      location: page(RESET_CODE_PAGES.get(hint) ?? RESET_CODE_UNKNOWN_ID),
+    };
   }
   // The address beside a passkey-first sign-in (#652) is the identifier step's.
-  const passkeyFirst = read.step === WEBAUTHN_GET && read.alternatives.includes(PASSWORD_STEP);
+  const passkeyFirst =
+    read.step === WEBAUTHN_GET && read.alternatives.includes(PASSWORD_STEP);
   // And so is the one on the page of a refused upstream sign-in (#1081).
   const addressForm = read.step === IDENTIFIER || read.step === UPSTREAM;
   if (type === IDENTIFIER && (addressForm || registration || passkeyFirst)) {
     const hint = answer['login_hint'];
-    if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
-    if (hint === 'unavailable@example.com') return { kind: 'problem', status: 503 };
+    if (hint === 'throttled@example.com')
+      return { kind: 'problem', status: 429, retryAfter: 30 };
+    if (hint === 'unavailable@example.com')
+      return { kind: 'problem', status: 503 };
     // A new address and one an account holds reach the same code page (#640).
     if (registration) {
       return {
         kind: 'go',
-        location: page(hint === ACCOUNT ? SIGN_UP_CODE_HELD_ID : SIGN_UP_CODE_ID),
+        location: page(
+          hint === ACCOUNT ? SIGN_UP_CODE_HELD_ID : SIGN_UP_CODE_ID
+        ),
       };
     }
     // The language flow's interaction goes on to its own password step (#1365).
-    if (id === LANGUAGE_ID) return { kind: 'go', location: page(LANGUAGE_PASSWORD_ID) };
+    if (id === LANGUAGE_ID)
+      return { kind: 'go', location: page(LANGUAGE_PASSWORD_ID) };
     return { kind: 'go', location: page(PASSWORD_ID) };
   }
   if (type === EMAIL_CODE) {
     const otp = answer['otp'];
     // No code: a resend, which brings the same step back.
-    if (otp === undefined || otp === '') return { kind: 'go', location: page(id) };
-    const code = (read['params'] as Record<string, { length?: number; purpose?: string }>)[
-      EMAIL_CODE
-    ];
+    if (otp === undefined || otp === '')
+      return { kind: 'go', location: page(id) };
+    const code = (
+      read['params'] as Record<string, { length?: number; purpose?: string }>
+    )[EMAIL_CODE];
     if (code?.purpose === 'recovery') {
       if (id === UPDATE_CODE_ID) {
-        return { kind: 'go', location: page(otp === RESET_CODE ? UPDATE_BREACHED_ID : id) };
+        return {
+          kind: 'go',
+          location: page(otp === RESET_CODE ? UPDATE_BREACHED_ID : id),
+        };
       }
       // No mail went to an unknown address: every code is wrong there.
       if (otp !== RESET_CODE || id === RESET_CODE_UNKNOWN_ID) {
         return { kind: 'go', location: page(RESET_CODE_REFUSED_ID) };
       }
-      return { kind: 'go', location: page(AFTER_RESET_CODE.get(id) ?? NEW_PASSWORD_RESET_ID) };
+      return {
+        kind: 'go',
+        location: page(AFTER_RESET_CODE.get(id) ?? NEW_PASSWORD_RESET_ID),
+      };
     }
     const length = code?.length;
     if (length === 8) {
@@ -2472,21 +2965,25 @@ function outcomeOf(
       : { kind: 'go', location: page(VERIFY_CODE_EXPIRED_ID) };
   }
   if (type === NEW_PASSWORD) {
-    const params = (read['params'] as Record<string, { purpose?: string }>)[NEW_PASSWORD];
+    const params = (read['params'] as Record<string, { purpose?: string }>)[
+      NEW_PASSWORD
+    ];
     return newPasswordOutcome(answer['new_password'], params?.purpose);
   }
   if (type === RECOVERY_CODE) {
     // Beside a reset's factor, a recovery code stands in for it, and the reset goes on; beside a
     // sign-in's TOTP code, which offers "Not you?", it signs in.
     const atFactor =
-      read.step === WEBAUTHN_GET || (read.step === TOTP && !read.alternatives.includes(IDENTIFIER));
+      read.step === WEBAUTHN_GET ||
+      (read.step === TOTP && !read.alternatives.includes(IDENTIFIER));
     return recoveryCodeOutcome(
       answer['recovery_code'],
       state,
       atFactor ? page(NEW_PASSWORD_RESET_ID) : CLIENT_CALLBACK
     );
   }
-  if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE) return passkeyOutcome(id, read, answer);
+  if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE)
+    return passkeyOutcome(id, read, answer);
   if (type === ACCOUNT_SETUP) return setupOutcome(id, read, answer);
   if (type === PROFILE) return profileOutcome(id, answer);
   if (type === APPROVAL) return approvalOutcome(read, answer);
@@ -2503,7 +3000,11 @@ function outcomeOf(
   if (type === TOTP) {
     return {
       kind: 'go',
-      location: page(answer['otp'] === TOTP_CODE ? NEW_PASSWORD_RESET_ID : RESET_TOTP_REFUSED_ID),
+      location: page(
+        answer['otp'] === TOTP_CODE
+          ? NEW_PASSWORD_RESET_ID
+          : RESET_TOTP_REFUSED_ID
+      ),
     };
   }
   if (type === TOTP_SETUP) {
@@ -2513,7 +3014,9 @@ function outcomeOf(
     }
     return {
       kind: 'go',
-      location: page(answer['otp'] === TOTP_CODE ? RECOVERY_CODES_ID : TOTP_SETUP_REFUSED_ID),
+      location: page(
+        answer['otp'] === TOTP_CODE ? RECOVERY_CODES_ID : TOTP_SETUP_REFUSED_ID
+      ),
     };
   }
   if (type === RECOVERY_CODES_STEP) {
@@ -2523,9 +3026,14 @@ function outcomeOf(
       ? { kind: 'go', location: CLIENT_CALLBACK }
       : { kind: 'problem', status: 400 };
   }
-  if (type === CAPTCHA && (id === CHALLENGE_TURNSTILE_ID || id === CHALLENGE_HCAPTCHA_ID)) {
+  if (
+    type === CAPTCHA &&
+    (id === CHALLENGE_TURNSTILE_ID || id === CHALLENGE_HCAPTCHA_ID)
+  ) {
     const turnstile = id === CHALLENGE_TURNSTILE_ID;
-    const token = turnstile ? HOSTED_CHALLENGE_TOKENS.turnstile : HOSTED_CHALLENGE_TOKENS.hcaptcha;
+    const token = turnstile
+      ? HOSTED_CHALLENGE_TOKENS.turnstile
+      : HOSTED_CHALLENGE_TOKENS.hcaptcha;
     return answer['captcha_token'] === token
       ? { kind: 'go', location: page(turnstile ? SIGN_UP_ID : PASSWORD_ID) }
       : { kind: 'problem', status: 400 };
@@ -2536,14 +3044,21 @@ function outcomeOf(
       ? { kind: 'go', location: page(SIGN_UP_ID) }
       : { kind: 'go', location: page(CHALLENGE_FAILED_ID) };
   }
-  if (type === step('register')) return { kind: 'go', location: page(SIGN_UP_ID) };
+  if (type === step('register'))
+    return { kind: 'go', location: page(SIGN_UP_ID) };
   if (type === CONSENT && read.step === CONSENT) {
     const remember = answer['remember'];
-    if (remember !== undefined && remember !== 'true' && typeof remember !== 'boolean') {
+    if (
+      remember !== undefined &&
+      remember !== 'true' &&
+      typeof remember !== 'boolean'
+    ) {
       return { kind: 'problem', status: 400 };
     }
-    if (answer['decision'] === 'allow') return { kind: 'go', location: CLIENT_CALLBACK };
-    if (answer['decision'] === 'deny') return { kind: 'go', location: CLIENT_DENIED };
+    if (answer['decision'] === 'allow')
+      return { kind: 'go', location: CLIENT_CALLBACK };
+    if (answer['decision'] === 'deny')
+      return { kind: 'go', location: CLIENT_DENIED };
     return { kind: 'problem', status: 400 };
   }
   if (type === SELECT_ACCOUNT) return chooserOutcome(id, answer);
@@ -2563,7 +3078,10 @@ function outcomeOf(
     if (decision === 'stay') {
       return {
         kind: 'go',
-        location: SIGNED_OUT_PAGE.replace('signed_out=true', 'signed_out=false'),
+        location: SIGNED_OUT_PAGE.replace(
+          'signed_out=true',
+          'signed_out=false'
+        ),
       };
     }
     return { kind: 'problem', status: 400 };
@@ -2576,14 +3094,23 @@ function outcomeOf(
       : { kind: 'go', location: page(PASSWORD_REFUSED_ID) };
   }
   // "Not you?", "Use another account" and "I have an account": a new interaction, at its first step.
-  if (type === IDENTIFIER || type === step('add_account') || type === step('sign_in')) {
+  if (
+    type === IDENTIFIER ||
+    type === step('add_account') ||
+    type === step('sign_in')
+  ) {
     return { kind: 'go', location: page(INTERACTION_ID) };
   }
   return { kind: 'go', location: page(UNKNOWN_STEP_ID) };
 }
 
 /** The problem document the API answers with `status`. */
-function problem(response: ServerResponse, status: number, code: string, retryAfter?: number) {
+function problem(
+  response: ServerResponse,
+  status: number,
+  code: string,
+  retryAfter?: number
+) {
   response.writeHead(status, {
     'content-type': 'application/problem+json',
     'cache-control': 'no-store',
@@ -2622,7 +3149,9 @@ async function answer(
   state: StubState
 ): Promise<void> {
   const text = await bodyOf(request);
-  const json = (request.headers['content-type'] ?? '').startsWith('application/json');
+  const json = (request.headers['content-type'] ?? '').startsWith(
+    'application/json'
+  );
   let fields: Record<string, unknown>;
   try {
     fields = json
@@ -2633,7 +3162,9 @@ async function answer(
   }
   const outcome = outcomeOf(id, read, fields ?? {}, state);
   const refusedPage =
-    json || outcome.kind !== 'problem' ? undefined : refusedFormPage(read, outcome);
+    json || outcome.kind !== 'problem'
+      ? undefined
+      : refusedFormPage(read, outcome);
   if (refusedPage !== undefined) {
     response.writeHead(303, { location: page(refusedPage) });
     response.end();
@@ -2649,7 +3180,9 @@ async function answer(
   }
   if (json) {
     response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ result: 'redirect', location: outcome.location }));
+    response.end(
+      JSON.stringify({ result: 'redirect', location: outcome.location })
+    );
     return;
   }
   if (/^https?:\/\//.test(outcome.location)) {
@@ -2676,8 +3209,10 @@ function refusedFormPage(
   read: StepRead,
   outcome: Extract<Outcome, { kind: 'problem' }>
 ): string | undefined {
-  if (read.step === DEVICE_CODE && outcome.status === 429) return DEVICE_CODE_THROTTLED_ID;
-  if (read.step !== IDENTIFIER || read.alternatives.length > 0) return undefined;
+  if (read.step === DEVICE_CODE && outcome.status === 429)
+    return DEVICE_CODE_THROTTLED_ID;
+  if (read.step !== IDENTIFIER || read.alternatives.length > 0)
+    return undefined;
   if (outcome.status === 429) return THROTTLED_ID;
   if (outcome.status === 503) return UNAVAILABLE_ID;
   return undefined;
@@ -2703,7 +3238,8 @@ async function cancel(
   read: StepRead
 ): Promise<void> {
   const fields = new URLSearchParams(await bodyOf(request));
-  if (fields.get('csrf') !== CSRF) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  if (fields.get('csrf') !== CSRF)
+    return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
   const ended = CANCELLED_PAGES.get(read.step);
   if (ended !== undefined) {
     response.writeHead(303, { location: ended, 'cache-control': 'no-store' });
@@ -2733,7 +3269,9 @@ async function chooseLocale(
   state: StubState
 ): Promise<void> {
   const text = await bodyOf(request);
-  const json = (request.headers['content-type'] ?? '').startsWith('application/json');
+  const json = (request.headers['content-type'] ?? '').startsWith(
+    'application/json'
+  );
   let fields: Record<string, unknown>;
   try {
     fields = json
@@ -2743,14 +3281,24 @@ async function chooseLocale(
     return problem(response, 400, 'bad_request');
   }
   const locale = fields?.['locale'];
-  if (typeof locale !== 'string' || locale.length > 35 || !LOCALE_TAG.test(locale)) {
+  if (
+    typeof locale !== 'string' ||
+    locale.length > 35 ||
+    !LOCALE_TAG.test(locale)
+  ) {
     return problem(response, 400, 'bad_request');
   }
-  if (fields['csrf'] !== CSRF) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  if (fields['csrf'] !== CSRF)
+    return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
   state.chosen.set(interactionOf(id), locale);
   if (json) {
-    response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    response.end(JSON.stringify({ result: 'step', interaction: readOf(id, state) }));
+    response.writeHead(200, {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+    });
+    response.end(
+      JSON.stringify({ result: 'step', interaction: readOf(id, state) })
+    );
     return;
   }
   response.writeHead(303, { location: page(id), 'cache-control': 'no-store' });
@@ -2767,7 +3315,10 @@ function sameOrigin(request: IncomingMessage): boolean {
   const site = request.headers['sec-fetch-site'];
   if (site !== undefined) return site === 'same-origin';
   const origin = request.headers['origin'];
-  const from = typeof origin === 'string' && URL.canParse(origin) ? new URL(origin).host : null;
+  const from =
+    typeof origin === 'string' && URL.canParse(origin)
+      ? new URL(origin).host
+      : null;
   return from !== null && from === request.headers['host'];
 }
 
@@ -2776,14 +3327,25 @@ function sameOrigin(request: IncomingMessage): boolean {
  * form post from the origin the browser asked (`403` otherwise, `sameOrigin`); the token
  * `ADMIN_ENROLMENT_TOKEN` goes to its step, any other to the refused page, alike whatever is wrong.
  */
-async function startEnrolment(request: IncomingMessage, response: ServerResponse): Promise<void> {
-  if (!sameOrigin(request)) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
-  if (!(request.headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded')) {
+async function startEnrolment(
+  request: IncomingMessage,
+  response: ServerResponse
+): Promise<void> {
+  if (!sameOrigin(request))
+    return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  if (
+    !(request.headers['content-type'] ?? '').startsWith(
+      'application/x-www-form-urlencoded'
+    )
+  ) {
     return problem(response, 415, 'unsupported_media_type');
   }
   const token = new URLSearchParams(await bodyOf(request)).get('token');
   response.writeHead(303, {
-    location: token === ADMIN_ENROLMENT_TOKEN ? page(ADMIN_ENROLMENT_ID) : ENROLMENT_REFUSED_PAGE,
+    location:
+      token === ADMIN_ENROLMENT_TOKEN
+        ? page(ADMIN_ENROLMENT_ID)
+        : ENROLMENT_REFUSED_PAGE,
     'cache-control': 'no-store',
     'referrer-policy': 'no-referrer',
   });
@@ -2807,7 +3369,10 @@ function startDevice(response: ServerResponse, query: URLSearchParams): void {
 
 /** The page that leads on to `href`, another origin's: a refresh and a link, no script. */
 function leavePage(href: string): string {
-  const url = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const url = href
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;');
   return (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     `<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0; url=${url}">` +
@@ -2824,7 +3389,9 @@ interface PageSettings {
     readonly links: Record<string, string | null>;
     readonly strings: Record<string, Record<string, string>>;
   };
-  readonly localization: { readonly overrides: Record<string, Record<string, string>> };
+  readonly localization: {
+    readonly overrides: Record<string, Record<string, string>>;
+  };
   readonly logos: readonly {
     readonly scheme: 'light' | 'dark';
     readonly width: number;
@@ -2836,7 +3403,9 @@ interface PageSettings {
 
 /** The members of `record` that hold a value: the contract leaves out what the realm did not set. */
 const setMembers = <T,>(record: Record<string, T | null>) =>
-  Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null));
+  Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== null)
+  );
 
 /**
  * `POST /__checks/page-settings`: a sign-in of the realm whose settings the body holds, at its
@@ -2847,7 +3416,9 @@ async function startBranded(
   response: ServerResponse,
   state: StubState
 ): Promise<void> {
-  const { brand, localization, logos } = JSON.parse(await bodyOf(request)) as PageSettings;
+  const { brand, localization, logos } = JSON.parse(
+    await bodyOf(request)
+  ) as PageSettings;
   const logo: Record<string, unknown> = {};
   for (const { scheme, width, height, sha256, image } of logos) {
     state.logos.set(sha256, Buffer.from(image, 'base64'));
@@ -2868,7 +3439,10 @@ async function startBranded(
       textOverrides: localization.overrides,
     })
   );
-  response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  response.writeHead(200, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+  });
   response.end(JSON.stringify({ interactionId: id }));
 }
 
@@ -2911,9 +3485,13 @@ export function createInteractionStub(): Server {
       response.end(image);
       return;
     }
-    const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
-    if (id === READ_LIMITED_ID) return problem(response, 429, 'too_many_requests', 30);
-    if (id === READ_DOWN_ID) return problem(response, 503, 'temporarily_unavailable');
+    const [id = '', operation] = url.startsWith(PREFIX)
+      ? url.slice(PREFIX.length).split('/')
+      : [];
+    if (id === READ_LIMITED_ID)
+      return problem(response, 429, 'too_many_requests', 30);
+    if (id === READ_DOWN_ID)
+      return problem(response, 503, 'temporarily_unavailable');
     const interaction = readOf(id, state);
     if (interaction !== undefined) {
       if (request.method === 'GET' && operation === undefined) {
@@ -2923,13 +3501,15 @@ export function createInteractionStub(): Server {
       }
       if (request.method === 'GET' && operation === 'personal') {
         // Not the browser that started the sign-in: its page stays, and answers nothing by itself.
-        if (id === WALLET_RESULTS.signed_in) return problem(response, 403, 'forbidden');
+        if (id === WALLET_RESULTS.signed_in)
+          return problem(response, 403, 'forbidden');
         const refused = NO_LIST.get(id);
         if (refused !== undefined) return problem(response, ...refused);
         let data = PERSONAL.get(id) ?? {};
         if (interaction.step === RECOVERY_CODES_STEP) {
           const codes = takeCodes(id, state);
-          if (codes === undefined) return problem(response, 410, 'already_shown');
+          if (codes === undefined)
+            return problem(response, 410, 'already_shown');
           data = { codes };
         }
         response.writeHead(200, {
@@ -2937,13 +3517,19 @@ export function createInteractionStub(): Server {
           'cache-control': 'no-store',
         });
         response.end(
-          JSON.stringify({ step: interaction.step, data: { [interaction.step]: data } })
+          JSON.stringify({
+            step: interaction.step,
+            data: { [interaction.step]: data },
+          })
         );
         return;
       }
       if (request.method === 'GET' && operation === 'recovery-codes') {
         // The download: the set's codes, one per line, as the auth server serves the file.
-        const codes = interaction.step === RECOVERY_CODES_STEP ? takeCodes(id, state) : undefined;
+        const codes =
+          interaction.step === RECOVERY_CODES_STEP
+            ? takeCodes(id, state)
+            : undefined;
         if (codes === undefined) return problem(response, 410, 'already_shown');
         response.writeHead(200, {
           'content-type': 'text/plain; charset=utf-8',
@@ -2955,7 +3541,8 @@ export function createInteractionStub(): Server {
       }
       if (request.method === 'GET' && operation === 'totp-key') {
         // The set-up's key as plain text, as the auth server serves it; any other step shows none.
-        if (interaction.step !== TOTP_SETUP) return problem(response, 410, 'already_shown');
+        if (interaction.step !== TOTP_SETUP)
+          return problem(response, 410, 'already_shown');
         response.writeHead(200, {
           'content-type': 'text/plain; charset=utf-8',
           'cache-control': 'no-store',
@@ -2965,13 +3552,16 @@ export function createInteractionStub(): Server {
       }
       if (request.method === 'GET' && operation === 'device-details') {
         // Where a device's request came from as plain text (#661); any other step shows none.
-        if (interaction.step !== DEVICE_CONFIRM) return problem(response, 410, 'already_shown');
+        if (interaction.step !== DEVICE_CONFIRM)
+          return problem(response, 410, 'already_shown');
         response.writeHead(200, {
           'content-type': 'text/plain; charset=utf-8',
           'cache-control': 'no-store',
         });
         response.end(
-          id === DEVICE_CONFIRM_UNKNOWN_ID ? NO_DEVICE_DETAILS_TEXT : DEVICE_DETAILS_TEXT
+          id === DEVICE_CONFIRM_UNKNOWN_ID
+            ? NO_DEVICE_DETAILS_TEXT
+            : DEVICE_DETAILS_TEXT
         );
         return;
       }
@@ -3018,7 +3608,11 @@ export function createInteractionStub(): Server {
         });
         return;
       }
-      if (request.method === 'POST' && operation === 'answer' && id !== SELECT_ACCOUNT_ENDED_ID) {
+      if (
+        request.method === 'POST' &&
+        operation === 'answer' &&
+        id !== SELECT_ACCOUNT_ENDED_ID
+      ) {
         answer(request, response, id, interaction, state).catch(() => {
           response.destroy();
         });
@@ -3040,7 +3634,10 @@ export function createInteractionStub(): Server {
 
 if (import.meta.main) {
   const server = createInteractionStub();
-  server.listen(Number(process.env['PORT'] ?? 4431), process.env['HOST'] ?? '127.0.0.1');
+  server.listen(
+    Number(process.env['PORT'] ?? 4431),
+    process.env['HOST'] ?? '127.0.0.1'
+  );
   const stop = () => {
     server.close();
     server.closeAllConnections();

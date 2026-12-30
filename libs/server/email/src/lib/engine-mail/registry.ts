@@ -2,13 +2,19 @@ import { createElement, type ReactElement } from 'react';
 
 import type { EmailInlineImage } from '../../types';
 import { formatDuration } from '../format-duration';
-import { ACCOUNT_DELETED_SUBJECT, AccountDeletedEmail } from '../templates/engine/account-deleted';
+import {
+  ACCOUNT_DELETED_SUBJECT,
+  AccountDeletedEmail,
+} from '../templates/engine/account-deleted';
 import {
   type AccountExistsAttempt,
   ENGINE_ACCOUNT_EXISTS_SUBJECT,
   EngineAccountExistsEmail,
 } from '../templates/engine/account-exists';
-import { AccountLinkEmail, accountLinkSubject } from '../templates/engine/account-link';
+import {
+  AccountLinkEmail,
+  accountLinkSubject,
+} from '../templates/engine/account-link';
 import {
   ADDRESS_CHANGED_SUBJECTS,
   AddressChangedEmail,
@@ -18,17 +24,30 @@ import {
   ADMIN_ACCOUNT_CHANGE_SUBJECTS,
   AdminAccountChangeEmail,
 } from '../templates/engine/admin-account-change';
-import { CodeEmail, codeEmailSubject, type MailCodePurpose } from '../templates/engine/code-email';
+import {
+  CodeEmail,
+  codeEmailSubject,
+  type MailCodePurpose,
+} from '../templates/engine/code-email';
 import {
   PASSKEY_REMOVED_SUBJECT,
   PasskeyRemovedEmail,
   TOTP_REMOVED_SUBJECT,
   TotpRemovedEmail,
 } from '../templates/engine/credential-removed';
-import { INVITATION_SUBJECT, InvitationEmail } from '../templates/engine/invitation';
+import {
+  INVITATION_SUBJECT,
+  InvitationEmail,
+} from '../templates/engine/invitation';
 import { SecurityLogUrl } from '../templates/engine/layout';
-import { NEW_DEVICE_SUBJECT, NewDeviceEmail } from '../templates/engine/new-device';
-import { PASSKEY_ADDED_SUBJECT, PasskeyAddedEmail } from '../templates/engine/passkey-added';
+import {
+  NEW_DEVICE_SUBJECT,
+  NewDeviceEmail,
+} from '../templates/engine/new-device';
+import {
+  PASSKEY_ADDED_SUBJECT,
+  PasskeyAddedEmail,
+} from '../templates/engine/passkey-added';
 import {
   PASSWORD_CHANGED_SUBJECT,
   PasswordChangedEmail,
@@ -76,7 +95,12 @@ import {
 } from '../templates/engine/wallet-credential';
 import { renderEmail, renderEmailText } from '../templates/render';
 import { type MailBrand, mailImagesOf } from './brand';
-import { isMailBaseUrl, isMailPass, mailPassUrl, mailSecurityLogUrl } from './links';
+import {
+  isMailBaseUrl,
+  isMailPass,
+  mailPassUrl,
+  mailSecurityLogUrl,
+} from './links';
 import { linksToSecurityLog } from './notices';
 
 /**
@@ -294,7 +318,10 @@ export class EngineMailError extends Error {
   override readonly name = 'EngineMailError';
 }
 
-type MailOf<Name extends EngineMailName> = Extract<EngineMail, { template: Name }>;
+type MailOf<Name extends EngineMailName> = Extract<
+  EngineMail,
+  { template: Name }
+>;
 
 /** One template of the registry. */
 export interface EngineMailTemplate<Name extends EngineMailName> {
@@ -310,13 +337,14 @@ export interface EngineMailTemplate<Name extends EngineMailName> {
 }
 
 /** How many digits a code may have, by purpose (ADR-017 Decision 5; the step grammar's rule). */
-const CODE_LENGTHS: Readonly<Record<MailCodePurpose, readonly number[]>> = Object.freeze({
-  verify_account: [6, 8],
-  recovery: [8],
-  confirm_sign_in: [6],
-  // A new address of an account (#690): the code alone binds it.
-  confirm_address: [8],
-});
+const CODE_LENGTHS: Readonly<Record<MailCodePurpose, readonly number[]>> =
+  Object.freeze({
+    verify_account: [6, 8],
+    recovery: [8],
+    confirm_sign_in: [6],
+    // A new address of an account (#690): the code alone binds it.
+    confirm_address: [8],
+  });
 
 /** A code lives at most 10 minutes (ADR-017 Decision 5). */
 const CODE_MAX_EXPIRES_IN_SECONDS = 600;
@@ -326,14 +354,25 @@ const PASS_MAX_EXPIRES_IN_SECONDS = 86_400;
 const SETUP_MAX_EXPIRES_IN_SECONDS = 604_800;
 
 function checkCode(code: unknown, lengths: readonly number[]): string {
-  if (typeof code !== 'string' || !/^[0-9]+$/.test(code) || !lengths.includes(code.length)) {
-    throw new EngineMailError(`a mailed code has ${lengths.join(' or ')} digits`);
+  if (
+    typeof code !== 'string' ||
+    !/^[0-9]+$/.test(code) ||
+    !lengths.includes(code.length)
+  ) {
+    throw new EngineMailError(
+      `a mailed code has ${lengths.join(' or ')} digits`
+    );
   }
   return code;
 }
 
 function checkLifetime(seconds: unknown, max: number, what: string): string {
-  if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > max) {
+  if (
+    typeof seconds !== 'number' ||
+    !Number.isInteger(seconds) ||
+    seconds < 1 ||
+    seconds > max
+  ) {
     throw new EngineMailError(`${what} lives from 1 to ${max} seconds`);
   }
   return formatDuration(seconds);
@@ -341,7 +380,12 @@ function checkLifetime(seconds: unknown, max: number, what: string): string {
 
 /** A set holds 10 codes (#649), so at most 10 are left. */
 function checkUnusedCodes(count: unknown): number {
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || count > 10) {
+  if (
+    typeof count !== 'number' ||
+    !Number.isInteger(count) ||
+    count < 0 ||
+    count > 10
+  ) {
     throw new EngineMailError('a set has 0 to 10 unused codes left');
   }
   return count;
@@ -401,7 +445,9 @@ function checkDevice(device: unknown): string | undefined {
 /** Who removed a credential or the account: nobody named (the owner), or an administrator (#1323). */
 function checkBy(by: unknown): 'admin' | undefined {
   if (by !== undefined && by !== 'admin') {
-    throw new EngineMailError('a removal is by the owner or by an administrator');
+    throw new EngineMailError(
+      'a removal is by the owner or by an administrator'
+    );
   }
   return by;
 }
@@ -409,13 +455,16 @@ function checkBy(by: unknown): 'admin' | undefined {
 /** How a passkey was added: by its owner (nothing named), or through an administrator's link. */
 function checkAddedBy(by: unknown): 'link' | undefined {
   if (by !== undefined && by !== 'link') {
-    throw new EngineMailError('a passkey is added by the owner or through a one-time link');
+    throw new EngineMailError(
+      'a passkey is added by the owner or through a one-time link'
+    );
   }
   return by;
 }
 
 function checkPass(pass: unknown): string {
-  if (!isMailPass(pass)) throw new EngineMailError('a mailed pass is 43 base64url characters');
+  if (!isMailPass(pass))
+    throw new EngineMailError('a mailed pass is 43 base64url characters');
   return pass;
 }
 
@@ -430,13 +479,18 @@ export const ENGINE_MAIL_TEMPLATES: {
     subject: (mail: MailOf<'code'>) => codeEmailSubject(mail.purpose),
     element: (mail: MailOf<'code'>, { baseUrl, brand }: EngineMailContext) => {
       const lengths = CODE_LENGTHS[mail.purpose];
-      if (lengths === undefined) throw new EngineMailError('not a code purpose');
+      if (lengths === undefined)
+        throw new EngineMailError('not a code purpose');
       return createElement(CodeEmail, {
         brand,
         baseUrl,
         purpose: mail.purpose,
         code: checkCode(mail.code, lengths),
-        expiresIn: checkLifetime(mail.expiresInSeconds, CODE_MAX_EXPIRES_IN_SECONDS, 'a code'),
+        expiresIn: checkLifetime(
+          mail.expiresInSeconds,
+          CODE_MAX_EXPIRES_IN_SECONDS,
+          'a code'
+        ),
       });
     },
   }),
@@ -445,16 +499,27 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: (mail: MailOf<'account_exists'>) => mail.code !== undefined,
     subject: () => ENGINE_ACCOUNT_EXISTS_SUBJECT,
-    element: (mail: MailOf<'account_exists'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'account_exists'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (mail.attempt !== undefined && mail.attempt !== 'registration') {
         if (mail.attempt !== 'address_change') {
-          throw new EngineMailError('not an attempt with the address of an account');
+          throw new EngineMailError(
+            'not an attempt with the address of an account'
+          );
         }
         // An address change mails its code to no account's owner.
         if (mail.code !== undefined || mail.expiresInSeconds !== undefined) {
-          throw new EngineMailError('an address change carries no code to an account’s owner');
+          throw new EngineMailError(
+            'an address change carries no code to an account’s owner'
+          );
         }
-        return createElement(EngineAccountExistsEmail, { brand, baseUrl, attempt: mail.attempt });
+        return createElement(EngineAccountExistsEmail, {
+          brand,
+          baseUrl,
+          attempt: mail.attempt,
+        });
       }
       if (mail.code === undefined) {
         if (mail.expiresInSeconds !== undefined) {
@@ -467,7 +532,11 @@ export const ENGINE_MAIL_TEMPLATES: {
         baseUrl,
         // The registration's code: 8 digits (ADR-017 Decision 8).
         code: checkCode(mail.code, [8]),
-        expiresIn: checkLifetime(mail.expiresInSeconds, CODE_MAX_EXPIRES_IN_SECONDS, 'a code'),
+        expiresIn: checkLifetime(
+          mail.expiresInSeconds,
+          CODE_MAX_EXPIRES_IN_SECONDS,
+          'a code'
+        ),
       });
     },
   }),
@@ -477,15 +546,25 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: (mail: MailOf<'address_changed'>) => {
-      const subject = (ADDRESS_CHANGED_SUBJECTS as Record<string, string | undefined>)[mail.use];
-      if (subject === undefined) throw new EngineMailError('not an address of an account');
+      const subject = (
+        ADDRESS_CHANGED_SUBJECTS as Record<string, string | undefined>
+      )[mail.use];
+      if (subject === undefined)
+        throw new EngineMailError('not an address of an account');
       return subject;
     },
-    element: (mail: MailOf<'address_changed'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'address_changed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (!Object.hasOwn(ADDRESS_CHANGED_SUBJECTS, mail.use)) {
         throw new EngineMailError('not an address of an account');
       }
-      return createElement(AddressChangedEmail, { brand, baseUrl, use: mail.use });
+      return createElement(AddressChangedEmail, {
+        brand,
+        baseUrl,
+        use: mail.use,
+      });
     },
   }),
   account_deleted: Object.freeze({
@@ -494,16 +573,25 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => ACCOUNT_DELETED_SUBJECT,
-    element: (mail: MailOf<'account_deleted'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(AccountDeletedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
+    element: (
+      mail: MailOf<'account_deleted'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
+      createElement(AccountDeletedEmail, {
+        brand,
+        baseUrl,
+        by: checkBy(mail.by),
+      }),
   }),
   password_changed: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => PASSWORD_CHANGED_SUBJECT,
-    element: (_mail: MailOf<'password_changed'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(PasswordChangedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'password_changed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(PasswordChangedEmail, { brand, baseUrl }),
   }),
   new_device: Object.freeze({
     // Not about a credential, and it carries no pass (ADR-020 §3, Emails).
@@ -511,20 +599,34 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => NEW_DEVICE_SUBJECT,
-    element: (mail: MailOf<'new_device'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(NewDeviceEmail, { brand, baseUrl, device: checkDevice(mail.device) }),
+    element: (
+      mail: MailOf<'new_device'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
+      createElement(NewDeviceEmail, {
+        brand,
+        baseUrl,
+        device: checkDevice(mail.device),
+      }),
   }),
   password_disabled: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: true,
     carriesCode: () => false,
     subject: () => PASSWORD_DISABLED_SUBJECT,
-    element: (mail: MailOf<'password_disabled'>, { baseUrl, brand }: EngineMailContext) =>
+    element: (
+      mail: MailOf<'password_disabled'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
       createElement(PasswordDisabledEmail, {
         brand,
         baseUrl,
         passUrl: mailPassUrl(baseUrl, checkPass(mail.pass)),
-        expiresIn: checkLifetime(mail.passExpiresInSeconds, PASS_MAX_EXPIRES_IN_SECONDS, 'a pass'),
+        expiresIn: checkLifetime(
+          mail.passExpiresInSeconds,
+          PASS_MAX_EXPIRES_IN_SECONDS,
+          'a pass'
+        ),
       }),
   }),
   recovery_code_used: Object.freeze({
@@ -532,7 +634,10 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => RECOVERY_CODE_USED_SUBJECT,
-    element: (mail: MailOf<'recovery_code_used'>, { baseUrl, brand }: EngineMailContext) =>
+    element: (
+      mail: MailOf<'recovery_code_used'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
       createElement(RecoveryCodeUsedEmail, {
         brand,
         baseUrl,
@@ -544,8 +649,10 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => RECOVERY_CODES_REGENERATED_SUBJECT,
-    element: (_mail: MailOf<'recovery_codes_regenerated'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(RecoveryCodesRegeneratedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'recovery_codes_regenerated'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(RecoveryCodesRegeneratedEmail, { brand, baseUrl }),
   }),
   recovery_codes_failed: Object.freeze({
     // The codes still work, and it carries no pass (ADR-020 §3, Emails).
@@ -553,39 +660,60 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => RECOVERY_CODES_FAILED_SUBJECT,
-    element: (_mail: MailOf<'recovery_codes_failed'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(RecoveryCodesFailedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'recovery_codes_failed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(RecoveryCodesFailedEmail, { brand, baseUrl }),
   }),
   passkey_added: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => PASSKEY_ADDED_SUBJECT,
-    element: (mail: MailOf<'passkey_added'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(PasskeyAddedEmail, { brand, baseUrl, by: checkAddedBy(mail.by) }),
+    element: (
+      mail: MailOf<'passkey_added'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
+      createElement(PasskeyAddedEmail, {
+        brand,
+        baseUrl,
+        by: checkAddedBy(mail.by),
+      }),
   }),
   totp_added: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => TOTP_ADDED_SUBJECT,
-    element: (_mail: MailOf<'totp_added'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(TotpAddedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'totp_added'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(TotpAddedEmail, { brand, baseUrl }),
   }),
   passkey_removed: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => PASSKEY_REMOVED_SUBJECT,
-    element: (mail: MailOf<'passkey_removed'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(PasskeyRemovedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
+    element: (
+      mail: MailOf<'passkey_removed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
+      createElement(PasskeyRemovedEmail, {
+        brand,
+        baseUrl,
+        by: checkBy(mail.by),
+      }),
   }),
   totp_removed: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => TOTP_REMOVED_SUBJECT,
-    element: (mail: MailOf<'totp_removed'>, { baseUrl, brand }: EngineMailContext) =>
+    element: (
+      mail: MailOf<'totp_removed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
       createElement(TotpRemovedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
   }),
   second_factor_disabled: Object.freeze({
@@ -593,23 +721,30 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => SECOND_FACTOR_DISABLED_SUBJECT,
-    element: (_mail: MailOf<'second_factor_disabled'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(SecondFactorDisabledEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'second_factor_disabled'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(SecondFactorDisabledEmail, { brand, baseUrl }),
   }),
   second_factor_failed: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => SECOND_FACTOR_FAILED_SUBJECT,
-    element: (_mail: MailOf<'second_factor_failed'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(SecondFactorFailedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'second_factor_failed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(SecondFactorFailedEmail, { brand, baseUrl }),
   }),
   upstream_linked: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => UPSTREAM_LINKED_SUBJECT,
-    element: (mail: MailOf<'upstream_linked'>, { baseUrl, brand }: EngineMailContext) =>
+    element: (
+      mail: MailOf<'upstream_linked'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
       createElement(UpstreamLinkedEmail, {
         brand,
         baseUrl,
@@ -622,7 +757,10 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => UPSTREAM_UNLINKED_SUBJECT,
-    element: (mail: MailOf<'upstream_unlinked'>, { baseUrl, brand }: EngineMailContext) =>
+    element: (
+      mail: MailOf<'upstream_unlinked'>,
+      { baseUrl, brand }: EngineMailContext
+    ) =>
       createElement(UpstreamUnlinkedEmail, {
         brand,
         baseUrl,
@@ -635,16 +773,20 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => WALLET_LINKED_SUBJECT,
-    element: (_mail: MailOf<'wallet_linked'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(WalletLinkedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'wallet_linked'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(WalletLinkedEmail, { brand, baseUrl }),
   }),
   wallet_unlinked: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => WALLET_UNLINKED_SUBJECT,
-    element: (_mail: MailOf<'wallet_unlinked'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(WalletUnlinkedEmail, { brand, baseUrl }),
+    element: (
+      _mail: MailOf<'wallet_unlinked'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => createElement(WalletUnlinkedEmail, { brand, baseUrl }),
   }),
   account_link: Object.freeze({
     realmMaySwitchOff: false,
@@ -653,9 +795,14 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: true,
     carriesCode: () => false,
     subject: (mail: MailOf<'account_link'>) => accountLinkSubject(mail.kind),
-    element: (mail: MailOf<'account_link'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'account_link'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (mail.kind !== 'setup' && mail.kind !== 'reset') {
-        throw new EngineMailError('a link sets up an account or resets its password');
+        throw new EngineMailError(
+          'a link sets up an account or resets its password'
+        );
       }
       if (!isMailPass(mail.setupToken)) {
         throw new EngineMailError('a set-up token is 43 base64url characters');
@@ -678,17 +825,25 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: (mail: MailOf<'admin_account_change'>) => {
-      const subject = (ADMIN_ACCOUNT_CHANGE_SUBJECTS as Record<string, string | undefined>)[
-        mail.change
-      ];
-      if (subject === undefined) throw new EngineMailError('not a change an administrator makes');
+      const subject = (
+        ADMIN_ACCOUNT_CHANGE_SUBJECTS as Record<string, string | undefined>
+      )[mail.change];
+      if (subject === undefined)
+        throw new EngineMailError('not a change an administrator makes');
       return subject;
     },
-    element: (mail: MailOf<'admin_account_change'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'admin_account_change'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (!Object.hasOwn(ADMIN_ACCOUNT_CHANGE_SUBJECTS, mail.change)) {
         throw new EngineMailError('not a change an administrator makes');
       }
-      return createElement(AdminAccountChangeEmail, { brand, baseUrl, change: mail.change });
+      return createElement(AdminAccountChangeEmail, {
+        brand,
+        baseUrl,
+        change: mail.change,
+      });
     },
   }),
   resource_server_reviewed: Object.freeze({
@@ -696,17 +851,25 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: (mail: MailOf<'resource_server_reviewed'>) => {
-      const subject = (RESOURCE_SERVER_REVIEWED_SUBJECTS as Record<string, string | undefined>)[
-        mail.outcome
-      ];
-      if (subject === undefined) throw new EngineMailError('not an outcome of a review');
+      const subject = (
+        RESOURCE_SERVER_REVIEWED_SUBJECTS as Record<string, string | undefined>
+      )[mail.outcome];
+      if (subject === undefined)
+        throw new EngineMailError('not an outcome of a review');
       return subject;
     },
-    element: (mail: MailOf<'resource_server_reviewed'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'resource_server_reviewed'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (!Object.hasOwn(RESOURCE_SERVER_REVIEWED_SUBJECTS, mail.outcome)) {
         throw new EngineMailError('not an outcome of a review');
       }
-      return createElement(ResourceServerReviewedEmail, { brand, baseUrl, outcome: mail.outcome });
+      return createElement(ResourceServerReviewedEmail, {
+        brand,
+        baseUrl,
+        outcome: mail.outcome,
+      });
     },
   }),
   invitation: Object.freeze({
@@ -716,7 +879,10 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: true,
     carriesCode: () => false,
     subject: () => INVITATION_SUBJECT,
-    element: (mail: MailOf<'invitation'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'invitation'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (!isMailPass(mail.setupToken)) {
         throw new EngineMailError('a set-up token is 43 base64url characters');
       }
@@ -737,7 +903,10 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: true,
     carriesCode: () => false,
     subject: () => SEND_CEILING_SUBJECT,
-    element: (mail: MailOf<'send_ceiling'>, { baseUrl, brand }: EngineMailContext) => {
+    element: (
+      mail: MailOf<'send_ceiling'>,
+      { baseUrl, brand }: EngineMailContext
+    ) => {
       if (mail.flow !== 'reset' && mail.flow !== 'register') {
         throw new EngineMailError('a pass starts a reset or a registration');
       }
@@ -746,7 +915,11 @@ export const ENGINE_MAIL_TEMPLATES: {
         baseUrl,
         flow: mail.flow,
         passUrl: mailPassUrl(baseUrl, checkPass(mail.pass)),
-        expiresIn: checkLifetime(mail.passExpiresInSeconds, PASS_MAX_EXPIRES_IN_SECONDS, 'a pass'),
+        expiresIn: checkLifetime(
+          mail.passExpiresInSeconds,
+          PASS_MAX_EXPIRES_IN_SECONDS,
+          'a pass'
+        ),
       });
     },
   }),
@@ -758,11 +931,17 @@ export const ENGINE_MAIL_NAMES = Object.freeze(
 );
 
 /** The registry entry of `mail`'s template, typed for its data. */
-function templateOf<Name extends EngineMailName>(mail: MailOf<Name>): EngineMailTemplate<Name> {
+function templateOf<Name extends EngineMailName>(
+  mail: MailOf<Name>
+): EngineMailTemplate<Name> {
   const template = (
-    ENGINE_MAIL_TEMPLATES as unknown as Record<string, EngineMailTemplate<Name> | undefined>
+    ENGINE_MAIL_TEMPLATES as unknown as Record<
+      string,
+      EngineMailTemplate<Name> | undefined
+    >
   )[mail.template];
-  if (template === undefined) throw new EngineMailError('not an engine mail template');
+  if (template === undefined)
+    throw new EngineMailError('not an engine mail template');
   return template;
 }
 
@@ -789,8 +968,14 @@ export function isSwitchedOffByRealm(
   name: EngineMailName,
   switchedOff: ReadonlySet<string>
 ): boolean {
-  const template = (ENGINE_MAIL_TEMPLATES as Record<string, { realmMaySwitchOff: boolean }>)[name];
-  return template !== undefined && template.realmMaySwitchOff && switchedOff.has(name);
+  const template = (
+    ENGINE_MAIL_TEMPLATES as Record<string, { realmMaySwitchOff: boolean }>
+  )[name];
+  return (
+    template !== undefined &&
+    template.realmMaySwitchOff &&
+    switchedOff.has(name)
+  );
 }
 
 /**
@@ -818,7 +1003,10 @@ export async function renderEngineMail(
     },
     template.element(mail as never, context)
   );
-  const [html, text] = await Promise.all([renderEmail(element), renderEmailText(element)]);
+  const [html, text] = await Promise.all([
+    renderEmail(element),
+    renderEmailText(element),
+  ]);
   return {
     subject: template.subject(mail as never),
     html,

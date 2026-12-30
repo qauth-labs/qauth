@@ -1,4 +1,11 @@
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -15,7 +22,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   ResourceServerClients,
   type ResourceServerDraft,
@@ -59,13 +70,22 @@ const resourceServer = createServerOnlyFn(loadResourceServer);
  * rejected. A change and a deletion name the version the page read
  * (`If-Match`), so a change made since is refused, never overwritten.
  */
-export const Route = createFileRoute('/_signed-in/resource-servers_/$resourceServerId')({
+export const Route = createFileRoute(
+  '/_signed-in/resource-servers_/$resourceServerId'
+)({
   loader: ({ params }) => resourceServer(params.resourceServerId),
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.resource-servers.server.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.resource-servers.server.title')
+          ),
+        },
+      ],
     };
   },
   component: ResourceServerPage,
@@ -86,19 +106,30 @@ function ResourceServerPage() {
         {data.kind === 'shown' ? (
           <ResourceServerScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="resource-server-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="resource-server-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="resource-server-heading"
               heading={t('admin.resource-servers.not-found.heading')}
-              body={t('admin.resource-servers.not-found.body', { realm: view.selected.name })}
+              body={t('admin.resource-servers.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="resource-server-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="resource-server-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="resource-server-heading">
               {t('admin.resource-servers.server.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.resource-servers.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.resource-servers.refused')}
+            />
           </section>
         )}
       </div>
@@ -106,7 +137,10 @@ function ResourceServerPage() {
   );
 }
 
-type ShownResourceServer = Extract<ResourceServerView, { readonly kind: 'shown' }>;
+type ShownResourceServer = Extract<
+  ResourceServerView,
+  { readonly kind: 'shown' }
+>;
 
 interface ResourceServerReview {
   readonly heading: string;
@@ -116,7 +150,9 @@ interface ResourceServerReview {
 }
 
 /** The decisions an admin may take on a resource server in each state, in the order offered. */
-const DECISIONS: Readonly<Record<ResourceServerStatus, readonly ResourceServerStatus[]>> = {
+const DECISIONS: Readonly<
+  Record<ResourceServerStatus, readonly ResourceServerStatus[]>
+> = {
   pending: ['approved', 'rejected'],
   approved: ['disabled'],
   rejected: ['approved'],
@@ -134,7 +170,9 @@ function ResourceServerScreen({
   const time = useUtcTime();
   const statusName = useResourceServerStatusName();
   const label = useResourceServerLabel();
-  const preview = useResourceServerPreview(data.kind === 'shown' ? data.clients : null);
+  const preview = useResourceServerPreview(
+    data.kind === 'shown' ? data.clients : null
+  );
   const scopeText = useScopeEntryText();
   const { server: held, etag } = data;
   const [review, setReview] = useState<ResourceServerReview | null>(null);
@@ -174,7 +212,10 @@ function ResourceServerScreen({
     setPreviewing(true);
     const answer = await previewOperation(
       { operation: 'resourceServers.update', request: { path, body } },
-      { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+      {
+        csrf: view.csrf,
+        returnTo: `${window.location.pathname}${window.location.search}`,
+      }
     ).finally(() => setPreviewing(false));
     if (answer === undefined) {
       setPreviewError(t('admin.step-up.lost'));
@@ -208,7 +249,10 @@ function ResourceServerScreen({
         request: { path, headers: { 'if-match': answer.preview.etag }, body },
         preview: shownPreview,
         labels: Object.fromEntries(
-          shownPreview.changes.map((change) => [change.path, label(change.path) ?? change.path])
+          shownPreview.changes.map((change) => [
+            change.path,
+            label(change.path) ?? change.path,
+          ])
         ),
       },
     });
@@ -295,11 +339,16 @@ function ResourceServerScreen({
   };
 
   return (
-    <section aria-labelledby="resource-server-heading" className="flex flex-col gap-6">
+    <section
+      aria-labelledby="resource-server-heading"
+      className="flex flex-col gap-6"
+    >
       <ScreenHeading
         id="resource-server-heading"
         heading={resourceServerTitle(held)}
-        body={t('admin.resource-servers.server.body', { realm: data.realm.name })}
+        body={t('admin.resource-servers.server.body', {
+          realm: data.realm.name,
+        })}
         // With no name, the heading is the resource indicator: a URL that breaks anywhere.
         className="wrap-anywhere"
       />
@@ -307,12 +356,16 @@ function ResourceServerScreen({
       {moved ? (
         <Alert variant="warning">
           {t('admin.resource-servers.moved')}{' '}
-          <a href={usersHref(view, resourceServerPath(held.id))}>{t('admin.users.moved-action')}</a>
+          <a href={usersHref(view, resourceServerPath(held.id))}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.resource-servers.stale')}</Alert>
       ) : null}
-      {previewError === null ? null : <Alert variant="error">{previewError}</Alert>}
+      {previewError === null ? null : (
+        <Alert variant="error">{previewError}</Alert>
+      )}
       {review === null ? null : (
         <div ref={reviewRef} tabIndex={-1} className="outline-none">
           <ChangeReview
@@ -327,7 +380,10 @@ function ResourceServerScreen({
           </ChangeReview>
         </div>
       )}
-      <section aria-labelledby="resource-server-details-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="resource-server-details-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="resource-server-details-heading">
           {t('admin.resource-servers.details')}
         </Heading>
@@ -363,7 +419,11 @@ function ResourceServerScreen({
               value: (
                 <ul className="flex flex-col gap-1">
                   {held.scopes.map((entry) => (
-                    <li key={entry.scope} data-scope={entry.scope} className="wrap-anywhere">
+                    <li
+                      key={entry.scope}
+                      data-scope={entry.scope}
+                      className="wrap-anywhere"
+                    >
                       {scopeText(entry)}
                     </li>
                   ))}
@@ -378,7 +438,9 @@ function ResourceServerScreen({
             {
               key: 'algorithm',
               label: t('admin.resource-servers.field.algorithm'),
-              value: held.accessTokenSigningAlg ?? t('admin.resource-servers.algorithm.realm'),
+              value:
+                held.accessTokenSigningAlg ??
+                t('admin.resource-servers.algorithm.realm'),
             },
             {
               key: 'id',
@@ -399,7 +461,10 @@ function ResourceServerScreen({
           ]}
         />
       </section>
-      <section aria-labelledby="resource-server-decision-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="resource-server-decision-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="resource-server-decision-heading">
           {t('admin.resource-servers.decision.heading')}
         </Heading>
@@ -427,7 +492,10 @@ function ResourceServerScreen({
         locked={busy || !versioned}
         onReview={reviewUpdate}
       />
-      <section aria-labelledby="resource-server-delete-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="resource-server-delete-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="resource-server-delete-heading">
           {t('admin.resource-servers.delete.heading')}
         </Heading>
@@ -445,7 +513,9 @@ function ResourceServerScreen({
       </section>
       {confirming ? (
         <ConfirmDialog
-          title={t('admin.resource-servers.delete.confirm-title', { uri: held.resource })}
+          title={t('admin.resource-servers.delete.confirm-title', {
+            uri: held.resource,
+          })}
           phrase={held.resource}
           confirmLabel={t('admin.resource-servers.delete.confirm')}
           onConfirm={reviewDelete}
@@ -489,16 +559,36 @@ function DecisionLabel({ status }: { readonly status: ResourceServerStatus }) {
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function DoneNotice({ done }: { readonly done: Exclude<ResourceServersDone, 'deleted'> }) {
+function DoneNotice({
+  done,
+}: {
+  readonly done: Exclude<ResourceServersDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'approved':
-      return <ChangeOutcome>{t('admin.resource-servers.done.approved')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.resource-servers.done.approved')}
+        </ChangeOutcome>
+      );
     case 'rejected':
-      return <ChangeOutcome>{t('admin.resource-servers.done.rejected')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.resource-servers.done.rejected')}
+        </ChangeOutcome>
+      );
     case 'disabled':
-      return <ChangeOutcome>{t('admin.resource-servers.done.disabled')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.resource-servers.done.disabled')}
+        </ChangeOutcome>
+      );
     case 'updated':
-      return <ChangeOutcome>{t('admin.resource-servers.done.updated')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.resource-servers.done.updated')}
+        </ChangeOutcome>
+      );
   }
 }

@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -48,7 +51,8 @@ describe('the logo route of a realm’s brand (#1599)', () => {
       'content-type': 'image/png',
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+      'content-security-policy':
+        "default-src 'none'; frame-ancestors 'none'; sandbox",
     });
     expect(findImage.mock.calls).toEqual([[REALM.id, DIGEST]]);
   });
@@ -56,10 +60,14 @@ describe('the logo route of a realm’s brand (#1599)', () => {
   it('answers 404 for a digest the realm has no logo of, and 400 for what is none', async () => {
     const missing = await app.inject(brandLogoPath('cd'.repeat(32)));
     expect(missing.statusCode).toBe(404);
-    expect(missing.headers['cache-control'] ?? '').not.toMatch(/public|immutable/);
+    expect(missing.headers['cache-control'] ?? '').not.toMatch(
+      /public|immutable/
+    );
     findImage.mockClear();
     for (const digest of ['not-a-digest', 'AB'.repeat(32), 'ab'.repeat(33)]) {
-      expect((await app.inject(brandLogoPath(digest))).statusCode, digest).toBe(400);
+      expect((await app.inject(brandLogoPath(digest))).statusCode, digest).toBe(
+        400
+      );
     }
     expect(findImage).not.toHaveBeenCalled();
   });

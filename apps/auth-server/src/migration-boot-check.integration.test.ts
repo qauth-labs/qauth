@@ -30,10 +30,16 @@ import {
 } from '@qauth-labs/shared-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { generateJwtPem, type PemKeyPair, REQUIRED_TEST_ENVIRONMENT } from './testing/e2e-harness';
+import {
+  generateJwtPem,
+  type PemKeyPair,
+  REQUIRED_TEST_ENVIRONMENT,
+} from './testing/e2e-harness';
 
 const APP_ROOT = path.resolve(process.cwd(), 'apps/auth-server');
-const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve(
+  'tsx/cli'
+);
 const TAGS = qauthMigrationTags();
 const LAST = TAGS[TAGS.length - 1] as string;
 
@@ -116,7 +122,8 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
         await server.exited;
       }
     }
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+    for (const folder of folders.splice(0))
+      rmSync(folder, { recursive: true, force: true });
   });
 
   afterAll(async () => {
@@ -142,7 +149,10 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
     return url;
   }
 
-  async function startServer(databaseUrl: string, waitMs: number): Promise<StartedServer> {
+  async function startServer(
+    databaseUrl: string,
+    waitMs: number
+  ): Promise<StartedServer> {
     if (!redis || !jwt) throw new Error('no infrastructure');
     const port = await freePort();
     let internalPort = await freePort();
@@ -192,7 +202,12 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
   const listening = (server: StartedServer) => () =>
     server.lines().some((line) => line.msg.startsWith('Server listening on '));
   const behindWarning = (server: StartedServer) =>
-    server.lines().find((line) => line.level === WARN && line.msg.startsWith('The database lacks'));
+    server
+      .lines()
+      .find(
+        (line) =>
+          line.level === WARN && line.msg.startsWith('The database lacks')
+      );
 
   it('exits non-zero after the wait on a database missing a migration, naming it', async (ctx) => {
     const url = await databaseBehind(ctx);
@@ -223,7 +238,9 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
     // runner, by more than 100 ms. The time since the spawn, which comes
     // before the first look, never does.
     expect(exitedAt - startedAt).toBeGreaterThanOrEqual(waitMs);
-    expect(exitedAt - (warning?.time ?? exitedAt)).toBeLessThan(waitMs + 10_000);
+    expect(exitedAt - (warning?.time ?? exitedAt)).toBeLessThan(
+      waitMs + 10_000
+    );
     expect(listening(server)()).toBe(false);
   });
 
@@ -231,14 +248,22 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
     const url = await databaseBehind(ctx);
 
     const server = await startServer(url, 60_000);
-    await until(() => behindWarning(server) !== undefined, 'the server to wait', server);
+    await until(
+      () => behindWarning(server) !== undefined,
+      'the server to wait',
+      server
+    );
     await applyQauthMigrations(url);
     await until(listening(server), 'the server to listen', server);
 
     expect(
       server
         .lines()
-        .some((line) => line.msg === 'The database now has every migration this release needs.')
+        .some(
+          (line) =>
+            line.msg ===
+            'The database now has every migration this release needs.'
+        )
     ).toBe(true);
     server.child.kill('SIGTERM');
     expect(await server.exited).toBe(0);
@@ -266,7 +291,9 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
     const server = await startServer(url, 0);
     await until(listening(server), 'the server to listen', server);
 
-    const ahead = server.lines().find((line) => line.msg.includes('newer than this release'));
+    const ahead = server
+      .lines()
+      .find((line) => line.msg.includes('newer than this release'));
     expect(ahead?.level).toBe(WARN);
     expect(ahead?.msg).toBe(
       'The database has 1 migration newer than this release, from a newer one. ' +

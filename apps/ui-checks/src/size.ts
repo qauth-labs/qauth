@@ -9,7 +9,12 @@ import {
   transferBytesOf,
 } from './ceremony.js';
 import { fail, requireAnswer } from './page.js';
-import { checkForms, factsOf, foreignRequests, readInlineCode } from './page-code.js';
+import {
+  checkForms,
+  factsOf,
+  foreignRequests,
+  readInlineCode,
+} from './page-code.js';
 
 /** One request of a page load, as the size check counts it. */
 export interface SizeRow {
@@ -31,7 +36,9 @@ async function rowOf(request: Request): Promise<SizeRow> {
   const status = response?.status() ?? 0;
   const redirect = status >= 300 && status < 400;
   const body =
-    response && !redirect ? await response.body().catch(() => Buffer.alloc(0)) : Buffer.alloc(0);
+    response && !redirect
+      ? await response.body().catch(() => Buffer.alloc(0))
+      : Buffer.alloc(0);
   return {
     url: request.url(),
     kind: request.resourceType(),
@@ -107,14 +114,18 @@ export async function checkSize(
     ...overBudget(options.id, size, options.budget),
     ...(landed.origin === origin
       ? []
-      : [`lands on ${landed.href}, off ${origin}: a ceremony page leaves only on an answer`]),
+      : [
+          `lands on ${landed.href}, off ${origin}: a ceremony page leaves only on an answer`,
+        ]),
     ...foreignRequests(facts, origin),
     ...servedForms.map((problem) => `in the HTML, ${problem}`),
     ...liveForms
       .filter((problem) => !servedForms.includes(problem))
       .map((problem) => `once its scripts ran, ${problem}`),
     ...served.map((code) => `the HTML holds ${code}`),
-    ...live.filter((code) => !served.includes(code)).map((code) => `its scripts add ${code}`),
+    ...live
+      .filter((code) => !served.includes(code))
+      .map((code) => `its scripts add ${code}`),
   ];
   if (problems.length > 0) {
     problems.push(

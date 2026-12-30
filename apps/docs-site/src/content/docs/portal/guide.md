@@ -22,39 +22,39 @@ browser**. They stay in the portal server's session store, and the browser holds
 cookie with a session id. The ID token passes through the browser once, as the `id_token_hint` of
 the sign-out redirect to the realm's end-session endpoint, in a `Location` header no page script
 reads. The flow is
-`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:269`,
+`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:285`,
 `createPortalAuth`):
 
 - **Start** (`GET /auth/login`, `apps/developer-portal/src/routes/auth/login.ts`): the server
   sends the browser to the `authorization_endpoint` of the realm's discovery document, with PKCE
-  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:301`). It asks
+  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:322`). It asks
   for `openid`, `email` and both developer scopes, and no `resource`, so the token's audience is
   the system client's own: the developer API's. A short-lived login cookie, `__Host-qauth-login`,
   carries what the callback needs. One address may start twenty sign-ins a minute; more get `429`.
 - **Callback** (`GET /auth/callback`): the server checks `state` and the `iss` of the response,
   redeems the code at `/oauth/token` with a client assertion signed by the portal's client key,
   and checks the ID token and its `nonce`
-  (`apps/developer-portal/src/server/portal-auth.ts:365`). It then starts a session
-  (`apps/developer-portal/src/server/portal-auth.ts:385`), ending the one the browser held
+  (`apps/developer-portal/src/server/portal-auth.ts:396`). It then starts a session
+  (`apps/developer-portal/src/server/portal-auth.ts:417`), ending the one the browser held
   before, and sends the browser to where the sign-in started (`/dashboard` by default; only a
   path of the portal is followed). A callback that fails sends the browser to
   `/login?failed=true`.
 - **The cookie**: `__Host-qauth_portal_session`
-  (`apps/developer-portal/src/server/portal-auth.ts:88`), `Path=/`, `HttpOnly`, `Secure`,
+  (`apps/developer-portal/src/server/portal-auth.ts:92`), `Path=/`, `HttpOnly`, `Secure`,
   `SameSite=Lax`. Its value is the session id, 32 random bytes in base64url, and nothing else.
   On a loopback URL over plain `http` (development), the cookie is `qauth_portal_session`,
   without `Secure`. The session lasts 8 hours at most
-  (`apps/developer-portal/src/server/portal-auth.ts:98`).
+  (`apps/developer-portal/src/server/portal-auth.ts:102`).
 - **The access token**: a server function takes it from the session
   (`apps/developer-portal/src/server/actions/session.server.ts:14`). When it is due, the server
   refreshes it with a client assertion; one refresh runs at a time per session. When the realm
   refuses the refresh (the refresh token was revoked, the browser session behind it ended), the
   session ends, and the next page goes to `/login`.
 - **Sign-out** (`POST /auth/logout`, a form in the signed-in header): only a same-origin post is
-  taken (`apps/developer-portal/src/server/portal-auth.ts:392`); any other gets `403`. The
+  taken (`apps/developer-portal/src/server/portal-auth.ts:427`); any other gets `403`. The
   server revokes the refresh token at `/oauth/revoke` with a client assertion, drops the session,
   clears the cookie, and sends the browser to the realm's end-session endpoint with the ID token
-  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:414`). The realm ends its
+  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:452`). The realm ends its
   own session there at once and sends the browser back to `/login`, so the next sign-in asks for
   the password again. A sign-out with no session left in the portal (it lapsed, or the portal
   restarted) still sends the browser to the end-session endpoint, without a hint: the realm asks
@@ -67,13 +67,13 @@ one instance needs sticky sessions.
 Every route under `_authed` (`apps/developer-portal/src/routes/_authed.tsx`) gates on this
 session: `beforeLoad` calls `currentUserFn`, which asks the realm's userinfo with the session's
 access token, and redirects to `/login` when it returns `null`
-(`apps/developer-portal/src/routes/_authed.tsx:12`).
+(`apps/developer-portal/src/routes/_authed.tsx:17`).
 
 ### The start-up check
 
 With sign-in set up, the portal checks the system client's row before it listens
-(`apps/developer-portal/src/node-entry.ts:80`; `checkClientRow` at
-`apps/developer-portal/src/server/portal-auth.ts:443`). It reads the realm's discovery document,
+(`apps/developer-portal/src/node-entry.ts:87`; `checkClientRow` at
+`apps/developer-portal/src/server/portal-auth.ts:485`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
 the row does not take the portal's key: another key, another authentication method, or no such
@@ -111,7 +111,7 @@ nothing, since the bundler can pull that module into a client chunk through the 
 `process.env` is always empty.
 
 The three sign-in variables go together, all or none
-(`apps/developer-portal/src/server/settings.ts:174`). With none, the portal starts with sign-in
+(`apps/developer-portal/src/server/settings.ts:195`). With none, the portal starts with sign-in
 not set up: its sign-in page says so, and `/auth/login` answers `404`. Some but not all, or a key
 file that holds no private key or no `alg`, stops the server at startup. The migration runner
 provisions the system client the portal signs in as (`SYSTEM_CLIENT_REDIRECT_URI` with
@@ -125,21 +125,21 @@ callback's origin, the developer API's audience, the portal's scopes, and the ho
 
 - **Sign up** (`GET /register`, `apps/developer-portal/src/routes/register.ts`) is a route of the
   server, not a page. It starts a sign-in as `/auth/login` does, under the same per-address limit,
-  with `prompt=create` (`apps/developer-portal/src/server/portal-auth.ts:355`): the realm's hosted
+  with `prompt=create` (`apps/developer-portal/src/server/portal-auth.ts:385`): the realm's hosted
   pages take the address, mail it a code and ask for a password, and the browser comes back to
   `/auth/callback` with a code like any other. A developer who is signed in goes to `/dashboard`.
   While the realm offers no sign-up, or its discovery document cannot be read, the browser goes to
   `/login`. The portal has no form for a registration, and no email verification page.
 - **Sign in** (`/login`, `apps/developer-portal/src/routes/login.tsx`) — see the session model
   above. The page has one button, a form that starts the sign-in at `/auth/login`
-  (`apps/developer-portal/src/routes/login.tsx:71`); the realm's own sign-in page takes the
+  (`apps/developer-portal/src/routes/login.tsx:74`); the realm's own sign-in page takes the
   password. After a sign-in that did not finish, the page says so without saying why. The "Create
   account" link to `/register` shows only while the realm allows sign-up
-  (`apps/developer-portal/src/routes/login.tsx:84`): the portal reads `prompt_values_supported` in
+  (`apps/developer-portal/src/routes/login.tsx:87`): the portal reads `prompt_values_supported` in
   the realm's discovery document, which lists `create` only then, and keeps the answer for five
   minutes.
 - **Sign out** is a form in the authed layout's header
-  (`apps/developer-portal/src/routes/_authed.tsx:65`) that posts to `/auth/logout`.
+  (`apps/developer-portal/src/routes/_authed.tsx:85`) that posts to `/auth/logout`.
 
 ### The portal's address and the dashboard
 
@@ -186,15 +186,15 @@ All of `/clients` sits under the `_authed` layout.
   `getClientFn` and is also where edit, delete, the client's secrets (its Credentials), and API-key
   management all live.
 - **Edit** is the same detail page in an editing state, submitting to `updateClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:71`, the `handleSave`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:93`, the `handleSave`
   function).
 - **Delete** is a confirmation modal calling `deleteClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:101`, the `handleDelete`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:125`, the `handleDelete`
   function); the modal's own copy says the deletion "cannot be undone."
 
 Every client-management server function (`apps/developer-portal/src/server/actions/clients.server.ts`)
 follows the same shape: read the access token out of the signed session cookie
-(`apps/developer-portal/src/server/actions/clients.server.ts:20`), return an `UNAUTHENTICATED`
+(`apps/developer-portal/src/server/actions/clients.server.ts:22`), return an `UNAUTHENTICATED`
 result if it's missing or expired, and
 otherwise proxy the call to the auth-server with `Authorization: Bearer <token>`. The access
 token is attached server-side on every request; the browser never sees it.
@@ -274,8 +274,8 @@ pair has a portal of its own, since the two share no users.
 ### The one-time secret reveal and the Credentials section
 
 A confidential client's secret is shown exactly once — at creation
-(`libs/ui/src/client-wizard/add-app-wizard.tsx:887`, the wizard's last step, or
-`apps/developer-portal/src/routes/_authed/clients.new.tsx:147`, the full form's `SecretReveal`) or
+(`libs/ui/src/client-wizard/add-app-wizard.tsx:975`, the wizard's last step, or
+`apps/developer-portal/src/routes/_authed/clients.new.tsx:159`, the full form's `SecretReveal`) or
 when a secret is added in the client's Credentials section
 (`apps/developer-portal/src/components/client-secrets-section.tsx:302`) — through the shared
 `SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its
@@ -288,7 +288,7 @@ own doc comment states the mechanism plainly:
 
 A confidential client holds one or two secrets, and either authenticates it (#606). The
 Credentials section (`ClientSecretsSection`,
-`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:208`) lists them with their
+`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:244`) lists them with their
 label, when each was added and when it last authenticated the client, and offers **Add a secret**
 (while fewer than two are held) and **Retire** (while two are). Rotating a secret is therefore:
 add a second one, move the app to it, wait until the old one's last use stops moving, then retire
@@ -297,32 +297,32 @@ of the previous release accepts only the first secret: an app moves to the secon
 is done. A retired secret answers `invalid_client` from then on; the only secret is never
 retired. There is no "view secret again" affordance anywhere: the list carries no value, and the
 detail view says the secrets are "Managed under Credentials below. A value is shown only once,
-when it is created." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:199`). A
+when it is created." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:235`). A
 public client (`tokenEndpointAuthMethod === 'none'`) has no secret and no Credentials section
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:197`).
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:233`).
 
 The absence of a "view again" button is a UI convenience, not the guarantee. "Never retrievable"
 is enforced two levels below it, and neither is client-side:
 
 - **At the type level**, the portal's own client for the developer API's clients distinguishes the
   shapes.
-  `OAuthClient` (`apps/developer-portal/src/server/auth-server-client.ts:82`) — what every list
+  `OAuthClient` (`apps/developer-portal/src/server/auth-server-client.ts:87`) — what every list
   and get call returns — has no `clientSecret` field at all; the comment above it says why:
   "deliberately absent here — it only exists on {@link ClientWithSecret}"
-  (`apps/developer-portal/src/server/auth-server-client.ts:79`). `ClientWithSecret`
-  (`apps/developer-portal/src/server/auth-server-client.ts:163`) is a distinct type, returned
+  (`apps/developer-portal/src/server/auth-server-client.ts:84`). `ClientWithSecret`
+  (`apps/developer-portal/src/server/auth-server-client.ts:168`) is a distinct type, returned
   **only** by the create call, and `ClientSecretWithValue`
-  (`apps/developer-portal/src/server/auth-server-client.ts:185`) only by the add of a secret.
+  (`apps/developer-portal/src/server/auth-server-client.ts:190`) only by the add of a secret.
   There is no portal API call that can ask for a client or its secrets and get a value back
   outside those two responses — the types the other calls return cannot carry one.
 - **On the auth-server**, where the actual guarantee is enforced: a client create (`POST` on the
   developer API's clients, or the deprecated `/api/clients`) and the add of a secret generate
   the secret, hash it with Argon2id, and keep the plaintext only in a local variable
-  (`generateClientSecret`, `apps/auth-server/src/app/helpers/client-secrets.ts:89`). Only the hash
-  is passed to the repository (`apps/auth-server/src/app/helpers/developer-clients.ts:409` for a
-  client, `apps/auth-server/src/app/helpers/client-secrets.ts:128` for a secret); the plaintext is
-  spread into the HTTP response once (`apps/auth-server/src/app/routes/developer/clients.ts:257`
-  and `apps/auth-server/src/app/routes/developer/client-secrets.ts:142`, and
+  (`generateClientSecret`, `apps/auth-server/src/app/helpers/client-secrets.ts:105`). Only the hash
+  is passed to the repository (`apps/auth-server/src/app/helpers/developer-clients.ts:456` for a
+  client, `apps/auth-server/src/app/helpers/client-secrets.ts:144` for a secret); the plaintext is
+  spread into the HTTP response once (`apps/auth-server/src/app/routes/developer/clients.ts:281`
+  and `apps/auth-server/src/app/routes/developer/client-secrets.ts:160`, and
   `apps/auth-server/src/app/routes/clients/index.ts:224` on the deprecated path) and then goes
   out of scope. No code path — in the portal or the auth-server — reads a plaintext secret back
   out of storage, because no plaintext secret is ever stored.
@@ -357,7 +357,7 @@ the tree today: `apps/developer-portal/src/components/api-keys-section.tsx`.
 
 The management UI is **not** a standalone page — it is a section embedded in the client-detail
 page, rendered under the client's own fields
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:216`). Its own doc comment
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:252`). Its own doc comment
 describes the gate:
 
 > Environment gating: the create form renders ONLY when `client.staticApiKeysAllowed` is true (a
@@ -365,12 +365,12 @@ describes the gate:
 > to use the OAuth `client_credentials` grant. As defense-in-depth, a `403` from the mint endpoint
 > is still handled gracefully (it surfaces the same guidance), so the UI stays correct even if the
 > gate flag is stale.
-> — `apps/developer-portal/src/components/api-keys-section.tsx:39`
+> — `apps/developer-portal/src/components/api-keys-section.tsx:43`
 
 A newly created key's plaintext is shown once, in the same non-dismissible-modal pattern as the
-client secret (`apps/developer-portal/src/components/api-keys-section.tsx:281`); the list
+client secret (`apps/developer-portal/src/components/api-keys-section.tsx:305`); the list
 view afterwards only ever shows the masked `prefix…last4` form. Revoking a key
-(`apps/developer-portal/src/components/api-keys-section.tsx:108`, the `handleRevoke` function) is
+(`apps/developer-portal/src/components/api-keys-section.tsx:121`, the `handleRevoke` function) is
 an idempotent soft-delete — a revoked key is still listed, marked "Revoked," and cannot
 authenticate again.
 

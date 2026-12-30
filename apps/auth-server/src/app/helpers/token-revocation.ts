@@ -59,7 +59,11 @@ export async function revokeJti(
     owner === undefined
       ? OWNERLESS_MARKER
       : JSON.stringify({ realmId: owner.realmId, clientId: owner.clientId });
-  await fastify.redis.setex(REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti), Math.ceil(ttlSeconds), value);
+  await fastify.redis.setex(
+    REDIS_KEYS.REVOKED_ACCESS_TOKEN(jti),
+    Math.ceil(ttlSeconds),
+    value
+  );
 }
 
 /**
@@ -84,7 +88,8 @@ export async function revokedTokenOwner(
   }
   if (typeof parsed !== 'object' || parsed === null) return undefined;
   const { realmId, clientId } = parsed as Record<string, unknown>;
-  if (typeof realmId !== 'string' || typeof clientId !== 'string') return undefined;
+  if (typeof realmId !== 'string' || typeof clientId !== 'string')
+    return undefined;
   return { realmId, clientId };
 }
 

@@ -62,7 +62,9 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -109,11 +111,17 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, backend.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      backend.id,
+      SCOPES
+    );
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: SECRET_CLIENT_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(SECRET_CLIENT_SECRET),
+      clientSecretHash:
+        await app.passwordHasher.hashPassword(SECRET_CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
       // A key too: an assertion it signed could pass the signature check, so
       // only its registered method refuses it.
@@ -140,7 +148,9 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
   }
 
   /** The members that authenticate the backend with a fresh assertion. */
-  function asBackend(audience?: string | string[]): Promise<Record<string, string>> {
+  function asBackend(
+    audience?: string | string[]
+  ): Promise<Record<string, string>> {
     return clientAssertionFields(
       key,
       BACKEND_ID,
@@ -150,8 +160,13 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
   }
 
   /** Sign in, run the code flow, and redeem the code as the backend. */
-  async function backendTokens(): Promise<{ access_token: string; refresh_token: string }> {
-    const cookie = (await signInWithPassword(server(), EMAIL)).header() as string;
+  async function backendTokens(): Promise<{
+    access_token: string;
+    refresh_token: string;
+  }> {
+    const cookie = (
+      await signInWithPassword(server(), EMAIL)
+    ).header() as string;
     const pkce = pkcePair();
     const authorize = await server().inject({
       method: 'GET',
@@ -167,8 +182,11 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
       headers: { cookie },
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
-    const code = new URL(authorize.headers['location'] as string).searchParams.get('code');
-    if (code === null) throw new Error(`no code in ${authorize.headers['location']}`);
+    const code = new URL(
+      authorize.headers['location'] as string
+    ).searchParams.get('code');
+    if (code === null)
+      throw new Error(`no code in ${authorize.headers['location']}`);
 
     const redeemed = await post('/oauth/token', {
       grant_type: 'authorization_code',
@@ -178,13 +196,18 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
       ...(await asBackend()),
     });
     expect(redeemed.statusCode, redeemed.body).toBe(200);
-    const tokens = redeemed.json() as { access_token: string; refresh_token: string };
+    const tokens = redeemed.json() as {
+      access_token: string;
+      refresh_token: string;
+    };
     expect(tokens.refresh_token).toBeTypeOf('string');
     return tokens;
   }
 
   /** The refresh grant, as the backend: what the server answers. */
-  async function refresh(refreshToken: string): Promise<LightMyRequestResponse> {
+  async function refresh(
+    refreshToken: string
+  ): Promise<LightMyRequestResponse> {
     return post('/oauth/token', {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
@@ -224,7 +247,10 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
     });
 
     expect(answer.statusCode, answer.body).toBe(200);
-    expect(answer.json()).toMatchObject({ active: true, client_id: BACKEND_ID });
+    expect(answer.json()).toMatchObject({
+      active: true,
+      client_id: BACKEND_ID,
+    });
   });
 
   it('refuses an assertion whose aud is the token endpoint URL, at both endpoints, and revokes nothing (RFC 7523 §3)', async () => {
@@ -251,12 +277,21 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
     const tokens = await backendTokens();
     const spent = await asBackend();
 
-    const first = await post('/oauth/introspect', { token: tokens.access_token, ...spent });
+    const first = await post('/oauth/introspect', {
+      token: tokens.access_token,
+      ...spent,
+    });
     expect(first.statusCode, first.body).toBe(200);
 
-    expectInvalidClient(await post('/oauth/introspect', { token: tokens.access_token, ...spent }));
-    expectInvalidClient(await post('/oauth/revoke', { token: tokens.refresh_token, ...spent }));
-    expectInvalidClient(await post('/oauth/token', { grant_type: 'client_credentials', ...spent }));
+    expectInvalidClient(
+      await post('/oauth/introspect', { token: tokens.access_token, ...spent })
+    );
+    expectInvalidClient(
+      await post('/oauth/revoke', { token: tokens.refresh_token, ...spent })
+    );
+    expectInvalidClient(
+      await post('/oauth/token', { grant_type: 'client_credentials', ...spent })
+    );
 
     // Nothing was revoked by the refused request.
     expect((await refresh(tokens.refresh_token)).statusCode).toBe(200);
@@ -269,7 +304,11 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
       expectInvalidClient(
         await post(url, {
           token: tokens.access_token,
-          ...(await clientAssertionFields(secretClientKey, SECRET_CLIENT_ID, issuer)),
+          ...(await clientAssertionFields(
+            secretClientKey,
+            SECRET_CLIENT_ID,
+            issuer
+          )),
         })
       );
       expectInvalidClient(

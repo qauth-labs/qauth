@@ -1,4 +1,7 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -70,7 +73,10 @@ interface Policies {
   password: { minScore: number; minLength: number };
   tokens: { accessTokenLifespanSeconds: number };
   bruteForce: { lockoutSeconds: number };
-  mail: { invalidateExistingTokensOnResend: boolean; smtp: Record<string, unknown> };
+  mail: {
+    invalidateExistingTokensOnResend: boolean;
+    smtp: Record<string, unknown>;
+  };
 }
 
 interface PreviewBody {
@@ -132,7 +138,8 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -173,7 +180,10 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
   ) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -187,7 +197,11 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: operator.id, accountId: userId },
+    };
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
@@ -206,7 +220,9 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -234,7 +250,11 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
   }
 
   /** A preview `token` may see, as its body. */
-  async function previewed(realmId: string, token: string, body: unknown): Promise<PreviewBody> {
+  async function previewed(
+    realmId: string,
+    token: string,
+    body: unknown
+  ): Promise<PreviewBody> {
     const response = await preview(realmId, token, body);
     expect(response.statusCode, response.body).toBe(200);
     return response.json<PreviewBody>();
@@ -256,23 +276,41 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
   }
 
   /** Seal `value` for the SMTP password of `realmId`, as the console does before a patch. */
-  async function seal(realmId: string, requester: Admin, value: string): Promise<string> {
-    const sealed = await send('POST', `${realmPath(realmId)}/secrets/seal`, requester.token, {
-      operation: 'realms.policies.update',
-      member: '/mail/smtp/password',
-      value,
-    });
+  async function seal(
+    realmId: string,
+    requester: Admin,
+    value: string
+  ): Promise<string> {
+    const sealed = await send(
+      'POST',
+      `${realmPath(realmId)}/secrets/seal`,
+      requester.token,
+      {
+        operation: 'realms.policies.update',
+        member: '/mail/smtp/password',
+        value,
+      }
+    );
     expect(sealed.statusCode, sealed.body).toBe(200);
     return sealed.json<{ sealed: string }>().sealed;
   }
 
   /** Run a security patch end to end: file it, approve it, and send it with the approval. */
-  async function approvedPatch(realmId: string, requester: Admin, body: unknown) {
+  async function approvedPatch(
+    realmId: string,
+    requester: Admin,
+    body: unknown
+  ) {
     const { etag } = await read(realmId, requester.token);
-    const filed = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
-      operation: 'realms.policies.update',
-      body,
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath(realmId)}/approvals`,
+      requester.token,
+      {
+        operation: 'realms.policies.update',
+        body,
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
 
@@ -283,12 +321,18 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
     });
-    return patch(realmId, requester.token, body, etag, { 'qauth-approval': approvalId });
+    return patch(realmId, requester.token, body, etag, {
+      'qauth-approval': approvalId,
+    });
   }
 
   async function auditRows(realmId: string): Promise<AuditRow[]> {
@@ -370,11 +414,17 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     const realm = await tenant('alpha');
     const editor = await adminWith(realm.id, 'editor');
     for (const body of [
-      { brand: { colors: { light: { primary: '#1d4ed8', background: '#ffffff' } } } },
+      {
+        brand: {
+          colors: { light: { primary: '#1d4ed8', background: '#ffffff' } },
+        },
+      },
       { brand: { strings: { en: { name: 'Alpha' } } } },
       {
         localization: {
-          overrides: { en: { 'ceremony.sign-in.identifier.heading': 'Sign in to Alpha' } },
+          overrides: {
+            en: { 'ceremony.sign-in.identifier.heading': 'Sign in to Alpha' },
+          },
         },
       },
     ]) {
@@ -384,7 +434,9 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       expect(answer.approvalRequired, JSON.stringify(body)).toBe(false);
       const saved = await patch(realm.id, editor.token, body, etag);
       expect(saved.statusCode, saved.body).toBe(200);
-      expect(saved.json(), JSON.stringify(body)).toMatchObject({ policies: body });
+      expect(saved.json(), JSON.stringify(body)).toMatchObject({
+        policies: body,
+      });
     }
 
     const security = await adminWith(realm.id, 'security-admin');
@@ -446,7 +498,10 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     const sealer = await adminWith(realm.id, 'security-admin');
     const sealed = await seal(realm.id, sealer, SMTP_PASSWORD);
 
-    const fixtures: readonly { name: string; body: (policies: Policies) => unknown }[] = [
+    const fixtures: readonly {
+      name: string;
+      body: (policies: Policies) => unknown;
+    }[] = [
       {
         name: 'lowers the password score',
         body: (p) => ({ password: { minScore: p.password.minScore - 1 } }),
@@ -470,17 +525,25 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       {
         name: 'lengthens the access token',
         body: (p) => ({
-          tokens: { accessTokenLifespanSeconds: p.tokens.accessTokenLifespanSeconds + 60 },
+          tokens: {
+            accessTokenLifespanSeconds:
+              p.tokens.accessTokenLifespanSeconds + 60,
+          },
         }),
       },
       {
         name: 'lengthens the lockout',
-        body: (p) => ({ bruteForce: { lockoutSeconds: p.bruteForce.lockoutSeconds + 60 } }),
+        body: (p) => ({
+          bruteForce: { lockoutSeconds: p.bruteForce.lockoutSeconds + 60 },
+        }),
       },
       {
         name: 'turns a field no change of which is a security change',
         body: (p) => ({
-          mail: { invalidateExistingTokensOnResend: !p.mail.invalidateExistingTokensOnResend },
+          mail: {
+            invalidateExistingTokensOnResend:
+              !p.mail.invalidateExistingTokensOnResend,
+          },
         }),
       },
       { name: 'changes nothing', body: () => ({}) },
@@ -497,7 +560,9 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       },
       {
         name: 'adds an operation to the two-admin set',
-        body: () => ({ admin: { twoAdminMandatoryOperations: ['realms.policies.update'] } }),
+        body: () => ({
+          admin: { twoAdminMandatoryOperations: ['realms.policies.update'] },
+        }),
       },
       {
         name: 'resets a field to its default',
@@ -515,14 +580,20 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       const answer = await previewed(realm.id, viewer.token, body);
       expect(answer.etag, fixture.name).toBe(etag);
 
-      const requester = await adminWith(realm.id, 'security-admin', answer.scopes.join(' '));
+      const requester = await adminWith(
+        realm.id,
+        'security-admin',
+        answer.scopes.join(' ')
+      );
       const saved = await patch(realm.id, requester.token, body, etag);
       if (answer.class === 'write') {
         expect(saved.statusCode, `${fixture.name}: ${saved.body}`).toBe(200);
         expect(answer.approvalRequired, fixture.name).toBe(false);
       } else {
         expect(saved.statusCode, `${fixture.name}: ${saved.body}`).toBe(403);
-        expect(saved.json(), fixture.name).toMatchObject({ code: 'approval_required' });
+        expect(saved.json(), fixture.name).toMatchObject({
+          code: 'approval_required',
+        });
         expect(answer.approvalRequired, fixture.name).toBe(true);
       }
       const update = (await auditRows(realm.id)).filter(
@@ -530,7 +601,10 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       );
       const last = update.at(-1);
       expect(
-        { class: last?.operation_class, effects: [...(last?.effects ?? [])].sort() },
+        {
+          class: last?.operation_class,
+          effects: [...(last?.effects ?? [])].sort(),
+        },
         fixture.name
       ).toEqual({ class: answer.class, effects: [...answer.effects].sort() });
     }
@@ -620,21 +694,36 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     expect(replacing.statusCode, replacing.body).toBe(200);
     expect(clearing.statusCode, clearing.body).toBe(200);
     expect(replacing.json<PreviewBody>().changes).toEqual([
-      expect.objectContaining({ path: 'mail.smtp.password', before: 'set', after: 'set' }),
+      expect.objectContaining({
+        path: 'mail.smtp.password',
+        before: 'set',
+        after: 'set',
+      }),
     ]);
     expect(clearing.json<PreviewBody>().changes).toEqual([
-      expect.objectContaining({ path: 'mail.smtp.password', before: 'set', after: 'not set' }),
+      expect.objectContaining({
+        path: 'mail.smtp.password',
+        before: 'set',
+        after: 'not set',
+      }),
     ]);
 
     for (const response of [setting, replacing, clearing]) {
       for (const text of [response.body, JSON.stringify(response.headers)]) {
-        for (const secret of [SMTP_PASSWORD, OTHER_SMTP_PASSWORD, first, second]) {
+        for (const secret of [
+          SMTP_PASSWORD,
+          OTHER_SMTP_PASSWORD,
+          first,
+          second,
+        ]) {
           expect(text).not.toContain(secret);
         }
         expect(text).not.toContain('sealed');
       }
     }
-    expect(await app().realmSecretStore?.isSet(realm.id, 'mail.smtp.password')).toBe(true);
+    expect(
+      await app().realmSecretStore?.isSet(realm.id, 'mail.smtp.password')
+    ).toBe(true);
     const logged = logLines.slice(logStart).join('\n');
     expect(logged).not.toContain(SMTP_PASSWORD);
     expect(logged).not.toContain(OTHER_SMTP_PASSWORD);
@@ -647,10 +736,14 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     const other = await tenant('beta');
     const { token } = await adminWith(granted.id, 'security-admin');
 
-    const outside = await preview(other.id, token, { password: { minScore: 1 } });
+    const outside = await preview(other.id, token, {
+      password: { minScore: 1 },
+    });
     expect(outside.statusCode).toBe(404);
     const missingId = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
-    const missing = await preview(missingId, token, { password: { minScore: 1 } });
+    const missing = await preview(missingId, token, {
+      password: { minScore: 1 },
+    });
     expect(missing.statusCode).toBe(404);
     const answer = (response: LightMyRequestResponse, id: string) => {
       const { code, title, detail } = response.json<{
@@ -673,7 +766,11 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     const answer = await previewed(realm.id, viewer.token, {
       password: { minScore: policies.password.minScore - 1 },
     });
-    expect(answer).toMatchObject({ etag, class: 'security', approvalRequired: true });
+    expect(answer).toMatchObject({
+      etag,
+      class: 'security',
+      approvalRequired: true,
+    });
     // The save itself stays the viewer's to be refused.
     const refused = await patch(
       realm.id,
@@ -688,13 +785,18 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     const realm = await tenant('alpha');
     const requester = await adminWith(realm.id, 'security-admin');
     const { policies } = await read(realm.id, requester.token);
-    const loosening = { password: { minScore: policies.password.minScore - 1 } };
+    const loosening = {
+      password: { minScore: policies.password.minScore - 1 },
+    };
     const count = async () =>
       (await previewed(realm.id, requester.token, loosening)).eligibleApprovers;
 
     // An admin that approves another's request was made at least 7 days
     // before it (the two-admin rule, #521).
-    const aged = async (realmId: string, role: 'viewer' | 'editor' | 'security-admin') => {
+    const aged = async (
+      realmId: string,
+      role: 'viewer' | 'editor' | 'security-admin'
+    ) => {
       const made = await adminWith(realmId, role);
       await ageAdminAccount(app().dbPool, made.userId);
       return made;
@@ -750,7 +852,9 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
       const refused = await patch(realm.id, editor.token, body, etag);
       expect(refused.statusCode, JSON.stringify(body)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'validation_error' });
-      expect((await preview(realm.id, editor.token, body)).statusCode).toBe(400);
+      expect((await preview(realm.id, editor.token, body)).statusCode).toBe(
+        400
+      );
     }
     expect(await stored(realm.id)).toEqual(before);
 
@@ -777,7 +881,11 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     );
     expect(json.statusCode).toBe(415);
 
-    for (const body of [{ tokens: { lifetime: 60 } }, { mfa: {} }, { mail: null }]) {
+    for (const body of [
+      { tokens: { lifetime: 60 } },
+      { mfa: {} },
+      { mail: null },
+    ]) {
       const refused = await preview(realm.id, editor.token, body);
       expect(refused.statusCode, JSON.stringify(body)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'validation_error' });
@@ -796,12 +904,16 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     ).toEqual(['/bruteForce/lockoutSeconds', '/bruteForce/maxAttempts']);
     // A rule of the store the save would refuse it by, after its approval:
     // SMTP without a host, port, user, sender or password.
-    const smtp = await preview(realm.id, editor.token, { mail: { provider: 'smtp' } });
+    const smtp = await preview(realm.id, editor.token, {
+      mail: { provider: 'smtp' },
+    });
     expect(smtp.statusCode, smtp.body).toBe(422);
     expect(smtp.json()).toMatchObject({ code: 'unprocessable_content' });
-    expect(smtp.json<{ errors: { pointer: string }[] }>().errors.map((e) => e.pointer)).toContain(
-      '/mail/smtp/host'
-    );
+    expect(
+      smtp
+        .json<{ errors: { pointer: string }[] }>()
+        .errors.map((e) => e.pointer)
+    ).toContain('/mail/smtp/host');
     expect(await stored(realm.id)).toEqual(before);
   });
 });

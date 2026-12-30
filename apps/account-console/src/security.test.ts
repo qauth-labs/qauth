@@ -12,7 +12,11 @@ import {
 } from './testing/fake-account-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE, TRACE_ID } from './testing/render';
-import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './testing/signed-in';
+import {
+  createSignedInApp,
+  TEST_SESSION_SECRET,
+  type TestBrowser,
+} from './testing/signed-in';
 
 /**
  * THE SIGN-IN AND SECURITY SECTION (#685, ACC-04), signed in to the fake
@@ -21,7 +25,9 @@ import { createSignedInApp, TEST_SESSION_SECRET, type TestBrowser } from './test
  * fresh-authentication challenge and the renewal of the console's sign-in.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -29,7 +35,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** A new password the fake realm takes: long enough and on no list. */
 const NEW_PASSWORD = 'quiet lantern under a violet harbour';
@@ -40,13 +49,23 @@ async function signedIn() {
   await setup.browser.signIn();
   const csrfOf = (browser: TestBrowser) =>
     csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? '');
-  const post = async (body: Record<string, unknown>, browser: TestBrowser = setup.browser) => {
+  const post = async (
+    body: Record<string, unknown>,
+    browser: TestBrowser = setup.browser
+  ) => {
     const response = await browser.fetch('/actions/account', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ csrf: csrfOf(browser), returnTo: '/security', ...body }),
+      body: JSON.stringify({
+        csrf: csrfOf(browser),
+        returnTo: '/security',
+        ...body,
+      }),
     });
-    return { status: response.status, body: (await response.json()) as ActionResult };
+    return {
+      status: response.status,
+      body: (await response.json()) as ActionResult,
+    };
   };
   const page = async (path = '/security') => {
     const response = await setup.browser.fetch(path);
@@ -67,33 +86,52 @@ describe('the sign-in and security page', () => {
     const { page } = await signedIn();
     const { status, html } = await page();
     expect(status).toBe(200);
-    expect(html).toContain(`<title>${escaped(en.t('account.nav.security'))} · Account</title>`);
+    expect(html).toContain(
+      `<title>${escaped(en.t('account.nav.security'))} · Account</title>`
+    );
     expect(html).toContain('<a href="/security" aria-current="page">');
     expect(html).toContain('data-method="password"');
     // The date the password was set, in UTC on the server.
     expect(html).toContain(`<time dateTime="${FAKE_PASSWORD_SET_AT}">`);
     expect(html).toContain(
-      escaped(en.t('account.security.password.status.changed', { time: 'August 14, 2026' }))
+      escaped(
+        en.t('account.security.password.status.changed', {
+          time: 'August 14, 2026',
+        })
+      )
     );
     expect(html).toContain('<a class="');
     expect(html).toMatch(/href="#change-password"/);
     // No passkey, where the realm offers them: the empty state, which suggests one.
     expect(html).toContain('data-empty-state="passkeys"');
-    expect(html).toContain(escaped(en.t('account.security.passkeys.suggestion')));
+    expect(html).toContain(
+      escaped(en.t('account.security.passkeys.suggestion'))
+    );
     expect(html).toMatch(/href="\/security\/passkeys"[^>]*>Add a passkey</);
     expect(html).toContain('data-method="authenticator-app"');
-    expect(html).toMatch(/href="\/security\/authenticator-app"[^>]*>Set up an authenticator app</);
+    expect(html).toMatch(
+      /href="\/security\/authenticator-app"[^>]*>Set up an authenticator app</
+    );
     // Recovery codes come with a passkey or an app: none yet.
     expect(html).not.toContain('data-method="recovery-codes"');
     // The change, with the rule under the new password before anything is sent.
     expect(html).toContain('data-password-change=""');
     expect(html).toContain(escaped(en.t('account.security.password.lead')));
-    expect(html).toContain(escaped(en.t('account.security.password.rule', { min: 15, max: 256 })));
-    expect(html).toMatch(/<input[^>]*id="current-password"[^>]*autoComplete="current-password"/i);
-    expect(html).toMatch(/<input[^>]*id="new-password"[^>]*autoComplete="new-password"/i);
+    expect(html).toContain(
+      escaped(en.t('account.security.password.rule', { min: 15, max: 256 }))
+    );
+    expect(html).toMatch(
+      /<input[^>]*id="current-password"[^>]*autoComplete="current-password"/i
+    );
+    expect(html).toMatch(
+      /<input[^>]*id="new-password"[^>]*autoComplete="new-password"/i
+    );
     expect(html).toMatch(/aria-describedby="new-password-rule"/);
     // Without its script, the form posts to the action route, never to a URL.
-    const form = /<form [^>]*>/.exec(html.slice(html.indexOf('data-password-change')))?.[0] ?? '';
+    const form =
+      /<form [^>]*>/.exec(
+        html.slice(html.indexOf('data-password-change'))
+      )?.[0] ?? '';
     expect(form).toContain('method="post"');
     expect(form).toContain('action="/actions/account"');
     const code = readPage(html);
@@ -105,7 +143,11 @@ describe('the sign-in and security page', () => {
     const { page, realm } = await signedIn();
     realm.setSignInMethods(PERSON_SUBJECT, {
       ...DEFAULT_SIGN_IN_METHODS,
-      password: { ...DEFAULT_SIGN_IN_METHODS.password, set: false, changedAt: null },
+      password: {
+        ...DEFAULT_SIGN_IN_METHODS.password,
+        set: false,
+        changedAt: null,
+      },
       passkeys: { count: 1, available: true },
       recoveryCodes: { remaining: 10 },
       hasContactAddress: false,
@@ -116,9 +158,13 @@ describe('the sign-in and security page', () => {
     expect(html).not.toContain('data-password-change');
     expect(html).not.toContain('id="current-password"');
     expect(html).not.toContain('data-empty-state');
-    expect(html).toContain(escaped(en.t('account.security.passkeys.status', { count: 1 })));
+    expect(html).toContain(
+      escaped(en.t('account.security.passkeys.status', { count: 1 }))
+    );
     expect(html).toMatch(/href="\/security\/passkeys"[^>]*>Manage passkeys</);
-    expect(html).toContain(escaped(en.t('account.security.recovery-codes.status', { count: 10 })));
+    expect(html).toContain(
+      escaped(en.t('account.security.recovery-codes.status', { count: 10 }))
+    );
   });
 
   it('shows an account with an authenticator app, and one with passkeys, each with its status', async () => {
@@ -132,12 +178,18 @@ describe('the sign-in and security page', () => {
       freshAuthenticationFactor: 'otp',
     });
     let { html } = await page();
-    expect(html).toContain(escaped(en.t('account.security.password.status.set')));
+    expect(html).toContain(
+      escaped(en.t('account.security.password.status.set'))
+    );
     // Passkeys not offered, and none held: no entry, and nothing suggested.
     expect(html).not.toContain('data-method="passkeys"');
-    expect(html).toMatch(/href="\/security\/authenticator-app"[^>]*>Manage the authenticator app</);
+    expect(html).toMatch(
+      /href="\/security\/authenticator-app"[^>]*>Manage the authenticator app</
+    );
     expect(html).toContain(escaped(en.t('account.security.totp.on')));
-    expect(html).toContain(escaped(en.t('account.security.recovery-codes.status', { count: 0 })));
+    expect(html).toContain(
+      escaped(en.t('account.security.recovery-codes.status', { count: 0 }))
+    );
 
     realm.setSignInMethods(PERSON_SUBJECT, {
       ...DEFAULT_SIGN_IN_METHODS,
@@ -145,14 +197,18 @@ describe('the sign-in and security page', () => {
       recoveryCodes: { remaining: 1 },
     });
     ({ html } = await page());
-    expect(html).toContain(escaped(en.t('account.security.passkeys.status', { count: 3 })));
+    expect(html).toContain(
+      escaped(en.t('account.security.passkeys.status', { count: 3 }))
+    );
     expect(html).not.toContain('data-empty-state');
     expect(html).toContain('data-password-change=""');
   });
 
   it('shows its error state with the trace id when the account API fails, and no preview outside the checks', async () => {
     const { page, realm, app } = await signedIn();
-    expect((await page('/security?state=passkey-only')).html).toContain('data-method="password"');
+    expect((await page('/security?state=passkey-only')).html).toContain(
+      'data-method="password"'
+    );
     realm.failAccountApi({ status: 503 });
     const { status, html } = await page();
     expect(status).toBe(500);
@@ -183,9 +239,13 @@ describe('the sign-in and security page', () => {
     ] as const) {
       const { status, html } = await page(path);
       expect(status, path).toBe(200);
-      expect(html, path).toContain(`<title>${escaped(en.t(name))} · Account</title>`);
+      expect(html, path).toContain(
+        `<title>${escaped(en.t(name))} · Account</title>`
+      );
       expect(html, path).toContain('<a href="/security" aria-current="page">');
-      expect(html, path).toMatch(/href="\/security"[^>]*>Back to sign-in and security</);
+      expect(html, path).toMatch(
+        /href="\/security"[^>]*>Back to sign-in and security</
+      );
       expect(html, path).not.toContain('data-section-state="empty"');
     }
   });
@@ -214,12 +274,25 @@ describe('the password change', () => {
 
     const back = await browser.signIn(url);
     expect(back.status).toBe(303);
-    expect(back.headers.get('location')).toBe(`/security?renewed=${resumeIdOf(url)}`);
+    expect(back.headers.get('location')).toBe(
+      `/security?renewed=${resumeIdOf(url)}`
+    );
     expect(browser.cookies.get(SESSION_COOKIE)).not.toBe(oldSession);
     // Back on the page, the shell reads the result, once.
-    const resumed = await post({ action: 'resume', id: resumeIdOf(url), confirmed: true });
-    expect(resumed.body).toEqual({ kind: 'done', name: 'password.change', data: null });
-    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
+    const resumed = await post({
+      action: 'resume',
+      id: resumeIdOf(url),
+      confirmed: true,
+    });
+    expect(resumed.body).toEqual({
+      kind: 'done',
+      name: 'password.change',
+      data: null,
+    });
+    expect(
+      (await post({ action: 'resume', id: resumeIdOf(url), confirmed: true }))
+        .body
+    ).toEqual({
       kind: 'closed',
     });
     // The new session reads the account: the password's new time.
@@ -250,7 +323,10 @@ describe('the password change', () => {
     expect(realm.passwordOf(PERSON_SUBJECT)).toBe(NEW_PASSWORD);
     const url = (resumed.body as { url: string }).url;
     await browser.signIn(url);
-    expect((await post({ action: 'resume', id: resumeIdOf(url), confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: resumeIdOf(url), confirmed: true }))
+        .body
+    ).toEqual({
       kind: 'done',
       name: 'password.change',
       data: null,
@@ -260,20 +336,28 @@ describe('the password change', () => {
   it('says why it refused: a wrong current password, a short new one, a listed one', async () => {
     const { post, realm } = await signedIn();
     const change = (currentPassword: string, newPassword: string) =>
-      post({ action: 'run', name: 'password.change', input: { currentPassword, newPassword } });
-    expect((await change('not the password', NEW_PASSWORD)).body).toMatchObject({
-      kind: 'refused',
-      status: 400,
-      code: 'invalid_current_password',
-      name: 'password.change',
-    });
+      post({
+        action: 'run',
+        name: 'password.change',
+        input: { currentPassword, newPassword },
+      });
+    expect((await change('not the password', NEW_PASSWORD)).body).toMatchObject(
+      {
+        kind: 'refused',
+        status: 400,
+        code: 'invalid_current_password',
+        name: 'password.change',
+      }
+    );
     expect((await change(FAKE_PASSWORD, 'short')).body).toMatchObject({
       kind: 'refused',
       status: 422,
       code: 'weak_password',
       reasons: ['too_short'],
     });
-    expect((await change(FAKE_PASSWORD, FAKE_LISTED_PASSWORD)).body).toMatchObject({
+    expect(
+      (await change(FAKE_PASSWORD, FAKE_LISTED_PASSWORD)).body
+    ).toMatchObject({
       kind: 'refused',
       status: 422,
       code: 'weak_password',
@@ -291,7 +375,11 @@ describe('the password change', () => {
       { currentPassword: FAKE_PASSWORD },
       { currentPassword: FAKE_PASSWORD, newPassword: '' },
       { currentPassword: FAKE_PASSWORD, newPassword: 'x'.repeat(257) },
-      { currentPassword: FAKE_PASSWORD, newPassword: NEW_PASSWORD, extra: true },
+      {
+        currentPassword: FAKE_PASSWORD,
+        newPassword: NEW_PASSWORD,
+        extra: true,
+      },
       { currentPassword: 1, newPassword: NEW_PASSWORD },
     ]) {
       expect(

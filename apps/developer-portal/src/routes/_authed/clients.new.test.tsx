@@ -11,18 +11,23 @@ vi.mock('../../server/actions/portal-issuer', () => ({
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate: vi.fn() })),
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    Link: ({ children }: { children: React.ReactNode }) => (
+      <span>{children}</span>
+    ),
   };
 });
 
 import type { NewClientSearch } from '../../components/add-app';
 import { Route } from './clients.new';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 // Route.useSearch() reads the match of the route's id; the route tree sets it.
 (Route as unknown as { _id: string })._id = '/_authed/clients/new';
@@ -39,7 +44,10 @@ function renderAt(search: NewClientSearch): string {
   const router = {
     isServer: true,
     options: {},
-    stores: { getMatchStore: () => ({ get: () => match }), matchStores: new Map() },
+    stores: {
+      getMatchStore: () => ({ get: () => match }),
+      matchStores: new Map(),
+    },
   } as unknown as Parameters<typeof RouterContextProvider>[0]['router'];
   return renderToString(
     <RouterContextProvider router={router}>
@@ -74,7 +82,9 @@ describe('NewClientPage', () => {
     const html = renderAt({ type: 'mcp-server' });
     expect(html).toContain('href="/resource-servers/new"');
     expect(html).toContain('Register a resource server');
-    expect(html).not.toContain('You cannot register a resource server on this page yet');
+    expect(html).not.toContain(
+      'You cannot register a resource server on this page yet'
+    );
   });
 
   it('keeps the full form for a developer who knows what they want', () => {
@@ -89,7 +99,9 @@ describe('NewClientPage', () => {
       raw: Record<string, unknown>
     ) => NewClientSearch;
     expect(validateSearch({ type: 'agent' })).toEqual({ type: 'agent' });
-    expect(validateSearch({ form: 'advanced', type: 'agent' })).toEqual({ form: 'advanced' });
+    expect(validateSearch({ form: 'advanced', type: 'agent' })).toEqual({
+      form: 'advanced',
+    });
     expect(validateSearch({ type: 'saml' })).toEqual({});
     expect(validateSearch({ form: 'simple' })).toEqual({});
   });

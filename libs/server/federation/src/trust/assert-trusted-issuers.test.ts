@@ -43,7 +43,9 @@ describe('assertTrustedIssuersUsable — config/runtime agreement (#236)', () =>
       // it.
       const registry = resolveTrustRegistry(
         { name: 'master' },
-        { OID4VP_TRUSTED_ISSUERS: { master: ['https://issuer.example', entry] } }
+        {
+          OID4VP_TRUSTED_ISSUERS: { master: ['https://issuer.example', entry] },
+        }
       );
       const good = ValidatedIssuer.fromValidatedPresentation({
         identifier: 'https://issuer.example',
@@ -61,35 +63,36 @@ describe('assertTrustedIssuersUsable — config/runtime agreement (#236)', () =>
     ['an empty entry', ''],
     ['a non-string entry', 42],
   ])('refuses the boot on %s', (_label, entry) => {
-    expect(() => assertTrustedIssuersUsable({ master: [entry] as unknown as string[] })).toThrow(
-      InvalidConfigurationError
-    );
+    expect(() =>
+      assertTrustedIssuersUsable({ master: [entry] as unknown as string[] })
+    ).toThrow(InvalidConfigurationError);
   });
 
   it('refuses a realm mapped to something that is not an array', () => {
     expect(() =>
-      assertTrustedIssuersUsable({ master: 'https://issuer.example' } as unknown as Record<
-        string,
-        readonly string[]
-      >)
+      assertTrustedIssuersUsable({
+        master: 'https://issuer.example',
+      } as unknown as Record<string, readonly string[]>)
     ).toThrow(InvalidConfigurationError);
   });
 
   it('refuses a map that is not an object at all', () => {
     expect(() =>
-      assertTrustedIssuersUsable(['https://issuer.example'] as unknown as Record<
-        string,
-        readonly string[]
-      >)
+      assertTrustedIssuersUsable([
+        'https://issuer.example',
+      ] as unknown as Record<string, readonly string[]>)
     ).toThrow(InvalidConfigurationError);
   });
 
   it.each([
     ['not configured at all', undefined],
     ['explicitly null', null],
-  ])('starts when the allowlist is %s — no config is the fail-closed default', (_label, value) => {
-    expect(() => assertTrustedIssuersUsable(value)).not.toThrow();
-  });
+  ])(
+    'starts when the allowlist is %s — no config is the fail-closed default',
+    (_label, value) => {
+      expect(() => assertTrustedIssuersUsable(value)).not.toThrow();
+    }
+  );
 
   it('starts on an empty map and on a realm that trusts nobody', () => {
     expect(() => assertTrustedIssuersUsable({})).not.toThrow();
@@ -99,7 +102,11 @@ describe('assertTrustedIssuersUsable — config/runtime agreement (#236)', () =>
   it('starts on entries the trust registry can actually use', () => {
     expect(() =>
       assertTrustedIssuersUsable({
-        master: ['https://issuer.example', 'https://Issuer.EXAMPLE:443/', 'https://a.example/t/'],
+        master: [
+          'https://issuer.example',
+          'https://Issuer.EXAMPLE:443/',
+          'https://a.example/t/',
+        ],
         acme: [],
       })
     ).not.toThrow();
@@ -142,7 +149,11 @@ describe('assertTrustedIssuersUsable — config/runtime agreement (#236)', () =>
   it('reports the position of the offending entry, which is not operator text', () => {
     try {
       assertTrustedIssuersUsable({
-        master: ['https://a.example', 'https://b.example', 'https://c.example#f'],
+        master: [
+          'https://a.example',
+          'https://b.example',
+          'https://c.example#f',
+        ],
       });
       expect.unreachable('should have refused');
     } catch (error) {

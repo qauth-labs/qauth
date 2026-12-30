@@ -40,7 +40,11 @@ export interface KeyValueListProps {
  * **States:** default; with a secret, set or not set. It has no focus, disabled, invalid or
  * loading state.
  */
-export function KeyValueList({ items, className, ...names }: KeyValueListProps) {
+export function KeyValueList({
+  items,
+  className,
+  ...names
+}: KeyValueListProps) {
   return (
     <dl
       {...names}
@@ -55,7 +59,12 @@ export function KeyValueList({ items, className, ...names }: KeyValueListProps) 
           className="grid grid-cols-1 gap-1 py-2 sm:grid-cols-[minmax(8rem,1fr)_2fr] sm:gap-4"
         >
           <dt className="text-muted-foreground font-medium">{item.label}</dt>
-          <dd className={cn('text-foreground min-w-0 wrap-anywhere', item.mono && 'font-mono')}>
+          <dd
+            className={cn(
+              'text-foreground min-w-0 wrap-anywhere',
+              item.mono && 'font-mono'
+            )}
+          >
             {item.secret ? <SecretValue value={item.value} /> : item.value}
           </dd>
         </div>

@@ -12,7 +12,8 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** Whether `url` may carry a credential: `https`, or `http` on a loopback host. */
 export function isSecureUrl(url: URL): boolean {
   return (
-    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
   );
 }
 
@@ -70,7 +71,10 @@ function checkedUrl(value: unknown, what: string): URL {
     );
   }
   if (url.search !== '' || url.hash !== '' || /[?#]/.test(value)) {
-    throw new AdminConfigurationError('invalid_config', `${what} must have no query or fragment`);
+    throw new AdminConfigurationError(
+      'invalid_config',
+      `${what} must have no query or fragment`
+    );
   }
   return url;
 }
@@ -109,8 +113,14 @@ export function expandPath(
 function queryValues(name: string, value: unknown): string[] {
   const values = Array.isArray(value) ? value : [value];
   return values.map((item) => {
-    if (typeof item !== 'string' && typeof item !== 'number' && typeof item !== 'boolean') {
-      throw new TypeError(`the query parameter ${name} is not a scalar or a list of them`);
+    if (
+      typeof item !== 'string' &&
+      typeof item !== 'number' &&
+      typeof item !== 'boolean'
+    ) {
+      throw new TypeError(
+        `the query parameter ${name} is not a scalar or a list of them`
+      );
     }
     return String(item);
   });
@@ -131,9 +141,12 @@ export function queryEntries(
 }
 
 /** The query string of `entries`, with its `?`, or nothing. */
-export function queryString(entries: ReadonlyArray<readonly [string, readonly string[]]>): string {
+export function queryString(
+  entries: ReadonlyArray<readonly [string, readonly string[]]>
+): string {
   const search = new URLSearchParams();
-  for (const [name, values] of entries) for (const value of values) search.append(name, value);
+  for (const [name, values] of entries)
+    for (const value of values) search.append(name, value);
   const text = search.toString();
   return text === '' ? '' : `?${text}`;
 }

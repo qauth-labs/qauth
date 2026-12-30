@@ -60,14 +60,18 @@ const revoke = page.getByRole('button', { name: 'Revoke' });
 
 describe('ApiKeysSection environment gating', () => {
   it('shows the create form for a development client', async () => {
-    await renderSection(makeClient({ environment: 'development', staticApiKeysAllowed: true }));
+    await renderSection(
+      makeClient({ environment: 'development', staticApiKeysAllowed: true })
+    );
     await expect.element(create).toBeVisible();
     expect(document.querySelector('#api-key-name')).not.toBeNull();
     expect(text()).toContain('Create API key');
   });
 
   it('shows client_credentials guidance (no form) for a production client', async () => {
-    await renderSection(makeClient({ environment: 'production', staticApiKeysAllowed: false }));
+    await renderSection(
+      makeClient({ environment: 'production', staticApiKeysAllowed: false })
+    );
     await expect.element(page.getByRole('note')).toBeVisible();
     expect(document.querySelector('#api-key-name')).toBeNull();
     expect(text()).toContain('client_credentials');
@@ -105,7 +109,9 @@ describe('ApiKeysSection create flow', () => {
 
     // The key goes before the browser keeps the page for Back: nothing runs after the event.
     window.dispatchEvent(new Event('pagehide'));
-    expect(document.documentElement.outerHTML).not.toContain('thefullplaintextsecret');
+    expect(document.documentElement.outerHTML).not.toContain(
+      'thefullplaintextsecret'
+    );
     expect(text()).toContain('The key is no longer shown.');
   });
 

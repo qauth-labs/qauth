@@ -24,7 +24,10 @@ import {
   createRealmsRepository,
   createServiceAccountsRepository,
 } from '../repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../repositories/integration-setup';
 import { oauthClients } from '../schema/core';
 import { events } from '../schema/events';
 import {
@@ -34,12 +37,22 @@ import {
   systemClientSpecSchema,
 } from './provision';
 
-const FIRST_PARTY_CHANGED = 'urn:qauth:event:client.first_party_changed:v1-rc.0';
+const FIRST_PARTY_CHANGED =
+  'urn:qauth:event:client.first_party_changed:v1-rc.0';
 const JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 const CALLBACK = 'https://portal.example.com/auth/callback';
-const SPEC = systemClientSpecSchema.parse({ redirect_uris: [CALLBACK], jwks: JWKS });
+const SPEC = systemClientSpecSchema.parse({
+  redirect_uris: [CALLBACK],
+  jwks: JWKS,
+});
 
 describe('provisionSystemClient (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
@@ -76,15 +89,26 @@ describe('provisionSystemClient (real Postgres)', () => {
     const [row] = await db()
       .select()
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realmId), eq(oauthClients.clientId, clientId)));
+      .where(
+        and(
+          eq(oauthClients.realmId, realmId),
+          eq(oauthClients.clientId, clientId)
+        )
+      );
     return row;
   }
 
   async function recorded(realmId: string) {
     return db()
-      .select({ type: events.type, actorType: events.actorType, data: events.data })
+      .select({
+        type: events.type,
+        actorType: events.actorType,
+        data: events.data,
+      })
       .from(events)
-      .where(and(eq(events.realmId, realmId), eq(events.type, FIRST_PARTY_CHANGED)))
+      .where(
+        and(eq(events.realmId, realmId), eq(events.type, FIRST_PARTY_CHANGED))
+      )
       .orderBy(events.seq);
   }
 
@@ -105,7 +129,12 @@ describe('provisionSystemClient (real Postgres)', () => {
       // server's getOrCreateSystemClient creates the row.
       audience: ['urn:qauth:aud:developer:v1-rc.1'],
       // What the portal's redirect sign-in asks for and comes back to (#710).
-      scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
+      scopes: [
+        'openid',
+        'email',
+        'qauth:developer:read',
+        'qauth:developer:write',
+      ],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
       // The portal may start the realm's hosted sign-up (#711).
       hostedFlows: ['register'],
@@ -165,7 +194,11 @@ describe('provisionSystemClient (real Postgres)', () => {
 
     const result = await provisionSystemClient(db(), 'master', SPEC);
 
-    expect(result).toMatchObject({ status: 'updated', id: earlier.id, firstPartyChanged: true });
+    expect(result).toMatchObject({
+      status: 'updated',
+      id: earlier.id,
+      firstPartyChanged: true,
+    });
     expect(await systemRow(realmId)).toMatchObject({
       id: earlier.id,
       tokenEndpointAuthMethod: 'private_key_jwt',
@@ -176,7 +209,12 @@ describe('provisionSystemClient (real Postgres)', () => {
       firstPartyProfile: 'web_redirect',
       // The portal's redirect sign-in needs them (#710).
       audience: ['urn:qauth:aud:developer:v1-rc.1'],
-      scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
+      scopes: [
+        'openid',
+        'email',
+        'qauth:developer:read',
+        'qauth:developer:write',
+      ],
       postLogoutRedirectUris: ['https://portal.example.com/login'],
       hostedFlows: ['register'],
       // Left as they were.
@@ -195,7 +233,10 @@ describe('provisionSystemClient (real Postgres)', () => {
 
     const again = await provisionSystemClient(db(), 'master', SPEC);
 
-    expect(again).toMatchObject({ status: 'unchanged', firstPartyChanged: false });
+    expect(again).toMatchObject({
+      status: 'unchanged',
+      firstPartyChanged: false,
+    });
     expect(await systemRow(realmId)).toEqual(first);
     expect(await recorded(realmId)).toHaveLength(1);
   });
@@ -205,11 +246,18 @@ describe('provisionSystemClient (real Postgres)', () => {
     const realmId = await realm('master');
     await provisionSystemClient(db(), 'master', SPEC);
     const first = defined(await systemRow(realmId));
-    await db().update(oauthClients).set({ hostedFlows: null }).where(eq(oauthClients.id, first.id));
+    await db()
+      .update(oauthClients)
+      .set({ hostedFlows: null })
+      .where(eq(oauthClients.id, first.id));
 
     const again = await provisionSystemClient(db(), 'master', SPEC);
 
-    expect(again).toMatchObject({ status: 'updated', id: first.id, firstPartyChanged: false });
+    expect(again).toMatchObject({
+      status: 'updated',
+      id: first.id,
+      firstPartyChanged: false,
+    });
     expect(await systemRow(realmId)).toEqual({
       ...first,
       updatedAt: expect.any(Number) as number,
@@ -229,7 +277,10 @@ describe('provisionSystemClient (real Postgres)', () => {
         jwks_uri: 'https://developers.example.com/jwks.json',
       })
     );
-    expect(moved).toMatchObject({ status: 'updated', firstPartyChanged: false });
+    expect(moved).toMatchObject({
+      status: 'updated',
+      firstPartyChanged: false,
+    });
     expect(await systemRow(realmId)).toMatchObject({
       redirectUris: ['https://developers.example.com/auth/callback'],
       jwks: null,
@@ -245,7 +296,10 @@ describe('provisionSystemClient (real Postgres)', () => {
         first_party_reason: 'Our developer portal.',
       })
     );
-    expect(reworded).toMatchObject({ status: 'updated', firstPartyChanged: true });
+    expect(reworded).toMatchObject({
+      status: 'updated',
+      firstPartyChanged: true,
+    });
     expect((await recorded(realmId)).map((event) => event.data)).toEqual([
       expect.objectContaining({ from: null, to: 'web_redirect' }),
       {
@@ -264,10 +318,16 @@ describe('provisionSystemClient (real Postgres)', () => {
     await provisionSystemClient(
       db(),
       'acme',
-      systemClientSpecSchema.parse({ client_id: 'portal', redirect_uris: [CALLBACK], jwks: JWKS })
+      systemClientSpecSchema.parse({
+        client_id: 'portal',
+        redirect_uris: [CALLBACK],
+        jwks: JWKS,
+      })
     );
 
-    expect((await systemRow(acme, 'portal'))?.firstPartyProfile).toBe('web_redirect');
+    expect((await systemRow(acme, 'portal'))?.firstPartyProfile).toBe(
+      'web_redirect'
+    );
     expect(await systemRow(other, 'portal')).toBeUndefined();
     expect(await systemRow(acme, 'system')).toBeUndefined();
   });
@@ -291,7 +351,10 @@ describe('provisionSystemClient (real Postgres)', () => {
     const cases = [
       ['developer_owned', { developerId: defined(developer).id }],
       ['agent', { isAgent: true }],
-      ['dynamic', { dynamicRegisteredAt: 1, metadata: { registrationType: 'dynamic' } }],
+      [
+        'dynamic',
+        { dynamicRegisteredAt: 1, metadata: { registrationType: 'dynamic' } },
+      ],
       ['cimd', { metadata: { registrationType: 'cimd' } }],
     ] as const;
     for (const [reason, columns] of cases) {
@@ -311,10 +374,19 @@ describe('provisionSystemClient (real Postgres)', () => {
       const result = await provisionSystemClient(
         db(),
         'master',
-        systemClientSpecSchema.parse({ client_id: clientId, redirect_uris: [CALLBACK], jwks: JWKS })
+        systemClientSpecSchema.parse({
+          client_id: clientId,
+          redirect_uris: [CALLBACK],
+          jwks: JWKS,
+        })
       );
 
-      expect(result, reason).toEqual({ status: 'refused', realm: 'master', clientId, reason });
+      expect(result, reason).toEqual({
+        status: 'refused',
+        realm: 'master',
+        clientId,
+        reason,
+      });
       expect(await systemRow(realmId, clientId), reason).toEqual(before);
     }
     expect(await recorded(realmId)).toEqual([]);
@@ -350,7 +422,9 @@ describe('provisionSystemClient (real Postgres)', () => {
       clientId: 'portal-robot',
       reason: 'service_account',
     });
-    expect(describeSystemClientResult(result)).toContain("a service account's client");
+    expect(describeSystemClientResult(result)).toContain(
+      "a service account's client"
+    );
     expect(await systemRow(realmId, 'portal-robot')).toEqual(before);
     expect(await recorded(realmId)).toEqual([]);
   });

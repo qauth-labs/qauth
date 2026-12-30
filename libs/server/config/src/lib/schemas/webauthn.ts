@@ -1,4 +1,7 @@
-import { InvalidRealmHostError, normaliseRealmHost } from '@qauth-labs/shared-validation';
+import {
+  InvalidRealmHostError,
+  normaliseRealmHost,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -15,10 +18,13 @@ import { z } from 'zod';
 function strictBoolean(defaultValue: boolean) {
   return z
     .preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.enum(['true', 'false']).optional()
     )
-    .transform((value) => (value === undefined ? defaultValue : value === 'true'));
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true'
+    );
 }
 
 /**
@@ -35,7 +41,8 @@ const MAX_APPS = 50;
  * An Android application id: at least two dot-separated segments, each
  * starting with a letter.
  */
-const ANDROID_PACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
+const ANDROID_PACKAGE_NAME =
+  /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/;
 
 /**
  * A SHA-256 signing-certificate fingerprint as `keytool` prints it: 32 bytes in
@@ -44,9 +51,14 @@ const ANDROID_PACKAGE_NAME = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+
 const SHA256_FINGERPRINT = /^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$/;
 
 /** Android apps by package name, each with its signing-certificate fingerprints. */
-export type AndroidAppFingerprints = Readonly<Record<string, readonly string[]>>;
+export type AndroidAppFingerprints = Readonly<
+  Record<string, readonly string[]>
+>;
 
-function parseRpId(raw: string | undefined, ctx: z.RefinementCtx): string | undefined {
+function parseRpId(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): string | undefined {
   const value = raw?.trim();
   if (value === undefined || value === '') return undefined;
   try {
@@ -61,7 +73,10 @@ function parseRpId(raw: string | undefined, ctx: z.RefinementCtx): string | unde
   }
 }
 
-function parseAppleAppIds(raw: string, ctx: z.RefinementCtx): readonly string[] {
+function parseAppleAppIds(
+  raw: string,
+  ctx: z.RefinementCtx
+): readonly string[] {
   const ids = new Set<string>();
   let valid = true;
   for (const entry of raw.split(',').map((value) => value.trim())) {
@@ -86,7 +101,10 @@ function parseAppleAppIds(raw: string, ctx: z.RefinementCtx): readonly string[] 
   return valid ? Object.freeze([...ids]) : z.NEVER;
 }
 
-function parseAndroidApps(raw: string, ctx: z.RefinementCtx): AndroidAppFingerprints {
+function parseAndroidApps(
+  raw: string,
+  ctx: z.RefinementCtx
+): AndroidAppFingerprints {
   const value = raw.trim();
   if (value === '') return Object.freeze({});
 
@@ -104,7 +122,8 @@ function parseAndroidApps(raw: string, ctx: z.RefinementCtx): AndroidAppFingerpr
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     ctx.addIssue({
       code: 'custom',
-      message: 'WEBAUTHN_ANDROID_APPS must be a JSON object from package name to fingerprints.',
+      message:
+        'WEBAUTHN_ANDROID_APPS must be a JSON object from package name to fingerprints.',
     });
     return z.NEVER;
   }
@@ -141,8 +160,12 @@ function parseAndroidApps(raw: string, ctx: z.RefinementCtx): AndroidAppFingerpr
       valid = false;
       continue;
     }
-    const normalised = fingerprints.map((fingerprint: string) => fingerprint.trim().toUpperCase());
-    const bad = normalised.find((fingerprint) => !SHA256_FINGERPRINT.test(fingerprint));
+    const normalised = fingerprints.map((fingerprint: string) =>
+      fingerprint.trim().toUpperCase()
+    );
+    const bad = normalised.find(
+      (fingerprint) => !SHA256_FINGERPRINT.test(fingerprint)
+    );
     if (bad !== undefined) {
       ctx.addIssue({
         code: 'custom',

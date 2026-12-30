@@ -72,7 +72,11 @@ export class InvalidVerifiedDomainError extends Error {
    * @param message - fixed text that names no part of the value.
    * @param input - the refused value, as given.
    */
-  constructor(reason: InvalidVerifiedDomainReason, message: string, input: string) {
+  constructor(
+    reason: InvalidVerifiedDomainReason,
+    message: string,
+    input: string
+  ) {
     super(message);
     this.name = 'InvalidVerifiedDomainError';
     this.reason = reason;
@@ -126,10 +130,18 @@ export function normaliseVerifiedDomain(input: string): string {
   // A port and an underscore pass the realm-host rules (an endpoint host may
   // carry either); a verified domain carries neither.
   if (input.includes(':') && !input.startsWith('[')) {
-    throw new InvalidVerifiedDomainError('malformed', 'Verified domain has a port', input);
+    throw new InvalidVerifiedDomainError(
+      'malformed',
+      'Verified domain has a port',
+      input
+    );
   }
   if (input.includes('_')) {
-    throw new InvalidVerifiedDomainError('malformed', 'Verified domain has an underscore', input);
+    throw new InvalidVerifiedDomainError(
+      'malformed',
+      'Verified domain has an underscore',
+      input
+    );
   }
 
   let host: string;
@@ -145,9 +157,17 @@ export function normaliseVerifiedDomain(input: string): string {
         );
       }
       if (error.reason === 'too_long') {
-        throw new InvalidVerifiedDomainError('too_long', 'Verified domain is too long', input);
+        throw new InvalidVerifiedDomainError(
+          'too_long',
+          'Verified domain is too long',
+          input
+        );
       }
-      throw new InvalidVerifiedDomainError('malformed', 'Verified domain is not a host', input);
+      throw new InvalidVerifiedDomainError(
+        'malformed',
+        'Verified domain is not a host',
+        input
+      );
     }
     throw error;
   }

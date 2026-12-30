@@ -90,6 +90,10 @@ apps/ceremony-app
 apps/account-console
 apps/admin-console
 
+# The browser checks (#557). No image builds them, and they depend implicitly
+# on the project `graphs` (#568), which is in no context: Nx refuses a project
+# graph with a dependency on a project it cannot see.
+apps/ui-checks
 # A native ML-DSA binding built on the host (crypto-native:build-native) is
 # for the host's platform; the image builds its own for the image's platform
 # (#1196), and a host build must not reach the image beside it.

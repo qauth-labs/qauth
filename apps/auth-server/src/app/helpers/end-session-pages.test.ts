@@ -34,12 +34,20 @@ describe('the status pages (#675)', () => {
     const page = endSessionPage({ kind: 'signed_out' }, NONCE);
     expect(page).toContain(`<style nonce="${NONCE}">`);
     expect(page).not.toContain('<script');
-    expect(endSessionPage({ kind: 'signed_out' }, NONCE)).toContain('You are signed out');
-    expect(endSessionPage({ kind: 'signed_in' }, NONCE)).toContain('You are still signed in');
+    expect(endSessionPage({ kind: 'signed_out' }, NONCE)).toContain(
+      'You are signed out'
+    );
+    expect(endSessionPage({ kind: 'signed_in' }, NONCE)).toContain(
+      'You are still signed in'
+    );
   });
 
   it('says only this account is signed out while others stay, and links to sign out of them', () => {
-    const leaving = { kind: 'leaving', host: 'app.example', href: undefined } as const;
+    const leaving = {
+      kind: 'leaving',
+      host: 'app.example',
+      href: undefined,
+    } as const;
     for (const page of [
       endSessionPage({ kind: 'signed_out_one' }, NONCE),
       endSessionPage({ ...leaving, othersLeft: true }, NONCE),
@@ -64,15 +72,20 @@ describe('the signed-out page of a client the operator did not set up (#675)', (
     );
     expect(page).toContain('You are signed out');
     expect(page).toContain('<strong>app.example&lt;b&gt;</strong>');
-    expect(page).toContain(
-      '<a href="https://app.example/out?state=&quot;x&quot;&amp;a=1" rel="noopener noreferrer">'
+    expect(page).toMatch(
+      /<a href="https:\/\/app\.example\/out\?state=&quot;x&quot;&amp;a=1" rel="noopener noreferrer"\s*>/
     );
     expect(page).not.toContain('<form');
   });
 
   it('shows no link for a return URI that is not http(s)', () => {
     const page = endSessionPage(
-      { kind: 'leaving', othersLeft: false, host: 'com.example.app', href: undefined },
+      {
+        kind: 'leaving',
+        othersLeft: false,
+        host: 'com.example.app',
+        href: undefined,
+      },
       NONCE
     );
     expect(page).toContain('com.example.app');

@@ -38,12 +38,14 @@ export function itemsOfPages({ configuration, events }) {
     }
     const name = KEY.exec(cells[header.indexOf('Key')] ?? '')?.[1];
     if (name === undefined) continue;
-    if (header.includes('Since')) items.set(`key ${name}`, cells[header.indexOf('Since')]);
+    if (header.includes('Since'))
+      items.set(`key ${name}`, cells[header.indexOf('Since')]);
     else if (header.includes('Removed in')) {
       items.set(`removed key ${name}`, cells[header.indexOf('Removed in')]);
     }
   }
-  for (const [, type, since] of events.matchAll(EVENT)) items.set(`event ${type}`, since);
+  for (const [, type, since] of events.matchAll(EVENT))
+    items.set(`event ${type}`, since);
   return items;
 }
 
@@ -79,7 +81,10 @@ export function wrongVersions({ current, releases, changelogTop }) {
   const latest = sorted.at(-1);
   const oldest = sorted.find(({ items }) => items.size > 0);
   const top = changelogTop === null ? null : parsed(changelogTop);
-  const prepared = top !== null && compareReleases(top, latest.version) > 0 ? changelogTop : null;
+  const prepared =
+    top !== null && compareReleases(top, latest.version) > 0
+      ? changelogTop
+      : null;
 
   const problems = [];
   const unreleased = new Map();
@@ -89,13 +94,18 @@ export function wrongVersions({ current, releases, changelogTop }) {
       unreleased.set(item, since);
     } else if (first === oldest) {
       const named = sorted.find(({ tag }) => tag === `v${since}`);
-      if (named === undefined || compareReleases(named.version, first.version) > 0) {
+      if (
+        named === undefined ||
+        compareReleases(named.version, first.version) > 0
+      ) {
         problems.push(
           `${item} says ${since}: name the release it came with, ${first.tag} or older`
         );
       }
     } else if (`v${since}` !== first.tag) {
-      problems.push(`${item} says ${since}: the first release that has it is ${first.tag}`);
+      problems.push(
+        `${item} says ${since}: the first release that has it is ${first.tag}`
+      );
     }
   }
 
@@ -104,9 +114,14 @@ export function wrongVersions({ current, releases, changelogTop }) {
     const version = parsed(since);
     if (prepared !== null) {
       if (since !== prepared) {
-        problems.push(`${item} says ${since}: no release has it, and the next one is ${prepared}`);
+        problems.push(
+          `${item} says ${since}: no release has it, and the next one is ${prepared}`
+        );
       }
-    } else if (version === null || compareReleases(version, latest.version) <= 0) {
+    } else if (
+      version === null ||
+      compareReleases(version, latest.version) <= 0
+    ) {
       problems.push(
         `${item} says ${since}: no release has it, so name the next one, after ${latest.tag}`
       );
@@ -115,7 +130,9 @@ export function wrongVersions({ current, releases, changelogTop }) {
     }
   }
   if (upcoming.size > 1) {
-    const versions = [...upcoming].sort((a, b) => compareReleases(parsed(a), parsed(b)));
+    const versions = [...upcoming].sort((a, b) =>
+      compareReleases(parsed(a), parsed(b))
+    );
     const lines = [...unreleased]
       .filter(([, since]) => upcoming.has(since))
       .map(([item, since]) => `  ${since}  ${item}`);

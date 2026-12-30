@@ -14,11 +14,18 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
-import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
+import {
+  ownerCredentialStore,
+  removeAccountCredential,
+} from './credential-removal';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
-import { endAfterLinkedAccountRemoval, endLinkedCodesAndFamilies } from './linked-account-endings';
+import {
+  endAfterLinkedAccountRemoval,
+  endLinkedCodesAndFamilies,
+} from './linked-account-endings';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { RealmRow } from './request-realm';
 import { tellAccount } from './security-notice';
 import { signInMethodAllowed, signInPolicyReaderOf } from './sign-in-policy';
@@ -92,6 +99,8 @@ export interface UpstreamIdentity {
   readonly trust?: string | undefined;
   /** What the person knows it by ({@link upstreamAccountLabel}), when the provider said. */
   readonly label?: string;
+  /** Whether the label is an email address the provider verified ({@link labelsVerifiedAddress}). */
+  readonly labelVerified?: boolean;
 }
 
 /** The attributes a label is taken from, the first that has one: what tells two accounts at a provider apart. */
@@ -108,10 +117,15 @@ const DISPLAY_TEXT = new RegExp(DISPLAY_TEXT_PATTERN, 'u');
  * subject, which means nothing to a person.
  */
 export function upstreamAccountLabel(
-  attributes: readonly { readonly attrKey: string; readonly attrValue: string }[]
+  attributes: readonly {
+    readonly attrKey: string;
+    readonly attrValue: string;
+  }[]
 ): { readonly label?: string } {
   for (const key of LABEL_ATTRIBUTES) {
-    const value = attributes.find((attribute) => attribute.attrKey === key)?.attrValue.trim();
+    const value = attributes
+      .find((attribute) => attribute.attrKey === key)
+      ?.attrValue.trim();
     if (
       value !== undefined &&
       value.length <= UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH &&
@@ -123,35 +137,61 @@ export function upstreamAccountLabel(
   return {};
 }
 
+/**
+ * Whether the label {@link upstreamAccountLabel} takes from `attributes` is an
+ * email address the provider verified. A user name or a name never is,
+ * whatever it looks like: the person chose it.
+ */
+export function labelsVerifiedAddress(
+  attributes: readonly {
+    readonly attrKey: string;
+    readonly attrValue: string;
+    readonly verified: boolean;
+  }[]
+): boolean {
+  const email = attributes.find((attribute) => attribute.attrKey === 'email');
+  return (
+    email?.verified === true &&
+    upstreamAccountLabel(attributes).label === email.attrValue.trim()
+  );
+}
+
 /** What stands in a shortened label for what it leaves out, whatever its length. */
 const LEFT_OUT = '…';
 
 /**
  * The domain of an email address, from its `@`: dotted labels of letters,
- * digits and hyphens. A person may choose their user name at a provider, so
- * nothing else after an `@` is shown, no sentence and no link.
+ * digits and hyphens. Nothing else after an `@` is shown, no sentence and no
+ * link.
  */
 const ADDRESS_DOMAIN = /^[^@\s]+(@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
 
 /**
  * A label ({@link upstreamAccountLabel}) as the link's page and its notice
- * show it: an email address keeps its domain (`a…@gmail.com`), anything else
- * its first character alone. The person sees which account at the provider it is,
+ * show it: an email address the provider verified (`verified`) keeps its
+ * domain (`a…@gmail.com`), anything else its first character alone. The person sees which account at the provider it is,
  * and nobody else learns the address. Nothing for no label, or for one whose
  * short form cannot be shown as text.
  */
-export function shortenedAccount(label: string | undefined): { readonly account?: string } {
+export function shortenedAccount(
+  label: string | undefined,
+  verified: boolean
+): { readonly account?: string } {
   if (label === undefined) return {};
   const first = Array.from(label)[0] ?? '';
-  const domain = ADDRESS_DOMAIN.exec(label)?.[1] ?? '';
+  const domain = verified ? (ADDRESS_DOMAIN.exec(label)?.[1] ?? '') : '';
   const account = `${first}${LEFT_OUT}${domain}`;
-  return account.length <= UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH && DISPLAY_TEXT.test(account)
+  return account.length <= UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH &&
+    DISPLAY_TEXT.test(account)
     ? { account }
     : {};
 }
 
 /** Why a link was refused, as `user.upstream_link_failed` records it. */
-export type UpstreamLinkRefusal = 'already_linked' | 'provider_linked' | 'account_unavailable';
+export type UpstreamLinkRefusal =
+  | 'already_linked'
+  | 'provider_linked'
+  | 'account_unavailable';
 
 /** What {@link linkUpstreamIdentity} did. */
 export type LinkUpstreamResult =
@@ -159,7 +199,11 @@ export type LinkUpstreamResult =
    * The identity belongs to the account now: `created` when this call linked
    * it, `false` when the account already held it (a finish that ran twice).
    */
-  | { readonly kind: 'linked'; readonly credentialId: string; readonly created: boolean }
+  | {
+      readonly kind: 'linked';
+      readonly credentialId: string;
+      readonly created: boolean;
+    }
   | { readonly kind: 'refused'; readonly reason: UpstreamLinkRefusal };
 
 /** What {@link linkUpstreamIdentity} and {@link unlinkUpstreamIdentity} need of the server. */
@@ -197,71 +241,91 @@ export async function linkUpstreamIdentity(
 ): Promise<LinkUpstreamResult> {
   const { repositories } = fastify;
   const { realm, userId, identity } = input;
-  const refused = (reason: UpstreamLinkRefusal) => ({ kind: 'refused', reason }) as const;
+  const refused = (reason: UpstreamLinkRefusal) =>
+    ({ kind: 'refused', reason }) as const;
   let result: LinkUpstreamResult;
   try {
-    result = await fastify.db.transaction(async (tx): Promise<LinkUpstreamResult> => {
-      // Before the user's row: an admin's change of the provider takes the
-      // same lock first (#714).
-      if (
-        !(await holdUpstreamProviderTrust(fastify, realm.id, identity.provider, identity.trust, tx))
-      ) {
-        return refused('account_unavailable');
-      }
-      if (!(await repositories.userCredentials.lockUser(realm.id, userId, tx))) {
-        return refused('account_unavailable');
-      }
-      const user = await repositories.users.findById(realm.id, userId, tx);
-      // The sign-in that just finished proved the account after any earlier
-      // disablement: only one disabled since refuses the link.
-      if (user === undefined || !user.enabled) {
-        return refused('account_unavailable');
-      }
-      // The realm turned upstream sign-in off during the sign-in (#1504): the
-      // account takes no upstream identity.
-      if (!(await signInMethodAllowed(fastify, realm.id, 'upstream', tx))) {
-        return refused('account_unavailable');
-      }
-      const held = await repositories.userCredentials.findByRealmProviderSub(
-        realm.id,
-        identity.provider,
-        identity.externalSub,
-        tx
-      );
-      if (held !== undefined) {
-        return held.userId === userId
-          ? { kind: 'linked', credentialId: held.id, created: false }
-          : refused('already_linked');
-      }
-      const sameProvider = await repositories.userCredentials.findAllByUserIdAndType(
-        userId,
-        identity.provider,
-        tx
-      );
-      if (sameProvider.length > 0) return refused('provider_linked');
-      const credential = await repositories.userCredentials.create(
-        {
-          userId,
-          realmId: realm.id,
-          providerType: identity.provider,
-          externalSub: identity.externalSub,
-          credentialData: {
-            kind: UPSTREAM_CREDENTIAL_KIND,
-            iss: identity.iss,
-            verified: true,
-            ...(identity.label === undefined ? {} : { label: identity.label }),
+    result = await fastify.db.transaction(
+      async (tx): Promise<LinkUpstreamResult> => {
+        // Before the user's row: an admin's change of the provider takes the
+        // same lock first (#714).
+        if (
+          !(await holdUpstreamProviderTrust(
+            fastify,
+            realm.id,
+            identity.provider,
+            identity.trust,
+            tx
+          ))
+        ) {
+          return refused('account_unavailable');
+        }
+        if (
+          !(await repositories.userCredentials.lockUser(realm.id, userId, tx))
+        ) {
+          return refused('account_unavailable');
+        }
+        const user = await repositories.users.findById(realm.id, userId, tx);
+        // The sign-in that just finished proved the account after any earlier
+        // disablement: only one disabled since refuses the link.
+        if (user === undefined || !user.enabled) {
+          return refused('account_unavailable');
+        }
+        // The realm turned upstream sign-in off during the sign-in (#1504): the
+        // account takes no upstream identity.
+        if (!(await signInMethodAllowed(fastify, realm.id, 'upstream', tx))) {
+          return refused('account_unavailable');
+        }
+        const held = await repositories.userCredentials.findByRealmProviderSub(
+          realm.id,
+          identity.provider,
+          identity.externalSub,
+          tx
+        );
+        if (held !== undefined) {
+          return held.userId === userId
+            ? { kind: 'linked', credentialId: held.id, created: false }
+            : refused('already_linked');
+        }
+        const sameProvider =
+          await repositories.userCredentials.findAllByUserIdAndType(
+            userId,
+            identity.provider,
+            tx
+          );
+        if (sameProvider.length > 0) return refused('provider_linked');
+        const credential = await repositories.userCredentials.create(
+          {
+            userId,
+            realmId: realm.id,
+            providerType: identity.provider,
+            externalSub: identity.externalSub,
+            credentialData: {
+              kind: UPSTREAM_CREDENTIAL_KIND,
+              iss: identity.iss,
+              verified: true,
+              ...(identity.label === undefined
+                ? {}
+                : { label: identity.label }),
+            },
           },
-        },
-        tx
-      );
-      await emitUserEvent(
-        request,
-        'urn:qauth:event:user.upstream_linked:v1-rc.0',
-        { provider: identity.provider, credentialId: credential.id },
-        { tx, realmId: realm.id, userId, clientId: input.clientId, actor: 'user' }
-      );
-      return { kind: 'linked', credentialId: credential.id, created: true };
-    });
+          tx
+        );
+        await emitUserEvent(
+          request,
+          'urn:qauth:event:user.upstream_linked:v1-rc.0',
+          { provider: identity.provider, credentialId: credential.id },
+          {
+            tx,
+            realmId: realm.id,
+            userId,
+            clientId: input.clientId,
+            actor: 'user',
+          }
+        );
+        return { kind: 'linked', credentialId: credential.id, created: true };
+      }
+    );
   } catch (error) {
     // Another account took the identity between the read and the insert.
     if (!(error instanceof UniqueConstraintError)) throw error;
@@ -280,7 +344,7 @@ export async function linkUpstreamIdentity(
     await tellAccount(fastify, input.mailer, realm, userId, {
       template: 'upstream_linked',
       providerName: input.providerName,
-      ...shortenedAccount(identity.label),
+      ...shortenedAccount(identity.label, identity.labelVerified === true),
     });
   }
   return result;
@@ -305,7 +369,10 @@ export interface HeldUpstreamLinkInput {
   /** The upstream link the finished interaction holds, if any. */
   readonly link: UpstreamLink | undefined;
   /** Who the interaction's sign-in proved, and whether it was a registration. */
-  readonly transaction: { readonly userId?: string; readonly registered?: boolean };
+  readonly transaction: {
+    readonly userId?: string;
+    readonly registered?: boolean;
+  };
   /** The `client_id` the interaction is for, for the events; `null` when it cannot be carried. */
   readonly clientId: string | null;
   readonly mailer: EngineMailer;
@@ -333,7 +400,9 @@ export async function finishHeldUpstreamLink(
     transaction.userId === undefined ||
     transaction.registered === true
   ) {
-    throw new Error('an interaction finished with a link it never signed in for');
+    throw new Error(
+      'an interaction finished with a link it never signed in for'
+    );
   }
   const linked = await linkUpstreamIdentity(fastify, request, {
     realm,
@@ -344,6 +413,7 @@ export async function finishHeldUpstreamLink(
       iss: link.iss,
       trust: link.trust,
       ...(link.label === undefined ? {} : { label: link.label }),
+      ...(link.labelVerified === true ? { labelVerified: true } : {}),
     },
     providerName: link.name,
     clientId: input.clientId,
@@ -360,7 +430,10 @@ export async function finishHeldUpstreamLink(
   }
   return {
     kind: 'refused',
-    step: refusedLinkStep({ provider: link.provider, name: link.name }, linked.reason),
+    step: refusedLinkStep(
+      { provider: link.provider, name: link.name },
+      linked.reason
+    ),
   };
 }
 
@@ -393,7 +466,10 @@ function signsIn(credential: { readonly providerType: string }): boolean {
   // The link (#432) only lets the jwt-bearer grant resolve the account:
   // nobody signs in with it, so it keeps no upstream identity from being
   // the last way in.
-  return credential.providerType !== 'totp' && !isIdJagSubjectType(credential.providerType);
+  return (
+    credential.providerType !== 'totp' &&
+    !isIdJagSubjectType(credential.providerType)
+  );
 }
 
 /** A credential, as far as {@link signsInNow} reads it. */
@@ -411,7 +487,9 @@ export interface WayInCandidate {
 
 /** Whether a candidate is an upstream identity: its own mark, or its data's kind. */
 function isUpstreamCandidate(credential: WayInCandidate): boolean {
-  return credential.upstream ?? isUpstreamCredentialData(credential.credentialData);
+  return (
+    credential.upstream ?? isUpstreamCredentialData(credential.credentialData)
+  );
 }
 
 /** The sign-in method a candidate signs in with, as the realm's policy names it (#1504). */
@@ -446,15 +524,21 @@ export async function signsInNow(
 ): Promise<boolean> {
   const unmarked = credentials.filter(
     (credential) =>
-      signsIn(credential) && (credential.disabledAt === null || credential.disabledAt === undefined)
+      signsIn(credential) &&
+      (credential.disabledAt === null || credential.disabledAt === undefined)
   );
   if (unmarked.length === 0) return false;
   const { methods } = await signInPolicyReaderOf(fastify).ofRealm(realmId, tx);
-  const live = unmarked.filter((credential) => methods.includes(methodOfCandidate(credential)));
+  const live = unmarked.filter((credential) =>
+    methods.includes(methodOfCandidate(credential))
+  );
   if (live.some((credential) => !isUpstreamCandidate(credential))) return true;
   const catalog = upstreamProviderCatalog(fastify);
   for (const credential of live) {
-    if ((await catalog.describe(realmId, credential.providerType)) !== undefined) return true;
+    if (
+      (await catalog.describe(realmId, credential.providerType)) !== undefined
+    )
+      return true;
   }
   return false;
 }
@@ -492,11 +576,16 @@ export async function unlinkUpstreamIdentity(
     if (removal.kind === 'removed') {
       const upstream = removal.credential.providerType;
       await endLinkedCodesAndFamilies(fastify, { ...account, upstream }, tx);
+      // Last, under the account's lock: a sign-in that waits for it to bind a
+      // factor finds the cutoff.
+      await endSignInsInProgress(fastify, account.realmId, account.userId);
     }
     return removal;
   });
   if (outcome.kind === 'second_factor_required') {
-    throw new Error('the removal of an upstream identity refused it as a second factor');
+    throw new Error(
+      'the removal of an upstream identity refused it as a second factor'
+    );
   }
   if (outcome.kind !== 'removed') return outcome;
   const providerType = outcome.credential.providerType;
@@ -505,7 +594,10 @@ export async function unlinkUpstreamIdentity(
     { ...account, upstream: providerType },
     input.exceptSid
   );
-  const provider = await upstreamProviderCatalog(fastify).describe(realm.id, providerType);
+  const provider = await upstreamProviderCatalog(fastify).describe(
+    realm.id,
+    providerType
+  );
   await tellAccount(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',
     // A provider switched off since keeps its type as its name.
@@ -534,15 +626,25 @@ export async function pageLinkedAccounts(
   fastify: UpstreamLinkServer,
   realmId: string,
   userId: string,
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined }
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  }
 ): Promise<Page<LinkedAccount>> {
   const catalog = upstreamProviderCatalog(fastify);
-  const rows = (await fastify.repositories.userCredentials.findAllByUserId(userId))
+  const rows = (
+    await fastify.repositories.userCredentials.findAllByUserId(userId)
+  )
     .filter(
       (credential) =>
-        credential.realmId === realmId && isUpstreamCredentialData(credential.credentialData)
+        credential.realmId === realmId &&
+        isUpstreamCredentialData(credential.credentialData)
     )
-    .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    .sort(
+      (a, b) =>
+        b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+    );
   return readPage<(typeof rows)[number], LinkedAccount>(
     {
       list: page.list,
@@ -555,7 +657,9 @@ export async function pageLinkedAccounts(
         return {
           id: row.id,
           provider: row.providerType,
-          ...(provider === undefined ? {} : { providerName: provider.entry.name }),
+          ...(provider === undefined
+            ? {}
+            : { providerName: provider.entry.name }),
           ...(data.data?.label === undefined ? {} : { label: data.data.label }),
           createdAt: row.createdAt,
         };

@@ -1,8 +1,14 @@
-import type { IdTokenHint, VerifiedIdTokenHint } from '@qauth-labs/fastify-plugin-jwt';
+import type {
+  IdTokenHint,
+  VerifiedIdTokenHint,
+} from '@qauth-labs/fastify-plugin-jwt';
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { interactionPersonalView } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
-import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  ceremonyPagePath,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { redirectTarget } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -167,7 +173,9 @@ async function verifiedHint(
       error instanceof JWTInvalidError ||
       (error instanceof Error && error.name === 'JWTInvalidError')
     ) {
-      request.log.info('id_token_hint does not verify; the request goes on without it');
+      request.log.info(
+        'id_token_hint does not verify; the request goes on without it'
+      );
       return null;
     }
     throw error;
@@ -204,19 +212,37 @@ export async function checkEndSessionRequest(
   params: EndSessionParams
 ): Promise<EndSessionCheck> {
   const realm = requestRealm(request);
-  const hint = await verifiedHint(fastify, request, realm, params.id_token_hint);
-  if (hint !== null && params.client_id !== undefined && !hint.aud.includes(params.client_id)) {
+  const hint = await verifiedHint(
+    fastify,
+    request,
+    realm,
+    params.id_token_hint
+  );
+  if (
+    hint !== null &&
+    params.client_id !== undefined &&
+    !hint.aud.includes(params.client_id)
+  ) {
     return { kind: 'refused', reason: 'client_id_mismatch', client: null };
   }
   // The hint names its client when it has one audience, as QAuth's ID tokens do.
   const named =
-    params.client_id ?? (hint !== null && hint.aud.length === 1 ? hint.aud[0] : undefined);
-  const resolved = named === undefined ? null : (await resolveClient(fastify, realm, named)).client;
-  const usable = resolved !== null && isClientUsable(resolved) ? resolved : null;
+    params.client_id ??
+    (hint !== null && hint.aud.length === 1 ? hint.aud[0] : undefined);
+  const resolved =
+    named === undefined
+      ? null
+      : (await resolveClient(fastify, realm, named)).client;
+  const usable =
+    resolved !== null && isClientUsable(resolved) ? resolved : null;
   const uri = params.post_logout_redirect_uri;
   if (uri !== undefined) {
     if (named === undefined) {
-      return { kind: 'refused', reason: 'post_logout_redirect_uri_without_client', client: null };
+      return {
+        kind: 'refused',
+        reason: 'post_logout_redirect_uri_without_client',
+        client: null,
+      };
     }
     if (resolved === null || !isRegisteredReturnUri(resolved, realm, uri)) {
       return {
@@ -237,7 +263,9 @@ export async function checkEndSessionRequest(
       ...(usable === null ? {} : { client_id: usable.clientId }),
       ...(uri === undefined ? {} : { post_logout_redirect_uri: uri }),
       // `state` goes back with the return URI only (§2).
-      ...(uri === undefined || params.state === undefined ? {} : { state: params.state }),
+      ...(uri === undefined || params.state === undefined
+        ? {}
+        : { state: params.state }),
     },
   };
 }
@@ -267,9 +295,14 @@ export async function logoutReturnLocation(
   logout: LogoutRequest
 ): Promise<string> {
   const uri = logout.post_logout_redirect_uri;
-  if (uri === undefined || logout.client_id === undefined) return statusPageUrl(realm);
+  if (uri === undefined || logout.client_id === undefined)
+    return statusPageUrl(realm);
   const { client } = await resolveClient(fastify, realm, logout.client_id);
-  if (client === null || !isClientUsable(client) || !isRegisteredReturnUri(client, realm, uri)) {
+  if (
+    client === null ||
+    !isClientUsable(client) ||
+    !isRegisteredReturnUri(client, realm, uri)
+  ) {
     return statusPageUrl(realm);
   }
   return returnLocation(uri, logout.state);
@@ -309,10 +342,16 @@ function sendBackToApp(
   const errorPage = ceremonyErrorPageOf(fastify, requestRealm(request));
   if (errorPage !== null) {
     const target = redirectTarget(location);
-    return sendToCeremonyErrorPage(request, reply, errorPage, 'logout_finished', {
-      ...signedOutOf(othersLeft),
-      ...(target?.target === 'host' ? { host: target.host } : {}),
-    });
+    return sendToCeremonyErrorPage(
+      request,
+      reply,
+      errorPage,
+      'logout_finished',
+      {
+        ...signedOutOf(othersLeft),
+        ...(target?.target === 'host' ? { host: target.host } : {}),
+      }
+    );
   }
   return sendEndSessionPage(reply, 200, {
     kind: 'leaving',
@@ -323,8 +362,13 @@ function sendBackToApp(
 }
 
 /** What the realm's error page is told of a logout: all signed out, or one account of several. */
-function signedOutOf(othersLeft: boolean): { signedOut: boolean; accounts?: 'one' } {
-  return othersLeft ? { signedOut: false, accounts: 'one' } : { signedOut: true };
+function signedOutOf(othersLeft: boolean): {
+  signedOut: boolean;
+  accounts?: 'one';
+} {
+  return othersLeft
+    ? { signedOut: false, accounts: 'one' }
+    : { signedOut: true };
 }
 
 /**
@@ -349,7 +393,9 @@ function sendSignedOut(
       signedOutOf(othersLeft)
     );
   }
-  return sendEndSessionPage(reply, 200, { kind: othersLeft ? 'signed_out_one' : 'signed_out' });
+  return sendEndSessionPage(reply, 200, {
+    kind: othersLeft ? 'signed_out_one' : 'signed_out',
+  });
 }
 
 /** Record why a logout ended nothing. */
@@ -389,7 +435,8 @@ async function endLogoutSession(
 }
 
 /** A session id as the ID tokens carry it: a UUID. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * End the logout-only session a valid hint names (#1144): a registration's,
@@ -404,7 +451,10 @@ async function endHintedLogoutOnlySession(
   hint: IdTokenHint
 ): Promise<CarriedSession | null> {
   if (hint.sid === undefined || !SESSION_ID.test(hint.sid)) return null;
-  const row = await fastify.repositories.sessions.findById(realmId, hint.sid.toLowerCase());
+  const row = await fastify.repositories.sessions.findById(
+    realmId,
+    hint.sid.toLowerCase()
+  );
   if (
     row === undefined ||
     row.kind === 'browser' ||
@@ -459,9 +509,13 @@ async function shownAccount(
   current: boolean
 ): Promise<{ readonly identifier: string; readonly current: boolean }> {
   const { identifier } = await readSessionSideRecord(fastify, session);
-  for (const shown of identifier === undefined ? [session.userId] : [identifier, session.userId]) {
+  for (const shown of identifier === undefined
+    ? [session.userId]
+    : [identifier, session.userId]) {
     try {
-      interactionPersonalView(step, { accounts: [{ identifier: shown, current }] });
+      interactionPersonalView(step, {
+        accounts: [{ identifier: shown, current }],
+      });
       return { identifier: shown, current };
     } catch {
       // Not one the step's grammar can carry: the next one.
@@ -481,7 +535,10 @@ async function confirmPersonal(
   step: InteractionStep,
   current: BrowserSession,
   others: readonly BrowserSession[]
-): Promise<{ readonly personal: InteractionPersonalData; readonly identifier: string }> {
+): Promise<{
+  readonly personal: InteractionPersonalData;
+  readonly identifier: string;
+}> {
   const accounts = await Promise.all([
     shownAccount(fastify, step, current, true),
     ...others
@@ -519,9 +576,17 @@ export async function answerEndSession(
     // out, and the page shows the request's trace id.
     const errorPage = ceremonyErrorPageOf(fastify, realm);
     if (errorPage !== null) {
-      return sendToCeremonyErrorPage(request, reply, errorPage, 'logout_refused');
+      return sendToCeremonyErrorPage(
+        request,
+        reply,
+        errorPage,
+        'logout_refused'
+      );
     }
-    return sendEndSessionPage(reply, 400, { kind: 'refused', traceId: request.id });
+    return sendEndSessionPage(reply, 400, {
+      kind: 'refused',
+      traceId: request.id,
+    });
   }
   const { client, logout } = checked;
   // Only a hint whose every signature verified names an account or a
@@ -534,9 +599,12 @@ export async function answerEndSession(
   // must know the browser's session and its account to end it, and then
   // signs the browser out of that session unasked, which the app the
   // session signed in to may do with its own ID token.
-  const hint = checked.hint !== null && checked.hint.fullyVerified ? checked.hint : null;
+  const hint =
+    checked.hint !== null && checked.hint.fullyVerified ? checked.hint : null;
   const expiredHint =
-    checked.hint !== null && hint === null && checked.hint.expired ? checked.hint : null;
+    checked.hint !== null && hint === null && checked.hint.expired
+      ? checked.hint
+      : null;
   if (checked.hint !== null && hint === null) {
     request.log.info(
       expiredHint === null
@@ -556,14 +624,21 @@ export async function answerEndSession(
     hint !== null && client !== null
       ? await endHintedLogoutOnlySession(fastify, realm.id, hint)
       : null;
-  if (loggedOut !== null) await recordSignedOut(request, realm.id, loggedOut, clientId);
+  if (loggedOut !== null)
+    await recordSignedOut(request, realm.id, loggedOut, clientId);
 
   // The browser's accounts (#548): the sessions its cookie lists, the ended
   // and foreign ones dropped from it.
   const accounts = await listBrowserAccounts(fastify, request, reply);
   if (accounts.active === null) {
     if (loggedOut === null) {
-      await recordSignOutFailed(request, realm.id, 'no_session', clientId, null);
+      await recordSignOutFailed(
+        request,
+        realm.id,
+        'no_session',
+        clientId,
+        null
+      );
     }
     return back === undefined
       ? sendSignedOut(fastify, request, reply)
@@ -574,7 +649,9 @@ export async function answerEndSession(
   const named =
     sessionHint !== null && client !== null
       ? accounts.sessions.find(
-          (session) => session.userId === sessionHint.sub && session.sid === sessionHint.sid
+          (session) =>
+            session.userId === sessionHint.sub &&
+            session.sid === sessionHint.sid
         )
       : undefined;
   if (named !== undefined) {
@@ -590,7 +667,9 @@ export async function answerEndSession(
     await endLogoutSession(fastify, realm.id, carried);
     await forgetBrowserSessions(fastify, request, reply, [carried.sid]);
     await recordSignedOut(request, realm.id, carried, clientId);
-    const othersLeft = accounts.sessions.some((session) => session.sid !== carried.sid);
+    const othersLeft = accounts.sessions.some(
+      (session) => session.sid !== carried.sid
+    );
     return back === undefined
       ? sendSignedOut(fastify, request, reply, othersLeft)
       : sendBackToApp(fastify, request, reply, client, back, othersLeft);
@@ -602,14 +681,26 @@ export async function answerEndSession(
   const session =
     (hint === null
       ? undefined
-      : accounts.sessions.find((candidate) => candidate.userId === hint.sub)) ?? accounts.active;
+      : accounts.sessions.find((candidate) => candidate.userId === hint.sub)) ??
+    accounts.active;
   const carried: CarriedSession = { userId: session.userId, sid: session.sid };
-  const step: InteractionStep = { name: LOGOUT_CONFIRM_STEP, params: {}, alternatives: [] };
-  const shown = await confirmPersonal(fastify, step, session, accounts.sessions);
+  const step: InteractionStep = {
+    name: LOGOUT_CONFIRM_STEP,
+    params: {},
+    alternatives: [],
+  };
+  const shown = await confirmPersonal(
+    fastify,
+    step,
+    session,
+    accounts.sessions
+  );
   const display =
     client === null
       ? undefined
-      : clientDisplay(client, { cimdPolicy: () => cimdPolicyOf(fastify, realm) });
+      : clientDisplay(client, {
+          cimdPolicy: () => cimdPolicyOf(fastify, realm),
+        });
   const started = await startLogoutInteraction(request, reply, {
     request: logout,
     step,
@@ -617,7 +708,9 @@ export async function answerEndSession(
     carriedSession: carried,
     ...(display === undefined ? {} : { client: display }),
   });
-  return reply.header('Cache-Control', 'no-store').redirect(ceremonyPagePath(started.id), 303);
+  return reply
+    .header('Cache-Control', 'no-store')
+    .redirect(ceremonyPagePath(started.id), 303);
 }
 
 /**
@@ -675,9 +768,19 @@ async function endEveryAccount(
       'not every account of the browser could be signed out at a logout of every account; the logout fails'
     );
   }
-  if (carried !== undefined && !ended.some((session) => session.sid === carried.sid)) {
+  if (
+    carried !== undefined &&
+    !ended.some((session) => session.sid === carried.sid)
+  ) {
     try {
-      if ((await liveBrowserSession(fastify, realmId, carried.sid, carried.userId)) !== null) {
+      if (
+        (await liveBrowserSession(
+          fastify,
+          realmId,
+          carried.sid,
+          carried.userId
+        )) !== null
+      ) {
         await endLogoutSession(fastify, realmId, carried);
         ended = [carried, ...ended];
       }
@@ -690,10 +793,14 @@ async function endEveryAccount(
 }
 
 /** Whether `error` is a sign-out of every account that ended only some (by name too: a test's module registry can load a second copy). */
-function isSignOutIncomplete(error: unknown): error is BrowserSignOutIncompleteError {
+function isSignOutIncomplete(
+  error: unknown
+): error is BrowserSignOutIncompleteError {
   return (
     error instanceof BrowserSignOutIncompleteError ||
-    (error instanceof Error && error.name === 'BrowserSignOutIncompleteError' && 'ended' in error)
+    (error instanceof Error &&
+      error.name === 'BrowserSignOutIncompleteError' &&
+      'ended' in error)
   );
 }
 
@@ -726,24 +833,54 @@ export async function finishLogout(
   const clientId = eventClientIdOf(finished);
   const carried = finished.carriedSession;
   if (decision === 'stay') {
-    await recordSignOutFailed(request, realm.id, 'declined', clientId, carried?.userId ?? null);
+    await recordSignOutFailed(
+      request,
+      realm.id,
+      'declined',
+      clientId,
+      carried?.userId ?? null
+    );
     return location;
   }
   if (decision === 'logout_all') {
-    const { ended, failure } = await endEveryAccount(fastify, request, reply, realm.id, carried);
+    const { ended, failure } = await endEveryAccount(
+      fastify,
+      request,
+      reply,
+      realm.id,
+      carried
+    );
     if (ended.length === 0 && failure === undefined) {
-      await recordSignOutFailed(request, realm.id, 'no_session', clientId, carried?.userId ?? null);
+      await recordSignOutFailed(
+        request,
+        realm.id,
+        'no_session',
+        clientId,
+        carried?.userId ?? null
+      );
     }
-    for (const session of ended) await recordSignedOut(request, realm.id, session, clientId);
+    for (const session of ended)
+      await recordSignedOut(request, realm.id, session, clientId);
     if (failure !== undefined) throw failure;
     return everyAccountLocation(fastify, request, realm, location);
   }
   const live =
     carried === undefined
       ? null
-      : await liveBrowserSession(fastify, realm.id, carried.sid, carried.userId);
+      : await liveBrowserSession(
+          fastify,
+          realm.id,
+          carried.sid,
+          carried.userId
+        );
   if (carried === undefined || live === null) {
-    await recordSignOutFailed(request, realm.id, 'no_session', clientId, carried?.userId ?? null);
+    await recordSignOutFailed(
+      request,
+      realm.id,
+      'no_session',
+      clientId,
+      carried?.userId ?? null
+    );
     return location;
   }
   await endLogoutSession(fastify, realm.id, carried);
@@ -793,7 +930,8 @@ function oneAccountLocation(
   location: string,
   left: number | undefined
 ): string {
-  if (location !== statusPageUrl(realm) || left === undefined || left === 0) return location;
+  if (location !== statusPageUrl(realm) || left === undefined || left === 0)
+    return location;
   const errorPage = ceremonyErrorPageOf(fastify, realm);
   return errorPage === null
     ? location
@@ -814,7 +952,11 @@ export async function cancelLogout(
   cancelled: FinishedLogout
 ): Promise<string> {
   const realm = requestRealm(request);
-  const location = await logoutReturnLocation(fastify, realm, cancelled.request);
+  const location = await logoutReturnLocation(
+    fastify,
+    realm,
+    cancelled.request
+  );
   await recordSignOutFailed(
     request,
     realm.id,
@@ -877,9 +1019,17 @@ export async function answerEndSessionStatus(
   const session = await resolveBrowserSession(fastify, request, reply);
   const errorPage = ceremonyErrorPageOf(fastify, requestRealm(request));
   if (errorPage !== null) {
-    return sendToCeremonyErrorPage(request, reply, errorPage, 'logout_finished', {
-      signedOut: session === null,
-    });
+    return sendToCeremonyErrorPage(
+      request,
+      reply,
+      errorPage,
+      'logout_finished',
+      {
+        signedOut: session === null,
+      }
+    );
   }
-  return sendEndSessionPage(reply, 200, { kind: session === null ? 'signed_out' : 'signed_in' });
+  return sendEndSessionPage(reply, 200, {
+    kind: session === null ? 'signed_out' : 'signed_in',
+  });
 }

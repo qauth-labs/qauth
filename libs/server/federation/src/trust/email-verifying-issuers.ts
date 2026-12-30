@@ -1,7 +1,10 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 
 import { summarizeConfiguredValue } from './configured-value';
-import { canonicalizeIssuerIdentifier, ValidatedIssuer } from './issuer-identity';
+import {
+  canonicalizeIssuerIdentifier,
+  ValidatedIssuer,
+} from './issuer-identity';
 
 /**
  * Issuers whose `email` claim the OPERATOR accepts as verified
@@ -31,7 +34,9 @@ export function issuerVouchesForEmail(
   if (!ValidatedIssuer.isValidated(issuer)) return false;
   if (configured === undefined || configured.length === 0) return false;
 
-  return configured.some((entry) => canonicalizeIssuerIdentifier(entry) === issuer.identifier);
+  return configured.some(
+    (entry) => canonicalizeIssuerIdentifier(entry) === issuer.identifier
+  );
 }
 
 /**
@@ -47,7 +52,9 @@ export function issuerVouchesForEmail(
  * @throws InvalidConfigurationError naming the position and a summary of the
  * entry.
  */
-export function assertEmailVerifyingIssuersUsable(configured: readonly string[] | undefined): void {
+export function assertEmailVerifyingIssuersUsable(
+  configured: readonly string[] | undefined
+): void {
   if (configured === undefined) return;
 
   for (const [index, entry] of configured.entries()) {

@@ -12,12 +12,20 @@ import {
  * suite, `database-users.integration.test.ts`, applies the grants to one.
  */
 
-const argv = (...args: string[]) => ['node', 'grant-database-users.ts', ...args];
+const argv = (...args: string[]) => [
+  'node',
+  'grant-database-users.ts',
+  ...args,
+];
 
 function capture() {
   const out: string[] = [];
   const err: string[] = [];
-  return { out, err, io: { out: (l: string) => out.push(l), err: (l: string) => err.push(l) } };
+  return {
+    out,
+    err,
+    io: { out: (l: string) => out.push(l), err: (l: string) => err.push(l) },
+  };
 }
 
 const USERS = {
@@ -62,12 +70,17 @@ describe('runDatabaseUserGrants without a database', () => {
     );
     expect(err).toEqual([]);
     expect(out).toHaveLength(1);
-    expect(out[0]).toMatch(/^None of the DB_USER_\* variables is set: .*Nothing to do\.$/);
+    expect(out[0]).toMatch(
+      /^None of the DB_USER_\* variables is set: .*Nothing to do\.$/
+    );
   });
 
   it('exits 2 when only some users are named, naming the missing ones', async () => {
     const { err, io } = capture();
-    const env = { DB_USER_WEB: 'qauth_web', DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db' };
+    const env = {
+      DB_USER_WEB: 'qauth_web',
+      DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
+    };
     await expect(runDatabaseUserGrants(argv(), env, io)).resolves.toBe(
       DATABASE_USER_GRANTS_EXIT.usage
     );
@@ -79,16 +92,22 @@ describe('runDatabaseUserGrants without a database', () => {
 
   it('prints the statements with --print, connecting nowhere', async () => {
     const { out, io } = capture();
-    await expect(runDatabaseUserGrants(argv('--print'), USERS, io)).resolves.toBe(
-      DATABASE_USER_GRANTS_EXIT.done
+    await expect(
+      runDatabaseUserGrants(argv('--print'), USERS, io)
+    ).resolves.toBe(DATABASE_USER_GRANTS_EXIT.done);
+    expect(out[0]).toBe(
+      'REVOKE ALL ON ALL TABLES IN SCHEMA "public" FROM "qauth_web";'
     );
-    expect(out[0]).toBe('REVOKE ALL ON ALL TABLES IN SCHEMA "public" FROM "qauth_web";');
     expect(out).toContain(
       'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "realm_keys" TO "qauth_signer";'
     );
-    expect(out.filter((line) => line.includes('"realm_keys"') && line.startsWith('GRANT'))).toEqual(
-      ['GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "realm_keys" TO "qauth_signer";']
-    );
+    expect(
+      out.filter(
+        (line) => line.includes('"realm_keys"') && line.startsWith('GRANT')
+      )
+    ).toEqual([
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "realm_keys" TO "qauth_signer";',
+    ]);
     for (const line of out) expect(line).toMatch(/^(REVOKE|GRANT) .*;$/);
   });
 
@@ -110,11 +129,13 @@ describe('runDatabaseUserGrants without a database', () => {
     await expect(runDatabaseUserGrants(argv(), env, apply.io)).resolves.toBe(
       DATABASE_USER_GRANTS_EXIT.cannotRun
     );
-    expect(apply.err.at(-1)).toMatch(/^Cannot apply the grants: .*Nothing was changed\.$/);
-    const check = capture();
-    await expect(runDatabaseUserGrants(argv('--check'), env, check.io)).resolves.toBe(
-      DATABASE_USER_GRANTS_EXIT.cannotRun
+    expect(apply.err.at(-1)).toMatch(
+      /^Cannot apply the grants: .*Nothing was changed\.$/
     );
+    const check = capture();
+    await expect(
+      runDatabaseUserGrants(argv('--check'), env, check.io)
+    ).resolves.toBe(DATABASE_USER_GRANTS_EXIT.cannotRun);
     expect(check.err.at(-1)).toMatch(/^Cannot check the grants: /);
   });
 });

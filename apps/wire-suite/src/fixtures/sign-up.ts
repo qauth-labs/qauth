@@ -9,7 +9,11 @@ import {
 } from '../helpers/interaction';
 import { waitForMailedCode } from '../helpers/mail';
 import { followRedirects } from '../helpers/redirects';
-import { type AuthorizationRequest, authorizationRequest, authorizeAs } from './authorization';
+import {
+  type AuthorizationRequest,
+  authorizationRequest,
+  authorizeAs,
+} from './authorization';
 import { CLI_CLIENT_ID, CLI_REDIRECT_URI } from './clients';
 import { newUser, type WireUser } from './users';
 
@@ -48,7 +52,9 @@ export async function openSignUp(): Promise<OpenInteraction> {
   const browser = new Browser();
   const request = signUpRequest();
   const { stoppedAt, hops } = await followRedirects(browser.jar, request.url, {
-    stopAt: (url) => interactionIdOf(url) !== undefined || url.href.startsWith(request.redirectUri),
+    stopAt: (url) =>
+      interactionIdOf(url) !== undefined ||
+      url.href.startsWith(request.redirectUri),
   });
   const id = stoppedAt === undefined ? undefined : interactionIdOf(stoppedAt);
   if (stoppedAt === undefined || id === undefined) {
@@ -73,7 +79,10 @@ export async function signUpAtNewPassword(
   let open = await openSignUp();
   for (const [step, fields] of [
     [STEPS.identifier, async () => ({ login_hint: email })],
-    [STEPS.emailCode, async () => ({ otp: await waitForMailedCode(mailUrl, email) })],
+    [
+      STEPS.emailCode,
+      async () => ({ otp: await waitForMailedCode(mailUrl, email) }),
+    ],
   ] as const) {
     if (open.view.step !== step) {
       throw new Error(`the sign-up shows ${open.view.step}, expected ${step}`);
@@ -86,12 +95,16 @@ export async function signUpAtNewPassword(
       await fields()
     );
     if (answered.result !== 'step') {
-      throw new Error(`the sign-up left at ${step}, for ${answered.location.href}`);
+      throw new Error(
+        `the sign-up left at ${step}, for ${answered.location.href}`
+      );
     }
     open = { ...open, view: answered.interaction };
   }
   if (open.view.step !== STEPS.newPassword) {
-    throw new Error(`the sign-up shows ${open.view.step}, expected ${STEPS.newPassword}`);
+    throw new Error(
+      `the sign-up shows ${open.view.step}, expected ${STEPS.newPassword}`
+    );
   }
   return open;
 }
@@ -102,10 +115,14 @@ export async function signUp(
   user: WireUser = newUser()
 ): Promise<{ user: WireUser; response: AuthorizationResponse }> {
   const request = signUpRequest();
-  const response = await new Browser().authorize(request.url, request.redirectUri, {
-    credentials: user,
-    mailedCode: () => waitForMailedCode(mailUrl, user.email),
-  });
+  const response = await new Browser().authorize(
+    request.url,
+    request.redirectUri,
+    {
+      credentials: user,
+      mailedCode: () => waitForMailedCode(mailUrl, user.email),
+    }
+  );
   if (!response.params.get('code')) {
     throw new Error(`the sign-up returned no code: ${response.url.href}`);
   }
@@ -132,7 +149,9 @@ export async function signUpRunAccount(): Promise<WireUser> {
     authorizationRequest()
   );
   if (!allowed.params.get('code')) {
-    throw new Error(`the first authorization returned no code: ${allowed.url.href}`);
+    throw new Error(
+      `the first authorization returned no code: ${allowed.url.href}`
+    );
   }
   return user;
 }

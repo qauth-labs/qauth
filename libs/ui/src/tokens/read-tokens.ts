@@ -52,7 +52,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function toOklch(value: unknown, path: string): Oklch {
   const v = value as DtcgColor;
-  if (!isRecord(value) || v.colorSpace !== 'oklch' || v.components?.length !== 3) {
+  if (
+    !isRecord(value) ||
+    v.colorSpace !== 'oklch' ||
+    v.components?.length !== 3
+  ) {
     throw new Error(
       `Token ${path}: a colour must be { colorSpace: "oklch", components: [L, C, H] }`
     );
@@ -61,8 +65,12 @@ function toOklch(value: unknown, path: string): Oklch {
   const alpha = v.alpha ?? 1;
   // A DTCG "none" component or a string would turn into NaN, and NaN passes every comparison
   // the contrast check makes, so only finite numbers are taken.
-  if (![l, c, h, alpha].every((n) => typeof n === 'number' && Number.isFinite(n))) {
-    throw new Error(`Token ${path}: colour components and alpha must be finite numbers`);
+  if (
+    ![l, c, h, alpha].every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    throw new Error(
+      `Token ${path}: colour components and alpha must be finite numbers`
+    );
   }
   return { l, c, h, alpha };
 }
@@ -74,7 +82,10 @@ function walk(
   inheritedType: string | undefined,
   visit: (path: string[], type: string, token: Record<string, unknown>) => void
 ): void {
-  const type = typeof node['$type'] === 'string' ? (node['$type'] as string) : inheritedType;
+  const type =
+    typeof node['$type'] === 'string'
+      ? (node['$type'] as string)
+      : inheritedType;
   if ('$value' in node) {
     if (!type) throw new Error(`Token ${path.join('.')} has no $type`);
     visit(path, type, node);
@@ -95,10 +106,14 @@ function colorTokens(file: Record<string, unknown>): ColorToken[] {
     // Modes in the form Terrazzo reads: `$extensions.mode.{light,dark}`, light equal to `$value`.
     const mode = ext['mode'];
     if (!isRecord(mode) || !('dark' in mode)) {
-      throw new Error(`Colour token ${dotted} has no dark value under $extensions.mode.dark`);
+      throw new Error(
+        `Colour token ${dotted} has no dark value under $extensions.mode.dark`
+      );
     }
     if (JSON.stringify(mode['light']) !== JSON.stringify(token['$value'])) {
-      throw new Error(`Colour token ${dotted}: $extensions.mode.light must equal $value`);
+      throw new Error(
+        `Colour token ${dotted}: $extensions.mode.light must equal $value`
+      );
     }
     const own = ext[EXT];
     const contrast =
@@ -126,7 +141,11 @@ function colorTokens(file: Record<string, unknown>): ColorToken[] {
  * Tailwind has one, so a Tailwind app's utilities (`font-sans`, `text-sm`, `rounded-control`,
  * `ease-standard`) read the same variable as a plain stylesheet does.
  */
-const STATIC_GROUPS: { prefix: string; cssPrefix: string; tailwind: boolean }[] = [
+const STATIC_GROUPS: {
+  prefix: string;
+  cssPrefix: string;
+  tailwind: boolean;
+}[] = [
   { prefix: 'font.family.', cssPrefix: '--font-', tailwind: true },
   { prefix: 'font.weight.', cssPrefix: '--font-weight-', tailwind: true },
   { prefix: 'font.size.', cssPrefix: '--text-', tailwind: true },
@@ -141,8 +160,16 @@ function cssValue(type: string, value: unknown, path: string): string {
   switch (type) {
     case 'fontFamily': {
       const names = Array.isArray(value) ? value : [value];
-      const generic = new Set(['serif', 'sans-serif', 'monospace', 'system-ui', 'cursive']);
-      return names.map((n: string) => (generic.has(n) ? n : `'${n}'`)).join(', ');
+      const generic = new Set([
+        'serif',
+        'sans-serif',
+        'monospace',
+        'system-ui',
+        'cursive',
+      ]);
+      return names
+        .map((n: string) => (generic.has(n) ? n : `'${n}'`))
+        .join(', ');
     }
     case 'fontWeight':
     case 'number':
@@ -197,7 +224,10 @@ export const STATIC_TOKENS: readonly StaticToken[] = staticTokens(
 );
 
 /** Reads the token file given (for tests that alter a value); the exports above read the real one. */
-export function readTokens(file: unknown): { colors: ColorToken[]; statics: StaticToken[] } {
+export function readTokens(file: unknown): {
+  colors: ColorToken[];
+  statics: StaticToken[];
+} {
   if (!isRecord(file)) throw new Error('A token file is a JSON object');
   return { colors: colorTokens(file), statics: staticTokens(file) };
 }
@@ -229,7 +259,8 @@ export interface ContrastFailure {
 export function contrastFailures(
   colors: readonly ColorToken[],
   modes: readonly ColorMode[] = ['light', 'dark'],
-  valueOf: (token: ColorToken, mode: ColorMode) => Rgb = (token, mode) => oklchToRgb(token[mode])
+  valueOf: (token: ColorToken, mode: ColorMode) => Rgb = (token, mode) =>
+    oklchToRgb(token[mode])
 ): ContrastFailure[] {
   const byPath = new Map(colors.map((t) => [t.path, t]));
   const failures: ContrastFailure[] = [];
@@ -239,15 +270,25 @@ export function contrastFailures(
         for (const bgPath of rule.on) {
           const bg = byPath.get(bgPath);
           if (!bg)
-            throw new Error(`Token ${fg.path}: contrast background ${bgPath} does not exist`);
+            throw new Error(
+              `Token ${fg.path}: contrast background ${bgPath} does not exist`
+            );
           const background = valueOf(bg, mode);
           if (background.alpha < 1) {
             // A see-through background's contrast depends on what lies under it.
-            throw new Error(`Token ${fg.path}: contrast background ${bgPath} is translucent`);
+            throw new Error(
+              `Token ${fg.path}: contrast background ${bgPath} is translucent`
+            );
           }
           const ratio = contrastRatio(valueOf(fg, mode), background);
           if (!(ratio >= rule.min)) {
-            failures.push({ mode, foreground: fg.path, background: bgPath, ratio, min: rule.min });
+            failures.push({
+              mode,
+              foreground: fg.path,
+              background: bgPath,
+              ratio,
+              min: rule.min,
+            });
           }
         }
       }

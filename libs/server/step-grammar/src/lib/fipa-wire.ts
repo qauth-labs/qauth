@@ -2,7 +2,12 @@ import type { JsonSchema } from '@qauth-labs/shared-interaction-contract';
 
 import { MAX_INTERACTION_TYPES_SUPPORTED } from './fipa-mapper';
 import { toJsonSchemaPart } from './json-schema';
-import { FIPA_STEP_NAMES, type FipaStepName, grammarStep, STEP_URNS } from './steps';
+import {
+  FIPA_STEP_NAMES,
+  type FipaStepName,
+  grammarStep,
+  STEP_URNS,
+} from './steps';
 
 /**
  * The wire of the authorization challenge endpoint as one JSON Schema (#717,
@@ -17,7 +22,8 @@ import { FIPA_STEP_NAMES, type FipaStepName, grammarStep, STEP_URNS } from './st
  */
 
 /** Where the published copy lives, from the repository root. */
-export const FIPA_WIRE_PATH = 'apps/docs-site/public/first-party/v1-rc.0/wire.json';
+export const FIPA_WIRE_PATH =
+  'apps/docs-site/public/first-party/v1-rc.0/wire.json';
 
 /** The errors that end a request for good, beside the ones with a definition of their own. */
 const REFUSALS = [
@@ -56,8 +62,13 @@ const closed = (
 
 /** The client authentication every request carries. */
 const CLIENT_AUTHENTICATION: Record<string, JsonSchema> = {
-  client_id: text(2048, 'The client’s id. Optional: the assertion names it too.'),
-  client_assertion_type: { const: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' },
+  client_id: text(
+    2048,
+    'The client’s id. Optional: the assertion names it too.'
+  ),
+  client_assertion_type: {
+    const: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+  },
   client_assertion: text(
     8192,
     'A JWT the client signs for this one request; `clientAssertion` holds its claims.'
@@ -70,7 +81,8 @@ const AUTH_SESSION: JsonSchema = {
   description: 'The handle of the next round. It is good for one request.',
 };
 
-const definitionOf = (kind: 'params' | 'answer', name: FipaStepName) => `${name}_${kind}`;
+const definitionOf = (kind: 'params' | 'answer', name: FipaStepName) =>
+  `${name}_${kind}`;
 
 /** The request that answers step `name` on a later round. */
 function continueRequest(name: FipaStepName): JsonSchema {
@@ -83,11 +95,19 @@ function continueRequest(name: FipaStepName): JsonSchema {
     `Answers the step \`${name}\`.`,
     {
       ...CLIENT_AUTHENTICATION,
-      auth_session: { ...AUTH_SESSION, description: 'The handle of the last answer.' },
+      auth_session: {
+        ...AUTH_SESSION,
+        description: 'The handle of the last answer.',
+      },
       qauth_interaction_type: { const: STEP_URNS[name] },
       ...fields,
     },
-    ['client_id', ...Object.keys(fields).filter((field) => !answer.required?.includes(field))]
+    [
+      'client_id',
+      ...Object.keys(fields).filter(
+        (field) => !answer.required?.includes(field)
+      ),
+    ]
   );
 }
 
@@ -102,7 +122,10 @@ function errorRule(name: FipaStepName): JsonSchema {
     },
     then: {
       type: 'object',
-      properties: { qauth_interaction_error: errors.length === 0 ? false : { enum: [...errors] } },
+      properties: {
+        qauth_interaction_error:
+          errors.length === 0 ? false : { enum: [...errors] },
+      },
     },
   };
 }
@@ -113,7 +136,12 @@ function paramsRule(name: FipaStepName): JsonSchema {
   return {
     if: {
       type: 'object',
-      properties: { qauth_interaction_types_offered: { type: 'array', contains: { const: urn } } },
+      properties: {
+        qauth_interaction_types_offered: {
+          type: 'array',
+          contains: { const: urn },
+        },
+      },
       required: ['qauth_interaction_types_offered'],
     },
     then: {
@@ -147,9 +175,16 @@ export function fipaWireSchema(): JsonSchema {
       properties: {
         iss: text(2048, 'The client’s id.'),
         sub: text(2048, 'The client’s id again.'),
-        aud: { type: 'string', format: 'uri', description: 'The issuer, as the only audience.' },
+        aud: {
+          type: 'string',
+          format: 'uri',
+          description: 'The issuer, as the only audience.',
+        },
         iat: { type: 'integer', description: 'Now, in Unix seconds.' },
-        exp: { type: 'integer', description: 'At most 60 seconds after `iat`.' },
+        exp: {
+          type: 'integer',
+          description: 'At most 60 seconds after `iat`.',
+        },
         jti: text(256, 'Fresh and unpredictable for every request.'),
         qauth_end_user_ip: text(
           45,
@@ -171,15 +206,27 @@ export function fipaWireSchema(): JsonSchema {
           description: 'BASE64URL(SHA256(code_verifier)), RFC 7636 §4.2.',
         },
         code_challenge_method: { const: 'S256' },
-        scope: text(2048, 'Space-separated. With `openid`, the token response has an ID token.'),
-        resource: text(2048, 'The API the access token is for: an absolute URI, no fragment.'),
+        scope: text(
+          2048,
+          'Space-separated. With `openid`, the token response has an ID token.'
+        ),
+        resource: text(
+          2048,
+          'The API the access token is for: an absolute URI, no fragment.'
+        ),
         nonce: text(2048, 'Comes back in the ID token.'),
         state: text(2048, 'Bound to the code, and never sent back.'),
         login_hint: text(254, 'The user’s email address.'),
         max_age: { type: 'string', pattern: '^[0-9]{1,9}$' },
-        acr_values: text(2048, 'Refused with `unmet_authentication_requirements`.'),
+        acr_values: text(
+          2048,
+          'Refused with `unmet_authentication_requirements`.'
+        ),
         prompt: text(256, '`create`, `login`, `consent` or `none`.'),
-        redirect_uri: text(2048, 'Registered, for the browser leg. It binds the code.'),
+        redirect_uri: text(
+          2048,
+          'Registered, for the browser leg. It binds the code.'
+        ),
         interaction_types_supported: text(
           1024,
           `The step names the app can show, comma-separated, at most ${MAX_INTERACTION_TYPES_SUPPORTED}. Without it, every answer is \`redirect_to_web\`.`
@@ -196,9 +243,11 @@ export function fipaWireSchema(): JsonSchema {
       ],
       not: {
         type: 'object',
-        anyOf: ['auth_session', 'dpop_jkt', 'request', 'request_uri'].map((name) => ({
-          required: [name],
-        })),
+        anyOf: ['auth_session', 'dpop_jkt', 'request', 'request_uri'].map(
+          (name) => ({
+            required: [name],
+          })
+        ),
       },
       additionalProperties: { type: 'string', maxLength: 16_384 },
     },
@@ -212,10 +261,13 @@ export function fipaWireSchema(): JsonSchema {
         'A request, as the JSON object of its form fields: `POST`, `application/x-www-form-urlencoded`, at most 16 KiB.',
       oneOf: [ref('startRequest'), ref('continueRequest')],
     },
-    authorizationCode: closed('`200`: the sign-in is done. Redeem the code within 60 seconds.', {
-      authorization_code: text(2048, 'Good for one token request.'),
-      iss,
-    }),
+    authorizationCode: closed(
+      '`200`: the sign-in is done. Redeem the code within 60 seconds.',
+      {
+        authorization_code: text(2048, 'Good for one token request.'),
+        iss,
+      }
+    ),
     insufficientAuthorization: {
       ...closed(
         '`403`: the next step, or the same one again with `qauth_interaction_error`.',
@@ -230,24 +282,36 @@ export function fipaWireSchema(): JsonSchema {
             minItems: 1,
             maxItems: urns.length,
             uniqueItems: true,
-            description: 'Every step that may be answered next; the first is the required one.',
+            description:
+              'Every step that may be answered next; the first is the required one.',
           },
           qauth_interaction_params: {
             type: 'object',
-            description: 'What the screen of each offered step needs, by step name.',
+            description:
+              'What the screen of each offered step needs, by step name.',
             properties: Object.fromEntries(
-              FIPA_STEP_NAMES.map((name) => [STEP_URNS[name], ref(definitionOf('params', name))])
+              FIPA_STEP_NAMES.map((name) => [
+                STEP_URNS[name],
+                ref(definitionOf('params', name)),
+              ])
             ),
             additionalProperties: false,
           },
           qauth_interaction_error: {
-            enum: [...new Set(FIPA_STEP_NAMES.flatMap((name) => [...grammarStep(name).errors]))],
+            enum: [
+              ...new Set(
+                FIPA_STEP_NAMES.flatMap((name) => [...grammarStep(name).errors])
+              ),
+            ],
             description: 'Why the last answer was refused.',
           },
         },
         ['qauth_interaction_error']
       ),
-      allOf: FIPA_STEP_NAMES.flatMap((name) => [errorRule(name), paramsRule(name)]),
+      allOf: FIPA_STEP_NAMES.flatMap((name) => [
+        errorRule(name),
+        paramsRule(name),
+      ]),
     },
     redirectToWeb: closed(
       '`403`: the sign-in goes on in the system browser, as a new authorization request with `prompt=login`.',
@@ -259,7 +323,11 @@ export function fipaWireSchema(): JsonSchema {
     }),
     temporarilyUnavailable: closed(
       '`429` for a throttle, `503` for an outage, both with `Retry-After` in seconds. A `429` that used the handle up carries the next one; a later round’s `429` without one leaves the handle good. A `503` never carries one, and may have ended the sign-in: start another one.',
-      { error: { const: 'temporarily_unavailable' }, iss, auth_session: AUTH_SESSION },
+      {
+        error: { const: 'temporarily_unavailable' },
+        iss,
+        auth_session: AUTH_SESSION,
+      },
       ['auth_session']
     ),
     serverError: closed(
@@ -285,8 +353,12 @@ export function fipaWireSchema(): JsonSchema {
     },
   };
   for (const name of FIPA_STEP_NAMES) {
-    definitions[definitionOf('params', name)] = toJsonSchemaPart(grammarStep(name).params);
-    definitions[definitionOf('answer', name)] = toJsonSchemaPart(grammarStep(name).answer);
+    definitions[definitionOf('params', name)] = toJsonSchemaPart(
+      grammarStep(name).params
+    );
+    definitions[definitionOf('answer', name)] = toJsonSchemaPart(
+      grammarStep(name).answer
+    );
   }
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

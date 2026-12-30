@@ -10,7 +10,8 @@ export const Route = createFileRoute('/auth/logout')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { answerSignInRoute } = await import('../../server/sign-in-routes');
+        const { answerSignInRoute } =
+          await import('../../server/sign-in-routes');
         return answerSignInRoute('logout', request);
       },
     },

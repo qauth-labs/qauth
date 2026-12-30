@@ -10,7 +10,10 @@ import {
 } from './realm-host';
 
 /** The reason `normaliseRealmHost` gives for refusing `input`. */
-function reasonFor(input: string, kind?: RealmHostKind): InvalidRealmHostReason {
+function reasonFor(
+  input: string,
+  kind?: RealmHostKind
+): InvalidRealmHostReason {
   try {
     normaliseRealmHost(input, kind);
   } catch (error) {
@@ -41,13 +44,19 @@ describe('normaliseRealmHost', () => {
     });
 
     it('converts an internationalised name to punycode', () => {
-      expect(normaliseRealmHost('bücher.example')).toBe('xn--bcher-kva.example');
-      expect(normaliseRealmHost('BÜCHER.example')).toBe('xn--bcher-kva.example');
+      expect(normaliseRealmHost('bücher.example')).toBe(
+        'xn--bcher-kva.example'
+      );
+      expect(normaliseRealmHost('BÜCHER.example')).toBe(
+        'xn--bcher-kva.example'
+      );
       expect(normaliseRealmHost('münchen.de')).toBe('xn--mnchen-3ya.de');
     });
 
     it('leaves a name that is already punycode as it is', () => {
-      expect(normaliseRealmHost('xn--bcher-kva.example')).toBe('xn--bcher-kva.example');
+      expect(normaliseRealmHost('xn--bcher-kva.example')).toBe(
+        'xn--bcher-kva.example'
+      );
     });
 
     it('maps full-width characters and the ideographic full stop (UTS #46)', () => {
@@ -56,14 +65,22 @@ describe('normaliseRealmHost', () => {
     });
 
     it('drops the port', () => {
-      expect(normaliseRealmHost('auth.example.com:8443')).toBe('auth.example.com');
-      expect(normaliseRealmHost('auth.example.com:443')).toBe('auth.example.com');
-      expect(normaliseRealmHost('auth-server:3000', 'endpoint')).toBe('auth-server');
+      expect(normaliseRealmHost('auth.example.com:8443')).toBe(
+        'auth.example.com'
+      );
+      expect(normaliseRealmHost('auth.example.com:443')).toBe(
+        'auth.example.com'
+      );
+      expect(normaliseRealmHost('auth-server:3000', 'endpoint')).toBe(
+        'auth-server'
+      );
     });
 
     it('drops a trailing dot', () => {
       expect(normaliseRealmHost('auth.example.com.')).toBe('auth.example.com');
-      expect(normaliseRealmHost('auth.example.com.:8443')).toBe('auth.example.com');
+      expect(normaliseRealmHost('auth.example.com.:8443')).toBe(
+        'auth.example.com'
+      );
       expect(normaliseRealmHost('auth.example.com。')).toBe('auth.example.com');
     });
 
@@ -75,9 +92,9 @@ describe('normaliseRealmHost', () => {
         'auth.example.com.',
         'Auth.Example.Com.:443',
       ];
-      expect(new Set(spellings.map((host) => normaliseRealmHost(host)))).toEqual(
-        new Set(['auth.example.com'])
-      );
+      expect(
+        new Set(spellings.map((host) => normaliseRealmHost(host)))
+      ).toEqual(new Set(['auth.example.com']));
     });
 
     it('keeps single-label names and container service names', () => {
@@ -87,7 +104,11 @@ describe('normaliseRealmHost', () => {
     });
 
     it('is idempotent', () => {
-      for (const host of ['Bücher.example.', 'AUTH.example.com:8443', '[0:0::1]:80']) {
+      for (const host of [
+        'Bücher.example.',
+        'AUTH.example.com:8443',
+        '[0:0::1]:80',
+      ]) {
         const once = normaliseRealmHost(host);
         expect(normaliseRealmHost(once)).toBe(once);
       }
@@ -111,8 +132,12 @@ describe('normaliseRealmHost', () => {
     });
 
     it('accepts an IP literal as an endpoint host, in its canonical form', () => {
-      expect(normaliseRealmHost('192.0.2.10:3000', 'endpoint')).toBe('192.0.2.10');
-      expect(normaliseRealmHost('[2001:DB8:0:0::1]:8443', 'endpoint')).toBe('[2001:db8::1]');
+      expect(normaliseRealmHost('192.0.2.10:3000', 'endpoint')).toBe(
+        '192.0.2.10'
+      );
+      expect(normaliseRealmHost('[2001:DB8:0:0::1]:8443', 'endpoint')).toBe(
+        '[2001:db8::1]'
+      );
     });
 
     it('accepts an IP literal for a lookup, where the kind is not known', () => {

@@ -28,7 +28,10 @@ import { computeKekRef } from './kek-sources';
 import type { WrappedSignerKey } from './signer-key-store';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
-const OPERATOR = { kind: 'break_glass', operatingSystemUser: 'qauth-ops' } as const;
+const OPERATOR = {
+  kind: 'break_glass',
+  operatingSystemUser: 'qauth-ops',
+} as const;
 const REF_A = computeKekRef(Buffer.from(KEK_A, 'base64'));
 const REF_B = computeKekRef(Buffer.from(KEK_B, 'base64'));
 const KEK_C = testKek(0xc3);
@@ -51,7 +54,8 @@ interface Row extends WrappedSignerKey {
 function memoryStore() {
   const rows: Row[] = [];
   const transactions: Tx[] = [];
-  const writes: { readonly kid: string; readonly change: WrappedDekChange }[] = [];
+  const writes: { readonly kid: string; readonly change: WrappedDekChange }[] =
+    [];
   let next = 0;
   const store: KekRewrapStore<Tx> = {
     async transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
@@ -61,20 +65,26 @@ function memoryStore() {
     },
     async countByKekRef() {
       const counts = new Map<string, number>();
-      for (const row of rows) counts.set(row.kekRef, (counts.get(row.kekRef) ?? 0) + 1);
+      for (const row of rows)
+        counts.set(row.kekRef, (counts.get(row.kekRef) ?? 0) + 1);
       return [...counts]
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([kekRef, count]) => ({ kekRef, rows: count }));
     },
     async listByKekRef(kekRef, afterId, limit) {
       return rows
-        .filter((row) => row.kekRef === kekRef && (afterId === null || row.id > afterId))
+        .filter(
+          (row) =>
+            row.kekRef === kekRef && (afterId === null || row.id > afterId)
+        )
         .sort((a, b) => (a.id < b.id ? -1 : 1))
         .slice(0, limit)
         .map(({ id, realmId, kid }) => ({ id, realmId, kid }));
     },
     async getWrappedKey(realmId, kid) {
-      const row = rows.find((each) => each.realmId === realmId && each.kid === kid);
+      const row = rows.find(
+        (each) => each.realmId === realmId && each.kid === kid
+      );
       return row === undefined ? undefined : { ...row };
     },
     async replaceWrappedDek(realmId, kid, change) {
@@ -124,7 +134,9 @@ function memoryStore() {
 /** An approval of `kek.rotate` that records each use, and resolves unless told to refuse. */
 function approval(
   overrides: Partial<ApprovedOperation<KekRotateOperation, Tx>> = {}
-): ApprovedOperation<KekRotateOperation, Tx> & { consume: ReturnType<typeof vi.fn> } {
+): ApprovedOperation<KekRotateOperation, Tx> & {
+  consume: ReturnType<typeof vi.fn>;
+} {
   return {
     id: randomUUID(),
     operation: KEK_ROTATE_OPERATION,
@@ -132,7 +144,9 @@ function approval(
     nonce: newOperationNonce(),
     consume: vi.fn(async () => undefined),
     ...overrides,
-  } as ApprovedOperation<KekRotateOperation, Tx> & { consume: ReturnType<typeof vi.fn> };
+  } as ApprovedOperation<KekRotateOperation, Tx> & {
+    consume: ReturnType<typeof vi.fn>;
+  };
 }
 
 const oldNode = () => localProvider({ KEK: KEK_A });
@@ -162,7 +176,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
   it('moves every data key from the old KEK to the new one, and the material stays as it was', async () => {
     const w = await world(7);
     const before = w.rows.map((row) => ({ ...row }));
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
 
     const report = await rewrap.rewrapAll({
       from: REF_A,
@@ -182,14 +199,18 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       failures: [],
       complete: true,
     });
-    expect(report.kekRefs).toEqual([{ kekRef: REF_B, rows: 7, current: true, opens: true }]);
+    expect(report.kekRefs).toEqual([
+      { kekRef: REF_B, rows: 7, current: true, opens: true },
+    ]);
     for (const [index, row] of w.rows.entries()) {
       expect(row.kekRef).toBe(REF_B);
       // Only the wrapped data key changed.
       expect(row.ciphertext).toEqual(defined(before[index]).ciphertext);
       expect(row.iv).toEqual(defined(before[index]).iv);
       expect(row.aadVersion).toBe(defined(before[index]).aadVersion);
-      expect(row.wrappedDek.equals(defined(before[index]).wrappedDek)).toBe(false);
+      expect(row.wrappedDek.equals(defined(before[index]).wrappedDek)).toBe(
+        false
+      );
       // The new KEK alone opens it, and the old one no longer does.
       expect(await opensWith(newNode(), row)).toBe(true);
       expect(await opensWith(oldNode(), row)).toBe(false);
@@ -201,7 +222,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
   it('consumes the approval for the digest of exactly this rotation, with the audit row, before any key moves', async () => {
     const w = await world(2);
     const given = approval();
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
     const kekRefsAtConsume: string[] = [];
     given.consume.mockImplementation(async () => {
       kekRefsAtConsume.push(...w.rows.map((row) => row.kekRef));
@@ -215,7 +239,12 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     });
 
     const expected = operationDigest(
-      kekRotationOperation({ from: REF_A, to: REF_B, requester: OPERATOR, nonce: given.nonce })
+      kekRotationOperation({
+        from: REF_A,
+        to: REF_B,
+        requester: OPERATOR,
+        nonce: given.nonce,
+      })
     );
     expect(given.consume).toHaveBeenCalledTimes(1);
     const [digest, tx] = given.consume.mock.calls[0] as [Buffer, Tx];
@@ -238,13 +267,21 @@ describe('KEK rotation: re-wrapping every stored key', () => {
 
   it('moves nothing when the approval refuses, and passes a fault of consume on as it is', async () => {
     const w = await world(2);
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
     const refusing = approval();
     refusing.consume.mockRejectedValue(
       new OperationApprovalError('refused', 'approved for another digest')
     );
     const refused = await rewrap
-      .rewrapAll({ from: REF_A, to: REF_B, approval: refusing, onAudit: w.onAudit })
+      .rewrapAll({
+        from: REF_A,
+        to: REF_B,
+        approval: refusing,
+        onAudit: w.onAudit,
+      })
       .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(OperationApprovalError);
     expect(refused).toMatchObject({ reason: 'refused' });
@@ -253,7 +290,12 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const failing = approval();
     failing.consume.mockRejectedValue(fault);
     await expect(
-      rewrap.rewrapAll({ from: REF_A, to: REF_B, approval: failing, onAudit: w.onAudit })
+      rewrap.rewrapAll({
+        from: REF_A,
+        to: REF_B,
+        approval: failing,
+        onAudit: w.onAudit,
+      })
     ).rejects.toBe(fault);
 
     expect(w.onAudit).not.toHaveBeenCalled();
@@ -263,7 +305,11 @@ describe('KEK rotation: re-wrapping every stored key', () => {
 
   it.each([
     ['no approval', undefined, 'missing'],
-    ['an approval of another operation', { operation: 'keys.rotate' }, 'other_operation'],
+    [
+      'an approval of another operation',
+      { operation: 'keys.rotate' },
+      'other_operation',
+    ],
     ['an approval without a nonce', { nonce: 'short' }, 'malformed'],
   ])('refuses %s before anything is read', async (_name, overrides, reason) => {
     const w = await world(1);
@@ -272,10 +318,16 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const health = vi.fn(() => base.health());
     const kekProvider: KekProvider = { ...base, health };
     const rewrap = createKekRewrap({ store: w.store, kekProvider });
-    const given = overrides === undefined ? undefined : approval(overrides as never);
+    const given =
+      overrides === undefined ? undefined : approval(overrides as never);
 
     const error = await rewrap
-      .rewrapAll({ from: REF_A, to: REF_B, approval: given as never, onAudit: w.onAudit })
+      .rewrapAll({
+        from: REF_A,
+        to: REF_B,
+        approval: given as never,
+        onAudit: w.onAudit,
+      })
       .catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(OperationApprovalError);
@@ -285,7 +337,11 @@ describe('KEK rotation: re-wrapping every stored key', () => {
 
   it.each([
     ['an empty reference', { from: '', to: REF_B }, 'INVALID_KEK_REF'],
-    ['a reference with a control character', { from: `${REF_A}\n`, to: REF_B }, 'INVALID_KEK_REF'],
+    [
+      'a reference with a control character',
+      { from: `${REF_A}\n`, to: REF_B },
+      'INVALID_KEK_REF',
+    ],
     ['the same reference twice', { from: REF_B, to: REF_B }, 'SAME_KEK_REF'],
     [
       'a target that is not the KEK the node wraps under',
@@ -295,7 +351,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
   ])('refuses %s with the approval unused', async (_name, refs, reason) => {
     const w = await world(1);
     const given = approval();
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
 
     const error = await rewrap
       .rewrapAll({ ...refs, approval: given, onAudit: w.onAudit })
@@ -314,11 +373,19 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const rewrap = createKekRewrap({ store: w.store, kekProvider: newNode() });
 
     const error = await rewrap
-      .rewrapAll({ from: REF_A, to: REF_B, approval: given, onAudit: w.onAudit })
+      .rewrapAll({
+        from: REF_A,
+        to: REF_B,
+        approval: given,
+        onAudit: w.onAudit,
+      })
       .catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(KekRewrapRefusedError);
-    expect(error).toMatchObject({ reason: 'FROM_KEK_NOT_HELD', statusCode: 409 });
+    expect(error).toMatchObject({
+      reason: 'FROM_KEK_NOT_HELD',
+      statusCode: 409,
+    });
     expect((error as Error).message).toContain('KEK_PREVIOUS');
     expect(given.consume).not.toHaveBeenCalled();
   });
@@ -336,7 +403,12 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       });
 
       const error = await rewrap
-        .rewrapAll({ from: REF_A, to: REF_B, approval: approval(), onAudit: w.onAudit })
+        .rewrapAll({
+          from: REF_A,
+          to: REF_B,
+          approval: approval(),
+          onAudit: w.onAudit,
+        })
         .catch((caught: unknown) => caught);
 
       expect(error).toMatchObject({ reason: 'FROM_KEK_NOT_HELD' });
@@ -349,7 +421,11 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const w = await world(1);
     const down: KekProvider = {
       ...rotatingNode(),
-      health: async () => ({ ok: false, provider: 'test', reason: 'backend down' }),
+      health: async () => ({
+        ok: false,
+        provider: 'test',
+        reason: 'backend down',
+      }),
     };
     await expect(
       createKekRewrap({ store: w.store, kekProvider: down }).rewrapAll({
@@ -377,7 +453,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
 
   it('resumes where a stopped run left off, and a second run moves what is left', async () => {
     const w = await world(6);
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
     const stop = new Error('killed');
     let seen = 0;
 
@@ -393,7 +472,14 @@ describe('KEK rotation: re-wrapping every stored key', () => {
         },
       })
     ).rejects.toBe(stop);
-    expect(w.rows.map((row) => row.kekRef)).toEqual([REF_B, REF_B, REF_A, REF_A, REF_A, REF_A]);
+    expect(w.rows.map((row) => row.kekRef)).toEqual([
+      REF_B,
+      REF_B,
+      REF_A,
+      REF_A,
+      REF_A,
+      REF_A,
+    ]);
 
     const again = await rewrap.rewrapAll({
       from: REF_A,
@@ -401,7 +487,12 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       approval: approval(),
       onAudit: w.onAudit,
     });
-    expect(again).toMatchObject({ rows: 4, rewrapped: 4, moved: 0, complete: true });
+    expect(again).toMatchObject({
+      rows: 4,
+      rewrapped: 4,
+      moved: 0,
+      complete: true,
+    });
     expect(w.rows.every((row) => row.kekRef === REF_B)).toBe(true);
 
     // A third run finds nothing to move, and says the rotation is complete.
@@ -417,7 +508,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
   it('stops between two keys when the signal is aborted', async () => {
     const w = await world(4);
     const controller = new AbortController();
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
 
     await expect(
       rewrap.rewrapAll({
@@ -434,7 +528,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
 
   it('counts a key another writer moved first, and writes over nothing', async () => {
     const w = await world(3);
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
     const progress: KekRewrapProgress[] = [];
     const replace = w.store.replaceWrappedDek;
     // Another host moves the second key between this run's read and write.
@@ -471,7 +568,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const damaged = Buffer.from(defined(w.rows[1]).wrappedDek);
     damaged[damaged.length - 1] = (damaged[damaged.length - 1] ?? 0) ^ 0x01;
     w.rows[1] = { ...defined(w.rows[1]), wrappedDek: damaged };
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
 
     const report = await rewrap.rewrapAll({
       from: REF_A,
@@ -497,7 +597,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const w = await world(2);
     // A key wrapped under a third KEK, which this node holds neither as KEK nor as KEK_PREVIOUS.
     await w.add(localProvider({ KEK: KEK_C }), 'stranger');
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
 
     const report = await rewrap.rewrapAll({
       from: REF_A,
@@ -515,7 +618,12 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       opens: false,
       reason: 'KEK_UNKNOWN_REF',
     });
-    expect(report.kekRefs).toContainEqual({ kekRef: REF_B, rows: 2, current: true, opens: true });
+    expect(report.kekRefs).toContainEqual({
+      kekRef: REF_B,
+      rows: 2,
+      current: true,
+      opens: true,
+    });
   });
 
   it('is not complete when `from` names no stored key while keys remain under another KEK', async () => {
@@ -523,7 +631,10 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     // opens as its previous KEK. The run moves nothing and must not say the
     // old KEK can go.
     const w = await world(2);
-    const rewrap = createKekRewrap({ store: w.store, kekProvider: rotatingNode() });
+    const rewrap = createKekRewrap({
+      store: w.store,
+      kekProvider: rotatingNode(),
+    });
 
     const report = await rewrap.rewrapAll({
       from: REF_C,
@@ -532,8 +643,15 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       onAudit: w.onAudit,
     });
 
-    expect(report).toMatchObject({ rows: 0, rewrapped: 0, moved: 0, complete: false });
-    expect(report.kekRefs).toEqual([{ kekRef: REF_A, rows: 2, current: false, opens: true }]);
+    expect(report).toMatchObject({
+      rows: 0,
+      rewrapped: 0,
+      moved: 0,
+      complete: false,
+    });
+    expect(report.kekRefs).toEqual([
+      { kekRef: REF_A, rows: 2, current: false, opens: true },
+    ]);
   });
 
   it('stops when the provider starts to wrap under another KEK, keeping the keys moved so far', async () => {
@@ -545,7 +663,9 @@ describe('KEK rotation: re-wrapping every stored key', () => {
       name: base.name,
       health: () => base.health(),
       unwrap: (wrapped, aad, kekRef) =>
-        kekRef === REF_C ? other.unwrap(wrapped, aad, kekRef) : base.unwrap(wrapped, aad, kekRef),
+        kekRef === REF_C
+          ? other.unwrap(wrapped, aad, kekRef)
+          : base.unwrap(wrapped, aad, kekRef),
       wrap: (dek, aad) => {
         wraps += 1;
         return wraps === 1 ? base.wrap(dek, aad) : other.wrap(dek, aad);
@@ -554,7 +674,12 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     const rewrap = createKekRewrap({ store: w.store, kekProvider: changing });
 
     await expect(
-      rewrap.rewrapAll({ from: REF_A, to: REF_B, approval: approval(), onAudit: w.onAudit })
+      rewrap.rewrapAll({
+        from: REF_A,
+        to: REF_B,
+        approval: approval(),
+        onAudit: w.onAudit,
+      })
     ).rejects.toMatchObject({ reason: 'CURRENT_KEK_CHANGED' });
     expect(w.rows.map((row) => row.kekRef)).toEqual([REF_B, REF_A, REF_A]);
   });
@@ -576,7 +701,13 @@ describe('KEK rotation: counting the keys per KEK reference', () => {
       [
         { kekRef: REF_A, rows: 3, current: false, opens: true },
         { kekRef: REF_B, rows: 1, current: true, opens: true },
-        { kekRef: REF_C, rows: 1, current: false, opens: false, reason: 'KEK_UNKNOWN_REF' },
+        {
+          kekRef: REF_C,
+          rows: 1,
+          current: false,
+          opens: false,
+          reason: 'KEK_UNKNOWN_REF',
+        },
       ].sort((a, b) => (a.kekRef < b.kekRef ? -1 : 1))
     );
     expect(w.writes).toEqual([]);
@@ -585,10 +716,18 @@ describe('KEK rotation: counting the keys per KEK reference', () => {
 
   it('says nothing opens a reference none of whose keys can be read', async () => {
     const w = await world(1);
-    const store: KekRewrapStore<Tx> = { ...w.store, getWrappedKey: async () => undefined };
+    const store: KekRewrapStore<Tx> = {
+      ...w.store,
+      getWrappedKey: async () => undefined,
+    };
 
-    const census = await createKekRewrap({ store, kekProvider: rotatingNode() }).census();
+    const census = await createKekRewrap({
+      store,
+      kekProvider: rotatingNode(),
+    }).census();
 
-    expect(census).toEqual([{ kekRef: REF_A, rows: 1, current: false, opens: null }]);
+    expect(census).toEqual([
+      { kekRef: REF_A, rows: 1, current: false, opens: null },
+    ]);
   });
 });

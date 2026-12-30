@@ -23,21 +23,27 @@ import { renderToString } from 'react-dom/server';
 
 import { hydrates } from './hydration';
 
-const serverOnlyRender = defineHandlerCallback(({ router, responseHeaders }) => {
-  try {
-    const html = renderToString(<StartServer router={router} />);
-    responseHeaders.set('content-type', 'text/html; charset=utf-8');
-    return new Response(html.startsWith('<!DOCTYPE') ? html : `<!DOCTYPE html>${html}`, {
-      status: getSsrStatus(router),
-      headers: responseHeaders,
-    });
-  } finally {
-    router.serverSsr?.cleanup();
+const serverOnlyRender = defineHandlerCallback(
+  ({ router, responseHeaders }) => {
+    try {
+      const html = renderToString(<StartServer router={router} />);
+      responseHeaders.set('content-type', 'text/html; charset=utf-8');
+      return new Response(
+        html.startsWith('<!DOCTYPE') ? html : `<!DOCTYPE html>${html}`,
+        {
+          status: getSsrStatus(router),
+          headers: responseHeaders,
+        }
+      );
+    } finally {
+      router.serverSsr?.cleanup();
+    }
   }
-});
+);
 
 /** Start's own handler: when the page hydrates, and in the `transform` set-up. */
-const startHandles = () => hydrates() || process.env['SPIKE_HYDRATION'] === 'transform';
+const startHandles = () =>
+  hydrates() || process.env['SPIKE_HYDRATION'] === 'transform';
 
 const fetch = createStartHandler((context) =>
   startHandles() ? defaultStreamHandler(context) : serverOnlyRender(context)

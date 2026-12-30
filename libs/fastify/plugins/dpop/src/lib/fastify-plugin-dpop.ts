@@ -8,7 +8,11 @@ import {
   dpopRequestUrl,
   type VerifiedDpopProof,
 } from '@qauth-labs/server-dpop';
-import type { FastifyInstance, FastifyPluginOptions, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginOptions,
+  FastifyRequest,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import packageJson from '../../package.json';
@@ -59,7 +63,10 @@ export interface DpopService {
    * `DpopProofError` when the proof fails a check, including when the request
    * has none.
    */
-  verifyRequest(request: FastifyRequest, check?: DpopRequestCheck): Promise<VerifiedDpopProof>;
+  verifyRequest(
+    request: FastifyRequest,
+    check?: DpopRequestCheck
+  ): Promise<VerifiedDpopProof>;
 }
 
 /** Options for {@link dpopPlugin}. */
@@ -161,12 +168,18 @@ export function createDpopService(
   options: DpopServiceOptions
 ): DpopService {
   const { baseUrl: configured } = options;
-  const fixedBaseUrl = typeof configured === 'string' ? canonicalBaseUrl(configured) : undefined;
+  const fixedBaseUrl =
+    typeof configured === 'string' ? canonicalBaseUrl(configured) : undefined;
   const baseUrlOf = (request: FastifyRequest): string =>
-    fixedBaseUrl ?? canonicalBaseUrl((configured as (request: FastifyRequest) => string)(request));
+    fixedBaseUrl ??
+    canonicalBaseUrl(
+      (configured as (request: FastifyRequest) => string)(request)
+    );
 
   const verifier = createDpopVerifier({
-    replayStore: createRedisDpopReplayStore(redis, { keyPrefix: DPOP_REPLAY_KEY_PREFIX }),
+    replayStore: createRedisDpopReplayStore(redis, {
+      keyPrefix: DPOP_REPLAY_KEY_PREFIX,
+    }),
     ...(options.algorithms ? { algorithms: options.algorithms } : {}),
     ...(options.iatWindowSeconds === undefined
       ? {}
@@ -181,14 +194,18 @@ export function createDpopService(
         proof: request.headers['dpop'],
         method: request.method,
         url: requestUrlUnder(baseUrlOf(request), request.url),
-        ...(check.accessToken === undefined ? {} : { accessToken: check.accessToken }),
+        ...(check.accessToken === undefined
+          ? {}
+          : { accessToken: check.accessToken }),
         ...(check.expectedThumbprint === undefined
           ? {}
           : { expectedThumbprint: check.expectedThumbprint }),
         ...(check.requireNonce === true
           ? {
               requireNonce: true,
-              ...(options.nonces === undefined ? {} : { nonces: options.nonces(request) }),
+              ...(options.nonces === undefined
+                ? {}
+                : { nonces: options.nonces(request) }),
             }
           : {}),
       });

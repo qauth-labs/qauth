@@ -12,7 +12,10 @@
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -23,10 +26,16 @@ import {
   createSessionsRepository,
   createUsersRepository,
 } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import { users } from '../lib/schema/core';
 import { events } from '../lib/schema/events';
-import { DISABLED_ACCOUNT_REVOKE_REASON, setUserEnabled } from './user-enablement';
+import {
+  DISABLED_ACCOUNT_REVOKE_REASON,
+  setUserEnabled,
+} from './user-enablement';
 
 describe('setUserEnabled (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
@@ -56,7 +65,9 @@ describe('setUserEnabled (real Postgres)', () => {
   }
 
   async function seed(realmName: string, enabled = true) {
-    const realm = await createRealmsRepository(db()).create({ name: realmName });
+    const realm = await createRealmsRepository(db()).create({
+      name: realmName,
+    });
     const user = await createUsersRepository(db()).create(
       { realmId: realm.id, enabled },
       testPrimaryCredential()
@@ -81,17 +92,26 @@ describe('setUserEnabled (real Postgres)', () => {
   }
 
   async function eventsOf(realmId: string) {
-    return db().select().from(events).where(eq(events.realmId, realmId)).orderBy(events.seq);
+    return db()
+      .select()
+      .from(events)
+      .where(eq(events.realmId, realmId))
+      .orderBy(events.seq);
   }
 
   it('disables the account, records the time from the database clock, and writes the event', async () => {
     const { realm, user } = await seed('dis-1');
 
     const before = await dbNow();
-    const result = await setUserEnabled(db(), { realm: 'dis-1', userId: user.id, enable: false });
+    const result = await setUserEnabled(db(), {
+      realm: 'dis-1',
+      userId: user.id,
+      enable: false,
+    });
     const after = await dbNow();
 
-    if (result.status !== 'disabled') throw new Error(`expected disabled, got ${result.status}`);
+    if (result.status !== 'disabled')
+      throw new Error(`expected disabled, got ${result.status}`);
     expect(result).toMatchObject({ userId: user.id, enabled: false });
     const stored = defined(await row(user.id));
     expect(stored.enabled).toBe(false);
@@ -113,10 +133,18 @@ describe('setUserEnabled (real Postgres)', () => {
 
   it('enables the account again and keeps the time, and changes nothing on a repeated run', async () => {
     const { realm, user } = await seed('dis-2');
-    await setUserEnabled(db(), { realm: 'dis-2', userId: user.id, enable: false });
+    await setUserEnabled(db(), {
+      realm: 'dis-2',
+      userId: user.id,
+      enable: false,
+    });
     const disabledAt = defined(await row(user.id)).notValidBefore;
 
-    const again = await setUserEnabled(db(), { realm: 'dis-2', userId: user.id, enable: false });
+    const again = await setUserEnabled(db(), {
+      realm: 'dis-2',
+      userId: user.id,
+      enable: false,
+    });
     expect(again).toEqual({
       status: 'unchanged',
       userId: user.id,
@@ -124,14 +152,21 @@ describe('setUserEnabled (real Postgres)', () => {
       notValidBefore: disabledAt,
     });
 
-    const enabled = await setUserEnabled(db(), { realm: 'dis-2', userId: user.id, enable: true });
+    const enabled = await setUserEnabled(db(), {
+      realm: 'dis-2',
+      userId: user.id,
+      enable: true,
+    });
     expect(enabled).toEqual({
       status: 'enabled',
       userId: user.id,
       enabled: true,
       notValidBefore: disabledAt,
     });
-    expect(await row(user.id)).toMatchObject({ enabled: true, notValidBefore: disabledAt });
+    expect(await row(user.id)).toMatchObject({
+      enabled: true,
+      notValidBefore: disabledAt,
+    });
     // One event per change, none for the run that changed nothing.
     expect((await eventsOf(realm.id)).map((event) => event.type)).toEqual([
       'urn:qauth:event:user.disabled:v1-rc.0',
@@ -142,9 +177,17 @@ describe('setUserEnabled (real Postgres)', () => {
   it('enables an account that was never disabled through the tool without inventing a time', async () => {
     const { realm, user } = await seed('dis-3', false);
 
-    const result = await setUserEnabled(db(), { realm: 'dis-3', userId: user.id, enable: true });
+    const result = await setUserEnabled(db(), {
+      realm: 'dis-3',
+      userId: user.id,
+      enable: true,
+    });
 
-    expect(result).toMatchObject({ status: 'enabled', enabled: true, notValidBefore: null });
+    expect(result).toMatchObject({
+      status: 'enabled',
+      enabled: true,
+      notValidBefore: null,
+    });
     expect((await eventsOf(realm.id)).map((event) => event.type)).toEqual([
       'urn:qauth:event:user.enabled:v1-rc.0',
     ]);
@@ -168,7 +211,10 @@ describe('setUserEnabled (real Postgres)', () => {
       setUserEnabled(db(), { realm: 'dis-5', userId: user.id, enable: false })
     ).resolves.toEqual({ status: 'user_not_found' });
 
-    expect(await row(user.id)).toMatchObject({ enabled: true, notValidBefore: null });
+    expect(await row(user.id)).toMatchObject({
+      enabled: true,
+      notValidBefore: null,
+    });
     expect(await eventsOf(realm.id)).toHaveLength(0);
     expect(await eventsOf(other.realm.id)).toHaveLength(0);
   });
@@ -181,7 +227,10 @@ describe('setUserEnabled (real Postgres)', () => {
     }
 
     /** A client of the realm, with a back-channel logout URI when given. */
-    async function seedClient(realmId: string, logoutUri: string | null): Promise<string> {
+    async function seedClient(
+      realmId: string,
+      logoutUri: string | null
+    ): Promise<string> {
       return one(sql`
         INSERT INTO oauth_clients
           (realm_id, client_id, client_secret_hash, name, redirect_uris,
@@ -192,7 +241,10 @@ describe('setUserEnabled (real Postgres)', () => {
         RETURNING id::text AS id`);
     }
 
-    async function seedSession(realmId: string, userId: string): Promise<string> {
+    async function seedSession(
+      realmId: string,
+      userId: string
+    ): Promise<string> {
       const now = Date.now();
       const created = await createSessionsRepository(db()).create({
         realmId,
@@ -207,7 +259,10 @@ describe('setUserEnabled (real Postgres)', () => {
     }
 
     /** A live refresh token of a family of its own. */
-    async function seedToken(userId: string, oauthClientId: string): Promise<string> {
+    async function seedToken(
+      userId: string,
+      oauthClientId: string
+    ): Promise<string> {
       const created = await createRefreshTokensRepository(db()).create({
         tokenHash: `hash-${Math.random().toString(36).slice(2)}`,
         userId,
@@ -226,7 +281,10 @@ describe('setUserEnabled (real Postgres)', () => {
     }
 
     /** An unredeemed authorization code, of no session. */
-    async function seedCode(oauthClientId: string, userId: string): Promise<string> {
+    async function seedCode(
+      oauthClientId: string,
+      userId: string
+    ): Promise<string> {
       return one(sql`
         INSERT INTO authorization_codes
           (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
@@ -247,7 +305,10 @@ describe('setUserEnabled (real Postgres)', () => {
     }
 
     async function tokenState(id: string) {
-      const { rows } = await db().execute<{ revoked: boolean; revoked_reason: string | null }>(
+      const { rows } = await db().execute<{
+        revoked: boolean;
+        revoked_reason: string | null;
+      }>(
         sql`SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = ${id}`
       );
       return rows[0];
@@ -266,7 +327,10 @@ describe('setUserEnabled (real Postgres)', () => {
         { realmId: realm.id },
         testPrimaryCredential()
       );
-      const notified = await seedClient(realm.id, 'https://app.example.com/logout');
+      const notified = await seedClient(
+        realm.id,
+        'https://app.example.com/logout'
+      );
       const quiet = await seedClient(realm.id, null);
       const sessions = createSessionsRepository(db());
       const first = await seedSession(realm.id, user.id);
@@ -290,7 +354,11 @@ describe('setUserEnabled (real Postgres)', () => {
         enable: false,
       });
 
-      expect(result).toMatchObject({ status: 'disabled', enabled: false, endedSessions: 2 });
+      expect(result).toMatchObject({
+        status: 'disabled',
+        enabled: false,
+        endedSessions: 2,
+      });
       // The live sessions end as the auth server ends a disabled account's
       // session it meets, and hold no client any more; one that ended before
       // keeps its own reason.
@@ -302,15 +370,24 @@ describe('setUserEnabled (real Postgres)', () => {
         revoked_reason: DISABLED_ACCOUNT_REVOKE_REASON,
         clients: 0,
       });
-      expect(await sessionState(signedOut)).toEqual({ revoked_reason: 'sign_out', clients: 0 });
+      expect(await sessionState(signedOut)).toEqual({
+        revoked_reason: 'sign_out',
+        clients: 0,
+      });
       expect(await tokenState(token)).toEqual({
         revoked: true,
         revoked_reason: DISABLED_ACCOUNT_REVOKE_REASON,
       });
       expect(await codeUsed(code)).toBe(true);
       // Another account of the realm keeps what it holds.
-      expect(await sessionState(othersSession)).toEqual({ revoked_reason: null, clients: 1 });
-      expect(await tokenState(othersToken)).toEqual({ revoked: false, revoked_reason: null });
+      expect(await sessionState(othersSession)).toEqual({
+        revoked_reason: null,
+        clients: 1,
+      });
+      expect(await tokenState(othersToken)).toEqual({
+        revoked: false,
+        revoked_reason: null,
+      });
       expect(await codeUsed(othersCode)).toBe(false);
 
       // The logout notice of the one client with a logout URI, written as
@@ -362,14 +439,28 @@ describe('setUserEnabled (real Postgres)', () => {
       const code = await seedCode(client, user.id);
 
       expect(
-        await setUserEnabled(db(), { realm: 'dis-end-2', userId: user.id, enable: false })
+        await setUserEnabled(db(), {
+          realm: 'dis-end-2',
+          userId: user.id,
+          enable: false,
+        })
       ).toMatchObject({ status: 'unchanged' });
       expect(
-        await setUserEnabled(db(), { realm: 'dis-end-2', userId: user.id, enable: true })
+        await setUserEnabled(db(), {
+          realm: 'dis-end-2',
+          userId: user.id,
+          enable: true,
+        })
       ).toMatchObject({ status: 'enabled' });
 
-      expect(await sessionState(session)).toEqual({ revoked_reason: null, clients: 0 });
-      expect(await tokenState(token)).toEqual({ revoked: false, revoked_reason: null });
+      expect(await sessionState(session)).toEqual({
+        revoked_reason: null,
+        clients: 0,
+      });
+      expect(await tokenState(token)).toEqual({
+        revoked: false,
+        revoked_reason: null,
+      });
       expect(await codeUsed(code)).toBe(false);
       expect((await eventsOf(realm.id)).map((event) => event.type)).toEqual([
         'urn:qauth:event:user.enabled:v1-rc.0',

@@ -8,10 +8,16 @@ import {
 } from './first-party-profile';
 
 /** A row the operator flagged `native_backend`, as every CHECK allows it. */
-function nativeClient(overrides: Partial<FirstPartyClientFields> = {}): FirstPartyClientFields {
+function nativeClient(
+  overrides: Partial<FirstPartyClientFields> = {}
+): FirstPartyClientFields {
   return {
     firstPartyProfile: 'native_backend',
-    firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+    firstPartyPolicy: {
+      flows: ['login'],
+      email_code_after_password: false,
+      pkce_required: true,
+    },
     tokenEndpointAuthMethod: 'private_key_jwt',
     grantTypes: ['authorization_code', 'refresh_token'],
     developerId: null,
@@ -23,8 +29,14 @@ function nativeClient(overrides: Partial<FirstPartyClientFields> = {}): FirstPar
 }
 
 /** The portal's system client after provisioning. */
-function webClient(overrides: Partial<FirstPartyClientFields> = {}): FirstPartyClientFields {
-  return nativeClient({ firstPartyProfile: 'web_redirect', firstPartyPolicy: null, ...overrides });
+function webClient(
+  overrides: Partial<FirstPartyClientFields> = {}
+): FirstPartyClientFields {
+  return nativeClient({
+    firstPartyProfile: 'web_redirect',
+    firstPartyPolicy: null,
+    ...overrides,
+  });
 }
 
 describe('firstPartyPolicySchema (#631)', () => {
@@ -51,11 +63,17 @@ describe('firstPartyPolicySchema (#631)', () => {
   });
 
   it('refuses the email code after the password, which nothing asks for yet', () => {
-    const policy = { flows: ['login'], email_code_after_password: true, pkce_required: true };
-    expect(firstPartyPolicySchema.safeParse(policy).error?.issues).toMatchObject([
-      { path: ['email_code_after_password'] },
-    ]);
-    expect(resolveFirstPartyProfile(nativeClient({ firstPartyPolicy: policy }))).toBeNull();
+    const policy = {
+      flows: ['login'],
+      email_code_after_password: true,
+      pkce_required: true,
+    };
+    expect(
+      firstPartyPolicySchema.safeParse(policy).error?.issues
+    ).toMatchObject([{ path: ['email_code_after_password'] }]);
+    expect(
+      resolveFirstPartyProfile(nativeClient({ firstPartyPolicy: policy }))
+    ).toBeNull();
   });
 
   it('refuses an empty, unknown or repeated flow, an unknown member and a wrong type', () => {
@@ -71,7 +89,10 @@ describe('firstPartyPolicySchema (#631)', () => {
       [],
       'login',
     ]) {
-      expect(firstPartyPolicySchema.safeParse(policy).success, JSON.stringify(policy)).toBe(false);
+      expect(
+        firstPartyPolicySchema.safeParse(policy).success,
+        JSON.stringify(policy)
+      ).toBe(false);
     }
   });
 });
@@ -80,29 +101,47 @@ describe('resolveFirstPartyProfile (#631)', () => {
   it('resolves a native backend with its parsed policy', () => {
     expect(resolveFirstPartyProfile(nativeClient())).toEqual({
       profile: 'native_backend',
-      policy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      policy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
     });
   });
 
   it('fills the policy defaults from a stored empty object', () => {
-    expect(resolveFirstPartyProfile(nativeClient({ firstPartyPolicy: {} }))).toEqual({
+    expect(
+      resolveFirstPartyProfile(nativeClient({ firstPartyPolicy: {} }))
+    ).toEqual({
       profile: 'native_backend',
-      policy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      policy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
     });
   });
 
   it('resolves a web front-end with no policy', () => {
-    expect(resolveFirstPartyProfile(webClient())).toEqual({ profile: 'web_redirect' });
+    expect(resolveFirstPartyProfile(webClient())).toEqual({
+      profile: 'web_redirect',
+    });
   });
 
   it('reads a client with no profile, or an unknown one, as not first party', () => {
-    expect(resolveFirstPartyProfile(nativeClient({ firstPartyProfile: null }))).toBeNull();
-    expect(resolveFirstPartyProfile(nativeClient({ firstPartyProfile: 'native_attested' }))).toBe(
-      null
-    );
-    expect(resolveFirstPartyProfile(nativeClient({ firstPartyProfile: 'NATIVE_BACKEND' }))).toBe(
-      null
-    );
+    expect(
+      resolveFirstPartyProfile(nativeClient({ firstPartyProfile: null }))
+    ).toBeNull();
+    expect(
+      resolveFirstPartyProfile(
+        nativeClient({ firstPartyProfile: 'native_attested' })
+      )
+    ).toBe(null);
+    expect(
+      resolveFirstPartyProfile(
+        nativeClient({ firstPartyProfile: 'NATIVE_BACKEND' })
+      )
+    ).toBe(null);
   });
 
   it('reads a native backend whose policy does not parse as not first party', () => {
@@ -123,29 +162,50 @@ describe('resolveFirstPartyProfile (#631)', () => {
   });
 
   it('reads a web front-end that carries a policy as not first party', () => {
-    expect(resolveFirstPartyProfile(webClient({ firstPartyPolicy: {} }))).toBeNull();
+    expect(
+      resolveFirstPartyProfile(webClient({ firstPartyPolicy: {} }))
+    ).toBeNull();
   });
 
   it('fails closed on a row that breaks a rule the database CHECKs hold', () => {
     const broken: Array<[string, Partial<FirstPartyClientFields>]> = [
-      ['a secret-based client', { tokenEndpointAuthMethod: 'client_secret_basic' }],
+      [
+        'a secret-based client',
+        { tokenEndpointAuthMethod: 'client_secret_basic' },
+      ],
       ['a public client', { tokenEndpointAuthMethod: 'none' }],
-      ['a developer-owned client', { developerId: '0190f0b4-7d1c-7c3a-8a50-6b1d2c3e4f50' }],
+      [
+        'a developer-owned client',
+        { developerId: '0190f0b4-7d1c-7c3a-8a50-6b1d2c3e4f50' },
+      ],
       ['an agent', { isAgent: true }],
-      ['a dynamically registered client', { dynamicRegisteredAt: 1_790_000_000_000 }],
-      ['a dynamic registration marker', { metadata: { registrationType: 'dynamic' } }],
+      [
+        'a dynamically registered client',
+        { dynamicRegisteredAt: 1_790_000_000_000 },
+      ],
+      [
+        'a dynamic registration marker',
+        { metadata: { registrationType: 'dynamic' } },
+      ],
       ['a CIMD client', { metadata: { registrationType: 'cimd' } }],
     ];
     for (const [label, overrides] of broken) {
-      expect(resolveFirstPartyProfile(nativeClient(overrides)), label).toBeNull();
+      expect(
+        resolveFirstPartyProfile(nativeClient(overrides)),
+        label
+      ).toBeNull();
       expect(resolveFirstPartyProfile(webClient(overrides)), label).toBeNull();
     }
   });
 
   it('reads a native backend without the authorization_code grant as not first party', () => {
-    expect(resolveFirstPartyProfile(nativeClient({ grantTypes: ['refresh_token'] }))).toBeNull();
+    expect(
+      resolveFirstPartyProfile(nativeClient({ grantTypes: ['refresh_token'] }))
+    ).toBeNull();
     // A web front-end is not held to it here: its redirect flow needs the grant anyway.
-    expect(resolveFirstPartyProfile(webClient({ grantTypes: ['refresh_token'] }))).toEqual({
+    expect(
+      resolveFirstPartyProfile(webClient({ grantTypes: ['refresh_token'] }))
+    ).toEqual({
       profile: 'web_redirect',
     });
   });

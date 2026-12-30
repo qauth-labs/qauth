@@ -86,7 +86,10 @@ function exportIssueOf(
 ): RealmFileExportIssue {
   const [section, index, ...rest] = issue.path;
   const value = typeof section === 'string' ? built[section] : undefined;
-  const entry = Array.isArray(value) && typeof index === 'number' ? value[index] : undefined;
+  const entry =
+    Array.isArray(value) && typeof index === 'number'
+      ? value[index]
+      : undefined;
   const clientId = isRecord(entry) ? entry['client_id'] : undefined;
   if (typeof clientId === 'string' && !hasUrlCredentials(clientId)) {
     const member = rest.length > 0 ? rest.join('.') : 'the entry';
@@ -95,7 +98,10 @@ function exportIssueOf(
       message: `the ${String(section)} entry of client_id ${JSON.stringify(clientId)}, at ${member}: ${issue.message}`,
     };
   }
-  return { pointer: issue.pointer, message: `${issue.pointer || '/'}: ${issue.message}` };
+  return {
+    pointer: issue.pointer,
+    message: `${issue.pointer || '/'}: ${issue.message}`,
+  };
 }
 
 /**
@@ -110,7 +116,10 @@ export function exportRealmFile(
   state: ImportState,
   sections: readonly ImportSection[] = IMPORT_SECTIONS
 ): RealmFile {
-  const built: Record<string, unknown> = { format: REALM_FILE_FORMAT, realm: state.realmName };
+  const built: Record<string, unknown> = {
+    format: REALM_FILE_FORMAT,
+    realm: state.realmName,
+  };
   for (const section of sections) {
     const value = section.export(state);
     if (value !== undefined) built[section.name] = value;
@@ -118,7 +127,10 @@ export function exportRealmFile(
   // A provider whose stored settings cannot be read is in no state's
   // `identityProviders`: a file without it would say the realm has none, and
   // a pruning import of it elsewhere would delete the provider.
-  if ('identityProviders' in built && state.unmanagedIdentityProviders.size > 0) {
+  if (
+    'identityProviders' in built &&
+    state.unmanagedIdentityProviders.size > 0
+  ) {
     throw new RealmFileExportError(
       [...state.unmanagedIdentityProviders].map(([alias, why]) => ({
         pointer: '/identityProviders',
@@ -128,7 +140,9 @@ export function exportRealmFile(
   }
   const parsed = safeParseRealmFile(built);
   if (!parsed.success) {
-    throw new RealmFileExportError(parsed.issues.map((issue) => exportIssueOf(built, issue)));
+    throw new RealmFileExportError(
+      parsed.issues.map((issue) => exportIssueOf(built, issue))
+    );
   }
   return canonicalRealmFile(parsed.file);
 }
@@ -170,10 +184,11 @@ function extValue(value: string): string {
  * dots names no file: it is saved as `realm.realm.json`.
  */
 export function realmFileDisposition(realmName: string): string {
-  if (/^\.*$/.test(realmName)) return `attachment; filename="realm${REALM_FILE_SUFFIX}"`;
-  const portable = Array.from(realmName, (char) => (PORTABLE_NAME.test(char) ? char : '_')).join(
-    ''
-  );
+  if (/^\.*$/.test(realmName))
+    return `attachment; filename="realm${REALM_FILE_SUFFIX}"`;
+  const portable = Array.from(realmName, (char) =>
+    PORTABLE_NAME.test(char) ? char : '_'
+  ).join('');
   const name = `${portable}${REALM_FILE_SUFFIX}`;
   if (portable === realmName) return `attachment; filename="${name}"`;
   return `attachment; filename="${name}"; filename*=UTF-8''${extValue(`${realmName}${REALM_FILE_SUFFIX}`)}`;

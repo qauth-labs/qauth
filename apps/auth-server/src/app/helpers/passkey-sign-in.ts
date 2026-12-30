@@ -22,7 +22,10 @@ import {
   type PasskeyRegistration,
   type PasskeyRegistrationStart,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -38,6 +41,7 @@ import {
   storePasskeyEnrolment,
 } from './passkey-enrolment';
 import { tellAccount } from './security-notice';
+import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
 
@@ -107,7 +111,9 @@ export function createRedisWebAuthnChallenges(
       );
     },
     async take(transactionId): Promise<WebAuthnCeremonyState | undefined> {
-      const raw = await fastify.redis.getdel(REDIS_KEYS.WEBAUTHN_CEREMONY(transactionId));
+      const raw = await fastify.redis.getdel(
+        REDIS_KEYS.WEBAUTHN_CEREMONY(transactionId)
+      );
       if (raw === null) return undefined;
       let value: unknown;
       try {
@@ -147,7 +153,10 @@ export function displayName(value: string, fallback: string): string {
     const last = cleaned.charCodeAt(DISPLAY_NAME_MAX_LENGTH - 1);
     const highSurrogate = last >= 0xd800 && last <= 0xdbff;
     cleaned = cleaned
-      .slice(0, highSurrogate ? DISPLAY_NAME_MAX_LENGTH - 1 : DISPLAY_NAME_MAX_LENGTH)
+      .slice(
+        0,
+        highSurrogate ? DISPLAY_NAME_MAX_LENGTH - 1 : DISPLAY_NAME_MAX_LENGTH
+      )
       .trim();
   }
   return cleaned !== '' && DISPLAY_TEXT.test(cleaned) ? cleaned : fallback;
@@ -160,7 +169,9 @@ export function displayName(value: string, fallback: string): string {
  */
 export function relyingPartyNameOf(
   fastify: Pick<FastifyInstance, 'policyStore'>,
-  realm: NonNullable<Awaited<ReturnType<FastifyInstance['repositories']['realms']['findById']>>>
+  realm: NonNullable<
+    Awaited<ReturnType<FastifyInstance['repositories']['realms']['findById']>>
+  >
 ): string {
   return displayName(
     fastify.policyStore.ofRealm(realm).policies.mail.fromName,
@@ -181,7 +192,9 @@ export function accountNameOf(handle: string): string {
 function responseCredentialId(response: unknown): string | undefined {
   if (typeof response !== 'object' || response === null) return undefined;
   const id = (response as { id?: unknown }).id;
-  return typeof id === 'string' && id.length > 0 && id.length <= MAX_CREDENTIAL_ID_LENGTH
+  return typeof id === 'string' &&
+    id.length > 0 &&
+    id.length <= MAX_CREDENTIAL_ID_LENGTH
     ? id
     : undefined;
 }
@@ -192,6 +205,11 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** A change ended the sign-in while the round that binds its passkey ran. */
+class SignInOvertakenError extends Error {
+  override readonly name = 'SignInOvertakenError';
 }
 
 /** What {@link createServerPasskeys} needs besides the server. */
@@ -220,7 +238,8 @@ export function createServerPasskeys(
   fastify: FastifyInstance,
   options: ServerPasskeyOptions
 ): PasskeyCeremonies {
-  const challenges = options.challenges ?? createRedisWebAuthnChallenges(fastify);
+  const challenges =
+    options.challenges ?? createRedisWebAuthnChallenges(fastify);
   const provider = options.provider ?? createPasskeyProvider(challenges);
   const now = options.now ?? Date.now;
   const credentials = fastify.repositories.userCredentials;
@@ -230,8 +249,12 @@ export function createServerPasskeys(
 
   const relyingParty = async (realmId: string, clientId: string) => {
     const realm = await fastify.repositories.realms.findById(realmId);
-    if (realm === undefined) throw new Error('a passkey ceremony for a realm that does not exist');
-    const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+    if (realm === undefined)
+      throw new Error('a passkey ceremony for a realm that does not exist');
+    const client = await fastify.repositories.oauthClients.findByClientId(
+      realmId,
+      clientId
+    );
     const clientOrigins = Array.isArray(client?.webauthnAllowedOrigins)
       ? (client.webauthnAllowedOrigins as unknown[]).filter(
           (origin): origin is string => typeof origin === 'string'
@@ -245,7 +268,11 @@ export function createServerPasskeys(
   };
 
   /** Burn the ceremony an answer cannot be checked against, and refuse it. */
-  const refuseAndBurn = async (realmId: string, key: string, reason: string) => {
+  const refuseAndBurn = async (
+    realmId: string,
+    key: string,
+    reason: string
+  ) => {
     await challenges.take(transactionOf(realmId, key));
     fastify.log.info({ realmId, reason }, 'a passkey answer was refused');
     return { kind: 'refused' } as const;
@@ -253,10 +280,16 @@ export function createServerPasskeys(
 
   /** The user's passkeys in the realm, with their stored records. */
   const passkeysOf = async (realmId: string, userId: string) => {
-    const rows = await credentials.findAllByUserIdAndType(userId, WEBAUTHN_PROVIDER_TYPE);
+    const rows = await credentials.findAllByUserIdAndType(
+      userId,
+      WEBAUTHN_PROVIDER_TYPE
+    );
     return rows
       .filter((row) => row.realmId === realmId)
-      .map((row) => ({ row, data: webauthnCredentialDataSchema.safeParse(row.credentialData) }));
+      .map((row) => ({
+        row,
+        data: webauthnCredentialDataSchema.safeParse(row.credentialData),
+      }));
   };
 
   const ceremonies: PasskeyCeremonies = {
@@ -277,10 +310,15 @@ export function createServerPasskeys(
       };
     },
 
-    async verifyAssertion({ realmId, key, response }): Promise<PasskeyAssertion> {
+    async verifyAssertion({
+      realmId,
+      key,
+      response,
+    }): Promise<PasskeyAssertion> {
       const answer = parseJson(response);
       const credentialId = responseCredentialId(answer);
-      if (credentialId === undefined) return refuseAndBurn(realmId, key, 'malformed-response');
+      if (credentialId === undefined)
+        return refuseAndBurn(realmId, key, 'malformed-response');
       const row = await credentials.findByRealmProviderSub(
         realmId,
         WEBAUTHN_PROVIDER_TYPE,
@@ -288,7 +326,8 @@ export function createServerPasskeys(
       );
       // A passkey the realm does not hold, or one that was disabled: refused
       // as any wrong answer, and the ceremony is spent.
-      if (row === undefined) return refuseAndBurn(realmId, key, 'unknown-credential');
+      if (row === undefined)
+        return refuseAndBurn(realmId, key, 'unknown-credential');
       if (row.disabledAt !== null && row.disabledAt !== undefined) {
         return refuseAndBurn(realmId, key, 'disabled-credential');
       }
@@ -297,12 +336,18 @@ export function createServerPasskeys(
         const verified = await provider.verify({
           transactionId: transactionOf(realmId, key),
           response: answer,
-          credential: { externalSub: row.externalSub, credentialData: row.credentialData },
+          credential: {
+            externalSub: row.externalSub,
+            credentialData: row.credentialData,
+          },
         });
         claims = verified.rawClaims as WebAuthnRawClaims;
       } catch (error) {
         if (!(error instanceof WebAuthnRejection)) throw error;
-        fastify.log.info({ realmId, reason: error.reason }, 'a passkey assertion was refused');
+        fastify.log.info(
+          { realmId, reason: error.reason },
+          'a passkey assertion was refused'
+        );
         return { kind: 'refused' };
       }
       const stored = webauthnCredentialDataSchema.parse(row.credentialData);
@@ -335,13 +380,15 @@ export function createServerPasskeys(
     }): Promise<PasskeyRegistrationStart> {
       const { realm, rpId, origins } = await relyingParty(realmId, clientId);
       // A registration's ceremony (#655) names no account yet: nothing to exclude.
-      const existing = userId === undefined ? [] : await passkeysOf(realmId, userId);
+      const existing =
+        userId === undefined ? [] : await passkeysOf(realmId, userId);
       // One user handle per account: an authenticator that already holds a
       // passkey of the account replaces it rather than adding a second.
       const handle =
         existing
           .map(({ data }) => (data.success ? data.data.user_handle : undefined))
-          .find((stored) => stored !== undefined) ?? generateWebAuthnUserHandle();
+          .find((stored) => stored !== undefined) ??
+        generateWebAuthnUserHandle();
       // An account with no address is named by its handle, which tells two
       // such accounts on one authenticator apart.
       const name =
@@ -354,18 +401,25 @@ export function createServerPasskeys(
         rp: { id: rpId, name: relyingPartyNameOf(fastify, realm) },
         origins,
         user: { handle, name, displayName: name },
-        excludeCredentials: existing.slice(0, MAX_EXCLUDED_CREDENTIALS).map(({ row, data }) => ({
-          id: row.externalSub,
-          ...(data.success ? { transports: data.data.transports } : {}),
-        })),
+        excludeCredentials: existing
+          .slice(0, MAX_EXCLUDED_CREDENTIALS)
+          .map(({ row, data }) => ({
+            id: row.externalSub,
+            ...(data.success ? { transports: data.data.transports } : {}),
+          })),
       });
       return {
         options: {
           challenge: started.challenge,
           rp: started.rp,
-          pubKeyCredParams: started.pubKeyCredParams.map((param) => ({ ...param })),
+          pubKeyCredParams: started.pubKeyCredParams.map((param) => ({
+            ...param,
+          })),
           timeout: started.timeout,
-          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+          authenticatorSelection: {
+            residentKey: 'required',
+            userVerification: 'required',
+          },
           attestation: 'none',
         },
         personal: {
@@ -381,9 +435,15 @@ export function createServerPasskeys(
       };
     },
 
-    async verifyRegistration({ realmId, key, response, nickname }): Promise<PasskeyRegistration> {
+    async verifyRegistration({
+      realmId,
+      key,
+      response,
+      nickname,
+    }): Promise<PasskeyRegistration> {
       const answer = parseJson(response);
-      if (answer === undefined) return refuseAndBurn(realmId, key, 'malformed-response');
+      if (answer === undefined)
+        return refuseAndBurn(realmId, key, 'malformed-response');
       let enrolment: WebAuthnEnrolment;
       try {
         // The name the person gave it (#652), normalised into its stored data.
@@ -394,15 +454,25 @@ export function createServerPasskeys(
         });
       } catch (error) {
         if (!(error instanceof WebAuthnRejection)) throw error;
-        fastify.log.info({ realmId, reason: error.reason }, 'a passkey registration was refused');
+        fastify.log.info(
+          { realmId, reason: error.reason },
+          'a passkey registration was refused'
+        );
         return { kind: 'refused' };
       }
       return { kind: 'verified', registration: JSON.stringify(enrolment) };
     },
 
-    async bind({ realmId, userId, registration, replacing, isNew }): Promise<PasskeyBinding> {
+    async bind({
+      realmId,
+      userId,
+      registration,
+      replacing,
+      isNew,
+    }): Promise<PasskeyBinding> {
       const held = heldRegistrationSchema.safeParse(parseJson(registration));
-      if (!held.success) throw new Error('a held passkey registration that is not well formed');
+      if (!held.success)
+        throw new Error('a held passkey registration that is not well formed');
       const user = await fastify.repositories.users.findById(realmId, userId);
       if (user === undefined || !user.enabled) {
         return { kind: 'refused', reason: 'account_disabled' };
@@ -419,7 +489,8 @@ export function createServerPasskeys(
       // A passkey bound after a sign-in that proved only the password is new
       // for the realm's window (#1064; ADR-017 Decision 8, amended 2026-11-12).
       // A realm with no window (#1143) binds it as not new.
-      const windowMs = isNew === true ? await newFactorWindowIn(fastify, realmId) : 0;
+      const windowMs =
+        isNew === true ? await newFactorWindowIn(fastify, realmId) : 0;
       const newUntil = windowMs > 0 ? now() + windowMs : undefined;
       let created: { readonly id: string };
       try {
@@ -435,22 +506,39 @@ export function createServerPasskeys(
             enrolment: held.data,
             ...(replacing === true ? { replacing } : {}),
             ...(newUntil === undefined ? {} : { newUntil }),
+            // A removal of the account's credentials holds the same lock.
+            before: async (tx) => {
+              const request = options.requestOf();
+              await credentials.lockUser(realmId, userId, tx);
+              if (
+                request !== undefined &&
+                (await roundOvertaken(request, realmId, userId))
+              ) {
+                throw new SignInOvertakenError();
+              }
+            },
             // The binding's record commits with it (ADR-019 Decision 8).
             recorded: async (credential, tx) => {
               const request = options.requestOf();
               if (request === undefined) {
-                throw new Error('a passkey bound outside the request that asked for it');
+                throw new Error(
+                  'a passkey bound outside the request that asked for it'
+                );
               }
               // What kind of passkey it is (#1064), for the CAEP
               // credential-change every stream of the user receives.
-              const data = webauthnCredentialDataSchema.safeParse(credential.credentialData);
+              const data = webauthnCredentialDataSchema.safeParse(
+                credential.credentialData
+              );
               await emitUserEvent(
                 request,
                 'urn:qauth:event:user.credential_added:v1-rc.0',
                 {
                   type: 'passkey',
                   credentialId: credential.id,
-                  ...(data.success ? { authenticator: passkeyAuthenticatorOf(data.data) } : {}),
+                  ...(data.success
+                    ? { authenticator: passkeyAuthenticatorOf(data.data) }
+                    : {}),
                 },
                 { tx, realmId, userId, actor: 'user' }
               );
@@ -458,10 +546,16 @@ export function createServerPasskeys(
           }
         );
       } catch (error) {
+        if (error instanceof SignInOvertakenError) {
+          return { kind: 'refused', reason: 'reset_since' };
+        }
         // The realm already holds the credential id, for this account or
         // another; or the realm's RP ID changed under the ceremony. Either
         // way nothing was written, and a new ceremony may bind another.
-        if (error instanceof UniqueConstraintError || error instanceof BadRequestError) {
+        if (
+          error instanceof UniqueConstraintError ||
+          error instanceof BadRequestError
+        ) {
           return { kind: 'refused', reason: 'credential_exists' };
         }
         throw error;
@@ -471,10 +565,15 @@ export function createServerPasskeys(
       try {
         const realm = await fastify.repositories.realms.findById(realmId);
         if (realm !== undefined) {
-          await tellAccount(fastify, options.mailer, realm, userId, { template: 'passkey_added' });
+          await tellAccount(fastify, options.mailer, realm, userId, {
+            template: 'passkey_added',
+          });
         }
       } catch (error) {
-        fastify.log.error({ err: error, realmId }, 'a passkey was bound, but its notice failed');
+        fastify.log.error(
+          { err: error, realmId },
+          'a passkey was bound, but its notice failed'
+        );
       }
       return { kind: 'bound', credentialId: created.id };
     },
@@ -485,7 +584,8 @@ export function createServerPasskeys(
     async offerAfterSignIn({ realmId }) {
       const realm = await fastify.repositories.realms.findById(realmId);
       if (realm === undefined) return false;
-      return fastify.policyStore.ofRealm(realm).policies.passkeys.offerAfterSignIn;
+      return fastify.policyStore.ofRealm(realm).policies.passkeys
+        .offerAfterSignIn;
     },
   };
   return Object.freeze(ceremonies);
@@ -495,7 +595,11 @@ export function createServerPasskeys(
 export interface ServerPasskeyAccountOptions {
   /** Record the account's `user.registered` event, in the transaction that creates it. */
   readonly registered: (
-    input: { readonly realmId: string; readonly clientId: string; readonly userId: string },
+    input: {
+      readonly realmId: string;
+      readonly clientId: string;
+      readonly userId: string;
+    },
     tx: EnrolmentTransaction
   ) => Promise<void>;
 }
@@ -514,9 +618,14 @@ export function createServerPasskeyAccounts(
   fastify: FastifyInstance,
   options: ServerPasskeyAccountOptions
 ): NonNullable<AccountRegistrations['createWithPasskey']> {
-  return async ({ realmId, clientId, registration }): Promise<AccountRegistration> => {
+  return async ({
+    realmId,
+    clientId,
+    registration,
+  }): Promise<AccountRegistration> => {
     const held = heldRegistrationSchema.safeParse(parseJson(registration));
-    if (!held.success) throw new Error('a held passkey registration that is not well formed');
+    if (!held.success)
+      throw new Error('a held passkey registration that is not well formed');
     try {
       const userId = await storePasskeyAccount(
         {
@@ -528,12 +637,16 @@ export function createServerPasskeyAccounts(
         {
           realmId,
           enrolment: held.data,
-          recorded: (tx, created) => options.registered({ realmId, clientId, userId: created }, tx),
+          recorded: (tx, created) =>
+            options.registered({ realmId, clientId, userId: created }, tx),
         }
       );
       return { kind: 'created', userId };
     } catch (error) {
-      if (error instanceof UniqueConstraintError || error instanceof BadRequestError) {
+      if (
+        error instanceof UniqueConstraintError ||
+        error instanceof BadRequestError
+      ) {
         return { kind: 'conflict' };
       }
       throw error;

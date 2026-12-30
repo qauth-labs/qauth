@@ -13,7 +13,10 @@ import {
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { describe, expect, it, vi } from 'vitest';
 
 import { clientSecretsStub } from '../testing/client-secrets';
@@ -159,8 +162,10 @@ const HASH_BASED_BUDGETS = Object.freeze({
   'ML-DSA-65': Object.freeze({
     userAccessToken: BUDGETS['ML-DSA-65'].userAccessToken,
     agentAccessToken: BUDGETS['ML-DSA-65'].agentAccessToken,
-    introspectionUser: BUDGETS['ML-DSA-65'].introspectionUser + HASH_BASED_EXTRA,
-    introspectionAgent: BUDGETS['ML-DSA-65'].introspectionAgent + HASH_BASED_EXTRA,
+    introspectionUser:
+      BUDGETS['ML-DSA-65'].introspectionUser + HASH_BASED_EXTRA,
+    introspectionAgent:
+      BUDGETS['ML-DSA-65'].introspectionAgent + HASH_BASED_EXTRA,
     referenceAnswer: BUDGETS['ML-DSA-65'].referenceAnswer + HASH_BASED_EXTRA,
     jwksOneSet: BUDGETS['ML-DSA-65'].jwksOnePair,
     jwksActiveAndRetiredSet: BUDGETS['ML-DSA-65'].jwksActiveAndRetiredPair,
@@ -169,8 +174,10 @@ const HASH_BASED_BUDGETS = Object.freeze({
   'ML-DSA-87': Object.freeze({
     userAccessToken: BUDGETS['ML-DSA-87'].userAccessToken,
     agentAccessToken: BUDGETS['ML-DSA-87'].agentAccessToken,
-    introspectionUser: BUDGETS['ML-DSA-87'].introspectionUser + HASH_BASED_EXTRA,
-    introspectionAgent: BUDGETS['ML-DSA-87'].introspectionAgent + HASH_BASED_EXTRA,
+    introspectionUser:
+      BUDGETS['ML-DSA-87'].introspectionUser + HASH_BASED_EXTRA,
+    introspectionAgent:
+      BUDGETS['ML-DSA-87'].introspectionAgent + HASH_BASED_EXTRA,
     referenceAnswer: BUDGETS['ML-DSA-87'].referenceAnswer + HASH_BASED_EXTRA,
     jwksOneSet: BUDGETS['ML-DSA-87'].jwksOnePair,
     jwksActiveAndRetiredSet: BUDGETS['ML-DSA-87'].jwksActiveAndRetiredPair,
@@ -342,10 +349,16 @@ async function buildApp(
       })),
     },
     users: {
-      findById: vi.fn(async (realmId: string, id: string) => ({ id, realmId, enabled: true })),
+      findById: vi.fn(async (realmId: string, id: string) => ({
+        id,
+        realmId,
+        enabled: true,
+      })),
     },
   } as never);
-  app.decorate('passwordHasher', { verifyPassword: vi.fn().mockResolvedValue(true) } as never);
+  app.decorate('passwordHasher', {
+    verifyPassword: vi.fn().mockResolvedValue(true),
+  } as never);
   supplyRequestRealm(app, testRealm({ id: realm.id, issuer: ISSUER }));
 
   await app.register(jwtPlugin, {
@@ -384,14 +397,21 @@ async function introspect(
   // Only an active hybrid token's answer carries the signature.
   expect(body['active']).toBe(true);
   expect(body['pqc_alg']).toBe(companion);
-  return { bytes: utf8(response.body), pqcSignature: body['pqc_signature'] as string };
+  return {
+    bytes: utf8(response.body),
+    pqcSignature: body['pqc_signature'] as string,
+  };
 }
 
 /**
  * The reference endpoint's answer for `token`, fetched by the digest of its
  * signing input with no credentials (ADR-022 §2): the body's bytes.
  */
-async function referenceAnswer(app: FastifyInstance, token: string, companion: Companion) {
+async function referenceAnswer(
+  app: FastifyInstance,
+  token: string,
+  companion: Companion
+) {
   const response = await app.inject({
     method: 'GET',
     url: `/pqc/signature?digest=${jwsSigningInputDigest(token)}`,
@@ -399,20 +419,28 @@ async function referenceAnswer(app: FastifyInstance, token: string, companion: C
   expect(response.statusCode).toBe(200);
   const body = response.json() as Record<string, unknown>;
   expect(body['pqc_alg']).toBe(companion);
-  return { bytes: utf8(response.body), pqcSignature: body['pqc_signature'] as string };
+  return {
+    bytes: utf8(response.body),
+    pqcSignature: body['pqc_signature'] as string,
+  };
 }
 
 /** A part of a compact JWS, decoded. The token was signed here a moment ago. */
 function jwsPart(token: string, part: 0 | 1): Record<string, unknown> {
   const encoded = token.split('.')[part] ?? '';
-  return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Record<string, unknown>;
+  return JSON.parse(
+    Buffer.from(encoded, 'base64url').toString('utf8')
+  ) as Record<string, unknown>;
 }
 
 const protectedHeaderOf = (token: string) => jwsPart(token, 0);
 const claimsOf = (token: string) => jwsPart(token, 1);
 
 /** The store entry `issueAccessToken` wrote for `token`, under its digest (ADR-022 §2). */
-function storeEntryOf(redis: ReturnType<typeof createRedisDouble>, token: string) {
+function storeEntryOf(
+  redis: ReturnType<typeof createRedisDouble>,
+  token: string
+) {
   const key = REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
   const value = redis.store.get(key);
   if (value === undefined) throw new Error('no store entry for the token');
@@ -447,7 +475,8 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
     'measures tokens, the detached signature, introspection, the reference endpoint, the JWKS and the store, within budget, for an %s partner',
     async (companion) => {
       const BUDGET = BUDGETS[companion];
-      const { app, redis, realm, rs256Realm, signer } = await buildApp(companion);
+      const { app, redis, realm, rs256Realm, signer } =
+        await buildApp(companion);
 
       // Tokens, as the token endpoint issues them.
       const userToken = await issueAccessToken(app, realm, USER_TOKEN);
@@ -483,16 +512,31 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
         kid: expect.any(String),
         typ: 'JWT',
       });
-      expect(protectedHeaderOf(idTokenRs256)).toMatchObject({ alg: 'RS256', typ: 'JWT' });
+      expect(protectedHeaderOf(idTokenRs256)).toMatchObject({
+        alg: 'RS256',
+        typ: 'JWT',
+      });
 
       // The store entry of each live access token, and the signature in it.
       const userEntry = storeEntryOf(redis, userToken);
       const agentEntry = storeEntryOf(redis, agentToken);
-      const pqcSignature = (JSON.parse(userEntry.value) as { pqcSignature: string }).pqcSignature;
+      const pqcSignature = (
+        JSON.parse(userEntry.value) as { pqcSignature: string }
+      ).pqcSignature;
 
       // What a resource server receives when it introspects each token.
-      const userIntrospection = await introspect(app, userToken, PORTAL_CLIENT_ID, companion);
-      const agentIntrospection = await introspect(app, agentToken, AGENT_CLIENT_ID, companion);
+      const userIntrospection = await introspect(
+        app,
+        userToken,
+        PORTAL_CLIENT_ID,
+        companion
+      );
+      const agentIntrospection = await introspect(
+        app,
+        agentToken,
+        AGENT_CLIENT_ID,
+        companion
+      );
       expect(userIntrospection.pqcSignature).toBe(pqcSignature);
 
       // What a verifier without credentials receives from the reference endpoint.
@@ -510,7 +554,9 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
       );
       expect(twoPairs.jwks.keys).toHaveLength(4);
       expect(
-        twoPairs.jwks.keys.filter((key) => key['kty'] === 'AKP').map((key) => key['alg'])
+        twoPairs.jwks.keys
+          .filter((key) => key['kty'] === 'AKP')
+          .map((key) => key['alg'])
       ).toEqual([companion, companion]);
 
       const sizes = {
@@ -559,7 +605,11 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
             sizes.pqcSignature,
             `FIPS 204; ${fits(sizes.pqcSignature)}`
           ),
-          row(`bearer + ${companion} signature, if inlined`, compound, fits(compound)),
+          row(
+            `bearer + ${companion} signature, if inlined`,
+            compound,
+            fits(compound)
+          ),
           row(
             'introspection response, user token',
             sizes.introspectionUser,
@@ -583,22 +633,35 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
           row(
             'JWKS, one active + one retired hybrid pair',
             sizes.jwksActiveAndRetiredPair,
-            budget(sizes.jwksActiveAndRetiredPair, BUDGET.jwksActiveAndRetiredPair)
+            budget(
+              sizes.jwksActiveAndRetiredPair,
+              BUDGET.jwksActiveAndRetiredPair
+            )
           ),
           row(
             'store entry per live access token',
             sizes.storeEntry,
             `key ${storeKey} + value ${storeValue}; ${budget(sizes.storeEntry, BUDGET.storeEntry)}`
           ),
-          row('  10 000 live access tokens', mib(sizes.storeEntry * 10_000), 'entries alone'),
-          row('  100 000 live access tokens', mib(sizes.storeEntry * 100_000), 'entries alone'),
+          row(
+            '  10 000 live access tokens',
+            mib(sizes.storeEntry * 10_000),
+            'entries alone'
+          ),
+          row(
+            '  100 000 live access tokens',
+            mib(sizes.storeEntry * 100_000),
+            'entries alone'
+          ),
           '==============================================================================',
           '',
         ].join('\n')
       );
 
       // The detached signature has the fixed FIPS 204 size, in every token.
-      expect(sizes.pqcSignature).toBe(base64urlLength(SIGNATURE_BYTES[companion]));
+      expect(sizes.pqcSignature).toBe(
+        base64urlLength(SIGNATURE_BYTES[companion])
+      );
       expect(utf8(agentIntrospection.pqcSignature)).toBe(sizes.pqcSignature);
 
       // The bearer tokens are plain Ed25519 JWSs that fit every channel, the
@@ -612,7 +675,9 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
       // Each number within its budget. The store budget bounds the memory for
       // 10 000 and 100 000 live tokens too, which is that entry times the count.
       for (const name of Object.keys(BUDGET) as (keyof typeof BUDGET)[]) {
-        expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(BUDGET[name]);
+        expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(
+          BUDGET[name]
+        );
       }
 
       await app.close();
@@ -652,7 +717,9 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
           pqc_alg: companion,
           pqc_kid: expect.any(String),
         });
-        expect(token.split('.')[2]).toHaveLength(base64urlLength(ES384_SIGNATURE_BYTES));
+        expect(token.split('.')[2]).toHaveLength(
+          base64urlLength(ES384_SIGNATURE_BYTES)
+        );
       }
       expect(protectedHeaderOf(idToken)).toEqual({
         alg: 'ES384',
@@ -660,7 +727,12 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
         typ: 'JWT',
       });
 
-      const userIntrospection = await introspect(app, userToken, PORTAL_CLIENT_ID, companion);
+      const userIntrospection = await introspect(
+        app,
+        userToken,
+        PORTAL_CLIENT_ID,
+        companion
+      );
 
       // The realm JWKS with its one P-384 pair, then after a rotation that
       // keeps the realm on P-384: the new pair active, the old one retired.
@@ -672,7 +744,9 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
         ])
       );
       expect(onePair.jwks.keys).toHaveLength(2);
-      expect(onePair.jwks.keys.find((key) => key['kty'] === 'EC')).toMatchObject({
+      expect(
+        onePair.jwks.keys.find((key) => key['kty'] === 'EC')
+      ).toMatchObject({
         crv: 'P-384',
         use: 'sig',
       });
@@ -726,7 +800,10 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
           row(
             'JWKS, one active + one retired P-384 pair',
             sizes.jwksActiveAndRetiredPair,
-            budget(sizes.jwksActiveAndRetiredPair, BUDGET.jwksActiveAndRetiredPair)
+            budget(
+              sizes.jwksActiveAndRetiredPair,
+              BUDGET.jwksActiveAndRetiredPair
+            )
           ),
           '==============================================================================',
           '',
@@ -738,7 +815,9 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
       expect(sizes.userAccessToken).toBeLessThanOrEqual(URL_CEILING);
       expect(sizes.agentAccessToken).toBeLessThanOrEqual(URL_CEILING);
       for (const name of Object.keys(BUDGET) as (keyof typeof BUDGET)[]) {
-        expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(BUDGET[name]);
+        expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(
+          BUDGET[name]
+        );
       }
 
       await app.close();
@@ -749,7 +828,10 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
 /** The hash-based members of an answer, beside the ML-DSA ones. */
 function hashBasedMembersOf(body: string): { signature: string; alg: unknown } {
   const parsed = JSON.parse(body) as Record<string, unknown>;
-  return { signature: String(parsed['pqc_hbs_signature']), alg: parsed['pqc_hbs_alg'] };
+  return {
+    signature: String(parsed['pqc_hbs_signature']),
+    alg: parsed['pqc_hbs_alg'],
+  };
 }
 
 describe('token sizes and signing throughput of a set of three keys (ADR-005, #1248)', () => {
@@ -757,7 +839,11 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
     'measures a P-384 + %s + SLH-DSA-SHA2-128f set: tokens, both signatures, introspection, the reference endpoint, the JWKS, the store and the pool',
     async (companion) => {
       const BUDGET = HASH_BASED_BUDGETS[companion];
-      const { app, redis, realm, signer } = await buildApp(companion, 'ES384', POOL_THREADS);
+      const { app, redis, realm, signer } = await buildApp(
+        companion,
+        'ES384',
+        POOL_THREADS
+      );
       const pool = signer.hashBasedPool;
       if (pool === undefined) throw new Error('no signing pool');
 
@@ -779,15 +865,31 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
 
         const userEntry = storeEntryOf(redis, userToken);
         const agentEntry = storeEntryOf(redis, agentToken);
-        const entry = JSON.parse(userEntry.value) as { pqcHbsSignature: string };
+        const entry = JSON.parse(userEntry.value) as {
+          pqcHbsSignature: string;
+        };
 
-        const userIntrospection = await introspect(app, userToken, PORTAL_CLIENT_ID, companion);
-        const agentIntrospection = await introspect(app, agentToken, AGENT_CLIENT_ID, companion);
+        const userIntrospection = await introspect(
+          app,
+          userToken,
+          PORTAL_CLIENT_ID,
+          companion
+        );
+        const agentIntrospection = await introspect(
+          app,
+          agentToken,
+          AGENT_CLIENT_ID,
+          companion
+        );
         const userReference = await referenceAnswer(app, userToken, companion);
         const introspected = await app.inject({
           method: 'POST',
           url: '/oauth/introspect',
-          payload: { token: userToken, client_id: PORTAL_CLIENT_ID, client_secret: CLIENT_SECRET },
+          payload: {
+            token: userToken,
+            client_id: PORTAL_CLIENT_ID,
+            client_secret: CLIENT_SECRET,
+          },
         });
         const referenced = await app.inject({
           method: 'GET',
@@ -813,7 +915,9 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
         expect(oneSet.jwks.keys).toHaveLength(3);
         await signer.rotateTokenKeys(realm.id, { algorithm: 'ES384' });
         const twoSets = await jwksOf(app, realm);
-        expect(twoSets.jwks.keys.filter((key) => key['alg'] === SLH_DSA)).toHaveLength(2);
+        expect(
+          twoSets.jwks.keys.filter((key) => key['alg'] === SLH_DSA)
+        ).toHaveLength(2);
         expect(twoSets.jwks.keys).toHaveLength(6);
 
         // The pool's throughput: tokens issued at once, each with its
@@ -821,7 +925,9 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
         const signedBefore = pool.stats().signed;
         const started = performance.now();
         const issued = await Promise.all(
-          Array.from({ length: POOL_TOKENS }, () => issueAccessToken(app, realm, USER_TOKEN))
+          Array.from({ length: POOL_TOKENS }, () =>
+            issueAccessToken(app, realm, USER_TOKEN)
+          )
         );
         const seconds = (performance.now() - started) / 1000;
         expect(pool.stats().signed - signedBefore).toBe(POOL_TOKENS);
@@ -836,9 +942,12 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
         const message = new TextEncoder().encode(userToken);
         const poolStarted = performance.now();
         await Promise.all(
-          Array.from({ length: POOL_TOKENS }, () => pool.sign(realm.id, slh.privateKey, message))
+          Array.from({ length: POOL_TOKENS }, () =>
+            pool.sign(realm.id, slh.privateKey, message)
+          )
         );
-        const poolPerSecond = POOL_TOKENS / ((performance.now() - poolStarted) / 1000);
+        const poolPerSecond =
+          POOL_TOKENS / ((performance.now() - poolStarted) / 1000);
 
         const sizes = {
           userAccessToken: utf8(userToken),
@@ -853,7 +962,8 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
         const hbsSignature = utf8(entry.pqcHbsSignature);
         // The same entry with the hash-based signature as raw bytes (#1248
         // keeps base64url): what raw storage would save.
-        const rawEntry = sizes.storeEntry - hbsSignature + SLH_DSA_SIGNATURE_BYTES;
+        const rawEntry =
+          sizes.storeEntry - hbsSignature + SLH_DSA_SIGNATURE_BYTES;
 
         console.log(
           [
@@ -869,7 +979,11 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
               sizes.agentAccessToken,
               `${budget(sizes.agentAccessToken, BUDGET.agentAccessToken)}; ${fits(sizes.agentAccessToken)}`
             ),
-            row(`detached ${SLH_DSA} signature`, hbsSignature, `FIPS 205; ${fits(hbsSignature)}`),
+            row(
+              `detached ${SLH_DSA} signature`,
+              hbsSignature,
+              `FIPS 205; ${fits(hbsSignature)}`
+            ),
             row(
               'introspection response, user token',
               sizes.introspectionUser,
@@ -893,16 +1007,31 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
             row(
               'JWKS, one active + one retired set',
               sizes.jwksActiveAndRetiredSet,
-              budget(sizes.jwksActiveAndRetiredSet, BUDGET.jwksActiveAndRetiredSet)
+              budget(
+                sizes.jwksActiveAndRetiredSet,
+                BUDGET.jwksActiveAndRetiredSet
+              )
             ),
             row(
               'store entry per live access token',
               sizes.storeEntry,
               budget(sizes.storeEntry, BUDGET.storeEntry)
             ),
-            row('  the same entry, its SLH-DSA signature raw', rawEntry, 'not kept so'),
-            row('  10 000 live access tokens', mib(sizes.storeEntry * 10_000), 'entries alone'),
-            row('  100 000 live access tokens', mib(sizes.storeEntry * 100_000), 'entries alone'),
+            row(
+              '  the same entry, its SLH-DSA signature raw',
+              rawEntry,
+              'not kept so'
+            ),
+            row(
+              '  10 000 live access tokens',
+              mib(sizes.storeEntry * 10_000),
+              'entries alone'
+            ),
+            row(
+              '  100 000 live access tokens',
+              mib(sizes.storeEntry * 100_000),
+              'entries alone'
+            ),
             row(
               `pool of ${POOL_THREADS} threads, ${POOL_TOKENS} signatures at once`,
               `${poolPerSecond.toFixed(1)}/s`,
@@ -925,9 +1054,13 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
         // header carries it (ADR-022, the 2026-12-05 amendment).
         expect(hbsSignature).toBeGreaterThan(HEADER_CEILING);
         for (const name of Object.keys(BUDGET) as (keyof typeof BUDGET)[]) {
-          expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(BUDGET[name]);
+          expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(
+            BUDGET[name]
+          );
         }
-        expect(poolPerSecond).toBeGreaterThanOrEqual(MIN_POOL_SIGNATURES_PER_SECOND);
+        expect(poolPerSecond).toBeGreaterThanOrEqual(
+          MIN_POOL_SIGNATURES_PER_SECOND
+        );
       } finally {
         await pool.close();
         await app.close();
@@ -965,7 +1098,11 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
     // ML-DSA-65 pair of its own, and an event key with its own pair.
     const issuer = 'https://gamma.auth.example.com';
     const realm = {
-      id: await signer.addRealm({ issuer, hybridCompanion: PQC_ALG_ML_DSA_65, rs256: true }),
+      id: await signer.addRealm({
+        issuer,
+        hybridCompanion: PQC_ALG_ML_DSA_65,
+        rs256: true,
+      }),
       issuer,
     };
 
@@ -975,7 +1112,9 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
     expect(twoPairs.jwks.keys).toHaveLength(4);
     expect(byAlg(twoPairs.jwks.keys, PQC_ALG_ML_DSA_65)).toHaveLength(2);
     for (const alg of ['EdDSA', 'RS256']) {
-      expect(byAlg(twoPairs.jwks.keys, alg)[0]?.['pqc_algs']).toEqual([PQC_ALG_ML_DSA_65]);
+      expect(byAlg(twoPairs.jwks.keys, alg)[0]?.['pqc_algs']).toEqual([
+        PQC_ALG_ML_DSA_65,
+      ]);
     }
 
     await signer.rotateTokenKeys(realm.id);
@@ -995,7 +1134,11 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
 
     // One sign-in: the access token and the ID token, RS256 by the realm's
     // rule (#309), each kept under its digest until its `exp`.
-    const accessToken = await issueAccessTokenWithSignature(app, realm, USER_TOKEN);
+    const accessToken = await issueAccessTokenWithSignature(
+      app,
+      realm,
+      USER_TOKEN
+    );
     const idToken = await issueIdTokenWithSignature(app, realm, ID_TOKEN);
     expect(protectedHeaderOf(idToken.token)).toEqual({
       alg: 'RS256',
@@ -1025,12 +1168,18 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
         row(
           'JWKS, an EdDSA and an RS256 pair',
           sizes.jwksEdDsaAndRs256Pairs,
-          budget(sizes.jwksEdDsaAndRs256Pairs, SET_BUDGETS.jwksEdDsaAndRs256Pairs)
+          budget(
+            sizes.jwksEdDsaAndRs256Pairs,
+            SET_BUDGETS.jwksEdDsaAndRs256Pairs
+          )
         ),
         row(
           'JWKS, both pairs active + retired',
           sizes.jwksEdDsaAndRs256PairsRotated,
-          budget(sizes.jwksEdDsaAndRs256PairsRotated, SET_BUDGETS.jwksEdDsaAndRs256PairsRotated)
+          budget(
+            sizes.jwksEdDsaAndRs256PairsRotated,
+            SET_BUDGETS.jwksEdDsaAndRs256PairsRotated
+          )
         ),
         row(
           'SSF JWKS, the event key pair',
@@ -1047,14 +1196,22 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
           sizes.storePerSignIn,
           `${accessEntry.bytes} + ${idEntry.bytes}; ${budget(sizes.storePerSignIn, SET_BUDGETS.storePerSignIn)}`
         ),
-        row('  10 000 sign-ins live', mib(sizes.storePerSignIn * 10_000), 'entries alone'),
+        row(
+          '  10 000 sign-ins live',
+          mib(sizes.storePerSignIn * 10_000),
+          'entries alone'
+        ),
         '==============================================================================',
         '',
       ].join('\n')
     );
 
-    for (const name of Object.keys(SET_BUDGETS) as (keyof typeof SET_BUDGETS)[]) {
-      expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(SET_BUDGETS[name]);
+    for (const name of Object.keys(
+      SET_BUDGETS
+    ) as (keyof typeof SET_BUDGETS)[]) {
+      expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(
+        SET_BUDGETS[name]
+      );
     }
 
     await app.close();

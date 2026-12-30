@@ -7,7 +7,12 @@
 // as the P-256 private scalar or the Ed25519 seed), and the file holds no
 // signature: the adapter has the SDK sign, and checks the signature itself.
 import { execFileSync } from 'node:child_process';
-import { createECDH, createHash, createPrivateKey, createPublicKey } from 'node:crypto';
+import {
+  createECDH,
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+} from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const OUT = 'test-vectors/client/dpop-proof.json';
@@ -28,14 +33,25 @@ function es256Key(label, kid) {
     x: point.subarray(1, 33).toString('base64url'),
     y: point.subarray(33, 65).toString('base64url'),
   };
-  return { alg: 'ES256', jwk: { ...publicJwk, d: d.toString('base64url'), kid }, publicJwk };
+  return {
+    alg: 'ES256',
+    jwk: { ...publicJwk, d: d.toString('base64url'), kid },
+    publicJwk,
+  };
 }
 
 /** An Ed25519 key whose seed is SHA-256 of a label that says it is a test key. */
 function ed25519Key(label, kid) {
   const seed = seedOf(label);
-  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]);
-  const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+  const pkcs8 = Buffer.concat([
+    Buffer.from('302e020100300506032b657004220420', 'hex'),
+    seed,
+  ]);
+  const privateKey = createPrivateKey({
+    key: pkcs8,
+    format: 'der',
+    type: 'pkcs8',
+  });
   const { kty, crv, x } = createPublicKey(privateKey).export({ format: 'jwk' });
   return {
     alg: 'EdDSA',
@@ -46,21 +62,42 @@ function ed25519Key(label, kid) {
 
 /** The RFC 7638 SHA-256 thumbprint of a public JWK, base64url. */
 function thumbprint(publicJwk) {
-  const members = publicJwk.kty === 'EC' ? ['crv', 'kty', 'x', 'y'] : ['crv', 'kty', 'x'];
-  const canonical = JSON.stringify(Object.fromEntries(members.map((m) => [m, publicJwk[m]])));
+  const members =
+    publicJwk.kty === 'EC' ? ['crv', 'kty', 'x', 'y'] : ['crv', 'kty', 'x'];
+  const canonical = JSON.stringify(
+    Object.fromEntries(members.map((m) => [m, publicJwk[m]]))
+  );
   return createHash('sha256').update(canonical).digest('base64url');
 }
 
-const ES256 = es256Key('client dpop p-256 key 1', 'throwaway-test-client-dpop-es256-1');
-const ED25519 = ed25519Key('client dpop ed25519 key 1', 'throwaway-test-client-dpop-ed25519-1');
+const ES256 = es256Key(
+  'client dpop p-256 key 1',
+  'throwaway-test-client-dpop-es256-1'
+);
+const ED25519 = ed25519Key(
+  'client dpop ed25519 key 1',
+  'throwaway-test-client-dpop-ed25519-1'
+);
 
 const TOKEN_ENDPOINT = 'https://as.example.com/oauth/token';
 const RESOURCE =
   'https://admin.example.com/admin/v1-rc.0/realms/0199f2b4-0000-7000-8000-000000000001/realms';
 const ACCESS_TOKEN = 'throwaway-test-access-token-0001';
-const ATH = createHash('sha256').update(ACCESS_TOKEN, 'ascii').digest('base64url');
+const ATH = createHash('sha256')
+  .update(ACCESS_TOKEN, 'ascii')
+  .digest('base64url');
 
-const proofCase = ({ id, key, method, url, htu, accessToken, nonce, jti, notes }) => ({
+const proofCase = ({
+  id,
+  key,
+  method,
+  url,
+  htu,
+  accessToken,
+  nonce,
+  jti,
+  notes,
+}) => ({
   id,
   input: {
     key: { alg: key.alg, jwk: key.jwk },
@@ -127,7 +164,8 @@ const cases = [
     url: RESOURCE,
     accessToken: ACCESS_TOKEN,
     jti: '0199f2b4-0000-7000-8000-000000000103',
-    notes: 'RFC 9449 §4.2: a request with an access token carries ath, its base64url SHA-256.',
+    notes:
+      'RFC 9449 §4.2: a request with an access token carries ath, its base64url SHA-256.',
   }),
   proofCase({
     id: 'query-and-fragment-left-out',
@@ -137,7 +175,8 @@ const cases = [
     htu: RESOURCE,
     accessToken: ACCESS_TOKEN,
     jti: '0199f2b4-0000-7000-8000-000000000104',
-    notes: 'RFC 9449 §4.2: htu is the request URL without its query and fragment.',
+    notes:
+      'RFC 9449 §4.2: htu is the request URL without its query and fragment.',
   }),
   proofCase({
     id: 'server-nonce',
@@ -147,7 +186,8 @@ const cases = [
     accessToken: ACCESS_TOKEN,
     nonce: 'eyJ7S_zG.eyJH0-Z.HX4w-7v',
     jti: '0199f2b4-0000-7000-8000-000000000105',
-    notes: 'RFC 9449 §8 and §9: the nonce the server gave, as given (Figure 20).',
+    notes:
+      'RFC 9449 §8 and §9: the nonce the server gave, as given (Figure 20).',
   }),
   refusal({
     id: 'alg-none-refused',
@@ -160,11 +200,14 @@ const cases = [
       alg: 'HS256',
       jwk: {
         kty: 'oct',
-        k: Buffer.from('throwaway test dpop hmac key 0001').toString('base64url'),
+        k: Buffer.from('throwaway test dpop hmac key 0001').toString(
+          'base64url'
+        ),
         kid: 'throwaway-test-client-dpop-hs256-1',
       },
     },
-    notes: 'RFC 9449 §4.2: a proof is signed with an asymmetric algorithm, never a MAC.',
+    notes:
+      'RFC 9449 §4.2: a proof is signed with an asymmetric algorithm, never a MAC.',
   }),
 ];
 

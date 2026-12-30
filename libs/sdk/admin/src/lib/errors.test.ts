@@ -22,12 +22,14 @@ describe('cleanServerText', () => {
   });
 
   it('replaces the request credentials and anything shaped like a JWS', () => {
-    expect(cleanServerText('token opaque-secret-value refused', ['opaque-secret-value'])).toBe(
-      'token [redacted] refused'
-    );
-    expect(cleanServerText('saw eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln here')).toBe(
-      'saw [redacted] here'
-    );
+    expect(
+      cleanServerText('token opaque-secret-value refused', [
+        'opaque-secret-value',
+      ])
+    ).toBe('token [redacted] refused');
+    expect(
+      cleanServerText('saw eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln here')
+    ).toBe('saw [redacted] here');
   });
 
   it('escapes controls, line separators and bidirectional overrides', () => {
@@ -67,6 +69,9 @@ describe('problemOf', () => {
   });
 
   it('answers the status alone for another body', () => {
-    expect(problemOf(500, '[1,2]', new Headers(), [])).toEqual({ status: 500, errors: [] });
+    expect(problemOf(500, '[1,2]', new Headers(), [])).toEqual({
+      status: 500,
+      errors: [],
+    });
   });
 });

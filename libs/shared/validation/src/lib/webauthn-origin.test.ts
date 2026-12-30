@@ -27,7 +27,9 @@ const APK_KEY_HASH = 'sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE';
 describe('normaliseWebAuthnOrigin', () => {
   describe('web origins', () => {
     it('writes the origin as a browser does: lower case, default port dropped', () => {
-      expect(normaliseWebAuthnOrigin('https://Auth.Example.com')).toBe('https://auth.example.com');
+      expect(normaliseWebAuthnOrigin('https://Auth.Example.com')).toBe(
+        'https://auth.example.com'
+      );
       expect(normaliseWebAuthnOrigin('https://auth.example.com:443')).toBe(
         'https://auth.example.com'
       );
@@ -43,8 +45,12 @@ describe('normaliseWebAuthnOrigin', () => {
     });
 
     it('accepts plain http on localhost and names under it only', () => {
-      expect(normaliseWebAuthnOrigin('http://localhost:5173')).toBe('http://localhost:5173');
-      expect(normaliseWebAuthnOrigin('http://auth.localhost')).toBe('http://auth.localhost');
+      expect(normaliseWebAuthnOrigin('http://localhost:5173')).toBe(
+        'http://localhost:5173'
+      );
+      expect(normaliseWebAuthnOrigin('http://auth.localhost')).toBe(
+        'http://auth.localhost'
+      );
       expect(reasonFor('http://auth.example.com')).toBe('scheme');
       expect(reasonFor('ftp://auth.example.com')).toBe('scheme');
     });
@@ -78,22 +84,26 @@ describe('normaliseWebAuthnOrigin', () => {
     });
 
     it('refuses a hash of the wrong length, with padding, or in hex', () => {
-      expect(reasonFor(`${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH}=`)).toBe(
-        'android_hash'
-      );
-      expect(reasonFor(`${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH.slice(1)}`)).toBe(
-        'android_hash'
-      );
-      expect(reasonFor(`${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${'AB:'.repeat(31)}AB`)).toBe(
-        'android_hash'
-      );
+      expect(
+        reasonFor(`${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH}=`)
+      ).toBe('android_hash');
+      expect(
+        reasonFor(
+          `${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH.slice(1)}`
+        )
+      ).toBe('android_hash');
+      expect(
+        reasonFor(`${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${'AB:'.repeat(31)}AB`)
+      ).toBe('android_hash');
     });
 
     it('refuses a 43-character value that cannot be 32 bytes', () => {
       // The last character of 32 bytes in base64url carries two zero bits.
-      expect(reasonFor(`${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH.slice(0, 42)}B`)).toBe(
-        'android_hash'
-      );
+      expect(
+        reasonFor(
+          `${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH.slice(0, 42)}B`
+        )
+      ).toBe('android_hash');
     });
   });
 
@@ -108,7 +118,9 @@ describe('normaliseWebAuthnOrigin', () => {
     })();
     expect(error).toBeInstanceOf(InvalidWebAuthnOriginError);
     expect((error as Error).message).not.toContain('secret');
-    expect((error as InvalidWebAuthnOriginError).input).toBe('https://secret.example.com/path');
+    expect((error as InvalidWebAuthnOriginError).input).toBe(
+      'https://secret.example.com/path'
+    );
   });
 });
 
@@ -124,15 +136,23 @@ describe('rpIdCoversHost', () => {
 
 describe('isWebAuthnOriginForRpId', () => {
   it('takes a web origin whose host the RP ID covers, and any Android app origin', () => {
-    expect(isWebAuthnOriginForRpId('https://auth.example.com', 'auth.example.com')).toBe(true);
-    expect(isWebAuthnOriginForRpId('https://app.example.com', 'example.com')).toBe(true);
-    expect(isWebAuthnOriginForRpId('https://app.example.com', 'auth.example.com')).toBe(false);
+    expect(
+      isWebAuthnOriginForRpId('https://auth.example.com', 'auth.example.com')
+    ).toBe(true);
+    expect(
+      isWebAuthnOriginForRpId('https://app.example.com', 'example.com')
+    ).toBe(true);
+    expect(
+      isWebAuthnOriginForRpId('https://app.example.com', 'auth.example.com')
+    ).toBe(false);
     expect(
       isWebAuthnOriginForRpId(
         `${ANDROID_APK_KEY_HASH_ORIGIN_PREFIX}${APK_KEY_HASH}`,
         'auth.example.com'
       )
     ).toBe(true);
-    expect(isWebAuthnOriginForRpId('not a url', 'auth.example.com')).toBe(false);
+    expect(isWebAuthnOriginForRpId('not a url', 'auth.example.com')).toBe(
+      false
+    );
   });
 });

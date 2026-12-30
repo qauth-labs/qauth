@@ -13,7 +13,11 @@ import {
 } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import { changePreview } from '../change-preview';
-import { policyPatchDiff, REALM_OPERATION_IDS, type RealmPolicyState } from './operations';
+import {
+  policyPatchDiff,
+  REALM_OPERATION_IDS,
+  type RealmPolicyState,
+} from './operations';
 import { previewPolicyPatch } from './preview';
 
 /**
@@ -33,50 +37,65 @@ const SEALED = 'v1.kid-1.aXZhaXZhaXZhaXZh.Y2lwaGVydGV4dGNpcGhlcnRleHQ';
 
 const update = () => {
   const found = OPERATION_REGISTRY.get(REALM_OPERATION_IDS.updatePolicies);
-  if (found === undefined) throw new Error('realms.policies.update is not registered');
+  if (found === undefined)
+    throw new Error('realms.policies.update is not registered');
   return found;
 };
 
-const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === 'realms.policies.update');
+const reserved = RESERVED_OPERATIONS.find(
+  (entry) => entry.id === 'realms.policies.update'
+);
 
 /** The state the reserved cases meet: tightened policies, the SMTP password set. */
 const STATE = reserved?.vectors?.[0]?.state as RealmPolicyState;
 
 /** The writes, no-ops and mixed patches, against {@link STATE}. */
-const MORE_FIXTURES: readonly { readonly name: string; readonly body: Record<string, unknown> }[] =
-  [
-    { name: 'raises the password minimum length', body: { password: { minLength: 20 } } },
-    {
-      name: 'shortens the access-token lifetime',
-      body: { tokens: { accessTokenLifespanSeconds: 300 } },
+const MORE_FIXTURES: readonly {
+  readonly name: string;
+  readonly body: Record<string, unknown>;
+}[] = [
+  {
+    name: 'raises the password minimum length',
+    body: { password: { minLength: 20 } },
+  },
+  {
+    name: 'shortens the access-token lifetime',
+    body: { tokens: { accessTokenLifespanSeconds: 300 } },
+  },
+  {
+    name: 'lengthens the lockout',
+    body: { bruteForce: { lockoutSeconds: 7_200 } },
+  },
+  {
+    name: 'loosens a field no change of which is a security change',
+    body: { mail: { invalidateExistingTokensOnResend: false } },
+  },
+  { name: 'changes nothing', body: {} },
+  { name: 'sends a stored value back', body: { password: { minLength: 15 } } },
+  {
+    name: 'mixes a write and a security change',
+    body: {
+      tokens: { accessTokenLifespanSeconds: 300 },
+      password: { minScore: 1 },
     },
-    {
-      name: 'lengthens the lockout',
-      body: { bruteForce: { lockoutSeconds: 7_200 } },
+  },
+  {
+    name: 'adds an operation to the two-admin set',
+    body: {
+      admin: {
+        twoAdminMandatoryOperations: ['keys.rotate', 'realms.policies.update'],
+      },
     },
-    {
-      name: 'loosens a field no change of which is a security change',
-      body: { mail: { invalidateExistingTokensOnResend: false } },
-    },
-    { name: 'changes nothing', body: {} },
-    { name: 'sends a stored value back', body: { password: { minLength: 15 } } },
-    {
-      name: 'mixes a write and a security change',
-      body: { tokens: { accessTokenLifespanSeconds: 300 }, password: { minScore: 1 } },
-    },
-    {
-      name: 'adds an operation to the two-admin set',
-      body: { admin: { twoAdminMandatoryOperations: ['keys.rotate', 'realms.policies.update'] } },
-    },
-    {
-      name: 'sets the SMTP password again',
-      body: { mail: { smtp: { password: { sealed: SEALED } } } },
-    },
-    {
-      name: 'sends the representation flag of a secret back',
-      body: { mail: { smtp: { passwordSet: true } } },
-    },
-  ];
+  },
+  {
+    name: 'sets the SMTP password again',
+    body: { mail: { smtp: { password: { sealed: SEALED } } } },
+  },
+  {
+    name: 'sends the representation flag of a secret back',
+    body: { mail: { smtp: { passwordSet: true } } },
+  },
+];
 
 const FIXTURES = [
   ...(reserved?.vectors ?? []).map((vector) => ({
@@ -127,37 +146,49 @@ describe('the policy preview against the update it previews (#589)', () => {
     });
   });
 
-  it.each(FIXTURES)('finds the changes of "$name" the update finds', ({ body }) => {
-    const preview = previewPolicyPatch(OPERATION_REGISTRY, REALM, body, STATE);
-    const diff = policyPatchDiff(body, STATE);
-    expect(preview.changes.map((change) => change.path)).toEqual(
-      diff.changes.map((change) => change.path)
-    );
-    expect(preview.changes.map((change) => change.direction)).toEqual(
-      diff.changes.map((change) => change.direction)
-    );
-    // The fields' classifications, with the read every patch needs, are the
-    // patch's.
-    const merged = mergeClassifications([
-      { class: 'read', effects: [], permissions: ['realms.read'] },
-      { class: 'write', effects: [], permissions: ['realms.policies.write'] },
-      ...preview.changes.map((change) => change.classification),
-    ]);
-    const security = preview.classification.class === 'security';
-    expect(merged.class).toBe(preview.classification.class);
-    expect([...merged.effects].sort()).toEqual([...preview.classification.effects].sort());
-    // A security-only patch needs no write permission; a write needs it.
-    const permissions = new Set(preview.classification.permissions);
-    for (const change of preview.changes) {
-      for (const permission of change.classification.permissions) {
-        expect(permissions.has(permission), permission).toBe(true);
+  it.each(FIXTURES)(
+    'finds the changes of "$name" the update finds',
+    ({ body }) => {
+      const preview = previewPolicyPatch(
+        OPERATION_REGISTRY,
+        REALM,
+        body,
+        STATE
+      );
+      const diff = policyPatchDiff(body, STATE);
+      expect(preview.changes.map((change) => change.path)).toEqual(
+        diff.changes.map((change) => change.path)
+      );
+      expect(preview.changes.map((change) => change.direction)).toEqual(
+        diff.changes.map((change) => change.direction)
+      );
+      // The fields' classifications, with the read every patch needs, are the
+      // patch's.
+      const merged = mergeClassifications([
+        { class: 'read', effects: [], permissions: ['realms.read'] },
+        { class: 'write', effects: [], permissions: ['realms.policies.write'] },
+        ...preview.changes.map((change) => change.classification),
+      ]);
+      const security = preview.classification.class === 'security';
+      expect(merged.class).toBe(preview.classification.class);
+      expect([...merged.effects].sort()).toEqual(
+        [...preview.classification.effects].sort()
+      );
+      // A security-only patch needs no write permission; a write needs it.
+      const permissions = new Set(preview.classification.permissions);
+      for (const change of preview.changes) {
+        for (const permission of change.classification.permissions) {
+          expect(permissions.has(permission), permission).toBe(true);
+        }
       }
+      expect(permissions.has('realms.read')).toBe(true);
+      expect(security).toBe(
+        preview.changes.some(
+          (change) => change.classification.class === 'security'
+        )
+      );
     }
-    expect(permissions.has('realms.read')).toBe(true);
-    expect(security).toBe(
-      preview.changes.some((change) => change.classification.class === 'security')
-    );
-  });
+  );
 
   it('marks a loosening a security change, with its direction, effects and scopes', () => {
     const preview = previewPolicyPatch(
@@ -249,7 +280,8 @@ describe('the policy preview against the update it previews (#589)', () => {
       expect.objectContaining({
         path: 'registration.cimd.trustPolicy',
         before: 'allowlist',
-        after: REALM_POLICY_REGISTRY.field('registration.cimd.trustPolicy')?.field.default,
+        after: REALM_POLICY_REGISTRY.field('registration.cimd.trustPolicy')
+          ?.field.default,
         direction: 'loosening',
         classification: expect.objectContaining({ class: 'security' }),
       }),
@@ -270,7 +302,12 @@ describe('the policy preview against the update it previews (#589)', () => {
       [notSet, { password: null }, 'not set', 'not set'],
     ] as const;
     for (const [state, smtp, before, after] of cases) {
-      const preview = previewPolicyPatch(OPERATION_REGISTRY, REALM, { mail: { smtp } }, state);
+      const preview = previewPolicyPatch(
+        OPERATION_REGISTRY,
+        REALM,
+        { mail: { smtp } },
+        state
+      );
       const answer = changePreview(
         {
           etag: `"${state.version}"`,
@@ -297,10 +334,20 @@ describe('the policy preview against the update it previews (#589)', () => {
 
   it('refuses a patch the update refuses, and a registry without the update', () => {
     expect(() =>
-      previewPolicyPatch(OPERATION_REGISTRY, REALM, { password: { minLength: 'long' } }, STATE)
+      previewPolicyPatch(
+        OPERATION_REGISTRY,
+        REALM,
+        { password: { minLength: 'long' } },
+        STATE
+      )
     ).toThrow(expect.objectContaining({ name: 'PolicyValidationError' }));
     expect(() =>
-      previewPolicyPatch({ ...OPERATION_REGISTRY, get: () => undefined }, REALM, {}, STATE)
+      previewPolicyPatch(
+        { ...OPERATION_REGISTRY, get: () => undefined },
+        REALM,
+        {},
+        STATE
+      )
     ).toThrow('holds no realms.policies.update');
   });
 });

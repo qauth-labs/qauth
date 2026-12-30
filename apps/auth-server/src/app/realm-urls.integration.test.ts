@@ -3,8 +3,22 @@ import { randomUUID } from 'node:crypto';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  calculateJwkThumbprint,
+  CompactSign,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   answerInteractionStep,
@@ -91,14 +105,25 @@ interface DpopKey {
 }
 
 async function dpopKey(): Promise<DpopKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const jwk = await exportJWK(publicKey);
-  return { privateKey, jwk, thumbprint: await calculateJwkThumbprint(jwk, 'sha256') };
+  return {
+    privateKey,
+    jwk,
+    thumbprint: await calculateJwkThumbprint(jwk, 'sha256'),
+  };
 }
 
 /** A fresh DPoP proof for `POST <htu>` (RFC 9449 §4.2). */
 async function proof(key: DpopKey, htu: string): Promise<string> {
-  const claims = { jti: randomUUID(), htm: 'POST', htu, iat: Math.floor(Date.now() / 1000) };
+  const claims = {
+    jti: randomUUID(),
+    htm: 'POST',
+    htu,
+    iat: Math.floor(Date.now() / 1000),
+  };
   return new CompactSign(new TextEncoder().encode(JSON.stringify(claims)))
     .setProtectedHeader({ typ: 'dpop+jwt', alg: 'ES256', jwk: key.jwk })
     .sign(key.privateKey);
@@ -106,9 +131,11 @@ async function proof(key: DpopKey, htu: string): Promise<string> {
 
 /** Every string in a JSON document that looks like an absolute URL. */
 function urlsIn(value: unknown): string[] {
-  if (typeof value === 'string') return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? [value] : [];
+  if (typeof value === 'string')
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? [value] : [];
   if (Array.isArray(value)) return value.flatMap(urlsIn);
-  if (value !== null && typeof value === 'object') return Object.values(value).flatMap(urlsIn);
+  if (value !== null && typeof value === 'object')
+    return Object.values(value).flatMap(urlsIn);
   return [];
 }
 
@@ -148,10 +175,20 @@ describe('every absolute URL comes from the realm row (#490)', () => {
   ): Promise<TwoRealms> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const server = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), TRUST_PROXY: PROXY, DPOP_ENABLED: 'true', ...environment },
+      {
+        ...baseEnvironment(infra, jwt),
+        TRUST_PROXY: PROXY,
+        DPOP_ENABLED: 'true',
+        ...environment,
+      },
       log === undefined
         ? {}
-        : { logStream: { write: (line) => log.push(JSON.parse(line) as Record<string, unknown>) } }
+        : {
+            logStream: {
+              write: (line) =>
+                log.push(JSON.parse(line) as Record<string, unknown>),
+            },
+          }
     );
     booted.push(server);
     const { app } = server;
@@ -159,17 +196,21 @@ describe('every absolute URL comes from the realm row (#490)', () => {
 
     const realmA = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realmA) throw new Error('the default realm boot step left no realm');
-    const { realm: realmB } = await app.repositories.realms.createWithPrimaryHost(
-      { name: 'beta', issuer: ISSUER_B, enabled: true },
-      HOST_B
-    );
+    const { realm: realmB } =
+      await app.repositories.realms.createWithPrimaryHost(
+        { name: 'beta', issuer: ISSUER_B, enabled: true },
+        HOST_B
+      );
     // Its own keys: the realm's tokens are signed with them (#491).
     await provisionRealmKeys(app, 'beta');
     return { app, realmA, realmB };
   }
 
   /** An operator-provisioned public client, so authorization errors go back to it with `iss`. */
-  async function seedAppClient(app: FastifyInstance, realm: RealmRow): Promise<void> {
+  async function seedAppClient(
+    app: FastifyInstance,
+    realm: RealmRow
+  ): Promise<void> {
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: APP_CLIENT_ID,
@@ -186,7 +227,10 @@ describe('every absolute URL comes from the realm row (#490)', () => {
   }
 
   /** A confidential machine client whose access tokens are DPoP-bound. */
-  async function seedMachineClient(app: FastifyInstance, realm: RealmRow): Promise<void> {
+  async function seedMachineClient(
+    app: FastifyInstance,
+    realm: RealmRow
+  ): Promise<void> {
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: MACHINE_CLIENT_ID,
@@ -248,11 +292,17 @@ describe('every absolute URL comes from the realm row (#490)', () => {
       host: headers.host,
       emailVerified: false,
     });
-    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (jar, options) => {
+    const send: NonNullable<
+      Parameters<typeof answerPasswordSignIn>[4]
+    > = async (jar, options) => {
       const response = await app.inject({
         ...options,
         remoteAddress,
-        headers: { ...options.headers, ...headers, origin: `https://${headers.host}` },
+        headers: {
+          ...options.headers,
+          ...headers,
+          origin: `https://${headers.host}`,
+        },
       });
       jar.absorb(response.headers['set-cookie']);
       return response;
@@ -267,10 +317,21 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     try {
       const jar = new CookieJar();
       const opened = await send(jar, { method: 'GET', url: '/device' });
-      const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-      const response = await answerPasswordSignIn(app, browser, email, E2E_PASSWORD, send);
+      const browser = {
+        jar,
+        interactionId: interactionIdOf(opened, 'the device page'),
+      };
+      const response = await answerPasswordSignIn(
+        app,
+        browser,
+        email,
+        E2E_PASSWORD,
+        send
+      );
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toMatchObject({ interaction: { step: stepUrn('email_code') } });
+      expect(response.json()).toMatchObject({
+        interaction: { step: stepUrn('email_code') },
+      });
       const deadline = Date.now() + 5_000;
       while (bases.length === 0 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -361,7 +422,10 @@ describe('every absolute URL comes from the realm row (#490)', () => {
   }
 
   /** A public client that is not operator-provisioned, so the user is asked to consent. */
-  async function seedConsentClient(app: FastifyInstance, realm: RealmRow): Promise<void> {
+  async function seedConsentClient(
+    app: FastifyInstance,
+    realm: RealmRow
+  ): Promise<void> {
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: CONSENT_CLIENT_ID,
@@ -412,7 +476,8 @@ describe('every absolute URL comes from the realm row (#490)', () => {
         expect(document['issuer']).toBe(issuer);
         const urls = urlsIn(document);
         expect(urls.length).toBeGreaterThan(5);
-        for (const url of urls) expect(url.startsWith(`${issuer}/`) || url === issuer).toBe(true);
+        for (const url of urls)
+          expect(url.startsWith(`${issuer}/`) || url === issuer).toBe(true);
       }
     }
   }, 120_000);
@@ -422,10 +487,18 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     await seedAppClient(app, realmA);
     await seedMachineClient(app, realmA);
 
-    const plainAs = await discovery(app, '/.well-known/oauth-authorization-server', {
-      host: HOST_A,
-    });
-    const plainOidc = await discovery(app, '/.well-known/openid-configuration', { host: HOST_A });
+    const plainAs = await discovery(
+      app,
+      '/.well-known/oauth-authorization-server',
+      {
+        host: HOST_A,
+      }
+    );
+    const plainOidc = await discovery(
+      app,
+      '/.well-known/openid-configuration',
+      { host: HOST_A }
+    );
     const plainAuthorize = await silentAuthorize(app, { host: HOST_A });
     expect(plainAuthorize.statusCode).toBe(302);
     const location = new URL(plainAuthorize.headers['location'] as string);
@@ -437,21 +510,34 @@ describe('every absolute URL comes from the realm row (#490)', () => {
       const headers = { host: HOST_A, ...spoofed };
 
       // The documents are the same bytes, whatever the forwarded headers say.
-      const as = await discovery(app, '/.well-known/oauth-authorization-server', headers);
+      const as = await discovery(
+        app,
+        '/.well-known/oauth-authorization-server',
+        headers
+      );
       expect(as.body).toBe(plainAs.body);
-      const oidc = await discovery(app, '/.well-known/openid-configuration', headers);
+      const oidc = await discovery(
+        app,
+        '/.well-known/openid-configuration',
+        headers
+      );
       expect(oidc.body).toBe(plainOidc.body);
 
       // The authorization response names realm A's issuer.
       const authorize = await silentAuthorize(app, headers);
       expect(authorize.statusCode).toBe(302);
-      expect(new URL(authorize.headers['location'] as string).searchParams.get('iss')).toBe(
-        ISSUER_A
-      );
+      expect(
+        new URL(authorize.headers['location'] as string).searchParams.get('iss')
+      ).toBe(ISSUER_A);
 
       // The mail of a sign-in links to realm A's auth server.
       expect(
-        await signInMailBase(app, `spoof-${index}@example.com`, headers, `192.0.2.${10 + index}`)
+        await signInMailBase(
+          app,
+          `spoof-${index}@example.com`,
+          headers,
+          `192.0.2.${10 + index}`
+        )
       ).toBe(ISSUER_A);
 
       // A DPoP proof must name realm A's token endpoint: a proof for the URL
@@ -470,12 +556,18 @@ describe('every absolute URL comes from the realm row (#490)', () => {
       );
       expect(honest.statusCode).toBe(200);
       expect(honest.json()).toMatchObject({ token_type: 'DPoP' });
-      expect(decodeJwtClaims(honest.json<{ access_token: string }>().access_token)['cnf']).toEqual({
+      expect(
+        decodeJwtClaims(honest.json<{ access_token: string }>().access_token)[
+          'cnf'
+        ]
+      ).toEqual({
         jkt: key.thumbprint,
       });
 
       for (const response of [as, oidc, authorize, steered, honest]) {
-        expect(JSON.stringify(response.headers)).not.toContain('evil.example.net');
+        expect(JSON.stringify(response.headers)).not.toContain(
+          'evil.example.net'
+        );
         expect(response.body).not.toContain('evil.example.net');
         expect(response.body).not.toContain('http://auth.example.com');
       }
@@ -504,11 +596,18 @@ describe('every absolute URL comes from the realm row (#490)', () => {
 
     const authorize = await silentAuthorize(app, { host: HOST_B });
     expect(authorize.statusCode).toBe(302);
-    expect(new URL(authorize.headers['location'] as string).searchParams.get('iss')).toBe(ISSUER_B);
+    expect(
+      new URL(authorize.headers['location'] as string).searchParams.get('iss')
+    ).toBe(ISSUER_B);
 
-    expect(await signInMailBase(app, 'beta@example.com', { host: HOST_B }, UNTRUSTED_PEER)).toBe(
-      ISSUER_B
-    );
+    expect(
+      await signInMailBase(
+        app,
+        'beta@example.com',
+        { host: HOST_B },
+        UNTRUSTED_PEER
+      )
+    ).toBe(ISSUER_B);
 
     // A proof sent to realm B names realm B's token endpoint (#480 follow-up):
     // B's is accepted, and one for the default realm's endpoint is refused.
@@ -534,7 +633,9 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     await seedAppClient(app, realmA);
 
     const document = (
-      await discovery(app, '/.well-known/openid-configuration', { host: HOST_A })
+      await discovery(app, '/.well-known/openid-configuration', {
+        host: HOST_A,
+      })
     ).json<Record<string, unknown>>();
     expect(document['issuer']).toBe(ISSUER_A);
     expect(document['token_endpoint']).toBe(`${ISSUER_A}/oauth/token`);
@@ -543,15 +644,17 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     // `issuer`, byte for byte, so a client's simple string comparison holds.
     const authorize = await silentAuthorize(app, { host: HOST_A });
     expect(authorize.statusCode).toBe(302);
-    expect(new URL(authorize.headers['location'] as string).searchParams.get('iss')).toBe(
-      document['issuer']
-    );
+    expect(
+      new URL(authorize.headers['location'] as string).searchParams.get('iss')
+    ).toBe(document['issuer']);
 
     // Tokens carry the realm's issuer as discovery publishes it, without the
     // slash (#491), and the realm's introspection pin accepts them.
     const token = await clientCredentialsToken(app, HOST_A, 'urls-a');
     expect(decodeJwtClaims(token)['iss']).toBe(document['issuer']);
-    expect(await introspect(app, HOST_A, 'urls-a', token)).toMatchObject({ active: true });
+    expect(await introspect(app, HOST_A, 'urls-a', token)).toMatchObject({
+      active: true,
+    });
   }, 120_000);
 
   it("refuses at realm B's introspection a token that names realm A's issuer", async () => {
@@ -564,15 +667,22 @@ describe('every absolute URL comes from the realm row (#490)', () => {
 
     const tokenOfA = await clientCredentialsToken(app, HOST_A, 'urls-client');
     expect(decodeJwtClaims(tokenOfA)['iss']).toBe(ISSUER_A);
-    expect(await introspect(app, HOST_A, 'urls-client', tokenOfA)).toMatchObject({
+    expect(
+      await introspect(app, HOST_A, 'urls-client', tokenOfA)
+    ).toMatchObject({
       active: true,
     });
-    expect(await introspect(app, HOST_B, 'urls-client', tokenOfA)).toEqual({ active: false });
+    expect(await introspect(app, HOST_B, 'urls-client', tokenOfA)).toEqual({
+      active: false,
+    });
   }, 120_000);
 
   it('warns at boot when EMAIL_BASE_URL is not the issuer the mailed links now start at', async () => {
     const log: Record<string, unknown>[] = [];
-    const { app } = await boot({ EMAIL_BASE_URL: 'https://mail.example.org' }, log);
+    const { app } = await boot(
+      { EMAIL_BASE_URL: 'https://mail.example.org' },
+      log
+    );
 
     expect(log).toContainEqual(
       expect.objectContaining({
@@ -581,22 +691,36 @@ describe('every absolute URL comes from the realm row (#490)', () => {
         msg: expect.stringContaining('EMAIL_BASE_URL is not read since 0.2.0'),
       })
     );
-    expect(await signInMailBase(app, 'mail@example.com', { host: HOST_A }, UNTRUSTED_PEER)).toBe(
-      ISSUER_A
-    );
+    expect(
+      await signInMailBase(
+        app,
+        'mail@example.com',
+        { host: HOST_A },
+        UNTRUSTED_PEER
+      )
+    ).toBe(ISSUER_A);
 
     const quiet: Record<string, unknown>[] = [];
     await boot({}, quiet);
-    expect(quiet.filter((line) => line['variable'] === 'EMAIL_BASE_URL')).toEqual([]);
+    expect(
+      quiet.filter((line) => line['variable'] === 'EMAIL_BASE_URL')
+    ).toEqual([]);
 
     // Optional since #490: unset (blank, as `${EMAIL_BASE_URL:-}` in compose
     // expands to), the server boots, warns about nothing and links mail to
     // the issuer.
     const unset: Record<string, unknown>[] = [];
     const { app: withoutBase } = await boot({ EMAIL_BASE_URL: '' }, unset);
-    expect(unset.filter((line) => line['variable'] === 'EMAIL_BASE_URL')).toEqual([]);
     expect(
-      await signInMailBase(withoutBase, 'unset@example.com', { host: HOST_A }, UNTRUSTED_PEER)
+      unset.filter((line) => line['variable'] === 'EMAIL_BASE_URL')
+    ).toEqual([]);
+    expect(
+      await signInMailBase(
+        withoutBase,
+        'unset@example.com',
+        { host: HOST_A },
+        UNTRUSTED_PEER
+      )
     ).toBe(ISSUER_A);
   }, 180_000);
 
@@ -609,10 +733,9 @@ describe('every absolute URL comes from the realm row (#490)', () => {
 
     for (const [index, spoofed] of SPOOFED_HEADER_SETS.entries()) {
       const seen: LightMyRequestResponse[] = [];
-      const send: NonNullable<Parameters<typeof answerInteractionStep>[3]> = async (
-        from,
-        options
-      ) => {
+      const send: NonNullable<
+        Parameters<typeof answerInteractionStep>[3]
+      > = async (from, options) => {
         const response = await app.inject({
           ...options,
           headers: { host: HOST_A, ...spoofed, ...options.headers },
@@ -637,8 +760,13 @@ describe('every absolute URL comes from the realm row (#490)', () => {
         headers: { cookie: jar.header() as string },
       });
       expect(authorize.statusCode).toBe(302);
-      const interactionId = interactionIdOf(authorize, 'the authorization request');
-      expect((await readInteractionStep(app, interactionId, send)).step).toBe(CONSENT);
+      const interactionId = interactionIdOf(
+        authorize,
+        'the authorization request'
+      );
+      expect((await readInteractionStep(app, interactionId, send)).step).toBe(
+        CONSENT
+      );
 
       // Both answers of the consent step are authorization responses.
       const decision = index % 2 === 0 ? 'deny' : 'allow';
@@ -660,14 +788,18 @@ describe('every absolute URL comes from the realm row (#490)', () => {
       }
 
       for (const response of seen) {
-        expect(JSON.stringify(response.headers)).not.toContain('evil.example.net');
+        expect(JSON.stringify(response.headers)).not.toContain(
+          'evil.example.net'
+        );
         expect(response.body).not.toContain('evil.example.net');
       }
     }
   }, 180_000);
 
   it('builds no URL on an endpoint host: its answers name the issuer (DEFAULT_REALM_ENDPOINT_HOSTS)', async () => {
-    const { app, realmA } = await boot({ DEFAULT_REALM_ENDPOINT_HOSTS: ENDPOINT_HOST });
+    const { app, realmA } = await boot({
+      DEFAULT_REALM_ENDPOINT_HOSTS: ENDPOINT_HOST,
+    });
     await seedMachineClient(app, realmA);
     await seedAppClient(app, realmA);
 
@@ -678,7 +810,9 @@ describe('every absolute URL comes from the realm row (#490)', () => {
     ]) {
       const viaEndpoint = await discovery(app, path, { host: ENDPOINT_HOST });
       expect(viaEndpoint.statusCode).toBe(200);
-      expect(viaEndpoint.body).toBe((await discovery(app, path, { host: HOST_A })).body);
+      expect(viaEndpoint.body).toBe(
+        (await discovery(app, path, { host: HOST_A })).body
+      );
       expect(viaEndpoint.body).not.toContain(ENDPOINT_HOST);
     }
 
@@ -716,14 +850,24 @@ describe('every absolute URL comes from the realm row (#490)', () => {
 
     // Realm A refuses it: introspection reports it inactive, and revocation
     // answers 200 (RFC 7009 §2.2) but denylists nothing...
-    expect(await introspect(app, HOST_A, 'urls-client', tokenOfB)).toEqual({ active: false });
-    expect((await revoke(app, HOST_A, 'urls-client', tokenOfB)).statusCode).toBe(200);
+    expect(await introspect(app, HOST_A, 'urls-client', tokenOfB)).toEqual({
+      active: false,
+    });
+    expect(
+      (await revoke(app, HOST_A, 'urls-client', tokenOfB)).statusCode
+    ).toBe(200);
     // ...so realm B still reports it active, and B's own revocation works.
-    expect(await introspect(app, HOST_B, 'urls-client', tokenOfB)).toMatchObject({
+    expect(
+      await introspect(app, HOST_B, 'urls-client', tokenOfB)
+    ).toMatchObject({
       active: true,
     });
-    expect((await revoke(app, HOST_B, 'urls-client', tokenOfB)).statusCode).toBe(200);
-    expect(await introspect(app, HOST_B, 'urls-client', tokenOfB)).toEqual({ active: false });
+    expect(
+      (await revoke(app, HOST_B, 'urls-client', tokenOfB)).statusCode
+    ).toBe(200);
+    expect(await introspect(app, HOST_B, 'urls-client', tokenOfB)).toEqual({
+      active: false,
+    });
   }, 120_000);
 
   it("builds a trusted proxy's request on the row of the realm it names, never on the header's text", async () => {

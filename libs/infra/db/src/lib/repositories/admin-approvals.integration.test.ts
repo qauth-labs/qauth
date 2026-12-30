@@ -16,7 +16,10 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -31,8 +34,14 @@ import {
   type NewAdminApproval,
 } from './admin-approvals.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
-import { createRealmsRepository, type RealmsRepository } from './realms.repository';
-import { createUsersRepository, type UsersRepository } from './users.repository';
+import {
+  createRealmsRepository,
+  type RealmsRepository,
+} from './realms.repository';
+import {
+  createUsersRepository,
+  type UsersRepository,
+} from './users.repository';
 
 /**
  * When most approvals here are filed: far ahead of the database's clock, which
@@ -86,9 +95,17 @@ describe('approval requests (real Postgres)', () => {
   }
 
   /** A realm, its requester and a filed approval needing `required` approvals. */
-  async function filed(required = 1, overrides: Partial<NewAdminApproval> = {}) {
-    const realm = await realms.create({ name: `realm-${randomBytes(4).toString('hex')}` });
-    const requester = await users.create({ realmId: realm.id }, testPrimaryCredential());
+  async function filed(
+    required = 1,
+    overrides: Partial<NewAdminApproval> = {}
+  ) {
+    const realm = await realms.create({
+      name: `realm-${randomBytes(4).toString('hex')}`,
+    });
+    const requester = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
     const approval = await approvals.create({
       realmId: realm.id,
       requesterKind: 'human',
@@ -102,7 +119,11 @@ describe('approval requests (real Postgres)', () => {
       opHash: sha256('operation'),
       nonce: randomBytes(32),
       reason: null,
-      classification: { class: 'security', effects: ['key-custody'], permissions: ['keys.rotate'] },
+      classification: {
+        class: 'security',
+        effects: ['key-custody'],
+        permissions: ['keys.rotate'],
+      },
       approvalsRequired: required,
       createdAt: NOW,
       expiresAt: NOW + LIFETIME,
@@ -111,7 +132,10 @@ describe('approval requests (real Postgres)', () => {
     return { realm, requester, approval };
   }
 
-  const entry = (approverId: string, approverRealmId: string): AdminApprovalEntry => ({
+  const entry = (
+    approverId: string,
+    approverRealmId: string
+  ): AdminApprovalEntry => ({
     approverRealmId,
     approverId,
     credentialId: `credential-${approverId}`,
@@ -121,7 +145,11 @@ describe('approval requests (real Postgres)', () => {
 
   it('files a pending approval with no approval yet, readable in its realm only', async () => {
     const { realm, approval } = await filed();
-    expect(approval).toMatchObject({ status: 'pending', approvals: [], usedAt: null });
+    expect(approval).toMatchObject({
+      status: 'pending',
+      approvals: [],
+      usedAt: null,
+    });
     expect(approval.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/);
     expect(await approvals.findById(realm.id, approval.id)).toMatchObject({
       opHash: sha256('operation'),
@@ -137,7 +165,10 @@ describe('approval requests (real Postgres)', () => {
 
   it('becomes approved with its last approval, and takes each approver once', async () => {
     const { realm, requester, approval } = await filed(2);
-    const second = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const second = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
 
     const first = await approvals.addApproval(realm.id, approval.id, {
       expectedCount: 0,
@@ -167,9 +198,15 @@ describe('approval requests (real Postgres)', () => {
       now: NOW + 1_000,
     });
     expect(done?.status).toBe('approved');
-    expect(done?.approvals.map((given) => given.approverId)).toEqual([requester.id, second.id]);
+    expect(done?.approvals.map((given) => given.approverId)).toEqual([
+      requester.id,
+      second.id,
+    ]);
     // Who created each approver, as the two-admin rule read it (#521): none named is null.
-    expect(done?.approvals.map((given) => given.approverCreatedBy)).toEqual([null, requester.id]);
+    expect(done?.approvals.map((given) => given.approverCreatedBy)).toEqual([
+      null,
+      requester.id,
+    ]);
   });
 
   it('takes no approval, denial or cancellation once expired', async () => {
@@ -183,7 +220,10 @@ describe('approval requests (real Postgres)', () => {
       })
     ).toBeUndefined();
     expect(
-      await approvals.deny(realm.id, approval.id, { expectedCount: 0, now: expired })
+      await approvals.deny(realm.id, approval.id, {
+        expectedCount: 0,
+        now: expired,
+      })
     ).toBeUndefined();
     expect(
       await approvals.cancel(realm.id, approval.id, {
@@ -197,7 +237,10 @@ describe('approval requests (real Postgres)', () => {
 
   it('is cancelled only by its requester, from the state the caller saw', async () => {
     const { realm, requester, approval } = await filed();
-    const stranger = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const stranger = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
     const cancel = (requesterId: string, status: 'pending' | 'approved') =>
       approvals.cancel(realm.id, approval.id, {
         requesterRealmId: realm.id,
@@ -215,7 +258,12 @@ describe('approval requests (real Postgres)', () => {
   it('denies a pending approval once, and nothing approves it after', async () => {
     const { realm, requester, approval } = await filed();
     expect(
-      (await approvals.deny(realm.id, approval.id, { expectedCount: 0, now: NOW + 1_000 }))?.status
+      (
+        await approvals.deny(realm.id, approval.id, {
+          expectedCount: 0,
+          now: NOW + 1_000,
+        })
+      )?.status
     ).toBe('denied');
     expect(
       await approvals.addApproval(realm.id, approval.id, {
@@ -245,7 +293,9 @@ describe('approval requests (real Postgres)', () => {
         approvals.consume(realm.id, approval.id, { opHash, now }, tx)
       );
 
-    expect(await consume(sha256('another operation'), NOW + 2_000)).toBeUndefined();
+    expect(
+      await consume(sha256('another operation'), NOW + 2_000)
+    ).toBeUndefined();
     expect(await consume(sha256('operation'), NOW + LIFETIME)).toBeUndefined();
     const used = await consume(sha256('operation'), NOW + 2_000);
     expect(used).toMatchObject({ status: 'consumed', usedAt: NOW + 2_000 });
@@ -284,7 +334,10 @@ describe('approval requests (real Postgres)', () => {
     release();
 
     const results = await Promise.all([first, second]);
-    expect(results.map((result) => result?.status)).toEqual(['consumed', undefined]);
+    expect(results.map((result) => result?.status)).toEqual([
+      'consumed',
+      undefined,
+    ]);
   });
 
   it('is not consumed once it expired while another transaction held it', async () => {
@@ -306,7 +359,12 @@ describe('approval requests (real Postgres)', () => {
       rollBack = resolve;
     });
     const consume = (tx: Parameters<AdminApprovalsRepository['consume']>[3]) =>
-      approvals.consume(realm.id, approval.id, { opHash: sha256('operation'), now: filedAt }, tx);
+      approvals.consume(
+        realm.id,
+        approval.id,
+        { opHash: sha256('operation'), now: filedAt },
+        tx
+      );
 
     const first = db().database.db.transaction(async (tx) => {
       expect(await consume(tx)).toMatchObject({ status: 'consumed' });
@@ -316,12 +374,16 @@ describe('approval requests (real Postgres)', () => {
     await waitFor(async () => (await openTransactionsOnApprovals()) >= 1);
     const second = db().database.db.transaction((tx) => consume(tx));
     await waitFor(async () => (await lockWaiters()) >= 1);
-    await new Promise((resolve) => setTimeout(resolve, approval.expiresAt - Date.now() + 200));
+    await new Promise((resolve) =>
+      setTimeout(resolve, approval.expiresAt - Date.now() + 200)
+    );
     rollBack();
 
     await expect(first).rejects.toThrow('the operation failed');
     expect(await second).toBeUndefined();
-    expect((await approvals.findById(realm.id, approval.id))?.status).toBe('approved');
+    expect((await approvals.findById(realm.id, approval.id))?.status).toBe(
+      'approved'
+    );
   });
 
   it('stays approved when the transaction that consumed it rolls back', async () => {
@@ -337,22 +399,29 @@ describe('approval requests (real Postgres)', () => {
         throw new Error('the operation failed after its change');
       })
     ).rejects.toThrow('the operation failed');
-    expect((await approvals.findById(realm.id, approval.id))?.status).toBe('approved');
+    expect((await approvals.findById(realm.id, approval.id))?.status).toBe(
+      'approved'
+    );
   });
 
   it('keeps its status consistent with the approvals it holds', async () => {
     const { approval } = await filed();
     const update = (assignment: string) =>
-      db().database.pool.query(`UPDATE admin_approvals SET ${assignment} WHERE id = $1`, [
-        approval.id,
-      ]);
+      db().database.pool.query(
+        `UPDATE admin_approvals SET ${assignment} WHERE id = $1`,
+        [approval.id]
+      );
     await expect(update(`status = 'approved'`)).rejects.toMatchObject({
       constraint: 'admin_approvals_status_matches_approvals',
     });
-    await expect(update(`status = 'consumed', used_at = 1`)).rejects.toMatchObject({
+    await expect(
+      update(`status = 'consumed', used_at = 1`)
+    ).rejects.toMatchObject({
       constraint: 'admin_approvals_status_matches_approvals',
     });
-    await expect(update(`status = 'cancelled', used_at = 1`)).rejects.toMatchObject({
+    await expect(
+      update(`status = 'cancelled', used_at = 1`)
+    ).rejects.toMatchObject({
       constraint: 'admin_approvals_used_exactly_when_consumed',
     });
     await expect(update(`status = 'expired_unused'`)).rejects.toMatchObject({
@@ -415,12 +484,16 @@ describe('approval requests (real Postgres)', () => {
     expect(consumed?.opHash).toEqual(sha256('operation'));
 
     const cancelled = await filed();
-    const withdrawn = await approvals.cancel(cancelled.realm.id, cancelled.approval.id, {
-      requesterRealmId: cancelled.realm.id,
-      requesterId: cancelled.requester.id,
-      expected: { status: 'pending', approvalCount: 0 },
-      now: NOW + 1_000,
-    });
+    const withdrawn = await approvals.cancel(
+      cancelled.realm.id,
+      cancelled.approval.id,
+      {
+        requesterRealmId: cancelled.realm.id,
+        requesterId: cancelled.requester.id,
+        expected: { status: 'pending', approvalCount: 0 },
+        now: NOW + 1_000,
+      }
+    );
     expect(withdrawn?.nonce.equals(cancelled.approval.nonce)).toBe(false);
 
     const denied = await filed();
@@ -431,8 +504,8 @@ describe('approval requests (real Postgres)', () => {
     expect(declined?.nonce.equals(denied.approval.nonce)).toBe(false);
 
     // Each overwrite draws its own bytes.
-    const nonces = [consumed?.nonce, withdrawn?.nonce, declined?.nonce].map((nonce) =>
-      nonce?.toString('hex')
+    const nonces = [consumed?.nonce, withdrawn?.nonce, declined?.nonce].map(
+      (nonce) => nonce?.toString('hex')
     );
     expect(new Set(nonces).size).toBe(3);
   });
@@ -469,7 +542,10 @@ describe('approval requests (real Postgres)', () => {
   it('marks the approvals that expired unused, with a new nonce, and nothing else', async () => {
     const lapsedPending = await filed();
     const lapsedApproved = await approved();
-    const live = await filed(1, { createdAt: NOW + LIFETIME, expiresAt: NOW + 2 * LIFETIME });
+    const live = await filed(1, {
+      createdAt: NOW + LIFETIME,
+      expiresAt: NOW + 2 * LIFETIME,
+    });
     const closed = await filed();
     await approvals.deny(closed.realm.id, closed.approval.id, {
       expectedCount: 0,
@@ -487,32 +563,47 @@ describe('approval requests (real Postgres)', () => {
       expect(stored?.nonce.equals(approval.nonce)).toBe(false);
       expect(stored?.opHash).toEqual(approval.opHash);
     }
-    expect(await approvals.findById(live.realm.id, live.approval.id)).toMatchObject({
+    expect(
+      await approvals.findById(live.realm.id, live.approval.id)
+    ).toMatchObject({
       status: 'pending',
       nonce: live.approval.nonce,
     });
-    expect(await approvals.findById(closed.realm.id, closed.approval.id)).toMatchObject({
+    expect(
+      await approvals.findById(closed.realm.id, closed.approval.id)
+    ).toMatchObject({
       status: 'denied',
       nonce: closedNonce,
     });
     // Repeated, it marks nothing twice; an expired approval takes no move.
     expect(await approvals.expireLapsed(NOW + LIFETIME, 100)).toBe(0);
     expect(
-      await approvals.cancel(lapsedPending.realm.id, lapsedPending.approval.id, {
-        requesterRealmId: lapsedPending.realm.id,
-        requesterId: lapsedPending.requester.id,
-        expected: { status: 'pending', approvalCount: 0 },
-        now: NOW + 1_000,
-      })
+      await approvals.cancel(
+        lapsedPending.realm.id,
+        lapsedPending.approval.id,
+        {
+          requesterRealmId: lapsedPending.realm.id,
+          requesterId: lapsedPending.requester.id,
+          expected: { status: 'pending', approvalCount: 0 },
+          now: NOW + 1_000,
+        }
+      )
     ).toBeUndefined();
   });
 
   it('marks at most its limit, the earliest expired first', async () => {
-    const first = await filed(1, { createdAt: NOW - 2_000, expiresAt: NOW - 1_000 });
+    const first = await filed(1, {
+      createdAt: NOW - 2_000,
+      expiresAt: NOW - 1_000,
+    });
     const second = await filed(1, { createdAt: NOW - 2_000, expiresAt: NOW });
     expect(await approvals.expireLapsed(NOW + LIFETIME, 1)).toBe(1);
-    expect((await approvals.findById(first.realm.id, first.approval.id))?.status).toBe('expired');
-    expect((await approvals.findById(second.realm.id, second.approval.id))?.status).toBe('pending');
+    expect(
+      (await approvals.findById(first.realm.id, first.approval.id))?.status
+    ).toBe('expired');
+    expect(
+      (await approvals.findById(second.realm.id, second.approval.id))?.status
+    ).toBe('pending');
     expect(await approvals.expireLapsed(NOW + LIFETIME, 1)).toBe(1);
     expect(await approvals.expireLapsed(NOW + LIFETIME, 1)).toBe(0);
   });
@@ -524,7 +615,9 @@ describe('approval requests (real Postgres)', () => {
       release = resolve;
     });
     const holder = db().database.db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT id FROM admin_approvals WHERE id = ${approval.id} FOR UPDATE`);
+      await tx.execute(
+        sql`SELECT id FROM admin_approvals WHERE id = ${approval.id} FOR UPDATE`
+      );
       await held;
     });
     await waitFor(async () => (await rowLocksOnApprovals()) >= 1);
@@ -533,7 +626,9 @@ describe('approval requests (real Postgres)', () => {
     release();
     await holder;
     expect(await approvals.expireLapsed(NOW + LIFETIME, 100)).toBe(1);
-    expect((await approvals.findById(realm.id, approval.id))?.status).toBe('expired');
+    expect((await approvals.findById(realm.id, approval.id))?.status).toBe(
+      'expired'
+    );
   });
 
   it('files an approval pending and empty, whatever else its caller hands over', async () => {
@@ -546,7 +641,11 @@ describe('approval requests (real Postgres)', () => {
       createdAt: NOW + 1_000,
     });
     expect(again.id).not.toBe(approval.id);
-    expect(again).toMatchObject({ status: 'pending', approvals: [], usedAt: null });
+    expect(again).toMatchObject({
+      status: 'pending',
+      approvals: [],
+      usedAt: null,
+    });
   });
 
   describe('pageReadable (#1321)', () => {
@@ -563,9 +662,17 @@ describe('approval requests (real Postgres)', () => {
 
     it('shows a request to its requester, an account that approved it, and an approver while one is missing', async () => {
       const { realm, requester, approval } = await filed(2);
-      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const approver = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
       const reading = (accountId: string, holdsApprove: boolean) =>
-        approvals.pageReadable(realm.id, reader(realm.id, accountId, holdsApprove), at, page);
+        approvals.pageReadable(
+          realm.id,
+          reader(realm.id, accountId, holdsApprove),
+          at,
+          page
+        );
 
       expect(ids(await reading(requester.id, false))).toEqual([approval.id]);
       expect(ids(await reading(approver.id, true))).toEqual([approval.id]);
@@ -583,7 +690,12 @@ describe('approval requests (real Postgres)', () => {
       // Another realm's reader of the same account id.
       const other = await realms.create({ name: 'other' });
       expect(
-        await approvals.pageReadable(other.id, reader(realm.id, requester.id, true), at, page)
+        await approvals.pageReadable(
+          other.id,
+          reader(realm.id, requester.id, true),
+          at,
+          page
+        )
       ).toEqual([]);
 
       // The requester's step-up and the second approval are in: the approver
@@ -598,26 +710,50 @@ describe('approval requests (real Postgres)', () => {
         entry: entry(approver.id, realm.id),
         now: NOW + 1_000,
       });
-      const third = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const third = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
       expect(ids(await reading(approver.id, false))).toEqual([approval.id]);
       expect(await reading(third.id, true)).toEqual([]);
     });
 
     it('shows no other admin a request whose requester needs no second approval', async () => {
       const { realm, requester, approval } = await filed(1);
-      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const approver = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
       expect(
-        await approvals.pageReadable(realm.id, reader(realm.id, approver.id, true), at, page)
+        await approvals.pageReadable(
+          realm.id,
+          reader(realm.id, approver.id, true),
+          at,
+          page
+        )
       ).toEqual([]);
       expect(
-        ids(await approvals.pageReadable(realm.id, reader(realm.id, requester.id, true), at, page))
+        ids(
+          await approvals.pageReadable(
+            realm.id,
+            reader(realm.id, requester.id, true),
+            at,
+            page
+          )
+        )
       ).toEqual([approval.id]);
     });
 
     it("shows a service account's request to every approver until it holds its approvals", async () => {
       const realm = await realms.create({ name: 'service' });
-      const account = await users.create({ realmId: realm.id }, testPrimaryCredential());
-      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const account = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
+      const approver = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
       const { approval } = await filed(1, {
         realmId: realm.id,
         requesterKind: 'service_account',
@@ -626,7 +762,12 @@ describe('approval requests (real Postgres)', () => {
         params: { realmId: realm.id, keyId: 'signing-1' },
       });
       const approverReads = () =>
-        approvals.pageReadable(realm.id, reader(realm.id, approver.id, true), at, page);
+        approvals.pageReadable(
+          realm.id,
+          reader(realm.id, approver.id, true),
+          at,
+          page
+        );
       expect(ids(await approverReads())).toEqual([approval.id]);
       expect(
         ids(
@@ -638,7 +779,10 @@ describe('approval requests (real Postgres)', () => {
           )
         )
       ).toEqual([approval.id]);
-      const third = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const third = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
       await approvals.addApproval(realm.id, approval.id, {
         expectedCount: 0,
         entry: entry(third.id, realm.id),
@@ -649,7 +793,10 @@ describe('approval requests (real Postgres)', () => {
 
     it("keeps the reader's own requests, the ones awaiting it, and a status as shown", async () => {
       const { realm, requester, approval: theirs } = await filed(2);
-      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const approver = await users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      );
       const { approval: mine } = await filed(2, {
         realmId: realm.id,
         requesterRealmId: realm.id,
@@ -667,7 +814,9 @@ describe('approval requests (real Postgres)', () => {
         expiresAt: NOW - 10,
       });
       const approving = reader(realm.id, approver.id, true);
-      const list = (filter: Partial<Parameters<AdminApprovalsRepository['pageReadable']>[2]>) =>
+      const list = (
+        filter: Partial<Parameters<AdminApprovalsRepository['pageReadable']>[2]>
+      ) =>
         approvals.pageReadable(realm.id, approving, { ...at, ...filter }, page);
 
       // Newest first.
@@ -675,7 +824,10 @@ describe('approval requests (real Postgres)', () => {
       expect(ids(await list({ requestedByReader: true }))).toEqual([mine.id]);
       // Pending and unexpired, not its own.
       expect(ids(await list({ awaitingReader: true }))).toEqual([theirs.id]);
-      expect(ids(await list({ status: 'pending' }))).toEqual([mine.id, theirs.id]);
+      expect(ids(await list({ status: 'pending' }))).toEqual([
+        mine.id,
+        theirs.id,
+      ]);
       // Stored pending, shown expired.
       expect(ids(await list({ status: 'expired' }))).toEqual([lapsed.id]);
       expect(await list({ status: 'approved' })).toEqual([]);
@@ -757,12 +909,18 @@ describe('approval requests (real Postgres)', () => {
       // Filed after the sweep, so still stored open, and long past the expiry.
       const pending = await filed();
       const approvedUnused = await approved();
-      const newer = await filed(1, { createdAt: NOW + DAY, expiresAt: NOW + DAY + LIFETIME });
+      const newer = await filed(1, {
+        createdAt: NOW + DAY,
+        expiresAt: NOW + DAY + LIFETIME,
+      });
       await approvals.deny(newer.realm.id, newer.approval.id, {
         expectedCount: 0,
         now: NOW + DAY + 1_000,
       });
-      const statusOf = async ({ realm, approval }: Awaited<ReturnType<typeof filed>>) =>
+      const statusOf = async ({
+        realm,
+        approval,
+      }: Awaited<ReturnType<typeof filed>>) =>
         (await approvals.findById(realm.id, approval.id))?.status;
 
       // At the cut-off itself, nothing: the row expired at it, not before it.
@@ -784,13 +942,23 @@ describe('approval requests (real Postgres)', () => {
     });
 
     it('deletes at most its limit, the earliest expired first', async () => {
-      const first = await filed(1, { createdAt: NOW - 3_000, expiresAt: NOW - 2_000 });
-      const second = await filed(1, { createdAt: NOW - 3_000, expiresAt: NOW - 1_000 });
+      const first = await filed(1, {
+        createdAt: NOW - 3_000,
+        expiresAt: NOW - 2_000,
+      });
+      const second = await filed(1, {
+        createdAt: NOW - 3_000,
+        expiresAt: NOW - 1_000,
+      });
       expect(await approvals.expireLapsed(NOW, 100)).toBe(2);
 
       expect(await approvals.deleteClosed(NOW, 1)).toBe(1);
-      expect(await approvals.findById(first.realm.id, first.approval.id)).toBeUndefined();
-      expect(await approvals.findById(second.realm.id, second.approval.id)).toBeDefined();
+      expect(
+        await approvals.findById(first.realm.id, first.approval.id)
+      ).toBeUndefined();
+      expect(
+        await approvals.findById(second.realm.id, second.approval.id)
+      ).toBeDefined();
       expect(await approvals.deleteClosed(NOW, 1)).toBe(1);
       expect(await approvals.deleteClosed(NOW, 1)).toBe(0);
     });
@@ -803,7 +971,9 @@ describe('approval requests (real Postgres)', () => {
         release = resolve;
       });
       const holder = db().database.db.transaction(async (tx) => {
-        await tx.execute(sql`SELECT id FROM admin_approvals WHERE id = ${approval.id} FOR UPDATE`);
+        await tx.execute(
+          sql`SELECT id FROM admin_approvals WHERE id = ${approval.id} FOR UPDATE`
+        );
         await held;
       });
       await waitFor(async () => (await rowLocksOnApprovals()) >= 1);
@@ -824,7 +994,8 @@ describe('approval requests (real Postgres)', () => {
       relation: string | undefined;
       index: string | undefined;
     }[] {
-      const children = (plan['Plans'] as Record<string, unknown>[] | undefined) ?? [];
+      const children =
+        (plan['Plans'] as Record<string, unknown>[] | undefined) ?? [];
       const node = plan['Node Type'] as string;
       const own = /Scan$/.test(node)
         ? [
@@ -866,7 +1037,9 @@ describe('approval requests (real Postgres)', () => {
                    FROM users u CROSS JOIN generate_series(1, 30) g) u`,
         [target.id, NOW, LIFETIME]
       );
-      await pool.query('ANALYZE realms; ANALYZE users; ANALYZE admin_approvals');
+      await pool.query(
+        'ANALYZE realms; ANALYZE users; ANALYZE admin_approvals'
+      );
     }
 
     it('the purge reads the closed approvals past the cut-off through idx_admin_approvals_closed_expiry', async () => {
@@ -875,8 +1048,14 @@ describe('approval requests (real Postgres)', () => {
       // The repository's own statement, through a client that records it.
       const captured: { text: string; values: unknown[] }[] = [];
       const recording = {
-        query: (config: { text: string; values?: unknown[] }, values?: unknown[]) => {
-          captured.push({ text: config.text, values: config.values ?? values ?? [] });
+        query: (
+          config: { text: string; values?: unknown[] },
+          values?: unknown[]
+        ) => {
+          captured.push({
+            text: config.text,
+            values: config.values ?? values ?? [],
+          });
           return pool.query(config, values);
         },
       };
@@ -884,18 +1063,27 @@ describe('approval requests (real Postgres)', () => {
         drizzle(recording as unknown as Pool) as unknown as DbClient
       );
       // The first 24 of the 6000 expired before it, and all of them are closed.
-      expect(await recorded.deleteClosed(NOW + LIFETIME + 25 * 60_000, 100)).toBe(24);
+      expect(
+        await recorded.deleteClosed(NOW + LIFETIME + 25 * 60_000, 100)
+      ).toBe(24);
       expect(captured).toHaveLength(1);
 
       const { rows } = await pool.query(
         `EXPLAIN (FORMAT JSON) ${defined(captured[0]).text}`,
         defined(captured[0]).values
       );
-      const scans = scansOf(rows[0]['QUERY PLAN'][0].Plan as Record<string, unknown>);
+      const scans = scansOf(
+        rows[0]['QUERY PLAN'][0].Plan as Record<string, unknown>
+      );
 
-      expect(scans.map((scan) => scan.index)).toContain('idx_admin_approvals_closed_expiry');
+      expect(scans.map((scan) => scan.index)).toContain(
+        'idx_admin_approvals_closed_expiry'
+      );
       expect(
-        scans.filter((scan) => scan.node === 'Seq Scan' && scan.relation === 'admin_approvals')
+        scans.filter(
+          (scan) =>
+            scan.node === 'Seq Scan' && scan.relation === 'admin_approvals'
+        )
       ).toEqual([]);
     });
 
@@ -907,7 +1095,8 @@ describe('approval requests (real Postgres)', () => {
       // EXPLAIN shows a foreign key's cascade as a trigger, without its plan;
       // auto_explain sends the plan of every statement the DELETE runs.
       const client = await db().database.pool.connect();
-      const plans: { 'Query Text': string; Plan: Record<string, unknown> }[] = [];
+      const plans: { 'Query Text': string; Plan: Record<string, unknown> }[] =
+        [];
       const onNotice = (notice: { message?: string }) => {
         const message = notice.message ?? '';
         if (/^duration: .* plan:/.test(message)) {
@@ -924,7 +1113,9 @@ describe('approval requests (real Postgres)', () => {
            SET LOCAL auto_explain.log_format = 'json';
            SET LOCAL auto_explain.log_level = 'notice'`
         );
-        await client.query('DELETE FROM realms WHERE id = $1', [defined(rows[0]).id]);
+        await client.query('DELETE FROM realms WHERE id = $1', [
+          defined(rows[0]).id,
+        ]);
         await client.query('COMMIT');
       } finally {
         client.off('notice', onNotice);
@@ -934,14 +1125,17 @@ describe('approval requests (real Postgres)', () => {
 
       const cascades = plans.filter(
         (plan) =>
-          /^DELETE FROM ONLY "public"\."admin_approvals"/.test(plan['Query Text']) &&
-          plan['Query Text'].includes('"requester_realm_id"')
+          /^DELETE FROM ONLY "public"\."admin_approvals"/.test(
+            plan['Query Text']
+          ) && plan['Query Text'].includes('"requester_realm_id"')
       );
       expect(cascades).toHaveLength(1);
-      expect(scansOf(defined(cascades[0]).Plan).map((scan) => scan.index)).toContain(
-        'idx_admin_approvals_requester_realm'
-      );
-      expect(scansOf(defined(cascades[0]).Plan).map((scan) => scan.node)).not.toContain('Seq Scan');
+      expect(
+        scansOf(defined(cascades[0]).Plan).map((scan) => scan.index)
+      ).toContain('idx_admin_approvals_requester_realm');
+      expect(
+        scansOf(defined(cascades[0]).Plan).map((scan) => scan.node)
+      ).not.toContain('Seq Scan');
       const left = await db().database.pool.query(
         'SELECT 1 FROM admin_approvals WHERE requester_realm_id = $1',
         [defined(rows[0]).id]
@@ -952,7 +1146,9 @@ describe('approval requests (real Postgres)', () => {
 
   it('goes with its realm', async () => {
     const { realm, approval } = await filed();
-    await db().database.pool.query('DELETE FROM realms WHERE id = $1', [realm.id]);
+    await db().database.pool.query('DELETE FROM realms WHERE id = $1', [
+      realm.id,
+    ]);
     expect(await approvals.findById(realm.id, approval.id)).toBeUndefined();
   });
 

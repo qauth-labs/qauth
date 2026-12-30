@@ -38,11 +38,17 @@ export interface StackInfo {
   /** Where the BFF listens. */
   readonly bffUrl: string;
   /** The client_credentials client of the guarded API's test. */
-  readonly apiCaller: { readonly clientId: string; readonly clientSecret: string };
+  readonly apiCaller: {
+    readonly clientId: string;
+    readonly clientSecret: string;
+  };
   /** The BFF's client. */
   readonly bff: { readonly clientId: string; readonly clientSecret: string };
   /** The admin CI example's service account. */
-  readonly serviceAccount: { readonly clientId: string; readonly privateKeyFile: string };
+  readonly serviceAccount: {
+    readonly clientId: string;
+    readonly privateKeyFile: string;
+  };
 }
 
 declare module 'vitest' {
@@ -80,9 +86,16 @@ export function run(
         killSignal: 'SIGKILL',
       },
       (error, stdout, stderr) => {
-        const failure = error as (NodeJS.ErrnoException & { code?: unknown }) | null;
+        const failure = error as
+          | (NodeJS.ErrnoException & { code?: unknown })
+          | null;
         resolve({
-          code: failure === null ? 0 : typeof failure.code === 'number' ? failure.code : 1,
+          code:
+            failure === null
+              ? 0
+              : typeof failure.code === 'number'
+                ? failure.code
+                : 1,
           stdout: String(stdout),
           stderr: String(stderr),
         });
@@ -95,7 +108,11 @@ export function run(
 export function composeIsRecentEnough(version: string): boolean {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
   if (match === null) return false;
-  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  const [major, minor, patch] = match.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+  ];
   if (major !== 2) return major > 2;
   if (minor !== 24) return minor > 24;
   return patch >= 4;
@@ -109,7 +126,8 @@ export function freePort(): Promise<number> {
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       server.close(() => {
-        if (address !== null && typeof address === 'object') resolve(address.port);
+        if (address !== null && typeof address === 'object')
+          resolve(address.port);
         else reject(new Error('no port'));
       });
     });
@@ -123,13 +141,21 @@ export function freePort(): Promise<number> {
 export function secretOf(seedOutput: string, clientId: string): string {
   const lines = seedOutput.split('\n');
   const at = lines.indexOf(`  ${clientId}`);
-  const secret = at === -1 ? undefined : /^\s+secret:\s+(\S+)$/.exec(lines[at + 1] ?? '')?.[1];
-  if (secret === undefined) throw new Error(`the seed printed no secret for ${clientId}`);
+  const secret =
+    at === -1
+      ? undefined
+      : /^\s+secret:\s+(\S+)$/.exec(lines[at + 1] ?? '')?.[1];
+  if (secret === undefined)
+    throw new Error(`the seed printed no secret for ${clientId}`);
   return secret;
 }
 
 /** Point a manifest written for the default ports at the ports of this run. */
-export function retarget(manifest: string, apiUrl: string, bffUrl: string): string {
+export function retarget(
+  manifest: string,
+  apiUrl: string,
+  bffUrl: string
+): string {
   return manifest
     .replaceAll('http://localhost:4000', apiUrl)
     .replaceAll('http://localhost:4001', bffUrl);
@@ -151,7 +177,9 @@ async function waitFor(
     }
     await delay(1_000);
   }
-  throw new Error(`${what} did not answer within ${timeoutMs / 1000} s`, { cause: last });
+  throw new Error(`${what} did not answer within ${timeoutMs / 1000} s`, {
+    cause: last,
+  });
 }
 
 /** One run of the stack. */
@@ -160,13 +188,20 @@ export class Stack {
   private readonly env: Readonly<Record<string, string>>;
   readonly workDir: string;
 
-  private constructor(project: string, env: Readonly<Record<string, string>>, workDir: string) {
+  private constructor(
+    project: string,
+    env: Readonly<Record<string, string>>,
+    workDir: string
+  ) {
     this.project = project;
     this.env = env;
     this.workDir = workDir;
   }
 
-  private compose(args: readonly string[], timeoutMs?: number): Promise<CommandResult> {
+  private compose(
+    args: readonly string[],
+    timeoutMs?: number
+  ): Promise<CommandResult> {
     return run(
       'docker',
       [
@@ -183,10 +218,16 @@ export class Stack {
     );
   }
 
-  private async must(label: string, args: readonly string[], timeoutMs?: number): Promise<string> {
+  private async must(
+    label: string,
+    args: readonly string[],
+    timeoutMs?: number
+  ): Promise<string> {
     const result = await this.compose(args, timeoutMs);
     if (result.code !== 0) {
-      throw new Error(`${label} failed (${result.code}):\n${result.stderr}\n${result.stdout}`);
+      throw new Error(
+        `${label} failed (${result.code}):\n${result.stderr}\n${result.stdout}`
+      );
     }
     return result.stdout;
   }
@@ -243,16 +284,29 @@ export class Stack {
     try {
       await stack.must(
         'docker compose up',
-        ['up', '--detach', '--build', '--quiet-pull', 'realm-origin', 'admin-relay'],
+        [
+          'up',
+          '--detach',
+          '--build',
+          '--quiet-pull',
+          'realm-origin',
+          'admin-relay',
+        ],
         // Three images on a cold runner.
         1_800_000
       );
       const issuer = `http://localhost:${issuerPort}`;
       const adminUrl = `http://127.0.0.1:${adminPort}`;
       // Through the realm origin, as every request of the examples goes.
-      await waitFor('the realm origin', async () => (await fetch(`${issuer}/ready`)).ok);
+      await waitFor(
+        'the realm origin',
+        async () => (await fetch(`${issuer}/ready`)).ok
+      );
       // Any answer will do: the listener is up, and the relay reaches it.
-      await waitFor('the admin API', async () => (await fetch(adminUrl)).status > 0);
+      await waitFor(
+        'the admin API',
+        async () => (await fetch(adminUrl)).status > 0
+      );
       const info = await stack.provision({
         issuer,
         adminUrl,
@@ -264,9 +318,12 @@ export class Stack {
     } catch (error) {
       const logs = await stack.logs().catch(() => '');
       await stack.stop();
-      throw new Error(`${error instanceof Error ? error.message : String(error)}\n${logs}`, {
-        cause: error,
-      });
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}\n${logs}`,
+        {
+          cause: error,
+        }
+      );
     }
   }
 
@@ -304,7 +361,9 @@ export class Stack {
     const jwksFile = join(this.workDir, 'service-account-jwks.json');
     const privateKeyFile = join(this.workDir, 'service-account.jwk');
     await writeFile(jwksFile, JSON.stringify(publicJwks), { mode: 0o644 });
-    await writeFile(privateKeyFile, JSON.stringify(privateJwk), { mode: 0o600 });
+    await writeFile(privateKeyFile, JSON.stringify(privateJwk), {
+      mode: 0o600,
+    });
     await this.must('docker compose cp (JWKS)', [
       'cp',
       jwksFile,
@@ -343,7 +402,8 @@ export class Stack {
         "SELECT id FROM realms WHERE name = 'master'",
       ])
     ).trim();
-    if (!/^[0-9a-f-]{36}$/.test(realmId)) throw new Error(`no realm id: "${realmId}"`);
+    if (!/^[0-9a-f-]{36}$/.test(realmId))
+      throw new Error(`no realm id: "${realmId}"`);
 
     return {
       ...urls,
@@ -352,14 +412,20 @@ export class Stack {
         clientId: 'examples-api-caller',
         clientSecret: secretOf(seeded, 'examples-api-caller'),
       },
-      bff: { clientId: 'examples-bff', clientSecret: secretOf(seeded, 'examples-bff') },
+      bff: {
+        clientId: 'examples-bff',
+        clientSecret: secretOf(seeded, 'examples-bff'),
+      },
       serviceAccount: { clientId: serviceAccountId, privateKeyFile },
     };
   }
 
   /** Stop the stack and remove its volumes and the run's files. */
   async stop(): Promise<void> {
-    await this.compose(['down', '--volumes', '--remove-orphans', '--timeout', '10'], 300_000);
+    await this.compose(
+      ['down', '--volumes', '--remove-orphans', '--timeout', '10'],
+      300_000
+    );
     await rm(this.workDir, { recursive: true, force: true });
   }
 }

@@ -1,6 +1,12 @@
 import { StepMappingError } from './mapping-error';
 import { checkParams, type OfferedStep, refuseUnknownMembers } from './offer';
-import { isStepName, STEP_AMR, type StepName, type StepNamed, type StepParams } from './steps';
+import {
+  isStepName,
+  STEP_AMR,
+  type StepName,
+  type StepNamed,
+  type StepParams,
+} from './steps';
 
 /**
  * A transaction's `amr` (ADR-017 Decision 10), from the steps it verified.
@@ -24,10 +30,19 @@ import { isStepName, STEP_AMR, type StepName, type StepNamed, type StepParams } 
 export type AmrValue = StepNamed<StepName>['amr'][number];
 
 /** The order the decision's table writes the values in. */
-const AMR_ORDER: readonly AmrValue[] = Object.freeze(['pwd', 'pop', 'otp', 'mfa'] as const);
+const AMR_ORDER: readonly AmrValue[] = Object.freeze([
+  'pwd',
+  'pop',
+  'otp',
+  'mfa',
+] as const);
 
 /** The values that each name a factor; `mfa` names their combination. */
-const FACTORS: readonly AmrValue[] = Object.freeze(['pwd', 'pop', 'otp'] as const);
+const FACTORS: readonly AmrValue[] = Object.freeze([
+  'pwd',
+  'pop',
+  'otp',
+] as const);
 
 /** Whether a verified step makes the transaction a registration or a reset. */
 function registersOrResets(step: OfferedStep): boolean {
@@ -51,7 +66,10 @@ export function transactionAmr(
   verifiedSteps: readonly OfferedStep[]
 ): readonly AmrValue[] | undefined {
   if (!Array.isArray(verifiedSteps)) {
-    throw new StepMappingError('unknown_member', 'verifiedSteps is not an array');
+    throw new StepMappingError(
+      'unknown_member',
+      'verifiedSteps is not an array'
+    );
   }
   const values = new Set<AmrValue>();
   let omitted = false;
@@ -62,9 +80,13 @@ export function transactionAmr(
     if (typeof name !== 'string' || !isStepName(name)) {
       throw new StepMappingError('unknown_step', `${at}.step`);
     }
-    const step = { step: name, params: checkParams(name, verified.params, at) } as OfferedStep;
+    const step = {
+      step: name,
+      params: checkParams(name, verified.params, at),
+    } as OfferedStep;
     if (registersOrResets(step)) omitted = true;
-    for (const value of STEP_AMR[name] as readonly AmrValue[]) values.add(value);
+    for (const value of STEP_AMR[name] as readonly AmrValue[])
+      values.add(value);
   });
   const factors = FACTORS.filter((value) => values.has(value));
   if (omitted || factors.length === 0) return undefined;

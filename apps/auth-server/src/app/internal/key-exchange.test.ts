@@ -22,9 +22,17 @@ import {
   type TlsFileDirectory,
   writeTlsFiles,
 } from '../../testing/internal-pki';
-import { createInternalClient, type InternalClient, InternalClientError } from './client';
+import {
+  createInternalClient,
+  type InternalClient,
+  InternalClientError,
+} from './client';
 import { createInternalServer } from './listener';
-import { internalSecureContextOptions, internalTlsGroups, readInternalTlsFiles } from './tls-files';
+import {
+  internalSecureContextOptions,
+  internalTlsGroups,
+  readInternalTlsFiles,
+} from './tls-files';
 
 /**
  * THE KEY EXCHANGE OF INTERNAL TRAFFIC, over real TLS on loopback (#1188).
@@ -65,7 +73,9 @@ async function listener(allowX25519Downgrade: boolean): Promise<{
     error: () => undefined,
     warn: (...args: unknown[]) => {
       warnings.push(
-        args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' ')
+        args
+          .map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg)))
+          .join(' ')
       );
     },
     info: () => undefined,
@@ -94,7 +104,10 @@ async function listener(allowX25519Downgrade: boolean): Promise<{
 function client(
   url: string,
   overrides: Partial<Parameters<typeof createInternalClient>[0]> = {}
-): { readonly client: InternalClient; readonly groups: (string | undefined)[] } {
+): {
+  readonly client: InternalClient;
+  readonly groups: (string | undefined)[];
+} {
   const groups: (string | undefined)[] = [];
   const made = createInternalClient({
     url,
@@ -117,35 +130,46 @@ function client(
 async function rawHandshake(
   target: { readonly server: FastifyInstance; readonly port: number },
   options: ConnectionOptions
-): Promise<{ readonly group?: string; readonly received: string; readonly refusals: string[] }> {
+): Promise<{
+  readonly group?: string;
+  readonly received: string;
+  readonly refusals: string[];
+}> {
   const refusals: string[] = [];
   const onRefusal = (error: NodeJS.ErrnoException) =>
     refusals.push(`${error.code ?? ''} ${error.message}`);
   target.server.server.on('tlsClientError', onRefusal);
   try {
-    const outcome = await new Promise<{ group?: string; received: string }>((resolve) => {
-      let group: string | undefined;
-      let received = '';
-      const socket = connect({
-        host: '127.0.0.1',
-        port: target.port,
-        ca: pki.caPem,
-        cert: web.cert,
-        key: web.key,
-        checkServerIdentity: () => undefined,
-        ...options,
-      });
-      socket.on('secureConnect', () => {
-        group = negotiatedTlsGroup(socket);
-        socket.write(`GET ${PROBE_PATH} HTTP/1.1\r\nHost: internal\r\nConnection: close\r\n\r\n`);
-      });
-      socket.on('data', (chunk: Buffer) => {
-        received += chunk.toString('latin1');
-      });
-      socket.on('error', () => undefined);
-      socket.on('close', () => resolve({ ...(group === undefined ? {} : { group }), received }));
-    });
-    if (outcome.received === '') await eventually(async () => refusals.length > 0);
+    const outcome = await new Promise<{ group?: string; received: string }>(
+      (resolve) => {
+        let group: string | undefined;
+        let received = '';
+        const socket = connect({
+          host: '127.0.0.1',
+          port: target.port,
+          ca: pki.caPem,
+          cert: web.cert,
+          key: web.key,
+          checkServerIdentity: () => undefined,
+          ...options,
+        });
+        socket.on('secureConnect', () => {
+          group = negotiatedTlsGroup(socket);
+          socket.write(
+            `GET ${PROBE_PATH} HTTP/1.1\r\nHost: internal\r\nConnection: close\r\n\r\n`
+          );
+        });
+        socket.on('data', (chunk: Buffer) => {
+          received += chunk.toString('latin1');
+        });
+        socket.on('error', () => undefined);
+        socket.on('close', () =>
+          resolve({ ...(group === undefined ? {} : { group }), received })
+        );
+      }
+    );
+    if (outcome.received === '')
+      await eventually(async () => refusals.length > 0);
     return { ...outcome, refusals };
   } finally {
     target.server.server.off('tlsClientError', onRefusal);
@@ -174,10 +198,12 @@ describe('the internal TLS groups', () => {
 
   it('are the secure context options of internal traffic', () => {
     const material = readInternalTlsFiles(tlsDirectory.files);
-    expect(internalSecureContextOptions(material).ecdhCurve).toBe('X25519MLKEM768');
-    expect(internalSecureContextOptions(material, internalTlsGroups(true)).ecdhCurve).toBe(
-      'X25519MLKEM768/X25519'
+    expect(internalSecureContextOptions(material).ecdhCurve).toBe(
+      'X25519MLKEM768'
     );
+    expect(
+      internalSecureContextOptions(material, internalTlsGroups(true)).ecdhCurve
+    ).toBe('X25519MLKEM768/X25519');
   });
 });
 
@@ -196,10 +222,14 @@ describe('the internal listener and its client', () => {
   it('refuse a client that offers only X25519, and say why', async () => {
     const target = await listener(false);
 
-    const { received, refusals } = await rawHandshake(target, { ecdhCurve: 'X25519' });
+    const { received, refusals } = await rawHandshake(target, {
+      ecdhCurve: 'X25519',
+    });
 
     expect(received).toBe('');
-    expect(refusals.join(' ')).toMatch(/NO_SUITABLE_KEY_SHARE|no suitable key share/i);
+    expect(refusals.join(' ')).toMatch(
+      /NO_SUITABLE_KEY_SHARE|no suitable key share/i
+    );
     await eventually(async () =>
       target.warnings.some((line) =>
         line.includes('the peer offers no X25519MLKEM768 key exchange')
@@ -227,7 +257,9 @@ describe('the internal listener and its client', () => {
       minVersion: 'TLSv1.3',
       ecdhCurve: 'X25519',
     });
-    await new Promise<void>((resolve) => classical.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      classical.listen(0, '127.0.0.1', resolve)
+    );
     try {
       const { port } = classical.address() as AddressInfo;
       const { client: made } = client(`https://127.0.0.1:${port}`);
@@ -248,7 +280,9 @@ describe('INTERNAL_TLS_ALLOW_X25519_DOWNGRADE', () => {
   it('lets a client that offers only X25519 in, over X25519', async () => {
     const target = await listener(true);
 
-    const { group, received } = await rawHandshake(target, { ecdhCurve: 'X25519' });
+    const { group, received } = await rawHandshake(target, {
+      ecdhCurve: 'X25519',
+    });
 
     expect(received).toMatch(/^HTTP\/1\.1 200/);
     expect(group).toBe('X25519');
@@ -256,10 +290,14 @@ describe('INTERNAL_TLS_ALLOW_X25519_DOWNGRADE', () => {
 
   it('still gives X25519MLKEM768 to a peer that can do it, its first key share X25519 or not', async () => {
     const target = await listener(true);
-    const { client: made, groups } = client(target.url, { allowX25519Downgrade: true });
+    const { client: made, groups } = client(target.url, {
+      allowX25519Downgrade: true,
+    });
 
     const response = await made.request({ method: 'GET', path: PROBE_PATH });
-    const second = await rawHandshake(target, { ecdhCurve: 'X25519:X25519MLKEM768' });
+    const second = await rawHandshake(target, {
+      ecdhCurve: 'X25519:X25519MLKEM768',
+    });
 
     expect(response.status).toBe(200);
     expect(groups).toEqual(['X25519MLKEM768']);

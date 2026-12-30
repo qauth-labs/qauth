@@ -17,7 +17,12 @@ const HASH =
 const BCRYPT = '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
 
 const record = (email: string, members: Record<string, unknown> = {}) =>
-  JSON.stringify({ email, identity_proved: true, password_hash: HASH, ...members });
+  JSON.stringify({
+    email,
+    identity_proved: true,
+    password_hash: HASH,
+    ...members,
+  });
 
 /**
  * A realm in memory. `taken` addresses are lost to another registration at the
@@ -49,10 +54,16 @@ function realm(
         })
       ),
     idsInUse: async (ids) =>
-      new Set(ids.filter((id) => options.idsInUse?.includes(id) || imported.has(id))),
+      new Set(
+        ids.filter((id) => options.idsInUse?.includes(id) || imported.has(id))
+      ),
     realm: async () => ({
       providers: [
-        { type: 'oidc_partner', issuer: 'https://accounts.partner.example', marksVerified: true },
+        {
+          type: 'oidc_partner',
+          issuer: 'https://accounts.partner.example',
+          marksVerified: true,
+        },
       ],
       roles: [],
       groups: [],
@@ -70,19 +81,32 @@ function realm(
     sealsTotp: async () => options.sealsTotp ?? true,
     create: async (accounts) => {
       batches.push([...accounts]);
-      return accounts.map(({ email, sourceSubject, identityProved, id, passwordHash, extras }) => {
-        const links = (extras?.links ?? []).map(identityKey);
-        if (options.taken?.includes(email)) return { taken: 'address' };
-        if (id !== undefined && options.takenIds?.includes(id)) return { taken: 'id' };
-        if (links.some((key) => options.takenIdentities?.includes(key))) {
-          return { taken: 'identity' };
+      return accounts.map(
+        ({
+          email,
+          sourceSubject,
+          identityProved,
+          id,
+          passwordHash,
+          extras,
+        }) => {
+          const links = (extras?.links ?? []).map(identityKey);
+          if (options.taken?.includes(email)) return { taken: 'address' };
+          if (id !== undefined && options.takenIds?.includes(id))
+            return { taken: 'id' };
+          if (links.some((key) => options.takenIdentities?.includes(key))) {
+            return { taken: 'identity' };
+          }
+          const sub = id ?? `sub-of-${email}`;
+          if (passwordHash !== undefined) holders.set(email, sub);
+          for (const key of links) identities.set(key, sub);
+          imported.set(sub, {
+            sourceSubject: sourceSubject ?? null,
+            identityProved,
+          });
+          return { sub };
         }
-        const sub = id ?? `sub-of-${email}`;
-        if (passwordHash !== undefined) holders.set(email, sub);
-        for (const key of links) identities.set(key, sub);
-        imported.set(sub, { sourceSubject: sourceSubject ?? null, identityProved });
-        return { sub };
-      });
+      );
     },
   };
   return { store, holders, imported, batches };
@@ -92,7 +116,10 @@ async function run(
   store: ImportStore,
   lines: readonly string[],
   options: Partial<ImportRun> = {}
-): Promise<{ entries: ReportEntry[]; counts: Awaited<ReturnType<typeof importUsers>> }> {
+): Promise<{
+  entries: ReportEntry[];
+  counts: Awaited<ReturnType<typeof importUsers>>;
+}> {
   const entries: ReportEntry[] = [];
   const counts = await importUsers({
     lines,
@@ -111,13 +138,21 @@ describe('importUsers (#648)', () => {
     const { store, batches } = realm();
     const { entries, counts } = await run(store, [
       record('ada@example.com', { source_subject: 'src-1' }),
-      record('bob@example.com', { source_subject: 'src-2', password_hash: BCRYPT }),
+      record('bob@example.com', {
+        source_subject: 'src-2',
+        password_hash: BCRYPT,
+      }),
       record('cem@example.com', { source_subject: 'src-3' }),
       record('dea@example.com'),
     ]);
 
     expect(entries).toEqual([
-      { line: 1, status: 'imported', source_subject: 'src-1', sub: 'sub-of-ada@example.com' },
+      {
+        line: 1,
+        status: 'imported',
+        source_subject: 'src-1',
+        sub: 'sub-of-ada@example.com',
+      },
       {
         line: 2,
         status: 'refused',
@@ -125,10 +160,17 @@ describe('importUsers (#648)', () => {
         source_subject: 'src-2',
         email: 'bob@example.com',
       },
-      { line: 3, status: 'imported', source_subject: 'src-3', sub: 'sub-of-cem@example.com' },
+      {
+        line: 3,
+        status: 'imported',
+        source_subject: 'src-3',
+        sub: 'sub-of-cem@example.com',
+      },
       { line: 4, status: 'imported', sub: 'sub-of-dea@example.com' },
     ]);
-    expect(batches.flat().map(({ email }) => email)).not.toContain('bob@example.com');
+    expect(batches.flat().map(({ email }) => email)).not.toContain(
+      'bob@example.com'
+    );
     expect(JSON.stringify(entries)).not.toMatch(/\$argon2id|\$2b/);
     expect(counts).toMatchObject({ imported: 3, refused: 1, skipped: 0 });
     expect(counts.reasons).toEqual(new Map([['unsupported_hash', 1]]));
@@ -154,7 +196,9 @@ describe('importUsers (#648)', () => {
     async (proved) => {
       const { store, batches } = realm();
       const subject = { source_subject: 'src-1' };
-      await run(store, [record('ada@example.com', { ...subject, identity_proved: proved })]);
+      await run(store, [
+        record('ada@example.com', { ...subject, identity_proved: proved }),
+      ]);
       const { entries, counts } = await run(store, [
         record('ada@example.com', { ...subject, identity_proved: !proved }),
       ]);
@@ -180,10 +224,16 @@ describe('importUsers (#648)', () => {
     holders.set('ada@example.com', 'registered-here');
     // Imported from another source subject.
     holders.set('bob@example.com', 'imported-before');
-    imported.set('imported-before', { sourceSubject: 'src-9', identityProved: true });
+    imported.set('imported-before', {
+      sourceSubject: 'src-9',
+      identityProved: true,
+    });
     // Imported from a record that named no subject.
     holders.set('cem@example.com', 'imported-unnamed');
-    imported.set('imported-unnamed', { sourceSubject: null, identityProved: true });
+    imported.set('imported-unnamed', {
+      sourceSubject: null,
+      identityProved: true,
+    });
 
     const { entries } = await run(store, [
       record('ada@example.com', { source_subject: 'src-1' }),
@@ -191,15 +241,23 @@ describe('importUsers (#648)', () => {
       record('cem@example.com', { source_subject: 'src-3' }),
     ]);
     for (const entry of entries) {
-      expect(entry).toMatchObject({ status: 'skipped', reason: 'address_exists' });
+      expect(entry).toMatchObject({
+        status: 'skipped',
+        reason: 'address_exists',
+      });
       expect(entry).not.toHaveProperty('sub');
     }
   });
 
   it('makes no second account of a source subject whose account changed its address or is gone', async () => {
     const { store, imported, batches } = realm();
-    imported.set('imported-before', { sourceSubject: 'src-1', identityProved: true });
-    const { entries } = await run(store, [record('ada@example.com', { source_subject: 'src-1' })]);
+    imported.set('imported-before', {
+      sourceSubject: 'src-1',
+      identityProved: true,
+    });
+    const { entries } = await run(store, [
+      record('ada@example.com', { source_subject: 'src-1' }),
+    ]);
 
     expect(entries).toEqual([
       {
@@ -220,8 +278,16 @@ describe('importUsers (#648)', () => {
       record('bob@example.com', { source_subject: 'src-2' }),
     ]);
     expect(entries).toEqual([
-      expect.objectContaining({ line: 1, status: 'skipped', reason: 'address_exists' }),
-      expect.objectContaining({ line: 2, status: 'imported', sub: 'sub-of-bob@example.com' }),
+      expect.objectContaining({
+        line: 1,
+        status: 'skipped',
+        reason: 'address_exists',
+      }),
+      expect.objectContaining({
+        line: 2,
+        status: 'imported',
+        sub: 'sub-of-bob@example.com',
+      }),
     ]);
   });
 
@@ -231,7 +297,10 @@ describe('importUsers (#648)', () => {
       store,
       [
         // Refused, so it takes neither its address nor its subject.
-        record('ada@example.com', { source_subject: 'src-1', password_hash: BCRYPT }),
+        record('ada@example.com', {
+          source_subject: 'src-1',
+          password_hash: BCRYPT,
+        }),
         record('Ada@example.com', { source_subject: 'src-1' }),
         record('ada@example.com', { source_subject: 'src-2' }),
         record('bob@example.com', { source_subject: 'src-1' }),
@@ -239,7 +308,9 @@ describe('importUsers (#648)', () => {
       // Also across batches.
       { batchSize: 1 }
     );
-    expect(entries.map((entry) => ('reason' in entry ? entry.reason : entry.status))).toEqual([
+    expect(
+      entries.map((entry) => ('reason' in entry ? entry.reason : entry.status))
+    ).toEqual([
       'unsupported_hash',
       'imported',
       'duplicate_address',
@@ -274,7 +345,12 @@ describe('importUsers (#648)', () => {
       const first = await run(store, lines);
       expect(first.entries).toEqual([
         { line: 1, status: 'imported', source_subject: 'src-1', sub: ID },
-        { line: 2, status: 'imported', source_subject: 'src-2', sub: 'sub-of-bob@example.com' },
+        {
+          line: 2,
+          status: 'imported',
+          source_subject: 'src-2',
+          sub: 'sub-of-bob@example.com',
+        },
       ]);
       expect(batches.flat()).toMatchObject([
         { id: ID, firstName: 'Ada', lastName: 'Lovelace', enabled: false },
@@ -290,7 +366,10 @@ describe('importUsers (#648)', () => {
     });
 
     it('refuses a record whose id is not free, also when it is taken at the write', async () => {
-      const { store, holders } = realm({ idsInUse: [ID], takenIds: [OTHER_ID] });
+      const { store, holders } = realm({
+        idsInUse: [ID],
+        takenIds: [OTHER_ID],
+      });
       const lines = [
         record('ada@example.com', { source_subject: 'src-1', id: ID }),
         record('bob@example.com', { source_subject: 'src-2', id: OTHER_ID }),
@@ -300,7 +379,12 @@ describe('importUsers (#648)', () => {
       expect(entries).toEqual([
         refused(1, 'id_in_use', 'ada@example.com'),
         refused(2, 'id_in_use', 'bob@example.com'),
-        { line: 3, status: 'imported', source_subject: 'src-3', sub: 'sub-of-cem@example.com' },
+        {
+          line: 3,
+          status: 'imported',
+          source_subject: 'src-3',
+          sub: 'sub-of-cem@example.com',
+        },
       ]);
       expect(counts).toMatchObject({ imported: 1, refused: 2 });
       expect([...holders.keys()]).toEqual(['cem@example.com']);
@@ -336,7 +420,9 @@ describe('importUsers (#648)', () => {
       const { store, batches } = realm();
       const subject = { source_subject: 'src-1' };
       await run(store, [record('ada@example.com', subject)]);
-      const { entries } = await run(store, [record('ada@example.com', { ...subject, id: ID })]);
+      const { entries } = await run(store, [
+        record('ada@example.com', { ...subject, id: ID }),
+      ]);
       expect(entries).toEqual([
         {
           line: 1,
@@ -353,11 +439,18 @@ describe('importUsers (#648)', () => {
 
   describe('with more than a password (#1343)', () => {
     const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-    const partner = (subject: string) => ({ upstream_links: [{ alias: 'partner', subject }] });
-    const partnerKey = (subject: string) => identityKey({ type: 'oidc_partner', subject });
+    const partner = (subject: string) => ({
+      upstream_links: [{ alias: 'partner', subject }],
+    });
+    const partnerKey = (subject: string) =>
+      identityKey({ type: 'oidc_partner', subject });
     /** A person who signs in upstream alone. */
     const upstreamOnly = (email: string, subject: string, members = {}) =>
-      record(email, { password_hash: undefined, ...partner(subject), ...members });
+      record(email, {
+        password_hash: undefined,
+        ...partner(subject),
+        ...members,
+      });
 
     it('imports a person all the same, and lists what the realm lacks for them', async () => {
       const { store, batches } = realm({
@@ -378,14 +471,27 @@ describe('importUsers (#648)', () => {
           source_subject: 'src-1',
           sub: 'sub-of-ada@example.com',
           left_out: [
-            { member: 'roles', name: 'manage', client_id: 'orders', reason: 'unknown_role' },
+            {
+              member: 'roles',
+              name: 'manage',
+              client_id: 'orders',
+              reason: 'unknown_role',
+            },
             { member: 'groups', name: 'staff', reason: 'unknown_group' },
           ],
         },
         { line: 2, status: 'imported', sub: 'sub-of-bob@example.com' },
       ]);
-      expect(batches.flat().map(({ extras }) => extras?.roles)).toEqual([['role-1'], undefined]);
-      expect(counts).toMatchObject({ imported: 2, skipped: 0, refused: 0, incomplete: 1 });
+      expect(batches.flat().map(({ extras }) => extras?.roles)).toEqual([
+        ['role-1'],
+        undefined,
+      ]);
+      expect(counts).toMatchObject({
+        imported: 2,
+        skipped: 0,
+        refused: 0,
+        incomplete: 1,
+      });
       expect(counts.leftOut).toEqual(
         new Map([
           ['unknown_role', 1],
@@ -398,13 +504,22 @@ describe('importUsers (#648)', () => {
       const { store, holders, batches } = realm();
       // Somebody else registered the address here: nothing matches people by it.
       holders.set('ada@example.com', 'registered-here');
-      const lines = [upstreamOnly('ada@example.com', '1', { source_subject: 'src-1' })];
+      const lines = [
+        upstreamOnly('ada@example.com', '1', { source_subject: 'src-1' }),
+      ];
       const first = await run(store, lines);
       expect(first.entries).toEqual([
-        { line: 1, status: 'imported', source_subject: 'src-1', sub: 'sub-of-ada@example.com' },
+        {
+          line: 1,
+          status: 'imported',
+          source_subject: 'src-1',
+          sub: 'sub-of-ada@example.com',
+        },
       ]);
       const second = await run(store, lines);
-      expect(second.entries.map(({ status }) => status)).toEqual(['already_imported']);
+      expect(second.entries.map(({ status }) => status)).toEqual([
+        'already_imported',
+      ]);
       expect(batches).toHaveLength(1);
     });
 
@@ -431,7 +546,11 @@ describe('importUsers (#648)', () => {
           status: 'imported',
           sub: 'sub-of-cem@example.com',
           left_out: [
-            { member: 'upstream_links', name: 'partner', reason: 'upstream_identity_exists' },
+            {
+              member: 'upstream_links',
+              name: 'partner',
+              reason: 'upstream_identity_exists',
+            },
           ],
         },
       ]);
@@ -441,7 +560,10 @@ describe('importUsers (#648)', () => {
       const { store } = realm();
       const { entries } = await run(
         store,
-        [record('ada@example.com', partner('1')), upstreamOnly('bob@example.com', '1')],
+        [
+          record('ada@example.com', partner('1')),
+          upstreamOnly('bob@example.com', '1'),
+        ],
         { batchSize: 1 }
       );
       expect(entries).toEqual([
@@ -457,14 +579,22 @@ describe('importUsers (#648)', () => {
 
     it('imports nobody who would have no way in', async () => {
       const { store, batches } = realm({ realm: { providers: [] } });
-      const { entries, counts } = await run(store, [upstreamOnly('ada@example.com', '1')]);
+      const { entries, counts } = await run(store, [
+        upstreamOnly('ada@example.com', '1'),
+      ]);
       expect(entries).toEqual([
         {
           line: 1,
           status: 'refused',
           reason: 'no_way_in',
           email: 'ada@example.com',
-          left_out: [{ member: 'upstream_links', name: 'partner', reason: 'unknown_provider' }],
+          left_out: [
+            {
+              member: 'upstream_links',
+              name: 'partner',
+              reason: 'unknown_provider',
+            },
+          ],
         },
       ]);
       expect(counts).toMatchObject({ refused: 1, incomplete: 0 });
@@ -478,10 +608,20 @@ describe('importUsers (#648)', () => {
           record('ada@example.com', { totp_secret: TOTP_SECRET }),
           record('bob@example.com'),
         ];
-        const without = await run(realm({ sealsTotp: false }).store, lines, { dryRun });
+        const without = await run(realm({ sealsTotp: false }).store, lines, {
+          dryRun,
+        });
         expect(without.entries).toEqual([
-          { line: 1, status: 'refused', reason: 'totp_not_sealed', email: 'ada@example.com' },
-          expect.objectContaining({ line: 2, status: dryRun ? 'would_import' : 'imported' }),
+          {
+            line: 1,
+            status: 'refused',
+            reason: 'totp_not_sealed',
+            email: 'ada@example.com',
+          },
+          expect.objectContaining({
+            line: 2,
+            status: dryRun ? 'would_import' : 'imported',
+          }),
         ]);
         const { store, batches } = realm();
         await run(store, lines);
@@ -493,7 +633,12 @@ describe('importUsers (#648)', () => {
       const { store } = realm();
       const refuse = () => Promise.reject(new Error('asked'));
       const { counts } = await run(
-        { ...store, realm: refuse, identityHoldersOf: refuse, sealsTotp: refuse },
+        {
+          ...store,
+          realm: refuse,
+          identityHoldersOf: refuse,
+          sealsTotp: refuse,
+        },
         [record('ada@example.com')]
       );
       expect(counts).toMatchObject({ imported: 1 });
@@ -513,8 +658,16 @@ describe('importUsers (#648)', () => {
       { dryRun: true }
     );
     expect(batches).toEqual([]);
-    expect(entries.map(({ status }) => status)).toEqual(['would_import', 'skipped', 'refused']);
-    expect(entries[0]).toEqual({ line: 1, status: 'would_import', source_subject: 'src-1' });
+    expect(entries.map(({ status }) => status)).toEqual([
+      'would_import',
+      'skipped',
+      'refused',
+    ]);
+    expect(entries[0]).toEqual({
+      line: 1,
+      status: 'would_import',
+      source_subject: 'src-1',
+    });
     expect(counts).toMatchObject({ imported: 0, would_import: 1 });
   });
 
@@ -547,7 +700,8 @@ describe('importUsers (#648)', () => {
     const failing: ImportStore = {
       ...store,
       create: async (accounts) => {
-        if (accounts[0]?.email === 'bob@example.com') throw new Error('connection lost');
+        if (accounts[0]?.email === 'bob@example.com')
+          throw new Error('connection lost');
         return create(accounts);
       },
     };
@@ -555,7 +709,11 @@ describe('importUsers (#648)', () => {
     const progress: number[] = [];
     await expect(
       importUsers({
-        lines: [record('ada@example.com'), record('bob@example.com'), record('cem@example.com')],
+        lines: [
+          record('ada@example.com'),
+          record('bob@example.com'),
+          record('cem@example.com'),
+        ],
         store: failing,
         dryRun: false,
         batchSize: 1,
@@ -565,7 +723,9 @@ describe('importUsers (#648)', () => {
         progress: ({ imported }) => progress.push(imported),
       })
     ).rejects.toThrow('connection lost');
-    expect(entries).toEqual([{ line: 1, status: 'imported', sub: 'sub-of-ada@example.com' }]);
+    expect(entries).toEqual([
+      { line: 1, status: 'imported', sub: 'sub-of-ada@example.com' },
+    ]);
     expect(progress).toEqual([1]);
   });
 });

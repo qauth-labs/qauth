@@ -1,8 +1,17 @@
 import { Button, Link, PageShell, Text } from '@qauth-labs/ui';
-import { LanguagePicker, type Translator, useTranslator } from '@qauth-labs/ui/i18n';
+import {
+  LanguagePicker,
+  type Translator,
+  useTranslator,
+} from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
-import { DEFAULT_PAGE_BRAND, type PageBrand, type PageLinkKind, stringsLanguage } from '../brand';
+import {
+  DEFAULT_PAGE_BRAND,
+  type PageBrand,
+  type PageLinkKind,
+  stringsLanguage,
+} from '../brand';
 import { CSRF_MEMBER, localePath } from '../contract';
 
 /** `urn:qauth:ia:<name>:v1-rc.<M>`: a step name of the contract this app was built on. */
@@ -65,7 +74,9 @@ export function CeremonyShell({
   return (
     <PageShell
       header={
-        brand.logo !== undefined || brand.name !== undefined ? <BrandMark brand={brand} /> : null
+        brand.logo !== undefined || brand.name !== undefined ? (
+          <BrandMark brand={brand} />
+        ) : null
       }
       footer={<ShellFooter brand={brand} language={language} t={t} />}
       data-step={step === undefined ? undefined : stepShortName(step)}
@@ -104,7 +115,9 @@ function BrandMark({ brand }: { brand: PageBrand }) {
         height={logo.light.height}
         alt={name ?? ''}
         className={
-          logo.dark === undefined ? 'h-10 w-auto max-w-full' : 'h-10 w-auto max-w-full dark:hidden'
+          logo.dark === undefined
+            ? 'h-10 w-auto max-w-full'
+            : 'h-10 w-auto max-w-full dark:hidden'
         }
       />
       {logo.dark === undefined ? null : (
@@ -145,7 +158,12 @@ function ShellFooter({
   return (
     <div className="flex flex-col items-start gap-3">
       {brand.footer === undefined ? null : (
-        <Text tone="muted" size="sm" className={REALM_TEXT_WRAP} {...stringsLanguage(brand)}>
+        <Text
+          tone="muted"
+          size="sm"
+          className={REALM_TEXT_WRAP}
+          {...stringsLanguage(brand)}
+        >
           {brand.footer}
         </Text>
       )}
@@ -154,7 +172,10 @@ function ShellFooter({
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {brand.links.map((link) => (
               <li key={link.kind}>
-                <Link href={link.href} className="inline-flex min-h-10 items-center text-sm">
+                <Link
+                  href={link.href}
+                  className="inline-flex min-h-10 items-center text-sm"
+                >
                   {linkText(t, link.kind)}
                 </Link>
               </li>

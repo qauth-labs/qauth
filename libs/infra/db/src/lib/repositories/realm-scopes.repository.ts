@@ -52,17 +52,33 @@ export interface RealmScopesRepository {
   /** Every scope of the realm's catalog, by scope. `[]` for an id that is not a UUID. */
   listByRealm(realmId: string, tx?: DbClient): Promise<RealmScope[]>;
   /** One page of the realm's catalog, newest first by `created_at` and then `id`. */
-  pageByRealm(realmId: string, page: KeysetPage, tx?: DbClient): Promise<RealmScope[]>;
+  pageByRealm(
+    realmId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<RealmScope[]>;
   /** The scope `id` of the realm's catalog, or `undefined`. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<RealmScope | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<RealmScope | undefined>;
   /**
    * The scope `id` of the realm's catalog, locked `FOR NO KEY UPDATE` in
    * `tx` until it ends: the admin handler that changes or removes it reads it
    * so, and writes it only at the version it read.
    */
-  findByIdForUpdate(realmId: string, id: string, tx: DbClient): Promise<RealmScope | undefined>;
+  findByIdForUpdate(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<RealmScope | undefined>;
   /** The realm's catalog entry for `scope`, or `undefined`. */
-  findByScope(realmId: string, scope: string, tx?: DbClient): Promise<RealmScope | undefined>;
+  findByScope(
+    realmId: string,
+    scope: string,
+    tx?: DbClient
+  ): Promise<RealmScope | undefined>;
   /**
    * Add `scope` to the realm's catalog at version 1, never as a system scope.
    * Answers the new row, or `undefined` when the catalog holds the scope.
@@ -90,10 +106,16 @@ export interface RealmScopesRepository {
    * Remove the scope `id` while it is at `expectedVersion`, unless it is a
    * system scope. Answers whether a row was removed.
    */
-  delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    id: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -117,7 +139,9 @@ function columnsOf(settings: RealmScopeSettings) {
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createRealmScopesRepository(defaultDb: DbClient): RealmScopesRepository {
+export function createRealmScopesRepository(
+  defaultDb: DbClient
+): RealmScopesRepository {
   const ofRealm = (realmId: string, id: string) =>
     and(eq(realmScopes.realmId, realmId), eq(realmScopes.id, id));
 
@@ -144,7 +168,10 @@ export function createRealmScopesRepository(defaultDb: DbClient): RealmScopesRep
               ? undefined
               : or(
                   lt(realmScopes.createdAt, after.at),
-                  and(eq(realmScopes.createdAt, after.at), lt(realmScopes.id, after.id))
+                  and(
+                    eq(realmScopes.createdAt, after.at),
+                    lt(realmScopes.id, after.id)
+                  )
                 )
           )
         )
@@ -178,7 +205,9 @@ export function createRealmScopesRepository(defaultDb: DbClient): RealmScopesRep
       const [row] = await (tx ?? defaultDb)
         .select()
         .from(realmScopes)
-        .where(and(eq(realmScopes.realmId, realmId), eq(realmScopes.scope, scope)))
+        .where(
+          and(eq(realmScopes.realmId, realmId), eq(realmScopes.scope, scope))
+        )
         .limit(1);
       return row;
     },
@@ -188,13 +217,16 @@ export function createRealmScopesRepository(defaultDb: DbClient): RealmScopesRep
       const [row] = await (tx ?? defaultDb)
         .insert(realmScopes)
         .values({ realmId, scope, ...columnsOf(settings), system: false })
-        .onConflictDoNothing({ target: [realmScopes.realmId, realmScopes.scope] })
+        .onConflictDoNothing({
+          target: [realmScopes.realmId, realmScopes.scope],
+        })
         .returning();
       return row;
     },
 
     async update(realmId, id, settings, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return undefined;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return undefined;
       const columns = columnsOf(settings);
       const [row] = await (tx ?? defaultDb)
         .update(realmScopes)
@@ -207,13 +239,16 @@ export function createRealmScopesRepository(defaultDb: DbClient): RealmScopesRep
           version: sql`${realmScopes.version} + 1`,
           updatedAt: EPOCH_MS_NOW,
         })
-        .where(and(ofRealm(realmId, id), eq(realmScopes.version, expectedVersion)))
+        .where(
+          and(ofRealm(realmId, id), eq(realmScopes.version, expectedVersion))
+        )
         .returning();
       return row;
     },
 
     async delete(realmId, id, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return false;
       const removed = await (tx ?? defaultDb)
         .delete(realmScopes)
         .where(

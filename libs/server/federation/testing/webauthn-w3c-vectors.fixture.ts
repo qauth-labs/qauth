@@ -62,9 +62,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.2 ES256 Credential with No Attestation */
   noneEs256: {
     section: '16.2',
-    credentialId: 'f91f391db4c9b2fde0ea70189cba3fb63f579ba6122b33ad94ff3ec330084be4',
+    credentialId:
+      'f91f391db4c9b2fde0ea70189cba3fb63f579ba6122b33ad94ff3ec330084be4',
     registration: {
-      challenge: '00c30fb78531c464d2b6771dab8d7b603c01162f2fa486bea70f283ae556e130',
+      challenge:
+        '00c30fb78531c464d2b6771dab8d7b603c01162f2fa486bea70f283ae556e130',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '22414d4d507434557878475453746e63647134313759447742466938767049612d7077386f4f' +
@@ -82,7 +84,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         '796b9220',
     },
     authentication: {
-      challenge: '39c0e7521417ba54d43e8dc95174f423dee9bf3cd804ff6d65c857c9abf4d408',
+      challenge:
+        '39c0e7521417ba54d43e8dc95174f423dee9bf3cd804ff6d65c857c9abf4d408',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a224f63' +
         '446e55685158756c5455506f334a5558543049393770767a7a59425039745a63685879617630' +
@@ -98,9 +101,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.3 ES256 Credential with Self Attestation */
   packedSelfEs256: {
     section: '16.3',
-    credentialId: '455ef34e2043a87db3d4afeb39bbcb6cc32df9347c789a865ecdca129cbef58c',
+    credentialId:
+      '455ef34e2043a87db3d4afeb39bbcb6cc32df9347c789a865ecdca129cbef58c',
     registration: {
-      challenge: '7869c2b772d4b58eba9378cf8f29e26cf935aa77df0da89fa99c0bdc0a76f7e5',
+      challenge:
+        '7869c2b772d4b58eba9378cf8f29e26cf935aa77df0da89fa99c0bdc0a76f7e5',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '2265476e4374334c55745936366b336a506a796e6962506b31716e666644616966715a774c33' +
@@ -120,7 +125,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         '9c325d5896e183fee484f2',
     },
     authentication: {
-      challenge: '4478a10b1352348dd160c1353b0d469b5db19eb91c27f7dfa6fed39fe26af20b',
+      challenge:
+        '4478a10b1352348dd160c1353b0d469b5db19eb91c27f7dfa6fed39fe26af20b',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a225248' +
         '696843784e534e493352594d45314f7731476d3132786e726b634a5f6666707637546e2d4a71' +
@@ -139,9 +145,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.4 ES256 Credential with "crossOrigin": true in clientDataJSON */
   noneEs256CrossOrigin: {
     section: '16.4',
-    credentialId: '6e1050c0d2ca2f07c755cb2c66a74c64fa43065c18f938354d9915db2bd5ce57',
+    credentialId:
+      '6e1050c0d2ca2f07c755cb2c66a74c64fa43065c18f938354d9915db2bd5ce57',
     registration: {
-      challenge: '3be5aacd03537142472340ab5969f240f1d87716e20b6807ac230655fa4b3b49',
+      challenge:
+        '3be5aacd03537142472340ab5969f240f1d87716e20b6807ac230655fa4b3b49',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '224f2d57717a514e5463554a484930437257576e7951504859647862694332674872434d4756' +
@@ -159,7 +167,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         '123a9c6e',
     },
     authentication: {
-      challenge: '876aa517ba83fdee65fcffdbca4c84eeae5d54f8041a1fc85c991e5bbb273137',
+      challenge:
+        '876aa517ba83fdee65fcffdbca4c84eeae5d54f8041a1fc85c991e5bbb273137',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a226832' +
         '716c463771445f65356c5f505f62796b7945377135645650674547685f49584a6b655737736e' +
@@ -178,9 +187,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.7 Packed Attestation with ES256 Credential */
   packedEs256: {
     section: '16.7',
-    credentialId: 'c9a6f5b3462d02873fea0c56862234f99f081728084e511bb7760201a89054a5',
+    credentialId:
+      'c9a6f5b3462d02873fea0c56862234f99f081728084e511bb7760201a89054a5',
     registration: {
-      challenge: 'c1184a5fddf8045e13dc47f54b61f5a656b666b59018f16d870e9256e9952012',
+      challenge:
+        'c1184a5fddf8045e13dc47f54b61f5a656b666b59018f16d870e9256e9952012',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '227752684b58393334424634543345663153324831706c61325a725751475046746877365356' +
@@ -214,7 +225,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         'eae522582059e4b7da6c0106e206ce390c93ab98a15a5ec3887e57f0cc2bece803b920c423',
     },
     authentication: {
-      challenge: 'b1106fa46a57bef1781511c0557dc898a03413d5f0f17d244630c194c7e1adb5',
+      challenge:
+        'b1106fa46a57bef1781511c0557dc898a03413d5f0f17d244630c194c7e1adb5',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a227352' +
         '4276704770587676463446524841565833496d4b4130453958773858306b526a44426c4d6668' +
@@ -233,9 +245,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.10 Packed Attestation with RS256 Credential */
   packedRs256: {
     section: '16.10',
-    credentialId: '992a18acc83f67533600c1138a4b4c4bd236de13629cf025ed17cb00b00b74df',
+    credentialId:
+      '992a18acc83f67533600c1138a4b4c4bd236de13629cf025ed17cb00b00b74df',
     registration: {
-      challenge: 'bea8f0770009bd57f2c0df6fea9f743a27e4b61bbe923c862c7aad7a9fc8e4a6',
+      challenge:
+        'bea8f0770009bd57f2c0df6fea9f743a27e4b61bbe923c862c7aad7a9fc8e4a6',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '2276716a776477414a76566679774e3976367039304f69666b7468752d6b6a79474c48717465' +
@@ -276,7 +290,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         '00000000000000000000000000000000000000000000000000000000012143010001',
     },
     authentication: {
-      challenge: '295f59f5fa8fe62c5aca9e27626c78c8da376ae6d8cd2dd29aebad601e1bc4c5',
+      challenge:
+        '295f59f5fa8fe62c5aca9e27626c78c8da376ae6d8cd2dd29aebad601e1bc4c5',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a224b56' +
         '395a39667150356978617970346e596d7834794e6f33617562597a5333536d75757459423462' +
@@ -302,9 +317,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.11 Packed Attestation with Ed25519 Credential */
   packedEd25519: {
     section: '16.11',
-    credentialId: 'ce9f840ed96599580cd140fbc7bb3230633f50f61041aff73308ae71caa8a2bd',
+    credentialId:
+      'ce9f840ed96599580cd140fbc7bb3230633f50f61041aff73308ae71caa8a2bd',
     registration: {
-      challenge: 'a8abf9dabdc6b0df63466b39bda9e8a34a34e185337a59f1c579990676d3b3bd',
+      challenge:
+        'a8abf9dabdc6b0df63466b39bda9e8a34a34e185337a59f1c579990676d3b3bd',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '22714b763532723347734e396a526d733576616e6f6f306f303459557a656c6e7878586d5a42' +
@@ -338,7 +355,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         '84934bf832',
     },
     authentication: {
-      challenge: '895957e01c633a698348a2d8a31a54b7db27e8c1c43b2080d79ae2190267bfd2',
+      challenge:
+        '895957e01c633a698348a2d8a31a54b7db27e8c1c43b2080d79ae2190267bfd2',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a226956' +
         '6c583442786a4f6d6d44534b4c596f7870557439736e364d48454f7943413135726947514a6e' +
@@ -354,9 +372,11 @@ export const W3C_WEBAUTHN_VECTORS = {
   /** §16.8 Packed Attestation with ES384 Credential — an algorithm QAuth does not accept. */
   packedEs384: {
     section: '16.8',
-    credentialId: '953ae2dd9f28b1a1d5802c83e1f65833bb9769a08de82d812bc27c13fc6f06a9',
+    credentialId:
+      '953ae2dd9f28b1a1d5802c83e1f65833bb9769a08de82d812bc27c13fc6f06a9',
     registration: {
-      challenge: '567b030b3e186bc1d169dd45b79f9e0d86f1fd63474da3eade5bdb8db379a0c3',
+      challenge:
+        '567b030b3e186bc1d169dd45b79f9e0d86f1fd63474da3eade5bdb8db379a0c3',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a' +
         '22566e7344437a3459613848526164314674352d65445962785f574e4854615071336c76626a' +
@@ -388,7 +408,8 @@ export const W3C_WEBAUTHN_VECTORS = {
         'ae9571dd39870eb29e55c0941c6b08e89629a1ea1216aa64ce57c2807bf3901a',
     },
     authentication: {
-      challenge: 'ff41c3d25dbd8966fb61e28ef5e47041e137ed268520412d76202ba0ad2d1453',
+      challenge:
+        'ff41c3d25dbd8966fb61e28ef5e47041e137ed268520412d76202ba0ad2d1453',
       clientDataJSON:
         '7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a225f30' +
         '4844306c32396957623759654b4f39655277516545333753614649454574646941726f4b3074' +
@@ -424,7 +445,8 @@ const NONE_ATTESTATION = `a363666d74646e6f6e656761747453746d74a0${AUTH_DATA_KEY}
  */
 function withoutAttestationCertificate(attestationObject: string): string {
   if (!attestationObject.includes(X5C_KEY)) return attestationObject;
-  const authData = attestationObject.lastIndexOf(AUTH_DATA_KEY) + AUTH_DATA_KEY.length;
+  const authData =
+    attestationObject.lastIndexOf(AUTH_DATA_KEY) + AUTH_DATA_KEY.length;
   return NONE_ATTESTATION + attestationObject.slice(authData);
 }
 
@@ -475,7 +497,9 @@ export function w3cAuthenticationResponse(vector: W3cWebAuthnVector) {
     type: 'public-key',
     response: {
       clientDataJSON: hexToBase64Url(vector.authentication.clientDataJSON),
-      authenticatorData: hexToBase64Url(vector.authentication.authenticatorData),
+      authenticatorData: hexToBase64Url(
+        vector.authentication.authenticatorData
+      ),
       signature: hexToBase64Url(vector.authentication.signature),
     },
     clientExtensionResults: {},

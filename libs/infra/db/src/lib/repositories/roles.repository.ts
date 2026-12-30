@@ -117,18 +117,30 @@ export interface RolesRepository {
     tx?: DbClient
   ): Promise<RealmRole[]>;
   /** The role `id` of the realm, or `undefined`. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<RealmRole | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<RealmRole | undefined>;
   /**
    * The role `id` of the realm, locked `FOR NO KEY UPDATE` in `tx` until it
    * commits, or `undefined`.
    */
-  findByIdForUpdate(realmId: string, id: string, tx: DbClient): Promise<RealmRole | undefined>;
+  findByIdForUpdate(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<RealmRole | undefined>;
   /**
    * Create a role at version 1. Answers the new role, or `undefined` when
    * the realm (a realm role) or the client (a client role) already holds one
    * of that name.
    */
-  create(realmId: string, role: NewRealmRole, tx?: DbClient): Promise<RealmRole | undefined>;
+  create(
+    realmId: string,
+    role: NewRealmRole,
+    tx?: DbClient
+  ): Promise<RealmRole | undefined>;
   /**
    * Replace the name and description of the role `id` while it is at
    * `expectedVersion`, raising its version by one. Answers the written role;
@@ -148,31 +160,66 @@ export interface RolesRepository {
    * assignment of it, raising the version of every group that carried it.
    * Answers whether it was deleted.
    */
-  delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    id: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * How many accounts hold the role `id` directly, how many groups carry it
    * and how many clients' service accounts hold it.
    */
-  countAssignments(realmId: string, id: string, tx?: DbClient): Promise<RoleAssignmentCounts>;
+  countAssignments(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<RoleAssignmentCounts>;
   /** Whether the account `userId` of the realm holds the role `roleId` directly. */
-  userHolds(realmId: string, userId: string, roleId: string, tx?: DbClient): Promise<boolean>;
+  userHolds(
+    realmId: string,
+    userId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Give the account `userId` the role `roleId`, both of the realm. Answers
    * whether it did; `false` when the account already held it.
    */
-  assignToUser(realmId: string, userId: string, roleId: string, tx?: DbClient): Promise<boolean>;
+  assignToUser(
+    realmId: string,
+    userId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** Take the role `roleId` from the account `userId`. Answers whether it held it. */
-  removeFromUser(realmId: string, userId: string, roleId: string, tx?: DbClient): Promise<boolean>;
+  removeFromUser(
+    realmId: string,
+    userId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** What the account `userId` of the realm holds: {@link EffectiveAccess}. */
-  effectiveAccessOf(realmId: string, userId: string, tx?: DbClient): Promise<EffectiveAccess>;
+  effectiveAccessOf(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<EffectiveAccess>;
   /**
    * The roles the service account of the client `oauthClientId` (its row id)
    * holds (#1511): realm roles first, then client roles by `client_id`; each
    * by name.
    */
-  listOfClient(realmId: string, oauthClientId: string, tx?: DbClient): Promise<RealmRole[]>;
+  listOfClient(
+    realmId: string,
+    oauthClientId: string,
+    tx?: DbClient
+  ): Promise<RealmRole[]>;
   /** Every role of every client's service account in the realm, by client and then role. */
-  listClientAssignments(realmId: string, tx?: DbClient): Promise<ClientRoleAssignment[]>;
+  listClientAssignments(
+    realmId: string,
+    tx?: DbClient
+  ): Promise<ClientRoleAssignment[]>;
   /** Whether the service account of the client `oauthClientId` holds the role `roleId`. */
   clientHolds(
     realmId: string,
@@ -200,7 +247,8 @@ export interface RolesRepository {
   ): Promise<boolean>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -281,7 +329,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
 
     async pageByRealm(realmId, page, filter, tx) {
       if (!isUuid(realmId)) return [];
-      if (filter?.oauthClientId !== undefined && !isUuid(filter.oauthClientId)) return [];
+      if (filter?.oauthClientId !== undefined && !isUuid(filter.oauthClientId))
+        return [];
       const after = page.after;
       return selectRoles(tx ?? defaultDb)
         .where(
@@ -319,7 +368,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
 
     async create(realmId, role, tx) {
       if (!isUuid(realmId)) return undefined;
-      if (role.oauthClientId !== null && !isUuid(role.oauthClientId)) return undefined;
+      if (role.oauthClientId !== null && !isUuid(role.oauthClientId))
+        return undefined;
       const db = tx ?? defaultDb;
       const [row] = await db
         .insert(roles)
@@ -336,7 +386,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
     },
 
     async update(realmId, id, settings, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return undefined;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return undefined;
       const db = tx ?? defaultDb;
       let written: { id: string } | undefined;
       try {
@@ -359,7 +410,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
     },
 
     async delete(realmId, id, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return false;
       const db = tx ?? defaultDb;
       // The groups that carry it, read before the delete takes their hold of
       // it with it (`group_roles`' foreign key cascades).
@@ -390,7 +442,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
     },
 
     async countAssignments(realmId, id, tx) {
-      if (!isUuid(realmId) || !isUuid(id)) return { users: 0, groups: 0, clients: 0 };
+      if (!isUuid(realmId) || !isUuid(id))
+        return { users: 0, groups: 0, clients: 0 };
       const db = tx ?? defaultDb;
       const [users] = await db
         .select({ count: sql<number>`count(*)::int` })
@@ -404,7 +457,12 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
       const [held] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(oauthClientRoles)
-        .where(and(eq(oauthClientRoles.realmId, realmId), eq(oauthClientRoles.roleId, id)));
+        .where(
+          and(
+            eq(oauthClientRoles.realmId, realmId),
+            eq(oauthClientRoles.roleId, id)
+          )
+        );
       return {
         users: users?.count ?? 0,
         groups: carried?.count ?? 0,
@@ -468,13 +526,25 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
       if (!isUuid(realmId) || !isUuid(userId)) return { groups: [], roles: [] };
       const db = tx ?? defaultDb;
       const memberOf = await db
-        .select({ id: groups.id, name: groups.name, attributes: groups.attributes })
+        .select({
+          id: groups.id,
+          name: groups.name,
+          attributes: groups.attributes,
+        })
         .from(groupMembers)
         .innerJoin(
           groups,
-          and(eq(groups.id, groupMembers.groupId), eq(groups.realmId, groupMembers.realmId))
+          and(
+            eq(groups.id, groupMembers.groupId),
+            eq(groups.realmId, groupMembers.realmId)
+          )
         )
-        .where(and(eq(groupMembers.realmId, realmId), eq(groupMembers.userId, userId)))
+        .where(
+          and(
+            eq(groupMembers.realmId, realmId),
+            eq(groupMembers.userId, userId)
+          )
+        )
         .orderBy(asc(groups.name));
       const direct = await selectRoles(db)
         .innerJoin(userRoles, eq(userRoles.roleId, roles.id))
@@ -490,16 +560,32 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
             eq(groupRoles.realmId, groupMembers.realmId)
           )
         )
-        .innerJoin(roles, and(eq(roles.id, groupRoles.roleId), eq(roles.realmId, realmId)))
+        .innerJoin(
+          roles,
+          and(eq(roles.id, groupRoles.roleId), eq(roles.realmId, realmId))
+        )
         .leftJoin(oauthClients, eq(oauthClients.id, roles.oauthClientId))
-        .where(and(eq(groupMembers.realmId, realmId), eq(groupMembers.userId, userId)))
+        .where(
+          and(
+            eq(groupMembers.realmId, realmId),
+            eq(groupMembers.userId, userId)
+          )
+        )
         .orderBy(...REALM_ROLE_ORDER, asc(groupRoles.groupId));
 
       // One entry a role, in the order of the two reads merged.
-      const held = new Map<string, { role: RealmRole; direct: boolean; groupIds: string[] }>();
-      for (const role of direct) held.set(role.id, { role, direct: true, groupIds: [] });
+      const held = new Map<
+        string,
+        { role: RealmRole; direct: boolean; groupIds: string[] }
+      >();
+      for (const role of direct)
+        held.set(role.id, { role, direct: true, groupIds: [] });
       for (const { groupId, ...role } of throughGroups) {
-        const entry = held.get(role.id) ?? { role, direct: false, groupIds: [] };
+        const entry = held.get(role.id) ?? {
+          role,
+          direct: false,
+          groupIds: [],
+        };
         entry.groupIds.push(groupId);
         held.set(role.id, entry);
       }
@@ -525,9 +611,17 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
       return selectRoles(tx ?? defaultDb)
         .innerJoin(
           oauthClientRoles,
-          and(eq(oauthClientRoles.roleId, roles.id), eq(oauthClientRoles.realmId, roles.realmId))
+          and(
+            eq(oauthClientRoles.roleId, roles.id),
+            eq(oauthClientRoles.realmId, roles.realmId)
+          )
         )
-        .where(and(eq(roles.realmId, realmId), eq(oauthClientRoles.oauthClientId, oauthClientId)))
+        .where(
+          and(
+            eq(roles.realmId, realmId),
+            eq(oauthClientRoles.oauthClientId, oauthClientId)
+          )
+        )
         .orderBy(...REALM_ROLE_ORDER);
     },
 
@@ -540,11 +634,15 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
         })
         .from(oauthClientRoles)
         .where(eq(oauthClientRoles.realmId, realmId))
-        .orderBy(asc(oauthClientRoles.oauthClientId), asc(oauthClientRoles.roleId));
+        .orderBy(
+          asc(oauthClientRoles.oauthClientId),
+          asc(oauthClientRoles.roleId)
+        );
     },
 
     async clientHolds(realmId, oauthClientId, roleId, tx) {
-      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId)) return false;
+      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId))
+        return false;
       const [row] = await (tx ?? defaultDb)
         .select({ roleId: oauthClientRoles.roleId })
         .from(oauthClientRoles)
@@ -554,7 +652,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
     },
 
     async assignToClient(realmId, oauthClientId, roleId, tx) {
-      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId)) return false;
+      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId))
+        return false;
       const inserted = await (tx ?? defaultDb)
         .insert(oauthClientRoles)
         .values({ realmId, oauthClientId, roleId })
@@ -564,7 +663,8 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
     },
 
     async removeFromClient(realmId, oauthClientId, roleId, tx) {
-      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId)) return false;
+      if (!isUuid(realmId) || !isUuid(oauthClientId) || !isUuid(roleId))
+        return false;
       const removed = await (tx ?? defaultDb)
         .delete(oauthClientRoles)
         .where(ofClient(realmId, oauthClientId, roleId))

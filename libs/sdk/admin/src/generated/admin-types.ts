@@ -129,7 +129,10 @@ export interface AdminUpstreamProviderOidcSettingsInput {
   /** The client id QAuth is registered under at the provider. */
   client_id: string;
   /** How QAuth authenticates at the provider’s token endpoint: with a client secret (client_secret_basic, client_secret_post), or with an assertion the signer signs with the realm’s key for this provider (private_key_jwt). */
-  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt';
+  token_endpoint_auth_method:
+    | 'client_secret_basic'
+    | 'client_secret_post'
+    | 'private_key_jwt';
   token_endpoint_auth_signing_alg?: 'RS256' | 'ES256' | 'EdDSA' | null;
   /** The scopes to ask for, openid among them; openid, email and profile by default. */
   scopes?: string[];
@@ -472,7 +475,12 @@ export interface AdminResourceServerCreateRequestInput {
   }>;
   clients: 'any_client' | string[];
   /** RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm. */
-  accessTokenSigningAlg?: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  accessTokenSigningAlg?:
+    | 'RS256'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+    | null;
   /** The name the developer portal and the admin console show for the resource server (#605); left out or null, none. */
   name?: string | null;
 }
@@ -488,7 +496,12 @@ export interface AdminResourceServerPatchInput {
   }> | null;
   clients?: 'any_client' | string[] | null;
   /** RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm. */
-  accessTokenSigningAlg?: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  accessTokenSigningAlg?:
+    | 'RS256'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+    | null;
   /** The name the resource server goes by (#605); null removes it. */
   name?: string | null;
   /** approved puts the resource server in force; rejected and disabled take it out, and so does pending (#605). The developer who registered it is told by mail when a change approves or rejects it. null is refused (422). */
@@ -496,7 +509,10 @@ export interface AdminResourceServerPatchInput {
 }
 
 /** No body, or an empty object. */
-export type AdminResourceServerDeleteRequestInput = Record<string, never> | null;
+export type AdminResourceServerDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 export interface AdminScopeCreateRequestInput {
   scope: string;
@@ -549,7 +565,10 @@ export interface AdminUpstreamProviderMapperPatchInput {
 }
 
 /** No body, or an empty object. */
-export type AdminUpstreamProviderMapperDeleteRequestInput = Record<string, never> | null;
+export type AdminUpstreamProviderMapperDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 export interface AdminUserIdJagSubjectLinkRequestInput {
   /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
@@ -559,7 +578,10 @@ export interface AdminUserIdJagSubjectLinkRequestInput {
 }
 
 /** No body, or an empty object. */
-export type AdminUserIdJagSubjectUnlinkRequestInput = Record<string, never> | null;
+export type AdminUserIdJagSubjectUnlinkRequestInput = Record<
+  string,
+  never
+> | null;
 
 export interface AdminIdJagSubjectImportLinkInput {
   /** The account of the realm the subject is linked to. */
@@ -624,7 +646,10 @@ export type AdminWebhookSecretRotationRequestInput = {
 } | null;
 
 /** No body, or an empty object. */
-export type AdminWebhookSubscriptionDeleteRequestInput = Record<string, never> | null;
+export type AdminWebhookSubscriptionDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminWebhookTestRequestInput = Record<string, never> | null;
@@ -843,22 +868,34 @@ export type AdminUserPasskeyDeleteRequestInput = Record<string, never> | null;
 export type AdminUserTotpDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminUserLinkedAccountDeleteRequestInput = Record<string, never> | null;
+export type AdminUserLinkedAccountDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminUserRecoveryCodesDeleteRequestInput = Record<string, never> | null;
+export type AdminUserRecoveryCodesDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminUserSessionDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminUserSessionsRevokeAllRequestInput = Record<string, never> | null;
+export type AdminUserSessionsRevokeAllRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminUserConsentDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminUserRequiredActionDeleteRequestInput = Record<string, never> | null;
+export type AdminUserRequiredActionDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 export interface AdminClientPatchInput {
   name?: string | null;
@@ -969,7 +1006,13 @@ export interface AdminClientCreateRequestInput {
   accessTokenLifespanSeconds?: number;
   refreshTokenLifespanSeconds?: number;
   introspectionRateLimit?: number;
-  idTokenSignedResponseAlg?: 'RS256' | 'ES384' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87';
+  idTokenSignedResponseAlg?:
+    | 'RS256'
+    | 'ES384'
+    | 'EdDSA'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87';
   signInPolicy?: {
     methods?: Array<'password' | 'passkey' | 'wallet' | 'upstream'> | null;
     mfa?: 'off' | 'optional' | 'required' | 'required_for_admins' | null;
@@ -998,25 +1041,43 @@ export type AdminClientSecretCreateRequestInput = {
 export type AdminClientSecretDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminClientRefreshFamilyDeleteRequestInput = Record<string, never> | null;
+export type AdminClientRefreshFamilyDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminClientSessionDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminClientSessionsRevokeAllRequestInput = Record<string, never> | null;
+export type AdminClientSessionsRevokeAllRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminUpstreamProviderEnableRequestInput = Record<string, never> | null;
+export type AdminUpstreamProviderEnableRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminUpstreamProviderDisableRequestInput = Record<string, never> | null;
+export type AdminUpstreamProviderDisableRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminUpstreamProviderTestRequestInput = Record<string, never> | null;
+export type AdminUpstreamProviderTestRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminUpstreamProviderDeleteRequestInput = Record<string, never> | null;
+export type AdminUpstreamProviderDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminRealmRoleDeleteRequestInput = Record<string, never> | null;
@@ -1043,10 +1104,16 @@ export type AdminGroupMemberAddRequestInput = Record<string, never> | null;
 export type AdminGroupMemberRemoveRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminClientServiceAccountRoleAssignRequestInput = Record<string, never> | null;
+export type AdminClientServiceAccountRoleAssignRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminClientServiceAccountRoleRemoveRequestInput = Record<string, never> | null;
+export type AdminClientServiceAccountRoleRemoveRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminAccountDeleteRequestInput = Record<string, never> | null;
@@ -1058,13 +1125,22 @@ export type AdminGrantDeleteRequestInput = Record<string, never> | null;
 export type AdminRoleDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
-export type AdminServiceAccountDeleteRequestInput = Record<string, never> | null;
+export type AdminServiceAccountDeleteRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminServiceAccountDisableRequestInput = Record<string, never> | null;
+export type AdminServiceAccountDisableRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
-export type AdminServiceAccountEnableRequestInput = Record<string, never> | null;
+export type AdminServiceAccountEnableRequestInput = Record<
+  string,
+  never
+> | null;
 
 /** No body, or an empty object. */
 export type AdminKeyRotateRequestInput = Record<string, never> | null;
@@ -1155,7 +1231,12 @@ export interface Problem {
   }>;
   /** For `weak_password`: why the new password was refused, in the order checked. A later release may add reasons. */
   reasons?: Array<
-    'too_short' | 'too_long' | 'blocklisted' | 'too_weak' | 'breached' | (string & {})
+    | 'too_short'
+    | 'too_long'
+    | 'blocklisted'
+    | 'too_weak'
+    | 'breached'
+    | (string & {})
   >;
   /** For `insufficient_user_authentication`: the `max_age` of the challenge (RFC 9470 §3), in seconds. Send the person to the authorization endpoint with it, then repeat the call. */
   max_age?: number;
@@ -1373,7 +1454,9 @@ export interface AdminChange {
   /** The admin permissions this change needs. */
   permissions: string[];
   /** The admin scopes this change needs. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  scopes: Array<
+    'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'
+  >;
   /** Whether the field is a secret, shown only as set or not set. */
   secret: boolean;
   /** Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11). */
@@ -1402,7 +1485,9 @@ export interface AdminChangePreview {
   /** Every admin permission the save needs, reading what it answers included. */
   permissions: string[];
   /** Every admin scope the save needs. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  scopes: Array<
+    'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'
+  >;
   /** Whether the save runs only with an approval: exactly when it is a security save. */
   approvalRequired: boolean;
   /** Whether a second admin’s approval is recommended or mandatory for the save; null when it needs no approval. */
@@ -1555,7 +1640,10 @@ export interface AdminUpstreamProviderOidc {
   /** The client id QAuth is registered under at the provider. */
   client_id: string;
   /** How QAuth authenticates at the provider’s token endpoint. */
-  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt';
+  token_endpoint_auth_method:
+    | 'client_secret_basic'
+    | 'client_secret_post'
+    | 'private_key_jwt';
   /** The algorithm of the client assertions of private_key_jwt; null otherwise. */
   token_endpoint_auth_signing_alg: 'RS256' | 'ES256' | 'EdDSA' | null;
   /** Whether a client secret is stored. Its value is never shown. A provider that authenticates with one and holds none signs nobody in and cannot be turned on. */
@@ -1668,7 +1756,12 @@ export interface AdminResourceServer {
   /** Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed. */
   clients: 'any_client' | string[];
   /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
-  accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  accessTokenSigningAlg:
+    | 'RS256'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+    | null;
   /** The name the developer portal and the admin console show for the resource server; null when none was given. */
   name: string | null;
   /** The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted. */
@@ -1715,7 +1808,9 @@ export interface AdminImportChange {
   /** The admin permissions the change needs. */
   permissions: string[];
   /** The admin scopes the change needs. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  scopes: Array<
+    'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'
+  >;
   /** Whether the field is a secret, shown only as set or not set. */
   secret: boolean;
   /** Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11). */
@@ -1763,7 +1858,9 @@ export interface AdminImportPlan {
   /** Every admin permission the changes need; empty when there is no change. */
   permissions: string[];
   /** Every admin scope the changes need. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  scopes: Array<
+    'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'
+  >;
   /** Whether applying the plan needs an approval: exactly when it is security. */
   approvalRequired: boolean;
   /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import. */
@@ -2445,7 +2542,9 @@ export interface AdminImportApplyResult {
   /** Every admin permission the changes need; empty when there is no change. */
   permissions: string[];
   /** Every admin scope the changes need. */
-  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  scopes: Array<
+    'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'
+  >;
   /** Whether applying the plan needs an approval: exactly when it is security. */
   approvalRequired: boolean;
   /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password or identityProviders.<alias>.client_secret: set on the realm itself, never by an import. */
@@ -3726,7 +3825,13 @@ export interface AdminSearchResult {
 export interface TokenInspection {
   issuedByRealm: true;
   /** access_token, id_token or logout_token, from the token’s signed `typ` and claims; unknown for any other token the realm’s keys signed. The set may grow. */
-  tokenType: 'access_token' | 'id_token' | 'logout_token' | 'id_jag' | 'unknown' | (string & {});
+  tokenType:
+    | 'access_token'
+    | 'id_token'
+    | 'logout_token'
+    | 'id_jag'
+    | 'unknown'
+    | (string & {});
   /** The realm key whose signature verified. */
   key: {
     kid: string;

@@ -56,7 +56,9 @@ export interface AddressVerifierRepositories<Tx> {
       userId: string,
       source: string,
       tx?: Tx
-    ): Promise<readonly { readonly attrKey: string; readonly attrValue: string }[]>;
+    ): Promise<
+      readonly { readonly attrKey: string; readonly attrValue: string }[]
+    >;
     setVerified(
       userId: string,
       source: string,
@@ -76,7 +78,9 @@ export interface AddressVerifierRepositories<Tx> {
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type AddressVerifierTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type AddressVerifierTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** Where the verifier reports a missing attribute row: data inconsistency, never a user's doing. */
 export interface AddressVerifierLog {
@@ -119,20 +123,38 @@ export function createRepositoryAddressVerifier<Tx>(
   ): Promise<AddressVerification> =>
     transaction(async (tx): Promise<AddressVerification> => {
       const credentials = (
-        await stores.userCredentials.findAllByUserIdAndType(userId, upstream, tx)
+        await stores.userCredentials.findAllByUserIdAndType(
+          userId,
+          upstream,
+          tx
+        )
       ).filter((row) => row.realmId === realmId);
-      if (credentials.length === 0) return { kind: 'refused', reason: 'subject_mismatch' };
+      if (credentials.length === 0)
+        return { kind: 'refused', reason: 'subject_mismatch' };
       const user = await stores.users.findById(realmId, userId, tx);
-      if (user === undefined) return { kind: 'refused', reason: 'subject_mismatch' };
+      if (user === undefined)
+        return { kind: 'refused', reason: 'subject_mismatch' };
       if (!user.enabled) return { kind: 'refused', reason: 'account_disabled' };
-      const attributes = await stores.userAttributes.findByUserIdAndSource(userId, upstream, tx);
-      const email = attributes.find((attribute) => attribute.attrKey === EMAIL_ATTR_KEY);
-      if (email === undefined || readIdentifier(email.attrValue) !== identifier) {
+      const attributes = await stores.userAttributes.findByUserIdAndSource(
+        userId,
+        upstream,
+        tx
+      );
+      const email = attributes.find(
+        (attribute) => attribute.attrKey === EMAIL_ATTR_KEY
+      );
+      if (
+        email === undefined ||
+        readIdentifier(email.attrValue) !== identifier
+      ) {
         return { kind: 'refused', reason: 'subject_mismatch' };
       }
       for (const credential of credentials) {
-        const data = upstreamCredentialDataSchema.safeParse(credential.credentialData);
-        if (!data.success) return { kind: 'refused', reason: 'subject_mismatch' };
+        const data = upstreamCredentialDataSchema.safeParse(
+          credential.credentialData
+        );
+        if (!data.success)
+          return { kind: 'refused', reason: 'subject_mismatch' };
         if (!data.data.verified) {
           await stores.userCredentials.updateCredentialData(
             credential.id,
@@ -157,18 +179,21 @@ export function createRepositoryAddressVerifier<Tx>(
       upstream !== undefined
         ? markUpstreamVerified(realmId, userId, identifier, upstream)
         : transaction(async (tx): Promise<AddressVerification> => {
-            const credential = await stores.userCredentials.findByRealmProviderSub(
-              realmId,
-              PASSWORD_PROVIDER_TYPE,
-              identifier,
-              tx
-            );
+            const credential =
+              await stores.userCredentials.findByRealmProviderSub(
+                realmId,
+                PASSWORD_PROVIDER_TYPE,
+                identifier,
+                tx
+              );
             if (credential === undefined || credential.userId !== userId) {
               return { kind: 'refused', reason: 'subject_mismatch' };
             }
             const user = await stores.users.findById(realmId, userId, tx);
-            if (user === undefined) return { kind: 'refused', reason: 'subject_mismatch' };
-            if (!user.enabled) return { kind: 'refused', reason: 'account_disabled' };
+            if (user === undefined)
+              return { kind: 'refused', reason: 'subject_mismatch' };
+            if (!user.enabled)
+              return { kind: 'refused', reason: 'account_disabled' };
             await stores.userCredentials.setEmailVerified(credential.id, tx);
             const attribute = await stores.userAttributes.setVerified(
               userId,
@@ -178,7 +203,10 @@ export function createRepositoryAddressVerifier<Tx>(
               tx
             );
             if (attribute === undefined) {
-              log.warn({ userId }, 'no self_reported email attribute to mark verified');
+              log.warn(
+                { userId },
+                'no self_reported email attribute to mark verified'
+              );
             }
             return { kind: 'verified' };
           }),

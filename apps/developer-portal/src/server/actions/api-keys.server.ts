@@ -39,7 +39,11 @@ export async function createApiKeyHandler({
 }): Promise<Result<ApiKeyWithSecret>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  const result = await authServerClient.createApiKey(token, data.clientId, data.input);
+  const result = await authServerClient.createApiKey(
+    token,
+    data.clientId,
+    data.input
+  );
   // The plaintext key is carried once — the browser must never cache it.
   if (result.ok) setResponseHeader('Cache-Control', 'no-store');
   return result;

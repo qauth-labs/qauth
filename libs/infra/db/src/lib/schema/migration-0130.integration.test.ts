@@ -44,9 +44,16 @@ describe('migration 0130 — the size of a consent', () => {
   it('empties only the resources of a record past the size, then refuses one', async (testCtx) => {
     if (!pool || !container) return testCtx.skip();
     const id = async (query: string, values: unknown[] = []): Promise<string> =>
-      defined((await defined(pool).query<{ id: string }>(query, values)).rows[0]).id;
-    const realm = await id(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
-    const user = await id(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [realm]);
+      defined(
+        (await defined(pool).query<{ id: string }>(query, values)).rows[0]
+      ).id;
+    const realm = await id(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
+    const user = await id(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realm]
+    );
     const consent = async (name: string, entries: number): Promise<string> => {
       const client = await id(
         `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
@@ -64,7 +71,12 @@ describe('migration 0130 — the size of a consent', () => {
     const large = await consent('large', 1_100);
     const row = async (rowId: string) =>
       defined(
-        (await defined(pool).query(`SELECT * FROM oauth_consents WHERE id = $1`, [rowId])).rows[0]
+        (
+          await defined(pool).query(
+            `SELECT * FROM oauth_consents WHERE id = $1`,
+            [rowId]
+          )
+        ).rows[0]
       );
     const [smallBefore, largeBefore] = [await row(small), await row(large)];
 

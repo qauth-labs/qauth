@@ -10,7 +10,12 @@ import {
   webauthnCreate,
 } from './account';
 import { approval } from './approval';
-import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
+import {
+  consent,
+  deviceCode,
+  deviceConfirm,
+  logoutConfirm,
+} from './authorization';
 import { profile } from './profile';
 import {
   addAccount,
@@ -80,6 +85,8 @@ export function stepByUrn(urn: string): StepDefinition | undefined {
 }
 
 /** The union of every step's errors, in first-seen order. */
-export function stepErrorCodes(steps: readonly StepDefinition[] = STEPS): string[] {
+export function stepErrorCodes(
+  steps: readonly StepDefinition[] = STEPS
+): string[] {
   return [...new Set(steps.flatMap((step) => step.errors))];
 }

@@ -54,7 +54,11 @@ export const emailCode = defineStep({
       'How many digits the code has: six after a password, eight for recovery and registration.'
     ),
     expires_in: integer(1, 86400, 'How many seconds the code stays valid.'),
-    resend_after: integer(0, 3600, 'How many seconds until another code may be asked for.'),
+    resend_after: integer(
+      0,
+      3600,
+      'How many seconds until another code may be asked for.'
+    ),
   }),
   personal: object(
     { identifier: accountIdentifier.optional() },
@@ -80,7 +84,8 @@ export const NEW_PASSWORD_UPDATE_CAUSES = Object.freeze([
   'user_report',
 ] as const);
 
-export type NewPasswordUpdateCause = (typeof NEW_PASSWORD_UPDATE_CAUSES)[number];
+export type NewPasswordUpdateCause =
+  (typeof NEW_PASSWORD_UPDATE_CAUSES)[number];
 
 export const newPassword = defineStep({
   name: 'new_password',
@@ -90,14 +95,21 @@ export const newPassword = defineStep({
       ['register', 'reset', 'update_required'],
       'Why a new password is asked for, so one screen can say so: a new account, a reset, or a required update.'
     ),
-    min_length: integer(8, 256, 'The shortest password the policy accepts, in code points.'),
+    min_length: integer(
+      8,
+      256,
+      'The shortest password the policy accepts, in code points.'
+    ),
     max_length: integer(8, 256, 'The longest password the policy accepts.'),
     cause: closedEnum(
       NEW_PASSWORD_UPDATE_CAUSES,
       "With the purpose update_required: why the update is due, so the screen can say so in plain words. `breached`: the password the person signed in with is on the realm's breach list. `admin`: an admin asked for a new password. `user_report`: the person reported a sign-in that was not theirs. A listed password is named before either request. It names no account, and it is offered only after the sign-in proved one. Absent with another purpose, and when the engine no longer knows who asked."
     ).optional(),
     reasons: distinctArray(
-      closedEnum(['too_short', 'too_long', 'blocklisted', 'too_weak'], 'One reason.'),
+      closedEnum(
+        ['too_short', 'too_long', 'blocklisted', 'too_weak'],
+        'One reason.'
+      ),
       1,
       4,
       'After a refused answer: why the policy refused it.'
@@ -106,7 +118,9 @@ export const newPassword = defineStep({
   personal: identifierPersonal,
   answer: object({
     // UTF-16 code units, as for `password` (ADR-017 Decision 8).
-    new_password: passwordSchema.min(1).meta({ description: 'The new password.' }),
+    new_password: passwordSchema
+      .min(1)
+      .meta({ description: 'The new password.' }),
   }),
   errors: ['password_rejected'],
   amr: [],
@@ -144,7 +158,11 @@ const passkeyCreationOptions = object({
     8,
     'The COSE algorithms the server accepts, preferred first.'
   ),
-  timeout: integer(1000, 600000, 'How long the ceremony may take, in milliseconds.').optional(),
+  timeout: integer(
+    1000,
+    600000,
+    'How long the ceremony may take, in milliseconds.'
+  ).optional(),
   authenticatorSelection: object({
     residentKey: constant('required', 'A passkey is discoverable.'),
     userVerification: constant('required'),
@@ -159,7 +177,11 @@ const passkeyCreationOptions = object({
 const passkeyUserEntity = object({
   id: base64url(1, 86, 'The user handle: an opaque id, at most 64 bytes.'),
   name: displayText('account', 64, 'The account name the authenticator shows.'),
-  displayName: displayText('account', 64, 'The display name the authenticator shows.'),
+  displayName: displayText(
+    'account',
+    64,
+    'The display name the authenticator shows.'
+  ),
 });
 
 export const webauthnCreate = defineStep({
@@ -217,7 +239,8 @@ export const totpSetup = defineStep({
   personal: object({
     identifier: accountIdentifier.optional(),
     secret: matching(z.string().min(32).max(32), '^[A-Z2-7]{32}$').meta({
-      description: 'The shared secret, 160 bits in base32 (RFC 4648 §6), unpadded.',
+      description:
+        'The shared secret, 160 bits in base32 (RFC 4648 §6), unpadded.',
     }),
     otpauth_uri: uriMatching(
       1024,
@@ -231,7 +254,8 @@ export const totpSetup = defineStep({
 });
 
 /** One recovery code as the server shows it: 80 bits of base32, in four groups. */
-const RECOVERY_CODE_PATTERN = '^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$';
+const RECOVERY_CODE_PATTERN =
+  '^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$';
 
 export const recoveryCodes = defineStep({
   name: 'recovery_codes',
@@ -289,10 +313,17 @@ export const accountSetup = defineStep({
   params: object({
     password: object(
       {
-        min_length: integer(8, 256, 'The shortest password the policy accepts, in code points.'),
+        min_length: integer(
+          8,
+          256,
+          'The shortest password the policy accepts, in code points.'
+        ),
         max_length: integer(8, 256, 'The longest password the policy accepts.'),
         reasons: distinctArray(
-          closedEnum(['too_short', 'too_long', 'blocklisted', 'too_weak'], 'One reason.'),
+          closedEnum(
+            ['too_short', 'too_long', 'blocklisted', 'too_weak'],
+            'One reason.'
+          ),
           1,
           4,
           'After a refused password: why the policy refused it.'
@@ -303,14 +334,20 @@ export const accountSetup = defineStep({
     options: passkeyCreationOptions.optional(),
   }),
   personal: object(
-    { identifier: accountIdentifier.optional(), user: passkeyUserEntity.optional() },
+    {
+      identifier: accountIdentifier.optional(),
+      user: passkeyUserEntity.optional(),
+    },
     'With `password`: the address the password signs in with. With `options`: the user entity the passkey is created for.'
   ),
   answer: object({
     // UTF-16 code units, as for `password` (ADR-017 Decision 8).
     new_password: passwordSchema
       .min(1)
-      .meta({ description: 'The new password. Sent alone, when the step offers `password`.' })
+      .meta({
+        description:
+          'The new password. Sent alone, when the step offers `password`.',
+      })
       .optional(),
     webauthn_response: webauthnResponse(16384, 'attestation').optional(),
     nickname: displayText(

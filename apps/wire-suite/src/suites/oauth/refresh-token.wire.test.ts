@@ -22,7 +22,9 @@ const { baseUrl } = wireConfig();
 function refresh(
   refreshToken: string,
   fields: Record<string, string> = {},
-  authentication: 'client_secret_basic' | 'client_secret_post' = 'client_secret_basic'
+  authentication:
+    | 'client_secret_basic'
+    | 'client_secret_post' = 'client_secret_basic'
 ): Promise<Response> {
   return tokenRequest(
     { grant_type: 'refresh_token', refresh_token: refreshToken, ...fields },
@@ -35,8 +37,13 @@ describe('[POST /oauth/token] RFC 6749 §6 — refreshing an access token, with 
 
   /** Tokens from a fresh code: a family of its own for each test. */
   async function freshTokens(): Promise<TokenResponse> {
-    const tokens = await readTokenResponse(await exchangeCode(await issueCode(session)));
-    expect(tokens.refresh_token, 'a remembered consent buys a refresh token').toBeTypeOf('string');
+    const tokens = await readTokenResponse(
+      await exchangeCode(await issueCode(session))
+    );
+    expect(
+      tokens.refresh_token,
+      'a remembered consent buys a refresh token'
+    ).toBeTypeOf('string');
     return tokens;
   }
 
@@ -81,7 +88,9 @@ describe('[POST /oauth/token] RFC 6749 §6 — refreshing an access token, with 
 
   it('refuses a rotated-out refresh token with invalid_grant and revokes its whole family (RFC 9700 §4.14.2; §5.2)', async () => {
     const first = await freshTokens();
-    const rotated = await readTokenResponse(await refresh(first.refresh_token as string));
+    const rotated = await readTokenResponse(
+      await refresh(first.refresh_token as string)
+    );
 
     await expectOAuthError(await refresh(first.refresh_token as string), {
       status: 400,
@@ -99,7 +108,9 @@ describe('[POST /oauth/token] RFC 6749 §6 — refreshing an access token, with 
     const first = await freshTokens();
 
     await expectOAuthError(
-      await refresh(first.refresh_token as string, { scope: 'openid wire:read' }),
+      await refresh(first.refresh_token as string, {
+        scope: 'openid wire:read',
+      }),
       { status: 400, error: 'invalid_scope' }
     );
   });

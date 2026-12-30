@@ -5,7 +5,10 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { listEnabledExperimental } from '../../../config/experimental-features';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { releaseVersion } from '../../helpers/release-version';
 import { pathIdSchema } from '../path-id';
 import { ADMIN_SECURITY_SCHEME } from '../pipeline';
@@ -38,23 +41,37 @@ const realmParams = z.object({ realmId: pathIdSchema });
 
 const switchSchema = z
   .object({
-    name: z.string().describe('The configuration key, such as `WEBAUTHN_ENABLED`.'),
-    enabled: z.boolean().describe('Whether the node that served the call runs with it on.'),
-    enabledByDefault: z.boolean().describe('Whether it is on when the deployment does not set it.'),
-    description: z.string().describe("The configuration page's sentence for it."),
+    name: z
+      .string()
+      .describe('The configuration key, such as `WEBAUTHN_ENABLED`.'),
+    enabled: z
+      .boolean()
+      .describe('Whether the node that served the call runs with it on.'),
+    enabledByDefault: z
+      .boolean()
+      .describe('Whether it is on when the deployment does not set it.'),
+    description: z
+      .string()
+      .describe("The configuration page's sentence for it."),
   })
-  .meta({ id: 'AdminDeploymentSwitch', description: 'One deployment switch, read-only.' });
+  .meta({
+    id: 'AdminDeploymentSwitch',
+    description: 'One deployment switch, read-only.',
+  });
 
 const experimentalSchema = z
   .object({
-    feature: z.string().describe('The experimental item, such as `plugin-api`.'),
+    feature: z
+      .string()
+      .describe('The experimental item, such as `plugin-api`.'),
     title: z.string(),
     description: z.string(),
     docs: z.url().describe('Its section of the experimental-features page.'),
   })
   .meta({
     id: 'AdminExperimentalFeature',
-    description: 'One experimental feature the deployment turns on (ADR-018 §4).',
+    description:
+      'One experimental feature the deployment turns on (ADR-018 §4).',
   });
 
 const serverInfoSchema = z
@@ -66,10 +83,14 @@ const serverInfoSchema = z
       ),
     switches: z
       .array(switchSchema)
-      .describe('Every deployment switch, in the configuration registry’s order.'),
+      .describe(
+        'Every deployment switch, in the configuration registry’s order.'
+      ),
     experimental: z
       .array(experimentalSchema)
-      .describe('The experimental features the deployment turns on, in the registry’s order.'),
+      .describe(
+        'The experimental features the deployment turns on, in the registry’s order.'
+      ),
   })
   .meta({
     id: 'AdminServerInfo',
@@ -81,7 +102,9 @@ const serverInfoSchema = z
  * The server-info operation, from the registry the admin pipeline classifies
  * against. A registry without it, such as a test's, registers no route.
  */
-function serverInfoOperation(fastify: FastifyInstance): AdminOperation | undefined {
+function serverInfoOperation(
+  fastify: FastifyInstance
+): AdminOperation | undefined {
   return fastify.adminApi.registry.get(SERVER_INFO_OPERATION_IDS.get);
 }
 

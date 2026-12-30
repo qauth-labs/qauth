@@ -22,7 +22,10 @@ describe('the configuration page', () => {
   // `pnpm nx test docs-checks -- -u` rewrites the page, and without `-u` the
   // test fails until the committed page matches.
   it('is what the registry renders (regenerate with `pnpm nx test docs-checks -- -u`)', async () => {
-    const page = formatAs(PAGE_PATH, renderConfigurationPage(CONFIG_KEY_REGISTRY));
+    const page = formatAs(
+      PAGE_PATH,
+      renderConfigurationPage(CONFIG_KEY_REGISTRY)
+    );
     await expect(page).toMatchFileSnapshot(PAGE_PATH);
   });
 });

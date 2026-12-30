@@ -5,7 +5,11 @@
  * while it differs from what the generator writes.
  */
 
-import type { CallInit, OperationCaller, SecurityCallInit } from '../lib/types.js';
+import type {
+  CallInit,
+  OperationCaller,
+  SecurityCallInit,
+} from '../lib/types.js';
 import type {
   AdminAccount,
   AdminAccountAccess,
@@ -233,7 +237,13 @@ export interface AdminOperations {
     data: {
       id: string;
       realmId: string;
-      status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      status:
+        | 'pending'
+        | 'approved'
+        | 'denied'
+        | 'cancelled'
+        | 'consumed'
+        | 'expired';
       operation: string;
       method: string;
       params: {
@@ -291,14 +301,26 @@ export interface AdminOperations {
         limit?: number;
         cursor?: string;
         view?: 'mine' | 'waiting';
-        status?: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+        status?:
+          | 'pending'
+          | 'approved'
+          | 'denied'
+          | 'cancelled'
+          | 'consumed'
+          | 'expired';
       };
     };
     data: {
       items: Array<{
         id: string;
         realmId: string;
-        status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+        status:
+          | 'pending'
+          | 'approved'
+          | 'denied'
+          | 'cancelled'
+          | 'consumed'
+          | 'expired';
         operation: string;
         method: string;
         params: {
@@ -364,7 +386,10 @@ export interface AdminOperations {
   };
   /** List the server's security operations */
   'securityOperations.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: {
       items: Array<{
         /** The operation's id, its operationId in the admin API's OpenAPI document, as the mandatory two-admin set names it. */
@@ -396,7 +421,13 @@ export interface AdminOperations {
     data: {
       id: string;
       realmId: string;
-      status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      status:
+        | 'pending'
+        | 'approved'
+        | 'denied'
+        | 'cancelled'
+        | 'consumed'
+        | 'expired';
       operation: string;
       method: string;
       params: {
@@ -444,11 +475,20 @@ export interface AdminOperations {
   };
   /** Withdraw an approval request the caller filed */
   'approvals.cancel': {
-    request: { path: { realmId: string; approvalId: string }; headers: { 'if-match': string } };
+    request: {
+      path: { realmId: string; approvalId: string };
+      headers: { 'if-match': string };
+    };
     data: {
       id: string;
       realmId: string;
-      status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      status:
+        | 'pending'
+        | 'approved'
+        | 'denied'
+        | 'cancelled'
+        | 'consumed'
+        | 'expired';
       operation: string;
       method: string;
       params: {
@@ -553,7 +593,10 @@ export interface AdminOperations {
   };
   /** List the deployment's realms */
   'realms.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminRealmPage;
     security: false;
   };
@@ -565,7 +608,10 @@ export interface AdminOperations {
   };
   /** Disable a realm */
   'realms.disable': {
-    request: { path: { realmId: string }; body?: AdminRealmDisableRequestInput };
+    request: {
+      path: { realmId: string };
+      body?: AdminRealmDisableRequestInput;
+    };
     data: AdminRealm;
     security: false;
   };
@@ -583,13 +629,19 @@ export interface AdminOperations {
   };
   /** Remove an endpoint host from a realm */
   'realms.hosts.remove': {
-    request: { path: { realmId: string; host: string }; body?: AdminRealmHostRemoveRequestInput };
+    request: {
+      path: { realmId: string; host: string };
+      body?: AdminRealmHostRemoveRequestInput;
+    };
     data: undefined;
     security: false;
   };
   /** Create a live realm's sandbox realm */
   'realms.sandbox.create': {
-    request: { path: { realmId: string }; body: AdminSandboxRealmCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminSandboxRealmCreateRequestInput;
+    };
     data: AdminRealmCreated;
     security: true;
   };
@@ -601,7 +653,10 @@ export interface AdminOperations {
   };
   /** Split the operator realm from the default realm */
   'realms.operator.split': {
-    request: { path: { realmId: string }; body: AdminOperatorRealmSplitRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminOperatorRealmSplitRequestInput;
+    };
     data: AdminOperatorRealmSplit;
     security: true;
   };
@@ -638,7 +693,10 @@ export interface AdminOperations {
   };
   /** List the installed AuthMethod plugins and the realm's state of each */
   'plugins.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: {
       items: Array<{
         /** The plugin's AuthMethod id: the name this API and its path give it. */
@@ -672,7 +730,11 @@ export interface AdminOperations {
           type: string;
         } | null;
         /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
-        mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+        mismatch:
+          | 'package_unrecorded'
+          | 'package_changed'
+          | 'type_changed'
+          | null;
         /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
         version: number;
       }>;
@@ -715,7 +777,11 @@ export interface AdminOperations {
         type: string;
       } | null;
       /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
-      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      mismatch:
+        | 'package_unrecorded'
+        | 'package_changed'
+        | 'type_changed'
+        | null;
       /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
       version: number;
     };
@@ -774,7 +840,11 @@ export interface AdminOperations {
         type: string;
       } | null;
       /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
-      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      mismatch:
+        | 'package_unrecorded'
+        | 'package_changed'
+        | 'type_changed'
+        | null;
       /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
       version: number;
     };
@@ -822,7 +892,11 @@ export interface AdminOperations {
         type: string;
       } | null;
       /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
-      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      mismatch:
+        | 'package_unrecorded'
+        | 'package_changed'
+        | 'type_changed'
+        | null;
       /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
       version: number;
     };
@@ -869,7 +943,11 @@ export interface AdminOperations {
         type: string;
       } | null;
       /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
-      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      mismatch:
+        | 'package_unrecorded'
+        | 'package_changed'
+        | 'type_changed'
+        | null;
       /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
       version: number;
     };
@@ -877,7 +955,10 @@ export interface AdminOperations {
   };
   /** Import a provider-issued private key as an AuthMethod plugin's client-assertion key */
   'plugins.keys.import': {
-    request: { path: { realmId: string; plugin: string }; body: AdminPluginKeyImportRequestInput };
+    request: {
+      path: { realmId: string; plugin: string };
+      body: AdminPluginKeyImportRequestInput;
+    };
     data: AdminPluginKey;
     security: true;
   };
@@ -976,7 +1057,10 @@ export interface AdminOperations {
   };
   /** Mail a set-up or reset link to an account's contact address */
   'users.links.send': {
-    request: { path: { realmId: string; userId: string }; body?: AdminUserLinkSendRequestInput };
+    request: {
+      path: { realmId: string; userId: string };
+      body?: AdminUserLinkSendRequestInput;
+    };
     data: AdminUser;
     security: false;
   };
@@ -1062,7 +1146,10 @@ export interface AdminOperations {
   };
   /** Plan an import of enterprise subject links */
   'idJagSubjects.imports.plan': {
-    request: { path: { realmId: string }; body: AdminIdJagSubjectImportRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminIdJagSubjectImportRequestInput;
+    };
     data: AdminIdJagSubjectImportPlan;
     security: false;
   };
@@ -1167,7 +1254,11 @@ export interface AdminOperations {
   /** Clear an account's required action */
   'users.requiredActions.delete': {
     request: {
-      path: { realmId: string; userId: string; action: AdminRequiredActionNameInput };
+      path: {
+        realmId: string;
+        userId: string;
+        action: AdminRequiredActionNameInput;
+      };
       body?: AdminUserRequiredActionDeleteRequestInput;
     };
     data: undefined;
@@ -1190,7 +1281,10 @@ export interface AdminOperations {
   };
   /** List the clients of a realm */
   'clients.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string; q?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string; q?: string };
+    };
     data: AdminClientPage;
     security: false;
   };
@@ -1228,7 +1322,10 @@ export interface AdminOperations {
   };
   /** Preview a change of a client */
   'clients.preview': {
-    request: { path: { realmId: string; clientId: string }; body: AdminClientPatchInput };
+    request: {
+      path: { realmId: string; clientId: string };
+      body: AdminClientPatchInput;
+    };
     data: AdminChangePreview;
     security: false;
   };
@@ -1486,7 +1583,10 @@ export interface AdminOperations {
   };
   /** Search the realm */
   'search.run': {
-    request: { path: { realmId: string }; query: { q: string; limit?: number } };
+    request: {
+      path: { realmId: string };
+      query: { q: string; limit?: number };
+    };
     data: AdminSearchResult;
     security: false;
   };
@@ -1511,7 +1611,10 @@ export interface AdminOperations {
   };
   /** Register a resource server */
   'resourceServers.create': {
-    request: { path: { realmId: string }; body: AdminResourceServerCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminResourceServerCreateRequestInput;
+    };
     data: AdminResourceServer;
     security: true;
   };
@@ -1552,7 +1655,10 @@ export interface AdminOperations {
   };
   /** List the scopes of a realm’s catalog */
   'scopes.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminScopePage;
     security: false;
   };
@@ -1590,7 +1696,10 @@ export interface AdminOperations {
   };
   /** Preview a change of a scope of the catalog */
   'scopes.preview': {
-    request: { path: { realmId: string; scopeId: string }; body: AdminScopePatchInput };
+    request: {
+      path: { realmId: string; scopeId: string };
+      body: AdminScopePatchInput;
+    };
     data: AdminChangePreview;
     security: false;
   };
@@ -1598,14 +1707,22 @@ export interface AdminOperations {
   'mappers.list': {
     request: {
       path: { realmId: string };
-      query?: { limit?: number; cursor?: string; client_id?: string; scope?: string };
+      query?: {
+        limit?: number;
+        cursor?: string;
+        client_id?: string;
+        scope?: string;
+      };
     };
     data: AdminTokenMapperPage;
     security: false;
   };
   /** Add a token mapper */
   'mappers.create': {
-    request: { path: { realmId: string }; body: AdminTokenMapperCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminTokenMapperCreateRequestInput;
+    };
     data: AdminTokenMapper;
     security: true;
   };
@@ -1637,19 +1754,28 @@ export interface AdminOperations {
   };
   /** Dry-run a token mapper for an account */
   'mappers.dryRun': {
-    request: { path: { realmId: string }; body: AdminTokenMapperDryRunRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminTokenMapperDryRunRequestInput;
+    };
     data: AdminTokenMapperDryRun;
     security: false;
   };
   /** List the upstream identity providers of a realm */
   'upstreamProviders.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminUpstreamProviderPage;
     security: false;
   };
   /** Add an upstream OpenID Connect provider */
   'upstreamProviders.create': {
-    request: { path: { realmId: string }; body: AdminUpstreamProviderCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminUpstreamProviderCreateRequestInput;
+    };
     data: AdminUpstreamProviderDetail;
     security: true;
   };
@@ -1773,7 +1899,10 @@ export interface AdminOperations {
   };
   /** Create a role */
   'roles.create': {
-    request: { path: { realmId: string }; body: AdminRealmRoleCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminRealmRoleCreateRequestInput;
+    };
     data: AdminRealmRole;
     security: false;
   };
@@ -1831,7 +1960,10 @@ export interface AdminOperations {
   };
   /** List the groups of a realm */
   'groups.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminGroupPage;
     security: false;
   };
@@ -1966,13 +2098,19 @@ export interface AdminOperations {
   };
   /** List the webhook subscriptions of a realm */
   'webhooks.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminWebhookSubscriptionPage;
     security: false;
   };
   /** Add a webhook subscription */
   'webhooks.create': {
-    request: { path: { realmId: string }; body: AdminWebhookSubscriptionCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminWebhookSubscriptionCreateRequestInput;
+    };
     data: AdminWebhookSubscriptionWithSecret;
     security: true;
   };
@@ -2084,7 +2222,10 @@ export interface AdminOperations {
   };
   /** List the realm's admins */
   'admins.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminAccountPage;
     security: false;
   };
@@ -2140,7 +2281,10 @@ export interface AdminOperations {
   };
   /** List the realm's custom admin roles */
   'adminRoles.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminRolePage;
     security: false;
   };
@@ -2172,13 +2316,19 @@ export interface AdminOperations {
   };
   /** List the operator realm's service accounts */
   'serviceAccounts.list': {
-    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string };
+    };
     data: AdminServiceAccountPage;
     security: false;
   };
   /** Create a service account */
   'serviceAccounts.create': {
-    request: { path: { realmId: string }; body: AdminServiceAccountCreateRequestInput };
+    request: {
+      path: { realmId: string };
+      body: AdminServiceAccountCreateRequestInput;
+    };
     data: AdminServiceAccount;
     security: true;
   };
@@ -2261,7 +2411,10 @@ export interface AdminOperations {
   };
   /** Sign a whole realm out */
   'realms.sessions.revokeAll': {
-    request: { path: { realmId: string }; body?: AdminRealmSessionsRevokeAllRequestInput };
+    request: {
+      path: { realmId: string };
+      body?: AdminRealmSessionsRevokeAllRequestInput;
+    };
     data: AdminRealmSessionRevocation;
     security: true;
   };
@@ -5344,53 +5497,69 @@ export function operationFunctions(call: OperationCaller) {
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['approvals.create']['request'], init?: SecurityCallInit) =>
-        call('approvals.create', request, init),
+      create: (
+        request: AdminOperations['approvals.create']['request'],
+        init?: SecurityCallInit
+      ) => call('approvals.create', request, init),
       /**
        * List the approval requests the caller may read: `approvals.list`.
        */
-      list: (request: AdminOperations['approvals.list']['request'], init?: CallInit) =>
-        call('approvals.list', request, init),
+      list: (
+        request: AdminOperations['approvals.list']['request'],
+        init?: CallInit
+      ) => call('approvals.list', request, init),
       /**
        * Read an approval request: `approvals.get`.
        */
-      get: (request: AdminOperations['approvals.get']['request'], init?: CallInit) =>
-        call('approvals.get', request, init),
+      get: (
+        request: AdminOperations['approvals.get']['request'],
+        init?: CallInit
+      ) => call('approvals.get', request, init),
       /**
        * Withdraw an approval request the caller filed: `approvals.cancel`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      cancel: (request: AdminOperations['approvals.cancel']['request'], init?: SecurityCallInit) =>
-        call('approvals.cancel', request, init),
+      cancel: (
+        request: AdminOperations['approvals.cancel']['request'],
+        init?: SecurityCallInit
+      ) => call('approvals.cancel', request, init),
     },
     securityOperations: {
       /**
        * List the server's security operations: `securityOperations.list`.
        */
-      list: (request: AdminOperations['securityOperations.list']['request'], init?: CallInit) =>
-        call('securityOperations.list', request, init),
+      list: (
+        request: AdminOperations['securityOperations.list']['request'],
+        init?: CallInit
+      ) => call('securityOperations.list', request, init),
     },
     secrets: {
       /**
        * Seal a value for a security operation's secret member in the realm: `secrets.seal`.
        */
-      seal: (request: AdminOperations['secrets.seal']['request'], init?: CallInit) =>
-        call('secrets.seal', request, init),
+      seal: (
+        request: AdminOperations['secrets.seal']['request'],
+        init?: CallInit
+      ) => call('secrets.seal', request, init),
     },
     realms: {
       /**
        * Read a realm and its policies: `realms.get`.
        */
-      get: (request: AdminOperations['realms.get']['request'], init?: CallInit) =>
-        call('realms.get', request, init),
+      get: (
+        request: AdminOperations['realms.get']['request'],
+        init?: CallInit
+      ) => call('realms.get', request, init),
       /**
        * Delete a realm: `realms.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['realms.delete']['request'], init?: SecurityCallInit) =>
-        call('realms.delete', request, init),
+      delete: (
+        request: AdminOperations['realms.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('realms.delete', request, init),
       policies: {
         /**
          * Change a realm's policies: `realms.policies.update`.
@@ -5412,36 +5581,48 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the deployment's realms: `realms.list`.
        */
-      list: (request: AdminOperations['realms.list']['request'], init?: CallInit) =>
-        call('realms.list', request, init),
+      list: (
+        request: AdminOperations['realms.list']['request'],
+        init?: CallInit
+      ) => call('realms.list', request, init),
       /**
        * Create a realm: `realms.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['realms.create']['request'], init?: SecurityCallInit) =>
-        call('realms.create', request, init),
+      create: (
+        request: AdminOperations['realms.create']['request'],
+        init?: SecurityCallInit
+      ) => call('realms.create', request, init),
       /**
        * Disable a realm: `realms.disable`.
        */
-      disable: (request: AdminOperations['realms.disable']['request'], init?: CallInit) =>
-        call('realms.disable', request, init),
+      disable: (
+        request: AdminOperations['realms.disable']['request'],
+        init?: CallInit
+      ) => call('realms.disable', request, init),
       /**
        * Enable a realm: `realms.enable`.
        */
-      enable: (request: AdminOperations['realms.enable']['request'], init?: CallInit) =>
-        call('realms.enable', request, init),
+      enable: (
+        request: AdminOperations['realms.enable']['request'],
+        init?: CallInit
+      ) => call('realms.enable', request, init),
       hosts: {
         /**
          * Add an endpoint host to a realm: `realms.hosts.add`.
          */
-        add: (request: AdminOperations['realms.hosts.add']['request'], init?: CallInit) =>
-          call('realms.hosts.add', request, init),
+        add: (
+          request: AdminOperations['realms.hosts.add']['request'],
+          init?: CallInit
+        ) => call('realms.hosts.add', request, init),
         /**
          * Remove an endpoint host from a realm: `realms.hosts.remove`.
          */
-        remove: (request: AdminOperations['realms.hosts.remove']['request'], init?: CallInit) =>
-          call('realms.hosts.remove', request, init),
+        remove: (
+          request: AdminOperations['realms.hosts.remove']['request'],
+          init?: CallInit
+        ) => call('realms.hosts.remove', request, init),
       },
       sandbox: {
         /**
@@ -5456,8 +5637,10 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * Read a realm's sandbox pairing: `realms.sandbox.get`.
          */
-        get: (request: AdminOperations['realms.sandbox.get']['request'], init?: CallInit) =>
-          call('realms.sandbox.get', request, init),
+        get: (
+          request: AdminOperations['realms.sandbox.get']['request'],
+          init?: CallInit
+        ) => call('realms.sandbox.get', request, init),
       },
       operator: {
         /**
@@ -5475,18 +5658,24 @@ export function operationFunctions(call: OperationCaller) {
           /**
            * List a realm's brand logos: `realms.brand.logos.list`.
            */
-          list: (request: AdminOperations['realms.brand.logos.list']['request'], init?: CallInit) =>
-            call('realms.brand.logos.list', request, init),
+          list: (
+            request: AdminOperations['realms.brand.logos.list']['request'],
+            init?: CallInit
+          ) => call('realms.brand.logos.list', request, init),
           /**
            * Read a realm's brand logo: `realms.brand.logos.get`.
            */
-          get: (request: AdminOperations['realms.brand.logos.get']['request'], init?: CallInit) =>
-            call('realms.brand.logos.get', request, init),
+          get: (
+            request: AdminOperations['realms.brand.logos.get']['request'],
+            init?: CallInit
+          ) => call('realms.brand.logos.get', request, init),
           /**
            * Upload a realm's brand logo: `realms.brand.logos.put`.
            */
-          put: (request: AdminOperations['realms.brand.logos.put']['request'], init?: CallInit) =>
-            call('realms.brand.logos.put', request, init),
+          put: (
+            request: AdminOperations['realms.brand.logos.put']['request'],
+            init?: CallInit
+          ) => call('realms.brand.logos.put', request, init),
           /**
            * Delete a realm's brand logo: `realms.brand.logos.delete`.
            */
@@ -5500,8 +5689,10 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * Plan the import of a realm file: `realms.imports.plan`.
          */
-        plan: (request: AdminOperations['realms.imports.plan']['request'], init?: CallInit) =>
-          call('realms.imports.plan', request, init),
+        plan: (
+          request: AdminOperations['realms.imports.plan']['request'],
+          init?: CallInit
+        ) => call('realms.imports.plan', request, init),
         /**
          * Apply the import of a realm file: `realms.imports.apply`.
          *
@@ -5515,14 +5706,18 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Export a realm as a realm file: `realms.export`.
        */
-      export: (request: AdminOperations['realms.export']['request'], init?: CallInit) =>
-        call('realms.export', request, init),
+      export: (
+        request: AdminOperations['realms.export']['request'],
+        init?: CallInit
+      ) => call('realms.export', request, init),
       sessions: {
         /**
          * List a realm's sessions: `realms.sessions.list`.
          */
-        list: (request: AdminOperations['realms.sessions.list']['request'], init?: CallInit) =>
-          call('realms.sessions.list', request, init),
+        list: (
+          request: AdminOperations['realms.sessions.list']['request'],
+          init?: CallInit
+        ) => call('realms.sessions.list', request, init),
         /**
          * Sign a whole realm out: `realms.sessions.revokeAll`.
          *
@@ -5547,34 +5742,44 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the installed AuthMethod plugins and the realm's state of each: `plugins.list`.
        */
-      list: (request: AdminOperations['plugins.list']['request'], init?: CallInit) =>
-        call('plugins.list', request, init),
+      list: (
+        request: AdminOperations['plugins.list']['request'],
+        init?: CallInit
+      ) => call('plugins.list', request, init),
       /**
        * Read an installed AuthMethod plugin and the realm's state of it: `plugins.get`.
        */
-      get: (request: AdminOperations['plugins.get']['request'], init?: CallInit) =>
-        call('plugins.get', request, init),
+      get: (
+        request: AdminOperations['plugins.get']['request'],
+        init?: CallInit
+      ) => call('plugins.get', request, init),
       /**
        * Replace an AuthMethod plugin's configuration in the realm: `plugins.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['plugins.update']['request'], init?: SecurityCallInit) =>
-        call('plugins.update', request, init),
+      update: (
+        request: AdminOperations['plugins.update']['request'],
+        init?: SecurityCallInit
+      ) => call('plugins.update', request, init),
       /**
        * Enable an AuthMethod plugin in the realm: `plugins.enable`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      enable: (request: AdminOperations['plugins.enable']['request'], init?: SecurityCallInit) =>
-        call('plugins.enable', request, init),
+      enable: (
+        request: AdminOperations['plugins.enable']['request'],
+        init?: SecurityCallInit
+      ) => call('plugins.enable', request, init),
       /**
        * Disable an AuthMethod plugin in the realm: `plugins.disable`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      disable: (request: AdminOperations['plugins.disable']['request'], init?: SecurityCallInit) =>
-        call('plugins.disable', request, init),
+      disable: (
+        request: AdminOperations['plugins.disable']['request'],
+        init?: SecurityCallInit
+      ) => call('plugins.disable', request, init),
       keys: {
         /**
          * Import a provider-issued private key as an AuthMethod plugin's client-assertion key: `plugins.keys.import`.
@@ -5602,60 +5807,80 @@ export function operationFunctions(call: OperationCaller) {
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      verify: (request: AdminOperations['users.verify']['request'], init?: SecurityCallInit) =>
-        call('users.verify', request, init),
+      verify: (
+        request: AdminOperations['users.verify']['request'],
+        init?: SecurityCallInit
+      ) => call('users.verify', request, init),
       /**
        * Delete an account: `users.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['users.delete']['request'], init?: SecurityCallInit) =>
-        call('users.delete', request, init),
+      delete: (
+        request: AdminOperations['users.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('users.delete', request, init),
       /**
        * Read an account: `users.get`.
        */
-      get: (request: AdminOperations['users.get']['request'], init?: CallInit) =>
-        call('users.get', request, init),
+      get: (
+        request: AdminOperations['users.get']['request'],
+        init?: CallInit
+      ) => call('users.get', request, init),
       /**
        * Edit an account: `users.update`.
        */
-      update: (request: AdminOperations['users.update']['request'], init?: CallInit) =>
-        call('users.update', request, init),
+      update: (
+        request: AdminOperations['users.update']['request'],
+        init?: CallInit
+      ) => call('users.update', request, init),
       /**
        * List the accounts of a realm: `users.list`.
        */
-      list: (request: AdminOperations['users.list']['request'], init?: CallInit) =>
-        call('users.list', request, init),
+      list: (
+        request: AdminOperations['users.list']['request'],
+        init?: CallInit
+      ) => call('users.list', request, init),
       /**
        * Create an account by invitation: `users.create`.
        */
-      create: (request: AdminOperations['users.create']['request'], init?: CallInit) =>
-        call('users.create', request, init),
+      create: (
+        request: AdminOperations['users.create']['request'],
+        init?: CallInit
+      ) => call('users.create', request, init),
       /**
        * Disable an account: `users.disable`.
        */
-      disable: (request: AdminOperations['users.disable']['request'], init?: CallInit) =>
-        call('users.disable', request, init),
+      disable: (
+        request: AdminOperations['users.disable']['request'],
+        init?: CallInit
+      ) => call('users.disable', request, init),
       /**
        * Enable an account: `users.enable`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      enable: (request: AdminOperations['users.enable']['request'], init?: SecurityCallInit) =>
-        call('users.enable', request, init),
+      enable: (
+        request: AdminOperations['users.enable']['request'],
+        init?: SecurityCallInit
+      ) => call('users.enable', request, init),
       links: {
         /**
          * Mail a set-up or reset link to an account's contact address: `users.links.send`.
          */
-        send: (request: AdminOperations['users.links.send']['request'], init?: CallInit) =>
-          call('users.links.send', request, init),
+        send: (
+          request: AdminOperations['users.links.send']['request'],
+          init?: CallInit
+        ) => call('users.links.send', request, init),
         /**
          * Copy a one-time set-up or reset link: `users.links.copy`.
          *
          * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
          */
-        copy: (request: AdminOperations['users.links.copy']['request'], init?: SecurityCallInit) =>
-          call('users.links.copy', request, init),
+        copy: (
+          request: AdminOperations['users.links.copy']['request'],
+          init?: SecurityCallInit
+        ) => call('users.links.copy', request, init),
       },
       identifiers: {
         /**
@@ -5703,8 +5928,10 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * List an account's linked accounts: `users.linkedAccounts.list`.
          */
-        list: (request: AdminOperations['users.linkedAccounts.list']['request'], init?: CallInit) =>
-          call('users.linkedAccounts.list', request, init),
+        list: (
+          request: AdminOperations['users.linkedAccounts.list']['request'],
+          init?: CallInit
+        ) => call('users.linkedAccounts.list', request, init),
       },
       recoveryCodes: {
         /**
@@ -5741,13 +5968,17 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * List an account's sessions: `users.sessions.list`.
          */
-        list: (request: AdminOperations['users.sessions.list']['request'], init?: CallInit) =>
-          call('users.sessions.list', request, init),
+        list: (
+          request: AdminOperations['users.sessions.list']['request'],
+          init?: CallInit
+        ) => call('users.sessions.list', request, init),
         /**
          * End one session of an account: `users.sessions.delete`.
          */
-        delete: (request: AdminOperations['users.sessions.delete']['request'], init?: CallInit) =>
-          call('users.sessions.delete', request, init),
+        delete: (
+          request: AdminOperations['users.sessions.delete']['request'],
+          init?: CallInit
+        ) => call('users.sessions.delete', request, init),
         /**
          * Sign an account out everywhere: `users.sessions.revokeAll`.
          *
@@ -5762,19 +5993,25 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * List an account's consents: `users.consents.list`.
          */
-        list: (request: AdminOperations['users.consents.list']['request'], init?: CallInit) =>
-          call('users.consents.list', request, init),
+        list: (
+          request: AdminOperations['users.consents.list']['request'],
+          init?: CallInit
+        ) => call('users.consents.list', request, init),
         /**
          * Revoke one consent of an account: `users.consents.delete`.
          */
-        delete: (request: AdminOperations['users.consents.delete']['request'], init?: CallInit) =>
-          call('users.consents.delete', request, init),
+        delete: (
+          request: AdminOperations['users.consents.delete']['request'],
+          init?: CallInit
+        ) => call('users.consents.delete', request, init),
       },
       /**
        * Export an account's data: `users.export`.
        */
-      export: (request: AdminOperations['users.export']['request'], init?: CallInit) =>
-        call('users.export', request, init),
+      export: (
+        request: AdminOperations['users.export']['request'],
+        init?: CallInit
+      ) => call('users.export', request, init),
       requiredActions: {
         /**
          * List an account's required actions: `users.requiredActions.list`.
@@ -5786,8 +6023,10 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * Require an action of an account: `users.requiredActions.add`.
          */
-        add: (request: AdminOperations['users.requiredActions.add']['request'], init?: CallInit) =>
-          call('users.requiredActions.add', request, init),
+        add: (
+          request: AdminOperations['users.requiredActions.add']['request'],
+          init?: CallInit
+        ) => call('users.requiredActions.add', request, init),
         /**
          * Clear an account's required action: `users.requiredActions.delete`.
          */
@@ -5800,8 +6039,10 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * Read what an account holds: `users.roles.list`.
          */
-        list: (request: AdminOperations['users.roles.list']['request'], init?: CallInit) =>
-          call('users.roles.list', request, init),
+        list: (
+          request: AdminOperations['users.roles.list']['request'],
+          init?: CallInit
+        ) => call('users.roles.list', request, init),
         /**
          * Assign a role to an account: `users.roles.assign`.
          *
@@ -5862,34 +6103,44 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the groups of a realm: `groups.list`.
        */
-      list: (request: AdminOperations['groups.list']['request'], init?: CallInit) =>
-        call('groups.list', request, init),
+      list: (
+        request: AdminOperations['groups.list']['request'],
+        init?: CallInit
+      ) => call('groups.list', request, init),
       /**
        * Create a group: `groups.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['groups.create']['request'], init?: SecurityCallInit) =>
-        call('groups.create', request, init),
+      create: (
+        request: AdminOperations['groups.create']['request'],
+        init?: SecurityCallInit
+      ) => call('groups.create', request, init),
       /**
        * Read a group: `groups.get`.
        */
-      get: (request: AdminOperations['groups.get']['request'], init?: CallInit) =>
-        call('groups.get', request, init),
+      get: (
+        request: AdminOperations['groups.get']['request'],
+        init?: CallInit
+      ) => call('groups.get', request, init),
       /**
        * Change a group: `groups.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['groups.update']['request'], init?: SecurityCallInit) =>
-        call('groups.update', request, init),
+      update: (
+        request: AdminOperations['groups.update']['request'],
+        init?: SecurityCallInit
+      ) => call('groups.update', request, init),
       /**
        * Delete a group: `groups.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['groups.delete']['request'], init?: SecurityCallInit) =>
-        call('groups.delete', request, init),
+      delete: (
+        request: AdminOperations['groups.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('groups.delete', request, init),
       roles: {
         /**
          * Make a group carry a role: `groups.roles.assign`.
@@ -5914,15 +6165,19 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * List the members of a group: `groups.members.list`.
          */
-        list: (request: AdminOperations['groups.members.list']['request'], init?: CallInit) =>
-          call('groups.members.list', request, init),
+        list: (
+          request: AdminOperations['groups.members.list']['request'],
+          init?: CallInit
+        ) => call('groups.members.list', request, init),
         /**
          * Add an account to a group: `groups.members.add`.
          *
          * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
          */
-        add: (request: AdminOperations['groups.members.add']['request'], init?: SecurityCallInit) =>
-          call('groups.members.add', request, init),
+        add: (
+          request: AdminOperations['groups.members.add']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.members.add', request, init),
         /**
          * Take an account out of a group: `groups.members.remove`.
          *
@@ -5938,59 +6193,77 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the clients of a realm: `clients.list`.
        */
-      list: (request: AdminOperations['clients.list']['request'], init?: CallInit) =>
-        call('clients.list', request, init),
+      list: (
+        request: AdminOperations['clients.list']['request'],
+        init?: CallInit
+      ) => call('clients.list', request, init),
       /**
        * Register a client: `clients.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['clients.create']['request'], init?: SecurityCallInit) =>
-        call('clients.create', request, init),
+      create: (
+        request: AdminOperations['clients.create']['request'],
+        init?: SecurityCallInit
+      ) => call('clients.create', request, init),
       /**
        * Read a client: `clients.get`.
        */
-      get: (request: AdminOperations['clients.get']['request'], init?: CallInit) =>
-        call('clients.get', request, init),
+      get: (
+        request: AdminOperations['clients.get']['request'],
+        init?: CallInit
+      ) => call('clients.get', request, init),
       /**
        * Change a client: `clients.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['clients.update']['request'], init?: SecurityCallInit) =>
-        call('clients.update', request, init),
+      update: (
+        request: AdminOperations['clients.update']['request'],
+        init?: SecurityCallInit
+      ) => call('clients.update', request, init),
       /**
        * Delete a client: `clients.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['clients.delete']['request'], init?: SecurityCallInit) =>
-        call('clients.delete', request, init),
+      delete: (
+        request: AdminOperations['clients.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('clients.delete', request, init),
       /**
        * Preview a change of a client: `clients.preview`.
        */
-      preview: (request: AdminOperations['clients.preview']['request'], init?: CallInit) =>
-        call('clients.preview', request, init),
+      preview: (
+        request: AdminOperations['clients.preview']['request'],
+        init?: CallInit
+      ) => call('clients.preview', request, init),
       /**
        * Enable a client: `clients.enable`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      enable: (request: AdminOperations['clients.enable']['request'], init?: SecurityCallInit) =>
-        call('clients.enable', request, init),
+      enable: (
+        request: AdminOperations['clients.enable']['request'],
+        init?: SecurityCallInit
+      ) => call('clients.enable', request, init),
       /**
        * Suspend a client: `clients.disable`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      disable: (request: AdminOperations['clients.disable']['request'], init?: SecurityCallInit) =>
-        call('clients.disable', request, init),
+      disable: (
+        request: AdminOperations['clients.disable']['request'],
+        init?: SecurityCallInit
+      ) => call('clients.disable', request, init),
       secrets: {
         /**
          * List a client's secrets: `clients.secrets.list`.
          */
-        list: (request: AdminOperations['clients.secrets.list']['request'], init?: CallInit) =>
-          call('clients.secrets.list', request, init),
+        list: (
+          request: AdminOperations['clients.secrets.list']['request'],
+          init?: CallInit
+        ) => call('clients.secrets.list', request, init),
         /**
          * Add a secret to a client: `clients.secrets.create`.
          *
@@ -6030,13 +6303,17 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * List a client's sessions: `clients.sessions.list`.
          */
-        list: (request: AdminOperations['clients.sessions.list']['request'], init?: CallInit) =>
-          call('clients.sessions.list', request, init),
+        list: (
+          request: AdminOperations['clients.sessions.list']['request'],
+          init?: CallInit
+        ) => call('clients.sessions.list', request, init),
         /**
          * End a client's part of a session: `clients.sessions.delete`.
          */
-        delete: (request: AdminOperations['clients.sessions.delete']['request'], init?: CallInit) =>
-          call('clients.sessions.delete', request, init),
+        delete: (
+          request: AdminOperations['clients.sessions.delete']['request'],
+          init?: CallInit
+        ) => call('clients.sessions.delete', request, init),
         /**
          * Revoke every session and refresh family of a client: `clients.sessions.revokeAll`.
          *
@@ -6051,18 +6328,24 @@ export function operationFunctions(call: OperationCaller) {
         /**
          * Read a client's logo: `clients.logo.get`.
          */
-        get: (request: AdminOperations['clients.logo.get']['request'], init?: CallInit) =>
-          call('clients.logo.get', request, init),
+        get: (
+          request: AdminOperations['clients.logo.get']['request'],
+          init?: CallInit
+        ) => call('clients.logo.get', request, init),
         /**
          * Upload a client's logo: `clients.logo.put`.
          */
-        put: (request: AdminOperations['clients.logo.put']['request'], init?: CallInit) =>
-          call('clients.logo.put', request, init),
+        put: (
+          request: AdminOperations['clients.logo.put']['request'],
+          init?: CallInit
+        ) => call('clients.logo.put', request, init),
         /**
          * Delete a client's logo: `clients.logo.delete`.
          */
-        delete: (request: AdminOperations['clients.logo.delete']['request'], init?: CallInit) =>
-          call('clients.logo.delete', request, init),
+        delete: (
+          request: AdminOperations['clients.logo.delete']['request'],
+          init?: CallInit
+        ) => call('clients.logo.delete', request, init),
       },
       serviceAccountRoles: {
         /**
@@ -6096,29 +6379,37 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Validate a client metadata document: `cimd.validate`.
        */
-      validate: (request: AdminOperations['cimd.validate']['request'], init?: CallInit) =>
-        call('cimd.validate', request, init),
+      validate: (
+        request: AdminOperations['cimd.validate']['request'],
+        init?: CallInit
+      ) => call('cimd.validate', request, init),
     },
     search: {
       /**
        * Search the realm: `search.run`.
        */
-      run: (request: AdminOperations['search.run']['request'], init?: CallInit) =>
-        call('search.run', request, init),
+      run: (
+        request: AdminOperations['search.run']['request'],
+        init?: CallInit
+      ) => call('search.run', request, init),
     },
     tokens: {
       /**
        * Inspect a token: `tokens.inspect`.
        */
-      inspect: (request: AdminOperations['tokens.inspect']['request'], init?: CallInit) =>
-        call('tokens.inspect', request, init),
+      inspect: (
+        request: AdminOperations['tokens.inspect']['request'],
+        init?: CallInit
+      ) => call('tokens.inspect', request, init),
     },
     resourceServers: {
       /**
        * List the resource servers of a realm: `resourceServers.list`.
        */
-      list: (request: AdminOperations['resourceServers.list']['request'], init?: CallInit) =>
-        call('resourceServers.list', request, init),
+      list: (
+        request: AdminOperations['resourceServers.list']['request'],
+        init?: CallInit
+      ) => call('resourceServers.list', request, init),
       /**
        * Register a resource server: `resourceServers.create`.
        *
@@ -6131,8 +6422,10 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Read a resource server: `resourceServers.get`.
        */
-      get: (request: AdminOperations['resourceServers.get']['request'], init?: CallInit) =>
-        call('resourceServers.get', request, init),
+      get: (
+        request: AdminOperations['resourceServers.get']['request'],
+        init?: CallInit
+      ) => call('resourceServers.get', request, init),
       /**
        * Change a resource server: `resourceServers.update`.
        *
@@ -6154,91 +6447,119 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Preview a change of a resource server: `resourceServers.preview`.
        */
-      preview: (request: AdminOperations['resourceServers.preview']['request'], init?: CallInit) =>
-        call('resourceServers.preview', request, init),
+      preview: (
+        request: AdminOperations['resourceServers.preview']['request'],
+        init?: CallInit
+      ) => call('resourceServers.preview', request, init),
     },
     scopes: {
       /**
        * List the scopes of a realm’s catalog: `scopes.list`.
        */
-      list: (request: AdminOperations['scopes.list']['request'], init?: CallInit) =>
-        call('scopes.list', request, init),
+      list: (
+        request: AdminOperations['scopes.list']['request'],
+        init?: CallInit
+      ) => call('scopes.list', request, init),
       /**
        * Add a scope to the catalog: `scopes.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['scopes.create']['request'], init?: SecurityCallInit) =>
-        call('scopes.create', request, init),
+      create: (
+        request: AdminOperations['scopes.create']['request'],
+        init?: SecurityCallInit
+      ) => call('scopes.create', request, init),
       /**
        * Read a scope of the catalog: `scopes.get`.
        */
-      get: (request: AdminOperations['scopes.get']['request'], init?: CallInit) =>
-        call('scopes.get', request, init),
+      get: (
+        request: AdminOperations['scopes.get']['request'],
+        init?: CallInit
+      ) => call('scopes.get', request, init),
       /**
        * Change a scope of the catalog: `scopes.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['scopes.update']['request'], init?: SecurityCallInit) =>
-        call('scopes.update', request, init),
+      update: (
+        request: AdminOperations['scopes.update']['request'],
+        init?: SecurityCallInit
+      ) => call('scopes.update', request, init),
       /**
        * Remove a scope from the catalog: `scopes.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['scopes.delete']['request'], init?: SecurityCallInit) =>
-        call('scopes.delete', request, init),
+      delete: (
+        request: AdminOperations['scopes.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('scopes.delete', request, init),
       /**
        * Preview a change of a scope of the catalog: `scopes.preview`.
        */
-      preview: (request: AdminOperations['scopes.preview']['request'], init?: CallInit) =>
-        call('scopes.preview', request, init),
+      preview: (
+        request: AdminOperations['scopes.preview']['request'],
+        init?: CallInit
+      ) => call('scopes.preview', request, init),
     },
     mappers: {
       /**
        * List the token mappers of a client or a scope: `mappers.list`.
        */
-      list: (request: AdminOperations['mappers.list']['request'], init?: CallInit) =>
-        call('mappers.list', request, init),
+      list: (
+        request: AdminOperations['mappers.list']['request'],
+        init?: CallInit
+      ) => call('mappers.list', request, init),
       /**
        * Add a token mapper: `mappers.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['mappers.create']['request'], init?: SecurityCallInit) =>
-        call('mappers.create', request, init),
+      create: (
+        request: AdminOperations['mappers.create']['request'],
+        init?: SecurityCallInit
+      ) => call('mappers.create', request, init),
       /**
        * Read a token mapper: `mappers.get`.
        */
-      get: (request: AdminOperations['mappers.get']['request'], init?: CallInit) =>
-        call('mappers.get', request, init),
+      get: (
+        request: AdminOperations['mappers.get']['request'],
+        init?: CallInit
+      ) => call('mappers.get', request, init),
       /**
        * Change a token mapper: `mappers.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['mappers.update']['request'], init?: SecurityCallInit) =>
-        call('mappers.update', request, init),
+      update: (
+        request: AdminOperations['mappers.update']['request'],
+        init?: SecurityCallInit
+      ) => call('mappers.update', request, init),
       /**
        * Remove a token mapper: `mappers.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['mappers.delete']['request'], init?: SecurityCallInit) =>
-        call('mappers.delete', request, init),
+      delete: (
+        request: AdminOperations['mappers.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('mappers.delete', request, init),
       /**
        * Dry-run a token mapper for an account: `mappers.dryRun`.
        */
-      dryRun: (request: AdminOperations['mappers.dryRun']['request'], init?: CallInit) =>
-        call('mappers.dryRun', request, init),
+      dryRun: (
+        request: AdminOperations['mappers.dryRun']['request'],
+        init?: CallInit
+      ) => call('mappers.dryRun', request, init),
     },
     upstreamProviders: {
       /**
        * List the upstream identity providers of a realm: `upstreamProviders.list`.
        */
-      list: (request: AdminOperations['upstreamProviders.list']['request'], init?: CallInit) =>
-        call('upstreamProviders.list', request, init),
+      list: (
+        request: AdminOperations['upstreamProviders.list']['request'],
+        init?: CallInit
+      ) => call('upstreamProviders.list', request, init),
       /**
        * Add an upstream OpenID Connect provider: `upstreamProviders.create`.
        *
@@ -6251,8 +6572,10 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Read an upstream identity provider: `upstreamProviders.get`.
        */
-      get: (request: AdminOperations['upstreamProviders.get']['request'], init?: CallInit) =>
-        call('upstreamProviders.get', request, init),
+      get: (
+        request: AdminOperations['upstreamProviders.get']['request'],
+        init?: CallInit
+      ) => call('upstreamProviders.get', request, init),
       /**
        * Change an upstream identity provider: `upstreamProviders.update`.
        *
@@ -6301,8 +6624,10 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Test an upstream OpenID Connect provider: `upstreamProviders.test`.
        */
-      test: (request: AdminOperations['upstreamProviders.test']['request'], init?: CallInit) =>
-        call('upstreamProviders.test', request, init),
+      test: (
+        request: AdminOperations['upstreamProviders.test']['request'],
+        init?: CallInit
+      ) => call('upstreamProviders.test', request, init),
       mappers: {
         /**
          * List the mappers of an upstream provider: `upstreamProviders.mappers.list`.
@@ -6351,65 +6676,85 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the roles of a realm: `roles.list`.
        */
-      list: (request: AdminOperations['roles.list']['request'], init?: CallInit) =>
-        call('roles.list', request, init),
+      list: (
+        request: AdminOperations['roles.list']['request'],
+        init?: CallInit
+      ) => call('roles.list', request, init),
       /**
        * Create a role: `roles.create`.
        */
-      create: (request: AdminOperations['roles.create']['request'], init?: CallInit) =>
-        call('roles.create', request, init),
+      create: (
+        request: AdminOperations['roles.create']['request'],
+        init?: CallInit
+      ) => call('roles.create', request, init),
       /**
        * Read a role: `roles.get`.
        */
-      get: (request: AdminOperations['roles.get']['request'], init?: CallInit) =>
-        call('roles.get', request, init),
+      get: (
+        request: AdminOperations['roles.get']['request'],
+        init?: CallInit
+      ) => call('roles.get', request, init),
       /**
        * Change a role: `roles.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['roles.update']['request'], init?: SecurityCallInit) =>
-        call('roles.update', request, init),
+      update: (
+        request: AdminOperations['roles.update']['request'],
+        init?: SecurityCallInit
+      ) => call('roles.update', request, init),
       /**
        * Delete a role: `roles.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['roles.delete']['request'], init?: SecurityCallInit) =>
-        call('roles.delete', request, init),
+      delete: (
+        request: AdminOperations['roles.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('roles.delete', request, init),
     },
     webhooks: {
       /**
        * List the webhook subscriptions of a realm: `webhooks.list`.
        */
-      list: (request: AdminOperations['webhooks.list']['request'], init?: CallInit) =>
-        call('webhooks.list', request, init),
+      list: (
+        request: AdminOperations['webhooks.list']['request'],
+        init?: CallInit
+      ) => call('webhooks.list', request, init),
       /**
        * Add a webhook subscription: `webhooks.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['webhooks.create']['request'], init?: SecurityCallInit) =>
-        call('webhooks.create', request, init),
+      create: (
+        request: AdminOperations['webhooks.create']['request'],
+        init?: SecurityCallInit
+      ) => call('webhooks.create', request, init),
       /**
        * Read a webhook subscription: `webhooks.get`.
        */
-      get: (request: AdminOperations['webhooks.get']['request'], init?: CallInit) =>
-        call('webhooks.get', request, init),
+      get: (
+        request: AdminOperations['webhooks.get']['request'],
+        init?: CallInit
+      ) => call('webhooks.get', request, init),
       /**
        * Change a webhook subscription: `webhooks.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['webhooks.update']['request'], init?: SecurityCallInit) =>
-        call('webhooks.update', request, init),
+      update: (
+        request: AdminOperations['webhooks.update']['request'],
+        init?: SecurityCallInit
+      ) => call('webhooks.update', request, init),
       /**
        * Delete a webhook subscription: `webhooks.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['webhooks.delete']['request'], init?: SecurityCallInit) =>
-        call('webhooks.delete', request, init),
+      delete: (
+        request: AdminOperations['webhooks.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('webhooks.delete', request, init),
       /**
        * Rotate a webhook subscription's signing secret: `webhooks.rotateSecret`.
        *
@@ -6424,14 +6769,18 @@ export function operationFunctions(call: OperationCaller) {
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      test: (request: AdminOperations['webhooks.test']['request'], init?: SecurityCallInit) =>
-        call('webhooks.test', request, init),
+      test: (
+        request: AdminOperations['webhooks.test']['request'],
+        init?: SecurityCallInit
+      ) => call('webhooks.test', request, init),
       deliveries: {
         /**
          * List a webhook subscription's deliveries: `webhooks.deliveries.list`.
          */
-        list: (request: AdminOperations['webhooks.deliveries.list']['request'], init?: CallInit) =>
-          call('webhooks.deliveries.list', request, init),
+        list: (
+          request: AdminOperations['webhooks.deliveries.list']['request'],
+          init?: CallInit
+        ) => call('webhooks.deliveries.list', request, init),
         /**
          * Send a webhook delivery again: `webhooks.deliveries.redeliver`.
          *
@@ -6447,43 +6796,55 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the event types: `eventTypes.list`.
        */
-      list: (request: AdminOperations['eventTypes.list']['request'], init?: CallInit) =>
-        call('eventTypes.list', request, init),
+      list: (
+        request: AdminOperations['eventTypes.list']['request'],
+        init?: CallInit
+      ) => call('eventTypes.list', request, init),
     },
     eventRetention: {
       /**
        * Read how long the realm keeps its events: `eventRetention.get`.
        */
-      get: (request: AdminOperations['eventRetention.get']['request'], init?: CallInit) =>
-        call('eventRetention.get', request, init),
+      get: (
+        request: AdminOperations['eventRetention.get']['request'],
+        init?: CallInit
+      ) => call('eventRetention.get', request, init),
     },
     events: {
       /**
        * Read the events of a realm: `events.list`.
        */
-      list: (request: AdminOperations['events.list']['request'], init?: CallInit) =>
-        call('events.list', request, init),
+      list: (
+        request: AdminOperations['events.list']['request'],
+        init?: CallInit
+      ) => call('events.list', request, init),
     },
     admins: {
       /**
        * List the realm's admins: `admins.list`.
        */
-      list: (request: AdminOperations['admins.list']['request'], init?: CallInit) =>
-        call('admins.list', request, init),
+      list: (
+        request: AdminOperations['admins.list']['request'],
+        init?: CallInit
+      ) => call('admins.list', request, init),
       /**
        * Create an admin account: `admins.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['admins.create']['request'], init?: SecurityCallInit) =>
-        call('admins.create', request, init),
+      create: (
+        request: AdminOperations['admins.create']['request'],
+        init?: SecurityCallInit
+      ) => call('admins.create', request, init),
       /**
        * Delete an admin account: `admins.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['admins.delete']['request'], init?: SecurityCallInit) =>
-        call('admins.delete', request, init),
+      delete: (
+        request: AdminOperations['admins.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('admins.delete', request, init),
       credentials: {
         /**
          * Change an admin account's credentials: `admins.credentials.update`.
@@ -6520,36 +6881,46 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * List the realm's custom admin roles: `adminRoles.list`.
        */
-      list: (request: AdminOperations['adminRoles.list']['request'], init?: CallInit) =>
-        call('adminRoles.list', request, init),
+      list: (
+        request: AdminOperations['adminRoles.list']['request'],
+        init?: CallInit
+      ) => call('adminRoles.list', request, init),
       /**
        * Create a custom admin role: `adminRoles.create`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      create: (request: AdminOperations['adminRoles.create']['request'], init?: SecurityCallInit) =>
-        call('adminRoles.create', request, init),
+      create: (
+        request: AdminOperations['adminRoles.create']['request'],
+        init?: SecurityCallInit
+      ) => call('adminRoles.create', request, init),
       /**
        * Change a custom admin role: `adminRoles.update`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      update: (request: AdminOperations['adminRoles.update']['request'], init?: SecurityCallInit) =>
-        call('adminRoles.update', request, init),
+      update: (
+        request: AdminOperations['adminRoles.update']['request'],
+        init?: SecurityCallInit
+      ) => call('adminRoles.update', request, init),
       /**
        * Delete a custom admin role: `adminRoles.delete`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      delete: (request: AdminOperations['adminRoles.delete']['request'], init?: SecurityCallInit) =>
-        call('adminRoles.delete', request, init),
+      delete: (
+        request: AdminOperations['adminRoles.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('adminRoles.delete', request, init),
     },
     serviceAccounts: {
       /**
        * List the operator realm's service accounts: `serviceAccounts.list`.
        */
-      list: (request: AdminOperations['serviceAccounts.list']['request'], init?: CallInit) =>
-        call('serviceAccounts.list', request, init),
+      list: (
+        request: AdminOperations['serviceAccounts.list']['request'],
+        init?: CallInit
+      ) => call('serviceAccounts.list', request, init),
       /**
        * Create a service account: `serviceAccounts.create`.
        *
@@ -6591,15 +6962,19 @@ export function operationFunctions(call: OperationCaller) {
       /**
        * Read what describes the deployment: `serverInfo.get`.
        */
-      get: (request: AdminOperations['serverInfo.get']['request'], init?: CallInit) =>
-        call('serverInfo.get', request, init),
+      get: (
+        request: AdminOperations['serverInfo.get']['request'],
+        init?: CallInit
+      ) => call('serverInfo.get', request, init),
     },
     keys: {
       /**
        * List a realm's keys: `keys.list`.
        */
-      list: (request: AdminOperations['keys.list']['request'], init?: CallInit) =>
-        call('keys.list', request, init),
+      list: (
+        request: AdminOperations['keys.list']['request'],
+        init?: CallInit
+      ) => call('keys.list', request, init),
       /**
        * Read one key of a realm: `keys.get`.
        */
@@ -6610,15 +6985,19 @@ export function operationFunctions(call: OperationCaller) {
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      rotate: (request: AdminOperations['keys.rotate']['request'], init?: SecurityCallInit) =>
-        call('keys.rotate', request, init),
+      rotate: (
+        request: AdminOperations['keys.rotate']['request'],
+        init?: SecurityCallInit
+      ) => call('keys.rotate', request, init),
       /**
        * Retire a key in an emergency: `keys.retire`.
        *
        * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
        */
-      retire: (request: AdminOperations['keys.retire']['request'], init?: SecurityCallInit) =>
-        call('keys.retire', request, init),
+      retire: (
+        request: AdminOperations['keys.retire']['request'],
+        init?: SecurityCallInit
+      ) => call('keys.retire', request, init),
     },
   };
 }

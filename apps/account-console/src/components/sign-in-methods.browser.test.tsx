@@ -61,7 +61,11 @@ async function changeWith(current: string, next: string) {
 
 describe('the password change form', () => {
   it('posts the two passwords once as the password.change action', async () => {
-    const bodies = answering({ kind: 'refused', status: 400, code: 'invalid_current_password' });
+    const bodies = answering({
+      kind: 'refused',
+      status: 400,
+      code: 'invalid_current_password',
+    });
     const { currentField } = await changeWith('old one', 'a new and long one');
     await expect.element(currentField).toHaveAttribute('aria-invalid', 'true');
     expect(bodies).toEqual([
@@ -70,16 +74,28 @@ describe('the password change form', () => {
         returnTo: '/',
         action: 'run',
         name: 'password.change',
-        input: { currentPassword: 'old one', newPassword: 'a new and long one' },
+        input: {
+          currentPassword: 'old one',
+          newPassword: 'a new and long one',
+        },
       },
     ]);
   });
 
   it('says a wrong current password under its field, and moves focus there', async () => {
-    answering({ kind: 'refused', status: 400, code: 'invalid_current_password' });
-    const { currentField, nextField } = await changeWith('old one', 'a new and long one');
+    answering({
+      kind: 'refused',
+      status: 400,
+      code: 'invalid_current_password',
+    });
+    const { currentField, nextField } = await changeWith(
+      'old one',
+      'a new and long one'
+    );
     await expect.element(currentField).toHaveAttribute('aria-invalid', 'true');
-    expect(currentField.getAttribute('aria-describedby')).toBe('current-password-error');
+    expect(currentField.getAttribute('aria-describedby')).toBe(
+      'current-password-error'
+    );
     expect(document.querySelector('#current-password-error')?.textContent).toBe(
       en.t('account.security.password.wrong-current')
     );
@@ -96,13 +112,17 @@ describe('the password change form', () => {
     });
     const { nextField } = await changeWith('old one', 'short');
     await expect.element(nextField).toHaveAttribute('aria-invalid', 'true');
-    expect(nextField.getAttribute('aria-describedby')).toBe('new-password-rule new-password-error');
-    const reasons = [...document.querySelectorAll('[data-reason]')].map((item) => [
-      item.getAttribute('data-reason'),
-      item.textContent,
-    ]);
+    expect(nextField.getAttribute('aria-describedby')).toBe(
+      'new-password-rule new-password-error'
+    );
+    const reasons = [...document.querySelectorAll('[data-reason]')].map(
+      (item) => [item.getAttribute('data-reason'), item.textContent]
+    );
     expect(reasons).toEqual([
-      ['too_short', en.t('account.security.password.reason.too-short', { min: 12 })],
+      [
+        'too_short',
+        en.t('account.security.password.reason.too-short', { min: 12 }),
+      ],
       ['breached', en.t('account.security.password.reason.breached')],
     ]);
     await expect.element(nextField).toHaveFocus();
@@ -124,7 +144,11 @@ describe('the password change form', () => {
   });
 
   it('says a refusal the shell read back after a new sign-in under its field, and moves focus there (#685)', async () => {
-    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    window.history.replaceState(
+      null,
+      '',
+      '/security?resume=AAAAAAAAAAAAAAAAAAAAAA'
+    );
     const bodies = answering({
       kind: 'refused',
       status: 422,
@@ -143,11 +167,16 @@ describe('the password change form', () => {
       .poll(() => passwordField('new-password').getAttribute('aria-invalid'))
       .toBe('true');
     expect(bodies).toEqual([
-      { csrf: 'check', returnTo: '/security', action: 'resume', id: 'AAAAAAAAAAAAAAAAAAAAAA' },
+      {
+        csrf: 'check',
+        returnTo: '/security',
+        action: 'resume',
+        id: 'AAAAAAAAAAAAAAAAAAAAAA',
+      },
     ]);
-    expect(document.querySelector('[data-reason="blocklisted"]')?.textContent).toBe(
-      en.t('account.security.password.reason.blocklisted')
-    );
+    expect(
+      document.querySelector('[data-reason="blocklisted"]')?.textContent
+    ).toBe(en.t('account.security.password.reason.blocklisted'));
     await expect.element(passwordField('new-password')).toHaveFocus();
     // Said once, on the form: the shell's own alert stays out.
     expect(document.querySelector('[data-resumed-action]')).toBeNull();

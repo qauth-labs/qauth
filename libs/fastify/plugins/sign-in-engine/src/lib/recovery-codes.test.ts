@@ -27,7 +27,9 @@ const hasher: RecoveryCodeHasher = {
   },
   async verify(hash, code) {
     const [salt, digest] = hash.split('$');
-    return createHash('sha256').update(`${salt}|${code}`).digest('hex') === digest;
+    return (
+      createHash('sha256').update(`${salt}|${code}`).digest('hex') === digest
+    );
   },
 };
 
@@ -53,16 +55,22 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
   const repos: RecoveryCodeRepositories<FakeTx> = {
     userRecoveryCodes: {
       async status(realmId, userId) {
-        const mine = rows.filter((row) => row.realmId === realmId && row.userId === userId);
+        const mine = rows.filter(
+          (row) => row.realmId === realmId && row.userId === userId
+        );
         return {
           issued: mine.length > 0,
           unused: mine.filter((row) => row.usedAt === undefined).length,
-          confirmed: mine.length > 0 && mine.every((row) => row.confirmedAt !== undefined),
+          confirmed:
+            mine.length > 0 &&
+            mine.every((row) => row.confirmedAt !== undefined),
         };
       },
       async confirmSet({ realmId, userId, setId, confirmedAt }, tx) {
         writesIn.push(tx);
-        const mine = rows.filter((row) => row.realmId === realmId && row.userId === userId);
+        const mine = rows.filter(
+          (row) => row.realmId === realmId && row.userId === userId
+        );
         if (!mine.some((row) => row.id === setId)) return false;
         for (const row of mine) row.confirmedAt ??= confirmedAt;
         return true;
@@ -70,7 +78,10 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
       async findUnused(realmId, userId) {
         return rows
           .filter(
-            (row) => row.realmId === realmId && row.userId === userId && row.usedAt === undefined
+            (row) =>
+              row.realmId === realmId &&
+              row.userId === userId &&
+              row.usedAt === undefined
           )
           .map(({ id, codeHash }) => ({ id, codeHash }));
       },
@@ -79,16 +90,22 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
           rows
             .filter(
               (row) =>
-                row.realmId === realmId && row.lookupDigest === digest && row.usedAt === undefined
+                row.realmId === realmId &&
+                row.lookupDigest === digest &&
+                row.usedAt === undefined
             )
             .map((row) => row.userId)
         );
         const [userId] = owners;
         return owners.size === 1 && userId !== undefined ? { userId } : null;
       },
-      async replaceSet({ realmId, userId, codeHashes, lookupDigests, keepConfirmed }, tx) {
+      async replaceSet(
+        { realmId, userId, codeHashes, lookupDigests, keepConfirmed },
+        tx
+      ) {
         writesIn.push(tx);
-        const mine = (row: FakeRow) => row.realmId === realmId && row.userId === userId;
+        const mine = (row: FakeRow) =>
+          row.realmId === realmId && row.userId === userId;
         if (
           keepConfirmed === true &&
           rows.some((row) => mine(row) && row.confirmedAt !== undefined)
@@ -115,7 +132,9 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
         writesIn.push(tx);
         const row = rows.find(
           (candidate) =>
-            candidate.id === id && candidate.realmId === realmId && candidate.userId === userId
+            candidate.id === id &&
+            candidate.realmId === realmId &&
+            candidate.userId === userId
         );
         if (row === undefined || row.usedAt !== undefined) return false;
         row.usedAt = usedAt;
@@ -125,7 +144,9 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
   };
   let txs = 0;
   let failNextCommit = false;
-  const transaction = async <T>(work: (tx: FakeTx) => Promise<T>): Promise<T> => {
+  const transaction = async <T>(
+    work: (tx: FakeTx) => Promise<T>
+  ): Promise<T> => {
     const snapshot = rows.map((row) => ({ ...row }));
     try {
       txs += 1;
@@ -172,7 +193,7 @@ function setup(options: { readonly lookup?: RecoveryCodeLookup } = {}) {
 /** A new set for the account, which holds no confirmed one. */
 async function issue(codes: ReturnType<typeof setup>['codes']) {
   const set = await codes.issue(ACCOUNT);
-  if (set === null) throw new Error('no set issued');
+  if (set === null || set === 'reset_since') throw new Error('no set issued');
   return set;
 }
 
@@ -201,11 +222,18 @@ describe('the recovery codes over the repository (#649)', () => {
   it('takes a code once, records its use in the take’s transaction, and tells the user after', async () => {
     const { codes, used, committed, writesIn } = setup();
     const { codes: set } = await issue(codes);
-    await expect(redeem(codes, defined(set[3]))).resolves.toEqual({ kind: 'redeemed' });
-    await expect(redeem(codes, defined(set[3]))).resolves.toEqual({ kind: 'refused' });
+    await expect(redeem(codes, defined(set[3]))).resolves.toEqual({
+      kind: 'redeemed',
+    });
+    await expect(redeem(codes, defined(set[3]))).resolves.toEqual({
+      kind: 'refused',
+    });
     const use = { ...ACCOUNT, clientId: 'client-a', unusedCodes: 9 };
     expect(used).toHaveBeenCalledTimes(1);
-    expect(used).toHaveBeenCalledWith(use, expect.objectContaining({ id: expect.any(Number) }));
+    expect(used).toHaveBeenCalledWith(
+      use,
+      expect.objectContaining({ id: expect.any(Number) })
+    );
     // The use is recorded in the transaction that took the code.
     const [, takenIn] = defined(used.mock.calls[0]);
     expect(writesIn).toContain(takenIn);
@@ -221,8 +249,12 @@ describe('the recovery codes over the repository (#649)', () => {
   it('refuses a wrong code with no record and no notice', async () => {
     const { codes, used, committed } = setup();
     await issue(codes);
-    await expect(redeem(codes, 'aaaa-aaaa-aaaa-aaaa')).resolves.toEqual({ kind: 'refused' });
-    await expect(redeem(codes, 'not a code')).resolves.toEqual({ kind: 'refused' });
+    await expect(redeem(codes, 'aaaa-aaaa-aaaa-aaaa')).resolves.toEqual({
+      kind: 'refused',
+    });
+    await expect(redeem(codes, 'not a code')).resolves.toEqual({
+      kind: 'refused',
+    });
     expect(used).not.toHaveBeenCalled();
     expect(committed).not.toHaveBeenCalled();
   });
@@ -231,21 +263,27 @@ describe('the recovery codes over the repository (#649)', () => {
     const { codes, used, committed } = setup();
     const { codes: set } = await issue(codes);
     used.mockRejectedValueOnce(new Error('event store down'));
-    await expect(redeem(codes, defined(set[0]))).rejects.toThrow('event store down');
+    await expect(redeem(codes, defined(set[0]))).rejects.toThrow(
+      'event store down'
+    );
     expect(committed).not.toHaveBeenCalled();
     await expect(codes.status(ACCOUNT)).resolves.toEqual({
       issued: true,
       unused: 10,
       confirmed: false,
     });
-    await expect(redeem(codes, defined(set[0]))).resolves.toEqual({ kind: 'redeemed' });
+    await expect(redeem(codes, defined(set[0]))).resolves.toEqual({
+      kind: 'redeemed',
+    });
   });
 
   it('keeps the code unused when the take does not commit', async () => {
     const { codes, committed, failCommit } = setup();
     const { codes: set } = await issue(codes);
     failCommit();
-    await expect(redeem(codes, defined(set[0]))).rejects.toThrow('commit failed');
+    await expect(redeem(codes, defined(set[0]))).rejects.toThrow(
+      'commit failed'
+    );
     expect(committed).not.toHaveBeenCalled();
     await expect(codes.status(ACCOUNT)).resolves.toEqual({
       issued: true,
@@ -258,8 +296,13 @@ describe('the recovery codes over the repository (#649)', () => {
     const { codes, committed, report } = setup();
     const { codes: set } = await issue(codes);
     committed.mockRejectedValueOnce(new Error('mail down'));
-    await expect(redeem(codes, defined(set[0]))).resolves.toEqual({ kind: 'redeemed' });
-    expect(report).toHaveBeenCalledWith(expect.any(Error), 'the recovery-code-used notice');
+    await expect(redeem(codes, defined(set[0]))).resolves.toEqual({
+      kind: 'redeemed',
+    });
+    expect(report).toHaveBeenCalledWith(
+      expect.any(Error),
+      'the recovery-code-used notice'
+    );
     await expect(codes.status(ACCOUNT)).resolves.toEqual({
       issued: true,
       unused: 9,
@@ -276,7 +319,9 @@ describe('the recovery codes over the repository (#649)', () => {
     for (const code of old) {
       await expect(redeem(codes, code)).resolves.toEqual({ kind: 'refused' });
     }
-    await expect(redeem(codes, defined(fresh[0]))).resolves.toEqual({ kind: 'redeemed' });
+    await expect(redeem(codes, defined(fresh[0]))).resolves.toEqual({
+      kind: 'redeemed',
+    });
   });
 
   it('confirms the set the person saved, and a regenerated set waits for its own confirmation', async () => {
@@ -291,10 +336,14 @@ describe('the recovery codes over the repository (#649)', () => {
     // A sign-in's issuance keeps the confirmed set; a regeneration replaces it.
     await expect(codes.issue(ACCOUNT)).resolves.toBeNull();
     const regenerated = await codes.regenerate(ACCOUNT);
-    await expect(codes.status(ACCOUNT)).resolves.toMatchObject({ confirmed: false });
+    await expect(codes.status(ACCOUNT)).resolves.toMatchObject({
+      confirmed: false,
+    });
     // The set confirmed before is gone: confirming it again confirms nothing.
     await expect(codes.confirm({ ...ACCOUNT, setId })).resolves.toBe(false);
-    await expect(codes.confirm({ ...ACCOUNT, setId: regenerated.setId })).resolves.toBe(true);
+    await expect(
+      codes.confirm({ ...ACCOUNT, setId: regenerated.setId })
+    ).resolves.toBe(true);
   });
 
   it('passes the ceiling on to the caller', async () => {
@@ -314,10 +363,15 @@ describe('the recovery codes found by a code alone (#655)', () => {
   it('stores a lookup digest of each code of a findable account, and finds the account by one', async () => {
     const { codes, rows } = setup({ lookup });
     const { codes: set } = await issue(codes);
-    expect(rows.every((row) => typeof row.lookupDigest === 'string')).toBe(true);
+    expect(rows.every((row) => typeof row.lookupDigest === 'string')).toBe(
+      true
+    );
     const stored = JSON.stringify(rows);
-    for (const code of set) expect(stored).not.toContain(code.replaceAll('-', ''));
-    await expect(codes.findAccount?.({ realmId: REALM, code: defined(set[5]) })).resolves.toEqual({
+    for (const code of set)
+      expect(stored).not.toContain(code.replaceAll('-', ''));
+    await expect(
+      codes.findAccount?.({ realmId: REALM, code: defined(set[5]) })
+    ).resolves.toEqual({
       userId: USER,
     });
     await expect(

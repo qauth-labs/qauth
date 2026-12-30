@@ -24,10 +24,11 @@ export const DEV_SESSION_COOKIE_SECRET_DEFAULT =
  * them, so the auth server refuses each in production, and its key boot step
  * never imports one into a key store.
  */
-export const PUBLISHED_SESSION_COOKIE_SECRETS: readonly string[] = Object.freeze([
-  DEV_SESSION_COOKIE_SECRET_DEFAULT,
-  'change-me-to-a-strong-secret-at-least-32-characters',
-]);
+export const PUBLISHED_SESSION_COOKIE_SECRETS: readonly string[] =
+  Object.freeze([
+    DEV_SESSION_COOKIE_SECRET_DEFAULT,
+    'change-me-to-a-strong-secret-at-least-32-characters',
+  ]);
 
 /**
  * Whether `value` is one of {@link PUBLISHED_SESSION_COOKIE_SECRETS}, around
@@ -53,10 +54,13 @@ export function isPublishedSessionCookieSecret(value: string): boolean {
 function strictBoolean(defaultValue: boolean) {
   return z
     .preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.enum(['true', 'false']).optional()
     )
-    .transform((value) => (value === undefined ? defaultValue : value === 'true'));
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true'
+    );
 }
 
 /**
@@ -87,7 +91,10 @@ export const authEnvSchema = z.object({
    * one that another realm, or the default realm as its primary host, already
    * has. Empty by default.
    */
-  DEFAULT_REALM_ENDPOINT_HOSTS: z.string().default('').transform(parseRealmEndpointHosts),
+  DEFAULT_REALM_ENDPOINT_HOSTS: z
+    .string()
+    .default('')
+    .transform(parseRealmEndpointHosts),
 
   /**
    * System OAuth client ID (defaults to "system"): the client the developer
@@ -144,7 +151,8 @@ export const authEnvSchema = z.object({
   // A blank value is unset, not 0: 0 turns the window off, so it must be
   // written out (#1143).
   NEW_FACTOR_WINDOW_DAYS: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.coerce.number().int().min(0).max(30).default(7)
   ),
 
@@ -266,7 +274,11 @@ export const authEnvSchema = z.object({
    * counted per address alone: anyone may send its `client_id`, so a count of
    * its own would let anyone shut its devices out.
    */
-  DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: z.coerce.number().int().min(1).default(60),
+  DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(60),
 
   /** The window, in seconds, of both device authorization limits (default: 60). */
   DEVICE_AUTHORIZATION_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
@@ -323,7 +335,8 @@ export const authEnvSchema = z.object({
    * unreadable, the page says the location is unknown.
    */
   DEVICE_LOCATION_DB_PATH: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.string().optional()
   ),
 
@@ -334,7 +347,8 @@ export const authEnvSchema = z.object({
    * such as DB-IP's IP to ASN Lite. Unset or unreadable, no network is shown.
    */
   DEVICE_NETWORK_DB_PATH: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.string().optional()
   ),
   /**
@@ -357,8 +371,12 @@ export const authEnvSchema = z.object({
    * server refuses {@link DEV_SESSION_COOKIE_SECRET_DEFAULT} in production.
    */
   SESSION_COOKIE_SECRET: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-    z.string().min(32, 'SESSION_COOKIE_SECRET must be at least 32 characters').optional()
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z
+      .string()
+      .min(32, 'SESSION_COOKIE_SECRET must be at least 32 characters')
+      .optional()
   ),
 
   /**
@@ -422,7 +440,8 @@ export const authEnvSchema = z.object({
    * The rule is not copied here, where it could drift from the policy's.
    */
   CEREMONY_APP_ERROR_PAGE: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.string().optional()
   ),
 
@@ -596,7 +615,10 @@ export const authEnvSchema = z.object({
    * a reverse domain name. Boot refuses an entry that is not a scheme name and
    * one a browser or the OS acts on itself (`javascript`, `data`, `file`, …).
    */
-  REDIRECT_URI_CUSTOM_SCHEMES: z.string().default('').transform(parseRedirectUriCustomSchemes),
+  REDIRECT_URI_CUSTOM_SCHEMES: z
+    .string()
+    .default('')
+    .transform(parseRedirectUriCustomSchemes),
 
   // ------------------------------------------------------------------
   // Client ID Metadata Documents (CIMD) — draft-ietf-oauth-client-id-
@@ -625,7 +647,9 @@ export const authEnvSchema = z.object({
    *   - `allowlist` — only hosts in `CIMD_TRUSTED_DOMAINS` are accepted.
    *     Any other host → `invalid_client`. Use for locked-down installs.
    */
-  CIMD_TRUST_POLICY: z.enum(['accept-any-https', 'allowlist']).default('accept-any-https'),
+  CIMD_TRUST_POLICY: z
+    .enum(['accept-any-https', 'allowlist'])
+    .default('accept-any-https'),
 
   /**
    * Comma/space-separated host allowlist consulted when
@@ -778,7 +802,12 @@ export const authEnvSchema = z.object({
    * the latest one cooldown after it is first presented. Default 30 seconds,
    * 1 to 300.
    */
-  ID_JAG_JWKS_REFRESH_COOLDOWN: z.coerce.number().int().min(1).max(300).default(30),
+  ID_JAG_JWKS_REFRESH_COOLDOWN: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(300)
+    .default(30),
 
   /**
    * How long (seconds) a failed fetch of a trusted issuer's discovery document
@@ -788,7 +817,12 @@ export const authEnvSchema = z.object({
    * every token request. A key already in the cache keeps working. Default
    * 30 seconds, 1 to 300.
    */
-  ID_JAG_JWKS_NEGATIVE_CACHE_TTL: z.coerce.number().int().min(1).max(300).default(30),
+  ID_JAG_JWKS_NEGATIVE_CACHE_TTL: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(300)
+    .default(30),
 
   /**
    * Maximum size in bytes accepted for a fetched OIDC discovery document or

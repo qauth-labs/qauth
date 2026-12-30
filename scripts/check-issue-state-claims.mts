@@ -47,7 +47,10 @@ import {
   findOpenWorkIssueRefs,
   type ScannablePage,
 } from '../apps/docs-site/src/invariants/status-claims.ts';
-import { DELIVERY_TRACKS, FEATURE_STATUS } from '../apps/docs-site/src/lib/status.ts';
+import {
+  DELIVERY_TRACKS,
+  FEATURE_STATUS,
+} from '../apps/docs-site/src/lib/status.ts';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER = 'qauth-labs';
@@ -76,9 +79,14 @@ const STATUS_DATA = 'apps/docs-site/src/lib/status.ts';
 function statusDataPages(): ScannablePage[] {
   const lines = readFileSync(join(REPO_ROOT, STATUS_DATA), 'utf8').split('\n');
   return [...DELIVERY_TRACKS, ...FEATURE_STATUS].map((entry) => {
-    const index = lines.findIndex((line) => line.trim() === `id: '${entry.id}',`);
+    const index = lines.findIndex(
+      (line) => line.trim() === `id: '${entry.id}',`
+    );
     if (index === -1) fail(2, `${STATUS_DATA}: no line \`id: '${entry.id}',\``);
-    return { id: STATUS_DATA, content: `${'\n'.repeat(index)}${entry.summary}` };
+    return {
+      id: STATUS_DATA,
+      content: `${'\n'.repeat(index)}${entry.summary}`,
+    };
   });
 }
 
@@ -88,12 +96,21 @@ function fail(code: number, message: string): never {
 }
 
 function buildScanSet(): ScannablePage[] {
-  const contentDir = join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs');
-  const sitePages: ScannablePage[] = loadContentTree(contentDir).map((page) => ({
-    id: relative(REPO_ROOT, page.filePath),
-    content: page.body,
-    unbuiltClaims: page.frontmatter.unbuiltClaims === true,
-  }));
+  const contentDir = join(
+    REPO_ROOT,
+    'apps',
+    'docs-site',
+    'src',
+    'content',
+    'docs'
+  );
+  const sitePages: ScannablePage[] = loadContentTree(contentDir).map(
+    (page) => ({
+      id: relative(REPO_ROOT, page.filePath),
+      content: page.body,
+      unbuiltClaims: page.frontmatter.unbuiltClaims === true,
+    })
+  );
 
   const rootPages: ScannablePage[] = REPO_ROOT_PAGES.map((rel) => ({
     id: rel,
@@ -103,7 +120,9 @@ function buildScanSet(): ScannablePage[] {
   return [...sitePages, ...rootPages, ...statusDataPages()];
 }
 
-async function resolveIssueStates(numbers: number[]): Promise<Map<number, IssueState>> {
+async function resolveIssueStates(
+  numbers: number[]
+): Promise<Map<number, IssueState>> {
   const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
   if (!token) {
     fail(
@@ -122,14 +141,22 @@ async function resolveIssueStates(numbers: number[]): Promise<Map<number, IssueS
         'Content-Type': 'application/json',
         'User-Agent': 'qauth-issue-state-claims',
       },
-      body: JSON.stringify({ query: buildIssueStatesQuery(OWNER, REPO, numbers) }),
+      body: JSON.stringify({
+        query: buildIssueStatesQuery(OWNER, REPO, numbers),
+      }),
     });
   } catch (err) {
-    fail(2, `GitHub API unreachable: ${err instanceof Error ? err.message : String(err)}`);
+    fail(
+      2,
+      `GitHub API unreachable: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 
   if (!response.ok) {
-    fail(2, `GitHub API returned HTTP ${response.status} ${response.statusText}`);
+    fail(
+      2,
+      `GitHub API returned HTTP ${response.status} ${response.statusText}`
+    );
   }
 
   return parseIssueStatesResponse(await response.json(), fail);
@@ -138,7 +165,10 @@ async function resolveIssueStates(numbers: number[]): Promise<Map<number, IssueS
 async function main(): Promise<void> {
   const pages = buildScanSet();
   if (pages.length === 0) {
-    fail(2, 'scan set is empty — the content tree or the repo-root page list is wrong');
+    fail(
+      2,
+      'scan set is empty — the content tree or the repo-root page list is wrong'
+    );
   }
 
   const refs = findOpenWorkIssueRefs(pages);
@@ -151,7 +181,9 @@ async function main(): Promise<void> {
     return;
   }
 
-  const numbers = [...new Set(refs.map((ref) => ref.issue))].sort((a, b) => a - b);
+  const numbers = [...new Set(refs.map((ref) => ref.issue))].sort(
+    (a, b) => a - b
+  );
   const states = await resolveIssueStates(numbers);
   const violations = findClosedIssuesNamedAsOpen(refs, states);
 

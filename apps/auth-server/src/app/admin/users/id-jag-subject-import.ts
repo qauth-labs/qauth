@@ -20,7 +20,11 @@ import {
   type UnprocessableField,
 } from '../../helpers/api-request-errors';
 import { fitsLine } from '../clients/approval-lines';
-import { type AccountState, accountStateVersion, readAccount } from './accounts';
+import {
+  type AccountState,
+  accountStateVersion,
+  readAccount,
+} from './accounts';
 
 /**
  * AN ENTERPRISE ID-JAG SUBJECT'S LINK TO AN ACCOUNT, AND MANY AT ONCE (ADR-011
@@ -64,7 +68,9 @@ const LINKABLE_ISSUER = /^https?:\/\/[^\s\p{Cc}]+$/u;
 
 /** The repositories a link's refusal reads, with the transaction it reads in. */
 type RefusalServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['users']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['users']['findById']
+>[2];
 
 /**
  * Why no enterprise subject is linked to the account as it stands, beyond
@@ -100,7 +106,8 @@ export async function linkRefusalOf(
   }
   if (state.operatorVerifiedAt !== null) return undefined;
   const createdByPassword = state.credentials.some(
-    (credential) => credential.type === PASSWORD_PROVIDER_TYPE && credential.primary
+    (credential) =>
+      credential.type === PASSWORD_PROVIDER_TYPE && credential.primary
   );
   if (!createdByPassword) return undefined;
   const proofs = await server.repositories.userCredentials.findProofsByUserId(
@@ -110,7 +117,10 @@ export async function linkRefusalOf(
   );
   const proved = proofs.every((row) => {
     switch (
-      primaryIdentityKindOf({ providerType: row.providerType, credentialData: row.proofData })
+      primaryIdentityKindOf({
+        providerType: row.providerType,
+        credentialData: row.proofData,
+      })
     ) {
       case 'password':
         return row.proofData.email_verified === true;
@@ -138,7 +148,8 @@ export async function linkableIssuer(
 ): Promise<{ readonly issuer: string } | { readonly refusal: IssuerRefusal }> {
   // Imported here, not with the module: the operation registry imports it,
   // and the environment is read and checked at import.
-  const { listedIdJagIssuer } = await import('../../helpers/id-jag-issuer-keys');
+  const { listedIdJagIssuer } =
+    await import('../../helpers/id-jag-issuer-keys');
   const listed = listedIdJagIssuer(issuer);
   if (listed === undefined) return { refusal: 'not_listed' };
   if (!LINKABLE_ISSUER.test(listed)) return { refusal: 'not_a_url' };
@@ -146,12 +157,13 @@ export async function linkableIssuer(
 }
 
 /** What a 422 says of an issuer a link may not name. */
-export const ISSUER_REFUSALS: Readonly<Record<IssuerRefusal, string>> = Object.freeze({
-  not_listed:
-    'names an issuer that ID_JAG_TRUSTED_ISSUERS does not list: an enterprise subject is linked only for an issuer the server trusts',
-  not_a_url:
-    'names an issuer that is not an http or https URL: the issuer identifier of an ID-JAG is one',
-});
+export const ISSUER_REFUSALS: Readonly<Record<IssuerRefusal, string>> =
+  Object.freeze({
+    not_listed:
+      'names an issuer that ID_JAG_TRUSTED_ISSUERS does not list: an enterprise subject is linked only for an issuer the server trusts',
+    not_a_url:
+      'names an issuer that is not an http or https URL: the issuer identifier of an ID-JAG is one',
+  });
 
 /** The message of an import the plan refuses. */
 export const IMPORT_REFUSED_MESSAGE =
@@ -187,7 +199,9 @@ export interface IdJagSubjectImportPlan {
   /** The links the import makes, by account, then issuer, then subject. */
   readonly changes: readonly PlannedLink[];
   /** The links the realm holds already, as the request lists them. */
-  readonly unchanged: readonly (PlannedLink & { readonly credentialId: string })[];
+  readonly unchanged: readonly (PlannedLink & {
+    readonly credentialId: string;
+  })[];
 }
 
 /** A plan, and the accounts it links as they stood when it was made. */
@@ -199,10 +213,12 @@ export interface PlannedImport {
 type PlanServer = Pick<FastifyInstance, 'repositories'>;
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** The key of a subject at its issuer: the pair that maps to one account at most. */
-const pairKey = (issuer: string, subject: string): string => JSON.stringify([issuer, subject]);
+const pairKey = (issuer: string, subject: string): string =>
+  JSON.stringify([issuer, subject]);
 
 /** What an approver is shown of one link: whose, and which subject at which issuer, whole. */
 export function linkLine(link: PlannedLink): string {
@@ -250,7 +266,11 @@ export async function planIdJagSubjectImport(
     firstOf.set(key, index);
     entries.push({
       index,
-      link: { userId: link.userId, issuer: linkable.issuer, subject: link.subject },
+      link: {
+        userId: link.userId,
+        issuer: linkable.issuer,
+        subject: link.subject,
+      },
     });
   }
 
@@ -258,7 +278,9 @@ export async function planIdJagSubjectImport(
   const accounts = new Map<string, AccountState | undefined>();
   const refusals = new Map<string, AccountAdministrationRefusal>();
   const now = Date.now();
-  for (const userId of [...new Set(entries.map(({ link }) => link.userId))].sort(byCodeUnit)) {
+  for (const userId of [
+    ...new Set(entries.map(({ link }) => link.userId)),
+  ].sort(byCodeUnit)) {
     let state: AccountState;
     try {
       state = (await readAccount(server, realmId, userId, tx)).state;
@@ -284,7 +306,10 @@ export async function planIdJagSubjectImport(
         tx
       )
     ).map((row) => [
-      pairKey(idJagSubjectIssuer(row.providerType) ?? row.providerType, row.externalSub),
+      pairKey(
+        idJagSubjectIssuer(row.providerType) ?? row.providerType,
+        row.externalSub
+      ),
       row,
     ])
   );
@@ -346,7 +371,8 @@ export async function planIdJagSubjectImport(
     }
     changes.push(link);
   }
-  if (problems.length > 0) throw new UnprocessableContentError(problems, IMPORT_REFUSED_MESSAGE);
+  if (problems.length > 0)
+    throw new UnprocessableContentError(problems, IMPORT_REFUSED_MESSAGE);
 
   changes.sort(
     (a, b) =>
@@ -373,7 +399,9 @@ export const LINK_EFFECT =
   "An ID-JAG this issuer signs for this subject is redeemed, through the jwt-bearer grant, for a token whose subject is the account, by a client the ID-JAG names. Nobody signs in with it, and the account's sessions stay. The account is told at its contact address.";
 
 /** The lines an approver of an import is shown: the plan, then each link whole. */
-export function importApprovalFields(plan: IdJagSubjectImportPlan): RenderedField[] {
+export function importApprovalFields(
+  plan: IdJagSubjectImportPlan
+): RenderedField[] {
   const count = plan.changes.length;
   return [
     { label: 'plan', value: `Digest: ${plan.digest}` },
@@ -382,6 +410,9 @@ export function importApprovalFields(plan: IdJagSubjectImportPlan): RenderedFiel
       value: `${count} ${count === 1 ? 'link' : 'links'} to make; ${plan.unchanged.length} of the request in place already, not shown`,
     },
     { label: 'effect', value: `Each link: ${LINK_EFFECT}` },
-    ...plan.changes.map((link): RenderedField => ({ label: 'link', value: linkLine(link) })),
+    ...plan.changes.map((link): RenderedField => ({
+      label: 'link',
+      value: linkLine(link),
+    })),
   ];
 }

@@ -33,12 +33,16 @@ function publishedPorts(file: string): string[] {
 
 describe('the published ports of the reference deployments', () => {
   it('name an IPv4 address of the host in the distributed deployment', () => {
-    const ports = publishedPorts('deploy/reference/distributed/docker-compose.yml');
+    const ports = publishedPorts(
+      'deploy/reference/distributed/docker-compose.yml'
+    );
     expect(ports).toEqual(['0.0.0.0:443:443']);
   });
 
   it('name one for the proxy of docker-compose.yml', () => {
-    const ports = publishedPorts('docker-compose.yml').filter((port) => port.endsWith(':443'));
+    const ports = publishedPorts('docker-compose.yml').filter((port) =>
+      port.endsWith(':443')
+    );
     expect(ports).toEqual(['0.0.0.0:443:443']);
   });
 });

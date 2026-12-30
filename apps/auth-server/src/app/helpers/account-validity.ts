@@ -36,7 +36,9 @@ export interface AccountState {
 }
 
 /** Why an account no longer accepts a credential it was issued. */
-export type AccountCredentialRefusal = 'user_disabled' | 'issued_before_disablement';
+export type AccountCredentialRefusal =
+  | 'user_disabled'
+  | 'issued_before_disablement';
 
 /**
  * Whether a credential issued at `issuedAtMs` (epoch ms) was issued before the
@@ -62,7 +64,8 @@ export function accountCredentialRefusal(
   issuedAtMs: number | undefined
 ): AccountCredentialRefusal | null {
   if (!user.enabled) return 'user_disabled';
-  if (issuedBeforeDisablement(user, issuedAtMs)) return 'issued_before_disablement';
+  if (issuedBeforeDisablement(user, issuedAtMs))
+    return 'issued_before_disablement';
   return null;
 }
 
@@ -70,7 +73,9 @@ export function accountCredentialRefusal(
  * An access token's issue time in epoch ms, from its `iat` claim (RFC 7519
  * §4.1.6, whole seconds); `undefined` when it carries none.
  */
-export function accessTokenIssuedAt(claims: { readonly iat?: number }): number | undefined {
+export function accessTokenIssuedAt(claims: {
+  readonly iat?: number;
+}): number | undefined {
   return typeof claims.iat === 'number' && Number.isFinite(claims.iat)
     ? claims.iat * 1000
     : undefined;

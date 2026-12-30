@@ -53,10 +53,16 @@ export function decodeJwtUnsafe(token: string) {
 
     return {
       sub: decoded.sub,
-      email: typeof decoded['email'] === 'string' ? decoded['email'] : undefined,
+      email:
+        typeof decoded['email'] === 'string' ? decoded['email'] : undefined,
       email_verified:
-        typeof decoded['email_verified'] === 'boolean' ? decoded['email_verified'] : undefined,
-      clientId: typeof decoded['client_id'] === 'string' ? decoded['client_id'] : 'unknown-client',
+        typeof decoded['email_verified'] === 'boolean'
+          ? decoded['email_verified']
+          : undefined,
+      clientId:
+        typeof decoded['client_id'] === 'string'
+          ? decoded['client_id']
+          : 'unknown-client',
       // `aud` / `act` are surfaced so a caller that tolerates expiry (logout) can
       // hold the token to the same audience and delegation checks as a live one.
       aud: decoded.aud,
@@ -69,7 +75,9 @@ export function decodeJwtUnsafe(token: string) {
       jti: typeof decoded.jti === 'string' ? decoded.jti : undefined,
       // RFC 9449 §6.1: surfaced so a caller that tolerates expiry (logout) can
       // still refuse a DPoP-bound token presented as a Bearer token.
-      ...(isConfirmationClaim(decoded['cnf']) ? { cnf: { jkt: decoded['cnf'].jkt } } : {}),
+      ...(isConfirmationClaim(decoded['cnf'])
+        ? { cnf: { jkt: decoded['cnf'].jkt } }
+        : {}),
       iat: decoded.iat,
       exp: decoded.exp,
       iss: decoded.iss,
@@ -90,7 +98,9 @@ export function decodeJwtUnsafe(token: string) {
  * @returns the header's members
  * @throws JWTInvalidError if the token is not a compact JWS
  */
-export function decodeProtectedHeaderUnsafe(token: string): Record<string, unknown> {
+export function decodeProtectedHeaderUnsafe(
+  token: string
+): Record<string, unknown> {
   try {
     return { ...joseDecodeProtectedHeader(token) };
   } catch {

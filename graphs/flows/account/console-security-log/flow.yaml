@@ -47,12 +47,28 @@ scope:
       realm reads at the sign-in, and the realm's retention window"
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/security-log
+    - POST /account/v1-rc.1/security-log/{entryId}/report
+  account-console:
+    - /security-log
+
+context:
+  filtered:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the page lists every kind'
+      'true': 'its address names one kind, and it lists that kind alone'
+
 failures:
   readingLog:
     from: accountApi
     signedOut: [session_ended, session_not_found, unauthorized]
     staleCursor: [cursor_refused]
-    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+    failed:
+      [server_error, service_unavailable, network, timeout, undeclared_answer]
   reporting:
     from: actionRoute
     entryGone: [not_found]
@@ -63,24 +79,26 @@ failures:
 
 # The main story: a person sees a sign-in from a phone they do not own, and reports it.
 main:
+  given:
+    filtered: false
   events: [OPEN_REPORT, CONFIRM, DONE]
 
 initial: idle
 states:
   idle:
     title: Wait for the security log page to open, or for a sign-in to be reported on it
-    source: apps/account-console/src/routes/_signed-in/security-log.tsx:108
+    source: apps/account-console/src/routes/_signed-in/security-log.tsx:128
     on:
       OPEN_PAGE:
         target: readingLog
         say: >-
           a signed-in person opens the console's /security-log, or a page of it: the filter's form and the links to
           older pages load it again with ?kind= and ?cursor=
-        source: apps/account-console/src/routes/_signed-in/security-log.tsx:121
+        source: apps/account-console/src/routes/_signed-in/security-log.tsx:143
       OPEN_REPORT:
         target: confirming
         say: "the person presses This wasn't me under a sign-in the account API offers to report: a dialog opens"
-        source: apps/account-console/src/components/security-log.tsx:272
+        source: apps/account-console/src/components/security-log.tsx:307
 
   readingLog:
     title: Read a page of the account's log through the account API
@@ -95,7 +113,7 @@ states:
       DONE:
         target: security_log_section.shown
         say: 'the account API answers a page of the log'
-        source: apps/account-console/src/server/security-log.ts:70
+        source: apps/account-console/src/server/security-log.ts:76
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the account API refused its token with 401'
@@ -107,7 +125,7 @@ states:
       FAIL.failed:
         target: security_log_section.failed
         say: 'any other refusal or failure, or an answer the console cannot read'
-        source: apps/account-console/src/server/security-log.ts:64
+        source: apps/account-console/src/server/security-log.ts:68
 
   confirming:
     title: Ask the person to confirm the report
@@ -117,16 +135,16 @@ states:
       repeats the entry's time, device and location; Cancel,
       and Report sign-in. It keeps the focus inside while it is open, and gives it back to This wasn't me when it
       closes.
-    source: apps/account-console/src/components/security-log.tsx:341
+    source: apps/account-console/src/components/security-log.tsx:386
     on:
       CONFIRM:
         target: reporting
         say: 'the person presses Report sign-in: the page posts the securityLog.report action with the entry id'
-        source: apps/account-console/src/components/security-log.tsx:335
+        source: apps/account-console/src/components/security-log.tsx:378
       CANCEL:
         target: dialogClosed
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/security-log.tsx:348
+        source: apps/account-console/src/components/security-log.tsx:393
 
   reporting:
     title: Report the sign-in through the console's action route
@@ -134,33 +152,33 @@ states:
       POST /actions/account with the session's check value: the route takes an entry id alone, of the API's form, and
       runs account.securityLog.report with the session's token. No recent sign-in is asked. The dialog cannot be
       closed while the report is on its way.
-    source: apps/account-console/src/server/security-log.ts:86
+    source: apps/account-console/src/server/security-log.ts:97
     invoke: { external: actionRoute }
     on:
       DONE:
         target: reported
         say: "the account API saved the report and ended the sign-in's session"
-        source: apps/account-console/src/components/security-log.tsx:336
+        source: apps/account-console/src/components/security-log.tsx:380
       FAIL.entryGone:
         target: entryGone
         say: 'the account API knows no entry of the person with that id: it is no longer in the log'
-        source: apps/account-console/src/components/security-log.tsx:336
+        source: apps/account-console/src/components/security-log.tsx:380
       FAIL.alreadyReported:
         target: alreadyReported
         say: 'the account API no longer offers the entry to report: it was reported already'
-        source: apps/account-console/src/components/security-log.tsx:336
+        source: apps/account-console/src/components/security-log.tsx:380
       FAIL.signedOut:
         target: reportSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/security-log.tsx:359
+        source: apps/account-console/src/components/security-log.tsx:414
       FAIL.refused:
         target: reportRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/security-log.tsx:359
+        source: apps/account-console/src/components/security-log.tsx:414
       FAIL.unanswered:
         target: reportUndecided
         say: 'nothing answered after the report may have reached the account: it may have been saved or not'
-        source: apps/account-console/src/components/security-log.tsx:359
+        source: apps/account-console/src/components/security-log.tsx:414
 
   # The outcome of one report.
 
@@ -170,7 +188,7 @@ states:
     description: >-
       The dialog closes and the focus goes back to its button, then moves to what the page says above the list, as
       the button is gone from the reported entry.
-    source: apps/account-console/src/components/security-log.tsx:295
+    source: apps/account-console/src/components/security-log.tsx:331
     response:
       body:
         outcome: >-
@@ -181,7 +199,7 @@ states:
   alreadyReported:
     type: final
     title: Say the sign-in was reported already, and mark the entry reported
-    source: apps/account-console/src/components/security-log.tsx:305
+    source: apps/account-console/src/components/security-log.tsx:345
     response:
       body:
         outcome: 'alreadyReported: above the list, that the sign-in was already reported; the entry is marked Reported'
@@ -189,7 +207,7 @@ states:
   entryGone:
     type: final
     title: Say the entry is no longer in the log, and take it off the list
-    source: apps/account-console/src/components/security-log.tsx:302
+    source: apps/account-console/src/components/security-log.tsx:340
     response:
       body:
         outcome: 'entryGone: above the list, that the entry is no longer in the log; it is off the list'
@@ -197,7 +215,7 @@ states:
   dialogClosed:
     type: final
     title: Close the dialog with nothing reported, the focus back on its button
-    source: apps/account-console/src/components/security-log.tsx:348
+    source: apps/account-console/src/components/security-log.tsx:393
     response:
       body:
         outcome: "closed: nothing reported, and the focus is back on This wasn't me"
@@ -205,7 +223,7 @@ states:
   reportSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/security-log.tsx:359
+    source: apps/account-console/src/components/security-log.tsx:414
     response:
       body:
         outcome: 'reportSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -213,7 +231,7 @@ states:
   reportRefused:
     type: final
     title: Say, in the dialog, that nothing was reported, with the refusal's code
-    source: apps/account-console/src/components/security-log.tsx:359
+    source: apps/account-console/src/components/security-log.tsx:414
     response:
       body:
         outcome: 'reportRefused: in the dialog, that the change was not made, with its code'
@@ -221,7 +239,7 @@ states:
   reportUndecided:
     type: final
     title: Say, in the dialog, that the report may have been saved, and to check the page
-    source: apps/account-console/src/components/security-log.tsx:359
+    source: apps/account-console/src/components/security-log.tsx:414
     response:
       body:
         outcome: 'reportUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -231,7 +249,7 @@ states:
   security_log_section.shown:
     type: final
     title: List a page of the account's log, the newest first
-    source: apps/account-console/src/components/security-log.tsx:550
+    source: apps/account-console/src/components/security-log.tsx:638
     response:
       status: 200
       headers:
@@ -246,7 +264,7 @@ states:
   security_log_section.restarted:
     type: final
     title: Start again from the newest page of the same kind
-    source: apps/account-console/src/server/security-log.ts:59
+    source: apps/account-console/src/server/security-log.ts:63
     response:
       status: 307
       headers:
@@ -256,7 +274,7 @@ states:
   security_log_section.failed:
     type: final
     title: Say the log could not be read
-    source: apps/account-console/src/routes/_signed-in/security-log.tsx:125
+    source: apps/account-console/src/routes/_signed-in/security-log.tsx:147
     response:
       status: 500
       headers:

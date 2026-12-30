@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { EVENT_DELIVERY_GRANTS } from './delivery-grants';
 import { EVENTS_WRITER_GRANTS } from './grants';
-import { EVENT_RETENTION_GRANTS, eventRetentionGrantStatements } from './retention-grants';
+import {
+  EVENT_RETENTION_GRANTS,
+  eventRetentionGrantStatements,
+} from './retention-grants';
 
 /**
  * The retention role's grants (issue #536): it alone deletes from `events`.

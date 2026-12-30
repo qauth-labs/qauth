@@ -18,7 +18,15 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type {
   Database,
@@ -49,11 +57,14 @@ const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const NOW = 1_800_000_000_000;
 const LEASE = 60_000;
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 /** The route kinds the suite's fan-outs serve. */
 const KINDS = ['test', 'other'];
 
-function signedIn(realm: string): EmitEvent<'urn:qauth:event:user.signed_in:v1-rc.0'> {
+function signedIn(
+  realm: string
+): EmitEvent<'urn:qauth:event:user.signed_in:v1-rc.0'> {
   const userId = randomUUID();
   return {
     type: SIGNED_IN,
@@ -64,7 +75,9 @@ function signedIn(realm: string): EmitEvent<'urn:qauth:event:user.signed_in:v1-r
   };
 }
 
-function signedOut(realm: string): EmitEvent<'urn:qauth:event:user.signed_out:v1-rc.0'> {
+function signedOut(
+  realm: string
+): EmitEvent<'urn:qauth:event:user.signed_out:v1-rc.0'> {
   const userId = randomUUID();
   return {
     type: SIGNED_OUT,
@@ -92,14 +105,19 @@ function gate(): { promise: Promise<void>; open: () => void } {
   return { promise, open };
 }
 
-async function sqlState(promise: Promise<unknown>): Promise<string | undefined> {
+async function sqlState(
+  promise: Promise<unknown>
+): Promise<string | undefined> {
   try {
     await promise;
   } catch (error) {
     let current: unknown = error;
     while (current && typeof current === 'object') {
       const candidate = current as { code?: unknown; cause?: unknown };
-      if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
+      if (
+        typeof candidate.code === 'string' &&
+        /^[0-9A-Z]{5}$/.test(candidate.code)
+      ) {
         return candidate.code;
       }
       current = candidate.cause;
@@ -148,12 +166,19 @@ describe('event deliveries integration (real Postgres)', () => {
   }
 
   /** Fan out once so each realm has a position, as a running role would have. */
-  async function start(destinations: EventDeliveryDestination[]): Promise<void> {
+  async function start(
+    destinations: EventDeliveryDestination[]
+  ): Promise<void> {
     await queue.fanOut({ kinds: KINDS, destinations, now: NOW });
   }
 
   async function rows(): Promise<
-    Array<{ destination_id: string; event_id: string; status: string; attempt_count: number }>
+    Array<{
+      destination_id: string;
+      event_id: string;
+      status: string;
+      attempt_count: number;
+    }>
   > {
     const { rows: found } = await pool().query(
       `SELECT destination_id, event_id::text, status, attempt_count
@@ -173,23 +198,42 @@ describe('event deliveries integration (real Postgres)', () => {
         destination(realm, 'none', { types: [] }),
       ];
 
-      expect(await queue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+      expect(
+        await queue.fanOut({ kinds: KINDS, destinations, now: NOW })
+      ).toMatchObject({
         realms: 1,
         events: 0,
         deliveries: 0,
       });
       const signIn = await store.emitInOwnTransaction(signedIn(realm));
       const signOut = await store.emitInOwnTransaction(signedOut(realm));
-      expect(await queue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+      expect(
+        await queue.fanOut({ kinds: KINDS, destinations, now: NOW })
+      ).toMatchObject({
         realms: 1,
         events: 2,
         deliveries: 3,
       });
 
       expect(await rows()).toEqual([
-        { destination_id: 'all', event_id: signIn, status: 'pending', attempt_count: 0 },
-        { destination_id: 'sign-ins', event_id: signIn, status: 'pending', attempt_count: 0 },
-        { destination_id: 'all', event_id: signOut, status: 'pending', attempt_count: 0 },
+        {
+          destination_id: 'all',
+          event_id: signIn,
+          status: 'pending',
+          attempt_count: 0,
+        },
+        {
+          destination_id: 'sign-ins',
+          event_id: signIn,
+          status: 'pending',
+          attempt_count: 0,
+        },
+        {
+          destination_id: 'all',
+          event_id: signOut,
+          status: 'pending',
+          attempt_count: 0,
+        },
       ]);
       // The event before the realm's first fan-out is not delivered.
       expect((await rows()).map((row) => row.event_id)).not.toContain(before);
@@ -228,9 +272,13 @@ describe('event deliveries integration (real Postgres)', () => {
       await start(destinations);
       await store.emitInOwnTransaction(signedIn(realm));
       await queue.fanOut({ kinds: KINDS, destinations, now: NOW });
-      await pool().query(`UPDATE event_delivery_positions SET xid = '0', seq = 0`);
+      await pool().query(
+        `UPDATE event_delivery_positions SET xid = '0', seq = 0`
+      );
 
-      expect(await queue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+      expect(
+        await queue.fanOut({ kinds: KINDS, destinations, now: NOW })
+      ).toMatchObject({
         events: 1,
         deliveries: 0,
       });
@@ -262,7 +310,9 @@ describe('event deliveries integration (real Postgres)', () => {
         await open;
       }
       await queue.fanOut({ kinds: KINDS, destinations, now: NOW });
-      expect(new Set((await rows()).map((row) => row.event_id))).toEqual(new Set([late, after]));
+      expect(new Set((await rows()).map((row) => row.event_id))).toEqual(
+        new Set([late, after])
+      );
     });
 
     it('reads in pages, and keeps realms apart', async () => {
@@ -270,7 +320,8 @@ describe('event deliveries integration (real Postgres)', () => {
       const other = randomUUID();
       const destinations = [destination(realm, 'a'), destination(other, 'b')];
       await start(destinations);
-      for (let i = 0; i < 5; i += 1) await store.emitInOwnTransaction(signedIn(realm));
+      for (let i = 0; i < 5; i += 1)
+        await store.emitInOwnTransaction(signedIn(realm));
       await store.emitInOwnTransaction(signedIn(other));
 
       expect(
@@ -283,7 +334,12 @@ describe('event deliveries integration (real Postgres)', () => {
         })
       ).toMatchObject({ realms: 2, events: 5, more: true });
       expect(
-        await queue.fanOut({ kinds: KINDS, destinations, now: NOW, pageSize: 2 })
+        await queue.fanOut({
+          kinds: KINDS,
+          destinations,
+          now: NOW,
+          pageSize: 2,
+        })
       ).toMatchObject({
         events: 1,
         more: false,
@@ -303,17 +359,26 @@ describe('event deliveries integration (real Postgres)', () => {
       await start([destination(realm, 'a')]);
       await store.emitInOwnTransaction(signedIn(realm));
       await queue.fanOut({ kinds: KINDS, destinations: [], now: NOW });
-      expect((await pool().query('SELECT * FROM event_delivery_positions')).rows).toEqual([]);
+      expect(
+        (await pool().query('SELECT * FROM event_delivery_positions')).rows
+      ).toEqual([]);
 
       // Back with a destination: it starts at the horizon, not at the old position.
       await start([destination(realm, 'a')]);
-      await queue.fanOut({ kinds: KINDS, destinations: [destination(realm, 'a')], now: NOW });
+      await queue.fanOut({
+        kinds: KINDS,
+        destinations: [destination(realm, 'a')],
+        now: NOW,
+      });
       expect(await rows()).toEqual([]);
     });
 
     it('keeps one position per route kind, and touches only the kinds a node serves', async () => {
       const realm = randomUUID();
-      const both = [destination(realm, 'w'), { ...destination(realm, 's'), kind: 'other' }];
+      const both = [
+        destination(realm, 'w'),
+        { ...destination(realm, 's'), kind: 'other' },
+      ];
       await queue.fanOut({ kinds: KINDS, destinations: both, now: NOW });
       const positions = async () =>
         (
@@ -322,31 +387,58 @@ describe('event deliveries integration (real Postgres)', () => {
               ORDER BY destination_kind`
           )
         ).rows;
-      expect((await positions()).map((row) => row.destination_kind)).toEqual(['other', 'test']);
+      expect((await positions()).map((row) => row.destination_kind)).toEqual([
+        'other',
+        'test',
+      ]);
 
       // A node that serves only `test`, with no destination of it, as an
       // older release during a rollout might: it forgets its own kind only.
       await queue.fanOut({ kinds: ['test'], destinations: [], now: NOW });
-      expect((await positions()).map((row) => row.destination_kind)).toEqual(['other']);
+      expect((await positions()).map((row) => row.destination_kind)).toEqual([
+        'other',
+      ]);
       // And a node with no route touches nothing.
       await queue.fanOut({ kinds: [], destinations: [], now: NOW });
-      expect((await positions()).map((row) => row.destination_kind)).toEqual(['other']);
+      expect((await positions()).map((row) => row.destination_kind)).toEqual([
+        'other',
+      ]);
 
       // A node that serves only `test` moves the `test` position, never the other one.
-      await queue.fanOut({ kinds: ['test'], destinations: [defined(both[0])], now: NOW });
+      await queue.fanOut({
+        kinds: ['test'],
+        destinations: [defined(both[0])],
+        now: NOW,
+      });
       const before = await positions();
       const signIn = await store.emitInOwnTransaction(signedIn(realm));
-      await queue.fanOut({ kinds: ['test'], destinations: [defined(both[0])], now: NOW });
+      await queue.fanOut({
+        kinds: ['test'],
+        destinations: [defined(both[0])],
+        now: NOW,
+      });
       const after = await positions();
       expect(after.find((row) => row.destination_kind === 'other')).toEqual(
         before.find((row) => row.destination_kind === 'other')
       );
       expect(await rows()).toEqual([
-        { destination_id: 'w', event_id: signIn, status: 'pending', attempt_count: 0 },
+        {
+          destination_id: 'w',
+          event_id: signIn,
+          status: 'pending',
+          attempt_count: 0,
+        },
       ]);
       // The other kind's node still delivers the event to its destination.
-      await queue.fanOut({ kinds: ['other'], destinations: [defined(both[1])], now: NOW });
-      expect((await rows()).map((row) => row.destination_id).sort()).toEqual(['s', 'w']);
+      await queue.fanOut({
+        kinds: ['other'],
+        destinations: [defined(both[1])],
+        now: NOW,
+      });
+      expect((await rows()).map((row) => row.destination_id).sort()).toEqual([
+        's',
+        'w',
+      ]);
     });
 
     it('refuses a destination of a kind the request does not serve', async () => {
@@ -371,24 +463,36 @@ describe('event deliveries integration (real Postgres)', () => {
           [realm]
         );
         expect(
-          await queue.fanOut({ kinds: KINDS, destinations: [destination(realm, 'a')], now: NOW })
+          await queue.fanOut({
+            kinds: KINDS,
+            destinations: [destination(realm, 'a')],
+            now: NOW,
+          })
         ).toMatchObject({ realms: 0, skippedRealms: 1, deliveries: 0 });
         await holder.query('ROLLBACK');
       } finally {
         holder.release();
       }
       expect(
-        await queue.fanOut({ kinds: KINDS, destinations: [destination(realm, 'a')], now: NOW })
+        await queue.fanOut({
+          kinds: KINDS,
+          destinations: [destination(realm, 'a')],
+          now: NOW,
+        })
       ).toMatchObject({ realms: 1, deliveries: 1 });
     });
   });
 
   describe('claims', () => {
-    async function queued(destinations: string[], count: number): Promise<string> {
+    async function queued(
+      destinations: string[],
+      count: number
+    ): Promise<string> {
       const realm = randomUUID();
       const list = destinations.map((id) => destination(realm, id));
       await start(list);
-      for (let i = 0; i < count; i += 1) await store.emitInOwnTransaction(signedIn(realm));
+      for (let i = 0; i < count; i += 1)
+        await store.emitInOwnTransaction(signedIn(realm));
       await queue.fanOut({ kinds: KINDS, destinations: list, now: NOW });
       return realm;
     }
@@ -413,14 +517,19 @@ describe('event deliveries integration (real Postgres)', () => {
         leaseMs: LEASE,
         maxAttempts: 5,
       };
-      const [first, second] = await Promise.all([queue.claim(request), queue.claim(request)]);
+      const [first, second] = await Promise.all([
+        queue.claim(request),
+        queue.claim(request),
+      ]);
 
       const ids = [...first, ...second].map((claim) => claim.id);
       expect(ids).toHaveLength(20);
       expect(new Set(ids).size).toBe(20);
-      expect(first.every((claim) => claim.attempt === 1 && claim.lockedUntil === NOW + LEASE)).toBe(
-        true
-      );
+      expect(
+        first.every(
+          (claim) => claim.attempt === 1 && claim.lockedUntil === NOW + LEASE
+        )
+      ).toBe(true);
     });
 
     it('hands over the event with its stable id', async () => {
@@ -432,27 +541,49 @@ describe('event deliveries integration (real Postgres)', () => {
         maxAttempts: 5,
       });
       assert.isDefined(claim);
-      expect(claim.event).toMatchObject({ id: claim.eventId, realm, type: SIGNED_IN });
+      expect(claim.event).toMatchObject({
+        id: claim.eventId,
+        realm,
+        type: SIGNED_IN,
+      });
       expect(claim.realmId).toBe(realm);
     });
 
     it('makes a row due again when its lease runs out, and refuses the old claim its outcome', async () => {
       await queued(['a'], 1);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 5 }],
+        leaseMs: LEASE,
+        maxAttempts: 5,
+      };
       const [first] = await queue.claim({ ...pick, now: NOW });
       assert.isDefined(first);
       expect(await queue.claim({ ...pick, now: NOW + LEASE - 1 })).toEqual([]);
-      expect(await queue.dueDestinations(['test'], NOW + LEASE - 1)).toEqual([]);
+      expect(await queue.dueDestinations(['test'], NOW + LEASE - 1)).toEqual(
+        []
+      );
 
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
       assert.isDefined(second);
-      expect(second).toMatchObject({ id: first.id, eventId: first.eventId, attempt: 2 });
+      expect(second).toMatchObject({
+        id: first.id,
+        eventId: first.eventId,
+        attempt: 2,
+      });
 
-      expect(await queue.record(first, { result: 'delivered', statusCode: 200 }, NOW + LEASE)).toBe(
-        false
-      );
       expect(
-        await queue.record(second, { result: 'delivered', statusCode: 204 }, NOW + LEASE)
+        await queue.record(
+          first,
+          { result: 'delivered', statusCode: 200 },
+          NOW + LEASE
+        )
+      ).toBe(false);
+      expect(
+        await queue.record(
+          second,
+          { result: 'delivered', statusCode: 204 },
+          NOW + LEASE
+        )
       ).toBe(true);
       const [row] = await queue.listForEvent(first.eventId);
       expect(row).toMatchObject({
@@ -466,14 +597,22 @@ describe('event deliveries integration (real Postgres)', () => {
 
     it('refuses a claim of the run before a redelivery, whose attempt number the new run reuses (#538)', async () => {
       await queued(['a'], 1);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 5 }],
+        leaseMs: LEASE,
+        maxAttempts: 5,
+      };
       // Attempt 1 stalls past its lease; attempt 2 delivers.
       const [stalled] = await queue.claim({ ...pick, now: NOW });
       assert.isDefined(stalled);
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
       assert.isDefined(second);
       expect(
-        await queue.record(second, { result: 'delivered', statusCode: 204 }, NOW + LEASE)
+        await queue.record(
+          second,
+          { result: 'delivered', statusCode: 204 },
+          NOW + LEASE
+        )
       ).toBe(true);
       // Sent again as `event_deliveries_redeliver` does: its attempts start at 1.
       await pool().query(
@@ -498,10 +637,18 @@ describe('event deliveries integration (real Postgres)', () => {
       ).toBe(false);
       expect(await queue.release([stalled], NOW + LEASE + 2)).toBe(0);
       expect(
-        await queue.record(fresh, { result: 'delivered', statusCode: 200 }, NOW + LEASE + 2)
+        await queue.record(
+          fresh,
+          { result: 'delivered', statusCode: 200 },
+          NOW + LEASE + 2
+        )
       ).toBe(true);
       const [row] = await queue.listForEvent(stalled.eventId);
-      expect(row).toMatchObject({ status: 'delivered', attemptCount: 1, lastStatusCode: 200 });
+      expect(row).toMatchObject({
+        status: 'delivered',
+        attemptCount: 1,
+        lastStatusCode: 200,
+      });
       const { rows: history } = await pool().query(
         `SELECT attempt, result FROM event_delivery_attempts WHERE delivery_id = $1 ORDER BY id`,
         [stalled.id]
@@ -514,7 +661,11 @@ describe('event deliveries integration (real Postgres)', () => {
 
     it('schedules a retry, and ends failed with the error class', async () => {
       await queued(['a'], 1);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 5 }],
+        leaseMs: LEASE,
+        maxAttempts: 5,
+      };
       const [first] = await queue.claim({ ...pick, now: NOW });
       assert.isDefined(first);
       await queue.record(
@@ -548,12 +699,21 @@ describe('event deliveries integration (real Postgres)', () => {
 
     it('gives back the attempt of a held row, keeps its last failure, and makes it due again', async () => {
       await queued(['a'], 1);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 2 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 5 }],
+        leaseMs: LEASE,
+        maxAttempts: 2,
+      };
       const [first] = await queue.claim({ ...pick, now: NOW });
       assert.isDefined(first);
       await queue.record(
         first,
-        { result: 'retry', nextAttemptAt: NOW + 10, statusCode: 503, errorClass: 'http_status' },
+        {
+          result: 'retry',
+          nextAttemptAt: NOW + 10,
+          statusCode: 503,
+          errorClass: 'http_status',
+        },
         NOW + 1
       );
       // Held on its last attempt, again and again: never used up.
@@ -562,9 +722,13 @@ describe('event deliveries integration (real Postgres)', () => {
         const [claim] = await queue.claim({ ...pick, now: at });
         assert.isDefined(claim);
         expect(claim.attempt).toBe(2);
-        expect(await queue.record(claim, { result: 'hold', nextAttemptAt: at + 30_000 }, at)).toBe(
-          true
-        );
+        expect(
+          await queue.record(
+            claim,
+            { result: 'hold', nextAttemptAt: at + 30_000 },
+            at
+          )
+        ).toBe(true);
         expect((await queue.listForEvent(first.eventId))[0]).toMatchObject({
           status: 'pending',
           attemptCount: 1,
@@ -575,7 +739,9 @@ describe('event deliveries integration (real Postgres)', () => {
         });
         expect(await queue.claim({ ...pick, now: at + 29_999 })).toEqual([]);
         // A claim that lost its row holds nothing.
-        expect(await queue.record(claim, { result: 'hold', nextAttemptAt: at }, at)).toBe(false);
+        expect(
+          await queue.record(claim, { result: 'hold', nextAttemptAt: at }, at)
+        ).toBe(false);
         at += 30_000;
       }
 
@@ -592,11 +758,17 @@ describe('event deliveries integration (real Postgres)', () => {
 
     it('gives a released row back at once, the attempt counted', async () => {
       await queued(['a'], 1);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 5 }],
+        leaseMs: LEASE,
+        maxAttempts: 5,
+      };
       const [first] = await queue.claim({ ...pick, now: NOW });
       assert.isDefined(first);
       expect(await queue.release([first], NOW + 5)).toBe(1);
-      expect(await queue.record(first, { result: 'delivered' }, NOW + 6)).toBe(false);
+      expect(await queue.record(first, { result: 'delivered' }, NOW + 6)).toBe(
+        false
+      );
 
       const [second] = await queue.claim({ ...pick, now: NOW + 5 });
       assert.isDefined(second);
@@ -608,7 +780,11 @@ describe('event deliveries integration (real Postgres)', () => {
 
     it('ends a row failed when its last attempt was interrupted', async () => {
       await queued(['a'], 1);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 2 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 5 }],
+        leaseMs: LEASE,
+        maxAttempts: 2,
+      };
       await queue.claim({ ...pick, now: NOW });
       const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
       assert.isDefined(second);
@@ -630,7 +806,9 @@ describe('event deliveries integration (real Postgres)', () => {
       try {
         await pool().query('UPDATE events SET schema_version = 2');
       } finally {
-        await pool().query('ALTER TABLE events ENABLE TRIGGER events_no_update');
+        await pool().query(
+          'ALTER TABLE events ENABLE TRIGGER events_no_update'
+        );
       }
       expect(
         await queue.claim({
@@ -682,9 +860,12 @@ describe('event deliveries integration (real Postgres)', () => {
         leaseMs: LEASE,
         maxAttempts: 5,
       });
-      for (const claim of claims) await queue.record(claim, { result: 'delivered' }, NOW);
+      for (const claim of claims)
+        await queue.record(claim, { result: 'delivered' }, NOW);
       const position = (
-        await pool().query(`SELECT xid::text, seq::text FROM event_delivery_positions`)
+        await pool().query(
+          `SELECT xid::text, seq::text FROM event_delivery_positions`
+        )
       ).rows[0];
       expect(decodeEventPosition(await queue.minOffered(realm))).toEqual({
         realmId: realm,
@@ -703,14 +884,19 @@ describe('event deliveries integration (real Postgres)', () => {
       });
       await store.emitInOwnTransaction(signedIn(realm));
       // Only `test` reads on; `other` stays behind.
-      await queue.fanOut({ kinds: ['test'], destinations: [destination(realm, 'w')], now: NOW });
+      await queue.fanOut({
+        kinds: ['test'],
+        destinations: [destination(realm, 'w')],
+        now: NOW,
+      });
       const claims = await queue.claim({
         picks: [{ kind: 'test', id: 'w', limit: 5 }],
         now: NOW,
         leaseMs: LEASE,
         maxAttempts: 5,
       });
-      for (const claim of claims) await queue.record(claim, { result: 'delivered' }, NOW);
+      for (const claim of claims)
+        await queue.record(claim, { result: 'delivered' }, NOW);
       const { rows: behind } = await pool().query(
         `SELECT xid::text, seq::text FROM event_delivery_positions WHERE destination_kind = 'other'`
       );
@@ -736,13 +922,17 @@ describe('event deliveries integration (real Postgres)', () => {
 
     it('counts pending deliveries by kind and measures the oldest one waiting', async () => {
       const realm = randomUUID();
-      const destinations = [destination(realm, 'a'), { ...destination(realm, 'b'), kind: 'other' }];
+      const destinations = [
+        destination(realm, 'a'),
+        { ...destination(realm, 'b'), kind: 'other' },
+      ];
       await start(destinations);
       expect(await queue.pendingByKind()).toEqual({});
       expect(await queue.deliveryLagSeconds(NOW)).toBe(0);
 
       await store.emitInOwnTransaction(signedIn(realm));
-      const [{ time }] = (await pool().query('SELECT time::text FROM events')).rows;
+      const [{ time }] = (await pool().query('SELECT time::text FROM events'))
+        .rows;
       // Not fanned out yet: the lag counts it already.
       expect(await queue.deliveryLagSeconds(Number(time) + 1500)).toBe(1.5);
 
@@ -765,7 +955,9 @@ describe('event deliveries integration (real Postgres)', () => {
       await pool().query(`GRANT USAGE ON SCHEMA public TO ${ROLE}`);
       // What the grants map gives `admin` on the deliveries.
       expect(FUNCTION_GRANTS[READ_HISTORY]).toEqual(['admin']);
-      await pool().query(`GRANT EXECUTE ON FUNCTION ${READ_HISTORY} TO ${ROLE}`);
+      await pool().query(
+        `GRANT EXECUTE ON FUNCTION ${READ_HISTORY} TO ${ROLE}`
+      );
       for (const table of ['event_deliveries', 'event_delivery_attempts']) {
         expect(TABLE_GRANTS[table]?.admin).toContain('SELECT');
         await pool().query(`GRANT SELECT ON TABLE ${table} TO ${ROLE}`);
@@ -774,7 +966,9 @@ describe('event deliveries integration (real Postgres)', () => {
       url.username = ROLE;
       url.password = ROLE;
       reader = new Pool({ connectionString: url.toString(), max: 2 });
-      history = createWebhookSubscriptionsRepository(drizzle(reader) as unknown as Database);
+      history = createWebhookSubscriptionsRepository(
+        drizzle(reader) as unknown as Database
+      );
     });
 
     afterAll(async () => {
@@ -810,23 +1004,48 @@ describe('event deliveries integration (real Postgres)', () => {
     it('answers each event’s type, newest first, and narrows by result and by type', async () => {
       const realm = randomUUID();
       const subscriptionId = randomUUID();
-      const first = await queued(realm, subscriptionId, SIGNED_IN, NOW, 'failed');
+      const first = await queued(
+        realm,
+        subscriptionId,
+        SIGNED_IN,
+        NOW,
+        'failed'
+      );
       const second = await queued(realm, subscriptionId, SIGNED_OUT, NOW + 1);
       const third = await queued(realm, subscriptionId, SIGNED_IN, NOW + 2);
-      const waiting = await queued(realm, subscriptionId, SIGNED_IN, NOW + 3, 'pending');
+      const waiting = await queued(
+        realm,
+        subscriptionId,
+        SIGNED_IN,
+        NOW + 3,
+        'pending'
+      );
       // Another subscription's delivery, and one of another realm, are never in it.
       await queued(realm, randomUUID(), SIGNED_IN, NOW + 4);
       const elsewhere = randomUUID();
       await queued(elsewhere, subscriptionId, SIGNED_IN, NOW + 5);
 
-      const ids = async (filters: Parameters<typeof history.pageDeliveries>[3]) => {
-        const page = await history.pageDeliveries(realm, subscriptionId, { limit: 10 }, filters);
+      const ids = async (
+        filters: Parameters<typeof history.pageDeliveries>[3]
+      ) => {
+        const page = await history.pageDeliveries(
+          realm,
+          subscriptionId,
+          { limit: 10 },
+          filters
+        );
         expect(page.scannedTo).toBeNull();
         return page.deliveries.map((delivery) => delivery.id);
       };
-      const whole = await history.pageDeliveries(realm, subscriptionId, { limit: 10 });
+      const whole = await history.pageDeliveries(realm, subscriptionId, {
+        limit: 10,
+      });
       expect(
-        whole.deliveries.map(({ id, eventId, eventType }) => [id, eventId, eventType])
+        whole.deliveries.map(({ id, eventId, eventType }) => [
+          id,
+          eventId,
+          eventType,
+        ])
       ).toEqual([
         [waiting.id, waiting.eventId, SIGNED_IN],
         [third.id, third.eventId, SIGNED_IN],
@@ -845,8 +1064,12 @@ describe('event deliveries integration (real Postgres)', () => {
       expect(await ids({ status: 'failed' })).toEqual([first.id]);
       expect(await ids({ status: 'pending' })).toEqual([waiting.id]);
       expect(await ids({ eventTypes: [SIGNED_OUT] })).toEqual([second.id]);
-      expect(await ids({ eventTypes: [SIGNED_IN], status: 'delivered' })).toEqual([third.id]);
-      expect(await ids({ eventTypes: [SIGNED_OUT], status: 'failed' })).toEqual([]);
+      expect(
+        await ids({ eventTypes: [SIGNED_IN], status: 'delivered' })
+      ).toEqual([third.id]);
+      expect(await ids({ eventTypes: [SIGNED_OUT], status: 'failed' })).toEqual(
+        []
+      );
 
       // The same position reads on, whatever the filters.
       const next = await history.pageDeliveries(
@@ -855,23 +1078,36 @@ describe('event deliveries integration (real Postgres)', () => {
         { limit: 10, after: { at: NOW + 2, id: third.id } },
         { eventTypes: [SIGNED_IN] }
       );
-      expect(next.deliveries.map((delivery) => delivery.id)).toEqual([first.id]);
+      expect(next.deliveries.map((delivery) => delivery.id)).toEqual([
+        first.id,
+      ]);
 
       // The newest delivery of each subscription; one with none is left out.
       expect(
-        await history.latestDeliveries(realm, [subscriptionId, randomUUID(), 'not-a-uuid'])
+        await history.latestDeliveries(realm, [
+          subscriptionId,
+          randomUUID(),
+          'not-a-uuid',
+        ])
       ).toEqual(
         new Map([
           [
             subscriptionId,
-            { status: 'pending', statusCode: null, errorClass: null, updatedAt: NOW + 3 },
+            {
+              status: 'pending',
+              statusCode: null,
+              errorClass: null,
+              updatedAt: NOW + 3,
+            },
           ],
         ])
       );
       // The function is the role's only way to an event.
-      expect(await sqlState(reader?.query('SELECT type FROM events') ?? Promise.resolve())).toBe(
-        '42501'
-      );
+      expect(
+        await sqlState(
+          reader?.query('SELECT type FROM events') ?? Promise.resolve()
+        )
+      ).toBe('42501');
     });
 
     it('looks at one window of deliveries, and says where to read on', async () => {
@@ -894,18 +1130,30 @@ describe('event deliveries integration (real Postgres)', () => {
 
       // Nothing in the window matches: the page is empty and names the window's last row.
       const filters = { eventTypes: [SIGNED_OUT] };
-      const empty = await history.pageDeliveries(realm, subscriptionId, { limit: 5 }, filters);
-      expect(empty).toEqual({ deliveries: [], scannedTo: { at: NOW + 1, id: last.id } });
+      const empty = await history.pageDeliveries(
+        realm,
+        subscriptionId,
+        { limit: 5 },
+        filters
+      );
+      expect(empty).toEqual({
+        deliveries: [],
+        scannedTo: { at: NOW + 1, id: last.id },
+      });
       const rest = await history.pageDeliveries(
         realm,
         subscriptionId,
         { limit: 5, after: { at: NOW + 1, id: last.id } },
         filters
       );
-      expect(rest.deliveries.map((delivery) => delivery.id)).toEqual([oldest.id]);
+      expect(rest.deliveries.map((delivery) => delivery.id)).toEqual([
+        oldest.id,
+      ]);
       expect(rest.scannedTo).toBeNull();
       // A page its limit ends names no such row.
-      const full = await history.pageDeliveries(realm, subscriptionId, { limit: 5 });
+      const full = await history.pageDeliveries(realm, subscriptionId, {
+        limit: 5,
+      });
       expect(full.deliveries).toHaveLength(5);
       expect(full.scannedTo).toBeNull();
     });
@@ -914,7 +1162,10 @@ describe('event deliveries integration (real Postgres)', () => {
   describe('destinations that stand for every client (back-channel logout)', () => {
     async function realmRow(): Promise<string> {
       const realm = randomUUID();
-      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [realm, `r-${realm}`]);
+      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [
+        realm,
+        `r-${realm}`,
+      ]);
       return realm;
     }
 
@@ -931,7 +1182,14 @@ describe('event deliveries integration (real Postgres)', () => {
          SELECT $1::uuid, $2 || i, 'unused', 'c', '["https://a.example/cb"]'::jsonb,
            CASE WHEN $4 THEN 'https://rp.example/logout' END, CASE WHEN $4 THEN 'client' END, $5, $6
          FROM generate_series(1, $3::int) i`,
-        [realm, prefix, count, state.uri ?? true, state.enabled ?? true, state.suspended ?? false]
+        [
+          realm,
+          prefix,
+          count,
+          state.uri ?? true,
+          state.enabled ?? true,
+          state.suspended ?? false,
+        ]
       );
     }
 
@@ -974,7 +1232,9 @@ describe('event deliveries integration (real Postgres)', () => {
         [realm]
       );
       const kinds = ['backchannel_logout'];
-      const destinations = [{ ...eachClient(realm), kind: 'backchannel_logout' }];
+      const destinations = [
+        { ...eachClient(realm), kind: 'backchannel_logout' },
+      ];
       await queue.fanOut({ kinds, destinations, now: NOW });
       const notice = ended(realm, 'own1');
       await store.emitInOwnTransaction(notice);
@@ -1003,7 +1263,8 @@ describe('event deliveries integration (real Postgres)', () => {
       const destinations = [{ ...eachClient(realm), kind }];
       await queue.fanOut({ kinds, destinations, now: NOW });
       const [first, second] = [ended(realm, 'own1'), ended(realm, 'own1')];
-      const about = (notice: typeof first): string => notice.subject?.id as string;
+      const about = (notice: typeof first): string =>
+        notice.subject?.id as string;
       await store.emitInOwnTransaction(first);
       await store.emitInOwnTransaction(first);
       await store.emitInOwnTransaction(second);
@@ -1024,7 +1285,9 @@ describe('event deliveries integration (real Postgres)', () => {
         leaseMs: 60_000,
         maxAttempts: 3,
       });
-      expect(claims.map((claim) => [claim.owner, claim.event?.subject?.id]).sort()).toEqual(
+      expect(
+        claims.map((claim) => [claim.owner, claim.event?.subject?.id]).sort()
+      ).toEqual(
         [about(first), about(second)].sort().map((user) => [user, user])
       );
     });
@@ -1057,7 +1320,9 @@ describe('event deliveries integration (real Postgres)', () => {
       }) as unknown as Database;
       await createBackchannelLogoutClientsRepository(recording).listRealms();
 
-      const { rows: plan } = await pool().query(`EXPLAIN (ANALYZE) ${defined(queries[0])}`);
+      const { rows: plan } = await pool().query(
+        `EXPLAIN (ANALYZE) ${defined(queries[0])}`
+      );
       const text = plan.map((row) => row['QUERY PLAN']).join('\n');
       expect(text).toContain('idx_oauth_clients_backchannel_logout_realm');
       expect(text).not.toContain('Seq Scan on oauth_clients');
@@ -1068,7 +1333,8 @@ describe('event deliveries integration (real Postgres)', () => {
         ),
       ];
       expect(read).toHaveLength(2);
-      for (const [, perLoop] of read) expect(Number(perLoop)).toBeLessThanOrEqual(1);
+      for (const [, perLoop] of read)
+        expect(Number(perLoop)).toBeLessThanOrEqual(1);
     });
 
     it('writes one delivery, to the client the event names, and none to the others', async () => {
@@ -1083,17 +1349,27 @@ describe('event deliveries integration (real Postgres)', () => {
 
       const first = await store.emitInOwnTransaction(ended(realm, 'rp7'));
       const second = await store.emitInOwnTransaction(ended(realm, 'rp7'));
-      for (const name of ['plain1', 'disabled1', 'suspended1', 'elsewhere1', 'unknown']) {
+      for (const name of [
+        'plain1',
+        'disabled1',
+        'suspended1',
+        'elsewhere1',
+        'unknown',
+      ]) {
         await store.emitInOwnTransaction(ended(realm, name));
       }
       await store.emitInOwnTransaction(signedIn(realm));
 
-      expect(await queue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+      expect(
+        await queue.fanOut({ kinds: KINDS, destinations, now: NOW })
+      ).toMatchObject({
         events: 8,
         deliveries: 2,
       });
       const target = await rowId(realm, 'rp7');
-      expect((await rows()).map((row) => [row.destination_id, row.event_id])).toEqual([
+      expect(
+        (await rows()).map((row) => [row.destination_id, row.event_id])
+      ).toEqual([
         [target, first],
         [target, second],
       ]);
@@ -1114,7 +1390,10 @@ describe('event deliveries integration (real Postgres)', () => {
         `SELECT xid::text, seq::text FROM events WHERE id = $1`,
         [event]
       );
-      expect(held).toMatchObject({ xid: BigInt(at[0].xid), seq: BigInt(at[0].seq) - 1n });
+      expect(held).toMatchObject({
+        xid: BigInt(at[0].xid),
+        seq: BigInt(at[0].seq) - 1n,
+      });
     });
   });
 
@@ -1128,13 +1407,16 @@ describe('event deliveries integration (real Postgres)', () => {
       await pool().query(`CREATE ROLE ${ROLE} LOGIN PASSWORD '${ROLE}'`);
       await pool().query(`GRANT USAGE ON SCHEMA public TO ${ROLE}`);
       for (let i = 0; i < 2; i += 1) {
-        for (const statement of eventDeliveryGrantStatements(ROLE)) await pool().query(statement);
+        for (const statement of eventDeliveryGrantStatements(ROLE))
+          await pool().query(statement);
       }
       const url = new URL(ctx.connectionString);
       url.username = ROLE;
       url.password = ROLE;
       delivery = new Pool({ connectionString: url.toString(), max: 4 });
-      deliveryQueue = createEventDeliveriesRepository(drizzle(delivery) as unknown as Database);
+      deliveryQueue = createEventDeliveriesRepository(
+        drizzle(delivery) as unknown as Database
+      );
     });
 
     afterAll(async () => {
@@ -1146,24 +1428,36 @@ describe('event deliveries integration (real Postgres)', () => {
       const destinations = [destination(realm, 'a')];
       await deliveryQueue.fanOut({ kinds: KINDS, destinations, now: NOW });
       await store.emitInOwnTransaction(signedIn(realm));
-      expect(await deliveryQueue.fanOut({ kinds: KINDS, destinations, now: NOW })).toMatchObject({
+      expect(
+        await deliveryQueue.fanOut({ kinds: KINDS, destinations, now: NOW })
+      ).toMatchObject({
         deliveries: 1,
       });
 
       expect(await deliveryQueue.dueDestinations(['test'], NOW)).toEqual([
         { kind: 'test', id: 'a' },
       ]);
-      const pick = { picks: [{ kind: 'test', id: 'a', limit: 1 }], leaseMs: LEASE, maxAttempts: 5 };
+      const pick = {
+        picks: [{ kind: 'test', id: 'a', limit: 1 }],
+        leaseMs: LEASE,
+        maxAttempts: 5,
+      };
       const [first] = await deliveryQueue.claim({ ...pick, now: NOW });
       assert.isDefined(first);
       expect(await deliveryQueue.release([first], NOW)).toBe(1);
       const [second] = await deliveryQueue.claim({ ...pick, now: NOW });
       assert.isDefined(second);
-      expect(await deliveryQueue.record(second, { result: 'delivered' }, NOW)).toBe(true);
+      expect(
+        await deliveryQueue.record(second, { result: 'delivered' }, NOW)
+      ).toBe(true);
 
       expect(await deliveryQueue.pendingByKind()).toEqual({});
-      expect(await deliveryQueue.deliveryLagSeconds(NOW)).toBeGreaterThanOrEqual(0);
-      expect(decodeEventPosition(await deliveryQueue.minOffered(realm)).realmId).toBe(realm);
+      expect(
+        await deliveryQueue.deliveryLagSeconds(NOW)
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        decodeEventPosition(await deliveryQueue.minOffered(realm)).realmId
+      ).toBe(realm);
       expect(await deliveryQueue.listForEvent(first.eventId)).toHaveLength(1);
 
       // The clients an event names, and the realms that have such a client.
@@ -1171,16 +1465,29 @@ describe('event deliveries integration (real Postgres)', () => {
         kinds: KINDS,
         destinations: [
           ...destinations,
-          { kind: 'other', id: realm, realmId: realm, eachClient: 'backchannel_logout' },
+          {
+            kind: 'other',
+            id: realm,
+            realmId: realm,
+            eachClient: 'backchannel_logout',
+          },
         ],
         now: NOW,
       });
-      await store.emitInOwnTransaction({ ...signedIn(realm), client: { id: 'rp' } });
+      await store.emitInOwnTransaction({
+        ...signedIn(realm),
+        client: { id: 'rp' },
+      });
       expect(
         await deliveryQueue.fanOut({
           kinds: KINDS,
           destinations: [
-            { kind: 'other', id: realm, realmId: realm, eachClient: 'backchannel_logout' },
+            {
+              kind: 'other',
+              id: realm,
+              realmId: realm,
+              eachClient: 'backchannel_logout',
+            },
           ],
           now: NOW,
         })
@@ -1197,7 +1504,10 @@ describe('event deliveries integration (real Postgres)', () => {
     async function subscription(): Promise<{ realm: string; id: string }> {
       const realm = randomUUID();
       const id = randomUUID();
-      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [realm, `r-${realm}`]);
+      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [
+        realm,
+        `r-${realm}`,
+      ]);
       await pool().query(
         `INSERT INTO webhook_subscriptions (id, realm_id, url, categories, secret_ref)
            VALUES ($1, $2, 'https://hooks.example/in', '["user"]', 'kid-1')`,
@@ -1211,12 +1521,21 @@ describe('event deliveries integration (real Postgres)', () => {
       const destinations = createWebhookDestinationsRepository(
         drizzle(delivery as Pool) as unknown as Database
       );
-      const finished = { realmId: realm, subscriptionId: id, delivered: false, disableAfter: 2 };
-      expect(await destinations.recordFinished({ ...finished, at: NOW })).toEqual({
+      const finished = {
+        realmId: realm,
+        subscriptionId: id,
+        delivered: false,
+        disableAfter: 2,
+      };
+      expect(
+        await destinations.recordFinished({ ...finished, at: NOW })
+      ).toEqual({
         disabled: false,
         consecutiveFailures: 1,
       });
-      expect(await destinations.recordFinished({ ...finished, at: NOW + 1 })).toEqual({
+      expect(
+        await destinations.recordFinished({ ...finished, at: NOW + 1 })
+      ).toEqual({
         disabled: true,
         consecutiveFailures: 2,
       });
@@ -1237,13 +1556,20 @@ describe('event deliveries integration (real Postgres)', () => {
           data: { reason: 'consecutive_failures', consecutiveFailures: 2 },
         },
       ]);
-      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 1 });
+      expect(await store.verifyChain(realm)).toMatchObject({
+        ok: true,
+        rowsChecked: 1,
+      });
       const { rows: after } = await pool().query(
         `SELECT enabled, disabled_reason, consecutive_failures FROM webhook_subscriptions WHERE id = $1`,
         [id]
       );
       expect(after).toEqual([
-        { enabled: false, disabled_reason: 'consecutive_failures', consecutive_failures: 2 },
+        {
+          enabled: false,
+          disabled_reason: 'consecutive_failures',
+          consecutive_failures: 2,
+        },
       ]);
     });
 
@@ -1265,7 +1591,12 @@ describe('event deliveries integration (real Postgres)', () => {
       const data = { reason: 'consecutive_failures', consecutiveFailures: 3 };
       expect(
         await sqlState(
-          role.query(APPEND, [earlier.realm, DISABLED, earlier.id, JSON.stringify(data)])
+          role.query(APPEND, [
+            earlier.realm,
+            DISABLED,
+            earlier.id,
+            JSON.stringify(data),
+          ])
         )
       ).toBe('42501');
 
@@ -1277,7 +1608,14 @@ describe('event deliveries integration (real Postgres)', () => {
           { reason: 'consecutive_failures', consecutiveFailures: 1 },
         ],
         [DISABLED, { reason: 'consecutive_failures', consecutiveFailures: 7 }],
-        [DISABLED, { reason: 'consecutive_failures', consecutiveFailures: 1, extra: true }],
+        [
+          DISABLED,
+          {
+            reason: 'consecutive_failures',
+            consecutiveFailures: 1,
+            extra: true,
+          },
+        ],
       ] as const) {
         const client = await role.connect();
         try {
@@ -1288,7 +1626,12 @@ describe('event deliveries integration (real Postgres)', () => {
           );
           expect(
             await sqlState(
-              client.query(APPEND, [fresh.realm, type, fresh.id, JSON.stringify(body)])
+              client.query(APPEND, [
+                fresh.realm,
+                type,
+                fresh.id,
+                JSON.stringify(body),
+              ])
             ),
             `${type} ${JSON.stringify(body)}`
           ).toBe('42501');
@@ -1316,9 +1659,10 @@ describe('event deliveries integration (real Postgres)', () => {
         `SELECT * FROM sessions`,
         `SELECT * FROM users`,
       ]) {
-        expect(await sqlState(delivery?.query(statement) ?? Promise.resolve()), statement).toBe(
-          '42501'
-        );
+        expect(
+          await sqlState(delivery?.query(statement) ?? Promise.resolve()),
+          statement
+        ).toBe('42501');
       }
     });
   });

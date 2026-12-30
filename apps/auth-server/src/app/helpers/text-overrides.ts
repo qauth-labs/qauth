@@ -28,7 +28,10 @@ const CEREMONY_KEYS = {
 };
 
 /** The keys of the account console's messages, and of the components it shares. */
-const ACCOUNT_KEYS = { pattern: new RegExp(ACCOUNT_KEY_PATTERN), max: ACCOUNT_KEY_MAX_LENGTH };
+const ACCOUNT_KEYS = {
+  pattern: new RegExp(ACCOUNT_KEY_PATTERN),
+  max: ACCOUNT_KEY_MAX_LENGTH,
+};
 
 /**
  * The realm's overrides whose keys `keys` takes, as the contracts carry them:
@@ -45,11 +48,15 @@ function overridesOf(
 ): TextOverrides {
   const carried: TextOverrides = {};
   for (const [locale, messages] of Object.entries(overrides)) {
-    const texts = Object.entries(messages).flatMap(([key, value]): [string, string][] => {
-      if (key.length > keys.max || !keys.pattern.test(key)) return [];
-      const text = value.trim();
-      return text.length <= MESSAGE_TEXT_MAX_LENGTH && MESSAGE_TEXT.test(text) ? [[key, text]] : [];
-    });
+    const texts = Object.entries(messages).flatMap(
+      ([key, value]): [string, string][] => {
+        if (key.length > keys.max || !keys.pattern.test(key)) return [];
+        const text = value.trim();
+        return text.length <= MESSAGE_TEXT_MAX_LENGTH && MESSAGE_TEXT.test(text)
+          ? [[key, text]]
+          : [];
+      }
+    );
     if (texts.length > 0) carried[locale] = Object.fromEntries(texts);
   }
   return carried;

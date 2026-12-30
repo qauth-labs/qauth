@@ -23,7 +23,11 @@ function request(
   path: string,
   init: RequestInit = {}
 ): Promise<Response> {
-  return fetch(serverPath(baseUrl, path), { ...init, method, redirect: 'manual' });
+  return fetch(serverPath(baseUrl, path), {
+    ...init,
+    method,
+    redirect: 'manual',
+  });
 }
 
 /** The 401 of a request that presented no credentials: a bare challenge, and no data. */
@@ -31,7 +35,10 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
   expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
   expect(response.headers.get('etag')).toBeNull();
-  const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+  const problem = await expectProblem(response, {
+    status: 401,
+    code: 'unauthorized',
+  });
   expect(problem).not.toHaveProperty('items');
   expect(problem).not.toHaveProperty('nickname');
 }
@@ -44,7 +51,9 @@ describe('[GET /account/v1-rc.1/passkeys] the passkeys of the account', () => {
 
 describe('[GET /account/v1-rc.1/passkeys/{passkeyId}] one passkey', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('GET', `/account/v1-rc.1/passkeys/${randomUUID()}`));
+    await expectUnauthorized(
+      await request('GET', `/account/v1-rc.1/passkeys/${randomUUID()}`)
+    );
   });
 });
 
@@ -52,7 +61,10 @@ describe('[PATCH /account/v1-rc.1/passkeys/{passkeyId}] the rename of a passkey'
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
       await request('PATCH', `/account/v1-rc.1/passkeys/${randomUUID()}`, {
-        headers: { 'content-type': 'application/merge-patch+json', 'if-match': '"any"' },
+        headers: {
+          'content-type': 'application/merge-patch+json',
+          'if-match': '"any"',
+        },
         body: JSON.stringify({ nickname: 'Work laptop' }),
       })
     );
@@ -61,6 +73,8 @@ describe('[PATCH /account/v1-rc.1/passkeys/{passkeyId}] the rename of a passkey'
 
 describe('[DELETE /account/v1-rc.1/passkeys/{passkeyId}] the removal of a passkey', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('DELETE', `/account/v1-rc.1/passkeys/${randomUUID()}`));
+    await expectUnauthorized(
+      await request('DELETE', `/account/v1-rc.1/passkeys/${randomUUID()}`)
+    );
   });
 });

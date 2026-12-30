@@ -45,9 +45,12 @@ const describedBy = (input: Element) =>
     .map((id) => document.getElementById(id)?.textContent ?? '');
 
 /** The field's first description: its error, when it has one. */
-const firstDescription = (label: string) => () => describedBy(field(label).element())[0];
+const firstDescription = (label: string) => () =>
+  describedBy(field(label).element())[0];
 
-const review = page.getByRole('button', { name: en.t('admin.administration.review') });
+const review = page.getByRole('button', {
+  name: en.t('admin.administration.review'),
+});
 
 const refused = (
   status: number,
@@ -99,7 +102,9 @@ describe('an issuer', () => {
   });
 
   it('gives its host as the realm will hold it', () => {
-    expect(issuerHostOf('https://Auth.Example.com:8443')).toBe('auth.example.com');
+    expect(issuerHostOf('https://Auth.Example.com:8443')).toBe(
+      'auth.example.com'
+    );
     expect(issuerHostOf('auth.example.com')).toBeNull();
   });
 });
@@ -124,8 +129,12 @@ describe('the form of a new realm', () => {
 
   it('says what is permanent and what is the operator’s before anything is saved', async () => {
     const { container } = await form(vi.fn());
-    expect(container.textContent).toContain(en.t('admin.realms.before.permanent'));
-    expect(container.textContent).toContain(en.t('admin.realms.before.dns-tls'));
+    expect(container.textContent).toContain(
+      en.t('admin.realms.before.permanent')
+    );
+    expect(container.textContent).toContain(
+      en.t('admin.realms.before.dns-tls')
+    );
   });
 
   it('names what is missing or wrong on its field, and asks for no review', async () => {
@@ -135,20 +144,28 @@ describe('the form of a new realm', () => {
     const submit = () => userEvent.keyboard('{Enter}');
     await userEvent.click(review);
     await expect.element(field(NAME)).toHaveAttribute('aria-invalid', 'true');
-    await expect.poll(firstDescription(NAME)).toBe(en.t('admin.realms.name.required'));
-    await expect.poll(firstDescription(ISSUER)).toBe(en.t('admin.realms.issuer.required'));
+    await expect
+      .poll(firstDescription(NAME))
+      .toBe(en.t('admin.realms.name.required'));
+    await expect
+      .poll(firstDescription(ISSUER))
+      .toBe(en.t('admin.realms.issuer.required'));
     await expect.element(field(NAME)).toHaveFocus();
 
     await userEvent.fill(field(NAME), 'Initech');
     // The error goes with the value it was found in, and the focus stays where the admin types,
     // though the issuer is still in error.
-    await expect.element(field(NAME)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(field(NAME))
+      .not.toHaveAttribute('aria-invalid', 'true');
     await expect.element(field(ISSUER)).toHaveAttribute('aria-invalid', 'true');
     await expect.element(field(NAME)).toHaveFocus();
     // The same error again takes the focus back to its field.
     await submit();
     await expect.element(field(ISSUER)).toHaveFocus();
-    expect(firstDescription(ISSUER)()).toBe(en.t('admin.realms.issuer.required'));
+    expect(firstDescription(ISSUER)()).toBe(
+      en.t('admin.realms.issuer.required')
+    );
     await userEvent.click(field(NAME));
     await expect.element(field(NAME)).toHaveFocus();
     await submit();
@@ -156,7 +173,9 @@ describe('the form of a new realm', () => {
 
     await userEvent.fill(field(ISSUER), 'https://*.initech.example');
     await submit();
-    await expect.poll(firstDescription(ISSUER)).toBe(en.t('admin.realms.issuer.wildcard'));
+    await expect
+      .poll(firstDescription(ISSUER))
+      .toBe(en.t('admin.realms.issuer.wildcard'));
     await expect.element(field(ISSUER)).toHaveFocus();
     expect(onReview).not.toHaveBeenCalled();
   });
@@ -175,10 +194,14 @@ describe('the form of a new realm', () => {
 
   it('comes back from a refusal with what was typed, and the reason on the field', async () => {
     const draft = { name: 'Initech', issuer: 'https://initech.example' };
-    const refusalOf = await read(() => useRealmRefusal({ realms: [] }, 'a conflict'));
+    const refusalOf = await read(() =>
+      useRealmRefusal({ realms: [] }, 'a conflict')
+    );
     const reason = 'Realm host is not a bare host';
     const refusal = refusalOf(
-      refused(422, 'unprocessable_content', [{ pointer: '/issuer', message: reason }]),
+      refused(422, 'unprocessable_content', [
+        { pointer: '/issuer', message: reason },
+      ]),
       draft
     );
     await form(vi.fn(), refusal, draft);
@@ -213,23 +236,38 @@ describe('the admin API’s refusal of a new realm', () => {
   });
 
   it('is a notice when the realm’s state refuses it, and stays in the review otherwise', async () => {
-    const refusalOf = await read(() => useRealmRefusal({ realms: [acme] }, 'split first'));
+    const refusalOf = await read(() =>
+      useRealmRefusal({ realms: [acme] }, 'split first')
+    );
     expect(refusalOf(refused(409, 'conflict'), draft)).toEqual({
       problems: {},
       notice: 'split first',
     });
-    expect(refusalOf(refused(503, 'service_unavailable'), draft)).toBeUndefined();
+    expect(
+      refusalOf(refused(503, 'service_unavailable'), draft)
+    ).toBeUndefined();
     expect(refusalOf(refused(403, 'forbidden'), draft)).toBeUndefined();
-    expect(refusalOf(refused(422, 'unprocessable_content'), draft)).toBeUndefined();
+    expect(
+      refusalOf(refused(422, 'unprocessable_content'), draft)
+    ).toBeUndefined();
   });
 });
 
 describe('the form of an endpoint host', () => {
   it('asks for a host, then hands it over without spaces around it', async () => {
     const onReview = vi.fn();
-    await mount(<HostForm initial="" problem={undefined} locked={false} onReview={onReview} />);
+    await mount(
+      <HostForm
+        initial=""
+        problem={undefined}
+        locked={false}
+        onReview={onReview}
+      />
+    );
     await userEvent.click(review);
-    await expect.poll(firstDescription(HOST)).toBe(en.t('admin.realms.host.required'));
+    await expect
+      .poll(firstDescription(HOST))
+      .toBe(en.t('admin.realms.host.required'));
     await userEvent.fill(field(HOST), ' auth.internal ');
     await userEvent.click(review);
     expect(onReview).toHaveBeenCalledExactlyOnceWith('auth.internal');
@@ -239,10 +277,18 @@ describe('the form of an endpoint host', () => {
     const reasonOf = await read(() => useHostRefusal());
     const wildcard = 'Realm host is a wildcard; a realm owns exact hosts only';
     expect(
-      reasonOf(refused(422, 'unprocessable_content', [{ pointer: '/host', message: wildcard }]))
+      reasonOf(
+        refused(422, 'unprocessable_content', [
+          { pointer: '/host', message: wildcard },
+        ])
+      )
     ).toBe(wildcard);
-    expect(reasonOf(refused(422, 'unprocessable_content'))).toBe(en.t('admin.realms.host.refused'));
-    expect(reasonOf(refused(400, 'invalid_request'))).toBe(en.t('admin.realms.host.refused'));
+    expect(reasonOf(refused(422, 'unprocessable_content'))).toBe(
+      en.t('admin.realms.host.refused')
+    );
+    expect(reasonOf(refused(400, 'invalid_request'))).toBe(
+      en.t('admin.realms.host.refused')
+    );
     // Not the host's fault: the review says it.
     expect(reasonOf(refused(409, 'conflict'))).toBeUndefined();
     expect(reasonOf(refused(403, 'forbidden'))).toBeUndefined();
@@ -250,7 +296,12 @@ describe('the form of an endpoint host', () => {
     const taken = reasonOf(refused(409, 'already_exists'));
     expect(taken).toBe(en.t('admin.realms.host.taken'));
     await mount(
-      <HostForm initial="acme.example" problem={taken} locked={false} onReview={vi.fn()} />
+      <HostForm
+        initial="acme.example"
+        problem={taken}
+        locked={false}
+        onReview={vi.fn()}
+      />
     );
     const host = field(HOST);
     await expect.element(host).toHaveValue('acme.example');

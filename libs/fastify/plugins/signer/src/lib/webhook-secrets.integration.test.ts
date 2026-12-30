@@ -28,8 +28,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { signerPlugin } from './fastify-plugin-signer';
 import type { WebhookSecrets } from './webhook-secrets';
 
-const KEK_ENV = { KEK: Buffer.alloc(32, 0xb2).toString('base64'), NODE_ENV: 'test' };
-const MESSAGE = { id: 'msg_2Z7xYq', timestamp: 1_790_000_000, body: '{"type":"webhook.test"}' };
+const KEK_ENV = {
+  KEK: Buffer.alloc(32, 0xb2).toString('base64'),
+  NODE_ENV: 'test',
+};
+const MESSAGE = {
+  id: 'msg_2Z7xYq',
+  timestamp: 1_790_000_000,
+  body: '{"type":"webhook.test"}',
+};
 
 /** The Standard Webhooks signature `secret` gives {@link MESSAGE}, as `v1,<base64>`. */
 function expectedSignature(secret: string): string {
@@ -78,7 +85,9 @@ describe('webhook secrets integration (real Postgres)', () => {
       return;
     }
     await database.pool.query(truncateDomainTablesStatement());
-    const { realm } = await createRealmsRepository(database.db).createWithPrimaryHost(
+    const { realm } = await createRealmsRepository(
+      database.db
+    ).createWithPrimaryHost(
       { name: 'master', issuer: 'https://auth.example.test' },
       'auth.example.test'
     );
@@ -87,7 +96,8 @@ describe('webhook secrets integration (real Postgres)', () => {
 
   function secrets(): WebhookSecrets {
     const decorated = app?.webhookSecrets;
-    if (decorated === null || decorated === undefined) throw new Error('no webhook secrets');
+    if (decorated === null || decorated === undefined)
+      throw new Error('no webhook secrets');
     return decorated;
   }
 
@@ -102,8 +112,13 @@ describe('webhook secrets integration (real Postgres)', () => {
   }
 
   /** The stored keys of the subscription, as `status` by `kid`. */
-  async function keyStatuses(subscriptionId: string): Promise<Record<string, string>> {
-    const { rows } = await defined(database).pool.query<{ kid: string; status: string }>(
+  async function keyStatuses(
+    subscriptionId: string
+  ): Promise<Record<string, string>> {
+    const { rows } = await defined(database).pool.query<{
+      kid: string;
+      status: string;
+    }>(
       `select kid, status from realm_keys where realm_id = $1 and scope_id = $2 and purpose = 'webhook_signing'`,
       [realmId, subscriptionId]
     );
@@ -114,8 +129,12 @@ describe('webhook secrets integration (real Postgres)', () => {
     const subscriptionId = randomUUID();
     const created = await secrets().create({ realmId, subscriptionId });
 
-    expect(await signatures(subscriptionId)).toEqual([expectedSignature(created.secret)]);
-    expect(await keyStatuses(subscriptionId)).toEqual({ [created.kid]: 'active' });
+    expect(await signatures(subscriptionId)).toEqual([
+      expectedSignature(created.secret),
+    ]);
+    expect(await keyStatuses(subscriptionId)).toEqual({
+      [created.kid]: 'active',
+    });
     // The stored row holds the secret sealed, never in the clear.
     const { rows } = await defined(database).pool.query<{ row: string }>(
       `select row_to_json(k)::text as row from realm_keys k where kid = $1`,
@@ -123,25 +142,36 @@ describe('webhook secrets integration (real Postgres)', () => {
     );
     expect(rows[0]?.row).not.toContain(created.secret.slice('whsec_'.length));
     // A second first secret is refused: the subscription already has one.
-    await expect(secrets().create({ realmId, subscriptionId })).rejects.toThrow();
+    await expect(
+      secrets().create({ realmId, subscriptionId })
+    ).rejects.toThrow();
   });
 
   it('signs with both secrets during an overlap, then with the new one alone', async () => {
     const subscriptionId = randomUUID();
     const first = await secrets().create({ realmId, subscriptionId });
-    const rotated = await secrets().rotate({ realmId, subscriptionId, overlap: true });
+    const rotated = await secrets().rotate({
+      realmId,
+      subscriptionId,
+      overlap: true,
+    });
 
     expect(rotated.kid).not.toBe(first.kid);
     expect(rotated.secret).not.toBe(first.secret);
     expect(rotated.retiredKids).toEqual([]);
     expect(await signatures(subscriptionId)).toEqual(
-      [expectedSignature(first.secret), expectedSignature(rotated.secret)].sort()
+      [
+        expectedSignature(first.secret),
+        expectedSignature(rotated.secret),
+      ].sort()
     );
 
     expect(await secrets().endOverlap({ realmId, subscriptionId })).toEqual({
       retiredKid: first.kid,
     });
-    expect(await signatures(subscriptionId)).toEqual([expectedSignature(rotated.secret)]);
+    expect(await signatures(subscriptionId)).toEqual([
+      expectedSignature(rotated.secret),
+    ]);
     expect(await keyStatuses(subscriptionId)).toEqual({
       [first.kid]: 'retired',
       [rotated.kid]: 'active',
@@ -153,8 +183,16 @@ describe('webhook secrets integration (real Postgres)', () => {
   it('ends an open overlap before a second rotation, so at most two secrets sign', async () => {
     const subscriptionId = randomUUID();
     const first = await secrets().create({ realmId, subscriptionId });
-    const second = await secrets().rotate({ realmId, subscriptionId, overlap: true });
-    const third = await secrets().rotate({ realmId, subscriptionId, overlap: true });
+    const second = await secrets().rotate({
+      realmId,
+      subscriptionId,
+      overlap: true,
+    });
+    const third = await secrets().rotate({
+      realmId,
+      subscriptionId,
+      overlap: true,
+    });
 
     expect(third.retiredKids).toEqual([first.kid]);
     expect(await signatures(subscriptionId)).toEqual(
@@ -165,22 +203,32 @@ describe('webhook secrets integration (real Postgres)', () => {
   it('replaces the secret at once when the rotation has no overlap', async () => {
     const subscriptionId = randomUUID();
     const first = await secrets().create({ realmId, subscriptionId });
-    const rotated = await secrets().rotate({ realmId, subscriptionId, overlap: false });
+    const rotated = await secrets().rotate({
+      realmId,
+      subscriptionId,
+      overlap: false,
+    });
 
     expect(rotated.retiredKids).toEqual([first.kid]);
-    expect(await signatures(subscriptionId)).toEqual([expectedSignature(rotated.secret)]);
+    expect(await signatures(subscriptionId)).toEqual([
+      expectedSignature(rotated.secret),
+    ]);
   });
 
   it("deletes every secret of the subscription and leaves another subscription's", async () => {
     const subscriptionId = randomUUID();
     const other = randomUUID();
     const first = await secrets().create({ realmId, subscriptionId });
-    const rotated = await secrets().rotate({ realmId, subscriptionId, overlap: true });
+    const rotated = await secrets().rotate({
+      realmId,
+      subscriptionId,
+      overlap: true,
+    });
     const kept = await secrets().create({ realmId, subscriptionId: other });
 
-    expect([...(await secrets().delete({ realmId, subscriptionId }))].sort()).toEqual(
-      [first.kid, rotated.kid].sort()
-    );
+    expect(
+      [...(await secrets().delete({ realmId, subscriptionId }))].sort()
+    ).toEqual([first.kid, rotated.kid].sort());
     expect(await keyStatuses(subscriptionId)).toEqual({});
     await expect(signatures(subscriptionId)).rejects.toThrow();
     expect(await signatures(other)).toEqual([expectedSignature(kept.secret)]);

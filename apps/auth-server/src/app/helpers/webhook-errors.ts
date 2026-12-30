@@ -32,7 +32,9 @@ export class WebhookDeliveryPendingError extends Error {
   readonly code = 'CONFLICT';
 
   constructor() {
-    super('The delivery has not finished: it is still being sent on its retry schedule');
+    super(
+      'The delivery has not finished: it is still being sent on its retry schedule'
+    );
     this.name = 'WebhookDeliveryPendingError';
   }
 }

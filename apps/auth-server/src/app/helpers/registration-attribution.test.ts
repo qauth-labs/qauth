@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The management-token check has its own tests (management-token.test.ts);
 // here it is a seam, so these tests keep exercising attribution alone.
-vi.mock('./management-token', () => ({ assertManagementToken: vi.fn(async () => undefined) }));
+vi.mock('./management-token', () => ({
+  assertManagementToken: vi.fn(async () => undefined),
+}));
 // The system client's id is read from the env (`systemClientId`): `system`.
 vi.mock('../../config/env', () => ({ env: {} }));
 
@@ -24,7 +26,10 @@ import { resolveRegistrationDeveloperId } from './registration-attribution';
 
 const DEVELOPER_ID = '11111111-1111-4111-8111-111111111111';
 /** The claims of the developer portal's token since #933, beside `sub`. */
-const PORTAL = { clientId: 'system', scope: 'qauth:developer:read qauth:developer:write' };
+const PORTAL = {
+  clientId: 'system',
+  scope: 'qauth:developer:read qauth:developer:write',
+};
 /** The realm the realm resolver (#486) decorated the request with. */
 const REALM = testRealm({ id: 'realm-attribution' });
 
@@ -52,7 +57,9 @@ describe('resolveRegistrationDeveloperId', () => {
     const fastify = makeFastify();
     const request = makeRequest();
 
-    await expect(resolveRegistrationDeveloperId(fastify, request)).resolves.toBeNull();
+    await expect(
+      resolveRegistrationDeveloperId(fastify, request)
+    ).resolves.toBeNull();
     // The verifier is never invoked, so an anonymous registration costs nothing
     // and cannot fail on a JWT path it never enters.
     expect(fastify.requireJwt).not.toHaveBeenCalled();
@@ -60,7 +67,10 @@ describe('resolveRegistrationDeveloperId', () => {
 
   it('attributes to the token subject when a developer token is presented', async () => {
     const fastify = makeFastify((request) => {
-      (request as { jwtPayload?: unknown }).jwtPayload = { sub: DEVELOPER_ID, ...PORTAL };
+      (request as { jwtPayload?: unknown }).jwtPayload = {
+        sub: DEVELOPER_ID,
+        ...PORTAL,
+      };
     });
 
     await expect(
@@ -73,7 +83,10 @@ describe('resolveRegistrationDeveloperId', () => {
     // `requireJwt`. Re-implementing verification here would let the two drift,
     // and this path would be the one nobody remembers to update.
     const fastify = makeFastify((request) => {
-      (request as { jwtPayload?: unknown }).jwtPayload = { sub: DEVELOPER_ID, ...PORTAL };
+      (request as { jwtPayload?: unknown }).jwtPayload = {
+        sub: DEVELOPER_ID,
+        ...PORTAL,
+      };
     });
     const request = makeRequest('Bearer dev.token');
 
@@ -92,7 +105,10 @@ describe('resolveRegistrationDeveloperId', () => {
     });
 
     await expect(
-      resolveRegistrationDeveloperId(fastify, makeRequest('Bearer forged.token'))
+      resolveRegistrationDeveloperId(
+        fastify,
+        makeRequest('Bearer forged.token')
+      )
     ).rejects.toThrow(JWTInvalidError);
   });
 
@@ -101,11 +117,16 @@ describe('resolveRegistrationDeveloperId', () => {
     // UUID column with a foreign key, so attributing to it would produce a row
     // with a dangling owner.
     const fastify = makeFastify((request) => {
-      (request as { jwtPayload?: unknown }).jwtPayload = { sub: 'some-client-id' };
+      (request as { jwtPayload?: unknown }).jwtPayload = {
+        sub: 'some-client-id',
+      };
     });
 
     await expect(
-      resolveRegistrationDeveloperId(fastify, makeRequest('Bearer machine.token'))
+      resolveRegistrationDeveloperId(
+        fastify,
+        makeRequest('Bearer machine.token')
+      )
     ).rejects.toThrow(JWTInvalidError);
   });
 
@@ -115,7 +136,10 @@ describe('resolveRegistrationDeveloperId', () => {
     });
 
     await expect(
-      resolveRegistrationDeveloperId(fastify, makeRequest('Bearer subless.token'))
+      resolveRegistrationDeveloperId(
+        fastify,
+        makeRequest('Bearer subless.token')
+      )
     ).rejects.toThrow(JWTInvalidError);
   });
   it('requires the developer-portal management token, not any token for the user', async () => {
@@ -133,7 +157,9 @@ describe('resolveRegistrationDeveloperId', () => {
     );
     const request = makeRequest('Bearer other-client.token');
 
-    await expect(resolveRegistrationDeveloperId(fastify, request)).rejects.toThrow(JWTInvalidError);
+    await expect(
+      resolveRegistrationDeveloperId(fastify, request)
+    ).rejects.toThrow(JWTInvalidError);
     // Checked against the request's realm (#487): a management token of another
     // realm does not attribute here.
     expect(assertManagementToken).toHaveBeenCalledWith(fastify, REALM, {
@@ -143,9 +169,17 @@ describe('resolveRegistrationDeveloperId', () => {
   });
 
   it('needs the developer write scope, as POST /api/clients does (#933)', async () => {
-    for (const scope of ['qauth:developer:read', 'openid', 'qauth:developer:writer']) {
+    for (const scope of [
+      'qauth:developer:read',
+      'openid',
+      'qauth:developer:writer',
+    ]) {
       const fastify = makeFastify((request) => {
-        (request as { jwtPayload?: unknown }).jwtPayload = { sub: DEVELOPER_ID, ...PORTAL, scope };
+        (request as { jwtPayload?: unknown }).jwtPayload = {
+          sub: DEVELOPER_ID,
+          ...PORTAL,
+          scope,
+        };
       });
       const refused = await resolveRegistrationDeveloperId(
         fastify,
@@ -155,14 +189,19 @@ describe('resolveRegistrationDeveloperId', () => {
         (error: unknown) => error
       );
       expect(refused, scope).toBeInstanceOf(ForbiddenError);
-      expect((refused as ForbiddenError).requiredScope, scope).toBe('qauth:developer:write');
+      expect((refused as ForbiddenError).requiredScope, scope).toBe(
+        'qauth:developer:write'
+      );
     }
   });
 
   it('takes a portal token of the release before #933, which names no scope, for this release', async () => {
     // REMOVE IN THE NEXT RELEASE, with `isPortalTokenBeforeScopes`.
     const before = makeFastify((request) => {
-      (request as { jwtPayload?: unknown }).jwtPayload = { sub: DEVELOPER_ID, clientId: 'system' };
+      (request as { jwtPayload?: unknown }).jwtPayload = {
+        sub: DEVELOPER_ID,
+        clientId: 'system',
+      };
     });
     await expect(
       resolveRegistrationDeveloperId(before, makeRequest('Bearer before.token'))
@@ -170,7 +209,10 @@ describe('resolveRegistrationDeveloperId', () => {
     // Only the system client's: another client's token without a scope is
     // refused, if the management-token check ever let one through.
     const other = makeFastify((request) => {
-      (request as { jwtPayload?: unknown }).jwtPayload = { sub: DEVELOPER_ID, clientId: 'app' };
+      (request as { jwtPayload?: unknown }).jwtPayload = {
+        sub: DEVELOPER_ID,
+        clientId: 'app',
+      };
     });
     await expect(
       resolveRegistrationDeveloperId(other, makeRequest('Bearer other.token'))
@@ -185,7 +227,10 @@ describe('resolveRegistrationDeveloperId', () => {
 
     // requireJwt's own refusal, unchanged.
     await expect(
-      resolveRegistrationDeveloperId(fastify, makeRequest('Bearer forged.token'))
+      resolveRegistrationDeveloperId(
+        fastify,
+        makeRequest('Bearer forged.token')
+      )
     ).rejects.toBe(forged);
     expect(assertManagementToken).not.toHaveBeenCalled();
   });

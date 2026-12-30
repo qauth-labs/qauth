@@ -21,7 +21,9 @@ import { isRegistrationStep } from '../screens/sign-up/steps';
 import { isWalletLink } from '../screens/wallet/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
-const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
+const startPageData = createServerOnlyFn((interactionId: string) =>
+  loadStartPage(interactionId)
+);
 const translator = createServerOnlyFn(requestTranslator);
 
 /**
@@ -56,18 +58,27 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                             ? translator().t('ceremony.profile.title')
                             : loaderData.interaction.step === APPROVAL_STEP
                               ? translator().t('ceremony.approval.title')
-                              : loaderData.interaction.step === ADMIN_ENROLMENT_STEP
-                                ? translator().t('ceremony.admin-enrolment.title')
-                                : loaderData.interaction.step === DEVICE_CODE_STEP
+                              : loaderData.interaction.step ===
+                                  ADMIN_ENROLMENT_STEP
+                                ? translator().t(
+                                    'ceremony.admin-enrolment.title'
+                                  )
+                                : loaderData.interaction.step ===
+                                    DEVICE_CODE_STEP
                                   ? translator().t('ceremony.device.code.title')
-                                  : loaderData.interaction.step === DEVICE_CONFIRM_STEP
-                                    ? translator().t('ceremony.device.confirm.title')
+                                  : loaderData.interaction.step ===
+                                      DEVICE_CONFIRM_STEP
+                                    ? translator().t(
+                                        'ceremony.device.confirm.title'
+                                      )
                                     : isRegistrationStep(loaderData.interaction)
                                       ? translator().t('ceremony.sign-up.title')
                                       : isResetStep(loaderData.interaction)
                                         ? translator().t('ceremony.reset.title')
                                         : isWalletLink(loaderData.interaction)
-                                          ? translator().t('ceremony.wallet.link.title')
+                                          ? translator().t(
+                                              'ceremony.wallet.link.title'
+                                            )
                                           : translator().t('ceremony.title'),
       },
     ],
@@ -114,13 +125,17 @@ function StartRoute() {
       locale={data.locale}
       locales={data.locales}
       traceId={data.traceId}
-      {...(data.challengeFrame === undefined ? {} : { challengeFrame: data.challengeFrame })}
+      {...(data.challengeFrame === undefined
+        ? {}
+        : { challengeFrame: data.challengeFrame })}
     />
   ) : (
     <CeremonyError
       kind={data.error}
       traceId={data.traceId}
-      {...(data.continueTo === undefined ? {} : { continueTo: data.continueTo })}
+      {...(data.continueTo === undefined
+        ? {}
+        : { continueTo: data.continueTo })}
     />
   );
 }

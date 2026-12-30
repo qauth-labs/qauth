@@ -20,7 +20,11 @@ export async function listClientRefreshFamiliesHandler({
   if (!token) return UNAUTHENTICATED;
   // Per-developer data: keep it out of any shared or proxy cache.
   setResponseHeader('Cache-Control', 'no-store');
-  return authServerClient.listClientRefreshFamilies(token, data.clientId, data.cursor);
+  return authServerClient.listClientRefreshFamilies(
+    token,
+    data.clientId,
+    data.cursor
+  );
 }
 
 export async function revokeClientRefreshFamilyHandler({
@@ -30,7 +34,11 @@ export async function revokeClientRefreshFamilyHandler({
 }): Promise<Result<null>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  return authServerClient.revokeClientRefreshFamily(token, data.clientId, data.familyId);
+  return authServerClient.revokeClientRefreshFamily(
+    token,
+    data.clientId,
+    data.familyId
+  );
 }
 
 export async function listClientSessionsHandler({
@@ -51,7 +59,11 @@ export async function endClientSessionHandler({
 }): Promise<Result<null>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  return authServerClient.endClientSession(token, data.clientId, data.sessionId);
+  return authServerClient.endClientSession(
+    token,
+    data.clientId,
+    data.sessionId
+  );
 }
 
 export async function revokeAllClientAccessHandler({
@@ -61,5 +73,9 @@ export async function revokeAllClientAccessHandler({
 }): Promise<Result<ClientAccessRevocation>> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
-  return authServerClient.revokeAllClientAccess(token, data.clientId, data.confirm);
+  return authServerClient.revokeAllClientAccess(
+    token,
+    data.clientId,
+    data.confirm
+  );
 }

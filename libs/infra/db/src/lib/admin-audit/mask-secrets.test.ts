@@ -32,19 +32,31 @@ describe('maskSecrets', () => {
   it('masks a whole secret subtree, and a secret that is null', () => {
     const masked = maskSecrets(
       {
-        before: { smtp: { host: 'mail.example.test', password: null }, signingKey: { d: 'x' } },
-        after: { smtp: { host: 'mail.example.test', password: 'p4ss' }, signingKey: { d: 'y' } },
+        before: {
+          smtp: { host: 'mail.example.test', password: null },
+          signingKey: { d: 'x' },
+        },
+        after: {
+          smtp: { host: 'mail.example.test', password: 'p4ss' },
+          signingKey: { d: 'y' },
+        },
       },
       { 'smtp.password': 'secret', signingKey: 'secret' }
     );
 
     expect(masked).toEqual({
       before: {
-        smtp: { host: 'mail.example.test', password: ADMIN_AUDIT_SECRET_MARKER },
+        smtp: {
+          host: 'mail.example.test',
+          password: ADMIN_AUDIT_SECRET_MARKER,
+        },
         signingKey: ADMIN_AUDIT_SECRET_MARKER,
       },
       after: {
-        smtp: { host: 'mail.example.test', password: ADMIN_AUDIT_SECRET_MARKER },
+        smtp: {
+          host: 'mail.example.test',
+          password: ADMIN_AUDIT_SECRET_MARKER,
+        },
         signingKey: ADMIN_AUDIT_SECRET_MARKER,
       },
     });
@@ -69,8 +81,14 @@ describe('maskSecrets', () => {
       before: null,
       after: {
         webhooks: [
-          { url: 'https://a.example.test/hook', secret: ADMIN_AUDIT_SECRET_MARKER },
-          { url: 'https://b.example.test/hook', secret: ADMIN_AUDIT_SECRET_MARKER },
+          {
+            url: 'https://a.example.test/hook',
+            secret: ADMIN_AUDIT_SECRET_MARKER,
+          },
+          {
+            url: 'https://b.example.test/hook',
+            secret: ADMIN_AUDIT_SECRET_MARKER,
+          },
         ],
         headers: {
           authorization: ADMIN_AUDIT_SECRET_MARKER,
@@ -88,7 +106,10 @@ describe('maskSecrets', () => {
     );
 
     expect(JSON.stringify(masked)).not.toContain('one-time-code');
-    expect(masked.after).toEqual({ userId: 'u-1', setupLink: ADMIN_AUDIT_SECRET_MARKER });
+    expect(masked.after).toEqual({
+      userId: 'u-1',
+      setupLink: ADMIN_AUDIT_SECRET_MARKER,
+    });
   });
 
   it('copies fields that are not annotated, and leaves the input unchanged', () => {
@@ -98,19 +119,31 @@ describe('maskSecrets', () => {
     };
     const copy = structuredClone(diff);
 
-    const masked = maskSecrets(diff, { secret: 'secret', 'missing.path': 'secret' });
+    const masked = maskSecrets(diff, {
+      secret: 'secret',
+      'missing.path': 'secret',
+    });
 
     expect(diff).toEqual(copy);
-    expect(masked.before?.['redirectUris']).toEqual(['https://app.example.test/cb']);
-    expect(masked.after?.['redirectUris']).toEqual(['https://app.example.test/cb2']);
+    expect(masked.before?.['redirectUris']).toEqual([
+      'https://app.example.test/cb',
+    ]);
+    expect(masked.after?.['redirectUris']).toEqual([
+      'https://app.example.test/cb2',
+    ]);
   });
 
   it('keeps a member named __proto__ as a member', () => {
     const before = JSON.parse('{"__proto__":{"token":"t"},"a":1}');
-    const masked = maskSecrets({ before, after: null }, { '__proto__.token': 'secret' });
+    const masked = maskSecrets(
+      { before, after: null },
+      { '__proto__.token': 'secret' }
+    );
 
     expect(Object.getPrototypeOf(masked.before)).toBe(Object.prototype);
-    expect(JSON.stringify(masked.before)).toBe('{"__proto__":{"token":"***"},"a":1}');
+    expect(JSON.stringify(masked.before)).toBe(
+      '{"__proto__":{"token":"***"},"a":1}'
+    );
   });
 
   it('refuses a member name where the diff holds an array, which would mask nothing', () => {
@@ -123,17 +156,25 @@ describe('maskSecrets', () => {
     // An index names one element.
     expect(
       maskSecrets(
-        { before: null, after: { webhooks: [{ secret: 'whsec_1' }, { secret: 'whsec_2' }] } },
+        {
+          before: null,
+          after: { webhooks: [{ secret: 'whsec_1' }, { secret: 'whsec_2' }] },
+        },
         { 'webhooks.1.secret': 'secret' }
       ).after
-    ).toEqual({ webhooks: [{ secret: 'whsec_1' }, { secret: ADMIN_AUDIT_SECRET_MARKER }] });
+    ).toEqual({
+      webhooks: [{ secret: 'whsec_1' }, { secret: ADMIN_AUDIT_SECRET_MARKER }],
+    });
   });
 
   it('lets a path through * meet an array that has no such field', () => {
     const masked = maskSecrets(
       {
         before: null,
-        after: { redirectUris: ['https://app.example.test/cb'], smtp: { token: 't-1' } },
+        after: {
+          redirectUris: ['https://app.example.test/cb'],
+          smtp: { token: 't-1' },
+        },
       },
       { '*.token': 'secret' }
     );
@@ -150,16 +191,22 @@ describe('maskSecrets', () => {
       { 'headers.*': 'secret' }
     );
 
-    expect(masked.after).toEqual({ headers: { 'x.api.key': ADMIN_AUDIT_SECRET_MARKER } });
+    expect(masked.after).toEqual({
+      headers: { 'x.api.key': ADMIN_AUDIT_SECRET_MARKER },
+    });
   });
 
   it('refuses a value that is not plain JSON instead of turning it into {}', () => {
     const after = { createdAt: new Date(0) } as unknown as JsonObject;
 
-    expect(() => maskSecrets({ before: null, after }, { '*.secret': 'secret' })).toThrow(TypeError);
+    expect(() =>
+      maskSecrets({ before: null, after }, { '*.secret': 'secret' })
+    ).toThrow(TypeError);
   });
 
   it('refuses an annotation path with an empty segment', () => {
-    expect(() => maskSecrets({ before: null, after: {} }, { 'a..b': 'secret' })).toThrow(TypeError);
+    expect(() =>
+      maskSecrets({ before: null, after: {} }, { 'a..b': 'secret' })
+    ).toThrow(TypeError);
   });
 });

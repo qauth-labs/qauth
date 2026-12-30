@@ -3,7 +3,11 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
-import { UI_ASSET_NAME, UI_ASSET_NAME_MAX_LENGTH, uiAsset } from '../../helpers/ui-assets';
+import {
+  UI_ASSET_NAME,
+  UI_ASSET_NAME_MAX_LENGTH,
+  uiAsset,
+} from '../../helpers/ui-assets';
 
 /**
  * THE SERVER-RENDERED PAGES' STYLESHEET AND FONTS (#472):

@@ -1,6 +1,14 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, CopyField, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
-import { useTranslator } from '@qauth-labs/ui/i18n';
+import {
+  Alert,
+  Button,
+  CopyField,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -14,9 +22,16 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { type AskedReview, useAskedReview } from '../../components/client-review';
+import {
+  type AskedReview,
+  useAskedReview,
+} from '../../components/client-review';
 import { httpsHref } from '../../components/clients';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   draftOf,
   patchOf,
@@ -66,14 +81,23 @@ const identityProvider = createServerOnlyFn(loadIdentityProvider);
  * change made since is refused, never overwritten. The client secret is
  * never shown.
  */
-export const Route = createFileRoute('/_signed-in/identity-providers_/$provider')({
+export const Route = createFileRoute(
+  '/_signed-in/identity-providers_/$provider'
+)({
   loader: ({ params }) => identityProvider(params.provider),
   shouldReload: false,
-  head: ({ matches }) => {
+  head: ({ matches, loaderData }) => {
     const translator = headTranslator(matches);
-    return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.providers.provider.title')) }],
-    };
+    const tab =
+      loaderData?.kind === 'shown'
+        ? tabName(translator.t, loaderData.tab)
+        : undefined;
+    const title = pageTitle(
+      translator,
+      translator.t('admin.providers.provider.title'),
+      tab
+    );
+    return { meta: [{ title }] };
   },
   component: IdentityProviderPage,
 });
@@ -89,19 +113,30 @@ function IdentityProviderPage() {
         {data.kind === 'shown' ? (
           <IdentityProviderScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="provider-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="provider-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="provider-heading"
               heading={t('admin.providers.not-found.heading')}
-              body={t('admin.providers.not-found.body', { realm: view.selected.name })}
+              body={t('admin.providers.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="provider-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="provider-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="provider-heading">
               {t('admin.providers.provider.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.providers.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.providers.refused')}
+            />
           </section>
         )}
       </div>
@@ -111,17 +146,18 @@ function IdentityProviderPage() {
 
 type ShownProvider = Extract<IdentityProviderView, { readonly kind: 'shown' }>;
 
-/** A tab's name. Each key is written out, so the catalog check reads it. */
-function useTabName(): (tab: ProviderTab) => string {
-  const { t } = useTranslator();
-  return (tab) => {
-    switch (tab) {
-      case 'settings':
-        return t('admin.providers.tab.settings');
-      case 'mappers':
-        return t('admin.providers.tab.mappers');
-    }
-  };
+/**
+ * A tab's name, on the tab and in the page's title. It takes `t` and is no
+ * hook, since a route's `head` runs outside the page's components. Each key is
+ * written out, so the catalog check reads it.
+ */
+function tabName(t: Translator['t'], tab: ProviderTab): string {
+  switch (tab) {
+    case 'settings':
+      return t('admin.providers.tab.settings');
+    case 'mappers':
+      return t('admin.providers.tab.mappers');
+  }
 }
 
 function IdentityProviderScreen({
@@ -132,7 +168,6 @@ function IdentityProviderScreen({
   readonly view: ConsoleView;
 }) {
   const { t } = useTranslator();
-  const tabName = useTabName();
   const { provider: held, realm } = data;
   return (
     <section aria-labelledby="provider-heading" className="flex flex-col gap-6">
@@ -155,7 +190,11 @@ function IdentityProviderScreen({
         {PROVIDER_TABS.map((tab) => (
           <a
             key={tab}
-            href={usersHref(view, providerPath(held.provider), tab === 'settings' ? {} : { tab })}
+            href={usersHref(
+              view,
+              providerPath(held.provider),
+              tab === 'settings' ? {} : { tab }
+            )}
             aria-current={tab === data.tab ? 'page' : undefined}
             className={
               tab === data.tab
@@ -163,12 +202,18 @@ function IdentityProviderScreen({
                 : 'text-primary-text underline-offset-4 hover:underline'
             }
           >
-            {tabName(tab)}
+            {tabName(t, tab)}
           </a>
         ))}
       </nav>
-      <section aria-label={tabName(data.tab)} data-tab={data.tab} className="flex flex-col gap-6">
-        {data.tab === 'settings' ? <ProviderSettings data={data} view={view} /> : null}
+      <section
+        aria-label={tabName(t, data.tab)}
+        data-tab={data.tab}
+        className="flex flex-col gap-6"
+      >
+        {data.tab === 'settings' ? (
+          <ProviderSettings data={data} view={view} />
+        ) : null}
         {data.tab === 'mappers' && data.mappers !== null ? (
           <ProviderMappersTab
             panel={data.mappers}
@@ -206,14 +251,22 @@ function ProviderDetails({
   const { oidc, icon } = held;
   const iconHref = icon?.kind === 'uploaded' ? httpsHref(icon.url) : undefined;
   return (
-    <section aria-labelledby="provider-details-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="provider-details-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="provider-details-heading">
         {t('admin.providers.details')}
       </Heading>
       <KeyValueList
         aria-labelledby="provider-details-heading"
         items={[
-          { key: 'type', label: t('admin.providers.field.type'), value: held.provider, mono: true },
+          {
+            key: 'type',
+            label: t('admin.providers.field.type'),
+            value: held.provider,
+            mono: true,
+          },
           {
             key: 'kind',
             label: t('admin.providers.field.kind'),
@@ -222,7 +275,11 @@ function ProviderDetails({
                 ? t('admin.providers.kind.oidc')
                 : t('admin.providers.kind.plugin'),
           },
-          { key: 'state', label: t('admin.providers.field.state'), value: state(held) },
+          {
+            key: 'state',
+            label: t('admin.providers.field.state'),
+            value: state(held),
+          },
           ...(held.plugin === null
             ? []
             : [
@@ -261,7 +318,9 @@ function ProviderDetails({
           {
             key: 'linked',
             label: t('admin.providers.field.linked'),
-            value: t('admin.providers.linked', { count: held.linkedCredentials }),
+            value: t('admin.providers.linked', {
+              count: held.linkedCredentials,
+            }),
           },
           {
             key: 'marksVerified',
@@ -292,7 +351,9 @@ function ProviderDetails({
           },
         ]}
       />
-      {oidc !== null && sendsSecret(oidc.token_endpoint_auth_method) && !oidc.clientSecretSet ? (
+      {oidc !== null &&
+      sendsSecret(oidc.token_endpoint_auth_method) &&
+      !oidc.clientSecretSet ? (
         <Alert variant="warning">{t('admin.providers.secret-missing')}</Alert>
       ) : null}
       {oidc?.token_endpoint_auth_method === 'private_key_jwt' ? (
@@ -308,7 +369,10 @@ function ProviderDetails({
         )
       ) : (
         <div data-redirect-uri className="flex flex-col gap-2">
-          <CopyField label={t('admin.providers.redirect-uri.label')} value={held.redirectUri} />
+          <CopyField
+            label={t('admin.providers.redirect-uri.label')}
+            value={held.redirectUri}
+          />
           <Text className="text-muted-foreground text-sm">
             {t('admin.providers.redirect-uri.help')}
           </Text>
@@ -354,7 +418,10 @@ function ProviderSettings({
   const pageHref = (done: IdentityProviderDone) =>
     usersHref(view, providerPath(held.provider), { done });
 
-  const reviewUpdate = async (draft: ProviderDraft, change: ReturnType<typeof patchOf>) => {
+  const reviewUpdate = async (
+    draft: ProviderDraft,
+    change: ReturnType<typeof patchOf>
+  ) => {
     setError(null);
     let patch = change.patch;
     if (change.needsSeal) {
@@ -407,7 +474,9 @@ function ProviderSettings({
     );
     reviewThen(
       {
-        heading: t('admin.providers.update.review', { provider: held.displayName }),
+        heading: t('admin.providers.update.review', {
+          provider: held.displayName,
+        }),
         note: change.unlinks
           ? t('admin.providers.unlink.body', { count: held.linkedCredentials })
           : t('admin.providers.update.effect'),
@@ -421,7 +490,9 @@ function ProviderSettings({
                   {
                     path: 'unlinkCredentials',
                     label: t('admin.providers.field.linked'),
-                    before: t('admin.providers.linked', { count: held.linkedCredentials }),
+                    before: t('admin.providers.linked', {
+                      count: held.linkedCredentials,
+                    }),
                     after: t('admin.providers.linked', { count: 0 }),
                     direction: 'neutral' as const,
                   },
@@ -442,7 +513,9 @@ function ProviderSettings({
         heading: on
           ? t('admin.providers.enable.review', { provider: held.displayName })
           : t('admin.providers.disable.review', { provider: held.displayName }),
-        note: on ? t('admin.providers.enable.effect') : t('admin.providers.disable.effect'),
+        note: on
+          ? t('admin.providers.enable.effect')
+          : t('admin.providers.disable.effect'),
         change: describedChange(
           on ? 'upstreamProviders.enable' : 'upstreamProviders.disable',
           { path, headers },
@@ -466,28 +539,39 @@ function ProviderSettings({
     setConfirming(false);
     reviewThen(
       {
-        heading: t('admin.providers.delete.review', { provider: held.displayName }),
-        note: t('admin.providers.delete.effect', { count: held.linkedCredentials }),
-        change: describedChange('upstreamProviders.delete', { path, headers }, security, [
-          {
-            path: 'provider',
-            label: t('admin.providers.field.type'),
-            before: held.provider,
-            after: null,
-            direction: 'tightening',
-          },
-          ...(held.linkedCredentials === 0
-            ? []
-            : [
-                {
-                  path: 'linkedCredentials',
-                  label: t('admin.providers.field.linked'),
-                  before: t('admin.providers.linked', { count: held.linkedCredentials }),
-                  after: null,
-                  direction: 'neutral' as const,
-                },
-              ]),
-        ]),
+        heading: t('admin.providers.delete.review', {
+          provider: held.displayName,
+        }),
+        note: t('admin.providers.delete.effect', {
+          count: held.linkedCredentials,
+        }),
+        change: describedChange(
+          'upstreamProviders.delete',
+          { path, headers },
+          security,
+          [
+            {
+              path: 'provider',
+              label: t('admin.providers.field.type'),
+              before: held.provider,
+              after: null,
+              direction: 'tightening',
+            },
+            ...(held.linkedCredentials === 0
+              ? []
+              : [
+                  {
+                    path: 'linkedCredentials',
+                    label: t('admin.providers.field.linked'),
+                    before: t('admin.providers.linked', {
+                      count: held.linkedCredentials,
+                    }),
+                    after: null,
+                    direction: 'neutral' as const,
+                  },
+                ]),
+          ]
+        ),
       },
       usersHref(view, '/identity-providers', { done: 'deleted' })
     );
@@ -498,7 +582,9 @@ function ProviderSettings({
       {gone ? (
         <Alert variant="warning">
           {t('admin.providers.moved')}{' '}
-          <a href={usersHref(view, providerPath(held.provider))}>{t('admin.users.moved-action')}</a>
+          <a href={usersHref(view, providerPath(held.provider))}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.providers.stale')}</Alert>
@@ -511,7 +597,8 @@ function ProviderSettings({
         locked={locked}
         onReview={(draft) => {
           const change = patchOf(held, draft);
-          if (Object.keys(change.patch).length === 0 && !change.needsSeal) return false;
+          if (Object.keys(change.patch).length === 0 && !change.needsSeal)
+            return false;
           void reviewUpdate(draft, change);
           return true;
         }}
@@ -520,27 +607,48 @@ function ProviderSettings({
         <ProviderTest view={view} realmId={realm.id} provider={held.provider} />
       ) : (
         <Text data-plugin-config>
-          {t('admin.providers.plugins.config', { plugin: held.plugin ?? held.provider })}
+          {t('admin.providers.plugins.config', {
+            plugin: held.plugin ?? held.provider,
+          })}
         </Text>
       )}
-      <section aria-labelledby="provider-switch-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="provider-switch-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="provider-switch-heading">
           {t('admin.providers.switch.heading')}
         </Heading>
         <Text>
-          {held.enabled ? t('admin.providers.disable.effect') : t('admin.providers.enable.effect')}
+          {held.enabled
+            ? t('admin.providers.disable.effect')
+            : t('admin.providers.enable.effect')}
         </Text>
         <div>
-          <Button type="button" variant="outline" disabled={locked} onClick={reviewSwitch}>
-            {held.enabled ? t('admin.providers.disable.open') : t('admin.providers.enable.open')}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={locked}
+            onClick={reviewSwitch}
+          >
+            {held.enabled
+              ? t('admin.providers.disable.open')
+              : t('admin.providers.enable.open')}
           </Button>
         </div>
       </section>
-      <section aria-labelledby="provider-delete-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="provider-delete-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="provider-delete-heading">
           {t('admin.providers.delete.heading')}
         </Heading>
-        <Text>{t('admin.providers.delete.effect', { count: held.linkedCredentials })}</Text>
+        <Text>
+          {t('admin.providers.delete.effect', {
+            count: held.linkedCredentials,
+          })}
+        </Text>
         <div>
           <Button
             type="button"
@@ -554,13 +662,19 @@ function ProviderSettings({
       </section>
       {confirming ? (
         <ConfirmDialog
-          title={t('admin.providers.delete.confirm-title', { provider: held.displayName })}
+          title={t('admin.providers.delete.confirm-title', {
+            provider: held.displayName,
+          })}
           phrase={held.provider}
           confirmLabel={t('admin.providers.delete.confirm')}
           onConfirm={reviewDelete}
           onCancel={() => setConfirming(false)}
         >
-          <p>{t('admin.providers.delete.effect', { count: held.linkedCredentials })}</p>
+          <p>
+            {t('admin.providers.delete.effect', {
+              count: held.linkedCredentials,
+            })}
+          </p>
         </ConfirmDialog>
       ) : null}
     </>
@@ -578,7 +692,9 @@ function ProviderDoneNotice({ done }: { readonly done: IdentityProviderDone }) {
     case 'enabled':
       return <ChangeOutcome>{t('admin.providers.done.enabled')}</ChangeOutcome>;
     case 'disabled':
-      return <ChangeOutcome>{t('admin.providers.done.disabled')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.providers.done.disabled')}</ChangeOutcome>
+      );
     case 'mapper-created':
       return <ChangeOutcome>{t('admin.mappers.done.created')}</ChangeOutcome>;
     case 'mapper-updated':

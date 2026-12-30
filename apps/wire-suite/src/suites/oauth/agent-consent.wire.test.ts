@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { type AuthorizationRequest, authorizationRequest } from '../../fixtures/authorization';
+import {
+  type AuthorizationRequest,
+  authorizationRequest,
+} from '../../fixtures/authorization';
 import { developerToken } from '../../fixtures/developer';
 import { signInAccount, type WireUser } from '../../fixtures/users';
 import { Browser } from '../../helpers/browser';
@@ -76,7 +79,10 @@ async function newAgent() {
 async function allow(
   { user, agent, browser }: Awaited<ReturnType<typeof newAgent>>,
   rememberConsent: boolean
-): Promise<{ consent: Record<string, unknown>; tokens: Record<string, unknown> }> {
+): Promise<{
+  consent: Record<string, unknown>;
+  tokens: Record<string, unknown>;
+}> {
   const request = authorizationRequest({
     client_id: agent,
     redirect_uri: REDIRECT_URI,
@@ -87,10 +93,10 @@ async function allow(
     rememberConsent,
   });
   const code = response.params.get('code');
-  if (!code) throw new Error(`the authorization returned no code: ${response.url.href}`);
-  const consent = response.steps.find((shown) => shown.step === STEPS.consent)?.params[
-    STEPS.consent
-  ];
+  if (!code)
+    throw new Error(`the authorization returned no code: ${response.url.href}`);
+  const consent = response.steps.find((shown) => shown.step === STEPS.consent)
+    ?.params[STEPS.consent];
   if (consent === undefined) {
     throw new Error(`no consent step was shown: ${response.pages.join(', ')}`);
   }

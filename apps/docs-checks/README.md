@@ -19,6 +19,11 @@ The checks that compare the docs with the code of the libraries (#1044):
   UI graph names that kit, the pinned delurio rejects each copy of the replay's fixture graph
   (`apps/ui-checks/fixtures/replay/graphs`) that breaks one UI rule, and every action a graph draws as dangerous carries the intent that holds
   it to a confirmation (#561);
+- the graph guide, `graphs/README.md`, does what it says: its example passes the graph checks and
+  fails as shown once its field is added, every command it names is a target, and the delurio it names
+  and links to is the pinned one (#570);
+- `CONTRIBUTING.md` and the pull request template have the same definition-of-done line for a flow or
+  a screen (#569, #570);
 - no project but the docs site and this one names a docs file in its Nx inputs, beyond the eight
   pages a project generates or checks itself, which `docs-inputs.test.ts` lists with the reason
   for each.

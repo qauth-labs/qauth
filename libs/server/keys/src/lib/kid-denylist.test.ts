@@ -175,7 +175,9 @@ describe('createKidDenylist (#551)', () => {
     denylist.add([{ realmId: REALM, kid: 'k1' }]);
     expect(denylist.revision()).toBe(revision + 1);
     expect(load).toHaveBeenCalledTimes(1);
-    expect(() => denylist.add([{ realmId: REALM, kid: '' }])).toThrow(TypeError);
+    expect(() => denylist.add([{ realmId: REALM, kid: '' }])).toThrow(
+      TypeError
+    );
   });
 
   it('goes stale past the bound when no read succeeds, and keeps what it knew', async () => {
@@ -250,7 +252,10 @@ describe('createKidDenylist (#551)', () => {
     const errors: unknown[] = [];
     const rows: DeniedKid[] = [];
     const load = vi.fn(async () => complete(rows));
-    const denylist = createKidDenylist({ load, onError: (error) => errors.push(error) });
+    const denylist = createKidDenylist({
+      load,
+      onError: (error) => errors.push(error),
+    });
     denylist.start();
     denylist.start();
     await vi.advanceTimersByTimeAsync(DEFAULT_KID_DENYLIST_REFRESH_INTERVAL_MS);
@@ -262,7 +267,9 @@ describe('createKidDenylist (#551)', () => {
     await vi.advanceTimersByTimeAsync(DEFAULT_KID_DENYLIST_REFRESH_INTERVAL_MS);
     expect(errors).toEqual([new Error('redis and database down')]);
     denylist.stop();
-    await vi.advanceTimersByTimeAsync(10 * DEFAULT_KID_DENYLIST_REFRESH_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(
+      10 * DEFAULT_KID_DENYLIST_REFRESH_INTERVAL_MS
+    );
     expect(load).toHaveBeenCalledTimes(3);
   });
 
@@ -274,7 +281,10 @@ describe('createKidDenylist (#551)', () => {
     [{ load: undefined }],
   ])('refuses the options %j', (overrides) => {
     expect(() =>
-      createKidDenylist({ load: async () => complete([]), ...overrides } as never)
+      createKidDenylist({
+        load: async () => complete([]),
+        ...overrides,
+      } as never)
     ).toThrow(TypeError);
   });
 });

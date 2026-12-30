@@ -62,7 +62,9 @@ type VerificationKey = Awaited<
  */
 
 /** Nothing resolved yet. Distinguished from "resolved to `undefined`". */
-let resolved: { readonly material: VerifierSigningMaterial | undefined } | undefined;
+let resolved:
+  | { readonly material: VerifierSigningMaterial | undefined }
+  | undefined;
 
 /** The public verifier variables: the chain and its anchors, never the key. */
 export type VerifierCertificateEnvLike = Omit<
@@ -87,17 +89,22 @@ export type VerifierCertificateEnvLike = Omit<
 export function resolveConfiguredVerifierSigningMaterial(
   federationEnv: VerifierCertificateEnvLike
 ): VerifierSigningMaterial | undefined {
-  const certificateChainPems = resolveVerifierCertificateChainPems(federationEnv);
+  const certificateChainPems =
+    resolveVerifierCertificateChainPems(federationEnv);
   const trustAnchorPems = resolveVerifierTrustAnchorPems(federationEnv);
 
-  if (certificateChainPems.length === 0 && trustAnchorPems.length === 0) return undefined;
+  if (certificateChainPems.length === 0 && trustAnchorPems.length === 0)
+    return undefined;
 
   // Every remaining rule — chain present, anchors present, chain anchored —
   // belongs to `createVerifierSigningMaterial`, which is where the X.509
   // questions are already answered for the two OTHER trust directions.
   // Restating any of them here would be a second rule set on a drift course
   // with the first.
-  return createVerifierSigningMaterial({ certificateChainPems, trustAnchorPems });
+  return createVerifierSigningMaterial({
+    certificateChainPems,
+    trustAnchorPems,
+  });
 }
 
 /**
@@ -122,7 +129,10 @@ export function assertStoredVerifierKeyMatchesChain(
   if (material === undefined) return [];
   const active = keys.filter((key) => key.status === 'active');
   const matching = active.filter((key) =>
-    verifierKeyMatchesLeaf(material, key.publicJwk as Readonly<Record<string, unknown>>)
+    verifierKeyMatchesLeaf(
+      material,
+      key.publicJwk as Readonly<Record<string, unknown>>
+    )
   );
   if (matching.length === 0) {
     throw new InvalidConfigurationError(

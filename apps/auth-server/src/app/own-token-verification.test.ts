@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * NO PRODUCTION CODE CHECKS ONE OF THE SERVER'S OWN TOKENS WITH THE CLASSICAL
@@ -35,6 +36,10 @@ import { describe, expect, it } from 'vitest';
  * pull request without the Nx cache, so a change elsewhere is still checked.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
 /**
@@ -48,7 +53,10 @@ const CLASSICAL_CHECKS = ['verifyAccessToken', 'verifyHybridAccessToken'];
  * Where those checks may be named: the classical verifier's own library, and
  * the JWT plugin that defines both and builds `verifyOwnAccessToken` on them.
  */
-const CLASSICAL_HOMES = ['libs/server/jwt/src/', 'libs/fastify/plugins/jwt/src/'];
+const CLASSICAL_HOMES = [
+  'libs/server/jwt/src/',
+  'libs/fastify/plugins/jwt/src/',
+];
 
 /**
  * The places that check a token the server issued, each of which must make
@@ -62,7 +70,13 @@ const OWN_TOKEN_CHECKS: Readonly<Record<string, number>> = {
   'apps/auth-server/src/app/helpers/admin-authority.ts': 1,
 };
 
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'out-tsc', 'coverage', 'tmp']);
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out-tsc',
+  'coverage',
+  'tmp',
+]);
 
 function productionSources(dir: string): string[] {
   const found: string[] = [];
@@ -83,18 +97,25 @@ function productionSources(dir: string): string[] {
 }
 
 /** `file:line` of every mention of `name` in a source, as an identifier or a string. */
-function mentionsIn(source: ts.SourceFile, file: string, name: string): string[] {
+function mentionsIn(
+  source: ts.SourceFile,
+  file: string,
+  name: string
+): string[] {
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
     const named =
-      ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) && node.text === name) ||
+      ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) &&
+        node.text === name) ||
       ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
         node.text === name);
     if (named) {
-      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      const { line } = source.getLineAndCharacterOfPosition(
+        node.getStart(source)
+      );
       found.push(`${file}:${line + 1}`);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return found;
@@ -105,14 +126,14 @@ function mentionsOf(path: string, name: string): string[] {
   // Only a file whose text holds the name can mention it: the rest are not
   // parsed, which keeps the scan of the workspace fast.
   if (!text.includes(name)) return [];
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(path, text).sourceFile;
   return mentionsIn(source, relative(WORKSPACE_ROOT, path), name);
 }
 
 /** Calls of `….jwtUtils.verifyOwnAccessToken(…)` in a source. */
 function ownCheckCalls(path: string): number {
   const text = readFileSync(path, 'utf8');
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(path, text).sourceFile;
   let calls = 0;
   const visit = (node: ts.Node): void => {
     if (
@@ -124,7 +145,7 @@ function ownCheckCalls(path: string): number {
     ) {
       calls += 1;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return calls;
@@ -153,35 +174,35 @@ describe('the server checks its own tokens with the own-token check only (#1187)
           const file = relative(WORKSPACE_ROOT, path);
           return !CLASSICAL_HOMES.some((home) => file.startsWith(home));
         })
-        .flatMap((path) => CLASSICAL_CHECKS.flatMap((name) => mentionsOf(path, name)));
+        .flatMap((path) =>
+          CLASSICAL_CHECKS.flatMap((name) => mentionsOf(path, name))
+        );
       expect(outside).toEqual([]);
     }
   );
 
   it('makes the own-token check at every place that checks a token the server issued', () => {
     const calls = Object.fromEntries(
-      Object.keys(OWN_TOKEN_CHECKS).map((file) => [file, ownCheckCalls(join(WORKSPACE_ROOT, file))])
+      Object.keys(OWN_TOKEN_CHECKS).map((file) => [
+        file,
+        ownCheckCalls(join(WORKSPACE_ROOT, file)),
+      ])
     );
     expect(calls).toEqual(OWN_TOKEN_CHECKS);
   });
 
   it('finds a classical call however it is spelled (the scan itself)', () => {
-    const probe = ts.createSourceFile(
+    const probe = compiler.createSourceFile(
       'probe.ts',
       [
         'await fastify.jwtUtils.verifyAccessToken(realm, token);',
         "await fastify.jwtUtils['verifyAccessToken'](realm, token);",
         'const { verifyAccessToken } = fastify.jwtUtils;',
         'await fastify.jwtUtils.verifyHybridAccessToken(realm, hybrid, { requirePqc: false });',
-      ].join('\n'),
-      ts.ScriptTarget.Latest,
-      true
-    );
-    expect(CLASSICAL_CHECKS.flatMap((name) => mentionsIn(probe, 'probe.ts', name))).toEqual([
-      'probe.ts:1',
-      'probe.ts:2',
-      'probe.ts:3',
-      'probe.ts:4',
-    ]);
+      ].join('\n')
+    ).sourceFile;
+    expect(
+      CLASSICAL_CHECKS.flatMap((name) => mentionsIn(probe, 'probe.ts', name))
+    ).toEqual(['probe.ts:1', 'probe.ts:2', 'probe.ts:3', 'probe.ts:4']);
   });
 });

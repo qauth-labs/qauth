@@ -11,8 +11,14 @@ import { z } from 'zod';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
-import { adminEnrolmentUrl, createAdminAccount } from '../../helpers/admin-administration';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  adminEnrolmentUrl,
+  createAdminAccount,
+} from '../../helpers/admin-administration';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { recordAdminSecurityChange } from '../../helpers/admin-security-change';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { passkeyAuthenticatorOf } from '../../helpers/new-factors';
@@ -27,7 +33,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
-import { cutSignInsAfterCommit, endEverySession } from '../users/account-endings';
+import { cutSignIns, endEverySession } from '../users/account-endings';
 import { contactAddressOf, readAccount } from '../users/accounts';
 import { deleteAccountOfRealm } from '../users/deletion';
 import { mailAfterCommit } from '../users/notice-mail';
@@ -92,7 +98,10 @@ const GRANT_PATH = `${GRANTS_PATH}/:grantId`;
 const ADMIN_LIST = 'admin.admins';
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const adminParams = z.object({ realmId: pathIdSchema, accountId: pathIdSchema });
+const adminParams = z.object({
+  realmId: pathIdSchema,
+  accountId: pathIdSchema,
+});
 const grantParams = z.object({
   realmId: pathIdSchema,
   accountId: pathIdSchema,
@@ -115,7 +124,9 @@ const noBody = (id: string) =>
     .optional()
     .meta({ id, description: 'No body, or an empty object.' });
 
-const adminPageSchema = pageSchema(adminAccountSchema).meta({ id: 'AdminAccountPage' });
+const adminPageSchema = pageSchema(adminAccountSchema).meta({
+  id: 'AdminAccountPage',
+});
 
 const common = {
   'x-qauth-stability': 'experimental' as const,
@@ -151,7 +162,8 @@ async function adminAfter(
   tx: ReturnType<typeof adminTransaction>
 ): Promise<AdminAccount> {
   const admin = await adminAccountById(fastify, realm, accountId, tx);
-  if (admin === undefined) throw new Error('The admin account holds no grant after the call');
+  if (admin === undefined)
+    throw new Error('The admin account holds no grant after the call');
   return admin;
 }
 
@@ -184,14 +196,19 @@ function adminOperations(fastify: FastifyInstance): AdminOperations {
 /** Register the admin account routes behind the admin pipeline. */
 export function adminAccountRoutes(fastify: FastifyInstance): void {
   const operations = adminOperations(fastify);
-  if (operations.listAdmins !== undefined) listRoute(fastify, operations.listAdmins);
-  if (operations.createAdmin !== undefined) createRoute(fastify, operations.createAdmin);
-  if (operations.deleteAdmin !== undefined) deleteRoute(fastify, operations.deleteAdmin);
+  if (operations.listAdmins !== undefined)
+    listRoute(fastify, operations.listAdmins);
+  if (operations.createAdmin !== undefined)
+    createRoute(fastify, operations.createAdmin);
+  if (operations.deleteAdmin !== undefined)
+    deleteRoute(fastify, operations.deleteAdmin);
   if (operations.updateAdminCredentials !== undefined) {
     credentialsRoute(fastify, operations.updateAdminCredentials);
   }
-  if (operations.createGrant !== undefined) grantRoute(fastify, operations.createGrant);
-  if (operations.deleteGrant !== undefined) revokeRoute(fastify, operations.deleteGrant);
+  if (operations.createGrant !== undefined)
+    grantRoute(fastify, operations.createGrant);
+  if (operations.deleteGrant !== undefined)
+    revokeRoute(fastify, operations.deleteGrant);
 }
 
 /** `admins.list`'s route. */
@@ -222,7 +239,10 @@ function listRoute(fastify: FastifyInstance, list: AdminOperation): void {
           list: ADMIN_LIST,
           limit,
           cursor,
-          position: (row: (typeof rows)[number]) => ({ at: row.createdAt, id: row.id }),
+          position: (row: (typeof rows)[number]) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: (row) => adminAccountOf(request.server, realm, row, tx),
         },
         async ({ limit: take, after }) =>
@@ -267,15 +287,24 @@ function createRoute(fastify: FastifyInstance, create: AdminOperation): void {
       const { repositories } = request.server;
       // The role and its target as the call was classified, and approved,
       // against: read again in the transaction the account is written in.
-      const state = await readAdminCreationState(request.server, realm, request.body, tx);
-      if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+      const state = await readAdminCreationState(
+        request.server,
+        realm,
+        request.body,
+        tx
+      );
+      if (
+        administrationStateVersion(state) !==
+        requestClassification(request).stateVersion
+      ) {
         throw new PreconditionFailedError({ operation: create.id });
       }
       // No admin gives more than it holds, read again as the grant is written.
       await refuseGrantBeyondGranter(request.server, caller, realm, state, tx);
       const createdAt = Date.now();
       const expiresAt =
-        createdAt + (request.body.expiresInMinutes ?? DEFAULT_ENROLMENT_MINUTES) * 60_000;
+        createdAt +
+        (request.body.expiresInMinutes ?? DEFAULT_ENROLMENT_MINUTES) * 60_000;
       // The break-glass CLI's enrol-admin writes the same rows.
       const created = await createAdminAccount(
         repositories,
@@ -292,7 +321,12 @@ function createRoute(fastify: FastifyInstance, create: AdminOperation): void {
         },
         tx
       );
-      const admin = await adminAfter(request.server, realm, created.accountId, tx);
+      const admin = await adminAfter(
+        request.server,
+        realm,
+        created.accountId,
+        tx
+      );
       // Never the link: it is the answer's alone.
       recordAdminChange(request, {
         change: {
@@ -312,9 +346,15 @@ function createRoute(fastify: FastifyInstance, create: AdminOperation): void {
       } as AdminChange);
       reply
         .code(201)
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/admins/${created.accountId}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/admins/${created.accountId}`
+        )
         .header('cache-control', 'no-store');
-      return { admin, enrolment: { url: created.url, expiresAt: rfc3339(expiresAt) } };
+      return {
+        admin,
+        enrolment: { url: created.url, expiresAt: rfc3339(expiresAt) },
+      };
     }
   );
 }
@@ -411,7 +451,10 @@ const PASSKEY_AUTHENTICATOR_DATA = webauthnCredentialDataSchema.pick({
 });
 
 /** `admins.credentials.update`'s route. */
-function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): void {
+function credentialsRoute(
+  fastify: FastifyInstance,
+  update: AdminOperation
+): void {
   const tasks = createBackgroundTasks(fastify);
   fastify.withTypeProvider<ZodTypeProvider>().post(
     CREDENTIALS_PATH,
@@ -448,18 +491,30 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         request.body,
         tx
       );
-      if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+      if (
+        administrationStateVersion(state) !==
+        requestClassification(request).stateVersion
+      ) {
         throw new PreconditionFailedError({ operation: update.id });
       }
       // Whoever replaces an admin's passkey can sign in as that admin.
-      await refuseCredentialsBeyondGranter(request.server, caller, realm, state.accountId, tx);
+      await refuseCredentialsBeyondGranter(
+        request.server,
+        caller,
+        realm,
+        state.accountId,
+        tx
+      );
       // Where the person is told, read before a credential that names it goes.
       const contactAddress = contactAddressOf(
         (await readAccount(request.server, realm.id, state.accountId, tx)).state
       );
       const actor = adminEventActor(caller);
       const events = { tx, ...account, actor };
-      const removed = new Map<string, { providerType: string; passkey: unknown }>();
+      const removed = new Map<
+        string,
+        { providerType: string; passkey: unknown }
+      >();
       for (const id of request.body.remove ?? []) {
         // Through `admin_credentials_remove` (migration 0096): only a
         // credential of an admin account of the realm.
@@ -469,14 +524,23 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
           id,
           tx
         );
-        if (row === undefined) throw new PreconditionFailedError({ operation: update.id });
-        removed.set(row.id, { providerType: row.providerType, passkey: row.passkey });
+        if (row === undefined)
+          throw new PreconditionFailedError({ operation: update.id });
+        removed.set(row.id, {
+          providerType: row.providerType,
+          passkey: row.passkey,
+        });
       }
       if (removed.size > 0) {
         for (const [credentialId, { providerType, passkey }] of removed) {
           // `admin_credentials_remove` removes nothing else.
-          if (providerType !== WEBAUTHN_PROVIDER_TYPE && providerType !== TOTP_PROVIDER_TYPE) {
-            throw new Error(`admin_credentials_remove removed a ${providerType} credential`);
+          if (
+            providerType !== WEBAUTHN_PROVIDER_TYPE &&
+            providerType !== TOTP_PROVIDER_TYPE
+          ) {
+            throw new Error(
+              `admin_credentials_remove removed a ${providerType} credential`
+            );
           }
           // The authenticator, as the account's own removal names it: the
           // SSF credential-change event is derived from it.
@@ -485,11 +549,17 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
             request,
             'urn:qauth:event:user.credential_removed:v1-rc.0',
             providerType === TOTP_PROVIDER_TYPE
-              ? { type: 'totp' as const, credentialId, authenticator: 'app' as const }
+              ? {
+                  type: 'totp' as const,
+                  credentialId,
+                  authenticator: 'app' as const,
+                }
               : {
                   type: 'passkey' as const,
                   credentialId,
-                  ...(data.success ? { authenticator: passkeyAuthenticatorOf(data.data) } : {}),
+                  ...(data.success
+                    ? { authenticator: passkeyAuthenticatorOf(data.data) }
+                    : {}),
                 },
             events
           );
@@ -499,7 +569,10 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
             realm,
             contactAddress,
             () => ({
-              template: providerType === TOTP_PROVIDER_TYPE ? 'totp_removed' : 'passkey_removed',
+              template:
+                providerType === TOTP_PROVIDER_TYPE
+                  ? 'totp_removed'
+                  : 'passkey_removed',
               by: 'admin',
             }),
             "the notice of an admin's removed credential was not sent"
@@ -508,7 +581,10 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       }
       // The codes go with a removed credential and with a new link. The next
       // sign-in shows a new set.
-      const codes = await repositories.userRecoveryCodes.deleteAdminSet(account, tx);
+      const codes = await repositories.userRecoveryCodes.deleteAdminSet(
+        account,
+        tx
+      );
       if (codes > 0) {
         await emitUserEvent(
           request,
@@ -521,7 +597,10 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
           tasks,
           realm,
           contactAddress,
-          () => ({ template: 'admin_account_change', change: 'recovery_codes_removed' }),
+          () => ({
+            template: 'admin_account_change',
+            change: 'recovery_codes_removed',
+          }),
           "the notice of an admin's removed recovery codes was not sent"
         );
       }
@@ -529,22 +608,27 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         // A credential an admin removes is one nobody trusts any longer: what
         // the account holds signed in ends, as on a user's account.
         const ended = await endEverySession(request, { ...account, tx }, actor);
-        cutSignInsAfterCommit(request, tasks, account, { actor, ended });
+        await cutSignIns(request, tasks, account, { actor, ended });
       } else if (codes > 0) {
         // A sign-in under way that took one of the codes binds nothing.
-        cutSignInsAfterCommit(request, tasks, account);
+        await cutSignIns(request, tasks, account);
       }
       let enrolment: { url: string; expiresAt: string } | undefined;
       if (request.body.enrolment !== undefined) {
         const createdAt = Date.now();
         const expiresAt =
           createdAt +
-          (request.body.enrolment.expiresInMinutes ?? DEFAULT_ENROLMENT_MINUTES) * 60_000;
+          (request.body.enrolment.expiresInMinutes ??
+            DEFAULT_ENROLMENT_MINUTES) *
+            60_000;
         const issued = await repositories.adminEnrolments.reissue(
           { realmId: realm.id, userId: state.accountId, createdAt, expiresAt },
           tx
         );
-        enrolment = { url: adminEnrolmentUrl(realm, issued.token), expiresAt: rfc3339(expiresAt) };
+        enrolment = {
+          url: adminEnrolmentUrl(realm, issued.token),
+          expiresAt: rfc3339(expiresAt),
+        };
       }
       // The two-admin rule's rule 3 (#521): the account cannot approve for
       // the next 7 days, whoever changed its credentials.
@@ -554,16 +638,30 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         'credentials',
         tx
       );
-      const admin = await adminAfter(request.server, realm, state.accountId, tx);
-      const credentials = state.credentials.map(({ id, type }) => ({ id, type }));
+      const admin = await adminAfter(
+        request.server,
+        realm,
+        state.accountId,
+        tx
+      );
+      const credentials = state.credentials.map(({ id, type }) => ({
+        id,
+        type,
+      }));
       recordAdminChange(request, {
         change: {
-          before: { accountId: state.accountId, credentials, recoveryCodes: state.recoveryCodes },
+          before: {
+            accountId: state.accountId,
+            credentials,
+            recoveryCodes: state.recoveryCodes,
+          },
           after: {
             accountId: state.accountId,
             credentials: credentials.filter(({ id }) => !removed.has(id)),
             recoveryCodes: false,
-            ...(enrolment === undefined ? {} : { enrolment: { expiresAt: enrolment.expiresAt } }),
+            ...(enrolment === undefined
+              ? {}
+              : { enrolment: { expiresAt: enrolment.expiresAt } }),
           },
         },
         annotations: {},
@@ -604,11 +702,20 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         request.body,
         tx
       );
-      if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+      if (
+        administrationStateVersion(state) !==
+        requestClassification(request).stateVersion
+      ) {
         throw new PreconditionFailedError({ operation: grant.id });
       }
       await refuseGrantBeyondGranter(request.server, caller, realm, state, tx);
-      await refuseFirstGrantBeyondGranter(request.server, caller, realm, state, tx);
+      await refuseFirstGrantBeyondGranter(
+        request.server,
+        caller,
+        realm,
+        state,
+        tx
+      );
       const row = await request.server.repositories.adminGrants.create(
         {
           userId: state.account.id,
@@ -619,7 +726,12 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
         },
         tx
       );
-      const admin = await adminAfter(request.server, realm, state.account.id, tx);
+      const admin = await adminAfter(
+        request.server,
+        realm,
+        state.account.id,
+        tx
+      );
       recordAdminChange(request, {
         change: {
           before: null,
@@ -636,7 +748,10 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
       } as AdminChange);
       reply
         .code(201)
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/admins/${state.account.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/admins/${state.account.id}`
+        )
         .header('cache-control', 'no-store');
       return admin;
     }
@@ -677,7 +792,10 @@ function revokeRoute(fastify: FastifyInstance, revoke: AdminOperation): void {
         request.params.grantId,
         tx
       );
-      if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+      if (
+        administrationStateVersion(state) !==
+        requestClassification(request).stateVersion
+      ) {
         throw new PreconditionFailedError({ operation: revoke.id });
       }
       if (state.grant !== null) {
@@ -699,7 +817,10 @@ function revokeRoute(fastify: FastifyInstance, revoke: AdminOperation): void {
           createdAt: rfc3339(state.grant.createdAt),
         };
         recordAdminChange(request, {
-          change: { before, after: { ...before, revokedAt: rfc3339(revoked.revokedAt) } },
+          change: {
+            before,
+            after: { ...before, revokedAt: rfc3339(revoked.revokedAt) },
+          },
           annotations: {},
         } as AdminChange);
       }

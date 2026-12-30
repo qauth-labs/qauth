@@ -29,7 +29,8 @@ import type { PresentedWalletLink } from './wallet-presentation';
  * nonce. The type keeps the nonce parameter so that every page passing it,
  * the upstream sign-in pages among them (#639), needs no change.
  */
-export const walletPageStyles: (cspNonce: string) => SafeHtml = () => uiStylesheetLink();
+export const walletPageStyles: (cspNonce: string) => SafeHtml = () =>
+  uiStylesheetLink();
 
 /**
  * Where a page rendered under the return route's URL asks for the Response
@@ -49,7 +50,8 @@ export const WALLET_LINK_CONFIRM =
   'Your wallet sent this credential. Link it only if it is yours: whoever holds it will be able to sign in to your account.';
 
 /** Where the confirmation page posts its answer. */
-export const WALLET_LINK_CONFIRM_PATH = '/interaction/v1-rc.0/wallet/link/confirm';
+export const WALLET_LINK_CONFIRM_PATH =
+  '/interaction/v1-rc.0/wallet/link/confirm';
 
 /** The most claims the confirmation page lists, and the longest text it shows for one value. */
 const SHOWN_CLAIMS = 20;
@@ -61,7 +63,8 @@ const SHOWN_TEXT_LENGTH = 200;
  * value is cut. {@link html} escapes it.
  */
 function shownText(value: unknown): string {
-  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+  const text =
+    typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
   const line = Array.from(
     text.slice(0, SHOWN_TEXT_LENGTH * 4).replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ')
   );
@@ -104,17 +107,28 @@ export function walletLinkConfirmPage(opts: {
           <div class="card">
             <h1>${WALLET_LINK_CONFIRM_TITLE}</h1>
             <p>${WALLET_LINK_CONFIRM}</p>
-            <p>Your account: <strong>${shownText(presented.accountIdentifier)}</strong></p>
+            <p>
+              Your account:
+              <strong>${shownText(presented.accountIdentifier)}</strong>
+            </p>
             <p>The credential:</p>
             <ul>
-              ${row('Issuer', presented.issuer)} ${row('Type', presented.credentialType)}
+              ${row('Issuer', presented.issuer)}
+              ${row('Type', presented.credentialType)}
               ${claims.slice(0, SHOWN_CLAIMS).map(([name, value]) => row(name, value))}
             </ul>
             ${more > 0 ? html`<p>And ${more} more.</p>` : ''}
             <form method="post" action="${WALLET_LINK_CONFIRM_PATH}">
               <input type="hidden" name="token" value="${token}" />
-              <button type="submit" name="decision" value="link">Link this credential</button>
-              <button type="submit" name="decision" value="cancel" class="secondary">
+              <button type="submit" name="decision" value="link">
+                Link this credential
+              </button>
+              <button
+                type="submit"
+                name="decision"
+                value="cancel"
+                class="secondary"
+              >
                 Don't link it
               </button>
             </form>
@@ -184,7 +198,8 @@ export function walletLinkedPage(opts: {
  * user back to where they started, because a new flow begun in the wrong
  * cookie jar is a trap — which is also why the page offers no "Try again".
  */
-export const WALLET_RETURN_REFUSAL_TITLE = 'Finish signing in where you started';
+export const WALLET_RETURN_REFUSAL_TITLE =
+  'Finish signing in where you started';
 export const WALLET_RETURN_REFUSAL =
   "This browser doesn't hold the sign-in you began, so it can't finish it here. If your wallet opened a different browser than the one you started in, that sign-in can't be completed — go back to where you started and try again, making sure your wallet returns you to the same browser.";
 
@@ -211,7 +226,10 @@ export const WALLET_CONTINUES =
  * control, and a browser with scripts disabled loses nothing that matters.
  * Nonced, so it runs under the page's CSP.
  */
-function scrubResponseCodeScript(scriptNonce: string, returnPath: string): SafeHtml {
+function scrubResponseCodeScript(
+  scriptNonce: string,
+  returnPath: string
+): SafeHtml {
   return html`<script nonce="${scriptNonce}">
     history.replaceState(null, '', ${safe(JSON.stringify(returnPath))});
   </script>`;
@@ -289,7 +307,13 @@ export function walletSignedInPage(opts: {
   returnPath: string;
   furtherStep?: boolean;
 }): string {
-  const { cspNonce, scriptNonce, continueTo, returnPath, furtherStep = false } = opts;
+  const {
+    cspNonce,
+    scriptNonce,
+    continueTo,
+    returnPath,
+    furtherStep = false,
+  } = opts;
   const title = furtherStep ? WALLET_CONTINUES_TITLE : WALLET_SIGNED_IN_TITLE;
 
   return render(
@@ -305,7 +329,9 @@ export function walletSignedInPage(opts: {
         <body>
           <div class="card">
             <h1>${title}</h1>
-            <p role="status">${furtherStep ? WALLET_CONTINUES : WALLET_SIGNED_IN}</p>
+            <p role="status">
+              ${furtherStep ? WALLET_CONTINUES : WALLET_SIGNED_IN}
+            </p>
             <a class="alt-action" href="${continueTo}">Continue here instead</a>
           </div>
           ${scrubResponseCodeScript(scriptNonce, returnPath)}

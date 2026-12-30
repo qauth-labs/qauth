@@ -33,14 +33,19 @@ interface VectorCase {
   input: {
     token: string;
     pqc_signature?: string;
-    jwks: { keys: { kty?: string; kid?: string; alg?: string; pub?: string }[] };
+    jwks: {
+      keys: { kty?: string; kid?: string; alg?: string; pub?: string }[];
+    };
   };
   expected: { valid: boolean; reason?: string };
 }
 
 const root = resolve(__dirname, '..', '..', '..', '..');
 const file = JSON.parse(
-  readFileSync(join(root, 'test-vectors', 'pqc', 'parallel-hybrid-jws.json'), 'utf8')
+  readFileSync(
+    join(root, 'test-vectors', 'pqc', 'parallel-hybrid-jws.json'),
+    'utf8'
+  )
 ) as { source: string; cases: VectorCase[] };
 
 /** The ML-DSA key the case's signed header names, as check (7) finds it. */
@@ -62,7 +67,9 @@ function signedAlgOf({ input }: VectorCase): MlDsaAlgorithm | undefined {
   return isMlDsaAlgorithm(alg) ? alg : undefined;
 }
 
-function mlDsaKeyOf(vector: VectorCase): VectorCase['input']['jwks']['keys'][number] | undefined {
+function mlDsaKeyOf(
+  vector: VectorCase
+): VectorCase['input']['jwks']['keys'][number] | undefined {
   const { input } = vector;
   const header = JSON.parse(
     Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
@@ -71,7 +78,10 @@ function mlDsaKeyOf(vector: VectorCase): VectorCase['input']['jwks']['keys'][num
   const alg = signedAlgOf(vector);
   if (alg === undefined) return undefined;
   const keys = input.jwks.keys.filter(
-    (key) => key.kty === 'AKP' && key.alg === alg && (kid === undefined || key.kid === kid)
+    (key) =>
+      key.kty === 'AKP' &&
+      key.alg === alg &&
+      (kid === undefined || key.kid === kid)
   );
   return keys.length === 1 ? keys[0] : undefined;
 }
@@ -88,9 +98,12 @@ function algOf(vector: VectorCase): MlDsaAlgorithm {
  * (`libs/core/crypto/src/scripts/export-parallel-hybrid-vectors.ts`), by kid.
  */
 const SEED_LABELS: Readonly<Record<string, string>> = {
-  'throwaway-test-parallel-hybrid-ml-dsa-65-1': 'parallel-hybrid ml-dsa-65 key 1',
-  'throwaway-test-parallel-hybrid-ml-dsa-65-2': 'parallel-hybrid ml-dsa-65 key 2',
-  'throwaway-test-parallel-hybrid-ml-dsa-87-1': 'parallel-hybrid ml-dsa-87 key 1',
+  'throwaway-test-parallel-hybrid-ml-dsa-65-1':
+    'parallel-hybrid ml-dsa-65 key 1',
+  'throwaway-test-parallel-hybrid-ml-dsa-65-2':
+    'parallel-hybrid ml-dsa-65 key 2',
+  'throwaway-test-parallel-hybrid-ml-dsa-87-1':
+    'parallel-hybrid ml-dsa-87 key 1',
 };
 
 /** A 32-byte seed: SHA-256 of a label that says it is a throwaway test key, as the generator makes it. */
@@ -118,7 +131,9 @@ const suite = isNativeAddonAvailable() ? describe : describe.skip;
 describe('the vectors the native cross-check reads', () => {
   it('include valid cases and pqc-signature failures, of both parameter sets', () => {
     expect(signatureCases.some((c) => c.expected.valid)).toBe(true);
-    expect(signatureCases.some((c) => c.expected.reason === 'pqc-signature')).toBe(true);
+    expect(
+      signatureCases.some((c) => c.expected.reason === 'pqc-signature')
+    ).toBe(true);
     for (const alg of ['ML-DSA-65', 'ML-DSA-87'] as const) {
       const ofAlg = signatureCases.filter((c) => algOf(c) === alg);
       expect(
@@ -133,7 +148,9 @@ describe('the vectors the native cross-check reads', () => {
   });
 
   it('record this cross-check in the file (#1200)', () => {
-    expect(file.source).toContain('The native backend (libs/core/crypto-native)');
+    expect(file.source).toContain(
+      'The native backend (libs/core/crypto-native)'
+    );
   });
 
   it("derive each valid case's key from the seed the generator derived it from", () => {
@@ -143,7 +160,9 @@ describe('the vectors the native cross-check reads', () => {
       const label = SEED_LABELS[published?.kid ?? ''];
       expect(label, vector.id).toBeDefined();
       const noble = nobleOf(algOf(vector));
-      const derived = deriveMlDsaPublicKey(noble.importKey(seedOf(label ?? ''), 'private'));
+      const derived = deriveMlDsaPublicKey(
+        noble.importKey(seedOf(label ?? ''), 'private')
+      );
       expect(noble.exportKey(derived), vector.id).toBe(published?.pub);
     }
   });
@@ -155,20 +174,25 @@ const validCases = signatureCases.filter((c) => c.expected.valid);
 /** The noble backend of `alg`, the one that signed the vectors. */
 const nobleOf = (alg: MlDsaAlgorithm) => getSignatureBackend(alg, [alg]);
 
-suite('pqc/parallel-hybrid-jws vectors under the native ML-DSA backends', () => {
-  it.each(signatureCases)('$id', (vector) => {
-    const native = NATIVE_ML_DSA_BACKENDS[algOf(vector)];
-    const key = native.importKey(publicKeyOf(vector) ?? '', 'public');
-    const check = () =>
-      native.verify(
-        key,
-        extractJwsSigningInput(vector.input.token),
-        new Uint8Array(Buffer.from(vector.input.pqc_signature ?? '', 'base64url'))
-      );
-    if (vector.expected.valid) expect(check).not.toThrow();
-    else expect(check).toThrow();
-  });
-});
+suite(
+  'pqc/parallel-hybrid-jws vectors under the native ML-DSA backends',
+  () => {
+    it.each(signatureCases)('$id', (vector) => {
+      const native = NATIVE_ML_DSA_BACKENDS[algOf(vector)];
+      const key = native.importKey(publicKeyOf(vector) ?? '', 'public');
+      const check = () =>
+        native.verify(
+          key,
+          extractJwsSigningInput(vector.input.token),
+          new Uint8Array(
+            Buffer.from(vector.input.pqc_signature ?? '', 'base64url')
+          )
+        );
+      if (vector.expected.valid) expect(check).not.toThrow();
+      else expect(check).toThrow();
+    });
+  }
+);
 
 suite(
   'pqc/parallel-hybrid-jws vectors signed by the native backend, verified by the noble backend',
@@ -182,18 +206,29 @@ suite(
       const native = NATIVE_ML_DSA_BACKENDS[algOf(vector)];
       const noble = nobleOf(algOf(vector));
 
-      const signature = native.sign(native.importKey(seedOf(label), 'private'), message);
+      const signature = native.sign(
+        native.importKey(seedOf(label), 'private'),
+        message
+      );
 
       // The published key is the noble backend's derivation of the same seed:
       // it verifies only if both backends make one key of it.
       expect(() =>
-        noble.verify(noble.importKey(published.pub ?? '', 'public'), message, signature)
+        noble.verify(
+          noble.importKey(published.pub ?? '', 'public'),
+          message,
+          signature
+        )
       ).not.toThrow();
       // And the signature is bound to the input.
       const altered = Uint8Array.from(message);
       altered[0] = (altered[0] ?? 0) ^ 1;
       expect(() =>
-        noble.verify(noble.importKey(published.pub ?? '', 'public'), altered, signature)
+        noble.verify(
+          noble.importKey(published.pub ?? '', 'public'),
+          altered,
+          signature
+        )
       ).toThrow();
     });
   }

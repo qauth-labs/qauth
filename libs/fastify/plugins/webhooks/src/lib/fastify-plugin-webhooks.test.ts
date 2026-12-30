@@ -25,7 +25,10 @@ async function build(options: { egress?: boolean } = {}) {
   const subscriptions = {
     listDestinations: vi.fn(async () => [SUBSCRIPTION]),
     findForDelivery: vi.fn(async () => undefined),
-    recordFinished: vi.fn(async () => ({ disabled: false, consecutiveFailures: 0 })),
+    recordFinished: vi.fn(async () => ({
+      disabled: false,
+      consecutiveFailures: 0,
+    })),
   };
   if (options.egress !== false) {
     await app.register(
@@ -37,7 +40,10 @@ async function build(options: { egress?: boolean } = {}) {
       )
     );
   }
-  await app.register(webhooksPlugin, { subscriptions, disableAfterFailures: 4 });
+  await app.register(webhooksPlugin, {
+    subscriptions,
+    disableAfterFailures: 4,
+  });
   await app.ready();
   return { app, subscriptions };
 }
@@ -49,7 +55,11 @@ describe('webhooksPlugin (#538)', () => {
     const route = app.webhooks.deliveryRoute;
     expect(route.kind).toBe(WEBHOOK_DELIVERY_KIND);
     expect(await route.destinations()).toEqual([
-      { id: SUBSCRIPTION.id, realmId: SUBSCRIPTION.realmId, categories: ['user'] },
+      {
+        id: SUBSCRIPTION.id,
+        realmId: SUBSCRIPTION.realmId,
+        categories: ['user'],
+      },
     ]);
     await route.finished?.(
       {

@@ -113,28 +113,30 @@ export const FAMILY_DOCUMENT_INFO: Readonly<
 });
 
 /** The server entry of each family's document. */
-const FAMILY_SERVERS: Readonly<Record<ApiFamily, { url: string; description: string }>> =
-  Object.freeze({
-    admin: {
-      url: '/',
-      description:
-        "The admin listener, at ADMIN_API_BASE_URL. A proof's `htu` is that URL followed by the request's path.",
-    },
-    account: {
-      url: '/',
-      description:
-        "The auth server's origin for the realm, the issuer's. A caller's backend calls it server to server.",
-    },
-    developer: {
-      url: '/',
-      description:
-        "The auth server's origin for the realm, the issuer's. A caller's backend calls it server to server.",
-    },
-  });
+const FAMILY_SERVERS: Readonly<
+  Record<ApiFamily, { url: string; description: string }>
+> = Object.freeze({
+  admin: {
+    url: '/',
+    description:
+      "The admin listener, at ADMIN_API_BASE_URL. A proof's `htu` is that URL followed by the request's path.",
+  },
+  account: {
+    url: '/',
+    description:
+      "The auth server's origin for the realm, the issuer's. A caller's backend calls it server to server.",
+  },
+  developer: {
+    url: '/',
+    description:
+      "The auth server's origin for the realm, the issuer's. A caller's backend calls it server to server.",
+  },
+});
 
 /** The security schemes each family's document defines: the ones its operations take. */
 function familySecuritySchemes(family: ApiFamily): Record<string, unknown> {
-  if (family === 'admin') return { [DPOP_SECURITY_SCHEME]: { ...ADMIN_DPOP_SCHEME } };
+  if (family === 'admin')
+    return { [DPOP_SECURITY_SCHEME]: { ...ADMIN_DPOP_SCHEME } };
   return {
     [BEARER_SECURITY_SCHEME]: {
       type: 'http',
@@ -151,11 +153,23 @@ function familySecuritySchemes(family: ApiFamily): Record<string, unknown> {
 }
 
 /** The HTTP methods an OpenAPI path item holds operations under. */
-const OPERATION_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const OPERATION_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+];
 
 /** Whether `path` is an operation path of `family`: under its prefix, not its own document. */
 function isFamilyOperationPath(path: string, family: ApiFamily): boolean {
-  return path.startsWith(`${API_FAMILY_PREFIXES[family]}/`) && path !== familyDocumentPath(family);
+  return (
+    path.startsWith(`${API_FAMILY_PREFIXES[family]}/`) &&
+    path !== familyDocumentPath(family)
+  );
 }
 
 /**
@@ -173,7 +187,10 @@ function isFamilyOperationPath(path: string, family: ApiFamily): boolean {
  * Deterministic: the same source gives the same document, key for key. Never
  * changes `source`.
  */
-export function familyDocument(source: OpenApiDocument, family: ApiFamily): OpenApiDocument {
+export function familyDocument(
+  source: OpenApiDocument,
+  family: ApiFamily
+): OpenApiDocument {
   const paths: Record<string, Record<string, unknown>> = {};
   const usedTags = new Set<string>();
   for (const [path, item] of Object.entries(source.paths ?? {})) {
@@ -182,7 +199,8 @@ export function familyDocument(source: OpenApiDocument, family: ApiFamily): Open
     paths[path] = copy;
     for (const method of OPERATION_METHODS) {
       const tags = (copy[method] as { tags?: unknown } | undefined)?.tags;
-      if (Array.isArray(tags)) for (const tag of tags) usedTags.add(String(tag));
+      if (Array.isArray(tags))
+        for (const tag of tags) usedTags.add(String(tag));
     }
   }
   const tags = (source.tags ?? [])
@@ -191,7 +209,10 @@ export function familyDocument(source: OpenApiDocument, family: ApiFamily): Open
 
   const document: OpenApiDocument = {
     openapi: source.openapi ?? '3.1.0',
-    info: { ...FAMILY_DOCUMENT_INFO[family], version: familyContractVersion(family) },
+    info: {
+      ...FAMILY_DOCUMENT_INFO[family],
+      version: familyContractVersion(family),
+    },
     servers: [{ ...FAMILY_SERVERS[family] }],
     ...(tags.length > 0 ? { tags } : {}),
     paths,

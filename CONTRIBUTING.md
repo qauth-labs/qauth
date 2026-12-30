@@ -69,8 +69,9 @@ pnpm format:check
 
 `lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` checks that every package.json declares
 what its project's shipped source imports, and nothing more (`scripts/dependency-checks`); Oxfmt
-formats with `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
-except on the docs site, where it runs `astro check`.
+formats with `.oxfmtrc.json`. `typecheck` runs `tsc`, the native compiler of TypeScript 7, which is
+the only TypeScript in the workspace; on the docs site it also reads the `.astro` files, through
+Astro's content mapper. Point your editor at the workspace's version.
 
 Oxlint runs the `correctness` category of its listed plugins as errors, and rules that read types, through
 `oxlint-tsgolint`. A rule of the category that is off is named in `.oxlintrc.json` with its reason.
@@ -118,6 +119,24 @@ Keep changes aligned with the principles in [`AGENTS.md`](./AGENTS.md):
 - **API first** — design routes and schemas before implementation.
 - **Modular first** — respect the Nx `apps/` + `libs/` boundaries.
 
+## Flows and screens are graphs
+
+Every QAuth flow and screen is written as a graph in [`graphs/`](./graphs/README.md)
+([ADR-021](./docs/adr/021-flows-and-ui-as-semantic-graphs.md)). The graph is the specification, and
+the code implements it.
+
+**The rule: change the graph first, then the code, in the same pull request.** A pull request that
+adds or changes a flow or a screen does not merge without its graph. Run
+`pnpm nx run graphs:verify` before you commit. The [guide](./graphs/README.md#writing-a-graph) has the
+order of work, an example to try and the commands.
+
+**For issue writers:** an issue that adds or changes a flow or a screen has this line, the definition
+of done, among its acceptance criteria. Copy it as it is; the pull request template has it too.
+
+```markdown
+- [ ] Graph (CI): the graph of every flow or screen this change adds or alters is in graphs/ in the same pull request, and the graph checks pass.
+```
+
 ## Commits
 
 We use [Conventional Commits](https://www.conventionalcommits.org/), enforced by
@@ -157,8 +176,10 @@ branch first, or run the same command afterwards.
   A pull request into another branch reports `ci-ok (not into main)` instead, unless it is in a
   stack that ends at `main`. When you point a pull request at `main` yourself, also one you took
   out of a stack, push to it, or close and reopen it, to run CI against `main`.
-- Your commits need no signature. Maintainers merge under the same rules, without the
-  administrator bypass: a rule that no pull request can meet is changed, not bypassed.
+- Your commits need no signature. Maintainers merge under the same rules. An owner of the
+  organization can also merge a pull request without a green `ci-ok`, such as while CI is still
+  running. That is a decision about that one pull request: a rule that no pull request can meet is
+  changed, not bypassed.
 - A pull request that changes prose alone skips the unit suite, the image smoke tests, the wire
   suite and the stable-surface check; the docs checks still run. What counts as prose is a list in
   `scripts/ci-gate/lib.mjs`: the Markdown at the root and in `docs/`, the docs site's pages and the
@@ -195,11 +216,15 @@ branch first, or run the same command afterwards.
   (without the commit, whose hash changes with every push), and say why in the PR.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.
-- The pull request template lists three checks. Tick each one that applies: a stable route
+- The pull request template lists four checks. Tick each one that applies: a stable route
   added or changed, with its wire test (below); an event type added, and registered
   ([`libs/shared/events`](./libs/shared/events/README.md#adding-an-event-type)); a migration
   added, and non-destructive (it drops or renames no table or column, narrows no column type
-  and deletes no rows, [ADR-018 §5](./docs/adr/018-1-0-scope-and-stability.md)).
+  and deletes no rows, [ADR-018 §5](./docs/adr/018-1-0-scope-and-stability.md)); a flow or a screen
+  added or changed, with its graph. CI fails when an API operation or a page has no entry in
+  `graphs/claims.yaml`, and when code a graph cites changed and the graph did not. Where the graph is
+  still right, the description says why: `Graph: unchanged — <reason>`
+  ([`graphs`](./graphs/README.md#claims)).
 
 ## How the wire suite grows
 

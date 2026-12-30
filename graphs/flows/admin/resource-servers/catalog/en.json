@@ -7,7 +7,7 @@
   "ResourceServers.approvalOn": "A resource server a developer registers waits here until an admin approves it.",
   "ResourceServers.approvalOff": "A resource server a developer registers is in force at once: this realm does not ask an admin to approve it.",
   "ResourceServers.approvalUnknown": "The console could not read whether this realm asks an admin to approve a developer's new resource server.",
-  "ResourceServers.approvalChange": "Change the approval setting",
+  "ResourceServers.approvalChange": "Change resource server approval",
   "ResourceServers.queueHeading": "Waiting for approval",
   "ResourceServers.queueEmpty": "No resource server waits for approval.",
   "ResourceServers.queueBody": "{count, plural, one {# resource server waits} other {# resource servers wait}} for an admin. The scopes of one are granted to no one until it is approved.",

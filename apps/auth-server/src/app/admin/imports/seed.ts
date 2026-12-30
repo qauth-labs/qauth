@@ -144,7 +144,10 @@ export function vouchableClients(
   if (mode !== 'rotate') return [];
   return clients
     .map((entry) => entry.client_id)
-    .filter((clientId) => state.unmanagedClients.get(clientId) === NOT_PROVISIONED_REASON);
+    .filter(
+      (clientId) =>
+        state.unmanagedClients.get(clientId) === NOT_PROVISIONED_REASON
+    );
 }
 
 /** `state` with the clients `vouched` among those the operator manages. */
@@ -169,7 +172,9 @@ export function selectSeedClients(
   clients: readonly RealmFileClient[],
   mode: SeedMode
 ): SeedSelection {
-  const managed = new Map(state.clients.map((entry) => [entry.client_id, entry] as const));
+  const managed = new Map(
+    state.clients.map((entry) => [entry.client_id, entry] as const)
+  );
   const created: RealmFileClient[] = [];
   const converged: RealmFileClient[] = [];
   const skipped: string[] = [];
@@ -185,7 +190,11 @@ export function selectSeedClients(
     } else if (mode === 'create') {
       skipped.push(clientId);
     } else if (stored === undefined) {
-      refused.push({ clientId, kind: 'unmanaged', reason: unmanaged as string });
+      refused.push({
+        clientId,
+        kind: 'unmanaged',
+        reason: unmanaged as string,
+      });
     } else if (
       stored.client_credentials_scopes !== undefined &&
       entry.client_credentials_scopes === undefined
@@ -193,13 +202,18 @@ export function selectSeedClients(
       refused.push({
         clientId,
         kind: 'client_credentials_scopes_dropped',
-        reason: 'the client limits client_credentials_scopes, and the entry does not',
+        reason:
+          'the client limits client_credentials_scopes, and the entry does not',
       });
-    } else if (stored.sign_in_policy !== undefined && entry.sign_in_policy === undefined) {
+    } else if (
+      stored.sign_in_policy !== undefined &&
+      entry.sign_in_policy === undefined
+    ) {
       refused.push({
         clientId,
         kind: 'sign_in_policy_dropped',
-        reason: 'the client has a sign_in_policy of its own, and the entry does not',
+        reason:
+          'the client has a sign_in_policy of its own, and the entry does not',
       });
     } else {
       converged.push(entry);
@@ -219,7 +233,10 @@ export function selectSeedClients(
  * entries `selection` plans. The import does not plan the other sections;
  * the run applies them beside it.
  */
-export function seedPlanFile(file: RealmFile, selection: SeedSelection): RealmFile {
+export function seedPlanFile(
+  file: RealmFile,
+  selection: SeedSelection
+): RealmFile {
   return {
     format: file.format,
     realm: file.realm,
@@ -242,8 +259,12 @@ export function retiredSecretClients(
   mode: SeedMode
 ): string[] {
   if (mode !== 'sync') return [];
-  const stored = new Map(state.clients.map((entry) => [entry.client_id, entry] as const));
-  const listed = new Map(clients.map((entry) => [entry.client_id, entry] as const));
+  const stored = new Map(
+    state.clients.map((entry) => [entry.client_id, entry] as const)
+  );
+  const listed = new Map(
+    clients.map((entry) => [entry.client_id, entry] as const)
+  );
   return selection.converged.filter((clientId) => {
     const was = stored.get(clientId);
     const now = listed.get(clientId);
@@ -306,7 +327,10 @@ export interface SeedResult {
   /** The secret of each client created that authenticates with one, in the plan's order. */
   readonly createdClientSecrets: readonly CreatedClientSecret[];
   /** The clients created that authenticate without a secret, with how they do. */
-  readonly createdWithoutSecret: readonly { clientId: string; authenticatesWith: string }[];
+  readonly createdWithoutSecret: readonly {
+    clientId: string;
+    authenticatesWith: string;
+  }[];
   /** `--rotate`: each converged client, with its new secret when it authenticates with one. */
   readonly rotated: readonly RotatedClient[];
   readonly firstPartyChanges: readonly FirstPartyChange[];
@@ -342,7 +366,8 @@ export class SeedPoliciesNotStoredError extends Error {
 }
 
 /** What a run reads and writes through: the seed process's plugins. */
-export type SeedServer = ImportStateServer & Pick<FastifyInstance, 'db' | 'passwordHasher'>;
+export type SeedServer = ImportStateServer &
+  Pick<FastifyInstance, 'db' | 'passwordHasher'>;
 
 /** The realm the file names does not exist. */
 export class SeedRealmNotFoundError extends Error {
@@ -361,11 +386,16 @@ type AdminAuditEntry = Parameters<
 >[1];
 
 /** A JSON object, as a diff holds it. */
-type JsonObject = NonNullable<NonNullable<AdminAuditEntry['diff']>['change']['after']>;
+type JsonObject = NonNullable<
+  NonNullable<AdminAuditEntry['diff']>['change']['after']
+>;
 
 /** Whether an entry of another section changed the realm. */
-function sectionsChanged(result: Pick<SeedResult, 'cimdGrants' | 'resources' | 'systemClient'>) {
-  const changed = (status: string) => status === 'created' || status === 'updated';
+function sectionsChanged(
+  result: Pick<SeedResult, 'cimdGrants' | 'resources' | 'systemClient'>
+) {
+  const changed = (status: string) =>
+    status === 'created' || status === 'updated';
   return (
     result.cimdGrants.some((grant) => changed(grant.status)) ||
     result.resources.some((resource) => changed(resource.status)) ||
@@ -386,14 +416,17 @@ export function seedClassification(result: SeedResult): {
   operationClass: AdminAuditEntry['operationClass'];
   effects: string[];
 } {
-  if (result.status === 'planned') return { operationClass: 'read', effects: [] };
+  if (result.status === 'planned')
+    return { operationClass: 'read', effects: [] };
   const beside =
     result.rotated.length > 0 ||
     result.secretRetired.length > 0 ||
     result.vouched.length > 0 ||
     sectionsChanged(result);
-  if (result.plan.changes.length === 0 && !beside) return { operationClass: 'read', effects: [] };
-  if (result.plan.class !== 'security' && !beside) return { operationClass: 'write', effects: [] };
+  if (result.plan.changes.length === 0 && !beside)
+    return { operationClass: 'read', effects: [] };
+  if (result.plan.class !== 'security' && !beside)
+    return { operationClass: 'write', effects: [] };
   return {
     operationClass: 'security',
     effects: SECURITY_EFFECTS.filter(
@@ -426,17 +459,24 @@ function runRecordOf(run: SeedRun) {
  * which host, the plan as an import records it, and what the run did beside
  * it. Never a secret: a client given one is named by its `client_id`.
  */
-export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntry {
+export function seedAuditEntry(
+  result: SeedResult,
+  run: SeedRun
+): AdminAuditEntry {
   const { operator } = run;
   const { operationClass, effects } = seedClassification(result);
   const applied = result.status === 'applied';
   const givenASecret = [
     ...result.createdClientSecrets.map(({ clientId }) => clientId),
-    ...result.rotated.filter((r) => r.clientSecret !== undefined).map((r) => r.clientId),
+    ...result.rotated
+      .filter((r) => r.clientSecret !== undefined)
+      .map((r) => r.clientId),
   ];
   const after = {
     run: runRecordOf(run),
-    policiesVersion: applied ? policiesVersionAfter(result.plan) : result.plan.baseVersion,
+    policiesVersion: applied
+      ? policiesVersionAfter(result.plan)
+      : result.plan.baseVersion,
     import: importRecordOf(result.plan, applied ? givenASecret : []),
     seed: {
       mode: result.mode,
@@ -444,12 +484,21 @@ export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntr
       created: [...result.selection.created],
       converged: [...result.selection.converged],
       skipped: [...result.selection.skipped],
-      refused: result.selection.refused.map(({ clientId, kind }) => ({ clientId, kind })),
+      refused: result.selection.refused.map(({ clientId, kind }) => ({
+        clientId,
+        kind,
+      })),
       vouched: [...result.vouched],
       rotated: result.rotated.map(({ clientId }) => clientId),
       secretRetired: [...result.secretRetired],
-      cimdClients: result.cimdGrants.map(({ clientId, status }) => ({ clientId, status })),
-      resources: result.resources.map(({ resource, status }) => ({ resource, status })),
+      cimdClients: result.cimdGrants.map(({ clientId, status }) => ({
+        clientId,
+        status,
+      })),
+      resources: result.resources.map(({ resource, status }) => ({
+        resource,
+        status,
+      })),
       ...(result.systemClient === undefined
         ? {}
         : { systemClient: { status: result.systemClient.status } }),
@@ -461,12 +510,17 @@ export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntr
     actorId: operator.name,
     actorRealmId: null,
     actChain: null,
-    operationId: applied ? IMPORT_OPERATION_IDS.apply : IMPORT_OPERATION_IDS.plan,
+    operationId: applied
+      ? IMPORT_OPERATION_IDS.apply
+      : IMPORT_OPERATION_IDS.plan,
     operationClass,
     effects,
     outcome: 'succeeded',
     diff: {
-      change: { before: { policiesVersion: result.plan.baseVersion }, after: after as JsonObject },
+      change: {
+        before: { policiesVersion: result.plan.baseVersion },
+        after: after as JsonObject,
+      },
       annotations: {},
     },
     approvals: [],
@@ -498,11 +552,16 @@ export function seedFailureAuditEntry(
     actorId: run.operator.name,
     actorRealmId: null,
     actChain: null,
-    operationId: options.dryRun ? IMPORT_OPERATION_IDS.plan : IMPORT_OPERATION_IDS.apply,
+    operationId: options.dryRun
+      ? IMPORT_OPERATION_IDS.plan
+      : IMPORT_OPERATION_IDS.apply,
     operationClass: options.dryRun ? 'read' : 'security',
     effects: options.dryRun ? [] : ['import'],
     outcome: 'failed',
-    diff: { change: { before: {}, after: after as JsonObject }, annotations: {} },
+    diff: {
+      change: { before: {}, after: after as JsonObject },
+      annotations: {},
+    },
     approvals: [],
     requestDigest: null,
     traceId: run.id,
@@ -523,7 +582,10 @@ export async function recordFailedSeed(
 ): Promise<boolean> {
   const failure = error instanceof Error ? error.name : 'Error';
   return server.db.transaction(async (tx) => {
-    const realm = await server.repositories.realms.findByName(options.file.realm, tx);
+    const realm = await server.repositories.realms.findByName(
+      options.file.realm,
+      tx
+    );
     if (realm === undefined) return false;
     await server.repositories.adminAuditLog.appendAdminAudit(
       tx,
@@ -551,14 +613,17 @@ function seedApplyDependencies(
     // A refused document is answered as the admin API answers it: each
     // field at fault, by its pointer into the policies.
     policyStore: {
-      update: (id, patch, options) => updateRealmPolicies(server, id, patch, options),
+      update: (id, patch, options) =>
+        updateRealmPolicies(server, id, patch, options),
     },
     // The seed applies no identity provider (#714), whose mappers read them.
     profileFields: () => Promise.resolve(new Set<string>()),
     hashSecret: (secret) => server.passwordHasher.hashPassword(secret),
     emit: async (tx, event: ImportEvent, actor: ImportActor) => {
       if ('userId' in event) {
-        throw new Error('The seed applies no identity provider, so it unlinks no account');
+        throw new Error(
+          'The seed applies no identity provider, so it unlinks no account'
+        );
       }
       if (event.type === 'urn:qauth:event:client.first_party_changed:v1-rc.0') {
         firstPartyChanges.push({
@@ -594,12 +659,22 @@ async function rotateSecrets(
   const rotated: RotatedClient[] = [];
   for (const entry of entries) {
     const clientId = entry.client_id;
-    const row = await server.repositories.oauthClients.findByClientId(realmId, clientId, tx);
+    const row = await server.repositories.oauthClients.findByClientId(
+      realmId,
+      clientId,
+      tx
+    );
     if (row === undefined) throw new Error(`The client ${clientId} is gone`);
     if (authenticatesWithSecret(storedClientOf(entry))) {
       const clientSecret = newSecret();
-      const clientSecretHash = await server.passwordHasher.hashPassword(clientSecret);
-      await server.repositories.oauthClients.update(realmId, row.id, { clientSecretHash }, tx);
+      const clientSecretHash =
+        await server.passwordHasher.hashPassword(clientSecret);
+      await server.repositories.oauthClients.update(
+        realmId,
+        row.id,
+        { clientSecretHash },
+        tx
+      );
       await server.repositories.events.emit(tx, {
         type: 'urn:qauth:event:client.secret_rotated:v1-rc.0',
         realm: realmId,
@@ -616,7 +691,11 @@ async function rotateSecrets(
         { clientSecretHash: unusableSecretHash() },
         tx
       );
-      rotated.push({ id: row.id, clientId, authenticatesWith: methodOf(entry) });
+      rotated.push({
+        id: row.id,
+        clientId,
+        authenticatesWith: methodOf(entry),
+      });
     }
   }
   return rotated;
@@ -635,7 +714,10 @@ const READ_COMMITTED = { isolationLevel: 'read committed' } as const;
  * @throws PlanChangedError, ImportApplyError, the policy store's and the
  *   repositories' errors: nothing is changed
  */
-export async function runSeed(server: SeedServer, options: SeedOptions): Promise<SeedResult> {
+export async function runSeed(
+  server: SeedServer,
+  options: SeedOptions
+): Promise<SeedResult> {
   const { file, mode, run } = options;
   const actor: ImportActor = { type: 'operator_cli', id: run.operator.name };
   const reserved = {
@@ -668,7 +750,11 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
     const vouchable = vouchableClients(read, clients, mode);
     const vouchedRows = [];
     for (const clientId of vouchable) {
-      const row = await server.repositories.oauthClients.findByClientId(realm.id, clientId, tx);
+      const row = await server.repositories.oauthClients.findByClientId(
+        realm.id,
+        clientId,
+        tx
+      );
       if (row !== undefined) vouchedRows.push(row);
     }
     const state = withVouchedClients(
@@ -678,13 +764,20 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
     const selection = selectSeedClients(state, clients, mode);
     const converged = new Set(selection.converged);
     const vouched = vouchedRows.filter((row) => converged.has(row.clientId));
-    const plan = planImport(state, seedPlanFile(file, selection), { prune: false });
+    const plan = planImport(state, seedPlanFile(file, selection), {
+      prune: false,
+    });
 
-    const byId = new Map(clients.map((entry) => [entry.client_id, entry] as const));
+    const byId = new Map(
+      clients.map((entry) => [entry.client_id, entry] as const)
+    );
     const createdWithoutSecret = selection.created
       .map((clientId) => byId.get(clientId) as RealmFileClient)
       .filter((entry) => !authenticatesWithSecret(storedClientOf(entry)))
-      .map((entry) => ({ clientId: entry.client_id, authenticatesWith: methodOf(entry) }));
+      .map((entry) => ({
+        clientId: entry.client_id,
+        authenticatesWith: methodOf(entry),
+      }));
     const needSecret =
       mode === 'sync'
         ? plan.changes
@@ -713,7 +806,10 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
         cimdGrants: [],
         resources: [],
       };
-      await server.repositories.adminAuditLog.appendAdminAudit(tx, seedAuditEntry(result, run));
+      await server.repositories.adminAuditLog.appendAdminAudit(
+        tx,
+        seedAuditEntry(result, run)
+      );
       return result;
     }
 
@@ -738,12 +834,18 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
             server,
             tx,
             realm.id,
-            selection.converged.map((clientId) => byId.get(clientId) as RealmFileClient),
+            selection.converged.map(
+              (clientId) => byId.get(clientId) as RealmFileClient
+            ),
             actor
           )
         : [];
     for (const clientId of secretRetired) {
-      const row = await server.repositories.oauthClients.findByClientId(realm.id, clientId, tx);
+      const row = await server.repositories.oauthClients.findByClientId(
+        realm.id,
+        clientId,
+        tx
+      );
       if (row === undefined) throw new Error(`The client ${clientId} is gone`);
       await server.repositories.oauthClients.update(
         realm.id,
@@ -778,7 +880,10 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
       resources,
       ...(systemClient === undefined ? {} : { systemClient }),
     };
-    await server.repositories.adminAuditLog.appendAdminAudit(tx, seedAuditEntry(result, run));
+    await server.repositories.adminAuditLog.appendAdminAudit(
+      tx,
+      seedAuditEntry(result, run)
+    );
     return result;
   }, READ_COMMITTED);
 }

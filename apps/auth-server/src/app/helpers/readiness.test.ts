@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createReadinessRegistry, DEFAULT_READINESS_CHECK_TIMEOUT_MS } from './readiness';
+import {
+  createReadinessRegistry,
+  DEFAULT_READINESS_CHECK_TIMEOUT_MS,
+} from './readiness';
 
 /**
  * THE READINESS REGISTRY (#500): the checks `GET /ready` runs, their bounded
@@ -28,15 +31,23 @@ describe('createReadinessRegistry', () => {
 
   it('refuses a name outside its grammar, and a name registered twice', () => {
     const registry = createReadinessRegistry();
-    for (const name of ['', 'Database', '1db', 'db-check', 'a'.repeat(33), 'db check']) {
-      expect(() => registry.register({ name, run: async () => undefined }), name).toThrow(
-        "A readiness check's name"
-      );
+    for (const name of [
+      '',
+      'Database',
+      '1db',
+      'db-check',
+      'a'.repeat(33),
+      'db check',
+    ]) {
+      expect(
+        () => registry.register({ name, run: async () => undefined }),
+        name
+      ).toThrow("A readiness check's name");
     }
     registry.register({ name: 'database', run: async () => undefined });
-    expect(() => registry.register({ name: 'database', run: async () => undefined })).toThrow(
-      'The readiness check database is already registered'
-    );
+    expect(() =>
+      registry.register({ name: 'database', run: async () => undefined })
+    ).toThrow('The readiness check database is already registered');
   });
 
   it('fails a check that rejects or throws, naming the reason and never the error', async () => {
@@ -70,14 +81,20 @@ describe('createReadinessRegistry', () => {
 
   it('fails a check that does not settle within its timeout, and answers in that time', async () => {
     const registry = createReadinessRegistry();
-    registry.register({ name: 'database', run: () => new Promise(() => undefined), timeoutMs: 20 });
+    registry.register({
+      name: 'database',
+      run: () => new Promise(() => undefined),
+      timeoutMs: 20,
+    });
     const started = Date.now();
 
     await expect(registry.run()).resolves.toEqual({
       ready: false,
       checks: { database: { status: 'fail', reason: 'timeout' } },
     });
-    expect(Date.now() - started).toBeLessThan(DEFAULT_READINESS_CHECK_TIMEOUT_MS);
+    expect(Date.now() - started).toBeLessThan(
+      DEFAULT_READINESS_CHECK_TIMEOUT_MS
+    );
   });
 
   it('runs a check once for the requests that ask while it runs', async () => {
@@ -135,7 +152,10 @@ describe('createReadinessRegistry', () => {
     // A request that comes while the run goes on gets its result when it settles.
     const waiting = registry.run();
     release?.();
-    await expect(waiting).resolves.toEqual({ ready: true, checks: { database: { status: 'ok' } } });
+    await expect(waiting).resolves.toEqual({
+      ready: true,
+      checks: { database: { status: 'ok' } },
+    });
     expect(run).toHaveBeenCalledTimes(1);
     expect(log.info).toHaveBeenCalledTimes(1);
 
@@ -209,7 +229,8 @@ describe('createReadinessRegistry', () => {
     registry.register({
       name: 'outbox',
       run: async () => {
-        if (!healthy) throw new TypeError('relation "event_deliveries" does not exist');
+        if (!healthy)
+          throw new TypeError('relation "event_deliveries" does not exist');
       },
     });
 
@@ -220,7 +241,10 @@ describe('createReadinessRegistry', () => {
       {
         check: 'outbox',
         reason: 'error',
-        err: { name: 'TypeError', message: 'relation "event_deliveries" does not exist' },
+        err: {
+          name: 'TypeError',
+          message: 'relation "event_deliveries" does not exist',
+        },
       },
       expect.stringContaining('GET /ready answers 503')
     );
@@ -230,6 +254,9 @@ describe('createReadinessRegistry', () => {
     await registry.run();
     await registry.run();
     expect(log.info).toHaveBeenCalledTimes(1);
-    expect(log.info).toHaveBeenCalledWith({ check: 'outbox' }, 'A readiness check passes again');
+    expect(log.info).toHaveBeenCalledWith(
+      { check: 'outbox' },
+      'A readiness check passes again'
+    );
   });
 });

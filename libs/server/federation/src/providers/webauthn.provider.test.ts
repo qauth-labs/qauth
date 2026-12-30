@@ -12,7 +12,10 @@ import {
 } from '../../testing/webauthn-w3c-vectors.fixture';
 import { createSimpleWebAuthnVerifier } from '../webauthn/simplewebauthn-verifier';
 import type { WebAuthnPurpose } from '../webauthn/webauthn.types';
-import { WebAuthnRejection, type WebAuthnRejectionReason } from '../webauthn/webauthn-rejection';
+import {
+  WebAuthnRejection,
+  type WebAuthnRejectionReason,
+} from '../webauthn/webauthn-rejection';
 import { createProviderRegistry } from './provider-registry';
 import {
   createWebAuthnProvider,
@@ -116,7 +119,9 @@ function verifyInput(
   };
 }
 
-async function rejectionOf(promise: Promise<unknown>): Promise<WebAuthnRejectionReason> {
+async function rejectionOf(
+  promise: Promise<unknown>
+): Promise<WebAuthnRejectionReason> {
   const error = await promise.then(
     () => undefined,
     (caught: unknown) => caught
@@ -141,7 +146,11 @@ describe('createWebAuthnProvider', () => {
         purpose: 'sign-in',
         rp: { id: 'auth.example.com', name: 'Example' },
         origins: ['https://auth.example.com'],
-        user: { handle: USER_HANDLE, name: 'ada@example.com', displayName: 'Ada' },
+        user: {
+          handle: USER_HANDLE,
+          name: 'ada@example.com',
+          displayName: 'Ada',
+        },
         excludeCredentials: [{ id: 'AAAA', transports: ['internal'] }],
       });
 
@@ -154,7 +163,9 @@ describe('createWebAuthnProvider', () => {
           { type: 'public-key', alg: -257 },
         ],
         timeout: WEBAUTHN_CEREMONY_TIMEOUT_MS,
-        excludeCredentials: [{ type: 'public-key', id: 'AAAA', transports: ['internal'] }],
+        excludeCredentials: [
+          { type: 'public-key', id: 'AAAA', transports: ['internal'] },
+        ],
         authenticatorSelection: {
           residentKey: 'required',
           requireResidentKey: true,
@@ -202,7 +213,10 @@ describe('createWebAuthnProvider', () => {
         rpId: 'auth.example.com',
         origins: ['https://auth.example.com'],
       });
-      expect(options).toMatchObject({ userVerification: 'required', allowCredentials: [] });
+      expect(options).toMatchObject({
+        userVerification: 'required',
+        allowCredentials: [],
+      });
     });
 
     it('refuses a second factor with no credential to allow', async () => {
@@ -226,7 +240,9 @@ describe('createWebAuthnProvider', () => {
           rpId: 'auth.example.com',
           origins: ['https://app.example.com'],
         })
-      ).rejects.toThrow('cannot run a ceremony for the RP ID "auth.example.com"');
+      ).rejects.toThrow(
+        'cannot run a ceremony for the RP ID "auth.example.com"'
+      );
 
       await expect(
         provider.startAuthentication({
@@ -291,7 +307,9 @@ describe('createWebAuthnProvider', () => {
 
       expect(retry.challenge).not.toBe(first.challenge);
       expect(context.challenges.pending()).toEqual(['login-1']);
-      await expect(context.provider.verify(verifyInput(vector, enrolment))).resolves.toBeDefined();
+      await expect(
+        context.provider.verify(verifyInput(vector, enrolment))
+      ).resolves.toBeDefined();
     });
 
     it('refuses an answer to the replaced challenge', async () => {
@@ -305,9 +323,11 @@ describe('createWebAuthnProvider', () => {
       await startSignIn(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
 
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'challenge-mismatch'
-      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('challenge-mismatch');
     });
   });
 
@@ -320,7 +340,10 @@ describe('createWebAuthnProvider', () => {
       'enrols and then verifies an %s passkey (%s, %s)',
       async (_name, vectorName, purpose, algorithm) => {
         const vector = W3C_WEBAUTHN_VECTORS[vectorName];
-        const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+        const context = setup([
+          vector.registration.challenge,
+          vector.authentication.challenge,
+        ]);
 
         const enrolment = await enrol(context, vector, purpose);
         expect(enrolment).toMatchObject({
@@ -342,7 +365,9 @@ describe('createWebAuthnProvider', () => {
         });
 
         await startSignIn(context, vector, purpose);
-        const identity = await context.provider.verify(verifyInput(vector, enrolment));
+        const identity = await context.provider.verify(
+          verifyInput(vector, enrolment)
+        );
 
         expect(identity).toEqual({
           externalSub: hexToBase64Url(vector.credentialId),
@@ -367,20 +392,33 @@ describe('createWebAuthnProvider', () => {
         vector,
         'second-factor'
       );
-      expect(enrolment.credentialData).toMatchObject({ backup_eligible: true, backed_up: true });
+      expect(enrolment.credentialData).toMatchObject({
+        backup_eligible: true,
+        backed_up: true,
+      });
     });
 
     it('records whether the registration carried the UV flag (#846)', async () => {
       const verified = W3C_WEBAUTHN_VECTORS.packedEs256;
       expect(
-        (await enrol(setup([verified.registration.challenge]), verified, 'sign-in')).credentialData
-          .user_verified
+        (
+          await enrol(
+            setup([verified.registration.challenge]),
+            verified,
+            'sign-in'
+          )
+        ).credentialData.user_verified
       ).toBe(true);
       // A second factor's registration does not require the flag.
       const unverified = W3C_WEBAUTHN_VECTORS.packedEd25519;
       expect(
-        (await enrol(setup([unverified.registration.challenge]), unverified, 'second-factor'))
-          .credentialData.user_verified
+        (
+          await enrol(
+            setup([unverified.registration.challenge]),
+            unverified,
+            'second-factor'
+          )
+        ).credentialData.user_verified
       ).toBe(false);
     });
   });
@@ -388,40 +426,61 @@ describe('createWebAuthnProvider', () => {
   describe('the challenge', () => {
     it('is single use: a replayed assertion is refused', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
 
-      await expect(context.provider.verify(verifyInput(vector, enrolment))).resolves.toBeDefined();
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'challenge-unavailable'
-      );
+      await expect(
+        context.provider.verify(verifyInput(vector, enrolment))
+      ).resolves.toBeDefined();
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('challenge-unavailable');
     });
 
     it('is burned by a failed answer too', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
 
       const tampered = verifyInput(vector, enrolment);
-      tampered.response.response.signature = hexToBase64Url('3045' + '00'.repeat(69));
-      expect(await rejectionOf(context.provider.verify(tampered))).toBe('signature-invalid');
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'challenge-unavailable'
+      tampered.response.response.signature = hexToBase64Url(
+        '3045' + '00'.repeat(69)
       );
+      expect(await rejectionOf(context.provider.verify(tampered))).toBe(
+        'signature-invalid'
+      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('challenge-unavailable');
     });
 
     it('is bound to its transaction: an answer under another transaction is refused', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
       // The second transaction gets a different challenge.
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in', 'login-a');
       await startSignIn(context, vector, 'sign-in', 'login-b');
 
       expect(
-        await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'login-b')))
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment, 'login-b'))
+        )
       ).toBe('challenge-mismatch');
       await expect(
         context.provider.verify(verifyInput(vector, enrolment, 'login-a'))
@@ -430,19 +489,27 @@ describe('createWebAuthnProvider', () => {
 
     it('expires with the ceremony timeout', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
       context.advance(WEBAUTHN_CEREMONY_TIMEOUT_MS);
 
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'challenge-unavailable'
-      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('challenge-unavailable');
     });
 
     it('refuses an assertion answering a registration transaction', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await context.provider.startRegistration({
         transactionId: 'login-1',
@@ -451,9 +518,11 @@ describe('createWebAuthnProvider', () => {
         origins: [W3C_VECTOR_ORIGIN],
         user: { handle: USER_HANDLE, name: 'ada', displayName: 'Ada' },
       });
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'ceremony-mismatch'
-      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('ceremony-mismatch');
     });
   });
 
@@ -478,7 +547,9 @@ describe('createWebAuthnProvider', () => {
           options.seen?.push(nonce);
           return Buffer.from(vector.authentication.challenge, 'hex');
         },
-        ...(options.notAfter === undefined ? {} : { notAfter: options.notAfter }),
+        ...(options.notAfter === undefined
+          ? {}
+          : { notAfter: options.notAfter }),
       });
     }
 
@@ -494,10 +565,14 @@ describe('createWebAuthnProvider', () => {
       expect(options).toMatchObject({
         challenge: hexToBase64Url(vector.authentication.challenge),
         userVerification: 'required',
-        allowCredentials: [{ type: 'public-key', id: hexToBase64Url(vector.credentialId) }],
+        allowCredentials: [
+          { type: 'public-key', id: hexToBase64Url(vector.credentialId) },
+        ],
         timeout: WEBAUTHN_CEREMONY_TIMEOUT_MS,
       });
-      const identity = await context.provider.verify(verifyInput(vector, enrolment, 'approval-1'));
+      const identity = await context.provider.verify(
+        verifyInput(vector, enrolment, 'approval-1')
+      );
       expect(identity.rawClaims).toMatchObject({ purpose: 'approval' });
     });
 
@@ -509,7 +584,11 @@ describe('createWebAuthnProvider', () => {
         const enrolment = await enrol(context, vector, 'second-factor');
         await startApproval(context, vector);
         expect(
-          await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'approval-1')))
+          await rejectionOf(
+            context.provider.verify(
+              verifyInput(vector, enrolment, 'approval-1')
+            )
+          )
         ).toBe('user-not-verified');
       }
     );
@@ -524,7 +603,9 @@ describe('createWebAuthnProvider', () => {
         context.provider.verify(verifyInput(vector, enrolment, 'approval-1'))
       ).resolves.toBeDefined();
       expect(
-        await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'approval-1')))
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment, 'approval-1'))
+        )
       ).toBe('challenge-unavailable');
     });
 
@@ -533,20 +614,24 @@ describe('createWebAuthnProvider', () => {
       const context = setup([vector.registration.challenge]);
       const enrolment = await enrol(context, vector, 'sign-in');
 
-      const options = await startApproval(context, vector, { notAfter: START + 30_000 });
+      const options = await startApproval(context, vector, {
+        notAfter: START + 30_000,
+      });
       expect(options.timeout).toBe(30_000);
       context.advance(30_000);
       expect(
-        await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'approval-1')))
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment, 'approval-1'))
+        )
       ).toBe('challenge-unavailable');
     });
 
     it('starts nothing once the time the approval gives is past', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
       const context = setup();
-      await expect(startApproval(context, vector, { notAfter: START })).rejects.toThrow(
-        'cannot start after the time its answer is due'
-      );
+      await expect(
+        startApproval(context, vector, { notAfter: START })
+      ).rejects.toThrow('cannot start after the time its answer is due');
       expect(context.challenges.pending()).toEqual([]);
     });
 
@@ -559,10 +644,16 @@ describe('createWebAuthnProvider', () => {
         origins: ['https://auth.example.com'],
       } as const;
       await expect(
-        provider.startAuthentication({ ...base, deriveChallenge: (nonce) => nonce })
+        provider.startAuthentication({
+          ...base,
+          deriveChallenge: (nonce) => nonce,
+        })
       ).rejects.toThrow("needs the account's credentials");
       await expect(
-        provider.startAuthentication({ ...base, allowCredentials: [{ id: 'AAAA' }] })
+        provider.startAuthentication({
+          ...base,
+          allowCredentials: [{ id: 'AAAA' }],
+        })
       ).rejects.toThrow('only an approval, derives its challenge');
     });
 
@@ -611,7 +702,10 @@ describe('createWebAuthnProvider', () => {
   describe('refusals the acceptance criteria name', () => {
     it('refuses a wrong origin', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await context.provider.startAuthentication({
         transactionId: 'login-1',
@@ -620,14 +714,19 @@ describe('createWebAuthnProvider', () => {
         origins: ['https://login.example.org'],
         allowCredentials: [{ id: enrolment.externalSub }],
       });
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'origin-mismatch'
-      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('origin-mismatch');
     });
 
     it('refuses a wrong RP ID hash', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       // `org` covers the vector's origin, so the ceremony starts; the vector was
       // signed for `example.org`, so its RP ID hash is not SHA-256("org").
@@ -635,7 +734,10 @@ describe('createWebAuthnProvider', () => {
       expect(
         await rejectionOf(
           context.provider.verify(
-            verifyInput(vector, enrolment, 'login-1', { ...enrolment.credentialData, rp_id: 'org' })
+            verifyInput(vector, enrolment, 'login-1', {
+              ...enrolment.credentialData,
+              rp_id: 'org',
+            })
           )
         )
       ).toBe('rp-id-mismatch');
@@ -643,7 +745,10 @@ describe('createWebAuthnProvider', () => {
 
     it('refuses a credential created under another RP ID before checking anything else', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
       expect(
@@ -662,24 +767,34 @@ describe('createWebAuthnProvider', () => {
       'refuses a sign-in whose assertion lacks the UV flag (%s)',
       async (vectorName) => {
         const vector = W3C_WEBAUTHN_VECTORS[vectorName];
-        const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+        const context = setup([
+          vector.registration.challenge,
+          vector.authentication.challenge,
+        ]);
         const enrolment = await enrol(context, vector, 'second-factor');
         await startSignIn(context, vector, 'sign-in');
-        expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-          'user-not-verified'
-        );
+        expect(
+          await rejectionOf(
+            context.provider.verify(verifyInput(vector, enrolment))
+          )
+        ).toBe('user-not-verified');
       }
     );
 
     it('refuses a sign-in enrolment whose registration lacks the UV flag', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEd25519;
       const context = setup([vector.registration.challenge]);
-      expect(await rejectionOf(enrol(context, vector, 'sign-in'))).toBe('user-not-verified');
+      expect(await rejectionOf(enrol(context, vector, 'sign-in'))).toBe(
+        'user-not-verified'
+      );
     });
 
     it('refuses a credential the transaction does not allow', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await context.provider.startAuthentication({
         transactionId: 'login-1',
@@ -688,14 +803,19 @@ describe('createWebAuthnProvider', () => {
         origins: [W3C_VECTOR_ORIGIN],
         allowCredentials: [{ id: 'c29tZS1vdGhlci1jcmVkZW50aWFs' }],
       });
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'credential-mismatch'
-      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('credential-mismatch');
     });
 
     it('refuses a passkey-first sign-in whose answer carries no user handle', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await context.provider.startAuthentication({
         transactionId: 'login-1',
@@ -703,14 +823,19 @@ describe('createWebAuthnProvider', () => {
         rpId: W3C_VECTOR_RP_ID,
         origins: [W3C_VECTOR_ORIGIN],
       });
-      expect(await rejectionOf(context.provider.verify(verifyInput(vector, enrolment)))).toBe(
-        'user-handle-mismatch'
-      );
+      expect(
+        await rejectionOf(
+          context.provider.verify(verifyInput(vector, enrolment))
+        )
+      ).toBe('user-handle-mismatch');
     });
 
     it('refuses a credential whose backup eligibility changed since registration', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
       expect(
@@ -729,7 +854,10 @@ describe('createWebAuthnProvider', () => {
   describe('the sign counter', () => {
     it('flags a counter that goes backwards, and still answers who it is', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
       await startSignIn(context, vector, 'sign-in');
       const stored = { ...enrolment.credentialData, sign_count: 7 };
@@ -739,8 +867,13 @@ describe('createWebAuthnProvider', () => {
       );
 
       const claims = identity.rawClaims as WebAuthnRawClaims;
-      expect(claims).toMatchObject({ sign_count: 0, sign_counter_regressed: true });
-      expect(webauthnCredentialDataAfterAssertion(stored, claims, START + 1)).toMatchObject({
+      expect(claims).toMatchObject({
+        sign_count: 0,
+        sign_counter_regressed: true,
+      });
+      expect(
+        webauthnCredentialDataAfterAssertion(stored, claims, START + 1)
+      ).toMatchObject({
         sign_count: 7,
         last_used_at: START + 1,
         sign_counter_regressed_at: START + 1,
@@ -767,7 +900,9 @@ describe('createWebAuthnProvider', () => {
         sign_counter_regressed: false,
         backed_up: true,
       } as WebAuthnRawClaims;
-      expect(webauthnCredentialDataAfterAssertion(stored, claims, START)).toMatchObject({
+      expect(
+        webauthnCredentialDataAfterAssertion(stored, claims, START)
+      ).toMatchObject({
         sign_count: 9,
         backed_up: true,
         last_used_at: START,
@@ -779,16 +914,21 @@ describe('createWebAuthnProvider', () => {
   describe('verify input', () => {
     it('throws a plain error, not a rejection, on a malformed input or record', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
-      const context = setup([vector.registration.challenge, vector.authentication.challenge]);
+      const context = setup([
+        vector.registration.challenge,
+        vector.authentication.challenge,
+      ]);
       const enrolment = await enrol(context, vector, 'sign-in');
 
-      await expect(context.provider.verify({ transactionId: 'x' })).rejects.not.toBeInstanceOf(
-        WebAuthnRejection
-      );
+      await expect(
+        context.provider.verify({ transactionId: 'x' })
+      ).rejects.not.toBeInstanceOf(WebAuthnRejection);
       await startSignIn(context, vector, 'sign-in');
       await expect(
         context.provider.verify(
-          verifyInput(vector, enrolment, 'login-1', { public_key: 'x' } as WebAuthnCredentialData)
+          verifyInput(vector, enrolment, 'login-1', {
+            public_key: 'x',
+          } as WebAuthnCredentialData)
         )
       ).rejects.toThrow('malformed credential_data');
     });
@@ -808,12 +948,17 @@ describe('normalisePasskeyNickname', () => {
     const emoji = '\u{1F511}';
     expect(normalisePasskeyNickname(emoji.repeat(40))).toBe(emoji.repeat(32));
     // 63 units, then a pair that would make 65: the pair is left out whole.
-    expect(normalisePasskeyNickname(`a${emoji.repeat(40)}`)).toBe(`a${emoji.repeat(31)}`);
-    expect(normalisePasskeyNickname(`${'b'.repeat(63)} c`)).toBe('b'.repeat(63));
+    expect(normalisePasskeyNickname(`a${emoji.repeat(40)}`)).toBe(
+      `a${emoji.repeat(31)}`
+    );
+    expect(normalisePasskeyNickname(`${'b'.repeat(63)} c`)).toBe(
+      'b'.repeat(63)
+    );
     for (const name of [emoji.repeat(40), `a${emoji.repeat(40)}`]) {
       expect(
-        webauthnCredentialDataSchema.shape.nickname.safeParse(normalisePasskeyNickname(name))
-          .success
+        webauthnCredentialDataSchema.shape.nickname.safeParse(
+          normalisePasskeyNickname(name)
+        ).success
       ).toBe(true);
     }
   });

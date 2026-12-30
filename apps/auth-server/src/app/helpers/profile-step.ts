@@ -25,7 +25,11 @@ import {
 } from './interaction-record';
 import { signInNotBefore } from './password-reset';
 import { emitUserEvent } from './user-events';
-import { personalValuesOf, profileFieldsOf, writeProfileValues } from './user-profile';
+import {
+  personalValuesOf,
+  profileFieldsOf,
+  writeProfileValues,
+} from './user-profile';
 
 /**
  * THE `profile` STEP (#1506; ADR-020 fork E, §3 and its appendix's "Profile
@@ -48,7 +52,9 @@ import { personalValuesOf, profileFieldsOf, writeProfileValues } from './user-pr
 
 type ProfileStepServer = Pick<FastifyInstance, 'policyStore' | 'repositories'>;
 type AttributeRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['userAttributes']['listForAccount']>
+  ReturnType<
+    FastifyInstance['repositories']['userAttributes']['listForAccount']
+  >
 >[number];
 type FormField = AccountProfileForm['fields'][number];
 
@@ -59,14 +65,24 @@ const personalFields = <F extends ProfileField>(fields: readonly F[]): F[] =>
 /** A field as the step carries it. */
 export function profileFormField(field: ProfileField): FormField {
   const { name, label, help, type, required } = field;
-  const common = { name, label, ...(help === null ? {} : { help }), type, required };
+  const common = {
+    name,
+    label,
+    ...(help === null ? {} : { help }),
+    type,
+    required,
+  };
   if (type === 'choice') {
     return {
       ...common,
-      options: optionsOf(field).map((option) => ({ value: option.value, label: option.label })),
+      options: optionsOf(field).map((option) => ({
+        value: option.value,
+        label: option.label,
+      })),
     };
   }
-  let bounds: Partial<FormField> = type === 'text' ? { max_length: maxLengthOf(field) } : {};
+  let bounds: Partial<FormField> =
+    type === 'text' ? { max_length: maxLengthOf(field) } : {};
   for (const validator of field.validators) {
     if (validator.kind === 'length') {
       bounds = { ...bounds, min_length: validator.min };
@@ -107,7 +123,8 @@ function knownValues(
             (row.expiresAt === null || row.expiresAt > now) &&
             profileValueProblem(field, row.value) === undefined
         )?.value;
-    if (isDisplayText(value, PROFILE_VALUE_MAX_LENGTH)) values.push([field.name, value]);
+    if (isDisplayText(value, PROFILE_VALUE_MAX_LENGTH))
+      values.push([field.name, value]);
   }
   return Object.fromEntries(values);
 }
@@ -120,7 +137,10 @@ export async function readProfileForm(
 ): Promise<AccountProfileForm> {
   const fields = personalFields(await profileFieldsOf(server, realmId));
   if (fields.length === 0) return { fields: [], values: {}, incomplete: false };
-  const rows = await server.repositories.userAttributes.listForAccount(realmId, userId);
+  const rows = await server.repositories.userAttributes.listForAccount(
+    realmId,
+    userId
+  );
   const own = await personalValuesOf(server, { realmId, userId }, fields, rows);
   return {
     fields: fields.map(profileFormField),
@@ -155,16 +175,31 @@ export function createServerAccountProfiles(
   { requestOf }: { readonly requestOf: () => FastifyRequest | undefined }
 ): AccountProfiles {
   return Object.freeze({
-    read: ({ realmId, userId }: { readonly realmId: string; readonly userId: string }) =>
-      readProfileForm(server, realmId, userId),
+    read: ({
+      realmId,
+      userId,
+    }: {
+      readonly realmId: string;
+      readonly userId: string;
+    }) => readProfileForm(server, realmId, userId),
     required: async ({ realmId }: { readonly realmId: string }) =>
-      personalFields(await profileFieldsOf(server, realmId)).some((field) => field.required),
+      personalFields(await profileFieldsOf(server, realmId)).some(
+        (field) => field.required
+      ),
     // Checked and written in one transaction, against the schema and the rows
     // it reads: nothing is stored unless every value passes.
-    save: ({ realmId, userId, values: form }: Parameters<AccountProfiles['save']>[0]) =>
+    save: ({
+      realmId,
+      userId,
+      values: form,
+    }: Parameters<AccountProfiles['save']>[0]) =>
       server.db.transaction(async (tx): Promise<ProfileSaveOutcome> => {
         const fields = await profileFieldsOf(server, realmId, tx);
-        const rows = await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
+        const rows = await server.repositories.userAttributes.listForAccount(
+          realmId,
+          userId,
+          tx
+        );
         const own = await personalValuesOf(
           server,
           { realmId, userId },
@@ -172,7 +207,12 @@ export function createServerAccountProfiles(
           rows,
           tx
         );
-        const { values, errors } = validateProfileForm(fields, own, form, 'user');
+        const { values, errors } = validateProfileForm(
+          fields,
+          own,
+          form,
+          'user'
+        );
         if (errors.length > 0) {
           return {
             kind: 'rejected',
@@ -192,7 +232,8 @@ export function createServerAccountProfiles(
           // sent back as it was, it stays the admin's, and nothing changed.
           values: Object.fromEntries(
             Object.entries(values).filter(
-              ([name, value]) => name !== DISPLAY_NAME_FIELD || value !== own[name]
+              ([name, value]) =>
+                name !== DISPLAY_NAME_FIELD || value !== own[name]
             )
           ),
           rows,
@@ -202,7 +243,9 @@ export function createServerAccountProfiles(
         if (written.length > 0) {
           const request = requestOf();
           if (request === undefined) {
-            throw new Error('profile details answered outside the request that carries them');
+            throw new Error(
+              'profile details answered outside the request that carries them'
+            );
           }
           await emitUserEvent(
             request,
@@ -226,7 +269,9 @@ export async function shownProfileStep(
   step: InteractionStep
 ): Promise<InteractionStep> {
   if (step.name !== PROFILE_STEP) return step;
-  const fields = personalFields(await profileFieldsOf(server, realmId)).map(profileFormField);
+  const fields = personalFields(await profileFieldsOf(server, realmId)).map(
+    profileFormField
+  );
   return { ...step, params: { ...step.params, fields } };
 }
 
@@ -240,13 +285,21 @@ export async function shownProfileStep(
 export async function signInStands(
   server: FastifyInstance,
   realmId: string,
-  signIn: { readonly subject: string; readonly createdAt: number }
+  signIn: {
+    readonly subject: string;
+    readonly createdAt: number;
+    /** The cutoff the sign-in's own password update wrote, which does not end it. */
+    readonly ownPasswordChange?: number;
+  }
 ): Promise<boolean> {
   const [user, notBefore] = await Promise.all([
     server.repositories.users.findById(realmId, signIn.subject),
-    signInNotBefore(server, realmId, signIn.subject),
+    signInNotBefore(server, realmId, signIn.subject, signIn.ownPasswordChange),
   ]);
-  return user?.enabled === true && (notBefore === null || signIn.createdAt > notBefore);
+  return (
+    user?.enabled === true &&
+    (notBefore === null || signIn.createdAt > notBefore)
+  );
 }
 
 /**
@@ -261,5 +314,8 @@ export async function profileStepPersonal(
   kept: InteractionPersonalData
 ): Promise<InteractionPersonalData> {
   if (kept['values'] !== undefined) return kept;
-  return { ...kept, values: (await readProfileForm(server, realmId, userId)).values };
+  return {
+    ...kept,
+    values: (await readProfileForm(server, realmId, userId)).values,
+  };
 }

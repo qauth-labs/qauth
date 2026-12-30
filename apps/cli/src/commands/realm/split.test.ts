@@ -64,8 +64,13 @@ const splitAnswer = {
     expiresAt: '2026-12-04T11:00:00Z',
     approvesFrom: '2026-12-04T10:00:00Z',
   },
-  revokedGrants: ['0193a1b2-0000-7000-8000-0000000000c1', '0193a1b2-0000-7000-8000-0000000000c2'],
-  stoppedServiceAccounts: [{ id: '0193a1b2-0000-7000-8000-0000000000d1', name: 'ci-realm-import' }],
+  revokedGrants: [
+    '0193a1b2-0000-7000-8000-0000000000c1',
+    '0193a1b2-0000-7000-8000-0000000000c2',
+  ],
+  stoppedServiceAccounts: [
+    { id: '0193a1b2-0000-7000-8000-0000000000d1', name: 'ci-realm-import' },
+  ],
   notices: ['Point ADMIN_ISSUER at https://ops.example.test.'],
 };
 
@@ -76,7 +81,8 @@ const approvedSplit = (): Record<string, Handler> => ({
       ? json(201, splitAnswer)
       : problem(403, 'approval_required', 'This operation needs an approval.'),
   [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
-  [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('approved')),
+  [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+    json(200, approval('approved')),
 });
 
 async function cli(
@@ -88,7 +94,9 @@ async function cli(
   const io = testRuntime(server.fetch, credentials, options);
   const code = await runCli(args, io.runtime);
   const admin = (suffix: string) =>
-    server.received.filter((request) => request.url.endsWith(`${REALM}${suffix}`));
+    server.received.filter((request) =>
+      request.url.endsWith(`${REALM}${suffix}`)
+    );
   return { code, ...io, received: server.received, admin };
 }
 
@@ -97,14 +105,30 @@ const bodyOf = (request: ReceivedRequest | undefined) =>
 
 describe('qauth realm split', () => {
   it.each([
-    ['no name', argv.slice(0, 4).concat(['--new-issuer', 'https://ops.example.test']), /--name/],
+    [
+      'no name',
+      argv.slice(0, 4).concat(['--new-issuer', 'https://ops.example.test']),
+      /--name/,
+    ],
     ['no issuer', argv.slice(0, 6), /--new-issuer/],
-    ['a realm that is no UUID', ['realm', 'split', '--realm', 'master', ...argv.slice(4)], /UUID/],
+    [
+      'a realm that is no UUID',
+      ['realm', 'split', '--realm', 'master', ...argv.slice(4)],
+      /UUID/,
+    ],
     ['--expires-in 0', [...argv, '--expires-in', '0'], /--expires-in/],
     ['--expires-in 1441', [...argv, '--expires-in', '1441'], /--expires-in/],
     ['--expires-in 1.5', [...argv, '--expires-in', '1.5'], /--expires-in/],
-    ['--approval that is no UUID', [...argv, '--approval', '42'], /--approval must be a UUID/],
-    ['a reason too long', [...argv, '--reason', 'x'.repeat(501)], /at most 500/],
+    [
+      '--approval that is no UUID',
+      [...argv, '--approval', '42'],
+      /--approval must be a UUID/,
+    ],
+    [
+      'a reason too long',
+      [...argv, '--reason', 'x'.repeat(501)],
+      /at most 500/,
+    ],
   ])('exits 2 and sends nothing for %s', async (_, args, message) => {
     const result = await cli(args, approvedSplit());
     expect(result.code).toBe(EXIT.usage);
@@ -113,7 +137,9 @@ describe('qauth realm split', () => {
   });
 
   it('refuses when standard output is not a terminal, and sends nothing', async () => {
-    const result = await cli([...argv, '--wait'], approvedSplit(), { terminal: false });
+    const result = await cli([...argv, '--wait'], approvedSplit(), {
+      terminal: false,
+    });
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toContain('Nothing was sent');
     expect(result.stderr()).toContain('--print-secrets');
@@ -142,7 +168,9 @@ describe('qauth realm split', () => {
     expect(result.stdout()).toContain(
       'The split is a security operation, so it needs an approval.'
     );
-    expect(result.stdout()).toContain(`Approve it at: ${approval('pending').approvalUrl}`);
+    expect(result.stdout()).toContain(
+      `Approve it at: ${approval('pending').approvalUrl}`
+    );
     expect(result.stdout()).toContain(
       `run the split again with --approval ${APPROVAL_ID}; add --wait to wait for it there.`
     );
@@ -158,7 +186,10 @@ describe('qauth realm split', () => {
   });
 
   it('splits with --approval, carrying QAuth-Approval, and prints what it did', async () => {
-    const result = await cli([...argv, '--approval', APPROVAL_ID], approvedSplit());
+    const result = await cli(
+      [...argv, '--approval', APPROVAL_ID],
+      approvedSplit()
+    );
     expect(result.code).toBe(EXIT.ok);
     expect(result.admin('/approvals')).toEqual([]);
     const [split] = result.admin('/split');
@@ -169,12 +200,20 @@ describe('qauth realm split', () => {
       `Split the operator realm: realm operator (${NEW_REALM_ID}) is the operator realm now.`
     );
     expect(stdout).toContain('  host: ops.example.test (primary)');
-    expect(stdout).toContain(`The former operator realm, default (${REALM_ID}), keeps its host`);
+    expect(stdout).toContain(
+      `The former operator realm, default (${REALM_ID}), keeps its host`
+    );
     expect(stdout).toContain('Revoked 2 admin grants.');
-    expect(stdout).toContain('  ci-realm-import (0193a1b2-0000-7000-8000-0000000000d1)');
+    expect(stdout).toContain(
+      '  ci-realm-import (0193a1b2-0000-7000-8000-0000000000d1)'
+    );
     expect(stdout).toContain('service-accounts create');
-    expect(stdout).toContain('The service account that ran this split lived in the former');
-    expect(stdout).toContain('\nPoint ADMIN_ISSUER at https://ops.example.test.\n');
+    expect(stdout).toContain(
+      'The service account that ran this split lived in the former'
+    );
+    expect(stdout).toContain(
+      '\nPoint ADMIN_ISSUER at https://ops.example.test.\n'
+    );
     expect(stdout.split(ENROLMENT_URL)).toHaveLength(2);
     expect(stdout).not.toContain('Standard output is not a terminal');
     // The block ends standard output, exactly.
@@ -204,14 +243,17 @@ describe('qauth realm split', () => {
     expect(splits).toHaveLength(2);
     expect(splits[1]?.headers['qauth-approval']).toBe(APPROVAL_ID);
     expect(bodyOf(splits[1])).toEqual(bodyOf(splits[0]));
-    expect(result.stderr()).toContain(`Waiting for the approval ${APPROVAL_ID}`);
+    expect(result.stderr()).toContain(
+      `Waiting for the approval ${APPROVAL_ID}`
+    );
     expect(result.stdout()).toContain('BEGIN QAUTH ADMIN ENROLMENT');
   });
 
   it('with --wait, exits 1 when the approval is declined', async () => {
     const result = await cli([...argv, '--wait'], {
       ...approvedSplit(),
-      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('denied')),
+      [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () =>
+        json(200, approval('denied')),
     });
     expect(result.code).toBe(EXIT.error);
     expect(result.stderr()).toContain(

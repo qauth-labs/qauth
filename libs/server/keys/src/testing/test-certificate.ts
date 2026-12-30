@@ -14,23 +14,34 @@ import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 function derLength(length: number): Buffer {
   if (length < 0x80) return Buffer.from([length]);
   const bytes: number[] = [];
-  for (let remaining = length; remaining > 0; remaining >>= 8) bytes.unshift(remaining & 0xff);
+  for (let remaining = length; remaining > 0; remaining >>= 8)
+    bytes.unshift(remaining & 0xff);
   return Buffer.from([0x80 | bytes.length, ...bytes]);
 }
 
 function der(tag: number, content: Buffer): Buffer {
-  return Buffer.concat([Buffer.from([tag]), derLength(content.length), content]);
+  return Buffer.concat([
+    Buffer.from([tag]),
+    derLength(content.length),
+    content,
+  ]);
 }
 
 const SEQUENCE = 0x30;
 /** `ecdsa-with-SHA256` (1.2.840.10045.4.3.2). */
-const ECDSA_WITH_SHA256 = der(SEQUENCE, Buffer.from('06082a8648ce3d040302', 'hex'));
+const ECDSA_WITH_SHA256 = der(
+  SEQUENCE,
+  Buffer.from('06082a8648ce3d040302', 'hex')
+);
 
 function commonName(value: string): Buffer {
   // SET { SEQUENCE { id-at-commonName, UTF8String } }
   const attribute = der(
     SEQUENCE,
-    Buffer.concat([Buffer.from('0603550403', 'hex'), der(0x0c, Buffer.from(value, 'utf8'))])
+    Buffer.concat([
+      Buffer.from('0603550403', 'hex'),
+      der(0x0c, Buffer.from(value, 'utf8')),
+    ])
   );
   return der(SEQUENCE, der(0x31, attribute));
 }
@@ -45,7 +56,8 @@ function utcTime(date: Date): Buffer {
  * holds. Fresh P-256 key when none is given.
  */
 export function testCertificateFor(
-  publicKey: KeyObject = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).publicKey,
+  publicKey: KeyObject = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .publicKey,
   subject = 'verifier.example.test'
 ): string {
   const issuer = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -70,6 +82,10 @@ export function testCertificateFor(
   const signature = sign('sha256', tbs, issuer.privateKey);
   return der(
     SEQUENCE,
-    Buffer.concat([tbs, ECDSA_WITH_SHA256, der(0x03, Buffer.concat([Buffer.from([0]), signature]))])
+    Buffer.concat([
+      tbs,
+      ECDSA_WITH_SHA256,
+      der(0x03, Buffer.concat([Buffer.from([0]), signature])),
+    ])
   ).toString('base64');
 }

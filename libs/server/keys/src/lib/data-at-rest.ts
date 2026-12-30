@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import { DataDecryptionError, SignerRequestRefusedError } from './signer-errors';
+import {
+  DataDecryptionError,
+  SignerRequestRefusedError,
+} from './signer-errors';
 
 /**
  * The ciphertext format of the signer's `encrypt` and `decrypt`, for the

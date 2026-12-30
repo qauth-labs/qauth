@@ -1,5 +1,11 @@
-import { EVENT_CATEGORIES, type EventCategory } from '@qauth-labs/shared-events';
-import { type EventRetentionPolicy, eventRetentionProblems } from '@qauth-labs/shared-validation';
+import {
+  EVENT_CATEGORIES,
+  type EventCategory,
+} from '@qauth-labs/shared-events';
+import {
+  type EventRetentionPolicy,
+  eventRetentionProblems,
+} from '@qauth-labs/shared-validation';
 import { sql } from 'drizzle-orm';
 
 import type {
@@ -22,7 +28,11 @@ import {
 import { realms } from '../schema/core';
 import { eventChainAnchors, events } from '../schema/events';
 import { offeredPosition } from './event-deliveries.repository';
-import { type ChainRow, checkChainRow, ENVELOPE_COLUMNS } from './events.repository';
+import {
+  type ChainRow,
+  checkChainRow,
+  ENVELOPE_COLUMNS,
+} from './events.repository';
 
 /**
  * The prefix of a realm's retention lock key. The lock is
@@ -34,7 +44,8 @@ export const EVENT_RETENTION_LOCK_PREFIX = 'qauth:events:retention:';
 /** The most rows one batch may delete. */
 export const EVENT_RETENTION_BATCH_MAX = 10_000;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function checkRealmId(realmId: string, caller: string): string {
   if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) {
@@ -45,7 +56,9 @@ function checkRealmId(realmId: string, caller: string): string {
 
 function checkTime(value: number, what: string): number {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new TypeError(`eventRetention.deleteBatch: ${what} must be epoch milliseconds`);
+    throw new TypeError(
+      `eventRetention.deleteBatch: ${what} must be epoch milliseconds`
+    );
   }
   return value;
 }
@@ -136,7 +149,8 @@ async function deleteChainStart(
   for (const row of rows) {
     const seq = BigInt(row.seq);
     const xid = BigInt(row.xid);
-    const offered = xid < through.xid || (xid === through.xid && seq <= through.seq);
+    const offered =
+      xid < through.xid || (xid === through.xid && seq <= through.seq);
     // The head stays: the next admin event follows it, and a chain whose
     // every row was deleted would start again at the genesis hash.
     if (seq === head || Number(row.time) >= before || !offered) break;
@@ -150,9 +164,13 @@ async function deleteChainStart(
     expectedPrev = row.hash;
   }
   const last = doomed.at(-1);
-  if (last === undefined) return { deleted: 0, full: false, anchor: null, chainBreak };
+  if (last === undefined)
+    return { deleted: 0, full: false, anchor: null, chainBreak };
 
-  const anchor: EventChainPoint = { seq: BigInt(last.seq), hash: last.hash.toString('hex') };
+  const anchor: EventChainPoint = {
+    seq: BigInt(last.seq),
+    hash: last.hash.toString('hex'),
+  };
   // Forward only: a smaller seq would make rows already deleted the start
   // again. The retention lock rules a concurrent job out, so this refuses
   // only a table someone else changed.
@@ -190,9 +208,13 @@ async function deleteChainStart(
  *   (`eventRetentionGrantStatements`).
  * @returns Repository implementing {@link EventRetentionRepository}
  */
-export function createEventRetentionRepository(db: Database): EventRetentionRepository {
+export function createEventRetentionRepository(
+  db: Database
+): EventRetentionRepository {
   return {
-    async realms(fallback: EventRetentionPolicy): Promise<RealmEventRetention[]> {
+    async realms(
+      fallback: EventRetentionPolicy
+    ): Promise<RealmEventRetention[]> {
       const problems = eventRetentionProblems(fallback);
       if (problems.length > 0) {
         throw new TypeError(`eventRetention.realms: ${problems.join('; ')}`);
@@ -213,8 +235,10 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
       return rows.map((row) => ({
         realmId: row.realm_id,
         realmExists: row.user_days !== null,
-        userEventRetentionDays: row.user_days ?? fallback.userEventRetentionDays,
-        adminEventRetentionDays: row.admin_days ?? fallback.adminEventRetentionDays,
+        userEventRetentionDays:
+          row.user_days ?? fallback.userEventRetentionDays,
+        adminEventRetentionDays:
+          row.admin_days ?? fallback.adminEventRetentionDays,
       }));
     },
 
@@ -223,10 +247,14 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
       return encodeEventPosition(await offeredPosition(db, realm, served));
     },
 
-    async deleteBatch(request: EventRetentionBatchRequest): Promise<EventRetentionBatch> {
+    async deleteBatch(
+      request: EventRetentionBatchRequest
+    ): Promise<EventRetentionBatch> {
       const realm = checkRealmId(request.realmId, 'deleteBatch');
       if (!(EVENT_CATEGORIES as readonly string[]).includes(request.category)) {
-        throw new TypeError('eventRetention.deleteBatch: the category must be user or admin');
+        throw new TypeError(
+          'eventRetention.deleteBatch: the category must be user or admin'
+        );
       }
       const before = checkTime(request.before, 'before');
       const now = checkTime(request.now, 'now');
@@ -241,7 +269,9 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
       }
       const through = decodeEventPosition(request.through);
       if (through.realmId !== realm) {
-        throw new TypeError('eventRetention.deleteBatch: the position belongs to another realm');
+        throw new TypeError(
+          'eventRetention.deleteBatch: the position belongs to another realm'
+        );
       }
       const limit = request.limit;
 
@@ -269,7 +299,14 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
               chainBreak: null,
             };
           }
-          const chain = await deleteChainStart(tx, realm, before, through, limit - unchained, now);
+          const chain = await deleteChainStart(
+            tx,
+            realm,
+            before,
+            through,
+            limit - unchained,
+            now
+          );
           return {
             status: 'done',
             deleted: unchained + chain.deleted,
@@ -285,7 +322,10 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
     async oldestEventTimes(): Promise<OldestEventTimes> {
       // Per realm, the first row of the category in idx_events_retention,
       // then the oldest of those: two descents per realm.
-      const { rows } = await db.execute<{ category: EventCategory; oldest: string | null }>(sql`
+      const { rows } = await db.execute<{
+        category: EventCategory;
+        oldest: string | null;
+      }>(sql`
         ${REALMS_WITH_EVENTS}
         select "category"."name" as "category", (
           select min("first"."time") from "seen" cross join lateral (
@@ -298,7 +338,10 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
         )::text as "oldest"
         from (values ('user'), ('admin')) as "category"("name")
       `);
-      const times: Record<EventCategory, number | null> = { user: null, admin: null };
+      const times: Record<EventCategory, number | null> = {
+        user: null,
+        admin: null,
+      };
       for (const row of rows) {
         times[row.category] = row.oldest === null ? null : Number(row.oldest);
       }

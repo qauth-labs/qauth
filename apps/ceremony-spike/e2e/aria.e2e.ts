@@ -45,9 +45,11 @@ for (const javaScriptEnabled of [false, true]) {
       expect(await isSrOnly(checkbox)).toBe(true);
       const selectRendered = (await hiddenSelect.count()) === 1;
       if (selectRendered) {
-        expect(await isSrOnly(page.locator('.spike-select [data-react-aria-prevent-focus]'))).toBe(
-          true
-        );
+        expect(
+          await isSrOnly(
+            page.locator('.spike-select [data-react-aria-prevent-focus]')
+          )
+        ).toBe(true);
       }
       const seen = await violations.read();
       await record(testInfo, 'violations', seen);
@@ -75,7 +77,9 @@ for (const javaScriptEnabled of [false, true]) {
 test.describe('static, JavaScript off', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('the select cannot open; only its default value is posted', async ({ page }, testInfo) => {
+  test('the select cannot open; only its default value is posted', async ({
+    page,
+  }, testInfo) => {
     await openAria(page, 'static');
     const trigger = page.locator('.spike-select button');
     await trigger.click();
@@ -87,7 +91,9 @@ test.describe('static, JavaScript off', () => {
 });
 
 test.describe('JavaScript on: where the select opens', () => {
-  test('server-only: it never opens, the page does not hydrate', async ({ page }) => {
+  test('server-only: it never opens, the page does not hydrate', async ({
+    page,
+  }) => {
     await openAria(page, 'static');
     await page.locator('.spike-select button').click();
     await expect(page.getByRole('listbox')).toHaveCount(0);

@@ -48,7 +48,9 @@ export function describeRoundLimitStore(
       }
       const realmId = randomUUID();
       let next = 0;
-      const keys = (overrides: Partial<RoundLimitKeys> = {}): RoundLimitKeys => ({
+      const keys = (
+        overrides: Partial<RoundLimitKeys> = {}
+      ): RoundLimitKeys => ({
         realmId,
         environment: 'production',
         ...overrides,
@@ -56,7 +58,9 @@ export function describeRoundLimitStore(
       /** Reserve one credential round; settle it with `outcome` when it is admitted. */
       const credential = async (
         outcome: CredentialRoundOutcome,
-        overrides: Partial<CredentialRoundKeys> & { readonly accountKey?: string } = {}
+        overrides: Partial<CredentialRoundKeys> & {
+          readonly accountKey?: string;
+        } = {}
       ): Promise<{
         readonly decision: RoundLimitDecision;
         readonly alerts: readonly RoundLimitAlert[];
@@ -89,7 +93,9 @@ export function describeRoundLimitStore(
     it('admits up to 9 failed rounds of an IP with no delay, and delays the next one 30 s from the 10th', async (context) => {
       const { credential, advance } = await setup(context);
       for (let i = 0; i < P.endUserIp.softFailures; i += 1) {
-        expect((await credential('failure', ip(1))).decision.kind).toBe('admitted');
+        expect((await credential('failure', ip(1))).decision.kind).toBe(
+          'admitted'
+        );
       }
       const early = await credential('failure', ip(1));
       expect(early.decision).toMatchObject({
@@ -98,9 +104,13 @@ export function describeRoundLimitStore(
         retryAfterMs: P.endUserIp.delayMs,
       });
       // Another IP of the bucket is not delayed by this one's failures.
-      expect((await credential('failure', ip(2))).decision.kind).toBe('admitted');
+      expect((await credential('failure', ip(2))).decision.kind).toBe(
+        'admitted'
+      );
       advance(P.endUserIp.delayMs);
-      expect((await credential('failure', ip(1))).decision.kind).toBe('admitted');
+      expect((await credential('failure', ip(1))).decision.kind).toBe(
+        'admitted'
+      );
       // Each round while it holds starts the delay again.
       expect((await credential('failure', ip(1))).decision).toMatchObject({
         kind: 'refused',
@@ -114,13 +124,18 @@ export function describeRoundLimitStore(
         await credential('failure', ip(1));
       }
       for (let i = 0; i < 5; i += 1) {
-        expect((await credential('success', { ...ip(1), accountKey: 'owner' })).decision.kind).toBe(
+        expect(
+          (await credential('success', { ...ip(1), accountKey: 'owner' }))
+            .decision.kind
+        ).toBe('admitted');
+        expect((await credential('withdrawn', ip(1))).decision.kind).toBe(
           'admitted'
         );
-        expect((await credential('withdrawn', ip(1))).decision.kind).toBe('admitted');
       }
       // Still 9 failures: no delay yet.
-      expect((await credential('failure', ip(1))).decision.kind).toBe('admitted');
+      expect((await credential('failure', ip(1))).decision.kind).toBe(
+        'admitted'
+      );
       expect((await credential('failure', ip(1))).decision).toMatchObject({
         kind: 'refused',
         limit: 'end_user_ip_delay',
@@ -139,9 +154,15 @@ export function describeRoundLimitStore(
       }
       expect(alerts).toEqual(['end_user_ip_blocked']);
       const blocked = await credential('failure', ip(1));
-      expect(blocked.decision).toMatchObject({ kind: 'refused', limit: 'end_user_ip' });
-      const retry = blocked.decision.kind === 'refused' ? blocked.decision.retryAfterMs : 0;
-      expect(retry).toBeGreaterThan(P.endUserIp.blockMs - P.endUserIp.delayMs - SECOND);
+      expect(blocked.decision).toMatchObject({
+        kind: 'refused',
+        limit: 'end_user_ip',
+      });
+      const retry =
+        blocked.decision.kind === 'refused' ? blocked.decision.retryAfterMs : 0;
+      expect(retry).toBeGreaterThan(
+        P.endUserIp.blockMs - P.endUserIp.delayMs - SECOND
+      );
       expect(retry).toBeLessThanOrEqual(P.endUserIp.blockMs);
       // Every round of it, not only the credential ones.
       expect(await store.admitRound(keys(ip(1)))).toMatchObject({
@@ -163,7 +184,9 @@ export function describeRoundLimitStore(
           })
         )
       );
-      const admitted = decisions.filter((decision) => decision.kind === 'admitted');
+      const admitted = decisions.filter(
+        (decision) => decision.kind === 'admitted'
+      );
       // The soft threshold's delay admits one round once 10 are held.
       expect(admitted.length).toBe(P.endUserIp.softFailures + 1);
     });
@@ -176,7 +199,10 @@ export function describeRoundLimitStore(
         await credential('failure', { ...ip(100), identifierHmac: 'id-0' });
       }
       for (let i = 1; i <= P.ipBucket.maxIdentifiers - 1; i += 1) {
-        const round = await credential('failure', { ...ip(i), identifierHmac: `id-${i}` });
+        const round = await credential('failure', {
+          ...ip(i),
+          identifierHmac: `id-${i}`,
+        });
         expect(round.decision.kind).toBe('admitted');
         alerts.push(...round.alerts);
       }
@@ -191,12 +217,16 @@ export function describeRoundLimitStore(
         ).decision.kind
       ).toBe('admitted');
       expect(alerts).toEqual([]);
-      const crossing = await credential('failure', { ...ip(51), identifierHmac: 'id-21' });
+      const crossing = await credential('failure', {
+        ...ip(51),
+        identifierHmac: 'id-21',
+      });
       expect(crossing.decision.kind).toBe('admitted');
       expect(crossing.alerts).toEqual(['ip_bucket_identifiers']);
       // The IP that crossed waits.
       expect(
-        (await credential('failure', { ...ip(51), identifierHmac: 'id-22' })).decision
+        (await credential('failure', { ...ip(51), identifierHmac: 'id-22' }))
+          .decision
       ).toMatchObject({
         kind: 'refused',
         limit: 'ip_bucket_delay',
@@ -205,10 +235,12 @@ export function describeRoundLimitStore(
       // Each other IP of the bucket gets one round, then waits: no IP holds
       // the bucket's other addresses back.
       expect(
-        (await credential('failure', { ...ip(52), identifierHmac: 'id-22' })).decision.kind
+        (await credential('failure', { ...ip(52), identifierHmac: 'id-22' }))
+          .decision.kind
       ).toBe('admitted');
       expect(
-        (await credential('failure', { ...ip(52), identifierHmac: 'id-23' })).decision
+        (await credential('failure', { ...ip(52), identifierHmac: 'id-23' }))
+          .decision
       ).toMatchObject({
         kind: 'refused',
         limit: 'ip_bucket_delay',
@@ -217,12 +249,19 @@ export function describeRoundLimitStore(
       // Another bucket does not wait.
       for (let i = 0; i < 2; i += 1) {
         expect(
-          (await credential('failure', { ...ip(53, 'bucket-b'), identifierHmac: 'id-22' })).decision
-            .kind
+          (
+            await credential('failure', {
+              ...ip(53, 'bucket-b'),
+              identifierHmac: 'id-22',
+            })
+          ).decision.kind
         ).toBe('admitted');
       }
       advance(P.ipBucket.delayMs);
-      const later = await credential('failure', { ...ip(51), identifierHmac: 'id-24' });
+      const later = await credential('failure', {
+        ...ip(51),
+        identifierHmac: 'id-24',
+      });
       expect(later.decision.kind).toBe('admitted');
       // Alerted once per window.
       expect(later.alerts).toEqual([]);
@@ -230,7 +269,12 @@ export function describeRoundLimitStore(
       advance(P.ipBucket.windowMs);
       for (let i = 0; i < 2; i += 1) {
         expect(
-          (await credential('failure', { ...ip(55), identifierHmac: `id-${25 + i}` })).decision.kind
+          (
+            await credential('failure', {
+              ...ip(55),
+              identifierHmac: `id-${25 + i}`,
+            })
+          ).decision.kind
         ).toBe('admitted');
       }
     });
@@ -242,7 +286,8 @@ export function describeRoundLimitStore(
       // ratio would be 50 %, not above it; counted once, 199 of 200.
       for (let i = 0; i < P.client.ratioMinRounds - 1; i += 1) {
         expect(
-          (await credential('success', { ...client, accountKey: 'owned' })).decision.kind
+          (await credential('success', { ...client, accountKey: 'owned' }))
+            .decision.kind
         ).toBe('admitted');
       }
       const alerts: RoundLimitAlert[] = [];
@@ -266,7 +311,9 @@ export function describeRoundLimitStore(
         await credential('success', { ...client, accountKey: `account-${i}` });
         expect((await credential('failure', client)).alerts).toEqual([]);
       }
-      expect((await credential('failure', client)).decision.kind).toBe('admitted');
+      expect((await credential('failure', client)).decision.kind).toBe(
+        'admitted'
+      );
     });
 
     it('fires the client’s failure budget at any ratio, and alerts once', async (context) => {
@@ -293,9 +340,9 @@ export function describeRoundLimitStore(
       expect(next.decision.kind).toBe('admitted');
       expect(next.alerts).toEqual([]);
       // Another client is not delayed.
-      expect((await credential('failure', { clientKey: 'other-app' })).decision.kind).toBe(
-        'admitted'
-      );
+      expect(
+        (await credential('failure', { clientKey: 'other-app' })).decision.kind
+      ).toBe('admitted');
     });
 
     it('refuses a client’s rounds above its rounds a minute, alerts once, and counts no refused round', async (context) => {
@@ -338,7 +385,10 @@ export function describeRoundLimitStore(
       expect(await soft(ip(2))).toBe(false);
       // The bucket's distinct identifiers: every IP of the bucket owes it.
       for (let i = 0; i <= P.ipBucket.maxIdentifiers; i += 1) {
-        await credential('failure', { ...ip(100 + i, 'bucket-b'), identifierHmac: `id-${i}` });
+        await credential('failure', {
+          ...ip(100 + i, 'bucket-b'),
+          identifierHmac: `id-${i}`,
+        });
       }
       expect(await soft(ip(200, 'bucket-b'))).toBe(true);
       expect(await soft(ip(200, 'bucket-c'))).toBe(false);
@@ -352,7 +402,9 @@ export function describeRoundLimitStore(
       expect(await soft(client)).toBe(true);
       expect(await soft({ clientKey: 'other-app' })).toBe(false);
       // It ends with the windows.
-      advance(Math.max(P.endUserIp.windowMs, P.ipBucket.windowMs, P.client.windowMs));
+      advance(
+        Math.max(P.endUserIp.windowMs, P.ipBucket.windowMs, P.client.windowMs)
+      );
       expect(await soft(ip(1))).toBe(false);
       expect(await soft(ip(200, 'bucket-b'))).toBe(false);
       expect(await soft(client)).toBe(false);
@@ -361,14 +413,23 @@ export function describeRoundLimitStore(
     it('refuses the fourth registration start from one IP in an hour', async (context) => {
       const { store, keys, advance } = await setup(context);
       for (let i = 0; i < P.registrationStarts.endUserIp.limit; i += 1) {
-        expect((await store.reserveRegistrationStart(keys(ip(1)))).kind).toBe('admitted');
+        expect((await store.reserveRegistrationStart(keys(ip(1)))).kind).toBe(
+          'admitted'
+        );
       }
       const fourth = await store.reserveRegistrationStart(keys(ip(1)));
-      expect(fourth).toMatchObject({ kind: 'refused', limit: 'registration_end_user_ip' });
+      expect(fourth).toMatchObject({
+        kind: 'refused',
+        limit: 'registration_end_user_ip',
+      });
       expect(fourth.kind === 'refused' && fourth.retryAfterMs).toBe(HOUR);
-      expect((await store.reserveRegistrationStart(keys(ip(2)))).kind).toBe('admitted');
+      expect((await store.reserveRegistrationStart(keys(ip(2)))).kind).toBe(
+        'admitted'
+      );
       advance(HOUR);
-      expect((await store.reserveRegistrationStart(keys(ip(1)))).kind).toBe('admitted');
+      expect((await store.reserveRegistrationStart(keys(ip(1)))).kind).toBe(
+        'admitted'
+      );
     });
 
     it('caps a client’s registration starts, whatever the IP', async (context) => {
@@ -380,11 +441,15 @@ export function describeRoundLimitStore(
         expect(start.kind).toBe('admitted');
       }
       expect(
-        await store.reserveRegistrationStart(keys({ ...ip(5_000), clientKey: 'native-app' }))
+        await store.reserveRegistrationStart(
+          keys({ ...ip(5_000), clientKey: 'native-app' })
+        )
       ).toMatchObject({ kind: 'refused', limit: 'registration_client' });
       // A start the client cap refused counts on no IP.
       for (let i = 0; i < P.registrationStarts.endUserIp.limit; i += 1) {
-        expect((await store.reserveRegistrationStart(keys(ip(5_000)))).kind).toBe('admitted');
+        expect(
+          (await store.reserveRegistrationStart(keys(ip(5_000)))).kind
+        ).toBe('admitted');
       }
     });
 
@@ -393,20 +458,28 @@ export function describeRoundLimitStore(
       const as = (environment: RoundEnvironment) => ({ environment });
       for (let i = 0; i < P.endUserIp.hardFailures; i += 1) {
         expect(
-          (await credential('failure', { ...ip(1), ...as('development') })).decision.kind
+          (await credential('failure', { ...ip(1), ...as('development') }))
+            .decision.kind
         ).toBe('admitted');
       }
       for (let i = 0; i < P.registrationStarts.endUserIp.limit + 1; i += 1) {
         expect(
-          (await store.reserveRegistrationStart(keys({ ...ip(1), ...as('development') }))).kind
+          (
+            await store.reserveRegistrationStart(
+              keys({ ...ip(1), ...as('development') })
+            )
+          ).kind
         ).toBe('admitted');
       }
       for (let i = 0; i < P.endUserIp.softFailures; i += 1) {
-        expect((await credential('failure', { ...ip(2), ...as('staging') })).decision.kind).toBe(
-          'admitted'
-        );
+        expect(
+          (await credential('failure', { ...ip(2), ...as('staging') })).decision
+            .kind
+        ).toBe('admitted');
       }
-      expect((await credential('failure', { ...ip(2), ...as('staging') })).decision).toMatchObject({
+      expect(
+        (await credential('failure', { ...ip(2), ...as('staging') })).decision
+      ).toMatchObject({
         kind: 'refused',
         limit: 'end_user_ip_delay',
       });

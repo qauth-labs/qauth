@@ -26,7 +26,8 @@ import { realmIssuer } from '../../helpers/realm-url';
  */
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   return { ...actual, emitUserEvent: vi.fn().mockResolvedValue(undefined) };
 });
 
@@ -57,7 +58,11 @@ const RESOURCE_SERVER_ADDRESS = '203.0.113.7';
 const CLIENTS: Record<string, Record<string, unknown>> = {
   'rs-a': { id: 'row-a', clientId: 'rs-a' },
   'rs-b': { id: 'row-b', clientId: 'rs-b' },
-  'rs-small': { id: 'row-small', clientId: 'rs-small', introspectionRateLimit: 1 },
+  'rs-small': {
+    id: 'row-small',
+    clientId: 'rs-small',
+    introspectionRateLimit: 1,
+  },
 };
 
 const apps: FastifyInstance[] = [];
@@ -85,7 +90,9 @@ async function buildApp() {
           audience: null,
         };
   });
-  const verifyPassword = vi.fn(async (_hash: string, secret: string) => secret === SECRET);
+  const verifyPassword = vi.fn(
+    async (_hash: string, secret: string) => secret === SECRET
+  );
   app.decorate('repositories', {
     oauthClientSecrets: clientSecretsStub(),
     oauthClients: { findByClientId },
@@ -123,7 +130,11 @@ async function buildApp() {
   await app.ready();
 
   /** An introspection by `clientId` (with `secret`) of its own token, from `address`. */
-  const introspect = (clientId: string, secret = SECRET, address = RESOURCE_SERVER_ADDRESS) =>
+  const introspect = (
+    clientId: string,
+    secret = SECRET,
+    address = RESOURCE_SERVER_ADDRESS
+  ) =>
     app.inject({
       method: 'POST',
       url: '/introspect',
@@ -191,8 +202,9 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
           },
         });
       const burnedJtis = () =>
-        redisSet.mock.calls.filter(([key]) => String(key).startsWith('client-assertion:jti:'))
-          .length;
+        redisSet.mock.calls.filter(([key]) =>
+          String(key).startsWith('client-assertion:jti:')
+        ).length;
 
       for (let call = 0; call < 3; call += 1) {
         const answer = await introspectWith(
@@ -206,7 +218,11 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
       // signature is verified: one signed with a key it never registered is
       // answered 429, not 401, and burns no `jti`.
       const over = await introspectWith(
-        await signClientAssertion(unregisteredKey, 'rs-pkjwt', realmIssuer(REALM))
+        await signClientAssertion(
+          unregisteredKey,
+          'rs-pkjwt',
+          realmIssuer(REALM)
+        )
       );
       expect(over.statusCode).toBe(429);
       expect(burnedJtis()).toBe(3);
@@ -220,8 +236,12 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
     const { introspect } = await buildApp();
     // Wrong secrets naming rs-a, from two other addresses, each below its
     // count of refusals.
-    expect((await introspect('rs-a', 'wrong-secret', '198.51.100.1')).statusCode).toBe(401);
-    expect((await introspect('rs-a', 'wrong-secret', '198.51.100.2')).statusCode).toBe(401);
+    expect(
+      (await introspect('rs-a', 'wrong-secret', '198.51.100.1')).statusCode
+    ).toBe(401);
+    expect(
+      (await introspect('rs-a', 'wrong-secret', '198.51.100.2')).statusCode
+    ).toBe(401);
     // rs-a still has its whole budget.
     for (let call = 0; call < 3; call += 1) {
       expect((await introspect('rs-a')).statusCode).toBe(200);
@@ -249,7 +269,9 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
     expect(verifyPassword).toHaveBeenCalledTimes(2);
 
     // Another address is not.
-    expect((await introspect('rs-b', SECRET, '198.51.100.9')).statusCode).toBe(200);
+    expect((await introspect('rs-b', SECRET, '198.51.100.9')).statusCode).toBe(
+      200
+    );
   });
 
   it('never counts a request that authenticates against its address', async () => {

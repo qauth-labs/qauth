@@ -29,7 +29,10 @@ import type { FastifyInstance } from 'fastify';
 export const COOKIE_DERIVED_KEY_REFRESH_INTERVAL_MS = 60_000;
 
 /** What the derived keys are read from: the signer. */
-export type CookieDerivedKeyReader = Pick<FastifyInstance['signer'], 'getCookieDerivedKey'>;
+export type CookieDerivedKeyReader = Pick<
+  FastifyInstance['signer'],
+  'getCookieDerivedKey'
+>;
 
 /** What a digest helper needs of the Fastify instance: its signer. */
 export interface CookieDerivedKeyHolder {
@@ -65,13 +68,18 @@ export function createCookieDerivedKeyRing(
   source: CookieDerivedKeyReader,
   options: CookieDerivedKeyRingOptions = {}
 ): CookieDerivedKeySource {
-  const refreshIntervalMs = options.refreshIntervalMs ?? COOKIE_DERIVED_KEY_REFRESH_INTERVAL_MS;
+  const refreshIntervalMs =
+    options.refreshIntervalMs ?? COOKIE_DERIVED_KEY_REFRESH_INTERVAL_MS;
   // Read through `Date` at each call, so a test that moves the clock moves this one too.
   const now = options.now ?? (() => Date.now());
   const cache = new Map<string, CachedKey>();
   const pending = new Map<string, Promise<KeyObject>>();
 
-  function read(slot: string, realmId: string, label: string): Promise<KeyObject> {
+  function read(
+    slot: string,
+    realmId: string,
+    label: string
+  ): Promise<KeyObject> {
     let shared = pending.get(slot);
     if (shared === undefined) {
       const readAt = now();
@@ -117,7 +125,9 @@ const rings = new WeakMap<object, CookieDerivedKeySource>();
  * The derived keys of `fastify`'s signer, created on first use. Every digest
  * of the auth server goes through it, so the whole process shares one cache.
  */
-export function cookieDerivedKeyRing(fastify: CookieDerivedKeyHolder): CookieDerivedKeySource {
+export function cookieDerivedKeyRing(
+  fastify: CookieDerivedKeyHolder
+): CookieDerivedKeySource {
   const { signer } = fastify;
   if (signer === undefined || signer === null) {
     throw new Error(

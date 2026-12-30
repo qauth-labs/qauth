@@ -102,9 +102,13 @@ function toRegistry(candidate: unknown): TrustRegistry {
  * back a prototype-less map; this does not rely on that, because the type is
  * structural and any caller can supply a plain object.
  */
-function lookupEnvAllowlist(env: TrustRegistryEnvLike | null | undefined, realmName: string) {
+function lookupEnvAllowlist(
+  env: TrustRegistryEnvLike | null | undefined,
+  realmName: string
+) {
   const map = env?.OID4VP_TRUSTED_ISSUERS;
-  if (map === null || map === undefined || typeof map !== 'object') return undefined;
+  if (map === null || map === undefined || typeof map !== 'object')
+    return undefined;
   if (!Object.hasOwn(map, realmName)) return undefined;
   return (map as Record<string, unknown>)[realmName];
 }

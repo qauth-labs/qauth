@@ -1,5 +1,12 @@
-import { type RealmFileClient, realmFileClientSchema, roleKeyOf } from '@qauth-labs/realm-file';
-import { ADMIN_API_AUDIENCE, type SecurityEffect } from '@qauth-labs/shared-validation';
+import {
+  type RealmFileClient,
+  realmFileClientSchema,
+  roleKeyOf,
+} from '@qauth-labs/realm-file';
+import {
+  ADMIN_API_AUDIENCE,
+  type SecurityEffect,
+} from '@qauth-labs/shared-validation';
 
 import { ADMIN_CLIENT_PERMISSION, holdsAdminScope } from '../clients/fields';
 import {
@@ -80,7 +87,9 @@ const SERVICE_ACCOUNT_ROLES: ImportClientFieldName = 'service_account_roles';
  */
 function wholeClientEffects(client: StoredClient): SecurityEffect[] {
   const effects: SecurityEffect[] = ['token-content'];
-  const audience = Array.isArray(client.audience) ? (client.audience as string[]) : [];
+  const audience = Array.isArray(client.audience)
+    ? (client.audience as string[])
+    : [];
   if (
     holdsAdminScope({ scopes: client.scopes as string[] }) ||
     audience.includes(ADMIN_API_AUDIENCE)
@@ -91,14 +100,19 @@ function wholeClientEffects(client: StoredClient): SecurityEffect[] {
 }
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /**
  * Why the roles the file's clients hold as themselves cannot be planned: one
  * the realm will not hold, and one given to a client no token of which would
  * carry it.
  */
-function serviceAccountRoleIssues({ state, file, prune }: ImportSectionContext): ImportPlanIssue[] {
+function serviceAccountRoleIssues({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportPlanIssue[] {
   const roles = roleKeysAfter(state, file, prune);
   const held = new Map(
     state.clients.map((entry) => [
@@ -160,10 +174,16 @@ function diffClientSection(context: ImportSectionContext): ImportSectionDiff {
   if (issues.length > 0) throw new ImportPlanError(issues);
 
   const current = new Map(
-    state.clients.map((entry) => [entry.client_id, storedClientOf(entry)] as const)
+    state.clients.map(
+      (entry) => [entry.client_id, storedClientOf(entry)] as const
+    )
   );
-  const wanted = new Map(file.clients.map((entry) => [entry.client_id, storedClientOf(entry)]));
-  const keys = [...new Set([...wanted.keys(), ...(prune ? current.keys() : [])])].sort(byCodeUnit);
+  const wanted = new Map(
+    file.clients.map((entry) => [entry.client_id, storedClientOf(entry)])
+  );
+  const keys = [
+    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+  ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
     const before = current.get(key);
@@ -248,13 +268,17 @@ const reasonOf = (subject: string, reasons: readonly string[]): string =>
  * plan marks environment-bound, a change of a list of redirect URIs split
  * into the URIs of that kind it adds or removes.
  */
-function environmentBoundClients(context: ImportSectionContext): EnvironmentBoundPath[] {
+function environmentBoundClients(
+  context: ImportSectionContext
+): EnvironmentBoundPath[] {
   const paths: EnvironmentBoundPath[] = [];
   for (const change of diffClientSection(context).changes) {
     if (!change.environmentBound || change.key === null) continue;
     const key = change.key;
     if (change.op !== 'update') {
-      const client = (change.op === 'create' ? change.after : change.before) as StoredClient;
+      const client = (
+        change.op === 'create' ? change.after : change.before
+      ) as StoredClient;
       const subject =
         change.op === 'create'
           ? `creates the client ${key}, which describes the environment it runs in`
@@ -264,7 +288,10 @@ function environmentBoundClients(context: ImportSectionContext): EnvironmentBoun
         reason: reasonOf(subject, environmentBoundReasons(client)),
       });
     } else if ((URI_LIST_MEMBERS as readonly string[]).includes(change.path)) {
-      for (const uri of changedEnvironmentBoundUris(change.before, change.after)) {
+      for (const uri of changedEnvironmentBoundUris(
+        change.before,
+        change.after
+      )) {
         const adds = Array.isArray(change.after) && change.after.includes(uri);
         paths.push({
           path: promotionPath('clients', key, change.path, uri),
@@ -305,10 +332,17 @@ function withheldClients(
       structuredClone(entry) as Record<string, unknown>,
     ])
   );
-  const held = new Map(state.clients.map((entry) => [entry.client_id, entry] as const));
+  const held = new Map(
+    state.clients.map((entry) => [entry.client_id, entry] as const)
+  );
   for (const path of withheld) {
     const segments = promotionPathSegments(path);
-    if (segments === undefined || segments[0] !== 'clients' || segments.length < 2) continue;
+    if (
+      segments === undefined ||
+      segments[0] !== 'clients' ||
+      segments.length < 2
+    )
+      continue;
     const [, key, member, value, ...rest] = segments;
     if (key === undefined || rest.length > 0) continue;
     const realm = held.get(key) as Record<string, unknown> | undefined;
@@ -334,7 +368,9 @@ function withheldClients(
       continue;
     }
     if (!(URI_LIST_MEMBERS as readonly string[]).includes(member)) continue;
-    const list = Array.isArray(entry[member]) ? (entry[member] as string[]) : [];
+    const list = Array.isArray(entry[member])
+      ? (entry[member] as string[])
+      : [];
     const realmList = realm?.[member];
     const realmHasIt = Array.isArray(realmList) && realmList.includes(value);
     entry[member] = realmHasIt
@@ -364,7 +400,8 @@ export const CLIENTS_SECTION = defineSection({
     if (change.op === 'update' && change.effects.includes('administration')) {
       return ['clients.security', ADMIN_CLIENT_PERMISSION];
     }
-    return change.op === 'create' && serviceAccountRolesOf(change.after as StoredClient).length > 0
+    return change.op === 'create' &&
+      serviceAccountRolesOf(change.after as StoredClient).length > 0
       ? ['clients.security', 'roles.security']
       : ['clients.security'];
   },

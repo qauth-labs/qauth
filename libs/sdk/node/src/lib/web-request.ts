@@ -6,7 +6,9 @@
  */
 
 /** Node's incoming headers: a value, a list of values, or nothing. */
-export type IncomingHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
+export type IncomingHeaders = Readonly<
+  Record<string, string | readonly string[] | undefined>
+>;
 
 /**
  * `headers` as Web `Headers`; a list joins as one value, `Cookie` with `; `.
@@ -28,9 +30,16 @@ export function webHeaders(headers: IncomingHeaders): Headers {
 }
 
 /** A `GET` `Request` of `path` (path and query) on `origin`, with `headers`. */
-export function webRequest(path: string, origin: string, headers: IncomingHeaders): Request {
+export function webRequest(
+  path: string,
+  origin: string,
+  headers: IncomingHeaders
+): Request {
   // A path that is not one (`//host/x`, an absolute URL) is read as a path
   // below the origin, never as another host.
   const safePath = path.startsWith('/') && !path.startsWith('//') ? path : '/';
-  return new Request(new URL(safePath, origin), { method: 'GET', headers: webHeaders(headers) });
+  return new Request(new URL(safePath, origin), {
+    method: 'GET',
+    headers: webHeaders(headers),
+  });
 }

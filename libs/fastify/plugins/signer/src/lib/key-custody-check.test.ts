@@ -9,7 +9,11 @@ import {
 } from '@qauth-labs/server-keys/custody';
 import { describe, expect, it, vi } from 'vitest';
 
-import { checkKeyCustody, KEK_CANARY_LIMIT, type KekCanaryStore } from './key-custody-check';
+import {
+  checkKeyCustody,
+  KEK_CANARY_LIMIT,
+  type KekCanaryStore,
+} from './key-custody-check';
 
 /** The signer's readiness check (#500). */
 
@@ -40,7 +44,9 @@ function storeOf(keys: readonly WrappedSignerKey[]): KekCanaryStore & {
   listKekCanaries: ReturnType<typeof vi.fn>;
 } {
   return {
-    listKekCanaries: vi.fn(async () => keys.map(({ realmId, kid }) => ({ realmId, kid }))),
+    listKekCanaries: vi.fn(async () =>
+      keys.map(({ realmId, kid }) => ({ realmId, kid }))
+    ),
     getWrappedKey: async (realmId: string, kid: string) =>
       keys.find((key) => key.realmId === realmId && key.kid === kid),
   };
@@ -66,9 +72,14 @@ describe('checkKeyCustody', () => {
   it('rejects a canary whose wrapped key no longer authenticates', async () => {
     const kek = provider(0x11);
     const key = await storedKey(kek);
-    const tampered = { ...key, wrappedDek: Buffer.from(key.wrappedDek).fill(0, 12, 20) };
+    const tampered = {
+      ...key,
+      wrappedDek: Buffer.from(key.wrappedDek).fill(0, 12, 20),
+    };
 
-    await expect(checkKeyCustody(kek, storeOf([tampered]))).rejects.toMatchObject({
+    await expect(
+      checkKeyCustody(kek, storeOf([tampered]))
+    ).rejects.toMatchObject({
       code: 'KEY_DECRYPTION_FAILED',
     });
   });
@@ -77,11 +88,17 @@ describe('checkKeyCustody', () => {
     const kek = provider(0x11);
     const down: KekProvider = {
       ...kek,
-      health: async () => ({ ok: false, provider: 'local', reason: 'backend down' }),
+      health: async () => ({
+        ok: false,
+        provider: 'local',
+        reason: 'backend down',
+      }),
     };
     const store = storeOf([]);
 
-    await expect(checkKeyCustody(down, store)).rejects.toBeInstanceOf(KekUnavailableError);
+    await expect(checkKeyCustody(down, store)).rejects.toBeInstanceOf(
+      KekUnavailableError
+    );
     expect(store.listKekCanaries).not.toHaveBeenCalled();
   });
 

@@ -5,7 +5,10 @@ import {
   describeErrors,
   strictValidator,
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -89,7 +92,9 @@ afterAll(async () => {
 });
 
 interface EventPage {
-  items: Array<Record<string, unknown> & { id: string; type: string; category: string }>;
+  items: Array<
+    Record<string, unknown> & { id: string; type: string; category: string }
+  >;
   nextCursor: string;
 }
 
@@ -157,7 +162,10 @@ describe('the cursor-based event API (#539, real containers)', () => {
   async function viewerOf(realmId: string): Promise<string> {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -194,7 +202,11 @@ describe('the cursor-based event API (#539, real containers)', () => {
   }
 
   /** `count` user events in `realmId`, written `perTransaction` at a time. */
-  async function writeUserEvents(realmId: string, count: number, perTransaction = 50) {
+  async function writeUserEvents(
+    realmId: string,
+    count: number,
+    perTransaction = 50
+  ) {
     for (let written = 0; written < count; written += perTransaction) {
       const batch = Math.min(perTransaction, count - written);
       await app().db.transaction(async (tx) => {
@@ -214,7 +226,8 @@ describe('the cursor-based event API (#539, real containers)', () => {
     return rows.map((row) => row.id);
   }
 
-  const eventsPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/events`;
+  const eventsPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/events`;
 
   /** One read of `realmId`'s events, with `token` under the `DPoP` scheme (#520). */
   async function readEvents(
@@ -225,7 +238,8 @@ describe('the cursor-based event API (#539, real containers)', () => {
     const path = eventsPath(realmId);
     const search = new URLSearchParams();
     for (const [name, value] of Object.entries(query)) {
-      for (const one of Array.isArray(value) ? value : [value]) search.append(name, String(one));
+      for (const one of Array.isArray(value) ? value : [value])
+        search.append(name, String(one));
     }
     const text = search.toString();
     return admin().inject({
@@ -285,13 +299,19 @@ describe('the cursor-based event API (#539, real containers)', () => {
       if (next.items.length === 0) break;
     }
     expect(calls).toBe(3);
-    expect(items.map((item) => item.id)).toEqual(await idsInStreamOrder(realm.id));
+    expect(items.map((item) => item.id)).toEqual(
+      await idsInStreamOrder(realm.id)
+    );
     expect(new Set(items.map((item) => item.id)).size).toBe(250);
 
     const validate = strictValidator().compile(envelopeJsonSchema());
     for (const item of items) {
       expect(validate(item), describeErrors(validate)).toBe(true);
-      expect(item).toMatchObject({ realm: realm.id, type: SIGNED_IN, category: 'user' });
+      expect(item).toMatchObject({
+        realm: realm.id,
+        type: SIGNED_IN,
+        category: 'user',
+      });
     }
 
     // Past the end the cursor still answers, and waits for the next event.
@@ -308,7 +328,9 @@ describe('the cursor-based event API (#539, real containers)', () => {
   it('never answers, before the cursor it hands back, an event a transaction still open commits later', async () => {
     const realm = await tenant('gamma');
     const token = await viewerOf(realm.id);
-    const before = await app().repositories.events.emitInOwnTransaction(signedIn(realm.id));
+    const before = await app().repositories.events.emitInOwnTransaction(
+      signedIn(realm.id)
+    );
     const wrote = gate();
     const release = gate();
     let held = '';
@@ -319,14 +341,19 @@ describe('the cursor-based event API (#539, real containers)', () => {
     });
     await wrote.promise;
     try {
-      const after = await app().repositories.events.emitInOwnTransaction(signedIn(realm.id));
+      const after = await app().repositories.events.emitInOwnTransaction(
+        signedIn(realm.id)
+      );
       // `after` committed, but after the open transaction began: neither shows.
       const first = await drain(realm.id, token, 'earliest', 10);
       expect(first.ids).toEqual([before]);
       release.open();
       await open;
       // Both come after the cursor handed out while it was open.
-      expect((await drain(realm.id, token, first.nextCursor, 10)).ids).toEqual([held, after]);
+      expect((await drain(realm.id, token, first.nextCursor, 10)).ids).toEqual([
+        held,
+        after,
+      ]);
     } finally {
       release.open();
       await open;
@@ -343,8 +370,12 @@ describe('the cursor-based event API (#539, real containers)', () => {
         actor: { type: 'user', id: randomUUID() },
         operation: 'realms.policies.security',
         target: { type: 'realm', id: realm.id },
-        before: { mail: { smtp: { host: 'smtp.example.com', password: null } } },
-        after: { mail: { smtp: { host: 'smtp.example.com', password: SMTP_PASSWORD } } },
+        before: {
+          mail: { smtp: { host: 'smtp.example.com', password: null } },
+        },
+        after: {
+          mail: { smtp: { host: 'smtp.example.com', password: SMTP_PASSWORD } },
+        },
         secretFields: ['mail.smtp.password'],
       })
     );
@@ -368,33 +399,51 @@ describe('the cursor-based event API (#539, real containers)', () => {
     const realm = await tenant('epsilon');
     const token = await viewerOf(realm.id);
     const alice = randomUUID();
-    const oldIn = await app().repositories.events.emitInOwnTransaction(signedIn(realm.id, alice));
+    const oldIn = await app().repositories.events.emitInOwnTransaction(
+      signedIn(realm.id, alice)
+    );
     const latest = await page(realm.id, token, { cursor: 'latest' });
     expect(latest.items).toEqual([]);
 
-    const out = await app().repositories.events.emitInOwnTransaction(signedOut(realm.id, alice));
-    const newIn = await app().repositories.events.emitInOwnTransaction(signedIn(realm.id));
-    expect((await drain(realm.id, token, latest.nextCursor, 10)).ids).toEqual([out, newIn]);
+    const out = await app().repositories.events.emitInOwnTransaction(
+      signedOut(realm.id, alice)
+    );
+    const newIn = await app().repositories.events.emitInOwnTransaction(
+      signedIn(realm.id)
+    );
+    expect((await drain(realm.id, token, latest.nextCursor, 10)).ids).toEqual([
+      out,
+      newIn,
+    ]);
 
-    expect((await page(realm.id, token, { type: SIGNED_OUT })).items.map((e) => e.id)).toEqual([
-      out,
-    ]);
     expect(
-      (await page(realm.id, token, { type: [SIGNED_IN, SIGNED_OUT] })).items.map((e) => e.id)
+      (await page(realm.id, token, { type: SIGNED_OUT })).items.map((e) => e.id)
+    ).toEqual([out]);
+    expect(
+      (
+        await page(realm.id, token, { type: [SIGNED_IN, SIGNED_OUT] })
+      ).items.map((e) => e.id)
     ).toEqual([oldIn, out, newIn]);
-    expect((await page(realm.id, token, { subject: alice })).items.map((e) => e.id)).toEqual([
-      oldIn,
-      out,
-    ]);
-    expect((await page(realm.id, token, { category: 'admin' })).items).toEqual([]);
     expect(
-      (await page(realm.id, token, { from: new Date(Date.now() + 60_000).toISOString() })).items
+      (await page(realm.id, token, { subject: alice })).items.map((e) => e.id)
+    ).toEqual([oldIn, out]);
+    expect((await page(realm.id, token, { category: 'admin' })).items).toEqual(
+      []
+    );
+    expect(
+      (
+        await page(realm.id, token, {
+          from: new Date(Date.now() + 60_000).toISOString(),
+        })
+      ).items
     ).toEqual([]);
 
     // A cursor read with one filter reads on with none.
     const filtered = await page(realm.id, token, { subject: alice, limit: 1 });
     expect(filtered.items.map((e) => e.id)).toEqual([oldIn]);
-    expect((await drain(realm.id, token, filtered.nextCursor, 10)).ids).toEqual([out, newIn]);
+    expect((await drain(realm.id, token, filtered.nextCursor, 10)).ids).toEqual(
+      [out, newIn]
+    );
 
     const invalid: Record<string, string | number>[] = [
       { limit: 201 },
@@ -422,7 +471,9 @@ describe('the cursor-based event API (#539, real containers)', () => {
       expect(refused.statusCode, refused.body).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'invalid_cursor' });
     }
-    const othersCursor = (await page(other.id, otherToken, { cursor: 'latest' })).nextCursor;
+    const othersCursor = (
+      await page(other.id, otherToken, { cursor: 'latest' })
+    ).nextCursor;
     const crossed = await readEvents(realm.id, token, { cursor: othersCursor });
     expect(crossed.statusCode, crossed.body).toBe(400);
     expect(crossed.json()).toMatchObject({ code: 'invalid_cursor' });
@@ -435,12 +486,22 @@ describe('the cursor-based event API (#539, real containers)', () => {
          SELECT realm_id, category, xid, seq FROM events WHERE id = $1`,
       [lost]
     );
-    const expired = await readEvents(realm.id, token, { cursor: opening.nextCursor });
+    const expired = await readEvents(realm.id, token, {
+      cursor: opening.nextCursor,
+    });
     expect(expired.statusCode, expired.body).toBe(410);
-    expect(expired.json()).toMatchObject({ code: 'cursor_expired', status: 410 });
+    expect(expired.json()).toMatchObject({
+      code: 'cursor_expired',
+      status: 410,
+    });
     // A read of admin events lost nothing, and earliest starts after the mark.
     expect(
-      (await page(realm.id, token, { cursor: opening.nextCursor, category: 'admin' })).items
+      (
+        await page(realm.id, token, {
+          cursor: opening.nextCursor,
+          category: 'admin',
+        })
+      ).items
     ).toEqual([]);
     expect((await drain(realm.id, token, 'earliest', 10)).ids).toEqual(
       (await idsInStreamOrder(realm.id)).slice(2)
@@ -578,44 +639,99 @@ describe('the cursor-based event API (#539, real containers)', () => {
       request: { ip: '203.0.113.7' },
     });
 
-    const all = (await page(realm.id, token, { limit: 100 })).items as Envelope[];
-    expect(all.map((event) => event.id)).toEqual(await idsInStreamOrder(realm.id));
+    const all = (await page(realm.id, token, { limit: 100 }))
+      .items as Envelope[];
+    expect(all.map((event) => event.id)).toEqual(
+      await idsInStreamOrder(realm.id)
+    );
     expect(all).toHaveLength(6);
     const middle = all[3]?.time as string;
     const targetOf = (event: Envelope) =>
-      event.category === 'admin' ? [event.data?.target?.id, event.subject?.id] : [];
+      event.category === 'admin'
+        ? [event.data?.target?.id, event.subject?.id]
+        : [];
     const cases: ReadonlyArray<{
       readonly query: Record<string, string | readonly string[]>;
       readonly matches: (event: Envelope) => boolean;
     }> = [
-      { query: { type: SIGNED_IN }, matches: (event) => event.type === SIGNED_IN },
+      {
+        query: { type: SIGNED_IN },
+        matches: (event) => event.type === SIGNED_IN,
+      },
       {
         query: { type: [SIGNED_OUT, USER_DISABLED] },
-        matches: (event) => event.type === SIGNED_OUT || event.type === USER_DISABLED,
+        matches: (event) =>
+          event.type === SIGNED_OUT || event.type === USER_DISABLED,
       },
-      { query: { category: 'admin' }, matches: (event) => event.category === 'admin' },
-      { query: { category: 'user' }, matches: (event) => event.category === 'user' },
-      { query: { subject: alice }, matches: (event) => event.subject?.id === alice },
-      { query: { client: 'notes-app' }, matches: (event) => event.client?.id === 'notes-app' },
-      { query: { ip: '203.0.113.7' }, matches: (event) => event.request?.ip === '203.0.113.7' },
+      {
+        query: { category: 'admin' },
+        matches: (event) => event.category === 'admin',
+      },
+      {
+        query: { category: 'user' },
+        matches: (event) => event.category === 'user',
+      },
+      {
+        query: { subject: alice },
+        matches: (event) => event.subject?.id === alice,
+      },
+      {
+        query: { client: 'notes-app' },
+        matches: (event) => event.client?.id === 'notes-app',
+      },
+      {
+        query: { ip: '203.0.113.7' },
+        matches: (event) => event.request?.ip === '203.0.113.7',
+      },
       // Another spelling of the same IPv6 address, and an IPv4-mapped one of the IPv4 address.
-      { query: { ip: '2001:DB8:0:0::1' }, matches: (event) => event.request?.ip === '2001:db8::1' },
+      {
+        query: { ip: '2001:DB8:0:0::1' },
+        matches: (event) => event.request?.ip === '2001:db8::1',
+      },
       {
         query: { ip: '::ffff:203.0.113.7' },
         matches: (event) => event.request?.ip === '203.0.113.7',
       },
-      { query: { actor: secondAdmin }, matches: (event) => event.actor?.id === secondAdmin },
-      { query: { actor: alice }, matches: (event) => event.actor?.id === alice },
-      { query: { target: 'notes-app' }, matches: (event) => targetOf(event).includes('notes-app') },
-      { query: { target: bob }, matches: (event) => targetOf(event).includes(bob) },
-      { query: { from: middle }, matches: (event) => Date.parse(event.time) >= Date.parse(middle) },
-      { query: { to: middle }, matches: (event) => Date.parse(event.time) < Date.parse(middle) },
       {
-        query: { category: 'admin', actor: secondAdmin, target: realm.id, to: middle },
+        query: { actor: secondAdmin },
+        matches: (event) => event.actor?.id === secondAdmin,
+      },
+      {
+        query: { actor: alice },
+        matches: (event) => event.actor?.id === alice,
+      },
+      {
+        query: { target: 'notes-app' },
+        matches: (event) => targetOf(event).includes('notes-app'),
+      },
+      {
+        query: { target: bob },
+        matches: (event) => targetOf(event).includes(bob),
+      },
+      {
+        query: { from: middle },
+        matches: (event) => Date.parse(event.time) >= Date.parse(middle),
+      },
+      {
+        query: { to: middle },
+        matches: (event) => Date.parse(event.time) < Date.parse(middle),
+      },
+      {
+        query: {
+          category: 'admin',
+          actor: secondAdmin,
+          target: realm.id,
+          to: middle,
+        },
         matches: () => false,
       },
       {
-        query: { category: 'user', client: 'notes-app', ip: '203.0.113.7', actor: alice },
+        query: {
+          category: 'user',
+          client: 'notes-app',
+          ip: '203.0.113.7',
+          actor: alice,
+        },
         matches: (event) =>
           event.category === 'user' &&
           event.client?.id === 'notes-app' &&
@@ -629,12 +745,18 @@ describe('the cursor-based event API (#539, real containers)', () => {
       expect(expected.length, label).toBeLessThan(all.length);
       // One call with room for all, then one event a call: the same events, in the same order.
       expect(
-        (await page(realm.id, token, { ...query, limit: 100 })).items.map((e) => e.id),
+        (await page(realm.id, token, { ...query, limit: 100 })).items.map(
+          (e) => e.id
+        ),
         label
       ).toEqual(expected);
-      expect(await drainWith(realm.id, token, query, 1), label).toEqual(expected);
+      expect(await drainWith(realm.id, token, query, 1), label).toEqual(
+        expected
+      );
     }
-    expect(cases.filter(({ matches }) => all.some(matches))).toHaveLength(cases.length - 1);
+    expect(cases.filter(({ matches }) => all.some(matches))).toHaveLength(
+      cases.length - 1
+    );
 
     const refusedQueries: Record<string, string>[] = [
       { ip: 'not-an-address' },
@@ -658,7 +780,11 @@ describe('the cursor-based event API (#539, real containers)', () => {
       const response = await admin().inject({
         method: 'GET',
         url: path,
-        headers: await adminCallHeaders(token, 'GET', path.split('?')[0] as string),
+        headers: await adminCallHeaders(
+          token,
+          'GET',
+          path.split('?')[0] as string
+        ),
       });
       expect(response.statusCode, response.body).toBe(200);
       expect(response.headers['cache-control']).toBe('no-store');
@@ -668,12 +794,15 @@ describe('the cursor-based event API (#539, real containers)', () => {
     const listed: Array<{ type: string; title: string; category: string }> = [];
     let cursor: string | null = null;
     do {
-      const query: string = cursor === null ? '?limit=50' : `?limit=50&cursor=${cursor}`;
+      const query: string =
+        cursor === null ? '?limit=50' : `?limit=50&cursor=${cursor}`;
       const next = await get(`${typesPath}${query}`);
       listed.push(...(next['items'] as typeof listed));
       cursor = next['nextCursor'] as string | null;
     } while (cursor !== null);
-    expect(listed.map((type) => type.type)).toEqual(EVENT_TYPES.map((type) => type.type));
+    expect(listed.map((type) => type.type)).toEqual(
+      EVENT_TYPES.map((type) => type.type)
+    );
     expect(listed.find((type) => type.type === SIGNED_IN)).toMatchObject({
       title: 'Signed in',
       category: 'user',
@@ -683,7 +812,9 @@ describe('the cursor-based event API (#539, real containers)', () => {
       'items'
     ] as typeof listed;
     expect(adminTypes.map((type) => type.type)).toEqual(
-      EVENT_TYPES.filter((type) => type.category === 'admin').map((type) => type.type)
+      EVENT_TYPES.filter((type) => type.category === 'admin').map(
+        (type) => type.type
+      )
     );
 
     const retentionPath = `/admin/v1-rc.0/realms/${realm.id}/event-retention`;
@@ -709,15 +840,22 @@ describe('the cursor-based event API (#539, real containers)', () => {
         after: { retention: { userEventDays: 120 } },
       })
     );
-    await app().dbPool.query('UPDATE realms SET user_event_retention_days = 120 WHERE id = $1', [
-      realm.id,
-    ]);
-    const { rows } = await app().dbPool.query<{ category: string; oldest: string }>(
+    await app().dbPool.query(
+      'UPDATE realms SET user_event_retention_days = 120 WHERE id = $1',
+      [realm.id]
+    );
+    const { rows } = await app().dbPool.query<{
+      category: string;
+      oldest: string;
+    }>(
       'SELECT category, min(time)::text AS oldest FROM events WHERE realm_id = $1 GROUP BY category',
       [realm.id]
     );
     const oldest = Object.fromEntries(
-      rows.map((row) => [row.category, new Date(Number(row.oldest)).toISOString()])
+      rows.map((row) => [
+        row.category,
+        new Date(Number(row.oldest)).toISOString(),
+      ])
     );
     expect(await get(retentionPath)).toEqual({
       user: { retentionDays: 120, oldestEventTime: oldest['user'] },
@@ -772,7 +910,9 @@ describe('the cursor-based event API (#539, real containers)', () => {
       }
     }
     expect(await stored()).toEqual(before);
-    expect(await app().repositories.events.verifyChain(realm.id)).toMatchObject({ ok: true });
+    expect(await app().repositories.events.verifyChain(realm.id)).toMatchObject(
+      { ok: true }
+    );
   });
 
   it('leaves one audit row per call, recording a read and no change', async () => {
@@ -793,8 +933,16 @@ describe('the cursor-based event API (#539, real containers)', () => {
     await page(realm.id, token);
     await page(realm.id, token, { cursor: 'latest' });
     expect(await audit()).toEqual([
-      { operation_id: 'events.list', operation_class: 'read', outcome: 'succeeded' },
-      { operation_id: 'events.list', operation_class: 'read', outcome: 'succeeded' },
+      {
+        operation_id: 'events.list',
+        operation_class: 'read',
+        outcome: 'succeeded',
+      },
+      {
+        operation_id: 'events.list',
+        operation_class: 'read',
+        outcome: 'succeeded',
+      },
     ]);
   });
 });

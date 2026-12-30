@@ -69,7 +69,9 @@ export const webhookSubscriptions = pgTable(
     /** The destination, an absolute `https` URL. */
     url: varchar('url', { length: WEBHOOK_URL_MAX_LENGTH }).notNull(),
     /** What the subscription is for, as the admin wrote it. */
-    description: varchar('description', { length: WEBHOOK_DESCRIPTION_MAX_LENGTH }),
+    description: varchar('description', {
+      length: WEBHOOK_DESCRIPTION_MAX_LENGTH,
+    }),
     /** The event types sent, or `NULL` for every type. */
     eventTypes: jsonb('event_types').$type<string[]>(),
     /** The event categories sent. */
@@ -80,24 +82,41 @@ export const webhookSubscriptions = pgTable(
     /** The `kid` of the newest signing secret. */
     secretRef: varchar('secret_ref', { length: 255 }).notNull(),
     /** Epoch ms. When the secret a rotation replaced stops signing; `NULL` outside an overlap. */
-    previousSecretExpiresAt: bigint('previous_secret_expires_at', { mode: 'number' }),
+    previousSecretExpiresAt: bigint('previous_secret_expires_at', {
+      mode: 'number',
+    }),
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
-    failureCount: bigint('failure_count', { mode: 'number' }).notNull().default(0),
+    failureCount: bigint('failure_count', { mode: 'number' })
+      .notNull()
+      .default(0),
     lastFailureAt: bigint('last_failure_at', { mode: 'number' }),
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     /** Raised by one with every admin change. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // A realm's list, newest first.
-    index('idx_webhook_subscriptions_realm_created').on(t.realmId, t.createdAt, t.id),
+    index('idx_webhook_subscriptions_realm_created').on(
+      t.realmId,
+      t.createdAt,
+      t.id
+    ),
     // The overlaps the signer role's job ends.
     index('idx_webhook_subscriptions_overlap')
       .on(t.previousSecretExpiresAt)
       .where(sql`${t.previousSecretExpiresAt} IS NOT NULL`),
-    check('webhook_subscriptions_url_https', sql`left(${t.url}, 8) = 'https://'`),
+    check(
+      'webhook_subscriptions_url_https',
+      sql`left(${t.url}, 8) = 'https://'`
+    ),
     check(
       'webhook_subscriptions_event_types_list',
       sql`${t.eventTypes} IS NULL OR (jsonb_typeof(${t.eventTypes}) = 'array' AND jsonb_array_length(${t.eventTypes}) > 0)`

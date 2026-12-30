@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../server/actions/search', () => ({ searchFn: vi.fn() }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate: vi.fn() })),
@@ -19,7 +20,9 @@ import { type SearchAnswer, searchFn } from '../../server/actions/search';
 import type { Result } from '../../server/auth-server-client';
 import { Route, type SearchPageSearch } from './search';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 // Route.useSearch() reads the match of the route's id; the route tree sets it.
 (Route as unknown as { _id: string })._id = '/_authed/search';
@@ -27,12 +30,24 @@ const PageComponent = Route.options.component as NonNullable<typeof Route.option
 const TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
 
 /** Renders the page on the server with its query and loader data, as the router would. */
-function renderAt(search: SearchPageSearch, loaderData: Result<SearchAnswer> | null): string {
-  const match = { id: Route.id, routeId: Route.id, search, context: {}, loaderData };
+function renderAt(
+  search: SearchPageSearch,
+  loaderData: Result<SearchAnswer> | null
+): string {
+  const match = {
+    id: Route.id,
+    routeId: Route.id,
+    search,
+    context: {},
+    loaderData,
+  };
   const router = {
     isServer: true,
     options: {},
-    stores: { getMatchStore: () => ({ get: () => match }), matchStores: new Map() },
+    stores: {
+      getMatchStore: () => ({ get: () => match }),
+      matchStores: new Map(),
+    },
   } as unknown as Parameters<typeof RouterContextProvider>[0]['router'];
   return renderToString(
     <RouterContextProvider router={router}>
@@ -42,7 +57,14 @@ function renderAt(search: SearchPageSearch, loaderData: Result<SearchAnswer> | n
 }
 
 const ANSWER: SearchAnswer = {
-  clients: [{ id: 'row-1', client_id: 'reports-3f9a1c', name: 'Reports dashboard', enabled: true }],
+  clients: [
+    {
+      id: 'row-1',
+      client_id: 'reports-3f9a1c',
+      name: 'Reports dashboard',
+      enabled: true,
+    },
+  ],
   sessions: [
     {
       sid: '0190c1b0-0000-7000-8000-000000000001',
@@ -74,9 +96,16 @@ describe('the search page (#607)', () => {
   it('searches on the server for the query, so the page needs no script', async () => {
     vi.mocked(searchFn).mockResolvedValue({ ok: true, data: ANSWER });
 
-    const loader = Route.options.loader as (ctx: { deps: { q: string } }) => Promise<unknown>;
-    await expect(loader({ deps: { q: 'reports' } })).resolves.toEqual({ ok: true, data: ANSWER });
-    expect(searchFn).toHaveBeenCalledWith({ data: { q: 'reports', limit: 20 } });
+    const loader = Route.options.loader as (ctx: {
+      deps: { q: string };
+    }) => Promise<unknown>;
+    await expect(loader({ deps: { q: 'reports' } })).resolves.toEqual({
+      ok: true,
+      data: ANSWER,
+    });
+    expect(searchFn).toHaveBeenCalledWith({
+      data: { q: 'reports', limit: 20 },
+    });
   });
 
   it('sends a developer without a session to sign in', async () => {
@@ -85,7 +114,9 @@ describe('the search page (#607)', () => {
       error: { code: 'UNAUTHENTICATED', message: 'Unauthorized', status: 401 },
     });
 
-    const loader = Route.options.loader as (ctx: { deps: { q: string } }) => Promise<unknown>;
+    const loader = Route.options.loader as (ctx: {
+      deps: { q: string };
+    }) => Promise<unknown>;
     await expect(loader({ deps: { q: 'reports' } })).rejects.toMatchObject({
       options: { to: '/login' },
     });
@@ -109,7 +140,10 @@ describe('the search page (#607)', () => {
   it('says so when nothing matches, and leaves out a group that is empty', () => {
     const none = renderAt(
       { q: 'zzz' },
-      { ok: true, data: { clients: [], sessions: [], tokens: [], clientPages: {} } }
+      {
+        ok: true,
+        data: { clients: [], sessions: [], tokens: [], clientPages: {} },
+      }
     );
     expect(none).toContain('Nothing of yours matches “zzz”.');
 
@@ -134,12 +168,22 @@ describe('the search page (#607)', () => {
     expect(
       renderAt(
         { q: 'reports' },
-        { ok: false, error: { code: 'RATE_LIMITED', message: 'Too Many Requests', status: 429 } }
+        {
+          ok: false,
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Too Many Requests',
+            status: 429,
+          },
+        }
       )
     ).toContain('Too many requests. Please wait a moment and try again.');
     const forbidden = renderAt(
       { q: 'reports' },
-      { ok: false, error: { code: 'FORBIDDEN', message: 'Forbidden', status: 403 } }
+      {
+        ok: false,
+        error: { code: 'FORBIDDEN', message: 'Forbidden', status: 403 },
+      }
     );
     expect(forbidden).toContain('Your sign-in does not allow searching.');
     expect(forbidden).not.toContain('Static API keys');
@@ -155,7 +199,9 @@ describe('the search page (#607)', () => {
     expect(validateSearch({ other: 'reports' })).toEqual({});
     expect(validateSearch({ q: TOKEN })).toEqual({ token: true });
     // A token too long to be a query is still no query.
-    expect(validateSearch({ q: `${TOKEN}${'x'.repeat(400)}` })).toEqual({ token: true });
+    expect(validateSearch({ q: `${TOKEN}${'x'.repeat(400)}` })).toEqual({
+      token: true,
+    });
   });
 
   it('overwrites a dropped query, which the router would otherwise keep from the address', () => {

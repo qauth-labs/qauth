@@ -12,7 +12,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import * as adapter from './index';
 import { createSecretFiles } from './testing/double-provider';
 
-const packageJson = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8')) as {
+const packageJson = JSON.parse(
+  readFileSync(join(__dirname, '../package.json'), 'utf8')
+) as {
   name: string;
 };
 
@@ -35,7 +37,10 @@ const SETTINGS = {
  */
 function boot(env: Record<string, string>, warnings: KekWarning[] = []) {
   return loadKekProvider(
-    { env: { NODE_ENV: 'production', ...env }, warn: (warning) => warnings.push(warning) },
+    {
+      env: { NODE_ENV: 'production', ...env },
+      warn: (warning) => warnings.push(warning),
+    },
     async (specifier) => {
       expect(specifier).toBe(packageJson.name);
       return adapter;
@@ -45,7 +50,9 @@ function boot(env: Record<string, string>, warnings: KekWarning[] = []) {
 
 describe('the package as KEK_PROVIDER=vault loads it', () => {
   it('is the package the key library imports for vault', () => {
-    expect(kekProviderPackage(adapter.VAULT_KEK_PROVIDER)).toBe(packageJson.name);
+    expect(kekProviderPackage(adapter.VAULT_KEK_PROVIDER)).toBe(
+      packageJson.name
+    );
     expect(packageJson.name).toBe('@qauth-labs/keys-vault');
   });
 
@@ -62,7 +69,9 @@ describe('the package as KEK_PROVIDER=vault loads it', () => {
     );
 
     expect(error).toBeInstanceOf(InvalidConfigurationError);
-    expect((error as Error).message).toMatch(/^KEK_PROVIDER=vault needs KEK_VAULT_ADDR: /);
+    expect((error as Error).message).toMatch(
+      /^KEK_PROVIDER=vault needs KEK_VAULT_ADDR: /
+    );
   });
 
   it('passes the warnings on to the boot log', async () => {
@@ -74,6 +83,9 @@ describe('the package as KEK_PROVIDER=vault loads it', () => {
   });
 
   it('exports the factory and the provider name only', () => {
-    expect(Object.keys(adapter).sort()).toEqual(['VAULT_KEK_PROVIDER', 'createKekProvider']);
+    expect(Object.keys(adapter).sort()).toEqual([
+      'VAULT_KEK_PROVIDER',
+      'createKekProvider',
+    ]);
   });
 });

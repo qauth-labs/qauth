@@ -3,8 +3,9 @@ import { join, relative, resolve } from 'node:path';
 
 import { OID4VP_REQUEST_OBJECT_TYP } from '@qauth-labs/fastify-plugin-federation';
 import { SIGNER_REQUEST_OBJECT_TYP } from '@qauth-labs/fastify-plugin-signer';
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * No code path outside the signer's key import reads the OID4VP verifier's
@@ -25,6 +26,10 @@ import { describe, expect, it } from 'vitest';
  * object literal that sets it or a list of variable names is not a read.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
 /** The verifier key's variables. */
@@ -43,13 +48,21 @@ const ALLOWED_READERS: readonly string[] = [
 ];
 
 /** The reads of the key in `source`, with the line of each. */
-function readsIn(source: string, fileName = 'sample.ts'): { what: string; line: number }[] {
+function readsIn(
+  source: string,
+  fileName = 'sample.ts'
+): { what: string; line: number }[] {
   const reads: { what: string; line: number }[] = [];
   // A file that names neither the key nor the resolver cannot read it: parse
   // only the others, which keeps the walk of the workspace to a few files.
-  if (!source.includes('OID4VP_VERIFIER_SIGNING_KEY') && !source.includes(RESOLVER)) return reads;
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
-  const lineOf = (node: ts.Node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+  if (
+    !source.includes('OID4VP_VERIFIER_SIGNING_KEY') &&
+    !source.includes(RESOLVER)
+  )
+    return reads;
+  const file = compiler.createSourceFile(fileName, source).sourceFile;
+  const lineOf = (node: ts.Node) =>
+    file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   const found = (what: string, node: ts.Node) => {
     if (KEYS.has(what)) reads.push({ what, line: lineOf(node) });
   };
@@ -58,15 +71,24 @@ function readsIn(source: string, fileName = 'sample.ts'): { what: string; line: 
       found(node.name.text, node.name);
     } else if (
       ts.isElementAccessExpression(node) &&
-      ts.isStringLiteralLike(node.argumentExpression)
+      ts.isStringLiteralLikeNode(node.argumentExpression)
     ) {
       found(node.argumentExpression.text, node.argumentExpression);
-    } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    } else if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent)
+    ) {
       const name = node.propertyName ?? node.name;
-      if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) found(name.text, name);
+      if (
+        name !== undefined &&
+        (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))
+      ) {
+        found(name.text, name);
+      }
     } else if (ts.isCallExpression(node)) {
       for (const argument of node.arguments) {
-        if (ts.isStringLiteralLike(argument)) found(argument.text, argument);
+        if (ts.isStringLiteralLikeNode(argument))
+          found(argument.text, argument);
       }
       const callee = ts.isPropertyAccessExpression(node.expression)
         ? node.expression.name
@@ -75,7 +97,7 @@ function readsIn(source: string, fileName = 'sample.ts'): { what: string; line: 
         reads.push({ what: RESOLVER, line: lineOf(callee) });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return reads;
@@ -167,7 +189,10 @@ describe('the OID4VP verifier key is read only by its import (#546)', () => {
 
   it('allows only readers that still read it', () => {
     for (const path of ALLOWED_READERS) {
-      const reads = readsIn(readFileSync(join(WORKSPACE_ROOT, path), 'utf8'), path);
+      const reads = readsIn(
+        readFileSync(join(WORKSPACE_ROOT, path), 'utf8'),
+        path
+      );
       expect(reads.length, path).toBeGreaterThan(0);
     }
   });

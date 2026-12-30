@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { deleteSessionSideRecord } from './session-side-record';
 import type { EventTransaction } from './user-events';
 
@@ -44,10 +44,18 @@ export async function endLinkedCodesAndFamilies(
 ): Promise<void> {
   if (upstream === null) {
     await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
-    await fastify.repositories.refreshTokens.revokeAllForUser(userId, REVOKE_REASON, tx);
+    await fastify.repositories.refreshTokens.revokeAllForUser(
+      userId,
+      REVOKE_REASON,
+      tx
+    );
     return;
   }
-  await fastify.repositories.authorizationCodes.invalidateForUserAndUpstream(userId, upstream, tx);
+  await fastify.repositories.authorizationCodes.invalidateForUserAndUpstream(
+    userId,
+    upstream,
+    tx
+  );
   await fastify.repositories.refreshTokens.revokeAllForUserAndUpstream(
     userId,
     upstream,
@@ -68,7 +76,10 @@ export async function endAfterLinkedAccountRemoval(
   exceptSid?: string
 ): Promise<void> {
   const { realmId, userId } = removed;
-  const attempt = async (work: () => Promise<unknown>, failure: string): Promise<void> => {
+  const attempt = async (
+    work: () => Promise<unknown>,
+    failure: string
+  ): Promise<void> => {
     try {
       await work();
     } catch (error) {
@@ -78,7 +89,7 @@ export async function endAfterLinkedAccountRemoval(
   // The cutoff first: a sign-in that finishes after it gets no session, and
   // one that finished before is ended below.
   await attempt(
-    () => recordPasswordChange(fastify, realmId, userId, Date.now()),
+    () => endSignInsInProgress(fastify, realmId, userId),
     'a linked account was removed, but the sign-ins in progress could not be ended'
   );
   await attempt(
@@ -115,9 +126,14 @@ async function endSessions(
     );
     return;
   }
-  const live = await fastify.repositories.sessions.listActiveForUser(realmId, userId);
+  const live = await fastify.repositories.sessions.listActiveForUser(
+    realmId,
+    userId
+  );
   const opened = live
-    .filter((session) => session.upstream === upstream && session.id !== exceptSid)
+    .filter(
+      (session) => session.upstream === upstream && session.id !== exceptSid
+    )
     .map(({ id }) => id);
   const ended = await Promise.allSettled(
     opened.map((sid) => fastify.sessionService.revoke({ ...ending, sid }))

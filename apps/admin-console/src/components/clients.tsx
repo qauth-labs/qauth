@@ -47,7 +47,8 @@ export const clientPath = (id: string) => `/clients/${encodeURIComponent(id)}`;
 
 /** Where the operator guide explains a client's settings. */
 const CLIENTS_DOCS = 'https://docs.qauth.dev/operate/clients/';
-const ENVIRONMENT_DOCS = 'https://docs.qauth.dev/operate/environment-authorization/';
+const ENVIRONMENT_DOCS =
+  'https://docs.qauth.dev/operate/environment-authorization/';
 const OAUTH_DOCS = 'https://docs.qauth.dev/integrate/oauth-flow/';
 const AGENT_DOCS = 'https://docs.qauth.dev/integrate/agent-authorization/';
 const FIRST_PARTY_DOCS = 'https://docs.qauth.dev/integrate/first-party-login/';
@@ -153,7 +154,11 @@ export function useClientFieldLabel(): (path: string) => string | undefined {
   const { t } = useTranslator();
   return (path) => {
     const [field, member] = path.split('.');
-    switch (field === 'signInPolicy' && member !== undefined ? `${field}.${member}` : field) {
+    switch (
+      field === 'signInPolicy' && member !== undefined
+        ? `${field}.${member}`
+        : field
+    ) {
       case 'signInPolicy':
         return t('admin.clients.field.sign-in');
       case 'signInPolicy.methods':
@@ -324,7 +329,9 @@ export function useClientStatusName(): (status: ClientStatus) => string {
 }
 
 /** An environment's name. */
-export function useEnvironmentName(): (environment: ClientEnvironment) => string {
+export function useEnvironmentName(): (
+  environment: ClientEnvironment
+) => string {
   const { t } = useTranslator();
   return (environment) => {
     switch (environment) {
@@ -402,13 +409,17 @@ export function ClientSettingRow({
   const summary = useClientFieldSummary();
   // A sign-in setting the client leaves alone is the realm's, not none: "None" would read as no
   // MFA, or no method.
-  const realms = field.startsWith('signInPolicy.') ? t('admin.clients.sign-in.default') : undefined;
+  const realms = field.startsWith('signInPolicy.')
+    ? t('admin.clients.sign-in.default')
+    : undefined;
   const shown = realms === undefined ? value : (value ?? realms);
   const setting: SettingMetadata = {
     path: field,
     summary: summary(field),
     docs: CLIENT_FIELD_DOCS[field],
-    default: realms ?? (Object.hasOwn(FIELD_DEFAULTS, field) ? FIELD_DEFAULTS[field] : value),
+    default:
+      realms ??
+      (Object.hasOwn(FIELD_DEFAULTS, field) ? FIELD_DEFAULTS[field] : value),
     secret: false,
   };
   return (
@@ -490,7 +501,10 @@ export function SelectControl({
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly disabled: boolean;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
 }) {
   return (
     <select
@@ -556,7 +570,10 @@ export function ChoicesControl({
   readonly chosen: readonly string[];
   readonly onChange: (chosen: string[]) => void;
   readonly disabled: boolean;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
 }) {
   const id = useId();
   return (
@@ -581,7 +598,9 @@ export function ChoicesControl({
                   options
                     .map((candidate) => candidate.value)
                     .filter((value) =>
-                      value === option.value ? event.target.checked : chosen.includes(value)
+                      value === option.value
+                        ? event.target.checked
+                        : chosen.includes(value)
                     )
                 )
               }
@@ -615,7 +634,8 @@ export function scopesIn(raw: string): string[] {
 }
 
 /** Whether two values hold the same, a list by its entries in order. */
-const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameValue = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** A lifetime field's value: `null` for an empty field (the realm's), a whole number, or `NaN`. */
 export function lifetimeIn(raw: string): number | null {
@@ -638,7 +658,9 @@ export interface SettingsDraft {
   readonly introspectionRateLimit: string;
 }
 
-export function settingsDraftOf(client: AdminSchemas.AdminClient): SettingsDraft {
+export function settingsDraftOf(
+  client: AdminSchemas.AdminClient
+): SettingsDraft {
   return {
     name: client.name,
     description: client.description ?? '',
@@ -647,12 +669,18 @@ export function settingsDraftOf(client: AdminSchemas.AdminClient): SettingsDraft
     backchannelLogoutSessionRequired: client.backchannelLogoutSessionRequired,
     environment: client.environment,
     accessTokenLifespanSeconds:
-      client.accessTokenLifespanSeconds === null ? '' : String(client.accessTokenLifespanSeconds),
+      client.accessTokenLifespanSeconds === null
+        ? ''
+        : String(client.accessTokenLifespanSeconds),
     refreshTokenLifespanSeconds:
-      client.refreshTokenLifespanSeconds === null ? '' : String(client.refreshTokenLifespanSeconds),
+      client.refreshTokenLifespanSeconds === null
+        ? ''
+        : String(client.refreshTokenLifespanSeconds),
     idTokenSignedResponseAlg: client.idTokenSignedResponseAlg ?? '',
     introspectionRateLimit:
-      client.introspectionRateLimit === null ? '' : String(client.introspectionRateLimit),
+      client.introspectionRateLimit === null
+        ? ''
+        : String(client.introspectionRateLimit),
   };
 }
 
@@ -686,12 +714,19 @@ export function settingsProblemsOf(
   } else if (access !== null && limits !== null) {
     const realm = realmAccessLifetime(limits, draft.environment);
     if (access > realm) {
-      problems.accessTokenLifespanSeconds = { kind: 'longer-than-realm', seconds: realm };
+      problems.accessTokenLifespanSeconds = {
+        kind: 'longer-than-realm',
+        seconds: realm,
+      };
     }
   }
   if (refresh !== null && (Number.isNaN(refresh) || refresh < 1)) {
     problems.refreshTokenLifespanSeconds = { kind: 'whole-number' };
-  } else if (refresh !== null && limits !== null && refresh > limits.refreshTokenLifespanSeconds) {
+  } else if (
+    refresh !== null &&
+    limits !== null &&
+    refresh > limits.refreshTokenLifespanSeconds
+  ) {
     problems.refreshTokenLifespanSeconds = {
       kind: 'longer-than-realm',
       seconds: limits.refreshTokenLifespanSeconds,
@@ -721,12 +756,18 @@ export function settingsPatchOf(
   if (text(draft.backchannelLogoutUri) !== client.backchannelLogoutUri) {
     patch['backchannelLogoutUri'] = text(draft.backchannelLogoutUri);
   }
-  if (draft.backchannelLogoutSessionRequired !== client.backchannelLogoutSessionRequired) {
-    patch['backchannelLogoutSessionRequired'] = draft.backchannelLogoutSessionRequired;
+  if (
+    draft.backchannelLogoutSessionRequired !==
+    client.backchannelLogoutSessionRequired
+  ) {
+    patch['backchannelLogoutSessionRequired'] =
+      draft.backchannelLogoutSessionRequired;
   }
-  if (draft.environment !== client.environment) patch['environment'] = draft.environment;
+  if (draft.environment !== client.environment)
+    patch['environment'] = draft.environment;
   const access = lifetimeIn(draft.accessTokenLifespanSeconds);
-  if (access !== client.accessTokenLifespanSeconds) patch['accessTokenLifespanSeconds'] = access;
+  if (access !== client.accessTokenLifespanSeconds)
+    patch['accessTokenLifespanSeconds'] = access;
   const refresh = lifetimeIn(draft.refreshTokenLifespanSeconds);
   if (refresh !== client.refreshTokenLifespanSeconds) {
     patch['refreshTokenLifespanSeconds'] = refresh;
@@ -736,7 +777,8 @@ export function settingsPatchOf(
     patch['idTokenSignedResponseAlg'] = algorithm;
   }
   const budget = lifetimeIn(draft.introspectionRateLimit);
-  if (budget !== client.introspectionRateLimit) patch['introspectionRateLimit'] = budget;
+  if (budget !== client.introspectionRateLimit)
+    patch['introspectionRateLimit'] = budget;
   return patch;
 }
 
@@ -760,7 +802,14 @@ function useProblemText(): (problem: ClientFormProblem) => string {
 }
 
 /** The ID token algorithms a client may name; the realm refuses one it does not sign with. */
-const ID_TOKEN_ALGORITHMS = ['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+const ID_TOKEN_ALGORITHMS = [
+  'RS256',
+  'ES384',
+  'EdDSA',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 
 /** The frame of every client form: its fields, a note, and Review. */
 export function ClientFormFrame({
@@ -824,16 +873,23 @@ export function ClientSettingsForm({
   const { t, formatNumber } = useTranslator();
   const environmentName = useEnvironmentName();
   const problemText = useProblemText();
-  const [draft, setDraft] = useState<SettingsDraft>(() => settingsDraftOf(client));
-  const [problems, setProblems] = useState<Partial<Record<ClientField, ClientFormProblem>>>({});
+  const [draft, setDraft] = useState<SettingsDraft>(() =>
+    settingsDraftOf(client)
+  );
+  const [problems, setProblems] = useState<
+    Partial<Record<ClientField, ClientFormProblem>>
+  >({});
   const [unchanged, setUnchanged] = useState(false);
-  const set = <K extends keyof SettingsDraft>(key: K, value: SettingsDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof SettingsDraft>(
+    key: K,
+    value: SettingsDraft[K]
+  ) => setDraft((current) => ({ ...current, [key]: value }));
   const error = (field: ClientField) => {
     const problem = problems[field];
     return problem === undefined ? undefined : problemText(problem);
   };
-  const realmAccess = limits === null ? null : realmAccessLifetime(limits, draft.environment);
+  const realmAccess =
+    limits === null ? null : realmAccessLifetime(limits, draft.environment);
   return (
     <ClientFormFrame
       heading={t('admin.clients.settings.heading')}
@@ -849,11 +905,15 @@ export function ClientSettingsForm({
       {Object.keys(problems).length > 0 ? (
         <Alert variant="error">{t('admin.clients.problem.summary')}</Alert>
       ) : null}
-      {unchanged ? <Alert variant="info">{t('admin.clients.unchanged')}</Alert> : null}
+      {unchanged ? (
+        <Alert variant="info">{t('admin.clients.unchanged')}</Alert>
+      ) : null}
       <ClientSettingRow
         field="name"
         value={client.name}
-        {...(error('name') === undefined ? {} : { error: error('name') as string })}
+        {...(error('name') === undefined
+          ? {}
+          : { error: error('name') as string })}
         control={(field) => (
           <TextControl
             field={field}
@@ -923,7 +983,9 @@ export function ClientSettingsForm({
             <SelectControl
               field={field}
               value={draft.environment}
-              onChange={(value) => set('environment', value as ClientEnvironment)}
+              onChange={(value) =>
+                set('environment', value as ClientEnvironment)
+              }
               disabled={locked}
               options={ENVIRONMENTS.map((environment) => ({
                 value: environment,
@@ -931,7 +993,10 @@ export function ClientSettingsForm({
               }))}
             />
             <Text className="text-sm">
-              <EffectiveEnvironment environment={draft.environment} limits={limits} />
+              <EffectiveEnvironment
+                environment={draft.environment}
+                limits={limits}
+              />
             </Text>
           </div>
         )}
@@ -954,7 +1019,9 @@ export function ClientSettingsForm({
             <Text className="text-muted-foreground text-sm">
               {realmAccess === null
                 ? t('admin.clients.lifetime.unknown')
-                : t('admin.clients.lifetime.realm', { seconds: formatNumber(realmAccess) })}
+                : t('admin.clients.lifetime.realm', {
+                    seconds: formatNumber(realmAccess),
+                  })}
             </Text>
           </div>
         )}
@@ -995,7 +1062,10 @@ export function ClientSettingsForm({
             disabled={locked}
             options={[
               { value: '', label: t('admin.clients.id-token-alg.realm') },
-              ...ID_TOKEN_ALGORITHMS.map((algorithm) => ({ value: algorithm, label: algorithm })),
+              ...ID_TOKEN_ALGORITHMS.map((algorithm) => ({
+                value: algorithm,
+                label: algorithm,
+              })),
             ]}
           />
         )}
@@ -1050,7 +1120,8 @@ export function accessDraftOf(client: AdminSchemas.AdminClient): AccessDraft {
     firstPartyProfile: client.firstPartyProfile ?? '',
     firstPartyReason: client.firstPartyReason ?? '',
     flows: [...(client.firstPartyPolicy?.flows ?? ['login'])],
-    emailCodeAfterPassword: client.firstPartyPolicy?.emailCodeAfterPassword ?? false,
+    emailCodeAfterPassword:
+      client.firstPartyPolicy?.emailCodeAfterPassword ?? false,
     pkceRequired: client.firstPartyPolicy?.pkceRequired ?? true,
     isAgent: client.isAgent,
     maxAgentMode: client.maxAgentMode ?? '',
@@ -1089,8 +1160,12 @@ export function offeredGrants(
  * question 24, #716): choosing that profile ticks it, and the admin may untick it, a security
  * change the approval shows.
  */
-export function withFirstPartyProfile(draft: AccessDraft, profile: string): AccessDraft {
-  const becomesNative = profile === 'native_backend' && draft.firstPartyProfile !== profile;
+export function withFirstPartyProfile(
+  draft: AccessDraft,
+  profile: string
+): AccessDraft {
+  const becomesNative =
+    profile === 'native_backend' && draft.firstPartyProfile !== profile;
   return {
     ...draft,
     firstPartyProfile: profile,
@@ -1105,49 +1180,68 @@ export function accessPatchOf(
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   const redirectUris = linesIn(draft.redirectUris);
-  if (!sameValue(redirectUris, client.redirectUris)) patch['redirectUris'] = redirectUris;
+  if (!sameValue(redirectUris, client.redirectUris))
+    patch['redirectUris'] = redirectUris;
   const postLogout = linesIn(draft.postLogoutRedirectUris);
   if (!sameValue(postLogout, client.postLogoutRedirectUris)) {
     patch['postLogoutRedirectUris'] = postLogout;
   }
-  const grantTypes = GRANT_ORDER.filter((grant) => draft.grantTypes.includes(grant));
+  const grantTypes = GRANT_ORDER.filter((grant) =>
+    draft.grantTypes.includes(grant)
+  );
   const heldGrants = GRANT_ORDER.filter((grant) =>
     (client.grantTypes as readonly string[]).includes(grant)
   );
   if (!sameValue(grantTypes, heldGrants)) patch['grantTypes'] = grantTypes;
   // The code response type goes with the authorization_code grant, and only with it: the admin
   // API refuses one without the other, and derives neither on an update.
-  const responseTypes = grantTypes.includes('authorization_code') ? ['code'] : [];
+  const responseTypes = grantTypes.includes('authorization_code')
+    ? ['code']
+    : [];
   if (!sameValue(responseTypes, [...client.responseTypes])) {
     patch['responseTypes'] = responseTypes;
   }
   const scopes = scopesIn(draft.scopes);
   if (!sameValue(scopes, client.scopes)) patch['scopes'] = scopes;
   const machineScopes =
-    draft.clientCredentialsScopes.trim() === '' ? null : scopesIn(draft.clientCredentialsScopes);
+    draft.clientCredentialsScopes.trim() === ''
+      ? null
+      : scopesIn(draft.clientCredentialsScopes);
   if (!sameValue(machineScopes, client.clientCredentialsScopes)) {
     patch['clientCredentialsScopes'] = machineScopes;
   }
-  if (draft.requirePkce !== client.requirePkce) patch['requirePkce'] = draft.requirePkce;
-  const profile = draft.firstPartyProfile === '' ? null : draft.firstPartyProfile;
+  if (draft.requirePkce !== client.requirePkce)
+    patch['requirePkce'] = draft.requirePkce;
+  const profile =
+    draft.firstPartyProfile === '' ? null : draft.firstPartyProfile;
   // A client that becomes `native_backend` gets DPoP unless the patch names it (#716), so the
   // patch always names what the form shows.
   const becomesNative =
-    profile === 'native_backend' && client.firstPartyProfile !== 'native_backend';
-  if (becomesNative || draft.dpopBoundAccessTokens !== client.dpopBoundAccessTokens) {
+    profile === 'native_backend' &&
+    client.firstPartyProfile !== 'native_backend';
+  if (
+    becomesNative ||
+    draft.dpopBoundAccessTokens !== client.dpopBoundAccessTokens
+  ) {
     patch['dpopBoundAccessTokens'] = draft.dpopBoundAccessTokens;
   }
-  if (profile !== client.firstPartyProfile) patch['firstPartyProfile'] = profile;
+  if (profile !== client.firstPartyProfile)
+    patch['firstPartyProfile'] = profile;
   const reason =
-    profile === null || draft.firstPartyReason.trim() === '' ? null : draft.firstPartyReason.trim();
+    profile === null || draft.firstPartyReason.trim() === ''
+      ? null
+      : draft.firstPartyReason.trim();
   if (reason !== client.firstPartyReason) patch['firstPartyReason'] = reason;
   if (profile === 'native_backend') {
     const policy = {
-      flows: ['login', 'register', 'reset'].filter((flow) => draft.flows.includes(flow)),
+      flows: ['login', 'register', 'reset'].filter((flow) =>
+        draft.flows.includes(flow)
+      ),
       emailCodeAfterPassword: draft.emailCodeAfterPassword,
       pkceRequired: draft.pkceRequired,
     };
-    if (!sameValue(policy, client.firstPartyPolicy)) patch['firstPartyPolicy'] = policy;
+    if (!sameValue(policy, client.firstPartyPolicy))
+      patch['firstPartyPolicy'] = policy;
   }
   if (draft.isAgent !== client.isAgent) patch['isAgent'] = draft.isAgent;
   const mode = draft.maxAgentMode === '' ? null : draft.maxAgentMode;
@@ -1187,7 +1281,9 @@ export function ClientAccessForm({
         if (!onReview(accessPatchOf(client, draft))) setUnchanged(true);
       }}
     >
-      {unchanged ? <Alert variant="info">{t('admin.clients.unchanged')}</Alert> : null}
+      {unchanged ? (
+        <Alert variant="info">{t('admin.clients.unchanged')}</Alert>
+      ) : null}
       <ClientSettingRow
         field="redirectUris"
         value={client.redirectUris}
@@ -1288,12 +1384,20 @@ export function ClientAccessForm({
           <SelectControl
             field={field}
             value={draft.firstPartyProfile}
-            onChange={(value) => setDraft((current) => withFirstPartyProfile(current, value))}
+            onChange={(value) =>
+              setDraft((current) => withFirstPartyProfile(current, value))
+            }
             disabled={locked}
             options={[
               { value: '', label: t('admin.clients.first-party.none') },
-              { value: 'web_redirect', label: t('admin.clients.first-party.web') },
-              { value: 'native_backend', label: t('admin.clients.first-party.native') },
+              {
+                value: 'web_redirect',
+                label: t('admin.clients.first-party.web'),
+              },
+              {
+                value: 'native_backend',
+                label: t('admin.clients.first-party.native'),
+              },
             ]}
           />
         )}
@@ -1325,9 +1429,18 @@ export function ClientAccessForm({
                 onChange={(value) => set('flows', value)}
                 disabled={locked}
                 options={[
-                  { value: 'login', label: t('admin.clients.first-party.flow-login') },
-                  { value: 'register', label: t('admin.clients.first-party.flow-register') },
-                  { value: 'reset', label: t('admin.clients.first-party.flow-reset') },
+                  {
+                    value: 'login',
+                    label: t('admin.clients.first-party.flow-login'),
+                  },
+                  {
+                    value: 'register',
+                    label: t('admin.clients.first-party.flow-register'),
+                  },
+                  {
+                    value: 'reset',
+                    label: t('admin.clients.first-party.flow-reset'),
+                  },
                 ]}
               />
               {/* The server refuses it switched on: shown only to switch it off. */}
@@ -1377,7 +1490,10 @@ export function ClientAccessForm({
               disabled={locked}
               options={[
                 { value: '', label: t('admin.clients.agent-mode.none') },
-                { value: 'readonly', label: t('admin.clients.agent-mode.readonly') },
+                {
+                  value: 'readonly',
+                  label: t('admin.clients.agent-mode.readonly'),
+                },
                 { value: 'admin', label: t('admin.clients.agent-mode.admin') },
                 { value: 'exec', label: t('admin.clients.agent-mode.exec') },
               ]}
@@ -1431,7 +1547,10 @@ export function NotYet({
   readonly children: ReactNode;
 }) {
   return (
-    <div data-not-yet="" className="rounded-control border-border mt-2 border border-dashed p-3">
+    <div
+      data-not-yet=""
+      className="rounded-control border-border mt-2 border border-dashed p-3"
+    >
       <p className="text-foreground text-sm font-medium">{heading}</p>
       <p className="text-muted-foreground mt-1 text-sm">{children}</p>
     </div>
@@ -1502,15 +1621,20 @@ export type NewClientProblems = Partial<
 export function newClientProblemsOf(draft: NewClientDraft): NewClientProblems {
   return {
     ...(draft.name.trim() === '' ? { name: { kind: 'required' } } : {}),
-    ...(draft.grantTypes.length === 0 ? { grantTypes: { kind: 'required' } } : {}),
-    ...(draft.tokenEndpointAuthMethod === 'private_key_jwt' && draft.jwksUri.trim() === ''
+    ...(draft.grantTypes.length === 0
+      ? { grantTypes: { kind: 'required' } }
+      : {}),
+    ...(draft.tokenEndpointAuthMethod === 'private_key_jwt' &&
+    draft.jwksUri.trim() === ''
       ? { jwksUri: { kind: 'required' } }
       : {}),
   };
 }
 
 /** The body the full form's draft creates a client with: the code response type with its grant. */
-export function newClientBodyOf(draft: NewClientDraft): Record<string, unknown> {
+export function newClientBodyOf(
+  draft: NewClientDraft
+): Record<string, unknown> {
   const description = draft.description.trim();
   return {
     name: draft.name.trim(),
@@ -1520,7 +1644,9 @@ export function newClientBodyOf(draft: NewClientDraft): Record<string, unknown> 
       ? { jwksUri: draft.jwksUri.trim() }
       : {}),
     grantTypes: [...draft.grantTypes],
-    responseTypes: draft.grantTypes.includes('authorization_code') ? ['code'] : [],
+    responseTypes: draft.grantTypes.includes('authorization_code')
+      ? ['code']
+      : [],
     redirectUris: linesIn(draft.redirectUris),
     scopes: scopesIn(draft.scopes),
     environment: draft.environment,
@@ -1542,7 +1668,10 @@ export function NewClientFields({
   grants,
 }: {
   readonly draft: NewClientDraft;
-  readonly set: <K extends keyof NewClientDraft>(key: K, value: NewClientDraft[K]) => void;
+  readonly set: <K extends keyof NewClientDraft>(
+    key: K,
+    value: NewClientDraft[K]
+  ) => void;
   readonly problems: NewClientProblems;
   readonly disabled: boolean;
   readonly environments: readonly ClientEnvironment[];
@@ -1592,13 +1721,25 @@ export function NewClientFields({
             field={field}
             value={draft.tokenEndpointAuthMethod}
             onChange={(value) =>
-              set('tokenEndpointAuthMethod', value as NewClientDraft['tokenEndpointAuthMethod'])
+              set(
+                'tokenEndpointAuthMethod',
+                value as NewClientDraft['tokenEndpointAuthMethod']
+              )
             }
             disabled={disabled}
             options={[
-              { value: 'client_secret_basic', label: t('admin.clients.auth.basic') },
-              { value: 'client_secret_post', label: t('admin.clients.auth.post') },
-              { value: 'private_key_jwt', label: t('admin.clients.auth.private-key-jwt') },
+              {
+                value: 'client_secret_basic',
+                label: t('admin.clients.auth.basic'),
+              },
+              {
+                value: 'client_secret_post',
+                label: t('admin.clients.auth.post'),
+              },
+              {
+                value: 'private_key_jwt',
+                label: t('admin.clients.auth.private-key-jwt'),
+              },
               { value: 'none', label: t('admin.clients.auth.none') },
             ]}
           />
@@ -1717,7 +1858,9 @@ export function ClientKeysForm({
         if (!onReview(result.patch)) setUnchanged(true);
       }}
     >
-      {unchanged ? <Alert variant="info">{t('admin.clients.unchanged')}</Alert> : null}
+      {unchanged ? (
+        <Alert variant="info">{t('admin.clients.unchanged')}</Alert>
+      ) : null}
       <ClientSettingRow
         field="tokenEndpointAuthMethod"
         value={client.tokenEndpointAuthMethod}
@@ -1726,13 +1869,25 @@ export function ClientKeysForm({
             field={field}
             value={draft.tokenEndpointAuthMethod}
             onChange={(value) =>
-              set('tokenEndpointAuthMethod', value as KeysDraft['tokenEndpointAuthMethod'])
+              set(
+                'tokenEndpointAuthMethod',
+                value as KeysDraft['tokenEndpointAuthMethod']
+              )
             }
             disabled={locked}
             options={[
-              { value: 'client_secret_basic', label: t('admin.clients.auth.basic') },
-              { value: 'client_secret_post', label: t('admin.clients.auth.post') },
-              { value: 'private_key_jwt', label: t('admin.clients.auth.private-key-jwt') },
+              {
+                value: 'client_secret_basic',
+                label: t('admin.clients.auth.basic'),
+              },
+              {
+                value: 'client_secret_post',
+                label: t('admin.clients.auth.post'),
+              },
+              {
+                value: 'private_key_jwt',
+                label: t('admin.clients.auth.private-key-jwt'),
+              },
               { value: 'none', label: t('admin.clients.auth.none') },
             ]}
           />
@@ -1756,7 +1911,9 @@ export function ClientKeysForm({
           <ClientSettingRow
             field="jwks"
             value={client.jwks}
-            {...(problem === null ? {} : { error: problemText({ kind: problem }) })}
+            {...(problem === null
+              ? {}
+              : { error: problemText({ kind: problem }) })}
             control={(field) => (
               <LinesControl
                 field={field}
@@ -1787,7 +1944,11 @@ export function clientPreviewOf(
     eligibleApprovers: preview.eligibleApprovers,
     changes: preview.changes.map((change) =>
       change.path === 'signInPolicy'
-        ? { ...change, before: signInText(change.before), after: signInText(change.after) }
+        ? {
+            ...change,
+            before: signInText(change.before),
+            after: signInText(change.after),
+          }
         : { ...change }
     ),
   };

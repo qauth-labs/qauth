@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import type { resolveAcrClaims } from './helpers/acr-claims';
 import type { resolveEmailClaimsForScopes } from './helpers/email-claims';
@@ -46,6 +47,10 @@ import type { resolveProfileClaimsForScopes } from './helpers/profile-claims';
  * pull request without the Nx cache, so a change elsewhere is still checked.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
 /** The functions that sign an ID token or build its claims. */
@@ -73,7 +78,14 @@ const REALM_FIRST_RECEIVERS = new Set(['jwtUtils']);
 /** Where the signers live: the only files that may assign a `sid` claim. */
 const SIGNER_HOMES = ['libs/server/jwt/src/', 'libs/fastify/plugins/jwt/src/'];
 
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'out-tsc', 'coverage', 'tmp', 'testing']);
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out-tsc',
+  'coverage',
+  'tmp',
+  'testing',
+]);
 
 /** One place in the source. */
 interface Site {
@@ -134,9 +146,15 @@ function productionSources(dir: string): string[] {
 }
 
 function enclosingName(node: ts.Node): string {
-  for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) {
+  for (
+    let at: ts.Node | undefined = node.parent;
+    at !== undefined;
+    at = at.parent
+  ) {
     if (
-      (ts.isFunctionDeclaration(at) || ts.isMethodDeclaration(at) || ts.isFunctionExpression(at)) &&
+      (ts.isFunctionDeclaration(at) ||
+        ts.isMethodDeclaration(at) ||
+        ts.isFunctionExpression(at)) &&
       at.name !== undefined
     ) {
       return at.name.getText();
@@ -147,7 +165,8 @@ function enclosingName(node: ts.Node): string {
 
 /** The text of a key written as a name, a string or a computed string. */
 function keyText(name: ts.PropertyName | ts.Expression): string | undefined {
-  if (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) return name.text;
+  if (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))
+    return name.text;
   if (ts.isComputedPropertyName(name)) return keyText(name.expression);
   return undefined;
 }
@@ -157,14 +176,18 @@ function calleeName(call: ts.CallExpression): string | undefined {
   const callee = call.expression;
   if (ts.isIdentifier(callee)) return callee.text;
   if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
-  if (ts.isElementAccessExpression(callee)) return keyText(callee.argumentExpression);
+  if (ts.isElementAccessExpression(callee))
+    return keyText(callee.argumentExpression);
   return undefined;
 }
 
 /** The name a callee's receiver goes by: `x` of `x.f`, `y` of `x.y.f` or `x.y['f']`. */
 function receiverName(call: ts.CallExpression): string | undefined {
   const callee = call.expression;
-  if (!ts.isPropertyAccessExpression(callee) && !ts.isElementAccessExpression(callee)) {
+  if (
+    !ts.isPropertyAccessExpression(callee) &&
+    !ts.isElementAccessExpression(callee)
+  ) {
     return undefined;
   }
   const receiver = unwrap(callee.expression);
@@ -176,9 +199,12 @@ function receiverName(call: ts.CallExpression): string | undefined {
 /** The argument a signer call takes its ID-token payload from. */
 function payloadArgument(call: ts.CallExpression): ts.Expression | undefined {
   const name = calleeName(call);
-  if (name !== undefined && SERVER_AND_REALM_FIRST_SIGNERS.has(name)) return call.arguments[2];
+  if (name !== undefined && SERVER_AND_REALM_FIRST_SIGNERS.has(name))
+    return call.arguments[2];
   const receiver = receiverName(call);
-  return call.arguments[receiver !== undefined && REALM_FIRST_RECEIVERS.has(receiver) ? 1 : 0];
+  return call.arguments[
+    receiver !== undefined && REALM_FIRST_RECEIVERS.has(receiver) ? 1 : 0
+  ];
 }
 
 function unwrap(expression: ts.Expression): ts.Expression {
@@ -214,15 +240,18 @@ function hasSidMember(node: ts.Node): boolean {
   ) {
     return true;
   }
-  return ts.forEachChild(node, (child) => hasSidMember(child) || undefined) ?? false;
+  return (
+    node.forEachChild((child) => hasSidMember(child) || undefined) ?? false
+  );
 }
 
 /** The spreads of an in-place payload, at any depth, that the scan cannot read. */
 function opaqueSpreadsOf(node: ts.Node): ts.SpreadAssignment[] {
   const found: ts.SpreadAssignment[] = [];
   const visit = (at: ts.Node): void => {
-    if (ts.isSpreadAssignment(at) && !isReadableSpread(at.expression)) found.push(at);
-    ts.forEachChild(at, visit);
+    if (ts.isSpreadAssignment(at) && !isReadableSpread(at.expression))
+      found.push(at);
+    at.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -230,7 +259,8 @@ function opaqueSpreadsOf(node: ts.Node): ts.SpreadAssignment[] {
 
 function isSidTarget(target: ts.Expression): boolean {
   if (ts.isPropertyAccessExpression(target)) return target.name.text === 'sid';
-  if (ts.isElementAccessExpression(target)) return keyText(target.argumentExpression) === 'sid';
+  if (ts.isElementAccessExpression(target))
+    return keyText(target.argumentExpression) === 'sid';
   return false;
 }
 
@@ -242,11 +272,14 @@ function isCallee(node: ts.Node): boolean {
   let callee: ts.Node = node;
   if (
     (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
-    (ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node)
+    (ts.isElementAccessExpression(node.parent) &&
+      node.parent.argumentExpression === node)
   ) {
     callee = node.parent;
   }
-  return ts.isCallExpression(callee.parent) && callee.parent.expression === callee;
+  return (
+    ts.isCallExpression(callee.parent) && callee.parent.expression === callee
+  );
 }
 
 /** Whether a node that names a signer declares, imports or exports it. */
@@ -255,8 +288,8 @@ function isDeclarationName(node: ts.Node): boolean {
   return (
     ((ts.isFunctionDeclaration(parent) ||
       ts.isMethodDeclaration(parent) ||
-      ts.isMethodSignature(parent) ||
-      ts.isPropertySignature(parent)) &&
+      ts.isMethodSignatureDeclaration(parent) ||
+      ts.isPropertySignatureDeclaration(parent)) &&
       parent.name === node) ||
     ts.isImportSpecifier(parent) ||
     ts.isExportSpecifier(parent)
@@ -265,7 +298,7 @@ function isDeclarationName(node: ts.Node): boolean {
 
 /** Classify every signer mention and `sid` write in one source text. */
 function scanSource(file: string, text: string, scan: Scan): void {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const name = calleeName(node);
@@ -278,13 +311,16 @@ function scanSource(file: string, text: string, scan: Scan): void {
         } else {
           (hasSidMember(payload) ? scan.setsSid : scan.withoutSid).push(site);
           for (const spread of opaqueSpreadsOf(payload)) {
-            scan.opaqueSpreads.push({ ...site, spread: spread.expression.getText(source) });
+            scan.opaqueSpreads.push({
+              ...site,
+              spread: spread.expression.getText(source),
+            });
           }
         }
       }
     }
     if (
-      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      (ts.isIdentifier(node) || ts.isStringLiteralLikeNode(node)) &&
       ID_TOKEN_SIGNERS.has(node.text) &&
       (ts.isIdentifier(node) || ts.isElementAccessExpression(node.parent)) &&
       !isCallee(node) &&
@@ -299,7 +335,7 @@ function scanSource(file: string, text: string, scan: Scan): void {
     ) {
       scan.sidWrites.push({ file, within: enclosingName(node) });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
 }
@@ -309,7 +345,9 @@ function scanWorkspace(): Scan {
   for (const root of ['apps', 'libs']) {
     for (const path of productionSources(join(WORKSPACE_ROOT, root))) {
       const text = readFileSync(path, 'utf8');
-      const named = [...ID_TOKEN_SIGNERS].some((signer) => text.includes(signer));
+      const named = [...ID_TOKEN_SIGNERS].some((signer) =>
+        text.includes(signer)
+      );
       if (!named && !text.includes('sid')) continue;
       scanSource(relative(WORKSPACE_ROOT, path), text, scan);
     }
@@ -349,7 +387,10 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
 
   it('is set by exactly one signer call: the authorization code exchange', () => {
     expect(scan.setsSid).toEqual([
-      { file: 'apps/auth-server/src/app/routes/oauth/token.ts', within: 'handleAuthorizationCode' },
+      {
+        file: 'apps/auth-server/src/app/routes/oauth/token.ts',
+        within: 'handleAuthorizationCode',
+      },
     ]);
   });
 
@@ -393,8 +434,14 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
   it('reaches the signers otherwise only through their own delegations', () => {
     expect(scan.passThrough).toEqual(
       expect.arrayContaining([
-        { file: 'libs/server/jwt/src/lib/jwt-service.ts', within: 'signIdToken' },
-        { file: 'libs/server/jwt/src/lib/hybrid-jwt-service.ts', within: 'signHybridIdToken' },
+        {
+          file: 'libs/server/jwt/src/lib/jwt-service.ts',
+          within: 'signIdToken',
+        },
+        {
+          file: 'libs/server/jwt/src/lib/hybrid-jwt-service.ts',
+          within: 'signHybridIdToken',
+        },
       ])
     );
     for (const site of scan.passThrough) {
@@ -424,8 +471,14 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
     // `sid` of the account API's token alone (#663): the code exchange is the
     // one caller that passes it, for that audience.
     expect(inSignerHomes).toEqual([
-      { file: 'libs/server/jwt/src/lib/jwt-service.ts', within: 'buildAccessTokenClaims' },
-      { file: 'libs/server/jwt/src/lib/jwt-service.ts', within: 'buildIdTokenClaims' },
+      {
+        file: 'libs/server/jwt/src/lib/jwt-service.ts',
+        within: 'buildAccessTokenClaims',
+      },
+      {
+        file: 'libs/server/jwt/src/lib/jwt-service.ts',
+        within: 'buildIdTokenClaims',
+      },
     ]);
   });
 
@@ -461,10 +514,13 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
       'spread',
       'bracket',
     ]);
-    expect(sample.withoutSid.map((site) => site.within)).toEqual(['clean', 'helper']);
-    expect(sample.opaqueSpreads.map((site) => [site.within, site.spread])).toEqual([
-      ['helper', 'claimsOf(s)'],
+    expect(sample.withoutSid.map((site) => site.within)).toEqual([
+      'clean',
+      'helper',
     ]);
+    expect(
+      sample.opaqueSpreads.map((site) => [site.within, site.spread])
+    ).toEqual([['helper', 'claimsOf(s)']]);
     // The realm is not the payload, even when written in place, and a
     // realm-first call through another receiver is read at its first argument.
     expect(sample.passThrough.map((site) => site.within)).toEqual([
@@ -472,7 +528,14 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
       'realmLiteral',
       'viaAlias',
     ]);
-    expect(sample.escaped.map((site) => site.within)).toEqual(['aliased', 'called', 'bound']);
-    expect(sample.sidWrites.map((site) => site.within)).toEqual(['write', 'write']);
+    expect(sample.escaped.map((site) => site.within)).toEqual([
+      'aliased',
+      'called',
+      'bound',
+    ]);
+    expect(sample.sidWrites.map((site) => site.within)).toEqual([
+      'write',
+      'write',
+    ]);
   });
 });

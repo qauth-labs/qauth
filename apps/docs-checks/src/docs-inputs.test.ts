@@ -61,20 +61,35 @@ const SOURCE_PAGES: Readonly<Record<string, readonly string[]>> = {
   ],
   cli: ['apps/docs-site/src/content/docs/operate/keycloak-migration.md'],
   'consoles-e2e': ['apps/docs-site/src/content/docs/operate/consoles.md'],
-  'shared-account-contract': ['apps/docs-site/src/content/docs/reference/account-api.md'],
+  'shared-account-contract': [
+    'apps/docs-site/src/content/docs/reference/account-api.md',
+  ],
   'shared-events': [
     'apps/docs-site/src/content/docs/reference/events.md',
     'apps/docs-site/src/content/docs/reference/ssf-events.md',
   ],
-  'shared-interaction-contract': ['apps/docs-site/src/content/docs/reference/interaction-api.md'],
+  'shared-interaction-contract': [
+    'apps/docs-site/src/content/docs/reference/interaction-api.md',
+  ],
 };
 
 /** Directories no project configuration lives in. */
-const SKIPPED = new Set(['node_modules', 'dist', 'coverage', 'tmp', '.git', '.nx', '.claude']);
+const SKIPPED = new Set([
+  'node_modules',
+  'dist',
+  'coverage',
+  'tmp',
+  '.git',
+  '.nx',
+  '.claude',
+]);
 
 /** Every file under `directory`, relative to the repository root. */
 function filesUnder(directory: string): string[] {
-  return readdirSync(join(REPO_ROOT, directory), { recursive: true, withFileTypes: true })
+  return readdirSync(join(REPO_ROOT, directory), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(REPO_ROOT, join(entry.parentPath, entry.name)));
 }
@@ -82,9 +97,12 @@ function filesUnder(directory: string): string[] {
 /** Every `project.json` of the workspace, relative to the repository root. */
 function projectFiles(directory = ''): string[] {
   const found: string[] = [];
-  for (const entry of readdirSync(join(REPO_ROOT, directory), { withFileTypes: true })) {
+  for (const entry of readdirSync(join(REPO_ROOT, directory), {
+    withFileTypes: true,
+  })) {
     const path = directory === '' ? entry.name : `${directory}/${entry.name}`;
-    if (entry.isDirectory() && !SKIPPED.has(entry.name)) found.push(...projectFiles(path));
+    if (entry.isDirectory() && !SKIPPED.has(entry.name))
+      found.push(...projectFiles(path));
     else if (entry.isFile() && entry.name === 'project.json') found.push(path);
   }
   return found;
@@ -100,7 +118,9 @@ function workspacePatterns(inputs: unknown): string[] {
         : typeof input === 'object' && input !== null && 'fileset' in input
           ? String(input.fileset)
           : '';
-    return pattern.startsWith('{workspaceRoot}/') ? [pattern.slice('{workspaceRoot}/'.length)] : [];
+    return pattern.startsWith('{workspaceRoot}/')
+      ? [pattern.slice('{workspaceRoot}/'.length)]
+      : [];
   });
 }
 
@@ -117,13 +137,20 @@ function inputPatterns(configuration: {
     ...Object.values(configuration.targetDefaults ?? {}).flatMap((target) =>
       workspacePatterns(target.inputs)
     ),
-    ...Object.values(configuration.namedInputs ?? {}).flatMap(workspacePatterns),
+    ...Object.values(configuration.namedInputs ?? {}).flatMap(
+      workspacePatterns
+    ),
   ];
 }
 
 /** The files of `files` that one of `patterns` matches, sorted. */
-function matchedFiles(patterns: readonly string[], files: readonly string[]): string[] {
-  return files.filter((file) => patterns.some((pattern) => matchesGlob(file, pattern))).sort();
+function matchedFiles(
+  patterns: readonly string[],
+  files: readonly string[]
+): string[] {
+  return files
+    .filter((file) => patterns.some((pattern) => matchesGlob(file, pattern)))
+    .sort();
 }
 
 const DOCS = [...DOCS_DIRECTORIES.flatMap(filesUnder), ...DOCS_FILES];
@@ -132,7 +159,9 @@ describe('the inputs that a docs edit reaches', () => {
   it('reads the docs and the projects it checks', () => {
     expect(DOCS.length).toBeGreaterThan(100);
     expect(DOCS).toContain('docs/adr/018-1-0-scope-and-stability.md');
-    expect(DOCS).toContain('apps/docs-site/src/content/docs/reference/realm-policies.md');
+    expect(DOCS).toContain(
+      'apps/docs-site/src/content/docs/reference/realm-policies.md'
+    );
     expect(projectFiles()).toEqual(
       expect.arrayContaining([
         'apps/auth-server/project.json',
@@ -144,17 +173,29 @@ describe('the inputs that a docs edit reaches', () => {
   });
 
   it('finds a docs file in a target input, a named input and a fileset', () => {
-    const files = ['docs/adr/001.md', 'apps/docs-site/src/content/docs/a.md', 'libs/x/src/a.ts'];
+    const files = [
+      'docs/adr/001.md',
+      'apps/docs-site/src/content/docs/a.md',
+      'libs/x/src/a.ts',
+    ];
     expect(
       matchedFiles(
-        inputPatterns({ targets: { test: { inputs: ['default', '{workspaceRoot}/docs/**/*'] } } }),
+        inputPatterns({
+          targets: {
+            test: { inputs: ['default', '{workspaceRoot}/docs/**/*'] },
+          },
+        }),
         files
       )
     ).toEqual(['docs/adr/001.md']);
     expect(
       matchedFiles(
         inputPatterns({
-          namedInputs: { docs: ['{workspaceRoot}/apps/docs-site/src/content/docs/**/*.{md,mdx}'] },
+          namedInputs: {
+            docs: [
+              '{workspaceRoot}/apps/docs-site/src/content/docs/**/*.{md,mdx}',
+            ],
+          },
         }),
         files
       )
@@ -162,20 +203,29 @@ describe('the inputs that a docs edit reaches', () => {
     expect(
       matchedFiles(
         inputPatterns({
-          targets: { build: { inputs: [{ fileset: '{workspaceRoot}/docs/adr/*.md' }] } },
+          targets: {
+            build: { inputs: [{ fileset: '{workspaceRoot}/docs/adr/*.md' }] },
+          },
         }),
         files
       )
     ).toEqual(['docs/adr/001.md']);
     expect(
-      matchedFiles(inputPatterns({ targets: { test: { inputs: ['{projectRoot}/**/*'] } } }), files)
+      matchedFiles(
+        inputPatterns({
+          targets: { test: { inputs: ['{projectRoot}/**/*'] } },
+        }),
+        files
+      )
     ).toEqual([]);
   });
 
   it('touches no project but the docs site and this one, beyond the pages a project writes', () => {
     const touched: Record<string, string[]> = {};
     for (const file of projectFiles()) {
-      const configuration = JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf8'));
+      const configuration = JSON.parse(
+        readFileSync(join(REPO_ROOT, file), 'utf8')
+      );
       const name = String(configuration.name);
       if (DOCS_OWNERS.has(name)) continue;
       const matched = matchedFiles(inputPatterns(configuration), DOCS);
@@ -188,7 +238,9 @@ describe('the inputs that a docs edit reaches', () => {
   // target or uses the input, so none may name a docs file.
   it('has no docs file among the inputs nx.json gives every project', () => {
     const lines = readFileSync(join(REPO_ROOT, 'nx.json'), 'utf8').split('\n');
-    const configuration = JSON.parse(lines.filter((line) => !/^\s*\/\//.test(line)).join('\n'));
+    const configuration = JSON.parse(
+      lines.filter((line) => !/^\s*\/\//.test(line)).join('\n')
+    );
     expect(matchedFiles(inputPatterns(configuration), DOCS)).toEqual([]);
   });
 });

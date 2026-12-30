@@ -49,6 +49,7 @@ samples:
   reason: denied
   errorCode: plan_changed
   client: acme-web
+  secret: shown-once
   traceId: f3a9c1
   pointer: /policies/unknown
   message: 'The section is not part of a realm file.'
@@ -74,88 +75,88 @@ nodes:
     in: [exportShown]
     frame: never
     script: optional
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:44
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:50
   exportHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmFile.exportHeading }
     in: [exportShown]
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   exportBody:
     type: text
     component: Text
     text: { key: RealmFile.exportBody, params: { realm: realm } }
     in: [exportShown]
-    source: apps/admin-console/src/components/administration.tsx:479
+    source: apps/admin-console/src/components/administration.tsx:514
   holdsHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmFile.holdsHeading }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:52
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:64
   holdsPolicies:
     type: text
     component: Text
     text: { key: RealmFile.holdsPolicies }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:56
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:68
   holdsClients:
     type: text
     component: Text
     text: { key: RealmFile.holdsClients }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:57
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:69
   holdsCatalog:
     type: text
     component: Text
     text: { key: RealmFile.holdsCatalog }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:58
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:70
   holdsProviders:
     type: text
     component: Text
     text: { key: RealmFile.holdsProviders }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:59
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:71
   leavesHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmFile.leavesHeading }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:78
   leavesSecrets:
     type: text
     component: Text
     text: { key: RealmFile.leavesSecrets }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:67
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:82
   leavesHostsKeys:
     type: text
     component: Text
     text: { key: RealmFile.leavesHostsKeys }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:83
   leavesUsers:
     type: text
     component: Text
     text: { key: RealmFile.leavesUsers }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:84
   leavesIds:
     type: text
     component: Text
     text: { key: RealmFile.leavesIds }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:70
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:85
   leavesClients:
     type: text
     component: Text
     text: { key: RealmFile.leavesClients }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:71
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:86
   # A link with the `download` attribute: the browser saves the file, and the page stays.
   downloadLink:
     type: action
@@ -165,20 +166,20 @@ nodes:
     text: { key: RealmFile.download, params: { file: file } }
     emits: DOWNLOAD
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:89
   importSectionHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmFile.importHeading }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:103
   importSectionBody:
     type: text
     component: Text
     text: { key: RealmFile.importBody }
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:88
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:106
   importLink:
     type: action
     component: LinkButton
@@ -187,7 +188,7 @@ nodes:
     text: { key: RealmFile.importFile }
     emits: IMPORT
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:91
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:109
   # On a realm paired with a sandbox, or on the sandbox itself: the link goes to the live realm of the pair.
   promoteLink:
     type: action
@@ -198,7 +199,7 @@ nodes:
     emits: PROMOTE
     when: hasPair
     in: [exportShown]
-    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:115
 
   # The import screen: a file, or a promotion.
   importPage:
@@ -223,7 +224,7 @@ nodes:
         promotionInvalid,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:81
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:93
   fileHeading:
     type: text
     component: Heading
@@ -244,7 +245,7 @@ nodes:
         planMoved,
         applied,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:87
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:102
   fileBody:
     type: text
     component: Text
@@ -264,7 +265,7 @@ nodes:
         planMoved,
         applied,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:88
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
   promoteHeading:
     type: text
     component: Heading
@@ -284,7 +285,7 @@ nodes:
         promotionFailed,
         promotionInvalid,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:96
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:113
   promoteBody:
     type: text
     component: Text
@@ -303,7 +304,7 @@ nodes:
         promotionFailed,
         promotionInvalid,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:114
   backLink:
     type: action
     component: LinkButton
@@ -329,7 +330,7 @@ nodes:
         promotionFailed,
         promotionInvalid,
       ]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:122
 
   # A file's picker and its prune box.
   fileSectionHeading:
@@ -338,8 +339,16 @@ nodes:
     role: heading
     text: { key: RealmFile.fileHeading }
     when: fromFile
-    in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:191
+    in:
+      [
+        fileImportShown,
+        planning,
+        unreadableFile,
+        invalidFile,
+        planNotMade,
+        reviewing,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:229
   # An <input type=file>: no ARIA role, so the node says what it is natively. Disabled while the dry run runs.
   fileInput:
     type: field
@@ -348,16 +357,32 @@ nodes:
     text: { key: RealmFile.fileLabel }
     emits: PICK
     when: fromFile
-    in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
+    in:
+      [
+        fileImportShown,
+        planning,
+        unreadableFile,
+        invalidFile,
+        planNotMade,
+        reviewing,
+      ]
     disabledIn: [planning]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:197
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:238
   fileHelp:
     type: text
     component: Text
     text: { key: RealmFile.fileHelp }
     when: fromFile
-    in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:208
+    in:
+      [
+        fileImportShown,
+        planning,
+        unreadableFile,
+        invalidFile,
+        planNotMade,
+        reviewing,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:249
   # Off by default: nothing is deleted. Turning it over plans the same file again.
   pruneBox:
     type: field
@@ -368,14 +393,14 @@ nodes:
     emits: TOGGLE_PRUNE
     when: fromFile
     in: [fileImportShown, unreadableFile, invalidFile, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:210
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:253
   pruneHelp:
     type: text
     component: Text
     text: { key: RealmFile.pruneHelp }
     when: fromFile
     in: [fileImportShown, unreadableFile, invalidFile, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:214
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:257
 
   # What the dry run of a file answered, before a plan.
   planningStatus:
@@ -385,7 +410,7 @@ nodes:
     tone: info
     text: { key: RealmFile.planning }
     in: [planning]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:252
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:295
   unreadableAlert:
     type: alert
     component: Alert
@@ -393,7 +418,7 @@ nodes:
     tone: danger
     text: { oneOf: [RealmFile.tooLarge, RealmFile.notJson] }
     in: [unreadableFile]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:258
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:301
   # The admin API refused the file: each issue it named, under the member it names, never quoting a value.
   invalidAlert:
     type: alert
@@ -402,15 +427,24 @@ nodes:
     tone: danger
     text: { key: RealmFile.invalid }
     in: [invalidFile]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:311
   planNotMadeAlert:
     type: alert
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [RealmFile.refused, RealmFile.signInAgain, RealmFile.signedOut, RealmFile.lost] }
+    text:
+      {
+        oneOf:
+          [
+            RealmFile.refused,
+            RealmFile.signInAgain,
+            RealmFile.signedOut,
+            RealmFile.lost,
+          ],
+      }
     in: [planNotMade]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:328
 
   # A promotion that cannot be shown.
   noSandboxAlert:
@@ -420,7 +454,7 @@ nodes:
     tone: info
     text: { key: RealmFile.noSandbox }
     in: [promotionNoSandbox]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:303
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:346
   promotionRefusedAlert:
     type: status
     component: Status
@@ -428,15 +462,16 @@ nodes:
     tone: info
     text: { key: RealmFile.promoteRefused }
     in: [promotionRefused]
-    source: apps/admin-console/src/components/administration.tsx:176
+    source: apps/admin-console/src/components/administration.tsx:180
+  # With the admin API's trace id when it named the request.
   promotionFailedAlert:
     type: alert
     component: Alert
     role: alert
     tone: danger
-    text: { key: RealmFile.promoteFailed }
+    text: { oneOf: [RealmFile.promoteFailedWithTrace, RealmFile.promoteFailed] }
     in: [promotionFailed]
-    source: apps/admin-console/src/components/administration.tsx:178
+    source: apps/admin-console/src/components/administration.tsx:183
   promotionInvalidAlert:
     type: alert
     component: Alert
@@ -444,7 +479,7 @@ nodes:
     tone: danger
     text: { key: RealmFile.promoteInvalid }
     in: [promotionInvalid]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:313
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:361
   promotionRestartLink:
     type: action
     component: LinkButton
@@ -453,21 +488,25 @@ nodes:
     text: { key: RealmFile.restart }
     emits: NAVIGATE
     in: [promotionInvalid]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:318
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:366
   # The issues of a refused file or promotion, one line each, and the trace ID.
   invalidIssue:
     type: text
     component: Text
-    text: { key: RealmFile.issue, params: { pointer: row.pointer, message: row.message } }
+    text:
+      {
+        key: RealmFile.issue,
+        params: { pointer: row.pointer, message: row.message },
+      }
     repeat: plan.issues
     in: [invalidFile, promotionInvalid]
-    source: apps/admin-console/src/components/realm-file.tsx:320
+    source: apps/admin-console/src/components/realm-file.tsx:353
   invalidTrace:
     type: text
     component: Text
     text: { key: RealmFile.trace, params: { traceId: traceId } }
     in: [invalidFile, promotionInvalid]
-    source: apps/admin-console/src/components/realm-file.tsx:330
+    source: apps/admin-console/src/components/realm-file.tsx:363
 
   # A promotion's environment-bound values, each unselected until the admin selects it: a GET form that plans again.
   environmentGroup:
@@ -477,21 +516,21 @@ nodes:
     name: { labelledBy: environmentLegend }
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:402
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:454
   environmentLegend:
     type: text
     component: Text
     text: { key: RealmFile.environmentHeading }
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:458
   environmentBody:
     type: text
     component: Text
     text: { key: RealmFile.environmentBody }
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:406
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:461
   environmentOption:
     type: field
     component: Checkbox
@@ -501,7 +540,7 @@ nodes:
     repeat: plan.options
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:430
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:496
   environmentWhy:
     type: text
     component: Text
@@ -509,7 +548,7 @@ nodes:
     repeat: plan.options
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:513
   promotionPruneBox:
     type: field
     component: Checkbox
@@ -518,7 +557,7 @@ nodes:
     checked: "prune == 'on'"
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:456
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:525
   updatePlanButton:
     type: action
     component: Button
@@ -529,7 +568,7 @@ nodes:
     emits: UPDATE_PLAN
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:417
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:476
 
   # The plan.
   planHeading:
@@ -538,7 +577,7 @@ nodes:
     role: heading
     text: { key: RealmFile.planHeading }
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:425
+    source: apps/admin-console/src/components/realm-file.tsx:475
   planEmpty:
     type: status
     component: Status
@@ -547,7 +586,7 @@ nodes:
     text: { key: RealmFile.planEmpty }
     when: "changes == 'none'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:429
+    source: apps/admin-console/src/components/realm-file.tsx:479
   planCounts:
     type: status
     component: Status
@@ -556,11 +595,17 @@ nodes:
     text:
       {
         key: RealmFile.planCounts,
-        params: { count: count, tightening: tightening, loosening: loosening, neutral: neutral },
+        params:
+          {
+            count: count,
+            tightening: tightening,
+            loosening: loosening,
+            neutral: neutral,
+          },
       }
     when: "changes == 'some'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:433
+    source: apps/admin-console/src/components/realm-file.tsx:486
   # What the plan's class asks of Apply, said under the counts.
   planSecurity:
     type: text
@@ -568,27 +613,28 @@ nodes:
     text: { key: RealmFile.planSecurity, params: { scope: scope } }
     when: "changes == 'some' and planClass == 'security'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:442
+    source: apps/admin-console/src/components/realm-file.tsx:495
   planWrite:
     type: text
     component: Text
     text: { key: RealmFile.planWrite }
     when: "changes == 'some' and planClass == 'write'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:446
+    source: apps/admin-console/src/components/realm-file.tsx:501
   planPermissions:
     type: text
     component: Text
-    text: { key: RealmFile.planPermissions, params: { permissions: permissions } }
+    text:
+      { key: RealmFile.planPermissions, params: { permissions: permissions } }
     when: "changes == 'some'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:450
+    source: apps/admin-console/src/components/realm-file.tsx:505
   planDigest:
     type: text
     component: Text
     text: { key: RealmFile.planDigest, params: { digest: digest } }
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:458
+    source: apps/admin-console/src/components/realm-file.tsx:513
   # The changes, each row a target, its value now and once imported, and its direction, class and permissions.
   changesTable:
     type: list
@@ -597,7 +643,7 @@ nodes:
     name: { key: RealmFile.changesCaption }
     when: "changes == 'some'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:192
+    source: apps/admin-console/src/components/realm-file.tsx:220
   # Deletions, apart: only on a prune.
   deletionsHeading:
     type: text
@@ -605,7 +651,7 @@ nodes:
     role: heading
     text: { key: RealmFile.deletionsHeading }
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:479
+    source: apps/admin-console/src/components/realm-file.tsx:542
   deletionsTable:
     type: list
     component: List
@@ -613,21 +659,21 @@ nodes:
     name: { key: RealmFile.deletionsCaption }
     when: "deletions == 'some'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:483
+    source: apps/admin-console/src/components/realm-file.tsx:546
   deletionsNone:
     type: text
     component: Text
     text: { key: RealmFile.deletionsNone }
     when: "deletions == 'none' and prune == 'on'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:487
+    source: apps/admin-console/src/components/realm-file.tsx:553
   deletionsOff:
     type: text
     component: Text
     text: { key: RealmFile.deletionsOff }
     when: "deletions == 'none' and prune == 'off'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:488
+    source: apps/admin-console/src/components/realm-file.tsx:554
   # The secrets the import cannot carry, each with a link to the screen where it is set.
   secretsHeading:
     type: text
@@ -636,14 +682,14 @@ nodes:
     text: { key: RealmFile.secretsHeading }
     when: "secrets == 'listed'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:496
+    source: apps/admin-console/src/components/realm-file.tsx:565
   secretsBody:
     type: text
     component: Text
     text: { key: RealmFile.secretsBody }
     when: "secrets == 'listed'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:498
+    source: apps/admin-console/src/components/realm-file.tsx:567
   secretLink:
     type: action
     component: LinkButton
@@ -653,7 +699,7 @@ nodes:
     emits: NAVIGATE
     when: "secrets == 'listed'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:508
+    source: apps/admin-console/src/components/realm-file.tsx:580
 
   # Apply.
   applyHeading:
@@ -662,21 +708,21 @@ nodes:
     role: heading
     text: { key: RealmFile.applyHeading }
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:522
+    source: apps/admin-console/src/components/realm-file.tsx:597
   applySecurity:
     type: text
     component: Text
     text: { key: RealmFile.applySecurity }
     when: "planClass == 'security'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:525
+    source: apps/admin-console/src/components/realm-file.tsx:600
   applyWrite:
     type: text
     component: Text
     text: { key: RealmFile.applyWrite }
     when: "planClass == 'write'"
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
-    source: apps/admin-console/src/components/realm-file.tsx:525
+    source: apps/admin-console/src/components/realm-file.tsx:600
   # Disabled for a plan with no change, while Apply runs, once the plan moved and once it ran.
   applyButton:
     type: action
@@ -689,7 +735,7 @@ nodes:
     in: [reviewing, applyingWrites, steppingUp, notApplied, planMoved, applied]
     disabledIn: [applyingWrites, steppingUp, planMoved, applied]
     disabledWhen: "changes == 'none'"
-    source: apps/admin-console/src/components/realm-file.tsx:528
+    source: apps/admin-console/src/components/realm-file.tsx:605
   # The notice of an operation that waits for its approval (ApprovalNotice).
   approvalHeading:
     type: text
@@ -697,13 +743,13 @@ nodes:
     role: heading
     text: { key: RealmFile.approvalHeading }
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:186
+    source: apps/admin-console/src/components/step-up.tsx:214
   approvalBody:
     type: text
     component: Text
     text: { key: RealmFile.approvalBody }
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:189
+    source: apps/admin-console/src/components/step-up.tsx:219
   approvalLink:
     type: action
     component: LinkButton
@@ -712,7 +758,7 @@ nodes:
     text: { key: RealmFile.approvalOpen }
     emits: NAVIGATE
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:198
+    source: apps/admin-console/src/components/step-up.tsx:230
   approvalWaiting:
     type: status
     component: Status
@@ -720,7 +766,7 @@ nodes:
     tone: info
     text: { key: RealmFile.approvalWaiting }
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:201
+    source: apps/admin-console/src/components/step-up.tsx:233
 
   # What the apply's end says.
   notAppliedAlert:
@@ -741,7 +787,7 @@ nodes:
       }
     when: 'not issued'
     in: [notApplied]
-    source: apps/admin-console/src/components/realm-file.tsx:633
+    source: apps/admin-console/src/components/realm-file.tsx:722
   # The admin API refused the file at the apply: each issue it named.
   appliedInvalidAlert:
     type: alert
@@ -751,15 +797,19 @@ nodes:
     text: { key: RealmFile.invalid }
     when: issued
     in: [notApplied]
-    source: apps/admin-console/src/components/realm-file.tsx:626
+    source: apps/admin-console/src/components/realm-file.tsx:715
   applyIssue:
     type: text
     component: Text
-    text: { key: RealmFile.issue, params: { pointer: row.pointer, message: row.message } }
+    text:
+      {
+        key: RealmFile.issue,
+        params: { pointer: row.pointer, message: row.message },
+      }
     repeat: plan.issues
     when: issued
     in: [notApplied]
-    source: apps/admin-console/src/components/realm-file.tsx:320
+    source: apps/admin-console/src/components/realm-file.tsx:353
   movedAlert:
     type: alert
     component: Alert
@@ -767,7 +817,7 @@ nodes:
     tone: warning
     text: { key: RealmFile.planChanged }
     in: [planMoved]
-    source: apps/admin-console/src/components/realm-file.tsx:615
+    source: apps/admin-console/src/components/realm-file.tsx:704
   movedPlanAgain:
     type: action
     component: Button
@@ -777,7 +827,7 @@ nodes:
     text: { key: RealmFile.planAgain }
     emits: PLAN_AGAIN
     in: [planMoved]
-    source: apps/admin-console/src/components/realm-file.tsx:617
+    source: apps/admin-console/src/components/realm-file.tsx:706
   # A success alert that takes the focus.
   appliedStatus:
     type: status
@@ -786,24 +836,30 @@ nodes:
     tone: success
     text: { key: RealmFile.done }
     in: [applied]
-    source: apps/admin-console/src/components/realm-file.tsx:588
+    source: apps/admin-console/src/components/realm-file.tsx:675
   madeSecretsText:
     type: text
     component: Text
     text: { key: RealmFile.madeSecrets }
     when: madeSecrets
     in: [applied]
-    source: apps/admin-console/src/components/realm-file.tsx:593
-  # Each client the import created with a secret: the secret in a field to copy, shown once.
-  madeSecretField:
-    type: field
-    component: TextField
-    role: textbox
+    source: apps/admin-console/src/components/realm-file.tsx:680
+  # Each client the import created with a secret, shown once: a CopyField, the secret as code with its copy button.
+  madeSecretLabel:
+    type: text
+    component: Text
     text: { key: RealmFile.madeSecretLabel, params: { client: client } }
-    readOnlyIn: [applied]
     when: madeSecrets
     in: [applied]
-    source: apps/admin-console/src/components/realm-file.tsx:595
+    source: apps/admin-console/src/components/realm-file.tsx:682
+  madeSecretValue:
+    type: text
+    component: Text
+    role: code
+    text: { key: RealmFile.madeSecretValue, params: { secret: secret } }
+    when: madeSecrets
+    in: [applied]
+    source: apps/admin-console/src/components/realm-file.tsx:682
   appliedPlanAgain:
     type: action
     component: Button
@@ -813,7 +869,7 @@ nodes:
     text: { key: RealmFile.planAgain }
     emits: PLAN_AGAIN
     in: [applied]
-    source: apps/admin-console/src/components/realm-file.tsx:604
+    source: apps/admin-console/src/components/realm-file.tsx:693
 
 edges:
   - { labelledBy: [environmentGroup, environmentLegend] }

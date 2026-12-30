@@ -33,14 +33,21 @@ import serverEntry from 'virtual:tanstack-start-server-entry';
 
 import { CHALLENGE_FRAME_SCRIPT_URL } from './enhance/scripts';
 import { type CeremonyConfig, readCeremonyConfig } from './server/config';
-import { ASSET_PREFIX, createCeremonyHandler, MAX_REQUEST_BODY_BYTES } from './server/handler';
+import {
+  ASSET_PREFIX,
+  createCeremonyHandler,
+  MAX_REQUEST_BODY_BYTES,
+} from './server/handler';
 import { consoleLogger } from './server/log';
 
 let config: CeremonyConfig;
 try {
   config = readCeremonyConfig();
 } catch (error) {
-  consoleLogger('error', error instanceof Error ? error.message : String(error));
+  consoleLogger(
+    'error',
+    error instanceof Error ? error.message : String(error)
+  );
   process.exit(1);
 }
 
@@ -59,14 +66,21 @@ const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 // Vite names every file under assets/ by a hash of its content, so a hit can
 // be kept for good. srvx/static resolves the path against `dir`: the `/ui`
 // base is taken off first.
-const hashedAssets = staticMiddleware({ dir: publicDir, maxAge: 31_536_000, immutable: true });
+const hashedAssets = staticMiddleware({
+  dir: publicDir,
+  maxAge: 31_536_000,
+  immutable: true,
+});
 const uiBase = ASSET_PREFIX.slice(0, -'/assets/'.length);
 
 const handler = createCeremonyHandler({
   render: (request) => serverEntry.fetch(request),
   assets: (request, next) => {
     const url = new URL(request.url);
-    const stripped = new URL(url.pathname.slice(uiBase.length) + url.search, url);
+    const stripped = new URL(
+      url.pathname.slice(uiBase.length) + url.search,
+      url
+    );
     return hashedAssets(new Request(stripped, request), next);
   },
   locales: config.locales,

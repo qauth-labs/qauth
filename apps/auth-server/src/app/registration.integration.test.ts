@@ -1,6 +1,9 @@
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { SIGN_IN_MIN_RESPONSE_TIME_MS } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
+import {
+  type ProofOfWorkParams,
+  solveProofOfWork,
+} from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -98,8 +101,14 @@ describe('registration through prompt=create (#640, real containers)', () => {
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      const code = 'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      const code =
+        'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
       mails.set(to, [
         ...(mails.get(to) ?? []),
         { template: mail.template, ...(code === undefined ? {} : { code }) },
@@ -133,7 +142,8 @@ describe('registration through prompt=create (#640, real containers)', () => {
    */
   async function realmAllowsSignUp(allowed: boolean): Promise<void> {
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await server().policyStore.update(
       realmId,
       { accounts: { allowSignUp: allowed } },
@@ -145,7 +155,8 @@ describe('registration through prompt=create (#640, real containers)', () => {
   /** The realm's `botChallenge.requiredAtSignUp` policy (#643). */
   async function realmRequiresChallenge(required: boolean): Promise<void> {
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await server().policyStore.update(
       realmId,
       { botChallenge: { requiredAtSignUp: required } },
@@ -156,10 +167,10 @@ describe('registration through prompt=create (#640, real containers)', () => {
 
   /** The client's operator-set flow list (#640), as the seed manifest writes it. */
   async function clientFlows(flows: string[] | null): Promise<void> {
-    await query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      clientRowId,
-      flows === null ? null : JSON.stringify(flows),
-    ]);
+    await query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [clientRowId, flows === null ? null : JSON.stringify(flows)]
+    );
   }
 
   beforeEach(async (ctx) => {
@@ -212,7 +223,8 @@ describe('registration through prompt=create (#640, real containers)', () => {
         prompt: 'create',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -222,7 +234,9 @@ describe('registration through prompt=create (#640, real containers)', () => {
   function interactionIdOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    const path = location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), location).toBe(true);
     const id = path.slice(CEREMONY_PAGE_PREFIX.length);
     expect(id).toMatch(INTERACTION_ID);
@@ -269,7 +283,10 @@ describe('registration through prompt=create (#640, real containers)', () => {
    */
   async function mailed(to: string, count = 1): Promise<SentMail> {
     const deadline = performance.now() + 5_000;
-    while ((mails.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (mails.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const sent = mails.get(to) ?? [];
@@ -287,15 +304,22 @@ describe('registration through prompt=create (#640, real containers)', () => {
   }
 
   async function userCount(): Promise<number> {
-    const [row] = await query<{ count: string }>('SELECT count(*) AS count FROM users');
+    const [row] = await query<{ count: string }>(
+      'SELECT count(*) AS count FROM users'
+    );
     return Number(row?.count ?? 0);
   }
 
   /** A registration of {@link NEW_EMAIL}, answered up to the code it mailed. */
-  async function atCode(jar: CookieJar, challenge?: string): Promise<{ id: string; code: string }> {
+  async function atCode(
+    jar: CookieJar,
+    challenge?: string
+  ): Promise<{ id: string; code: string }> {
     const id = interactionIdOf(await authorize(jar, {}, challenge));
     expect((await read(id)).step).toBe(IDENTIFIER);
-    const identified = await answer(jar, id, IDENTIFIER, { login_hint: NEW_EMAIL });
+    const identified = await answer(jar, id, IDENTIFIER, {
+      login_hint: NEW_EMAIL,
+    });
     expect(identified.statusCode, identified.body).toBe(303);
     const sent = await mailed(NEW_EMAIL);
     expect(sent.template).toBe('code');
@@ -304,7 +328,10 @@ describe('registration through prompt=create (#640, real containers)', () => {
 
   describe('who may register', () => {
     /** A refusal at the client's redirect URI, with state and iss, and no interaction. */
-    function expectRefused(response: LightMyRequestResponse, error: string): void {
+    function expectRefused(
+      response: LightMyRequestResponse,
+      error: string
+    ): void {
       expect(response.statusCode, response.body).toBe(302);
       const location = new URL(String(response.headers['location']));
       expect(`${location.origin}${location.pathname}`).toBe(REDIRECT_URI);
@@ -326,19 +353,36 @@ describe('registration through prompt=create (#640, real containers)', () => {
     });
 
     it('refuses prompt=create without the openid scope with invalid_request', async () => {
-      expectRefused(await authorize(new CookieJar(), { scope: 'email' }), 'invalid_request');
+      expectRefused(
+        await authorize(new CookieJar(), { scope: 'email' }),
+        'invalid_request'
+      );
     });
 
     it('lists create in discovery only while the realm allows sign-up', async () => {
       const values = async () =>
         (
           (
-            await server().inject({ method: 'GET', url: '/.well-known/openid-configuration' })
+            await server().inject({
+              method: 'GET',
+              url: '/.well-known/openid-configuration',
+            })
           ).json() as Record<string, unknown>
         )['prompt_values_supported'];
-      expect(await values()).toEqual(['none', 'login', 'consent', 'create', 'select_account']);
+      expect(await values()).toEqual([
+        'none',
+        'login',
+        'consent',
+        'create',
+        'select_account',
+      ]);
       await realmAllowsSignUp(false);
-      expect(await values()).toEqual(['none', 'login', 'consent', 'select_account']);
+      expect(await values()).toEqual([
+        'none',
+        'login',
+        'consent',
+        'select_account',
+      ]);
     });
   });
 
@@ -360,7 +404,12 @@ describe('registration through prompt=create (#640, real containers)', () => {
         // The location names the interaction's own ceremony page.
         location: String(response.headers['location']).replace(id, '<id>'),
         body: response.body.replaceAll(id, '<id>'),
-        step: { step: step.step, params: step.params, error: step.error, revision: step.revision },
+        step: {
+          step: step.step,
+          params: step.params,
+          error: step.error,
+          revision: step.revision,
+        },
       };
     };
 
@@ -379,8 +428,12 @@ describe('registration through prompt=create (#640, real containers)', () => {
       resend_after: 60,
     });
     // The engine's floor holds both answers, so neither tells the address apart.
-    expect(freshElapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
-    expect(existingElapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
+    expect(freshElapsed).toBeGreaterThanOrEqual(
+      SIGN_IN_MIN_RESPONSE_TIME_MS - 5
+    );
+    expect(existingElapsed).toBeGreaterThanOrEqual(
+      SIGN_IN_MIN_RESPONSE_TIME_MS - 5
+    );
     expect(Math.abs(freshElapsed - existingElapsed)).toBeLessThan(250);
 
     // The new address gets its code; the existing one its code and the notice
@@ -401,7 +454,9 @@ describe('registration through prompt=create (#640, real containers)', () => {
     const { id, code } = await atCode(jar);
     await answer(jar, id, EMAIL_CODE, { otp: code });
     expect((await read(id)).step).toBe(NEW_PASSWORD);
-    const registered = await answer(jar, id, NEW_PASSWORD, { new_password: password });
+    const registered = await answer(jar, id, NEW_PASSWORD, {
+      new_password: password,
+    });
     expect(registered.statusCode, registered.body).toBe(303);
 
     const [credential] = await query<{ hash: string }>(
@@ -409,9 +464,12 @@ describe('registration through prompt=create (#640, real containers)', () => {
       [NEW_EMAIL]
     );
     expect(credential?.hash).toMatch(/^\$argon2id\$/);
-    expect(await server().passwordHasher.verifyPassword(credential?.hash ?? '', password)).toBe(
-      true
-    );
+    expect(
+      await server().passwordHasher.verifyPassword(
+        credential?.hash ?? '',
+        password
+      )
+    ).toBe(true);
   });
 
   it('creates the account only after the code and the new password, verified, and its code carries no amr or auth_time', async () => {
@@ -431,19 +489,26 @@ describe('registration through prompt=create (#640, real containers)', () => {
     expect(await userCount()).toBe(usersBefore);
 
     // A password the policy refuses: the step again, and still no account.
-    const weak = await answer(jar, id, NEW_PASSWORD, { new_password: 'password' });
+    const weak = await answer(jar, id, NEW_PASSWORD, {
+      new_password: 'password',
+    });
     expect(weak.statusCode, weak.body).toBe(303);
     expect((await read(id)).step).toBe(NEW_PASSWORD);
     expect(await credentialsOf(NEW_EMAIL)).toBe(0);
 
     // A password the policy takes: the account, then the request goes on at
     // its consent, with no browser session.
-    const registered = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const registered = await answer(jar, id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     expect(registered.statusCode, registered.body).toBe(303);
     expect(jar.header() ?? '').not.toContain('qauth_session');
     expect(await userCount()).toBe(usersBefore + 1);
 
-    const [credential] = await query<{ user_id: string; credential_data: Record<string, unknown> }>(
+    const [credential] = await query<{
+      user_id: string;
+      credential_data: Record<string, unknown>;
+    }>(
       "SELECT user_id, credential_data FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
       [NEW_EMAIL]
     );
@@ -454,10 +519,16 @@ describe('registration through prompt=create (#640, real containers)', () => {
       [userId]
     );
     expect(attributes).toEqual([{ attr_value: NEW_EMAIL, verified: true }]);
-    const [registeredEvent] = await query<{ data: Record<string, unknown>; subject_id: string }>(
+    const [registeredEvent] = await query<{
+      data: Record<string, unknown>;
+      subject_id: string;
+    }>(
       "SELECT data, subject_id FROM events WHERE type = 'urn:qauth:event:user.registered:v1-rc.0'"
     );
-    expect(registeredEvent).toMatchObject({ data: { method: 'password' }, subject_id: userId });
+    expect(registeredEvent).toMatchObject({
+      data: { method: 'password' },
+      subject_id: userId,
+    });
     const signedIn = await query(
       "SELECT 1 FROM events WHERE type = 'urn:qauth:event:user.signed_in:v1-rc.0'"
     );
@@ -466,13 +537,19 @@ describe('registration through prompt=create (#640, real containers)', () => {
     // The consent, for the new account.
     const consentId = interactionIdOf(registered);
     expect((await read(consentId)).step).toBe(CONSENT);
-    const allowed = await answer(jar, consentId, CONSENT, { decision: 'allow' });
+    const allowed = await answer(jar, consentId, CONSENT, {
+      decision: 'allow',
+    });
     const callback = new URL(leavePageTarget(allowed));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     const authorizationCode = callback.searchParams.get('code') as string;
     expect(authorizationCode).toMatch(/.+/);
 
-    const [stored] = await query<{ auth_time: unknown; amr: unknown; session_id: unknown }>(
+    const [stored] = await query<{
+      auth_time: unknown;
+      amr: unknown;
+      session_id: unknown;
+    }>(
       'SELECT auth_time, amr, session_id FROM authorization_codes WHERE user_id = $1',
       [userId]
     );
@@ -481,11 +558,14 @@ describe('registration through prompt=create (#640, real containers)', () => {
     expect(stored).toMatchObject({ auth_time: null, amr: null });
     const sid = stored?.session_id;
     if (typeof sid !== 'string') throw new Error('the code names no session');
-    const logoutOnly = await query<{ kind: string; amr: unknown; revoked_at: unknown }>(
-      'SELECT kind, amr, revoked_at FROM sessions WHERE id = $1',
-      [sid]
-    );
-    expect(logoutOnly).toEqual([{ kind: 'registration', amr: [], revoked_at: null }]);
+    const logoutOnly = await query<{
+      kind: string;
+      amr: unknown;
+      revoked_at: unknown;
+    }>('SELECT kind, amr, revoked_at FROM sessions WHERE id = $1', [sid]);
+    expect(logoutOnly).toEqual([
+      { kind: 'registration', amr: [], revoked_at: null },
+    ]);
 
     const token = await server().inject({
       method: 'POST',
@@ -500,14 +580,18 @@ describe('registration through prompt=create (#640, real containers)', () => {
       }).toString(),
     });
     expect(token.statusCode, token.body).toBe(200);
-    const idToken = decodeJwtClaims((token.json() as { id_token: string }).id_token);
+    const idToken = decodeJwtClaims(
+      (token.json() as { id_token: string }).id_token
+    );
     expect(idToken['sub']).toBe(userId);
     expect(idToken).not.toHaveProperty('auth_time');
     expect(idToken).not.toHaveProperty('amr');
     // The logout-only session's `sid`, which back-channel logout names (#1144).
     expect(idToken['sid']).toBe(sid);
     // Nor does the access token (#662): a registration is no sign-in.
-    const accessToken = decodeJwtClaims((token.json() as { access_token: string }).access_token);
+    const accessToken = decodeJwtClaims(
+      (token.json() as { access_token: string }).access_token
+    );
     expect(accessToken['sub']).toBe(userId);
     expect(accessToken).not.toHaveProperty('auth_time');
     expect(accessToken).not.toHaveProperty('amr');
@@ -524,7 +608,8 @@ describe('registration through prompt=create (#640, real containers)', () => {
         code_challenge_method: 'S256',
         state: 'after-registration',
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(again.headers['set-cookie']);
     expect((await read(interactionIdOf(again))).step).toBe(IDENTIFIER);
@@ -566,10 +651,14 @@ describe('registration through prompt=create (#640, real containers)', () => {
     await answer(jar, id, IDENTIFIER, { login_hint: EXISTING_EMAIL });
     const sent = await mailed(EXISTING_EMAIL);
 
-    const coded = await answer(jar, id, EMAIL_CODE, { otp: sent.code as string });
+    const coded = await answer(jar, id, EMAIL_CODE, {
+      otp: sent.code as string,
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     expect((await read(id)).step).toBe(PASSWORD);
-    const signedIn = await answer(jar, id, PASSWORD, { password: E2E_PASSWORD });
+    const signedIn = await answer(jar, id, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
     expect(signedIn.statusCode, signedIn.body).toBe(303);
     expect(await userCount()).toBe(usersBefore);
     expect(await credentialsOf(EXISTING_EMAIL)).toBe(1);
@@ -581,21 +670,32 @@ describe('registration through prompt=create (#640, real containers)', () => {
     mails.clear();
     const snapshot = async () => ({
       user: await query('SELECT * FROM users WHERE id = $1', [userId]),
-      credentials: await query('SELECT * FROM user_credentials WHERE user_id = $1', [userId]),
-      attributes: await query('SELECT * FROM user_attributes WHERE user_id = $1', [userId]),
+      credentials: await query(
+        'SELECT * FROM user_credentials WHERE user_id = $1',
+        [userId]
+      ),
+      attributes: await query(
+        'SELECT * FROM user_attributes WHERE user_id = $1',
+        [userId]
+      ),
     });
     const before = await snapshot();
 
     const disabled = new CookieJar();
     const id = interactionIdOf(await authorize(disabled));
-    const answered = await answer(disabled, id, IDENTIFIER, { login_hint: DISABLED_EMAIL });
+    const answered = await answer(disabled, id, IDENTIFIER, {
+      login_hint: DISABLED_EMAIL,
+    });
     // The ordinary answer: the code step, as for any address.
     expect(answered.statusCode, answered.body).toBe(303);
     expect((await read(id)).step).toBe(EMAIL_CODE);
     // A guess at the code is refused as any wrong code is.
     const guessed = await answer(disabled, id, EMAIL_CODE, { otp: '12345678' });
     expect(guessed.statusCode, guessed.body).toBe(303);
-    expect(await read(id)).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+    expect(await read(id)).toMatchObject({
+      step: EMAIL_CODE,
+      error: 'invalid_credentials',
+    });
 
     // A registration of a new address after it: its mail goes out, so the
     // dispatch ran, and none went to the disabled account's address.
@@ -610,9 +710,10 @@ describe('registration through prompt=create (#640, real containers)', () => {
       [
         'the client',
         async () => {
-          await query('UPDATE oauth_clients SET registration_challenge = true WHERE id = $1', [
-            clientRowId,
-          ]);
+          await query(
+            'UPDATE oauth_clients SET registration_challenge = true WHERE id = $1',
+            [clientRowId]
+          );
         },
       ],
     ])(
@@ -622,35 +723,47 @@ describe('registration through prompt=create (#640, real containers)', () => {
         try {
           const jar = new CookieJar();
           const id = interactionIdOf(await authorize(jar));
-          const identified = await answer(jar, id, IDENTIFIER, { login_hint: NEW_EMAIL });
+          const identified = await answer(jar, id, IDENTIFIER, {
+            login_hint: NEW_EMAIL,
+          });
           expect(identified.statusCode, identified.body).toBe(303);
           const offered = await read(id);
           expect(offered.step).toBe(CAPTCHA);
           expect(mails.get(NEW_EMAIL) ?? []).toEqual([]);
 
           // A wrong solution: captcha_failed, a new puzzle, and still no mail.
-          const wrong = await answer(jar, id, CAPTCHA, { captcha_token: 'not-a-solution' });
+          const wrong = await answer(jar, id, CAPTCHA, {
+            captcha_token: 'not-a-solution',
+          });
           expect(wrong.statusCode, wrong.body).toBe(303);
           const again = await read(id);
-          expect(again).toMatchObject({ step: CAPTCHA, error: 'captcha_failed' });
+          expect(again).toMatchObject({
+            step: CAPTCHA,
+            error: 'captcha_failed',
+          });
           expect(mails.get(NEW_EMAIL) ?? []).toEqual([]);
 
           // The page's solver answers it; the identifier step resumes.
           const solution = await solveProofOfWork(
             again.params?.[CAPTCHA] as unknown as ProofOfWorkParams
           );
-          const solved = await answer(jar, id, CAPTCHA, { captcha_token: solution });
+          const solved = await answer(jar, id, CAPTCHA, {
+            captcha_token: solution,
+          });
           expect(solved.statusCode, solved.body).toBe(303);
           expect((await read(id)).step).toBe(IDENTIFIER);
-          const resumed = await answer(jar, id, IDENTIFIER, { login_hint: NEW_EMAIL });
+          const resumed = await answer(jar, id, IDENTIFIER, {
+            login_hint: NEW_EMAIL,
+          });
           expect(resumed.statusCode, resumed.body).toBe(303);
           expect((await mailed(NEW_EMAIL)).template).toBe('code');
           expect((await read(id)).step).toBe(EMAIL_CODE);
         } finally {
           await realmRequiresChallenge(false);
-          await query('UPDATE oauth_clients SET registration_challenge = NULL WHERE id = $1', [
-            clientRowId,
-          ]);
+          await query(
+            'UPDATE oauth_clients SET registration_challenge = NULL WHERE id = $1',
+            [clientRowId]
+          );
         }
       },
       60_000

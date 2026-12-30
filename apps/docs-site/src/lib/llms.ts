@@ -18,12 +18,20 @@ export const SITE = 'https://docs.qauth.dev';
 const REPO = 'https://github.com/qauth-labs/qauth';
 
 const LANES = [
-  ['integrate', 'Integrate', 'add QAuth-issued tokens to an app, an API or an MCP server'],
+  [
+    'integrate',
+    'Integrate',
+    'add QAuth-issued tokens to an app, an API or an MCP server',
+  ],
   ['sdks', 'SDKs', "QAuth's SDK packages, and which one to use"],
   ['operate', 'Operate', 'run and operate your own QAuth'],
   ['extend', 'Extend', 'work on QAuth itself'],
   ['portal', 'Portal & Dashboard', 'the developer portal'],
-  ['reference', 'Reference', 'APIs, events, policies, status and design records'],
+  [
+    'reference',
+    'Reference',
+    'APIs, events, policies, status and design records',
+  ],
 ] as const;
 
 const SUMMARY =
@@ -104,7 +112,8 @@ function statusAsText(): string {
     '### Delivery tracks',
     '',
     ...DELIVERY_TRACKS.map(
-      (track) => `- ${track.id} ${track.name} (${track.state}): ${track.summary}`
+      (track) =>
+        `- ${track.id} ${track.name} (${track.state}): ${track.summary}`
     ),
     '',
     '### Feature status',

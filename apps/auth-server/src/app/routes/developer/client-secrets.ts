@@ -6,15 +6,24 @@ import { env } from '../../../config/env';
 import { readPage } from '../../api-conventions/cursor';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type ClientSecretRow, toClientSecretRepresentation } from '../../helpers/client-secrets';
+import {
+  type ClientSecretRow,
+  toClientSecretRepresentation,
+} from '../../helpers/client-secrets';
 import {
   addDeveloperClientSecret,
   retireDeveloperClientSecret,
 } from '../../helpers/developer-client-secrets';
-import { requireDeveloperId, resolveOwnedClient } from '../../helpers/developer-clients';
+import {
+  requireDeveloperId,
+  resolveOwnedClient,
+} from '../../helpers/developer-clients';
 import { familyOperation } from '../../helpers/family-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
-import { addClientSecretRequestSchema, clientSecretSchema } from '../../schemas/client-secrets';
+import {
+  addClientSecretRequestSchema,
+  clientSecretSchema,
+} from '../../schemas/client-secrets';
 
 /**
  * The developer API's client secrets (#606, ADR-020 §3), under a client the
@@ -37,10 +46,14 @@ const TAGS = ['Developer API'];
 
 /** The answer of an add: the secret's fields and, this once, its value. */
 const addedDeveloperClientSecretSchema = clientSecretSchema.extend({
-  client_secret: z.string().describe('The new secret. In this answer once, and never again.'),
+  client_secret: z
+    .string()
+    .describe('The new secret. In this answer once, and never again.'),
 });
 
-export function registerDeveloperClientSecretRoutes(fastify: FastifyInstance): void {
+export function registerDeveloperClientSecretRoutes(
+  fastify: FastifyInstance
+): void {
   // Each operation needs the developer scope of its class (#933).
   const readSecrets = familyOperation(
     'developer',
@@ -87,11 +100,18 @@ export function registerDeveloperClientSecretRoutes(fastify: FastifyInstance): v
           list: `developer.clients.${client.id}.secrets`,
           limit: request.query.limit,
           cursor: request.query.cursor,
-          position: (row: ClientSecretRow) => ({ at: row.createdAt, id: row.id }),
+          position: (row: ClientSecretRow) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: toClientSecretRepresentation,
         },
         (keyset) =>
-          fastify.repositories.oauthClientSecrets.pageByClient(client.realmId, client.id, keyset)
+          fastify.repositories.oauthClientSecrets.pageByClient(
+            client.realmId,
+            client.id,
+            keyset
+          )
       );
       reply.header('Cache-Control', 'no-store');
       return reply.send(page);
@@ -137,9 +157,10 @@ export function registerDeveloperClientSecretRoutes(fastify: FastifyInstance): v
       );
       // The value is carried once: MUST NOT be cached.
       reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
-      return reply
-        .code(201)
-        .send({ ...toClientSecretRepresentation(secret), client_secret: plaintext });
+      return reply.code(201).send({
+        ...toClientSecretRepresentation(secret),
+        client_secret: plaintext,
+      });
     }
   );
 

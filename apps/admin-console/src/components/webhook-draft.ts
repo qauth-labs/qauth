@@ -66,7 +66,11 @@ export function webhookDraftOf(webhook: Webhook): WebhookDraft {
 
 /** `draft` as it is sent: no space around a typed value. */
 export function trimmedWebhook(draft: WebhookDraft): WebhookDraft {
-  return { ...draft, url: draft.url.trim(), description: draft.description.trim() };
+  return {
+    ...draft,
+    url: draft.url.trim(),
+    description: draft.description.trim(),
+  };
 }
 
 /** The fields of the form a problem or a refusal may name. */
@@ -81,7 +85,8 @@ export function webhookProblems(
 ): Partial<Readonly<Record<WebhookField, WebhookProblem>>> {
   return {
     ...(isHttpsAddress(draft.url) ? {} : { url: 'url' }),
-    ...(draft.description.length > DESCRIPTION_MAX_LENGTH || CONTROL.test(draft.description)
+    ...(draft.description.length > DESCRIPTION_MAX_LENGTH ||
+    CONTROL.test(draft.description)
       ? { description: 'description' }
       : {}),
     ...(draft.every
@@ -130,19 +135,26 @@ export function eventsOf(
   if (draft.every) {
     return {
       eventTypes: 'all',
-      categories: WEBHOOK_CATEGORIES.filter((category) => draft.categories.includes(category)),
+      categories: WEBHOOK_CATEGORIES.filter((category) =>
+        draft.categories.includes(category)
+      ),
     };
   }
-  const known = new Map((catalog ?? []).map((entry) => [entry.type, entry.category]));
+  const known = new Map(
+    (catalog ?? []).map((entry) => [entry.type, entry.category])
+  );
   const categories = new Set<WebhookCategory>();
   for (const type of draft.types) {
     const category = known.get(type);
-    if (category === undefined) for (const stored of held) categories.add(stored);
+    if (category === undefined)
+      for (const stored of held) categories.add(stored);
     else categories.add(category);
   }
   return {
     eventTypes: [...draft.types],
-    categories: WEBHOOK_CATEGORIES.filter((category) => categories.has(category)),
+    categories: WEBHOOK_CATEGORIES.filter((category) =>
+      categories.has(category)
+    ),
   };
 }
 
@@ -175,7 +187,8 @@ export function webhookPatchOf(
   const url = storedUrl(draft.url);
   const description = draft.description === '' ? null : draft.description;
   const before = webhookDraftOf(held);
-  const sameTypes = before.every === draft.every && sameMembers(before.types, draft.types);
+  const sameTypes =
+    before.every === draft.every && sameMembers(before.types, draft.types);
   const events = eventsOf(draft, catalog, held.categories);
   const sameCategories = draft.every
     ? sameMembers(held.categories, events.categories)
@@ -211,5 +224,7 @@ export function eventsDirection(
         : events.eventTypes
     );
   const was = sent(before);
-  return [...sent(after)].every((type) => was.has(type)) ? 'tightening' : 'loosening';
+  return [...sent(after)].every((type) => was.has(type))
+    ? 'tightening'
+    : 'loosening';
 }

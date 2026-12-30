@@ -30,7 +30,11 @@ import {
   newClientProblemsOf,
   useClientFieldLabel,
 } from '../../components/clients';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { usersHref } from '../../components/users';
 import { loadNewClient, type NewClientView } from '../../server/clients';
 import type { ConsoleView } from '../../server/console-data';
@@ -67,7 +71,13 @@ export const Route = createFileRoute('/_signed-in/clients_/new')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.clients.new.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.clients.new.title')),
+        },
+      ],
+    };
   },
   component: NewClientPage,
 });
@@ -81,9 +91,14 @@ function NewClientPage() {
     <ConsoleShell view={view} current="clients">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/clients')}>{t('admin.clients.back')}</Link>
+          <Link href={usersHref(view, '/clients')}>
+            {t('admin.clients.back')}
+          </Link>
         </p>
-        <section aria-labelledby="new-client-heading" className="flex flex-col gap-6">
+        <section
+          aria-labelledby="new-client-heading"
+          className="flex flex-col gap-6"
+        >
           <ScreenHeading
             id="new-client-heading"
             heading={t('admin.clients.new.heading')}
@@ -129,7 +144,9 @@ export function createBodyOf(plan: ClientPlan): Record<string, unknown> {
 }
 
 /** The fields a new client's review shows: each member the body sets, which grants a new client power. */
-function useCreateFields(): (body: Record<string, unknown>) => DescribedField[] {
+function useCreateFields(): (
+  body: Record<string, unknown>
+) => DescribedField[] {
   const label = useClientFieldLabel();
   return (body) =>
     Object.entries(body).map(([path, after]) => ({
@@ -148,8 +165,18 @@ function useCreateFields(): (body: Record<string, unknown>) => DescribedField[] 
 function createdOf(data: unknown): CreatedClient | undefined {
   if (typeof data !== 'object' || data === null) return undefined;
   const client = data as Record<string, unknown>;
-  const { id, client_id: clientId, name, clientSecret, tokenEndpointAuthMethod } = client;
-  if (typeof id !== 'string' || typeof clientId !== 'string' || typeof name !== 'string') {
+  const {
+    id,
+    client_id: clientId,
+    name,
+    clientSecret,
+    tokenEndpointAuthMethod,
+  } = client;
+  if (
+    typeof id !== 'string' ||
+    typeof clientId !== 'string' ||
+    typeof name !== 'string'
+  ) {
     return undefined;
   }
   const takesSecret =
@@ -159,7 +186,9 @@ function createdOf(data: unknown): CreatedClient | undefined {
     id,
     clientId,
     name,
-    ...(takesSecret && typeof clientSecret === 'string' ? { clientSecret } : {}),
+    ...(takesSecret && typeof clientSecret === 'string'
+      ? { clientSecret }
+      : {}),
   };
 }
 
@@ -188,9 +217,11 @@ function Wizard({
         fields(body)
       ),
     });
-    if (result === null) return { ok: false, message: t('admin.clients.create.left') };
+    if (result === null)
+      return { ok: false, message: t('admin.clients.create.left') };
     const client = createdOf(result.data);
-    if (client === undefined) return { ok: false, message: t('admin.clients.create.unread') };
+    if (client === undefined)
+      return { ok: false, message: t('admin.clients.create.unread') };
     return { ok: true, client };
   }
 
@@ -235,14 +266,17 @@ function AdvancedForm({
     grantTypes: ['authorization_code', 'refresh_token'],
     redirectUris: '',
     scopes: 'openid profile email',
-    environment: host.environments[host.environments.length - 1] ?? 'production',
+    environment:
+      host.environments[host.environments.length - 1] ?? 'production',
     jwksUri: '',
   });
   const [problems, setProblems] = useState<NewClientProblems>({});
   const [created, setCreated] = useState<CreatedClient | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const set = <K extends keyof NewClientDraft>(key: K, value: NewClientDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof NewClientDraft>(
+    key: K,
+    value: NewClientDraft[K]
+  ) => setDraft((current) => ({ ...current, [key]: value }));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -268,7 +302,9 @@ function AdvancedForm({
       return;
     }
     if (client.clientSecret === undefined) {
-      window.location.assign(usersHref(view, clientPath(client.id), { done: 'created' }));
+      window.location.assign(
+        usersHref(view, clientPath(client.id), { done: 'created' })
+      );
       return;
     }
     setCreated(client);
@@ -302,7 +338,9 @@ function AdvancedForm({
           <Button type="submit" disabled={review.open}>
             {t('admin.clients.review')}
           </Button>
-          <Link href={usersHref(view, '/clients/new')}>{t('admin.clients.advanced.wizard')}</Link>
+          <Link href={usersHref(view, '/clients/new')}>
+            {t('admin.clients.advanced.wizard')}
+          </Link>
         </div>
       </form>
       {review.element}
@@ -313,7 +351,9 @@ function AdvancedForm({
           clientSecret={created.clientSecret}
           onForget={() => setCreated({ ...created, clientSecret: undefined })}
           onDone={() => {
-            const target = usersHref(view, clientPath(created.id), { done: 'created' });
+            const target = usersHref(view, clientPath(created.id), {
+              done: 'created',
+            });
             setCreated(null);
             window.location.assign(target);
           }}

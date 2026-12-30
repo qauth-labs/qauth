@@ -1,4 +1,12 @@
-import { Alert, Button, Heading, Input, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import {
   type FormEvent,
@@ -10,7 +18,11 @@ import {
 } from 'react';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction, useResumedRefusal } from './account-action';
+import {
+  ActionOutcome,
+  useAccountAction,
+  useResumedRefusal,
+} from './account-action';
 import { ACCOUNT_DELETION_PATH } from './account-deletion-data';
 import { headTranslator, pageTitle, sectionName } from './console-shell';
 import { sectionIntro } from './section';
@@ -53,7 +65,11 @@ import {
  */
 
 /** A method's own page, under the section. */
-export type MethodPageId = 'passkeys' | 'authenticator-app' | 'recovery-codes' | 'linked-sign-ins';
+export type MethodPageId =
+  | 'passkeys'
+  | 'authenticator-app'
+  | 'recovery-codes'
+  | 'linked-sign-ins';
 
 /** Where each method's own page is. */
 export const METHOD_PATHS: Readonly<Record<MethodPageId, string>> = {
@@ -67,7 +83,10 @@ export const METHOD_PATHS: Readonly<Record<MethodPageId, string>> = {
 export const PASSWORD_CHANGE_ID = 'change-password';
 
 /** A method's name: its entry's heading, and its own page's. */
-export function methodName(t: Translator['t'], method: MethodPageId | 'password'): string {
+export function methodName(
+  t: Translator['t'],
+  method: MethodPageId | 'password'
+): string {
   switch (method) {
     case 'password':
       return t('account.security.password.name');
@@ -84,9 +103,17 @@ export function methodName(t: Translator['t'], method: MethodPageId | 'password'
 
 /** A method page's `head`: the method's name, then the console's. */
 export function methodHead(method: MethodPageId) {
-  return ({ matches }: { matches: readonly { routeId: string; loaderData?: unknown }[] }) => {
+  return ({
+    matches,
+  }: {
+    matches: readonly { routeId: string; loaderData?: unknown }[];
+  }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, methodName(translator.t, method)) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, methodName(translator.t, method)) },
+      ],
+    };
   };
 }
 
@@ -130,7 +157,9 @@ function ChangedOn({ at }: { readonly at: string }) {
     ...(hydrated ? {} : { timeZone: 'UTC' }),
   });
   return (
-    <time dateTime={at}>{t('account.security.password.status.changed', { time: shown })}</time>
+    <time dateTime={at}>
+      {t('account.security.password.status.changed', { time: shown })}
+    </time>
   );
 }
 
@@ -169,13 +198,16 @@ function MethodEntry({
 function MethodList({ methods }: { readonly methods: SignInMethods }) {
   const { t } = useTranslator();
   const headingId = useId();
-  const { password, passkeys, totp, recoveryCodes, linkedAccounts, wallets } = methods;
+  const { password, passkeys, totp, recoveryCodes, linkedAccounts, wallets } =
+    methods;
   const suggestPasskey = passkeys.count === 0 && passkeys.available;
   // A recovery code stands in for a lost passkey or authenticator app: the
   // codes come with the first of those, and mean nothing before.
-  const showCodes = passkeys.count > 0 || totp.enabled || recoveryCodes.remaining > 0;
+  const showCodes =
+    passkeys.count > 0 || totp.enabled || recoveryCodes.remaining > 0;
   const linked = linkedAccounts.count - (wallets.available ? 0 : wallets.count);
-  const showLinked = linked > 0 || linkedAccounts.providers.length > 0 || wallets.available;
+  const showLinked =
+    linked > 0 || linkedAccounts.providers.length > 0 || wallets.available;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <Heading level={2} id={headingId}>
@@ -193,30 +225,48 @@ function MethodList({ methods }: { readonly methods: SignInMethods }) {
               )
             }
           >
-            <Link href={`#${PASSWORD_CHANGE_ID}`}>{t('account.security.password.action')}</Link>
+            <Link href={`#${PASSWORD_CHANGE_ID}`}>
+              {t('account.security.password.action')}
+            </Link>
           </MethodEntry>
         ) : null}
         {suggestPasskey ? (
-          <MethodEntry method="passkeys" status={t('account.security.passkeys.empty')} empty>
+          <MethodEntry
+            method="passkeys"
+            status={t('account.security.passkeys.empty')}
+            empty
+          >
             <Text size="sm" tone="muted">
               {t('account.security.passkeys.suggestion')}
             </Text>
-            <Link href={METHOD_PATHS.passkeys}>{t('account.security.passkeys.add')}</Link>
+            <Link href={METHOD_PATHS.passkeys}>
+              {t('account.security.passkeys.add')}
+            </Link>
           </MethodEntry>
         ) : passkeys.count > 0 ? (
           <MethodEntry
             method="passkeys"
-            status={t('account.security.passkeys.status', { count: passkeys.count })}
+            status={t('account.security.passkeys.status', {
+              count: passkeys.count,
+            })}
           >
-            <Link href={METHOD_PATHS.passkeys}>{t('account.security.passkeys.manage')}</Link>
+            <Link href={METHOD_PATHS.passkeys}>
+              {t('account.security.passkeys.manage')}
+            </Link>
           </MethodEntry>
         ) : null}
         <MethodEntry
           method="authenticator-app"
-          status={totp.enabled ? t('account.security.totp.on') : t('account.security.totp.off')}
+          status={
+            totp.enabled
+              ? t('account.security.totp.on')
+              : t('account.security.totp.off')
+          }
         >
           <Link href={METHOD_PATHS['authenticator-app']}>
-            {totp.enabled ? t('account.security.totp.manage') : t('account.security.totp.set-up')}
+            {totp.enabled
+              ? t('account.security.totp.manage')
+              : t('account.security.totp.set-up')}
           </Link>
         </MethodEntry>
         {showCodes ? (
@@ -234,7 +284,9 @@ function MethodList({ methods }: { readonly methods: SignInMethods }) {
         {showLinked ? (
           <MethodEntry
             method="linked-sign-ins"
-            status={t('account.security.linked-sign-ins.status', { count: linked })}
+            status={t('account.security.linked-sign-ins.status', {
+              count: linked,
+            })}
           >
             <Link href={METHOD_PATHS['linked-sign-ins']}>
               {linked > 0
@@ -259,9 +311,13 @@ export function passwordReasonText(
 ): string | null {
   switch (reason) {
     case 'too_short':
-      return t('account.security.password.reason.too-short', { min: rule.minLength });
+      return t('account.security.password.reason.too-short', {
+        min: rule.minLength,
+      });
     case 'too_long':
-      return t('account.security.password.reason.too-long', { max: rule.maxLength });
+      return t('account.security.password.reason.too-long', {
+        max: rule.maxLength,
+      });
     case 'blocklisted':
       return t('account.security.password.reason.blocklisted');
     case 'too_weak':
@@ -284,7 +340,8 @@ type ChangeOutcome =
 function outcomeOf(result: ActionResult): ChangeOutcome {
   if (result.kind === 'refused') {
     if (result.code === 'invalid_current_password') return { at: 'current' };
-    if (result.code === 'weak_password') return { at: 'new', reasons: result.reasons ?? [] };
+    if (result.code === 'weak_password')
+      return { at: 'new', reasons: result.reasons ?? [] };
     if (result.code === 'too_many_requests') return { at: 'throttled' };
   }
   return { at: 'form', result };
@@ -318,7 +375,11 @@ function PasswordChange({
   const currentRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLInputElement>(null);
   const answered =
-    state.kind === 'finished' ? state.result : state.kind === 'idle' ? resumed : undefined;
+    state.kind === 'finished'
+      ? state.result
+      : state.kind === 'idle'
+        ? resumed
+        : undefined;
   const finished = answered ?? preview;
   const outcome = finished === undefined ? undefined : outcomeOf(finished);
 
@@ -369,7 +430,9 @@ function PasswordChange({
         className="flex flex-col gap-4"
       >
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="current-password">{t('account.security.password.current')}</Label>
+          <Label htmlFor="current-password">
+            {t('account.security.password.current')}
+          </Label>
           <Input
             ref={currentRef}
             id="current-password"
@@ -379,17 +442,26 @@ function PasswordChange({
             required
             maxLength={PASSWORD_MAX_CHARACTERS}
             {...(outcome?.at === 'current'
-              ? { 'aria-invalid': true, 'aria-describedby': 'current-password-error' }
+              ? {
+                  'aria-invalid': true,
+                  'aria-describedby': 'current-password-error',
+                }
               : {})}
           />
           {outcome?.at === 'current' ? (
-            <Text id="current-password-error" size="sm" className="text-destructive">
+            <Text
+              id="current-password-error"
+              size="sm"
+              className="text-destructive"
+            >
               {t('account.security.password.wrong-current')}
             </Text>
           ) : null}
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-password">{t('account.security.password.new')}</Label>
+          <Label htmlFor="new-password">
+            {t('account.security.password.new')}
+          </Label>
           <Input
             ref={nextRef}
             id="new-password"
@@ -399,16 +471,24 @@ function PasswordChange({
             required
             maxLength={PASSWORD_MAX_CHARACTERS}
             aria-describedby={
-              outcome?.at === 'new' ? 'new-password-rule new-password-error' : 'new-password-rule'
+              outcome?.at === 'new'
+                ? 'new-password-rule new-password-error'
+                : 'new-password-rule'
             }
             {...(outcome?.at === 'new' ? { 'aria-invalid': true } : {})}
           />
           <Text id="new-password-rule" size="sm" tone="muted">
-            {t('account.security.password.rule', { min: rule.minLength, max: rule.maxLength })}
+            {t('account.security.password.rule', {
+              min: rule.minLength,
+              max: rule.maxLength,
+            })}
           </Text>
           {outcome?.at === 'new' ? (
             <div id="new-password-error" data-password-refused="">
-              <Alert variant="error" title={t('account.security.password.refused')}>
+              <Alert
+                variant="error"
+                title={t('account.security.password.refused')}
+              >
                 {reasons.length === 0 ? null : (
                   <ul className="list-disc ps-5">
                     {reasons.map(({ reason, text }) => (
@@ -423,7 +503,9 @@ function PasswordChange({
           ) : null}
         </div>
         {outcome?.at === 'throttled' ? (
-          <Alert variant="error">{t('account.security.password.throttled')}</Alert>
+          <Alert variant="error">
+            {t('account.security.password.throttled')}
+          </Alert>
         ) : outcome?.at === 'form' ? (
           <ActionOutcome result={outcome.result} />
         ) : null}
@@ -447,7 +529,11 @@ function DeleteAccountEntry() {
   const { t } = useTranslator();
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-delete-account="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-delete-account=""
+    >
       <Heading level={2} id={headingId}>
         {t('account.deletion.entry.heading')}
       </Heading>

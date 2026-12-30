@@ -1,4 +1,7 @@
-import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
+import {
+  DEFAULT_DISPLAY_NAME_FIELD,
+  type ProfileField,
+} from '@qauth-labs/shared-user-profile';
 import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,7 +52,12 @@ const DEPARTMENT = field({
   validators: [{ kind: 'length', min: 2, max: 16 }],
 });
 const NICKNAME = field({});
-const BADGE = field({ name: 'badge', label: 'Badge', required: true, editor: 'admin' });
+const BADGE = field({
+  name: 'badge',
+  label: 'Badge',
+  required: true,
+  editor: 'admin',
+});
 const FIELDS = [DEPARTMENT, NICKNAME, BADGE];
 
 interface Row {
@@ -58,7 +66,12 @@ interface Row {
   readonly value: string;
   readonly expiresAt: number | null;
 }
-const row = (key: string, source: string, value: string, expiresAt: number | null = null): Row => ({
+const row = (
+  key: string,
+  source: string,
+  value: string,
+  expiresAt: number | null = null
+): Row => ({
   key,
   source,
   value,
@@ -79,9 +92,13 @@ function serverWith(
   const transactions: unknown[] = [];
   const server = {
     policyStore: {
-      get: async () => ({ policies: { userProfile: { fields: options.fields ?? FIELDS } } }),
+      get: async () => ({
+        policies: { userProfile: { fields: options.fields ?? FIELDS } },
+      }),
     },
-    db: { transaction: async (run: (tx: unknown) => Promise<unknown>) => run(TX) },
+    db: {
+      transaction: async (run: (tx: unknown) => Promise<unknown>) => run(TX),
+    },
     repositories: {
       users: {
         findById: async (_realmId: string, _userId: string, tx?: unknown) => {
@@ -90,9 +107,15 @@ function serverWith(
         },
       },
       userAttributes: {
-        listForAccount: async (realmId: string, userId: string, tx?: unknown) => {
+        listForAccount: async (
+          realmId: string,
+          userId: string,
+          tx?: unknown
+        ) => {
           transactions.push(tx);
-          return realmId === REALM && userId === USER ? (options.rows ?? []) : [];
+          return realmId === REALM && userId === USER
+            ? (options.rows ?? [])
+            : [];
         },
         setProfileValue: async (
           realmId: string,
@@ -103,14 +126,17 @@ function serverWith(
           tx: unknown
         ) => {
           transactions.push(tx);
-          writes.push(`${realmId === REALM && userId === USER} ${key} ${source} ${value}`);
+          writes.push(
+            `${realmId === REALM && userId === USER} ${key} ${source} ${value}`
+          );
           return options.gone !== true;
         },
       },
     },
   } as never;
   const profiles = createServerAccountProfiles(server, {
-    requestOf: () => (options.request === null ? undefined : (options.request ?? REQUEST)),
+    requestOf: () =>
+      options.request === null ? undefined : (options.request ?? REQUEST),
   });
   return { server, writes, transactions, profiles };
 }
@@ -133,7 +159,9 @@ describe('a field as the step carries it', () => {
       required: false,
       max_length: 255,
     });
-    expect(profileFormField(field({ validators: [{ kind: 'url' }] }))).toMatchObject({
+    expect(
+      profileFormField(field({ validators: [{ kind: 'url' }] }))
+    ).toMatchObject({
       format: 'url',
     });
   });
@@ -141,7 +169,10 @@ describe('a field as the step carries it', () => {
   it('gives a date its bounds and a choice its options', () => {
     expect(
       profileFormField(
-        field({ type: 'date', validators: [{ kind: 'dateRange', min: '1900-01-01', max: null }] })
+        field({
+          type: 'date',
+          validators: [{ kind: 'dateRange', min: '1900-01-01', max: null }],
+        })
       )
     ).toEqual({
       name: 'nickname',
@@ -154,7 +185,12 @@ describe('a field as the step carries it', () => {
       profileFormField(
         field({
           type: 'choice',
-          validators: [{ kind: 'options', options: [{ value: 'eng', label: 'Engineering' }] }],
+          validators: [
+            {
+              kind: 'options',
+              options: [{ value: 'eng', label: 'Engineering' }],
+            },
+          ],
         })
       )
     ).toEqual({
@@ -177,7 +213,10 @@ describe('the profile details of an account', () => {
       ],
     });
     const form = await readProfileForm(server, REALM, USER);
-    expect(form.fields.map(({ name }) => name)).toEqual(['department', 'nickname']);
+    expect(form.fields.map(({ name }) => name)).toEqual([
+      'department',
+      'nickname',
+    ]);
     expect(form.values).toEqual({ department: 'Ports' });
     // The admin's required field is not the person's to fill.
     expect(form.incomplete).toBe(false);
@@ -203,7 +242,9 @@ describe('the profile details of an account', () => {
         row('nickname', 'self_reported', 'Own'),
       ],
     });
-    expect((await readProfileForm(server, REALM, USER)).values).toEqual({ nickname: 'Own' });
+    expect((await readProfileForm(server, REALM, USER)).values).toEqual({
+      nickname: 'Own',
+    });
   });
 
   it('are nothing in a realm whose schema has no field the person edits', async () => {
@@ -227,12 +268,16 @@ describe('the profile details of an account', () => {
 });
 
 describe('an answer’s values', () => {
-  const save = (at: ReturnType<typeof serverWith>, values: Record<string, string>) =>
-    at.profiles.save({ realmId: REALM, userId: USER, values });
+  const save = (
+    at: ReturnType<typeof serverWith>,
+    values: Record<string, string>
+  ) => at.profiles.save({ realmId: REALM, userId: USER, values });
 
   it('are stored as the person’s own word, in one transaction', async () => {
     const at = serverWith({ rows: [row('nickname', 'self_reported', 'Old')] });
-    expect(await save(at, { department: ' Ports ', nickname: '' })).toEqual({ kind: 'saved' });
+    expect(await save(at, { department: ' Ports ', nickname: '' })).toEqual({
+      kind: 'saved',
+    });
     expect(at.writes).toEqual([
       'true department self_reported Ports',
       'true nickname self_reported null',
@@ -242,16 +287,21 @@ describe('an answer’s values', () => {
 
   it('are refused by name, and then none is stored', async () => {
     const at = serverWith();
-    expect(await save(at, { department: 'x', nickname: 'Ada', badge: '7', role: 'admin' })).toEqual(
-      {
-        kind: 'rejected',
-        rejected: [
-          { field: 'department', code: 'too_short' },
-          { field: 'badge', code: 'read_only' },
-          { field: 'role', code: 'unknown' },
-        ],
-      }
-    );
+    expect(
+      await save(at, {
+        department: 'x',
+        nickname: 'Ada',
+        badge: '7',
+        role: 'admin',
+      })
+    ).toEqual({
+      kind: 'rejected',
+      rejected: [
+        { field: 'department', code: 'too_short' },
+        { field: 'badge', code: 'read_only' },
+        { field: 'role', code: 'unknown' },
+      ],
+    });
     expect(await save(at, { nickname: 'Ada' })).toEqual({
       kind: 'rejected',
       rejected: [{ field: 'department', code: 'required' }],
@@ -260,19 +310,25 @@ describe('an answer’s values', () => {
   });
 
   it('do not take a provider’s value for one the answer leaves out', async () => {
-    const at = serverWith({ rows: [row('department', 'oidc_corp', 'Research')] });
+    const at = serverWith({
+      rows: [row('department', 'oidc_corp', 'Research')],
+    });
     expect(await save(at, {})).toMatchObject({ kind: 'rejected' });
   });
 
   it('name at most as many refused fields as a schema holds', async () => {
-    const unknown = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`x${i}`, '1']));
+    const unknown = Object.fromEntries(
+      Array.from({ length: 64 }, (_, i) => [`x${i}`, '1'])
+    );
     const outcome = await save(serverWith(), unknown);
     expect(outcome.kind === 'rejected' && outcome.rejected.length).toBe(64);
   });
 
   it('record which fields changed, in the transaction that stores them, and never a value (#1094)', async () => {
     const at = serverWith({ rows: [row('nickname', 'self_reported', 'Ada')] });
-    expect(await save(at, { department: 'Ports', nickname: 'Ada' })).toEqual({ kind: 'saved' });
+    expect(await save(at, { department: 'Ports', nickname: 'Ada' })).toEqual({
+      kind: 'saved',
+    });
     expect(vi.mocked(emitUserEvent).mock.calls).toEqual([
       [
         REQUEST,
@@ -283,29 +339,40 @@ describe('an answer’s values', () => {
     ]);
     // Nothing changed, or nothing stored: nothing to record.
     vi.mocked(emitUserEvent).mockClear();
-    const held = serverWith({ rows: [row('department', 'self_reported', 'Ports')] });
-    expect(await save(held, { department: 'Ports' })).toEqual({ kind: 'saved' });
+    const held = serverWith({
+      rows: [row('department', 'self_reported', 'Ports')],
+    });
+    expect(await save(held, { department: 'Ports' })).toEqual({
+      kind: 'saved',
+    });
     await save(serverWith(), { department: 'x' });
     await save(serverWith({ gone: true }), { department: 'Ports' });
     expect(emitUserEvent).not.toHaveBeenCalled();
     // A change nobody could be told of is not made.
-    await expect(save(serverWith({ request: null }), { department: 'Ports' })).rejects.toThrow(
-      'outside the request'
-    );
+    await expect(
+      save(serverWith({ request: null }), { department: 'Ports' })
+    ).rejects.toThrow('outside the request');
   });
 
   it('say the account is gone when no row was written for it', async () => {
-    expect(await save(serverWith({ gone: true }), { department: 'Ports' })).toEqual({
+    expect(
+      await save(serverWith({ gone: true }), { department: 'Ports' })
+    ).toEqual({
       kind: 'gone',
     });
   });
 });
 
 describe('the display name (#1094)', () => {
-  const REQUIRED: ProfileField = { ...DEFAULT_DISPLAY_NAME_FIELD, required: true };
+  const REQUIRED: ProfileField = {
+    ...DEFAULT_DISPLAY_NAME_FIELD,
+    required: true,
+  };
   const ADA = { firstName: 'Ada', lastName: 'Lovelace' };
-  const save = (at: ReturnType<typeof serverWith>, values: Record<string, string>) =>
-    at.profiles.save({ realmId: REALM, userId: USER, values });
+  const save = (
+    at: ReturnType<typeof serverWith>,
+    values: Record<string, string>
+  ) => at.profiles.save({ realmId: REALM, userId: USER, values });
 
   it('is asked of an account with no name once the realm requires it, and not while it does not', async () => {
     const required = serverWith({ fields: [REQUIRED] });
@@ -314,8 +381,13 @@ describe('the display name (#1094)', () => {
       incomplete: true,
     });
     const optional = serverWith({ fields: [DEFAULT_DISPLAY_NAME_FIELD] });
-    expect((await readProfileForm(optional.server, REALM, USER)).incomplete).toBe(false);
-    const given = serverWith({ fields: [REQUIRED], rows: [row('name', 'self_reported', 'Ada')] });
+    expect(
+      (await readProfileForm(optional.server, REALM, USER)).incomplete
+    ).toBe(false);
+    const given = serverWith({
+      fields: [REQUIRED],
+      rows: [row('name', 'self_reported', 'Ada')],
+    });
     expect(await readProfileForm(given.server, REALM, USER)).toMatchObject({
       values: { name: 'Ada' },
       incomplete: false,
@@ -336,11 +408,16 @@ describe('the display name (#1094)', () => {
     // admin's, and nothing changed.
     vi.mocked(emitUserEvent).mockClear();
     const same = serverWith({ fields: [REQUIRED], names: ADA });
-    expect(await save(same, { name: ' Ada Lovelace ' })).toEqual({ kind: 'saved' });
+    expect(await save(same, { name: ' Ada Lovelace ' })).toEqual({
+      kind: 'saved',
+    });
     expect(same.writes).toEqual([]);
     expect(emitUserEvent).not.toHaveBeenCalled();
     // A name the field refuses is no value of it.
-    const long = serverWith({ fields: [REQUIRED], names: { ...ADA, lastName: 'L'.repeat(100) } });
+    const long = serverWith({
+      fields: [REQUIRED],
+      names: { ...ADA, lastName: 'L'.repeat(100) },
+    });
     expect(await readProfileForm(long.server, REALM, USER)).toMatchObject({
       values: {},
       incomplete: true,
@@ -348,7 +425,10 @@ describe('the display name (#1094)', () => {
   });
 
   it('is asked again once the realm gave the field to the person: an admin’s word is no longer it', async () => {
-    const at = serverWith({ fields: [REQUIRED], rows: [row('name', 'admin_reported', 'Ada')] });
+    const at = serverWith({
+      fields: [REQUIRED],
+      rows: [row('name', 'admin_reported', 'Ada')],
+    });
     expect(await readProfileForm(at.server, REALM, USER)).toMatchObject({
       values: {},
       incomplete: true,
@@ -359,7 +439,10 @@ describe('the display name (#1094)', () => {
   });
 
   it('starts as what a provider sent, which the person has not said yet', async () => {
-    const at = serverWith({ fields: [REQUIRED], rows: [row('name', 'oidc_corp', 'A. Lovelace')] });
+    const at = serverWith({
+      fields: [REQUIRED],
+      rows: [row('name', 'oidc_corp', 'A. Lovelace')],
+    });
     expect(await readProfileForm(at.server, REALM, USER)).toMatchObject({
       values: { name: 'A. Lovelace' },
       incomplete: true,
@@ -372,7 +455,11 @@ describe('the display name (#1094)', () => {
     ['one of 101 characters', 'é'.repeat(101), 'too_long'],
     ['one with a control character', 'Ada\u0007Lovelace', 'invalid_format'],
     ['one with a line break', 'Ada\nLovelace', 'invalid_format'],
-    ['one that turns the text around it', 'Ada\u202eLovelace', 'invalid_format'],
+    [
+      'one that turns the text around it',
+      'Ada\u202eLovelace',
+      'invalid_format',
+    ],
   ])('is refused as %s, and nothing is stored', async (_label, name, code) => {
     const at = serverWith({ fields: [REQUIRED] });
     expect(await save(at, { name })).toEqual({
@@ -397,32 +484,47 @@ describe('what the interaction keeps of the step', () => {
     params: { purpose: 'missing', fields: [profileFormField(DEPARTMENT)] },
     alternatives: [],
   };
-  const rejected = { ...step, params: { ...step.params, rejected: [{ field: 'department' }] } };
+  const rejected = {
+    ...step,
+    params: { ...step.params, rejected: [{ field: 'department' }] },
+  };
 
   it('is no field and no known value', () => {
-    expect(keptStep(step)).toEqual({ ...step, params: { purpose: 'missing', fields: [] } });
+    expect(keptStep(step)).toEqual({
+      ...step,
+      params: { purpose: 'missing', fields: [] },
+    });
     expect(
-      keptPersonalData(step, { identifier: 'ada@example.com', values: { department: 'Ports' } })
+      keptPersonalData(step, {
+        identifier: 'ada@example.com',
+        values: { department: 'Ports' },
+      })
     ).toEqual({ identifier: 'ada@example.com' });
   });
 
   it('is what a refused answer typed, while it is small', () => {
     const typed = { values: { department: 'x' } };
     expect(keptPersonalData(rejected, typed)).toEqual(typed);
-    expect(keptPersonalData(rejected, { values: { department: 'x'.repeat(9_000) } })).toEqual({});
+    expect(
+      keptPersonalData(rejected, { values: { department: 'x'.repeat(9_000) } })
+    ).toEqual({});
   });
 
   it('is shown with the realm’s fields and the account’s values as they are now', async () => {
-    const { server } = serverWith({ rows: [row('department', 'self_reported', 'Ports')] });
+    const { server } = serverWith({
+      rows: [row('department', 'self_reported', 'Ports')],
+    });
     const shown = await shownProfileStep(server, REALM, keptStep(step));
     expect(shown.params['fields']).toEqual([
       profileFormField(DEPARTMENT),
       profileFormField(NICKNAME),
     ]);
     expect(shown.params['purpose']).toBe('missing');
-    expect(await profileStepPersonal(server, REALM, USER, { identifier: 'a@example.com' })).toEqual(
-      { identifier: 'a@example.com', values: { department: 'Ports' } }
-    );
+    expect(
+      await profileStepPersonal(server, REALM, USER, {
+        identifier: 'a@example.com',
+      })
+    ).toEqual({ identifier: 'a@example.com', values: { department: 'Ports' } });
     // What the person typed stays theirs to correct.
     const typed = { values: { department: 'x' } };
     expect(await profileStepPersonal(server, REALM, USER, typed)).toBe(typed);

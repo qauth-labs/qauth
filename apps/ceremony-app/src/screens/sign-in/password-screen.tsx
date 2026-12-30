@@ -3,7 +3,13 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import type { ScreenProps } from '../registry';
 import { TryAnotherWay } from './another-way';
-import { AddAccountForm, PathForm, SignInHeading, signInVariant, StepError } from './parts';
+import {
+  AddAccountForm,
+  PathForm,
+  SignInHeading,
+  signInVariant,
+  StepError,
+} from './parts';
 import { PasswordForm } from './password-form';
 import { IDENTIFIER_STEP, offers, PASSWORD_RESET_STEP } from './steps';
 
@@ -25,7 +31,8 @@ import { IDENTIFIER_STEP, offers, PASSWORD_RESET_STEP } from './steps';
 export function PasswordScreen({ interactionId, interaction }: ScreenProps) {
   const { t, rich } = useTranslator();
   const { alternatives } = interaction;
-  const errorId = interaction.error === undefined ? undefined : 'password-error';
+  const errorId =
+    interaction.error === undefined ? undefined : 'password-error';
   return (
     <div className="flex flex-col gap-6">
       <SignInHeading
@@ -35,11 +42,17 @@ export function PasswordScreen({ interactionId, interaction }: ScreenProps) {
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.sign-in.password.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {offers(alternatives, IDENTIFIER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
@@ -62,7 +75,10 @@ export function PasswordScreen({ interactionId, interaction }: ScreenProps) {
             {t('ceremony.sign-in.password-reset')}
           </PathForm>
         ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
     </div>
   );

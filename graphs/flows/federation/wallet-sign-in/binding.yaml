@@ -1,0 +1,209 @@
+# The wallet sign-in pages (apps/ceremony-app/src/screens/wallet, #620) bound to their graph, for delurio's browser replay
+# (#568). What runs is the ceremony app's check server: the pages are the built app's, and a stub gives the server's answers
+# (apps/ceremony-app/checks/interaction-stub.mts). There is no wallet and no auth server here, so a walk opens the
+# address the person would be at once the wallet answered. A walk proves the pages. What the server answers, each exit
+# included, is walked on the real one by apps/auth-server/src/app/wallet.flow.integration.test.ts.
+#
+# Not checked here: the return leg's own pages, which the auth server draws in the tab the wallet opened. A walk passes
+# their states, an exit with no answer of the wallet included, with no page to hold them to.
+schema: delurio-graph/0
+kind: binding
+flow: federation.wallet-sign-in
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+scenarios:
+  # The wallet presents a credential, from this device or another.
+  presents:
+    given:
+      offer: on
+      offerAtStart: still
+      request: fits
+      walletAnswer: presented
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+  # The wallet has not responded: the person starts again, goes another way, or waits too long.
+  waits:
+    given:
+      offer: on
+      offerAtStart: still
+      request: fits
+      walletAnswer: none
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+  # The person declines in the wallet.
+  declined:
+    given:
+      offer: on
+      offerAtStart: still
+      request: fits
+      walletAnswer: failed
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+  # The request is too large for a code, and for a link.
+  tooLarge:
+    given:
+      offer: on
+      offerAtStart: still
+      request: cannotShow
+      walletAnswer: presented
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+  # The realm stopped taking wallets while the page was open.
+  switchedOff:
+    given:
+      offer: on
+      offerAtStart: gone
+      request: fits
+      walletAnswer: presented
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+
+events:
+  WALLET_RETURNS: [] # the wallet opens the return leg in a tab of its own
+  # The page's script answers by itself, and hides the button.
+  CHECK: []
+  EXPIRE: []
+  TAB_GOES_ON: []
+  DONE: [] # the server's own steps
+
+states:
+  # The stub has no wallet: each page a wallet's answer, or the lack of one, leads to is opened at its address.
+  waitingForScan:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU',
+          },
+        ],
+    }
+  waitingForReturn:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI',
+          },
+        ],
+    }
+  sayingCannotShow:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3QtdG9vLWxhcmdlLWludGVyYWM',
+          },
+        ],
+    }
+  sayingSignedIn:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXNpZ25lZC1pbi1pbnRlcmFjdGlvbi1vZi0',
+          },
+        ],
+    }
+  sayingRejected:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM',
+          },
+        ],
+    }
+  sayingExpired:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWV4cGlyZWQtaW50ZXJhY3Rpb24tb2YtMzI',
+          },
+        ],
+    }
+  sayingUnavailable:
+    {
+      before:
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXVuYXZhaWxhYmxlLWludGVyYWN0aW9uLW8',
+          },
+        ],
+    }
+  signed_in.after_scan:
+    {
+      before: [{ goto: '{client}/callback?code=stub-authorization-code' }],
+      url: '{client}/**',
+    }
+  signed_in.after_return: { url: '{client}/**' }
+  access_denied.cancelled: { url: '{client}/**' }
+  step_continues.first_step:
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
+
+nodes:
+  firstPage: { role: main }
+  walletPage: { role: main }
+  waitPage: { role: main }
+  resultPage: { role: main }
+  scanButton:
+    before:
+      - fill:
+          { role: textbox, name: Email or username, value: person@example.com }
+  openHereButton:
+    before:
+      - fill:
+          { role: textbox, name: Email or username, value: person@example.com }
+  noLinkAlert:
+    {
+      skip: 'gone once the script has read the link (apps/ui-checks/pages.json)',
+    }
+  checkHint:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  checkButton:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }

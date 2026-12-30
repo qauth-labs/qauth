@@ -1289,6 +1289,14 @@ and security fixes, listed under Security and Fixed. Read the
 
 ### Changed
 
+- **A public client revokes its own tokens.** `/oauth/revoke` takes a client
+  registered with `token_endpoint_auth_method` `none` by its `client_id` alone,
+  and `revocation_endpoint_auth_methods_supported` lists `none`. Other clients
+  authenticate as before, and introspection takes no public client.
+- **Signing out of a native app by `/oauth/revoke` ends its session too.** When
+  the last live refresh token of the sign-in is revoked, its logout-only session
+  ends as a sign-out: it leaves the account's list of sessions, and the other
+  clients on it get a back-channel logout. A browser's session stays.
 - **The consent screen for native apps.** A public client that signs in with a
   loopback or private-use redirect URI shows the consent screen at every
   authorization request, also when a stored consent covers it, and
@@ -1413,6 +1421,46 @@ and security fixes, listed under Security and Fixed. Read the
   the graph's. It refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`.
   `graphs/bindings/server.binding.yaml` holds what every flow shares: the server,
   a client for each way of authenticating, the account and its sign-in.
+- **CI checks the flow graphs, replays the ones that are bound and says which
+  states nothing reaches** ([#568], ADR-021 §3 and §4). `nx affected -t verify`
+  runs `graphs:check`, `graphs:kit-check` and `graphs:domain-drift` as one
+  target, `graphs:verify`, and shows each finding on the line it names; a push
+  to `main` also lists them in code scanning. The `wire-suite` job has delurio
+  replay every protocol flow with a binding, `ui-checks-replay` every UI flow
+  with one, each with the job's short-lived token, so the repository stores no
+  key. `graphs-coverage` fails on every state and transition no replay reached,
+  with no list of exceptions, and its summary has one row per flow and the
+  difference of each changed graph. A pull request that
+  changes neither a graph nor the server replays nothing. delurio replays no
+  pull request from a fork; the push to `main` replays then. What no replay can bring about, such as
+  a store or a signer that fails, a lost race or a background delivery, is walked
+  by tests on the real code, which the `flow-tests` job runs and whose reports
+  `graphs-coverage` counts too. The upgrade test's target `verify` is
+  now `verify-upgrade`. The shared browser binding named its data file by a path
+  delurio does not read it from, and the token flow's `scopesWithheld` scenario
+  asked for a scope the client's sign-in could not withhold; both are fixed. The
+  bindings sign in and spend a rate limit with a command of their own
+  (`scripts/graph-bindings/`), since a replay through delur.io cannot hand a
+  command a value it kept from an answer. Both replays wait up to ten minutes
+  for a place at delur.io.
+- **A gallery of every state of the UI flows** ([#567], ADR-021 §3).
+  `nx run ui-checks:gallery` has delurio 0.31.0, which `@delurio/cli` moves to,
+  capture each state of every bound UI graph on the running app, in light and dark
+  at 360 and 1280 pixels, and scan it for WCAG 2.2 AA. It fails on a state that is
+  not reached, and names the graph and the state; the findings go to `a11y.json`
+  by graph and state. A run of every flow does not pass yet
+  (`apps/ui-checks/README.md`, "The state gallery"). A flow whose binding names
+  `gallery.baseline` is held to the pictures there. Only the fixture page's does,
+  so the apps' pages add no screenshots to the repository.
+- **CI takes the state gallery and keeps its pictures** ([#1633], ADR-021 §3,
+  ADR-020 §5). When a change touches a graph or the UI checks, the
+  `ui-checks-replay` job runs `ui-checks:gallery` before the replay, on the flows
+  whose gallery passes whole: the fixture page's so far. It fails on a state that
+  is not reached and on a capture that is not its baseline any more, and names
+  the graph and the state in the job summary. The artifact `graphs-gallery` has
+  the captures, the accessibility findings and, for a capture that changed, the
+  expected picture and the difference. A pull request from a fork gets no
+  gallery, and the summary says so.
 - **The graphs mark every action that opens a destructive question** ([#561],
   ADR-020 §5, ADR-021 §2). The buttons that open the question or the review of
   such an action are `intent: destructive` in 36 graphs, so `graphs:check` fails
@@ -1549,6 +1597,19 @@ and security fixes, listed under Security and Fixed. Read the
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
 
+- **TypeScript 7 is the only TypeScript in the workspace** ([#1557]). Every
+  type check runs the `tsc` of `typescript` 7.1, in place of `tsgo` from the
+  last build of `@typescript/native-preview`, and TypeScript 6 is gone from the
+  lockfile. The docs site checks its `.astro` files with the same `tsc`, through
+  Astro's content mapper, in place of `astro check`; the tests and scripts that
+  read source code use TypeScript 7.1's own API; Nx is 24.2.1, the first line
+  that runs on it; and `@swc-node/register`, which cannot load on TypeScript 7,
+  is removed. The published SDKs and the native crypto addon are the same bytes
+  as before.
+
+  **Action for contributors**: run `pnpm install`, and set your editor to the
+  workspace's TypeScript.
+
 - **ESLint is gone** ([#1560]). The two rules that still needed it have
   replacements in the repository. `pnpm dependency-checks`
   (`scripts/dependency-checks`) checks that every package.json declares what its
@@ -1568,8 +1629,20 @@ and security fixes, listed under Security and Fixed. Read the
   of what [#565]'s draft bindings ask for since 0.26.0, so 189 of their 412
   findings are gone from the two baselines, and each now fails if it returns.
 
+- **Newer signature libraries.** `@noble/post-quantum`, which
+  `@qauth-labs/resource-guard` verifies ML-DSA with, moves from 0.7.1 to 0.8.0:
+  its release notes name a much faster ML-DSA and fixes of minor issues. The
+  native ML-DSA binding is built from `aws-lc-rs` 1.20.0 (1.18.2 before), with
+  the same formally verified `mldsa-native` sources, and `jose` is at least
+  6.3.1. Stored keys, key ids and tokens do not change.
+
 ### Removed
 
+- **CI no longer builds the native ML-DSA binding for macOS and Windows.** The
+  `crypto-native` workflow builds and attests `linux-x64-gnu` and
+  `linux-arm64-gnu`, the platforms the auth-server image runs on; a release has
+  no attested `darwin-arm64` or `win32-x64-msvc` binding any more. The build
+  script still builds for the host it runs on.
 - **The developer portal's consents page, and the developer API's consents**
   ([#1512], ADR-020 §3). A person's connected apps are in the account console,
   for every user, since [#691]. The portal's `/consents` and its link in the
@@ -1734,6 +1807,14 @@ and security fixes, listed under Security and Fixed. Read the
   most 5,000 entries and makes at most 5,000 changes, and a refused file is
   answered with its first 100 problems. A file that nests deeper than 32 levels
   is refused. **Upgrading:** split a larger import into several files.
+- **The admin API checks more of a request as it runs.** A change of a client that
+  holds a `qauth:admin:*` scope, or gets one, needs a second admin where the realm
+  makes any operation a two-admin one, and `clients.preview` says so. An approval
+  counts only while the passkey it was given with is registered. A token that
+  expires or is revoked, or whose signing key is retired in an emergency, while the
+  body of its request arrives is refused. The
+  deletion of a service account waits for a change of the realm's policies in
+  progress, so an `admin.workloadIssuers` entry saved at the same moment is seen.
 - **The public endpoints bound and count a request before they read it.** A body
   is at most 128 KiB unless its route says otherwise, and 64 KiB at the token,
   introspection, revocation, device authorization and userinfo endpoints; it was
@@ -1765,6 +1846,19 @@ and security fixes, listed under Security and Fixed. Read the
   its `auth_time` shows it. A plugin's `start()` gets `freshSignIn`, and its
   identity may carry `authenticatedAt`. **Upgrading:** check that your providers
   send `auth_time`. See the upgrade guide.
+- **Tokens carry `auth_time` only when QAuth knows when the person signed in.**
+  After a sign-in with only an upstream provider whose answer did not show it, the
+  ID token and the access token leave it out, and so do refreshed ones, in
+  families from before the upgrade too (migration 0142). **Upgrading:** an app
+  that requires a recent sign-in asks such a person for one. See the upgrade
+  guide.
+- **The page that links an upstream account shows the domain of an address only
+  when the provider verified it** (`a…@example.com`); any other account shows as
+  its first character (`a…`), in the notice mail too.
+- **Callbacks of an upstream provider that belong to no sign-in of the browser
+  are counted apart** from those of the sign-ins it started, each against
+  `LOGIN_RATE_LIMIT`. A `form_post` answer has the general request limit, one
+  count for each sign-in, under a ceiling of ten times that limit for an address.
 - **An SSF stream hears nothing new about a user once the hourly sweep has seen
   the relation end**, also while it is paused or its deliveries are failing.
   Events already queued are still sent, the one that tells of the end among
@@ -1962,6 +2056,23 @@ and security fixes, listed under Security and Fixed. Read the
 
 ### Fixed
 
+- **"Not you?", "Use another account" and "Use another address" offer the
+  passkey again.** They started the sign-in over at the address, also in a realm
+  whose sign-ins start with the passkey.
+- **The device confirmation page holds "Continue" for a second**, from when the
+  details of the request are on the page, and again each time the page loses the
+  focus, as the consent page holds "Allow". "Deny" always works.
+- **The notice of a disabled password is sent again.** When the mail that tells
+  the owner that too many attempts disabled their password could not go out, the
+  next failed attempt sends it. The attempts disable only the password they were
+  made against, so one that replaced it meanwhile stays usable. Migration 0141
+  adds `user_credentials.disabled_notice_at`.
+- **Sessions, factors and recovery codes, small corrections.** A sign-in begun
+  less than a second after a password change, a reset or another change that ends
+  the sign-ins in progress starts over. Such a change is refused while Redis is
+  unavailable. A sign-in that makes the owner choose a new password goes on
+  when the realm also asks for profile details. Ending a client's part of a session also
+  spends a code of the client that nobody redeemed yet.
 - **Known IP addresses, one rule for every address.** An IP address somebody
   signed in from in the last 30 days is now known in the realm, not to one
   account. It skips the wait after wrong passwords and wrong reset codes for
@@ -2185,6 +2296,32 @@ and security fixes, listed under Security and Fixed. Read the
   white in a dark theme too, and the hosted UI guide now says that a reload
   of the codes page is `200` without the codes, while a later personal read
   or download is `410` `already_shown`.
+- **The Docker setup test no longer deletes an install's database.**
+  `scripts/test-docker.sh`, which the Docker guide recommends, ran
+  `docker-compose down -v` on the project of the checkout, without a question.
+  It now runs as a Compose project of its own, `qauth-docker-test`, and stops
+  without changing anything where QAuth containers exist or an earlier test left
+  data (`--reset` deletes that data). It needs `docker compose`, not
+  `docker-compose`. **Do not run the script of an earlier release beside an
+  install.**
+- **The background jobs hold one database connection for their locks, not one
+  each.** Eleven jobs run on a node with every role and keep their locks for up
+  to 10 minutes past the hour, so with the `DB_POOL_MAX` of 10 that
+  `docker-compose.yml` sets, they could hold the whole pool, and requests failed
+  until a lock was released. If the shared connection drops, every running job
+  stops and runs again at its next interval.
+- **The name of a copy button follows its text.** For two seconds after a copy,
+  the button in the consoles and the developer portal shows "Copied" while
+  assistive technology still read "Copy", so voice control did not find it
+  (WCAG 2.5.3). `@qauth-labs/ui` no longer has the message
+  `ui.copy-field.copy-label`.
+
+- **What a mode without the hash-based signature does, corrected.** A
+  `SIGNING_ALGORITHM_MODE` without `+slh-dsa-sha2-128f` stops new SLH-DSA keys
+  only for a realm whose key set has none; a realm that has one keeps it through
+  every rotation the server makes. The boot warning, the post-quantum runbook and
+  ADR-022 said or implied otherwise. The runbook now says how to take a realm
+  off it: [Leaving the hash-based signature](https://docs.qauth.dev/operate/pqc-runbook/#leaving-the-hash-based-signature).
 
 ## [0.3.1] - 2026-12-17
 
@@ -10530,6 +10667,7 @@ It adds migrations 0068 and 0069.
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
+[#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700
@@ -11375,6 +11513,7 @@ token carries; see Changed.
 [#1599]: https://github.com/qauth-labs/qauth/issues/1599
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
+[#1633]: https://github.com/qauth-labs/qauth/issues/1633
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

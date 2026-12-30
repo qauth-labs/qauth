@@ -1,4 +1,10 @@
-import { parseFlags, requiredFlag, stringFlag, switchFlag, uuidFlag } from '../../args';
+import {
+  parseFlags,
+  requiredFlag,
+  stringFlag,
+  switchFlag,
+  uuidFlag,
+} from '../../args';
 import { CliError, UsageError } from '../../errors';
 import { EXIT } from '../../exit-codes';
 import { REMOTE_USAGE } from '../../remote/options';
@@ -6,7 +12,11 @@ import { AdminApiError, problemOf } from '../../remote/problem';
 import type { Runtime } from '../../runtime';
 import { printable } from '../../text';
 import type { Command } from '../command';
-import { type ApprovalWording, MAX_REASON_LENGTH, sendApproved } from './approval';
+import {
+  type ApprovalWording,
+  MAX_REASON_LENGTH,
+  sendApproved,
+} from './approval';
 import { adminClientOf, REALM_FLAGS, realmPath, SPLIT_SCOPE } from './shared';
 
 /**
@@ -78,7 +88,10 @@ interface SplitResult {
     readonly approvesFrom: string;
   };
   readonly revokedGrants?: readonly string[];
-  readonly stoppedServiceAccounts?: readonly { readonly id: string; readonly name: string }[];
+  readonly stoppedServiceAccounts?: readonly {
+    readonly id: string;
+    readonly name: string;
+  }[];
   readonly notices?: readonly string[];
 }
 
@@ -141,7 +154,9 @@ function reportSplit(runtime: Runtime, result: SplitResult): void {
   const lines = [
     `Split the operator realm: realm ${result.name} (${result.id}) is the operator realm now.`,
     `  issuer: ${result.issuer}`,
-    ...(result.hosts ?? []).map(({ host, kind }) => `  host: ${host} (${kind})`),
+    ...(result.hosts ?? []).map(
+      ({ host, kind }) => `  host: ${host} (${kind})`
+    ),
     `The former operator realm, ${former.name} (${former.id}), keeps its host and issuer, and is not the operator realm any more.`,
     `Revoked ${revoked} admin ${revoked === 1 ? 'grant' : 'grants'}.`,
     'The service account that ran this split lived in the former operator realm: it is refused from now on.',
@@ -183,7 +198,8 @@ function reportSplit(runtime: Runtime, result: SplitResult): void {
 
 export const splitCommand: Command = {
   name: 'split',
-  summary: 'Split the operator realm off the default realm, onto a host of its own.',
+  summary:
+    'Split the operator realm off the default realm, onto a host of its own.',
   usage: [
     'Usage: qauth realm split --realm <id> --name <name> --new-issuer <url>',
     '                         [--expires-in <minutes>] [--wait] [--approval <id>]',
@@ -216,7 +232,11 @@ export const splitCommand: Command = {
     const values = parseFlags(args, FLAGS);
     const realmId = uuidFlag(values, 'realm', "the operator realm's id");
     const name = requiredFlag(values, 'name', "the new operator realm's name");
-    const issuer = requiredFlag(values, 'new-issuer', "the new operator realm's issuer");
+    const issuer = requiredFlag(
+      values,
+      'new-issuer',
+      "the new operator realm's issuer"
+    );
     const expiresIn = expiresInOf(stringFlag(values, 'expires-in'));
     const approval =
       values['approval'] === undefined
@@ -224,7 +244,9 @@ export const splitCommand: Command = {
         : uuidFlag(values, 'approval', "the approval's id");
     const reason = stringFlag(values, 'reason');
     if (reason !== undefined && Array.from(reason).length > MAX_REASON_LENGTH) {
-      throw new UsageError(`--reason holds at most ${MAX_REASON_LENGTH} characters.`);
+      throw new UsageError(
+        `--reason holds at most ${MAX_REASON_LENGTH} characters.`
+      );
     }
     checkWhereTheUrlGoes(runtime, switchFlag(values, 'print-secrets'));
     const client = adminClientOf(values, runtime, SPLIT_SCOPE);
@@ -232,7 +254,9 @@ export const splitCommand: Command = {
     const body: SplitBody = {
       name,
       issuer,
-      ...(expiresIn === undefined ? {} : { enrolmentExpiresInMinutes: expiresIn }),
+      ...(expiresIn === undefined
+        ? {}
+        : { enrolmentExpiresInMinutes: expiresIn }),
     };
     const context = {
       runtime,
@@ -249,12 +273,17 @@ export const splitCommand: Command = {
         method: 'POST',
         path: `${realmPath(realmId)}/split`,
         body,
-        ...(approvalId === undefined ? {} : { headers: { 'qauth-approval': approvalId } }),
+        ...(approvalId === undefined
+          ? {}
+          : { headers: { 'qauth-approval': approvalId } }),
       })
     );
     if (response === EXIT.approvalRequired) return response;
     if (response.status !== 201) {
-      throw new AdminApiError(problemOf(response.status, response.text), 'The split');
+      throw new AdminApiError(
+        problemOf(response.status, response.text),
+        'The split'
+      );
     }
     reportSplit(runtime, splitResultOf(response.text));
     return EXIT.ok;

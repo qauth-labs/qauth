@@ -37,7 +37,8 @@ describe('docsPageRoute', () => {
 
 describe('readDocsPage', () => {
   it('reads the flag from the frontmatter', () => {
-    const source = "---\ntitle: A\nlastVerified: '2026-10-25'\nexperimental: true\n---\n\nText.\n";
+    const source =
+      "---\ntitle: A\nlastVerified: '2026-10-25'\nexperimental: true\n---\n\nText.\n";
     expect(readDocsPage('integrate/a.md', source)).toEqual({
       route: '/integrate/a/',
       experimental: true,
@@ -48,8 +49,14 @@ describe('readDocsPage', () => {
   it.each([
     ['True', '---\ntitle: A\nexperimental: True\n---\nText.'],
     ['TRUE', '---\ntitle: A\nexperimental: TRUE\n---\nText.'],
-    ['true with a comment', '---\ntitle: A\nexperimental: true # the base profile\n---\nText.'],
-    ['true with CRLF line ends', '---\r\ntitle: A\r\nexperimental: true\r\n---\r\nText.'],
+    [
+      'true with a comment',
+      '---\ntitle: A\nexperimental: true # the base profile\n---\nText.',
+    ],
+    [
+      'true with CRLF line ends',
+      '---\r\ntitle: A\r\nexperimental: true\r\n---\r\nText.',
+    ],
   ])('is flagged with %s', (_label, source) => {
     expect(readDocsPage('integrate/a.md', source).experimental).toBe(true);
   });
@@ -57,8 +64,14 @@ describe('readDocsPage', () => {
   it.each([
     ['set to false', '---\ntitle: A\nexperimental: false\n---\nText.'],
     ['missing', '---\ntitle: A\n---\nText.'],
-    ['indented under another key', '---\ntitle: A\nsidebar:\n  experimental: true\n---\nText.'],
-    ['in the text, not the frontmatter', '---\ntitle: A\n---\nexperimental: true\n'],
+    [
+      'indented under another key',
+      '---\ntitle: A\nsidebar:\n  experimental: true\n---\nText.',
+    ],
+    [
+      'in the text, not the frontmatter',
+      '---\ntitle: A\n---\nexperimental: true\n',
+    ],
     ['without frontmatter', 'experimental: true\n'],
   ])('is not flagged with the flag %s', (_label, source) => {
     expect(readDocsPage('integrate/a.md', source).experimental).toBe(false);
@@ -87,7 +100,10 @@ describe('docsFlagProblems', () => {
 
   it('passes an item with no docs page and no flagged page', () => {
     expect(
-      docsFlagProblems([page({ experimental: false })], [{ id: 'later', docsPage: null }])
+      docsFlagProblems(
+        [page({ experimental: false })],
+        [{ id: 'later', docsPage: null }]
+      )
     ).toEqual([]);
   });
 
@@ -106,13 +122,17 @@ describe('docsFlagProblems', () => {
 
   // "A flagged page must name a registry item" (#477).
   it('fails on a flagged page that no item names', () => {
-    expect(docsFlagProblems([page({ route: '/integrate/other/' })], [])).toEqual([
+    expect(
+      docsFlagProblems([page({ route: '/integrate/other/' })], [])
+    ).toEqual([
       '/integrate/other/: sets experimental: true, but no item of the registry names it as its docs page',
     ]);
   });
 
   it('fails on a flagged page that does not name its item', () => {
-    expect(docsFlagProblems([page({ body: 'How to use it.' })], [ITEM])).toEqual([
+    expect(
+      docsFlagProblems([page({ body: 'How to use it.' })], [ITEM])
+    ).toEqual([
       '/integrate/sample-feature/: documents sample-feature, but does not name it',
     ]);
   });

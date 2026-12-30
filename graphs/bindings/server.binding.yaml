@@ -58,41 +58,9 @@ vars:
   # the password of every account of graphs/fixtures/users.sql: a throwaway, for replays only
   password: replay-sign-in-throwaway-2026
 
+# A user with a session: `as: verified`, a `setup` that keeps what scripts/graph-bindings/sign-in.mjs prints, and the
+# cookie it goes in (graphs/fixtures/flows/callers has the scenario). Without them a walk has no session. The sign-in
+# is one command and no row of requests, since a command cannot use what a request before it kept of an answer: a replay
+# sends its requests from delur.io and runs its commands here.
 accounts:
   verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)
-
-# A user with a session: `as: verified` and `signIn: true` in the scenario. Without `signIn`, a walk has no session.
-# The sign-in of an authorization request, as the ceremony app sends it; its own end, a code or the consent page, is
-# left alone.
-signIn:
-  - request:
-      url: /oauth/authorize
-      query:
-        response_type: code
-        client_id: '{clients.public.id}'
-        redirect_uri: '{clients.public.redirectUri}'
-        scope: openid profile
-        code_challenge: '{pkce.challenge}'
-        code_challenge_method: S256
-    keep: { page: location } # the ceremony page, /ui/interaction/<the interaction id>
-  - run: [node, --eval, "process.stdout.write(process.argv[1].split('/').at(-1))", --, '{page}']
-    keep: { interaction: stdout }
-  - request: { url: '/interaction/v1-rc.0/{interaction}' }
-    keep: { csrf: body.csrf }
-  - request:
-      method: POST
-      url: '/interaction/v1-rc.0/{interaction}/answer'
-      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-      json:
-        { type: 'urn:qauth:ia:identifier:v1-rc.0', csrf: '{csrf}', login_hint: '{account.email}' }
-  - request: { url: '/interaction/v1-rc.0/{interaction}' }
-    keep: { csrf: body.csrf }
-  - request:
-      method: POST
-      url: '/interaction/v1-rc.0/{interaction}/answer'
-      headers: { Origin: '{issuer}', Sec-Fetch-Site: same-origin }
-      json: { type: 'urn:qauth:ia:password:v1-rc.0', csrf: '{csrf}', password: '{password}' }
-    keep: { session: cookie.__Host-qauth_session }
-  # Uses the session, so that a sign-in that opened none fails the walk here: to many a check, a walk whose sign-in was
-  # refused looks like one of a user without a session.
-  - run: [node, --eval, '', --, '{session}']

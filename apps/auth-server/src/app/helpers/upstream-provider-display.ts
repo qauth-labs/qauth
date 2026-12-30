@@ -40,7 +40,8 @@ export function compareUpstreamProviders(
   left: UpstreamProviderPlace,
   right: UpstreamProviderPlace
 ): number {
-  const plugin = (type: string) => (UPSTREAM_OIDC_TYPE_PATTERN.test(type) ? 0 : 1);
+  const plugin = (type: string) =>
+    UPSTREAM_OIDC_TYPE_PATTERN.test(type) ? 0 : 1;
   return (
     left.order - right.order ||
     plugin(left.type) - plugin(right.type) ||

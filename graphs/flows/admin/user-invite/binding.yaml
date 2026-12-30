@@ -1,0 +1,46 @@
+# Inviting a user (#681) bound to its graph, for delurio's browser replay (#568). What
+# runs is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What a person does on the page beside the shortest way to each end (going back, a refused change, a second try, the
+#   page read again) is walked by apps/admin-console/src/routes/_signed-in/users.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.user-invite
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  person: Dorothy Vaughan
+  address: dorothy@acme.example
+
+scenarios:
+  withAddress:
+    given: { address: given }
+    vars: { address: dorothy@acme.example }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users'
+  withoutAddress:
+    given: { address: none }
+    vars: { address: '' }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users'
+
+states:
+  saving:
+    call: { url: '**/actions/step-up', method: POST }
+
+nodes:
+  usersPage: { role: main }
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewButton:
+    role: button
+    name: Review the change
+    before:
+      - fill: { role: textbox, name: First name, value: Dorothy }
+      - fill: { role: textbox, name: Last name, value: Vaughan }
+      - fill:
+          {
+            role: textbox,
+            name: Contact address (optional),
+            value: '{address}',
+          }

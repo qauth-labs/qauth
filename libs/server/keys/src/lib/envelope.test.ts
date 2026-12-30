@@ -3,7 +3,12 @@ import { createDecipheriv, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { KEK_A, KEK_B, localProvider } from '../testing/keks';
-import { encodeKeyAad, KEY_AAD_VERSION, type KeyAad, type KeyIdentity } from './aad';
+import {
+  encodeKeyAad,
+  KEY_AAD_VERSION,
+  type KeyAad,
+  type KeyIdentity,
+} from './aad';
 import {
   DATA_KEY_BYTES,
   IV_BYTES,
@@ -14,7 +19,11 @@ import {
   TAG_BYTES,
   unwrapDataKey,
 } from './envelope';
-import { KEY_DECRYPTION_ERROR_MESSAGE, KeyDecryptionError, UnknownKekRefError } from './errors';
+import {
+  KEY_DECRYPTION_ERROR_MESSAGE,
+  KeyDecryptionError,
+  UnknownKekRefError,
+} from './errors';
 import type { KekProvider } from './kek-provider';
 
 const REALM_A: KeyIdentity = {
@@ -25,7 +34,10 @@ const REALM_A: KeyIdentity = {
   algorithm: 'EdDSA',
 };
 
-const REALM_B: KeyIdentity = { ...REALM_A, realmId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02' };
+const REALM_B: KeyIdentity = {
+  ...REALM_A,
+  realmId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02',
+};
 
 /** A PKCS#8 Ed25519 private key's worth of bytes. */
 const MATERIAL = randomBytes(48);
@@ -82,7 +94,9 @@ describe('sealKeyMaterial and openKeyMaterial', () => {
 
     expect(decrypt(encodeKeyAad(aad))).toEqual(MATERIAL);
     expect(() => decrypt(undefined)).toThrow();
-    expect(() => decrypt(encodeKeyAad({ ...aad, realmId: REALM_B.realmId }))).toThrow();
+    expect(() =>
+      decrypt(encodeKeyAad({ ...aad, realmId: REALM_B.realmId }))
+    ).toThrow();
   });
 
   it('use a fresh data key and IV for every seal', async () => {
@@ -106,11 +120,16 @@ describe('sealKeyMaterial and openKeyMaterial', () => {
       },
     };
 
-    await sealKeyMaterial(spy, MATERIAL, { ...REALM_A, status: 'active' } as KeyIdentity);
+    await sealKeyMaterial(spy, MATERIAL, {
+      ...REALM_A,
+      status: 'active',
+    } as KeyIdentity);
 
     expect(seen.copy).toHaveLength(DATA_KEY_BYTES);
     expect(seen.copy?.equals(Buffer.alloc(DATA_KEY_BYTES))).toBe(false);
-    expect(Buffer.from(seen.dek ?? []).equals(Buffer.alloc(DATA_KEY_BYTES))).toBe(true);
+    expect(
+      Buffer.from(seen.dek ?? []).equals(Buffer.alloc(DATA_KEY_BYTES))
+    ).toBe(true);
     expect(seen.aad).toEqual({ ...REALM_A, version: KEY_AAD_VERSION });
   });
 });
@@ -121,7 +140,9 @@ describe('openKeyMaterial refuses', () => {
   it("material sealed for realm A under realm B's associated data", async () => {
     const sealed = await sealKeyMaterial(provider, MATERIAL, REALM_A);
 
-    await expect(openKeyMaterial(provider, sealed, REALM_B)).rejects.toThrow(KeyDecryptionError);
+    await expect(openKeyMaterial(provider, sealed, REALM_B)).rejects.toThrow(
+      KeyDecryptionError
+    );
   });
 
   it.each([
@@ -132,9 +153,9 @@ describe('openKeyMaterial refuses', () => {
   ] as const)('associated data with another %s', async (_field, change) => {
     const sealed = await sealKeyMaterial(provider, MATERIAL, REALM_A);
 
-    await expect(openKeyMaterial(provider, sealed, { ...REALM_A, ...change })).rejects.toThrow(
-      KeyDecryptionError
-    );
+    await expect(
+      openKeyMaterial(provider, sealed, { ...REALM_A, ...change })
+    ).rejects.toThrow(KeyDecryptionError);
   });
 
   it('another associated-data version', async () => {
@@ -149,7 +170,9 @@ describe('openKeyMaterial refuses', () => {
     const sealed = await sealKeyMaterial(provider, MATERIAL, REALM_A);
     const other = localProvider({ KEK: KEK_B });
 
-    await expect(openKeyMaterial(other, sealed, REALM_A)).rejects.toThrow(UnknownKekRefError);
+    await expect(openKeyMaterial(other, sealed, REALM_A)).rejects.toThrow(
+      UnknownKekRefError
+    );
   });
 
   it("a wrong KEK: the other KEK's reference on a data key it did not wrap", async () => {
@@ -165,38 +188,53 @@ describe('openKeyMaterial refuses', () => {
   it.each([
     [
       'the first ciphertext byte',
-      (s: SealedKeyMaterial) => withField(s, 'ciphertext', flipped(s.ciphertext, 0)),
+      (s: SealedKeyMaterial) =>
+        withField(s, 'ciphertext', flipped(s.ciphertext, 0)),
     ],
     [
       'the tag',
       (s: SealedKeyMaterial) =>
-        withField(s, 'ciphertext', flipped(s.ciphertext, s.ciphertext.length - 1)),
+        withField(
+          s,
+          'ciphertext',
+          flipped(s.ciphertext, s.ciphertext.length - 1)
+        ),
     ],
     ['the IV', (s: SealedKeyMaterial) => withField(s, 'iv', flipped(s.iv, 0))],
     [
       'the wrapped data key',
-      (s: SealedKeyMaterial) => withField(s, 'wrappedDek', flipped(s.wrappedDek, 20)),
+      (s: SealedKeyMaterial) =>
+        withField(s, 'wrappedDek', flipped(s.wrappedDek, 20)),
     ],
     [
       'a truncated ciphertext',
-      (s: SealedKeyMaterial) => withField(s, 'ciphertext', s.ciphertext.subarray(0, TAG_BYTES - 1)),
+      (s: SealedKeyMaterial) =>
+        withField(s, 'ciphertext', s.ciphertext.subarray(0, TAG_BYTES - 1)),
     ],
-    ['a short IV', (s: SealedKeyMaterial) => withField(s, 'iv', s.iv.subarray(0, IV_BYTES - 1))],
+    [
+      'a short IV',
+      (s: SealedKeyMaterial) =>
+        withField(s, 'iv', s.iv.subarray(0, IV_BYTES - 1)),
+    ],
   ])('tampered material: %s', async (_what, tamper) => {
     const sealed = await sealKeyMaterial(provider, MATERIAL, REALM_A);
 
-    await expect(openKeyMaterial(provider, tamper(sealed), REALM_A)).rejects.toThrow(
-      KeyDecryptionError
-    );
+    await expect(
+      openKeyMaterial(provider, tamper(sealed), REALM_A)
+    ).rejects.toThrow(KeyDecryptionError);
   });
 
   it('with one fixed message for every cause, so no failure can be told from another', async () => {
     const sealed = await sealKeyMaterial(provider, MATERIAL, REALM_A);
     const failures = await Promise.all([
-      openKeyMaterial(provider, sealed, REALM_B).catch((error: unknown) => error),
-      openKeyMaterial(provider, withField(sealed, 'iv', flipped(sealed.iv, 0)), REALM_A).catch(
+      openKeyMaterial(provider, sealed, REALM_B).catch(
         (error: unknown) => error
       ),
+      openKeyMaterial(
+        provider,
+        withField(sealed, 'iv', flipped(sealed.iv, 0)),
+        REALM_A
+      ).catch((error: unknown) => error),
       openKeyMaterial(
         provider,
         withField(sealed, 'wrappedDek', flipped(sealed.wrappedDek, 20)),
@@ -212,9 +250,14 @@ describe('openKeyMaterial refuses', () => {
 
   it('a data key of the wrong length from a provider', async () => {
     const sealed = await sealKeyMaterial(provider, MATERIAL, REALM_A);
-    const short: KekProvider = { ...provider, unwrap: async () => Buffer.alloc(16) };
+    const short: KekProvider = {
+      ...provider,
+      unwrap: async () => Buffer.alloc(16),
+    };
 
-    await expect(openKeyMaterial(short, sealed, REALM_A)).rejects.toThrow(KeyDecryptionError);
+    await expect(openKeyMaterial(short, sealed, REALM_A)).rejects.toThrow(
+      KeyDecryptionError
+    );
   });
 });
 
@@ -228,21 +271,31 @@ describe('re-wrapping a data key under a new KEK (#545)', () => {
     const dek = await unwrapDataKey(before, sealed, REALM_A);
 
     const next = await rewrapDataKey(during, sealed, REALM_A);
-    const moved = { ...sealed, wrappedDek: Buffer.from(next.wrapped), kekRef: next.kekRef };
+    const moved = {
+      ...sealed,
+      wrappedDek: Buffer.from(next.wrapped),
+      kekRef: next.kekRef,
+    };
 
     expect(next.kekRef).toBe((await after.health()).kekRef);
     expect(next.kekRef).not.toBe(sealed.kekRef);
     expect(await openKeyMaterial(after, moved, REALM_A)).toEqual(MATERIAL);
     // The data key is the same one, so the ciphertext needed no change.
     expect(await unwrapDataKey(after, moved, REALM_A)).toEqual(dek);
-    await expect(openKeyMaterial(before, moved, REALM_A)).rejects.toThrow(UnknownKekRefError);
+    await expect(openKeyMaterial(before, moved, REALM_A)).rejects.toThrow(
+      UnknownKekRefError
+    );
   });
 
   it('refuses a row read under another identity, and a KEK it does not hold', async () => {
     const sealed = await sealKeyMaterial(before, MATERIAL, REALM_A);
 
-    await expect(rewrapDataKey(during, sealed, REALM_B)).rejects.toThrow(KeyDecryptionError);
-    await expect(rewrapDataKey(after, sealed, REALM_A)).rejects.toThrow(UnknownKekRefError);
+    await expect(rewrapDataKey(during, sealed, REALM_B)).rejects.toThrow(
+      KeyDecryptionError
+    );
+    await expect(rewrapDataKey(after, sealed, REALM_A)).rejects.toThrow(
+      UnknownKekRefError
+    );
   });
 
   it('refuses a new wrap that opens to another data key', async () => {
@@ -250,20 +303,32 @@ describe('re-wrapping a data key under a new KEK (#545)', () => {
     // A provider whose wrap loses the data key it was given.
     const lossy: KekProvider = {
       ...during,
-      wrap: async (_dek, aad) => during.wrap(Buffer.alloc(DATA_KEY_BYTES, 7), aad),
+      wrap: async (_dek, aad) =>
+        during.wrap(Buffer.alloc(DATA_KEY_BYTES, 7), aad),
     };
 
-    const error = await rewrapDataKey(lossy, sealed, REALM_A).catch((caught: unknown) => caught);
+    const error = await rewrapDataKey(lossy, sealed, REALM_A).catch(
+      (caught: unknown) => caught
+    );
 
     expect(error).toBeInstanceOf(KeyDecryptionError);
-    expect((error as KeyDecryptionError).detail).toBe('re-wrapped data key opens to another key');
+    expect((error as KeyDecryptionError).detail).toBe(
+      're-wrapped data key opens to another key'
+    );
   });
 
   it('refuses a data key of the wrong length from a provider', async () => {
     const sealed = await sealKeyMaterial(before, MATERIAL, REALM_A);
-    const short: KekProvider = { ...during, unwrap: async () => Buffer.alloc(16) };
+    const short: KekProvider = {
+      ...during,
+      unwrap: async () => Buffer.alloc(16),
+    };
 
-    await expect(rewrapDataKey(short, sealed, REALM_A)).rejects.toThrow(KeyDecryptionError);
-    await expect(unwrapDataKey(short, sealed, REALM_A)).rejects.toThrow(KeyDecryptionError);
+    await expect(rewrapDataKey(short, sealed, REALM_A)).rejects.toThrow(
+      KeyDecryptionError
+    );
+    await expect(unwrapDataKey(short, sealed, REALM_A)).rejects.toThrow(
+      KeyDecryptionError
+    );
   });
 });

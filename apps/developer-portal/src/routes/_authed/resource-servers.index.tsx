@@ -8,7 +8,8 @@ import { listResourceServersFn } from '../../server/actions/resource-servers';
 export const Route = createFileRoute('/_authed/resource-servers/')({
   loader: async () => {
     const result = await listResourceServersFn();
-    if (!result.ok && result.error.code === 'UNAUTHENTICATED') throw redirect({ to: '/login' });
+    if (!result.ok && result.error.code === 'UNAUTHENTICATED')
+      throw redirect({ to: '/login' });
     return result;
   },
   component: ResourceServerListPage,
@@ -25,14 +26,17 @@ function ResourceServerListPage() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-foreground text-3xl leading-tight">Resource servers</h1>
+        <h1 className="text-foreground text-3xl leading-tight">
+          Resource servers
+        </h1>
         <Link to="/resource-servers/new">
           <Button type="button">Register a resource server</Button>
         </Link>
       </div>
       <p className="text-body mb-8 max-w-3xl text-sm">
-        A resource server is an MCP server or an API that accepts this realm’s access tokens. Once
-        it is approved, an agent or an app asks for a token for its URL, with the scopes it defines.
+        A resource server is an MCP server or an API that accepts this realm’s
+        access tokens. Once it is approved, an agent or an app asks for a token
+        for its URL, with the scopes it defines.
       </p>
 
       {!result.ok ? (
@@ -46,8 +50,9 @@ function ResourceServerListPage() {
         <Card>
           <CardHeader>
             <p className="text-body text-sm">
-              You have not registered a resource server yet. Register your MCP server to see the
-              metadata it publishes and the code that protects it.
+              You have not registered a resource server yet. Register your MCP
+              server to see the metadata it publishes and the code that protects
+              it.
             </p>
           </CardHeader>
         </Card>
@@ -71,7 +76,9 @@ function ResourceServerListPage() {
                     <div className="text-muted-foreground text-end text-xs">
                       <ResourceServerStatusLabel status={server.status} />
                       <div className="mt-1">
-                        {server.scopes.length === 1 ? '1 scope' : `${server.scopes.length} scopes`}
+                        {server.scopes.length === 1
+                          ? '1 scope'
+                          : `${server.scopes.length} scopes`}
                       </div>
                     </div>
                   </CardHeader>

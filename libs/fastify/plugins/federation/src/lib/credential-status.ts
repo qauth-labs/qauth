@@ -90,7 +90,9 @@ export interface ConfiguredCredentialStatusOptions {
 
 /** Whether a list holds at least one non-blank entry. */
 function isProvisioned(entries: readonly string[]): boolean {
-  return Array.isArray(entries) && entries.some((entry) => entry.trim().length > 0);
+  return (
+    Array.isArray(entries) && entries.some((entry) => entry.trim().length > 0)
+  );
 }
 
 /**
@@ -103,7 +105,10 @@ function isProvisioned(entries: readonly string[]): boolean {
  * @returns one boolean per half.
  */
 export function credentialStatusProvisioningOf(
-  options: Pick<ConfiguredCredentialStatusOptions, 'trustAnchorPems' | 'uriAllowlist'>
+  options: Pick<
+    ConfiguredCredentialStatusOptions,
+    'trustAnchorPems' | 'uriAllowlist'
+  >
 ): CredentialStatusProvisioning {
   return Object.freeze({
     trustAnchors: isProvisioned(options.trustAnchorPems),
@@ -186,7 +191,9 @@ export function createConfiguredCredentialStatusChecker(
   return createCredentialStatusChecker({
     trustAnchors: createStatusListTrustAnchors(options.trustAnchorPems),
     uriAllowlist: createStatusListUriAllowlist(options.uriAllowlist),
-    signerDelegations: createStatusListSignerDelegations(options.signerDelegations),
+    signerDelegations: createStatusListSignerDelegations(
+      options.signerDelegations
+    ),
     breaker: createStatusEndpointBreaker(),
     ...(options.maxTokenAgeSeconds === undefined
       ? {}

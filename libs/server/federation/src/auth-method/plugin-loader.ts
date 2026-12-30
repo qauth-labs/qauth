@@ -12,7 +12,10 @@ import {
   type UpstreamOidcPreset,
   upstreamOidcPresetProblems,
 } from '@qauth-labs/plugin-sdk';
-import { authMethodSecretPaths, authMethodSnapshot } from '@qauth-labs/plugin-sdk/host';
+import {
+  authMethodSecretPaths,
+  authMethodSnapshot,
+} from '@qauth-labs/plugin-sdk/host';
 
 import {
   AUTH_METHOD_PLUGIN_NOT_INSTALLED,
@@ -63,7 +66,8 @@ import {
  */
 export type ImportAuthMethodPlugin = (packageName: string) => Promise<unknown>;
 
-const importPackage: ImportAuthMethodPlugin = (packageName) => import(packageName);
+const importPackage: ImportAuthMethodPlugin = (packageName) =>
+  import(packageName);
 
 /**
  * Options of {@link loadAuthMethodPlugins}.
@@ -90,7 +94,9 @@ export interface LoadAuthMethodPluginsOptions {
  *
  * @experimental
  */
-export type BuildUpstreamOidcPreset = (preset: UpstreamOidcPreset) => AuthMethod;
+export type BuildUpstreamOidcPreset = (
+  preset: UpstreamOidcPreset
+) => AuthMethod;
 
 /**
  * One installed plugin: its package and the method it registers.
@@ -144,7 +150,8 @@ function presetMethod(
   build: BuildUpstreamOidcPreset | undefined
 ): { readonly method: unknown; readonly responseMembers: readonly string[] } {
   const problems = upstreamOidcPresetProblems(preset);
-  if (problems.length > 0) throw new AuthMethodPluginError(packageName, problems);
+  if (problems.length > 0)
+    throw new AuthMethodPluginError(packageName, problems);
   if (build === undefined) {
     throw new AuthMethodPluginError(packageName, [
       `it exports an ${UPSTREAM_OIDC_PRESET_EXPORT}, and this server builds no upstream OpenID Connect preset`,
@@ -158,11 +165,14 @@ function presetMethod(
     if (!(error instanceof TypeError)) throw error;
     // The builder lists its problems one to a `- ` line, under a heading.
     const lines = error.message.split('\n');
-    const listed = lines.filter((line) => line.startsWith('- ')).map((line) => line.slice(2));
+    const listed = lines
+      .filter((line) => line.startsWith('- '))
+      .map((line) => line.slice(2));
     throw new AuthMethodPluginError(
       packageName,
       (listed.length > 0 ? listed : [lines[0]]).map(
-        (reason) => `its ${UPSTREAM_OIDC_PRESET_EXPORT} cannot be built: ${reason}`
+        (reason) =>
+          `its ${UPSTREAM_OIDC_PRESET_EXPORT} cannot be built: ${reason}`
       )
     );
   }
@@ -215,7 +225,9 @@ async function loadPackage(
     module = await importer(packageName);
   } catch (error) {
     if (isMissingAuthMethodPlugin(error, packageName)) {
-      throw new AuthMethodPluginError(packageName, [AUTH_METHOD_PLUGIN_NOT_INSTALLED]);
+      throw new AuthMethodPluginError(packageName, [
+        AUTH_METHOD_PLUGIN_NOT_INSTALLED,
+      ]);
     }
     throw new AuthMethodPluginError(packageName, [
       `importing it failed: ${error instanceof Error ? error.message.split('\n', 1)[0] : 'the package threw a value that is not an Error'}`,
@@ -232,8 +244,11 @@ async function loadPackage(
   const kind: AuthMethodPluginKind =
     exportedPreset !== undefined ? 'upstream-oidc-preset' : 'auth-method';
   const exportName =
-    kind === 'auth-method' ? AUTH_METHOD_PLUGIN_EXPORT : UPSTREAM_OIDC_PRESET_EXPORT;
-  const exportedValue = kind === 'auth-method' ? exportedMethod : exportedPreset;
+    kind === 'auth-method'
+      ? AUTH_METHOD_PLUGIN_EXPORT
+      : UPSTREAM_OIDC_PRESET_EXPORT;
+  const exportedValue =
+    kind === 'auth-method' ? exportedMethod : exportedPreset;
   if (typeof exportedValue !== 'object' || exportedValue === null) {
     throw new AuthMethodPluginError(packageName, [
       `it exports no ${AUTH_METHOD_PLUGIN_EXPORT}: a plugin package exports its AuthMethod as ${AUTH_METHOD_PLUGIN_EXPORT}, or an upstream OpenID Connect preset as ${UPSTREAM_OIDC_PRESET_EXPORT}`,
@@ -274,7 +289,8 @@ async function loadPackage(
     }
     throw error;
   }
-  const preset = kind === 'auth-method' ? undefined : (exportedValue as UpstreamOidcPreset);
+  const preset =
+    kind === 'auth-method' ? undefined : (exportedValue as UpstreamOidcPreset);
   const drift = manifestDrift(described, {
     kind,
     id: method.id,
@@ -322,7 +338,9 @@ export async function loadAuthMethodPlugins(
   const importer = options.importPackage ?? importPackage;
   const installed: InstalledAuthMethodPlugin[] = [];
   for (const plugin of options.described) {
-    installed.push(await loadPackage(plugin, importer, options.buildUpstreamOidcPreset));
+    installed.push(
+      await loadPackage(plugin, importer, options.buildUpstreamOidcPreset)
+    );
   }
   return Object.freeze(installed);
 }

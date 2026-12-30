@@ -26,8 +26,16 @@ const BINDING_CLAIMS = ['birth_date', 'family_name', 'given_name'];
 const REALM = 'realm-1';
 const VICTIM = 'victim@example.com';
 
-const ALICE_CLAIMS = { given_name: 'Alice', family_name: 'Doe', birth_date: '1990-01-01' };
-const MALLORY_CLAIMS = { given_name: 'Mallory', family_name: 'Kray', birth_date: '1985-06-02' };
+const ALICE_CLAIMS = {
+  given_name: 'Alice',
+  family_name: 'Doe',
+  birth_date: '1990-01-01',
+};
+const MALLORY_CLAIMS = {
+  given_name: 'Mallory',
+  family_name: 'Kray',
+  birth_date: '1985-06-02',
+};
 
 interface LookupTables {
   readonly asserted?: Record<string, readonly SubjectAccountCandidate[]>;
@@ -67,25 +75,44 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // end by #234, so every property #234 guarantees holds — and asserts the
       // victim's identifier. ADR-009 §1: "Omitting that check means anyone
       // holding any valid credential can log in as anyone."
-      const victimCredential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
-      const malloryCredential = await validatedFixtureCredential({ claims: MALLORY_CLAIMS });
+      const victimCredential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
+      const malloryCredential = await validatedFixtureCredential({
+        claims: MALLORY_CLAIMS,
+      });
 
-      const victimBinding = deriveWalletBinding(victimCredential, BINDING_CLAIMS);
+      const victimBinding = deriveWalletBinding(
+        victimCredential,
+        BINDING_CLAIMS
+      );
       expect(victimBinding).toBeDefined();
 
       const lookup = lookupOf({
-        asserted: { [VICTIM]: [{ userId: 'user-victim', walletBinding: victimBinding as string }] },
+        asserted: {
+          [VICTIM]: [
+            { userId: 'user-victim', walletBinding: victimBinding as string },
+          ],
+        },
       });
-      const strategy = createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS });
+      const strategy = createAssertedLookupStrategy({
+        bindingClaims: BINDING_CLAIMS,
+      });
 
-      const attack = await strategy.resolve(malloryCredential, contextOf(lookup));
+      const attack = await strategy.resolve(
+        malloryCredential,
+        contextOf(lookup)
+      );
 
       expect(attack).toEqual({ kind: 'rejected' });
 
       // And the test is not passing for an uninteresting reason: the SAME
       // strategy, the same account, the same lookup — with the credential the
       // account is actually bound to — authenticates.
-      const legitimate = await strategy.resolve(victimCredential, contextOf(lookup));
+      const legitimate = await strategy.resolve(
+        victimCredential,
+        contextOf(lookup)
+      );
       expect(legitimate).toEqual({ kind: 'matched', userId: 'user-victim' });
     });
 
@@ -93,15 +120,22 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // The distinction matters: `no-match` is the one outcome a caller is
       // allowed to turn into a registration. A binding mismatch that reported
       // `no-match` would hand a takeover attempt to the enrolment path.
-      const victimCredential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
-      const malloryCredential = await validatedFixtureCredential({ claims: MALLORY_CLAIMS });
+      const victimCredential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
+      const malloryCredential = await validatedFixtureCredential({
+        claims: MALLORY_CLAIMS,
+      });
 
       const lookup = lookupOf({
         asserted: {
           [VICTIM]: [
             {
               userId: 'user-victim',
-              walletBinding: deriveWalletBinding(victimCredential, BINDING_CLAIMS) as string,
+              walletBinding: deriveWalletBinding(
+                victimCredential,
+                BINDING_CLAIMS
+              ) as string,
             },
           ],
         },
@@ -120,9 +154,13 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // password account on the same email) — the presentation MUST NOT
       // silently create one." Reporting `no-match` here would let any holder of
       // any trusted credential claim an existing account by asserting its email.
-      const credential = await validatedFixtureCredential({ claims: MALLORY_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: MALLORY_CLAIMS,
+      });
       const lookup = lookupOf({
-        asserted: { [VICTIM]: [{ userId: 'user-victim', walletBinding: null }] },
+        asserted: {
+          [VICTIM]: [{ userId: 'user-victim', walletBinding: null }],
+        },
       });
 
       const outcome = await createAssertedLookupStrategy({
@@ -135,13 +173,18 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
 
   describe('resolution outcomes', () => {
     it('matches the account the presented credential is bound to', async () => {
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const lookup = lookupOf({
         asserted: {
           'alice@example.com': [
             {
               userId: 'user-alice',
-              walletBinding: deriveWalletBinding(credential, BINDING_CLAIMS) as string,
+              walletBinding: deriveWalletBinding(
+                credential,
+                BINDING_CLAIMS
+              ) as string,
             },
           ],
         },
@@ -149,7 +192,10 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
 
       const outcome = await createAssertedLookupStrategy({
         bindingClaims: BINDING_CLAIMS,
-      }).resolve(credential, contextOf(lookup, { assertedIdentifier: 'alice@example.com' }));
+      }).resolve(
+        credential,
+        contextOf(lookup, { assertedIdentifier: 'alice@example.com' })
+      );
 
       expect(outcome).toEqual({ kind: 'matched', userId: 'user-alice' });
     });
@@ -172,7 +218,9 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // credential unique index is per provider type. Unbound accounts are set
       // aside once a bound one exists (see the next test), but two accounts that
       // both carry a binding are never told apart.
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const binding = deriveWalletBinding(credential, BINDING_CLAIMS) as string;
       const lookup = lookupOf({
         asserted: {
@@ -194,36 +242,51 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // Sign-up is open to anyone and the credential unique index is per
       // provider type, so anyone can put a password row on the identifier
       // a wallet account enrolled under. That row must not lock the owner out.
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const lookup = lookupOf({
         asserted: {
           [VICTIM]: [
             {
               userId: 'user-alice',
-              walletBinding: deriveWalletBinding(credential, BINDING_CLAIMS) as string,
+              walletBinding: deriveWalletBinding(
+                credential,
+                BINDING_CLAIMS
+              ) as string,
             },
             { userId: 'user-stranger', walletBinding: null },
           ],
         },
       });
-      const strategy = createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS });
+      const strategy = createAssertedLookupStrategy({
+        bindingClaims: BINDING_CLAIMS,
+      });
 
-      await expect(strategy.resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy.resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'user-alice',
       });
 
       // ...and it opens nothing: another holder is refused exactly as before.
-      const other = await validatedFixtureCredential({ claims: MALLORY_CLAIMS });
-      await expect(strategy.resolve(other, contextOf(lookup))).resolves.toEqual({
-        kind: 'rejected',
+      const other = await validatedFixtureCredential({
+        claims: MALLORY_CLAIMS,
       });
+      await expect(strategy.resolve(other, contextOf(lookup))).resolves.toEqual(
+        {
+          kind: 'rejected',
+        }
+      );
     });
 
     it('still reports ambiguous when several accounts share the identifier and NONE is bound', async () => {
       // Never `no-match`: dropping the unbound rows must not leave an empty list
       // the caller is allowed to enrol over.
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const lookup = lookupOf({
         asserted: {
           [VICTIM]: [
@@ -244,7 +307,9 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // A second device, a re-issued credential or a second credential type all
       // produce a second binding row for the same user. Refusing those as
       // "ambiguous" would break every user who ever re-enrolled.
-      const enrolled = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const enrolled = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const other = await validatedFixtureCredential({
         vct: 'https://credentials.example.com/loyalty-card',
         claims: ALICE_CLAIMS,
@@ -255,36 +320,53 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
           [VICTIM]: [
             {
               userId: 'user-alice',
-              walletBinding: deriveWalletBinding(other, BINDING_CLAIMS) as string,
+              walletBinding: deriveWalletBinding(
+                other,
+                BINDING_CLAIMS
+              ) as string,
             },
             {
               userId: 'user-alice',
-              walletBinding: deriveWalletBinding(enrolled, BINDING_CLAIMS) as string,
+              walletBinding: deriveWalletBinding(
+                enrolled,
+                BINDING_CLAIMS
+              ) as string,
             },
           ],
         },
       });
 
-      const strategy = createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS });
+      const strategy = createAssertedLookupStrategy({
+        bindingClaims: BINDING_CLAIMS,
+      });
 
-      await expect(strategy.resolve(enrolled, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy.resolve(enrolled, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'user-alice',
       });
-      await expect(strategy.resolve(other, contextOf(lookup))).resolves.toEqual({
-        kind: 'matched',
-        userId: 'user-alice',
-      });
+      await expect(strategy.resolve(other, contextOf(lookup))).resolves.toEqual(
+        {
+          kind: 'matched',
+          userId: 'user-alice',
+        }
+      );
     });
 
     it('normalizes the asserted identifier before looking anything up', async () => {
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const lookup = lookupOf({
         asserted: {
           [VICTIM]: [
             {
               userId: 'user-victim',
-              walletBinding: deriveWalletBinding(credential, BINDING_CLAIMS) as string,
+              walletBinding: deriveWalletBinding(
+                credential,
+                BINDING_CLAIMS
+              ) as string,
             },
           ],
         },
@@ -292,7 +374,10 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
 
       const outcome = await createAssertedLookupStrategy({
         bindingClaims: BINDING_CLAIMS,
-      }).resolve(credential, contextOf(lookup, { assertedIdentifier: '  Victim@Example.COM ' }));
+      }).resolve(
+        credential,
+        contextOf(lookup, { assertedIdentifier: '  Victim@Example.COM ' })
+      );
 
       expect(outcome).toEqual({ kind: 'matched', userId: 'user-victim' });
       expect(lookup.assertedCalls).toEqual([[REALM, VICTIM]]);
@@ -308,7 +393,10 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
 
       const outcome = await createAssertedLookupStrategy({
         bindingClaims: BINDING_CLAIMS,
-      }).resolve(credential, contextOf(lookup, { assertedIdentifier: undefined }));
+      }).resolve(
+        credential,
+        contextOf(lookup, { assertedIdentifier: undefined })
+      );
 
       expect(outcome).toEqual({ kind: 'rejected' });
       expect(lookup.assertedCalls).toEqual([]);
@@ -337,10 +425,13 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // backend: an uncontained throw is a 500 where every other outcome is a
       // uniform refusal, which is an oracle an attacker can drive by degrading
       // the store.
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const onLookupError = vi.fn();
       const lookup: SubjectAccountLookup = {
-        byAssertedIdentifier: () => Promise.reject(new Error('connection reset')),
+        byAssertedIdentifier: () =>
+          Promise.reject(new Error('connection reset')),
         byWalletSubject: async () => [],
       };
 
@@ -355,7 +446,9 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
     it('refuses when the lookup returns something that is not an array', async () => {
       // `undefined` from a port that promised an array is a bug, not an empty
       // result. Reading it as "no account" would turn the bug into an enrolment.
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const lookup = {
         byAssertedIdentifier: async () => undefined,
         byWalletSubject: async () => [],
@@ -374,9 +467,13 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       ['a non-string, non-null binding', [{ userId: 'u', walletBinding: 42 }]],
       ['a null candidate', [null]],
     ])('refuses a candidate list carrying %s', async (_label, candidates) => {
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
       const lookup = lookupOf({
-        asserted: { [VICTIM]: candidates as unknown as readonly SubjectAccountCandidate[] },
+        asserted: {
+          [VICTIM]: candidates as unknown as readonly SubjectAccountCandidate[],
+        },
       });
 
       const outcome = await createAssertedLookupStrategy({
@@ -392,7 +489,9 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       // ADR-009 §1's zero-migration property: `external_sub` holds the asserted,
       // normalized identifier under the realm scoping that ships today.
       const credential = await validatedFixtureCredential();
-      const strategy = createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS });
+      const strategy = createAssertedLookupStrategy({
+        bindingClaims: BINDING_CLAIMS,
+      });
 
       expect(
         strategy.deriveExternalSub(
@@ -404,7 +503,9 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
 
     it('is null when nothing was asserted', async () => {
       const credential = await validatedFixtureCredential();
-      const strategy = createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS });
+      const strategy = createAssertedLookupStrategy({
+        bindingClaims: BINDING_CLAIMS,
+      });
 
       expect(
         strategy.deriveExternalSub(
@@ -420,29 +521,41 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
       ['an empty list', []],
       ['a non-array', 'given_name'],
       ['undefined', undefined],
-    ])('refuses %s of binding claims — there would be nothing to match', (_label, claims) => {
-      // `asserted-lookup` without an entitlement check is not a degraded version
-      // of the strategy; it is the total authentication bypass.
-      expect(() =>
-        createAssertedLookupStrategy({ bindingClaims: claims as unknown as string[] })
-      ).toThrow(InvalidConfigurationError);
-    });
+    ])(
+      'refuses %s of binding claims — there would be nothing to match',
+      (_label, claims) => {
+        // `asserted-lookup` without an entitlement check is not a degraded version
+        // of the strategy; it is the total authentication bypass.
+        expect(() =>
+          createAssertedLookupStrategy({
+            bindingClaims: claims as unknown as string[],
+          })
+        ).toThrow(InvalidConfigurationError);
+      }
+    );
 
-    it.each(['iss', 'cnf', '_sd', '_sd_alg'])('refuses %s as a binding claim', (claim) => {
-      // ADR-009 §2 forbids keying on a self-asserted issuer; OID4VP §15.5–§15.6
-      // forbid keying on holder key material. #234 strips all four, so
-      // configuring one would silently never match — which is why this refuses
-      // at construction rather than failing quietly at run time.
-      expect(() => createAssertedLookupStrategy({ bindingClaims: [claim] })).toThrow(
-        InvalidConfigurationError
-      );
-    });
+    it.each(['iss', 'cnf', '_sd', '_sd_alg'])(
+      'refuses %s as a binding claim',
+      (claim) => {
+        // ADR-009 §2 forbids keying on a self-asserted issuer; OID4VP §15.5–§15.6
+        // forbid keying on holder key material. #234 strips all four, so
+        // configuring one would silently never match — which is why this refuses
+        // at construction rather than failing quietly at run time.
+        expect(() =>
+          createAssertedLookupStrategy({ bindingClaims: [claim] })
+        ).toThrow(InvalidConfigurationError);
+      }
+    );
 
     it('is insensitive to the ORDER the operator listed the claims in', async () => {
       // A config edit that reorders the list must not invalidate every stored
       // binding in the deployment.
-      const credential = await validatedFixtureCredential({ claims: ALICE_CLAIMS });
-      const forward = createAssertedLookupStrategy({ bindingClaims: BINDING_CLAIMS });
+      const credential = await validatedFixtureCredential({
+        claims: ALICE_CLAIMS,
+      });
+      const forward = createAssertedLookupStrategy({
+        bindingClaims: BINDING_CLAIMS,
+      });
       const reversed = createAssertedLookupStrategy({
         bindingClaims: [...BINDING_CLAIMS].reverse(),
       });
@@ -451,17 +564,24 @@ describe('createAssertedLookupStrategy (ADR-009 §1)', () => {
           [VICTIM]: [
             {
               userId: 'user-victim',
-              walletBinding: deriveWalletBinding(credential, [...BINDING_CLAIMS].sort()) as string,
+              walletBinding: deriveWalletBinding(
+                credential,
+                [...BINDING_CLAIMS].sort()
+              ) as string,
             },
           ],
         },
       });
 
-      await expect(forward.resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        forward.resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'user-victim',
       });
-      await expect(reversed.resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        reversed.resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'user-victim',
       });

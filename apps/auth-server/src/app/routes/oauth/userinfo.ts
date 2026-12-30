@@ -1,12 +1,21 @@
 import { addMappedClaims } from '@qauth-labs/shared-claim-mappers';
-import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidRequestError,
+  JWTInvalidError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
-import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
-import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
+import {
+  MIN_RESPONSE_TIME_MS,
+  OAUTH_FORM_BODY_LIMIT_BYTES,
+} from '../../constants';
+import {
+  accessTokenIssuedAt,
+  accountCredentialRefusal,
+} from '../../helpers/account-validity';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { resolveUserinfoEndpoint } from '../../helpers/discovery';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
@@ -18,7 +27,11 @@ import { requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { resolveMappedClaims } from '../../helpers/token-claims';
 import { inactiveSubjectError } from '../../helpers/token-subject';
-import { emitUserEvent, failureData, withEventReason } from '../../helpers/user-events';
+import {
+  emitUserEvent,
+  failureData,
+  withEventReason,
+} from '../../helpers/user-events';
 import { userinfoResponseSchema } from '../../schemas/oauth';
 
 /**
@@ -64,7 +77,8 @@ function isAddressedToUserinfo(
     return true;
   }
   return (
-    payload.clientId === systemClientId() && audiences.includes(API_FAMILY_AUDIENCES.developer)
+    payload.clientId === systemClientId() &&
+    audiences.includes(API_FAMILY_AUDIENCES.developer)
   );
 }
 
@@ -89,7 +103,8 @@ function hasUserSubject(payload: { sub: string; clientId?: string }): boolean {
  * What a caller is told about a token whose `iss` is not the request realm's:
  * the message the JWT verifier gives a token of an unexpected issuer.
  */
-const FOREIGN_ISSUER_DESCRIPTION = 'Invalid JWT token: unexpected "iss" claim value';
+const FOREIGN_ISSUER_DESCRIPTION =
+  'Invalid JWT token: unexpected "iss" claim value';
 
 /**
  * Shared userinfo handler for GET and POST (OIDC Core §5.3.1: the userinfo
@@ -101,7 +116,10 @@ const FOREIGN_ISSUER_DESCRIPTION = 'Invalid JWT token: unexpected "iss" claim va
  * issuer, expiry and revocation but no audience; this handler applies the
  * audience rule ({@link isAddressedToUserinfo}) for both methods.
  */
-async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest) {
+async function handleUserinfo(
+  fastify: FastifyInstance,
+  request: FastifyRequest
+) {
   const startTime = Date.now();
   let userId: string | null = null;
   let realmId: string | null = null;
@@ -110,7 +128,10 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     const payload = request.jwtPayload;
 
     if (!payload || !payload.sub) {
-      throw withEventReason(new JWTInvalidError('Missing JWT payload'), 'missing_token');
+      throw withEventReason(
+        new JWTInvalidError('Missing JWT payload'),
+        'missing_token'
+      );
     }
 
     const realm = requestRealm(request);
@@ -124,7 +145,10 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // The `iss` is readable in the token itself, so naming the mismatch tells
     // its holder nothing new.
     if (payload.iss !== realmIssuer(realm)) {
-      throw withEventReason(new JWTInvalidError(FOREIGN_ISSUER_DESCRIPTION), 'issuer_mismatch');
+      throw withEventReason(
+        new JWTInvalidError(FOREIGN_ISSUER_DESCRIPTION),
+        'issuer_mismatch'
+      );
     }
 
     // Audience before anything else: a token for another resource server is
@@ -135,7 +159,9 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     const userinfoEndpoint = resolveUserinfoEndpoint(realmIssuer(realm));
     if (!isAddressedToUserinfo(payload, userinfoEndpoint)) {
       throw withEventReason(
-        new JWTInvalidError('Access token audience does not include the userinfo endpoint'),
+        new JWTInvalidError(
+          'Access token audience does not include the userinfo endpoint'
+        ),
         'audience_mismatch'
       );
     }
@@ -147,7 +173,10 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
       throw withEventReason(inactiveSubjectError(), 'subject_not_a_user');
     }
 
-    const user = await fastify.repositories.users.findById(realm.id, payload.sub);
+    const user = await fastify.repositories.users.findById(
+      realm.id,
+      payload.sub
+    );
 
     // A subject that names no user — deleted since the token was minted, or a
     // user of another realm than the request's (#489) — is the same refusal:
@@ -165,7 +194,10 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // refuses to mint for the user (401, RFC 6750 §3.1 `invalid_token`). So
     // does a token minted before the account was last disabled, once it is
     // enabled again (#748).
-    const accountRefusal = accountCredentialRefusal(user, accessTokenIssuedAt(payload));
+    const accountRefusal = accountCredentialRefusal(
+      user,
+      accessTokenIssuedAt(payload)
+    );
     if (accountRefusal !== null) {
       throw withEventReason(inactiveSubjectError(), accountRefusal);
     }
@@ -174,8 +206,10 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // read once, for that check and for its token mappers (#703).
     const client =
       typeof payload.clientId === 'string' && payload.clientId.length > 0
-        ? ((await fastify.repositories.oauthClients.findByClientId(realm.id, payload.clientId)) ??
-          undefined)
+        ? ((await fastify.repositories.oauthClients.findByClientId(
+            realm.id,
+            payload.clientId
+          )) ?? undefined)
         : undefined;
     const clientRefusal = await tokenClientRefusal(
       fastify.repositories.oauthClients,
@@ -192,7 +226,9 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // require the `email` scope; `name` (a profile claim) requires
     // `profile`. Parsing the space-delimited `scope` claim into a set is the
     // same convention used across the token/authorize paths.
-    const grantedScopes = new Set((payload.scope ?? '').split(/\s+/).filter((s) => s.length > 0));
+    const grantedScopes = new Set(
+      (payload.scope ?? '').split(/\s+/).filter((s) => s.length > 0)
+    );
 
     const responseBody: {
       sub: string;
@@ -210,7 +246,10 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // §5.3.2 permits omission of unavailable claims. The resolver query
     // is skipped entirely when the scope was not granted; the same helper
     // applies the same rule at every token mint site.
-    Object.assign(responseBody, await resolveEmailClaimsForScopes(fastify, user, grantedScopes));
+    Object.assign(
+      responseBody,
+      await resolveEmailClaimsForScopes(fastify, user, grantedScopes)
+    );
 
     // OIDC Core §5.1 `name` — the end-user display name: the person's own, or
     // the first and last name an admin gave (#1094). Released only under the
@@ -311,10 +350,15 @@ async function resolveUserinfoTokenPreHandler(
 
   // RFC 6750 §2.2: the body method is valid ONLY for a form-encoded entity body.
   const contentType = String(request.headers['content-type'] ?? '');
-  const isFormEncoded = /^application\/x-www-form-urlencoded\b/i.test(contentType);
+  const isFormEncoded = /^application\/x-www-form-urlencoded\b/i.test(
+    contentType
+  );
   const body = request.body as { access_token?: unknown } | undefined;
   const bodyToken =
-    isFormEncoded && body && typeof body.access_token === 'string' && body.access_token.length > 0
+    isFormEncoded &&
+    body &&
+    typeof body.access_token === 'string' &&
+    body.access_token.length > 0
       ? body.access_token
       : undefined;
 
@@ -322,12 +366,16 @@ async function resolveUserinfoTokenPreHandler(
   // token supplied that way instead of falling back to it.
   const query = request.query as { access_token?: unknown } | undefined;
   if (query && query.access_token !== undefined) {
-    throw new InvalidRequestError('access token must not be passed as a query parameter');
+    throw new InvalidRequestError(
+      'access token must not be passed as a query parameter'
+    );
   }
 
   // RFC 6750 §2.2: more than one transmission method → invalid_request.
   if (headerToken && bodyToken) {
-    throw new InvalidRequestError('access token supplied by more than one method');
+    throw new InvalidRequestError(
+      'access token supplied by more than one method'
+    );
   }
 
   // Normalise the body token to a Bearer credential so the shared `requireJwt`

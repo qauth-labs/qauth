@@ -26,7 +26,9 @@ describe('SLH-DSA public keys as AKP JWKs (#1247)', () => {
   });
 
   it('never exports a private key', () => {
-    expect(() => exportPublicSlhDsaJwk(privateKey)).toThrow(/public SLH-DSA key/);
+    expect(() => exportPublicSlhDsaJwk(privateKey)).toThrow(
+      /public SLH-DSA key/
+    );
   });
 
   it('imports its own export, and the key verifies a signature', async () => {
@@ -42,13 +44,18 @@ describe('SLH-DSA public keys as AKP JWKs (#1247)', () => {
 
   it('goes through the operator allowlist', () => {
     expect(() =>
-      importPublicSlhDsaJwk(exportPublicSlhDsaJwk(publicKey), 'SLH-DSA-SHA2-128f', {
-        enabledSignatureAlgorithms: ['ES384', 'ML-DSA-87'],
-      })
+      importPublicSlhDsaJwk(
+        exportPublicSlhDsaJwk(publicKey),
+        'SLH-DSA-SHA2-128f',
+        {
+          enabledSignatureAlgorithms: ['ES384', 'ML-DSA-87'],
+        }
+      )
     ).toThrow(/not enabled/);
   });
 
-  const good = () => ({ ...exportPublicSlhDsaJwk(publicKey) }) as Record<string, unknown>;
+  const good = () =>
+    ({ ...exportPublicSlhDsaJwk(publicKey) }) as Record<string, unknown>;
   it.each([
     ['another kty', { kty: 'OKP' }],
     ['another alg', { alg: 'SLH-DSA-SHA2-128s' }],
@@ -56,7 +63,11 @@ describe('SLH-DSA public keys as AKP JWKs (#1247)', () => {
     ['an encryption use', { use: 'enc' }],
     [
       'a priv member',
-      { priv: backend.exportKey(backend.generateKeyPair({ extractable: true }).privateKey) },
+      {
+        priv: backend.exportKey(
+          backend.generateKeyPair({ extractable: true }).privateKey
+        ),
+      },
     ],
     ['a d member', { d: 'AA' }],
     ['no pub', { pub: undefined }],
@@ -65,18 +76,29 @@ describe('SLH-DSA public keys as AKP JWKs (#1247)', () => {
     ['a pub of 33 bytes', { pub: Buffer.alloc(33, 7).toString('base64url') }],
   ])('refuses a JWK with %s', (_, change) => {
     expect(() =>
-      importPublicSlhDsaJwk({ ...good(), ...change }, 'SLH-DSA-SHA2-128f', ENABLED)
+      importPublicSlhDsaJwk(
+        { ...good(), ...change },
+        'SLH-DSA-SHA2-128f',
+        ENABLED
+      )
     ).toThrow(CryptoVerificationError);
   });
 
   it('refuses a pub whose unused trailing bits are set (not canonical)', () => {
     const pub = good()['pub'] as string;
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const alphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     const last = alphabet.indexOf(pub.at(-1) ?? '');
     const alias = pub.slice(0, -1) + alphabet[last ^ 1];
-    expect(Buffer.from(alias, 'base64url').equals(Buffer.from(pub, 'base64url'))).toBe(true);
+    expect(
+      Buffer.from(alias, 'base64url').equals(Buffer.from(pub, 'base64url'))
+    ).toBe(true);
     expect(() =>
-      importPublicSlhDsaJwk({ ...good(), pub: alias }, 'SLH-DSA-SHA2-128f', ENABLED)
+      importPublicSlhDsaJwk(
+        { ...good(), pub: alias },
+        'SLH-DSA-SHA2-128f',
+        ENABLED
+      )
     ).toThrow(/canonical/);
   });
 });

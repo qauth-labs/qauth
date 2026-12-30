@@ -194,6 +194,7 @@ nodes:
     text: { key: Wallet.wait.checkHint }
     in: [waitingForScan, waitingForReturn]
     source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
+  # It sends CHECK only where no script runs. The script hides it and sends CHECK by itself, so no node does here.
   checkButton:
     type: action
     component: Button
@@ -201,7 +202,6 @@ nodes:
     intent: secondary
     name: { key: Wallet.wait.check }
     text: { key: Wallet.wait.check }
-    emits: CHECK
     in: [waitingForScan, waitingForReturn]
     source: apps/ceremony-app/src/screens/wallet/presentation-screen.tsx
   startAgainButton:

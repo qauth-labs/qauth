@@ -56,7 +56,11 @@ const USAGE =
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const fromLibrary = context.parentURL?.startsWith(LIBRARY_URL) === true;
-    if (fromLibrary && /^\.\.?\//.test(specifier) && !/\.[cm]?[jt]s$/.test(specifier)) {
+    if (
+      fromLibrary &&
+      /^\.\.?\//.test(specifier) &&
+      !/\.[cm]?[jt]s$/.test(specifier)
+    ) {
       return nextResolve(`${specifier}.ts`, context);
     }
     return nextResolve(specifier, context);
@@ -80,7 +84,8 @@ function parseArguments(argv) {
       options.help = true;
     } else if (argument === '--registry') {
       const value = argv[index + 1];
-      if (value === undefined || value.startsWith('--')) return '--registry needs a file';
+      if (value === undefined || value.startsWith('--'))
+        return '--registry needs a file';
       options.registry = value;
       index += 1;
     } else {
@@ -94,7 +99,8 @@ function parseArguments(argv) {
 function readItems(path, registry) {
   if (path === undefined) return registry;
   const items = JSON.parse(readFileSync(resolve(path), 'utf8'));
-  if (!Array.isArray(items)) throw new Error(`${path} does not hold a JSON array of items`);
+  if (!Array.isArray(items))
+    throw new Error(`${path} does not hold a JSON array of items`);
   return items;
 }
 
@@ -112,18 +118,25 @@ async function main(argv) {
   let stability;
   let items;
   try {
-    stability = await import(pathToFileURL(join(LIBRARY_SOURCE, 'index.ts')).href);
+    stability = await import(
+      pathToFileURL(join(LIBRARY_SOURCE, 'index.ts')).href
+    );
     items = readItems(options.registry, stability.EXPERIMENTAL_ITEMS);
   } catch (error) {
-    process.stderr.write(`experimental-status: cannot read the registry: ${error.message}\n`);
+    process.stderr.write(
+      `experimental-status: cannot read the registry: ${error.message}\n`
+    );
     return EXIT_INPUT;
   }
 
   // A proposed registry is JSON, so check its shape before reading it as items.
   const shape = stability.registryShapeProblems(items);
   if (shape.length > 0) {
-    for (const problem of shape) process.stderr.write(`experimental-status: ${problem}\n`);
-    process.stderr.write('experimental-status: the registry does not have the shape of one\n');
+    for (const problem of shape)
+      process.stderr.write(`experimental-status: ${problem}\n`);
+    process.stderr.write(
+      'experimental-status: the registry does not have the shape of one\n'
+    );
     return EXIT_INPUT;
   }
 
@@ -143,7 +156,8 @@ async function main(argv) {
 
   const failures = stability.stableCheckFailures(items, pathExists);
   if (failures.length > 0) {
-    for (const failure of failures) process.stderr.write(`experimental-status: ${failure}\n`);
+    for (const failure of failures)
+      process.stderr.write(`experimental-status: ${failure}\n`);
     process.stderr.write(
       `experimental-status: --check-stable failed with ${failures.length} problem(s)\n`
     );

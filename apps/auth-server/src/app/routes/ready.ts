@@ -4,8 +4,15 @@ import { z } from 'zod';
 
 import { env } from '../../config/env';
 import { describeProblem } from '../api-conventions/error-classes';
-import { PROBLEM_MEDIA_TYPE, problemResponses } from '../api-conventions/problem';
-import { noStore, probeRateLimitHook, serviceRolesSchema } from '../helpers/probe-routes';
+import {
+  PROBLEM_MEDIA_TYPE,
+  problemResponses,
+} from '../api-conventions/problem';
+import {
+  noStore,
+  probeRateLimitHook,
+  serviceRolesSchema,
+} from '../helpers/probe-routes';
 
 /** One check's result. */
 const checkResultSchema = z
@@ -77,12 +84,16 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       const report = await fastify.readiness.run();
       if (report.ready) {
-        return noStore(reply).status(200).send({ status: 'ok', roles, checks: report.checks });
+        return noStore(reply)
+          .status(200)
+          .send({ status: 'ok', roles, checks: report.checks });
       }
       const failed = Object.entries(report.checks)
         .filter(([, result]) => result.status === 'fail')
         .map(([name]) => name);
-      const { type, title, status, code } = describeProblem('service_unavailable');
+      const { type, title, status, code } = describeProblem(
+        'service_unavailable'
+      );
       return noStore(reply)
         .status(status)
         .type(PROBLEM_MEDIA_TYPE)

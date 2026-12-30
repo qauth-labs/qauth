@@ -72,7 +72,8 @@ const NO_URI_PREFIXES: readonly string[] = Object.freeze([]);
  * passed whole would anchor one issuer and quietly refuse the other two — a
  * trust decision the operator wrote and the server did not apply.
  */
-const PEM_CERTIFICATE_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
+const PEM_CERTIFICATE_BLOCK =
+  /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
 
 /** Split a PEM bundle into its individual `CERTIFICATE` blocks. */
 function splitCertificateBundle(bundle: string): readonly string[] {
@@ -169,12 +170,20 @@ function parseStatusListAnchorFile(
   raw: string | undefined,
   ctx: z.RefinementCtx
 ): readonly string[] {
-  const contents = readConfiguredFile(raw, 'OID4VP_STATUS_LIST_TRUST_ANCHORS_PATH', ctx);
+  const contents = readConfiguredFile(
+    raw,
+    'OID4VP_STATUS_LIST_TRUST_ANCHORS_PATH',
+    ctx
+  );
 
   if (contents === undefined) return NO_ANCHOR_PEMS;
   if (contents === z.NEVER) return z.NEVER;
 
-  return parseCertificateBundle(contents, 'OID4VP_STATUS_LIST_TRUST_ANCHORS_PATH', ctx);
+  return parseCertificateBundle(
+    contents,
+    'OID4VP_STATUS_LIST_TRUST_ANCHORS_PATH',
+    ctx
+  );
 }
 
 /** No certificates — the value of an unset verifier chain or anchor variable. */
@@ -213,8 +222,15 @@ function parseInlineVerifierKey(raw: string | undefined): string | undefined {
 }
 
 /** Read the verifier signing key NAMED BY A PATH; blank and unset yield none. */
-function parseVerifierKeyFile(raw: string | undefined, ctx: z.RefinementCtx): string | undefined {
-  const contents = readConfiguredFile(raw, 'OID4VP_VERIFIER_SIGNING_KEY_PATH', ctx);
+function parseVerifierKeyFile(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): string | undefined {
+  const contents = readConfiguredFile(
+    raw,
+    'OID4VP_VERIFIER_SIGNING_KEY_PATH',
+    ctx
+  );
 
   if (contents === undefined) return undefined;
   if (contents === z.NEVER) return z.NEVER;
@@ -227,7 +243,8 @@ function parseVerifierKeyFile(raw: string | undefined, ctx: z.RefinementCtx): st
 const statusListUriPrefixSchema = z
   .url({
     protocol: /^https$/,
-    error: 'Each OID4VP_STATUS_LIST_URI_ALLOWLIST entry must be an absolute https:// URL',
+    error:
+      'Each OID4VP_STATUS_LIST_URI_ALLOWLIST entry must be an absolute https:// URL',
   })
   .max(MAX_STATUS_LIST_URI_LENGTH);
 
@@ -255,7 +272,8 @@ function parseStatusListUriAllowlist(
   if (entries.length === 0) {
     ctx.addIssue({
       code: 'custom',
-      message: 'OID4VP_STATUS_LIST_URI_ALLOWLIST must list at least one non-empty https:// prefix',
+      message:
+        'OID4VP_STATUS_LIST_URI_ALLOWLIST must list at least one non-empty https:// prefix',
     });
     return z.NEVER;
   }
@@ -286,7 +304,11 @@ function parseStatusListUriAllowlist(
 const MAX_STATUS_LIST_SIGNERS = 64;
 
 /** Keys that address `Object.prototype` rather than a URI prefix. */
-const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const PROTOTYPE_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * Parse `OID4VP_STATUS_LIST_SIGNERS`: a JSON object mapping a status list URI
@@ -315,7 +337,11 @@ function parseStatusListSigners(
     return z.NEVER;
   }
 
-  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+  if (
+    decoded === null ||
+    typeof decoded !== 'object' ||
+    Array.isArray(decoded)
+  ) {
     ctx.addIssue({ code: 'custom', message: shape });
     return z.NEVER;
   }
@@ -329,9 +355,16 @@ function parseStatusListSigners(
     return z.NEVER;
   }
 
-  const signers: Record<string, string> = Object.create(null) as Record<string, string>;
+  const signers: Record<string, string> = Object.create(null) as Record<
+    string,
+    string
+  >;
   for (const [prefix, signer] of entries) {
-    if (PROTOTYPE_KEYS.has(prefix) || typeof signer !== 'string' || signer.trim() === '') {
+    if (
+      PROTOTYPE_KEYS.has(prefix) ||
+      typeof signer !== 'string' ||
+      signer.trim() === ''
+    ) {
       ctx.addIssue({ code: 'custom', message: shape });
       return z.NEVER;
     }
@@ -408,7 +441,9 @@ export function resolveVerifierSigningKeyPem(
     'OID4VP_VERIFIER_SIGNING_KEY' | 'OID4VP_VERIFIER_SIGNING_KEY_PATH'
   >
 ): string | undefined {
-  return env.OID4VP_VERIFIER_SIGNING_KEY_PATH ?? env.OID4VP_VERIFIER_SIGNING_KEY;
+  return (
+    env.OID4VP_VERIFIER_SIGNING_KEY_PATH ?? env.OID4VP_VERIFIER_SIGNING_KEY
+  );
 }
 
 /**
@@ -427,7 +462,8 @@ export function resolveVerifierSigningKeyPem(
 export function resolveVerifierCertificateChainPems(
   env: Pick<
     VerifierSigningEnvLike,
-    'OID4VP_VERIFIER_CERTIFICATE_CHAIN' | 'OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH'
+    | 'OID4VP_VERIFIER_CERTIFICATE_CHAIN'
+    | 'OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH'
   >
 ): readonly string[] {
   return env.OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH.length > 0
@@ -576,7 +612,8 @@ export const federationEnvSchema = z.object({
    * neither of them fails when a profile is added; that auth-server test does.
    */
   OID4VP_VERIFIER_PROFILE: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.enum(['oid4vp-1.0-base', 'haip-1.0']).optional()
   ),
 
@@ -601,7 +638,8 @@ export const federationEnvSchema = z.object({
    * makes a value ACCEPTABLE is the issuer trust decision, not its syntax.
    */
   OID4VP_REQUESTED_VCT: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       .max(2048)
@@ -614,7 +652,8 @@ export const federationEnvSchema = z.object({
         )
       )
       .refine((values) => values.length > 0, {
-        message: 'OID4VP_REQUESTED_VCT must list at least one non-empty vct value',
+        message:
+          'OID4VP_REQUESTED_VCT must list at least one non-empty vct value',
       })
       .refine((values) => values.every((entry) => !/\s/.test(entry)), {
         message: 'OID4VP_REQUESTED_VCT entries must not contain whitespace',
@@ -654,7 +693,8 @@ export const federationEnvSchema = z.object({
    * `src/config/env.test.ts`.
    */
   OID4VP_SUBJECT_RESOLUTION: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .enum([
         'asserted-lookup',
@@ -689,7 +729,8 @@ export const federationEnvSchema = z.object({
    * never be named (ADR-009 §2 and OID4VP 1.0 §15.5–§15.6).
    */
   OID4VP_SUBJECT_BINDING_CLAIMS: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       .max(2048)
@@ -702,10 +743,12 @@ export const federationEnvSchema = z.object({
         )
       )
       .refine((values) => values.length > 0, {
-        message: 'OID4VP_SUBJECT_BINDING_CLAIMS must list at least one non-empty claim name',
+        message:
+          'OID4VP_SUBJECT_BINDING_CLAIMS must list at least one non-empty claim name',
       })
       .refine((values) => values.every((entry) => !/\s/.test(entry)), {
-        message: 'OID4VP_SUBJECT_BINDING_CLAIMS entries must not contain whitespace',
+        message:
+          'OID4VP_SUBJECT_BINDING_CLAIMS entries must not contain whitespace',
       })
       .optional()
   ),
@@ -721,7 +764,8 @@ export const federationEnvSchema = z.object({
    * `federationEnvSchema` its `.shape` (see the module JSDoc).
    */
   OID4VP_SUBJECT_CLAIM: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       .max(256)
@@ -751,7 +795,8 @@ export const federationEnvSchema = z.object({
    * reduction `ValidatedIssuer` applies to the identity being matched.
    */
   OID4VP_SUBJECT_CLAIM_ISSUERS: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       .max(4096)
@@ -764,7 +809,8 @@ export const federationEnvSchema = z.object({
         )
       )
       .refine((values) => values.length > 0, {
-        message: 'OID4VP_SUBJECT_CLAIM_ISSUERS must list at least one non-empty issuer identifier',
+        message:
+          'OID4VP_SUBJECT_CLAIM_ISSUERS must list at least one non-empty issuer identifier',
       })
       .optional()
   ),
@@ -791,7 +837,8 @@ export const federationEnvSchema = z.object({
    * `server-federation`'s `assertEmailVerifyingIssuersUsable`.
    */
   OID4VP_EMAIL_VERIFYING_ISSUERS: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       .max(4096)
@@ -1014,7 +1061,12 @@ export const federationEnvSchema = z.object({
    * and decides alone. The default, two days, leaves an issuer that signs its
    * list once a day room to be late.
    */
-  OID4VP_STATUS_LIST_MAX_AGE: z.coerce.number().int().min(60).max(31_536_000).default(172_800),
+  OID4VP_STATUS_LIST_MAX_AGE: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(31_536_000)
+    .default(172_800),
 
   /**
    * `OID4VP_VERIFIER_SIGNING_KEY` (#377) — the ES256 private key QAuth signs an
@@ -1160,7 +1212,10 @@ export const federationEnvSchema = z.object({
     )
     .optional()
     .transform(
-      parseInlineVerifierCertificates('OID4VP_VERIFIER_TRUST_ANCHORS', MAX_VERIFIER_TRUST_ANCHORS)
+      parseInlineVerifierCertificates(
+        'OID4VP_VERIFIER_TRUST_ANCHORS',
+        MAX_VERIFIER_TRUST_ANCHORS
+      )
     ),
 
   /**
@@ -1175,7 +1230,10 @@ export const federationEnvSchema = z.object({
     .max(MAX_STATUS_LIST_ANCHOR_PATH_LENGTH)
     .optional()
     .transform(
-      parseVerifierCertificateFile('OID4VP_VERIFIER_TRUST_ANCHORS_PATH', MAX_VERIFIER_TRUST_ANCHORS)
+      parseVerifierCertificateFile(
+        'OID4VP_VERIFIER_TRUST_ANCHORS_PATH',
+        MAX_VERIFIER_TRUST_ANCHORS
+      )
     ),
 
   /**
@@ -1213,7 +1271,8 @@ export const federationEnvSchema = z.object({
    * sign-ins in progress at the moment of the change, and nothing else.
    */
   OID4VP_RESPONSE_KEY_SECRET: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       // A 32-byte key is 44 base64 characters; anything materially longer is

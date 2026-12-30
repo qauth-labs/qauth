@@ -29,15 +29,25 @@ const METHODS = {
 
 describe('the passkeys the page reads', () => {
   it('keeps what the contract states, and only what the page shows', () => {
-    expect(passkeysOf({ items: [{ ...PASSKEY, extra: 'x' }], nextCursor: null }, METHODS)).toEqual({
+    expect(
+      passkeysOf(
+        { items: [{ ...PASSKEY, extra: 'x' }], nextCursor: null },
+        METHODS
+      )
+    ).toEqual({
       items: [PASSKEY],
       more: false,
       available: true,
       passwordSet: true,
     });
-    expect(passkeysOf({ items: [], nextCursor: 'next' }, METHODS)?.more).toBe(true);
+    expect(passkeysOf({ items: [], nextCursor: 'next' }, METHODS)?.more).toBe(
+      true
+    );
     const unknownMaker = { ...PASSKEY, provider: undefined };
-    expect(passkeyOf(unknownMaker)).toEqual({ ...PASSKEY, provider: undefined });
+    expect(passkeyOf(unknownMaker)).toEqual({
+      ...PASSKEY,
+      provider: undefined,
+    });
     expect(passkeyOf(unknownMaker)).not.toHaveProperty('provider');
   });
 
@@ -52,18 +62,28 @@ describe('the passkeys the page reads', () => {
       { ...PASSKEY, lastUsedAt: undefined },
     ]) {
       expect(passkeyOf(passkey)).toBeUndefined();
-      expect(passkeysOf({ items: [passkey], nextCursor: null }, METHODS)).toBeUndefined();
+      expect(
+        passkeysOf({ items: [passkey], nextCursor: null }, METHODS)
+      ).toBeUndefined();
     }
-    expect(passkeysOf({ items: [PASSKEY], nextCursor: 1 }, METHODS)).toBeUndefined();
-    expect(passkeysOf({ items: [PASSKEY], nextCursor: null }, {})).toBeUndefined();
     expect(
-      passkeysOf({ items: Array.from({ length: 101 }, () => PASSKEY), nextCursor: null }, METHODS)
+      passkeysOf({ items: [PASSKEY], nextCursor: 1 }, METHODS)
+    ).toBeUndefined();
+    expect(
+      passkeysOf({ items: [PASSKEY], nextCursor: null }, {})
+    ).toBeUndefined();
+    expect(
+      passkeysOf(
+        { items: Array.from({ length: 101 }, () => PASSKEY), nextCursor: null },
+        METHODS
+      )
     ).toBeUndefined();
   });
 
   it('has previews the page can read', () => {
     for (const preview of Object.values(PASSKEYS_PREVIEWS)) {
-      for (const passkey of preview.items) expect(passkeyOf(passkey)).toEqual(passkey);
+      for (const passkey of preview.items)
+        expect(passkeyOf(passkey)).toEqual(passkey);
     }
   });
 });
@@ -94,25 +114,41 @@ describe('the names the page sends', () => {
 
 describe('the inputs of the page’s actions', () => {
   it('take a passkey’s id, and a rename its name, and nothing else', () => {
-    expect(passkeyRenameInputOf({ passkeyId: PASSKEY.id, nickname: ' Laptop ' })).toEqual({
+    expect(
+      passkeyRenameInputOf({ passkeyId: PASSKEY.id, nickname: ' Laptop ' })
+    ).toEqual({
       passkeyId: PASSKEY.id,
       nickname: 'Laptop',
     });
-    expect(passkeyRemoveInputOf({ passkeyId: PASSKEY.id })).toEqual({ passkeyId: PASSKEY.id });
+    expect(passkeyRemoveInputOf({ passkeyId: PASSKEY.id })).toEqual({
+      passkeyId: PASSKEY.id,
+    });
     expect(passkeyRenameInputOf({ passkeyId: PASSKEY.id })).toBeUndefined();
-    expect(passkeyRenameInputOf({ passkeyId: '..', nickname: 'Laptop' })).toBeUndefined();
-    expect(passkeyRemoveInputOf({ passkeyId: PASSKEY.id, nickname: 'x' })).toBeUndefined();
-    expect(passkeyRemoveInputOf({ passkeyId: PASSKEY.id.toUpperCase() })).toBeUndefined();
+    expect(
+      passkeyRenameInputOf({ passkeyId: '..', nickname: 'Laptop' })
+    ).toBeUndefined();
+    expect(
+      passkeyRemoveInputOf({ passkeyId: PASSKEY.id, nickname: 'x' })
+    ).toBeUndefined();
+    expect(
+      passkeyRemoveInputOf({ passkeyId: PASSKEY.id.toUpperCase() })
+    ).toBeUndefined();
     expect(passkeyRemoveInputOf([PASSKEY.id])).toBeUndefined();
   });
 
   it('read the add action’s kept data back, and nothing else', () => {
-    expect(passkeySetUpStartOf({ known: [PASSKEY.id], firstFactor: false })).toEqual({
+    expect(
+      passkeySetUpStartOf({ known: [PASSKEY.id], firstFactor: false })
+    ).toEqual({
       known: [PASSKEY.id],
       firstFactor: false,
     });
-    expect(passkeySetUpStartOf({ known: ['x'], firstFactor: false })).toBeUndefined();
-    expect(passkeySetUpStartOf({ known: [], firstFactor: 'yes' })).toBeUndefined();
+    expect(
+      passkeySetUpStartOf({ known: ['x'], firstFactor: false })
+    ).toBeUndefined();
+    expect(
+      passkeySetUpStartOf({ known: [], firstFactor: 'yes' })
+    ).toBeUndefined();
     expect(passkeySetUpStartOf(null)).toBeUndefined();
   });
 });

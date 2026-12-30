@@ -47,9 +47,13 @@ describe('migration 0073 (the assertion client of a realm plugin state)', () => 
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0072', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0072_new_factor_window');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0072_new_factor_window'
+    );
   });
 
   it('adds three nullable columns with no default, and touches no row', () => {
@@ -58,16 +62,21 @@ describe('migration 0073 (the assertion client of a realm plugin state)', () => 
       'ALTER TABLE "realm_auth_method_plugins" ADD COLUMN "assertion_issuer" varchar(255);',
       'ALTER TABLE "realm_auth_method_plugins" ADD COLUMN "assertion_algorithm" varchar(16);',
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
     // A NOT NULL column would need a value for every existing row; the CHECKs
     // below name `IS NOT NULL` only as a condition.
-    for (const statement of statements.slice(0, 3)) expect(statement).not.toContain('NOT NULL');
+    for (const statement of statements.slice(0, 3))
+      expect(statement).not.toContain('NOT NULL');
   });
 
   it('adds the CHECKs the schema declares, each of which a NULL row passes', () => {
     const names = statements
       .slice(3)
-      .map((statement) => /ADD CONSTRAINT "([a-z_]+)" CHECK/.exec(statement)?.[1]);
+      .map(
+        (statement) => /ADD CONSTRAINT "([a-z_]+)" CHECK/.exec(statement)?.[1]
+      );
     expect(names).toEqual([
       'realm_auth_method_plugins_assertion_client_pair',
       'realm_auth_method_plugins_assertion_issuer_client',
@@ -75,13 +84,19 @@ describe('migration 0073 (the assertion client of a realm plugin state)', () => 
       'realm_auth_method_plugins_assertion_issuer_form',
       'realm_auth_method_plugins_assertion_algorithm_form',
     ]);
-    const declared = getTableConfig(realmAuthMethodPlugins).checks.map((check) => check.name);
+    const declared = getTableConfig(realmAuthMethodPlugins).checks.map(
+      (check) => check.name
+    );
     for (const name of names) expect(declared).toContain(name);
   });
 
   it('declares the columns nullable in the schema', () => {
     const columns = getTableConfig(realmAuthMethodPlugins).columns;
-    for (const name of ['assertion_client_id', 'assertion_issuer', 'assertion_algorithm']) {
+    for (const name of [
+      'assertion_client_id',
+      'assertion_issuer',
+      'assertion_algorithm',
+    ]) {
       const column = columns.find((candidate) => candidate.name === name);
       expect(column?.notNull).toBe(false);
       expect(column?.hasDefault).toBe(false);

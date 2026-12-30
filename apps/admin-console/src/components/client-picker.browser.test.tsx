@@ -47,16 +47,26 @@ function Picker() {
     twoAdmin: false,
     eligibleApprovers: 1,
     changes: [
-      { path: 'clients', class: 'security', direction: 'loosening', before: [], after: picked },
+      {
+        path: 'clients',
+        class: 'security',
+        direction: 'loosening',
+        before: [],
+        after: picked,
+      },
     ],
   } as never);
   return (
     <>
       <ClientPicker choices={CHOICES} picked={picked} onChange={setPicked} />
       <output aria-label="scope review">
-        {JSON.stringify(reviewed.find((field) => field.path === 'clients')?.after)}
+        {JSON.stringify(
+          reviewed.find((field) => field.path === 'clients')?.after
+        )}
       </output>
-      <output aria-label="server review">{JSON.stringify(changed.changes[0]?.after)}</output>
+      <output aria-label="server review">
+        {JSON.stringify(changed.changes[0]?.after)}
+      </output>
     </>
   );
 }
@@ -70,24 +80,37 @@ const Harness = () => (
 describe('the client picker', () => {
   it('marks a client that registered itself, whatever its name, up to the review', async () => {
     await render(<Harness />);
-    const found = page.getByRole('list', { name: en.t('admin.scopes.picker.found') });
+    const found = page.getByRole('list', {
+      name: en.t('admin.scopes.picker.found'),
+    });
     const rows = found.getByRole('listitem');
     await expect.element(rows.nth(1).getByText(NOTE)).toBeVisible();
     await expect.element(rows.nth(0).getByText(NOTE)).not.toBeInTheDocument();
 
     for (const client of ['billing-portal', 'b7c1e0']) {
       await userEvent.click(
-        page.getByRole('button', { name: en.t('admin.scopes.picker.add-label', { client }) })
+        page.getByRole('button', {
+          name: en.t('admin.scopes.picker.add-label', { client }),
+        })
       );
     }
 
-    const picked = page.getByRole('list', { name: en.t('admin.scopes.picker.picked') });
+    const picked = page.getByRole('list', {
+      name: en.t('admin.scopes.picker.picked'),
+    });
     await expect.element(picked.getByText(NOTE)).toBeVisible();
     const review = JSON.stringify([
       'billing-portal',
-      en.t('admin.scopes.client-unverified', { client: 'b7c1e0', origin: 'self' }),
+      en.t('admin.scopes.client-unverified', {
+        client: 'b7c1e0',
+        origin: 'self',
+      }),
     ]);
-    await expect.element(page.getByLabelText('scope review')).toHaveTextContent(review);
-    await expect.element(page.getByLabelText('server review')).toHaveTextContent(review);
+    await expect
+      .element(page.getByLabelText('scope review'))
+      .toHaveTextContent(review);
+    await expect
+      .element(page.getByLabelText('server review'))
+      .toHaveTextContent(review);
   });
 });

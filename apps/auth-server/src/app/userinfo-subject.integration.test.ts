@@ -84,7 +84,8 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
   async function withDeployment<T>(
     body: (app: FastifyInstance, log: readonly LogLine[]) => Promise<T>
   ): Promise<T> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     const log: LogLine[] = [];
     let booted: BootedAuthServer | undefined;
     try {
@@ -154,7 +155,9 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
   async function userinfoThreeWays(
     app: FastifyInstance,
     accessToken: string
-  ): Promise<Record<'get' | 'postHeader' | 'postBody', LightMyRequestResponse>> {
+  ): Promise<
+    Record<'get' | 'postHeader' | 'postBody', LightMyRequestResponse>
+  > {
     const get = await app.inject({
       method: 'GET',
       url: '/oauth/userinfo',
@@ -187,7 +190,9 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
   function expectNoDatabaseError(log: readonly LogLine[]): void {
     expect(log.filter((line) => line.level >= PINO_ERROR_LEVEL)).toEqual([]);
     const text = log.map((line) => JSON.stringify(line)).join('\n');
-    expect(text).not.toMatch(/22P02|23503|invalid input syntax for type uuid|foreign key/i);
+    expect(text).not.toMatch(
+      /22P02|23503|invalid input syntax for type uuid|foreign key/i
+    );
   }
 
   /** The failure events userinfo recorded, oldest first. */
@@ -223,7 +228,10 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
       for (const event of events) {
         expect(event.subject_id).toBeNull();
         expect(event.client_id).toBe(clientId);
-        expect(event.data).toEqual({ error: 'invalid_token', reason: 'subject_not_a_user' });
+        expect(event.data).toEqual({
+          error: 'invalid_token',
+          reason: 'subject_not_a_user',
+        });
       }
     });
   }, 120_000);
@@ -253,7 +261,11 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
       // endpoint as an RFC 8707 resource. The subject is still no user.
       const clientId = 'userinfo-audience-service';
       await seedMachineClient(app, clientId, [USERINFO_ENDPOINT]);
-      const token = await clientCredentialsToken(app, clientId, USERINFO_ENDPOINT);
+      const token = await clientCredentialsToken(
+        app,
+        clientId,
+        USERINFO_ENDPOINT
+      );
 
       const { get, postHeader, postBody } = await userinfoThreeWays(app, token);
 
@@ -271,11 +283,18 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
       const jar = await signInWithPassword(app, email);
       const accessToken = await codeFlowAccessToken(app, jar, userId);
 
-      const { get, postHeader, postBody } = await userinfoThreeWays(app, accessToken);
+      const { get, postHeader, postBody } = await userinfoThreeWays(
+        app,
+        accessToken
+      );
 
       for (const response of [get, postHeader, postBody]) {
         expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual({ sub: userId, email, email_verified: true });
+        expect(response.json()).toEqual({
+          sub: userId,
+          email,
+          email_verified: true,
+        });
       }
       expectNoDatabaseError(log);
       expect(await userinfoFailureEvents(app)).toEqual([]);
@@ -295,7 +314,10 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
 
       await app.dbPool.query('DELETE FROM users WHERE id = $1', [userId]);
 
-      const { get, postHeader, postBody } = await userinfoThreeWays(app, accessToken);
+      const { get, postHeader, postBody } = await userinfoThreeWays(
+        app,
+        accessToken
+      );
 
       expectInvalidToken(get);
       expectInvalidToken(postHeader);
@@ -305,7 +327,10 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
       expect(events).toHaveLength(3);
       for (const event of events) {
         expect(event.subject_id).toBeNull();
-        expect(event.data).toEqual({ error: 'invalid_token', reason: 'subject_not_a_user' });
+        expect(event.data).toEqual({
+          error: 'invalid_token',
+          reason: 'subject_not_a_user',
+        });
       }
     });
   }, 120_000);
@@ -333,7 +358,12 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm, userId, client.id, OIDC_SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm,
+      userId,
+      client.id,
+      OIDC_SCOPES
+    );
 
     const pkce = pkcePair();
     const authorize = await app.inject({
@@ -351,9 +381,11 @@ describe('userinfo refuses a token whose subject is not a user (real containers)
     });
     expect(authorize.statusCode).toBe(302);
     const location = authorize.headers['location'];
-    if (typeof location !== 'string') throw new Error('authorize did not redirect');
+    if (typeof location !== 'string')
+      throw new Error('authorize did not redirect');
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
 
     const token = await app.inject({
       method: 'POST',

@@ -27,8 +27,12 @@ describe('normaliseVerifiedDomain (#593)', () => {
   });
 
   it('writes an internationalised name in its xn-- form', () => {
-    expect(normaliseVerifiedDomain('bücher.example')).toBe('xn--bcher-kva.example');
-    expect(normaliseVerifiedDomain('xn--bcher-kva.example')).toBe('xn--bcher-kva.example');
+    expect(normaliseVerifiedDomain('bücher.example')).toBe(
+      'xn--bcher-kva.example'
+    );
+    expect(normaliseVerifiedDomain('xn--bcher-kva.example')).toBe(
+      'xn--bcher-kva.example'
+    );
   });
 
   it('refuses an IP address', () => {

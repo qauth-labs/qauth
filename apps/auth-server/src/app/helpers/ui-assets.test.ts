@@ -43,7 +43,9 @@ describe('the /ui pages’ asset set (#472)', () => {
     expect(UI_STYLESHEET_URL).toBe(`/assets/ui/${name}`);
     expect(name).toBe(`qauth-${hashOf(Buffer.from(stylesheet(), 'utf8'))}.css`);
     expect(uiAsset(name)?.contentType).toBe('text/css; charset=utf-8');
-    expect(uiStylesheetLink().value).toBe(`<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`);
+    expect(uiStylesheetLink().value).toBe(
+      `<link rel="stylesheet" href="${UI_STYLESHEET_URL}" />`
+    );
   });
 
   it('serves each font as woff2 under a name that carries the hash of its bytes', () => {
@@ -70,7 +72,11 @@ describe('the /ui pages’ asset set (#472)', () => {
 
   it('loads the design system’s three faces, with their subsets, and no italic', () => {
     const css = stylesheet();
-    for (const family of ['DM Sans Variable', 'Instrument Serif', 'JetBrains Mono Variable']) {
+    for (const family of [
+      'DM Sans Variable',
+      'Instrument Serif',
+      'JetBrains Mono Variable',
+    ]) {
       expect(css, family).toContain(`font-family: '${family}';`);
     }
     expect(css).toMatch(/unicode-range: U\+0000-00FF/);
@@ -89,12 +95,14 @@ describe('the /ui pages’ asset set (#472)', () => {
     expect(pages).toBeGreaterThan(base);
   });
 
-  it.each(['qauth-00000000.css', 'dm-sans-latin-wght-normal.woff2', '../package.json', ''])(
-    'has no file named %j',
-    (name) => {
-      expect(uiAsset(name)).toBeUndefined();
-    }
-  );
+  it.each([
+    'qauth-00000000.css',
+    'dm-sans-latin-wght-normal.woff2',
+    '../package.json',
+    '',
+  ])('has no file named %j', (name) => {
+    expect(uiAsset(name)).toBeUndefined();
+  });
 
   it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
     'has no file for the object key %s',
@@ -131,9 +139,9 @@ function inlineStyles(source: string): string[] {
   // Every <style> element carrying a nonce, whatever its other attributes and their order, so a
   // page cannot slip a block past the guard by writing `<style id="x" nonce="…">`. A block without
   // a nonce never applies under the pages' CSP; prose that names `<style>` is not read.
-  return [...source.matchAll(/<style\b[^>]*\bnonce=[^>]*>([\s\S]*?)<\/style>/gi)].map(([, css]) =>
-    defined(css)
-  );
+  return [
+    ...source.matchAll(/<style\b[^>]*\bnonce=[^>]*>([\s\S]*?)<\/style>/gi),
+  ].map(([, css]) => defined(css));
 }
 
 /** The app's non-test sources. */
@@ -141,7 +149,9 @@ function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sources(path);
-    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [path] : [];
+    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
+      ? [path]
+      : [];
   });
 }
 
@@ -182,7 +192,9 @@ describe('no page draws a colour of its own (#472)', () => {
   });
 
   it('keeps the shared rules on tokens, but for the QR code box’s white', () => {
-    const literals = [...UI_PAGE_CSS.matchAll(LITERAL_STYLE)].map(([literal]) => literal);
+    const literals = [...UI_PAGE_CSS.matchAll(LITERAL_STYLE)].map(
+      ([literal]) => literal
+    );
     expect(literals).toEqual(['#fff']);
     expect(UI_PAGE_CSS).toMatch(/\.qr \{[^}]*background-color: #fff;/);
   });

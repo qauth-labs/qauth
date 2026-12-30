@@ -26,7 +26,11 @@ export function run(
   { cwd, env, timeoutMs = 120_000 }: RunOptions
 ): Promise<CommandResult> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let late = false;
@@ -45,7 +49,9 @@ export function run(
       });
     };
     child.on('error', (error) => end(127, error.message));
-    child.on('close', (code) => end(code ?? 1, late ? `\nstopped after ${timeoutMs} ms` : ''));
+    child.on('close', (code) =>
+      end(code ?? 1, late ? `\nstopped after ${timeoutMs} ms` : '')
+    );
   });
 }
 
@@ -113,7 +119,10 @@ export class Checkout {
   readonly directory: string;
   private readonly env: Readonly<Record<string, string | undefined>>;
 
-  private constructor(directory: string, env: Readonly<Record<string, string | undefined>>) {
+  private constructor(
+    directory: string,
+    env: Readonly<Record<string, string | undefined>>
+  ) {
     this.directory = directory;
     this.env = env;
   }
@@ -121,7 +130,9 @@ export class Checkout {
   static async create(): Promise<Checkout> {
     const directory = await mkdtemp(join(tmpdir(), 'qauth-consoles-e2e-'));
     const env = {
-      ...Object.fromEntries(SHELL_VARIABLES.map((name) => [name, process.env[name]])),
+      ...Object.fromEntries(
+        SHELL_VARIABLES.map((name) => [name, process.env[name]])
+      ),
       COMPOSE_PROJECT_NAME: PROJECT,
     };
     const copied = await run(
@@ -136,7 +147,8 @@ export class Checkout {
       ],
       { cwd: WORKSPACE_ROOT, env }
     );
-    if (copied.code !== 0) throw new Error(`the checkout was not copied: ${copied.stderr}`);
+    if (copied.code !== 0)
+      throw new Error(`the checkout was not copied: ${copied.stderr}`);
     return new Checkout(directory, env);
   }
 
@@ -164,7 +176,9 @@ export class Checkout {
       env: { ...this.env, ...variables },
     });
     if (result.code !== 0) {
-      throw new Error(`docker compose ${args.join(' ')} failed (${result.code}): ${result.stderr}`);
+      throw new Error(
+        `docker compose ${args.join(' ')} failed (${result.code}): ${result.stderr}`
+      );
     }
     return result.stdout;
   }
@@ -177,15 +191,26 @@ export class Checkout {
   async config(envFile: string): Promise<ComposeConfig> {
     const passwords = { DB_PASSWORD: 'not-used', REDIS_PASSWORD: 'not-used' };
     return JSON.parse(
-      await this.composeWith(passwords, '--env-file', envFile, 'config', '--format', 'json')
+      await this.composeWith(
+        passwords,
+        '--env-file',
+        envFile,
+        'config',
+        '--format',
+        'json'
+      )
     );
   }
 
   /** The project's running containers. */
   async containers(): Promise<ComposeContainer[]> {
-    const lines = (await this.compose('ps', '--format', 'json')).split('\n').filter(Boolean);
+    const lines = (await this.compose('ps', '--format', 'json'))
+      .split('\n')
+      .filter(Boolean);
     // One object a line, or one array, by the Compose version.
-    return lines.flatMap((line) => JSON.parse(line) as ComposeContainer | ComposeContainer[]);
+    return lines.flatMap(
+      (line) => JSON.parse(line) as ComposeContainer | ComposeContainer[]
+    );
   }
 
   /**
@@ -194,13 +219,21 @@ export class Checkout {
    */
   async conflicts(): Promise<string[]> {
     const { services } = await this.config('.env.docker.example');
-    const names = new Set(Object.values(services).map((service) => service.container_name));
-    const existing = await run('docker', ['ps', '--all', '--format', '{{.Names}}'], {
-      cwd: this.directory,
-      env: this.env,
-    });
+    const names = new Set(
+      Object.values(services).map((service) => service.container_name)
+    );
+    const existing = await run(
+      'docker',
+      ['ps', '--all', '--format', '{{.Names}}'],
+      {
+        cwd: this.directory,
+        env: this.env,
+      }
+    );
     const ports = await Promise.all(
-      PORTS.map(async (port) => ((await taken(port)) ? [`port ${port} is in use`] : []))
+      PORTS.map(async (port) =>
+        (await taken(port)) ? [`port ${port} is in use`] : []
+      )
     );
     return [
       ...existing.stdout
@@ -225,7 +258,8 @@ export class Checkout {
       '[ ! -f .env ] || docker compose --profile consoles down --volumes --remove-orphans --rmi local',
       5 * 60_000
     );
-    if (down.code !== 0) throw new Error(`the stack was not removed: ${down.stderr}`);
+    if (down.code !== 0)
+      throw new Error(`the stack was not removed: ${down.stderr}`);
     await rm(this.directory, { recursive: true, force: true });
   }
 }
@@ -233,20 +267,35 @@ export class Checkout {
 /** Why Docker cannot run the page's commands here, or undefined when it can. */
 export async function dockerProblem(): Promise<string | undefined> {
   const options = { cwd: WORKSPACE_ROOT, env: process.env };
-  const compose = await run('docker', ['compose', 'version', '--short'], options);
-  if (compose.code !== 0) return `Docker Compose is required: ${compose.stderr.trim()}`;
+  const compose = await run(
+    'docker',
+    ['compose', 'version', '--short'],
+    options
+  );
+  if (compose.code !== 0)
+    return `Docker Compose is required: ${compose.stderr.trim()}`;
   if (!composeIsRecentEnough(compose.stdout)) {
     return `Docker Compose 2.24.4 or newer is required, not ${compose.stdout.trim()}`;
   }
-  const daemon = await run('docker', ['info', '--format', '{{.ServerVersion}}'], options);
-  return daemon.code === 0 ? undefined : `no Docker daemon answers: ${daemon.stderr.trim()}`;
+  const daemon = await run(
+    'docker',
+    ['info', '--format', '{{.ServerVersion}}'],
+    options
+  );
+  return daemon.code === 0
+    ? undefined
+    : `no Docker daemon answers: ${daemon.stderr.trim()}`;
 }
 
 /** Whether `docker compose version --short` names 2.24.4 or newer, which the page asks for. */
 export function composeIsRecentEnough(version: string): boolean {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
   if (match === null) return false;
-  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  const [major, minor, patch] = match.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+  ];
   if (major !== 2) return major > 2;
   return minor > 24 || (minor === 24 && patch >= 4);
 }

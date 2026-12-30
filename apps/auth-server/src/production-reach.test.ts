@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import * as ts from 'typescript';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestApprovalFactor } from './testing/approval-factor';
 
@@ -22,6 +23,10 @@ import { createTestApprovalFactor } from './testing/approval-factor';
  *   refuses it as an option unless `NODE_ENV` is `test`.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const SRC_DIR = __dirname;
 const TESTING_DIR = join(SRC_DIR, 'testing');
 const MAIN = join(SRC_DIR, 'main.ts');
@@ -30,17 +35,17 @@ const MAIN = join(SRC_DIR, 'main.ts');
 function resolveImport(from: string, specifier: string): string | undefined {
   if (!specifier.startsWith('.')) return undefined;
   const base = resolve(dirname(from), specifier);
-  return [`${base}.ts`, join(base, 'index.ts')].find((candidate) => existsSync(candidate));
+  return [`${base}.ts`, join(base, 'index.ts')].find((candidate) =>
+    existsSync(candidate)
+  );
 }
 
 /** Every relative module `file` names: imports, re-exports, `import()` and `require()`. */
 function importsOf(file: string): string[] {
-  const source = ts.createSourceFile(
+  const source = compiler.createSourceFile(
     file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true
-  );
+    readFileSync(file, 'utf8')
+  ).sourceFile;
   const specifiers: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -53,14 +58,15 @@ function importsOf(file: string): string[] {
     if (
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+        (ts.isIdentifier(node.expression) &&
+          node.expression.text === 'require'))
     ) {
       const [argument] = node.arguments;
-      if (argument !== undefined && ts.isStringLiteralLike(argument)) {
+      if (argument !== undefined && ts.isStringLiteralLikeNode(argument)) {
         specifiers.push(argument.text);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return specifiers.flatMap((specifier) => {
@@ -93,7 +99,9 @@ describe('the test-only approval factor in production (#623)', () => {
     const reached = reachableFrom(MAIN);
     // The walk follows the app: the passkey factor, built in app.ts, and a
     // route module loaded by a dynamic import are on it.
-    expect(reached).toContain(join(SRC_DIR, 'app', 'admin', 'approvals', 'webauthn-factor.ts'));
+    expect(reached).toContain(
+      join(SRC_DIR, 'app', 'admin', 'approvals', 'webauthn-factor.ts')
+    );
     expect(reached).toContain(join(SRC_DIR, 'app', 'routes', 'approvals.ts'));
     const testSupport = [...reached]
       .filter((file) => file.startsWith(`${TESTING_DIR}${sep}`))
@@ -104,13 +112,20 @@ describe('the test-only approval factor in production (#623)', () => {
   it('does not reach the image with the sources: its runner copies the build output and the CA certificates alone', () => {
     const dockerfile = readFileSync(join(SRC_DIR, '..', 'Dockerfile'), 'utf8');
     const runner = dockerfile.slice(dockerfile.indexOf(' AS runner'));
-    const copied = [...runner.matchAll(/^COPY (?:--\S+ )*(\S+) /gm)].map(([, source]) => source);
-    expect(copied).toEqual(['/etc/ssl/certs/ca-certificates.crt', '/app/dist/apps/auth-server/']);
+    const copied = [...runner.matchAll(/^COPY (?:--\S+ )*(\S+) /gm)].map(
+      ([, source]) => source
+    );
+    expect(copied).toEqual([
+      '/etc/ssl/certs/ca-certificates.crt',
+      '/app/dist/apps/auth-server/',
+    ]);
   });
 
   it('is never built under NODE_ENV=production', () => {
     vi.stubEnv('NODE_ENV', 'production');
-    expect(() => createTestApprovalFactor()).toThrow('never built in production');
+    expect(() => createTestApprovalFactor()).toThrow(
+      'never built in production'
+    );
   });
 
   it('is refused as an option of the app unless NODE_ENV is test, and main.ts never passes it', () => {

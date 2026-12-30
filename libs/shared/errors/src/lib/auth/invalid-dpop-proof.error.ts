@@ -20,7 +20,10 @@ export class InvalidDpopProofError extends Error {
   readonly code = 'INVALID_DPOP_PROOF';
   readonly errorDescription?: string;
 
-  constructor(errorDescription?: string, options: { atResource?: boolean } = {}) {
+  constructor(
+    errorDescription?: string,
+    options: { atResource?: boolean } = {}
+  ) {
     super('invalid_dpop_proof');
     this.name = 'InvalidDpopProofError';
     this.statusCode = options.atResource ? 401 : 400;

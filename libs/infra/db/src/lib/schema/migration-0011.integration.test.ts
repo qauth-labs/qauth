@@ -53,7 +53,10 @@ async function applyMigrationFile(pool: Pool, file: string): Promise<void> {
 }
 
 /** Apply 0011 atomically, the way the drizzle migrator does (one transaction). */
-async function apply0011Transactionally(pool: Pool, file: string): Promise<void> {
+async function apply0011Transactionally(
+  pool: Pool,
+  file: string
+): Promise<void> {
   const statements = readFileSync(file, 'utf8')
     .split('--> statement-breakpoint')
     .map((s) => s.trim())
@@ -109,11 +112,16 @@ describe('migration 0011 — legacy column drop (seed-then-migrate)', () => {
 
   async function seedRealm(): Promise<string> {
     if (!pool) throw new Error('no pool');
-    const { rows } = await pool.query(`INSERT INTO realms (name) VALUES ('m0011') RETURNING id`);
+    const { rows } = await pool.query(
+      `INSERT INTO realms (name) VALUES ('m0011') RETURNING id`
+    );
     return rows[0].id as string;
   }
 
-  async function seedLegacyUser(realmId: string, email: string): Promise<string> {
+  async function seedLegacyUser(
+    realmId: string,
+    email: string
+  ): Promise<string> {
     if (!pool) throw new Error('no pool');
     const { rows } = await pool.query(
       `INSERT INTO users (realm_id, email, email_normalized, password_hash, email_verified)
@@ -139,7 +147,10 @@ describe('migration 0011 — legacy column drop (seed-then-migrate)', () => {
     return rows[0].id as string;
   }
 
-  async function seedLegacyToken(userId: string, hash: string): Promise<string> {
+  async function seedLegacyToken(
+    userId: string,
+    hash: string
+  ): Promise<string> {
     if (!pool) throw new Error('no pool');
     // Pre-#228-writer shape: user_id only, credential_id NULL.
     const { rows } = await pool.query(
@@ -172,7 +183,9 @@ describe('migration 0011 — legacy column drop (seed-then-migrate)', () => {
     // ATOMICITY: zero DDL applied — the legacy columns and tokens.user_id all
     // still exist, so the aborted deploy leaves a fully functional database.
     const cols = await userColumns();
-    expect(cols).toEqual(expect.arrayContaining(['email', 'email_normalized', 'password_hash']));
+    expect(cols).toEqual(
+      expect.arrayContaining(['email', 'email_normalized', 'password_hash'])
+    );
     const { rows } = await pool.query(
       `SELECT column_name FROM information_schema.columns
        WHERE table_name = 'email_verification_tokens' AND column_name = 'user_id'`
@@ -243,7 +256,9 @@ describe('migration 0011 — legacy column drop (seed-then-migrate)', () => {
       `SELECT column_name, is_nullable FROM information_schema.columns
        WHERE table_name = 'email_verification_tokens' AND column_name IN ('credential_id','user_id')`
     );
-    expect(tokenCols).toEqual([{ column_name: 'credential_id', is_nullable: 'NO' }]);
+    expect(tokenCols).toEqual([
+      { column_name: 'credential_id', is_nullable: 'NO' },
+    ]);
 
     // Dropped-column indexes are gone with them.
     const { rows: indexes } = await pool.query(
@@ -255,9 +270,10 @@ describe('migration 0011 — legacy column drop (seed-then-migrate)', () => {
     expect(names).not.toContain('idx_users_realm_email_enabled');
 
     // Epic #224 AC: sub stability — the pre-migration users.id is unchanged.
-    const { rows: userRows } = await pool.query(`SELECT id FROM users WHERE id = $1`, [
-      coveredUser,
-    ]);
+    const { rows: userRows } = await pool.query(
+      `SELECT id FROM users WHERE id = $1`,
+      [coveredUser]
+    );
     expect(userRows).toHaveLength(1);
     expect(userRows[0].id).toBe(coveredUser);
   });

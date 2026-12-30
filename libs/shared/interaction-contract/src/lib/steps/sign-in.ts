@@ -132,7 +132,12 @@ export const password = defineStep({
     error: 'invalid_credentials',
     answer: { password: 'correct horse battery staple x' },
     personal: { identifier: 'alice@example.com' },
-    alternatives: ['identifier', 'webauthn_get', 'password_reset', 'recovery_code'],
+    alternatives: [
+      'identifier',
+      'webauthn_get',
+      'password_reset',
+      'recovery_code',
+    ],
     next: { redirect: EXAMPLE_REDIRECT },
   },
 });
@@ -145,11 +150,15 @@ export const captcha = defineStep({
     'A bot challenge, when a soft threshold requires one; the pending step resumes after it (ADR-017 Decisions 4 and 7). By default the built-in proof of work, whose script the ceremony app serves from the realm origin. An operator may name a hosted provider for the sign-up and sign-in pages only (ADR-019 Decision 5). A required challenge needs JavaScript and is never skipped. The built-in proof of work (`provider` `pow`) is solved as follows. ' +
     PROOF_OF_WORK_RULE,
   params: {
-    description: 'The challenge to solve: the built-in proof of work, or a hosted provider.',
+    description:
+      'The challenge to solve: the built-in proof of work, or a hosted provider.',
     oneOf: [
       object(
         {
-          provider: { const: 'pow', description: 'The built-in proof of work.' },
+          provider: {
+            const: 'pow',
+            description: 'The built-in proof of work.',
+          },
           challenge: base64url(22, 128, PROOF_OF_WORK_CHALLENGE_DESCRIPTION),
           difficulty: {
             type: 'integer',
@@ -163,7 +172,10 @@ export const captcha = defineStep({
       ),
       object(
         {
-          provider: { const: 'hosted', description: 'A hosted provider the operator named.' },
+          provider: {
+            const: 'hosted',
+            description: 'A hosted provider the operator named.',
+          },
           name: {
             type: 'string',
             minLength: 1,
@@ -225,15 +237,17 @@ export const webauthnGet = defineStep({
       },
       userVerification: {
         const: 'required',
-        description: 'The server refuses an assertion without user verification.',
+        description:
+          'The server refuses an assertion without user verification.',
       },
     },
     ['challenge', 'rpId', 'userVerification']
   ),
   personal: identifierPersonal,
-  answer: closedObject({ webauthn_response: webauthnResponse(8192, 'assertion') }, [
-    'webauthn_response',
-  ]),
+  answer: closedObject(
+    { webauthn_response: webauthnResponse(8192, 'assertion') },
+    ['webauthn_response']
+  ),
   errors: ['invalid_credentials'],
   amr: ['pop', 'mfa'],
   example: {
@@ -250,7 +264,8 @@ export const webauthnGet = defineStep({
         type: 'public-key',
         response: {
           clientDataJSON: 'eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0',
-          authenticatorData: 'SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ',
+          authenticatorData:
+            'SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ',
           signature: 'MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w',
           userHandle: 'b2Zmc2V0LXVzZXItaGFuZGxl',
         },
@@ -271,7 +286,11 @@ export const totp = defineStep({
     'A TOTP second factor (RFC 6238) with the fixed parameters of ADR-020 §3: SHA-1, six digits, 30 seconds, one step of tolerance. An accepted code is never accepted twice (ADR-017 Decision 8). Works without JavaScript.',
   params: object(
     {
-      digits: { type: 'integer', enum: [6], description: 'How many digits the code has.' },
+      digits: {
+        type: 'integer',
+        enum: [6],
+        description: 'How many digits the code has.',
+      },
     },
     ['digits']
   ),
@@ -330,7 +349,8 @@ export const selectAccount = defineStep({
     {
       accounts: {
         type: 'array',
-        description: 'The accounts the browser holds a session for, the current one first.',
+        description:
+          'The accounts the browser holds a session for, the current one first.',
         minItems: 1,
         maxItems: 16,
         items: object(
@@ -354,7 +374,11 @@ export const selectAccount = defineStep({
   ),
   answer: closedObject(
     {
-      account: base64url(22, 64, 'The `account` reference of the entry the answer is about.'),
+      account: base64url(
+        22,
+        64,
+        'The `account` reference of the entry the answer is about.'
+      ),
       decision: {
         ...closedEnum(
           ['select', 'sign_out'],
@@ -372,8 +396,16 @@ export const selectAccount = defineStep({
     answer: { account: 'c2Vzc2lvbi1yZWYtMDAwMDAx', decision: 'select' },
     personal: {
       accounts: [
-        { account: 'c2Vzc2lvbi1yZWYtMDAwMDAx', identifier: 'alice@example.com', current: true },
-        { account: 'c2Vzc2lvbi1yZWYtMDAwMDAy', identifier: 'alice@work.example', current: false },
+        {
+          account: 'c2Vzc2lvbi1yZWYtMDAwMDAx',
+          identifier: 'alice@example.com',
+          current: true,
+        },
+        {
+          account: 'c2Vzc2lvbi1yZWYtMDAwMDAy',
+          identifier: 'alice@work.example',
+          current: false,
+        },
       ],
     },
     alternatives: ['identifier'],
@@ -406,7 +438,9 @@ export const upstream = defineStep({
       providers: array(
         object(
           {
-            provider: upstreamProvider('The provider’s name, which the answer names.'),
+            provider: upstreamProvider(
+              'The provider’s name, which the answer names.'
+            ),
             name: displayText(
               'realm',
               64,
@@ -425,7 +459,9 @@ export const upstream = defineStep({
       ),
       error_provider: object(
         {
-          provider: upstreamProvider('The provider’s name: the AuthMethod `type`.'),
+          provider: upstreamProvider(
+            'The provider’s name: the AuthMethod `type`.'
+          ),
           name: displayText(
             'realm',
             64,
@@ -440,7 +476,11 @@ export const upstream = defineStep({
   ),
   personal: EMPTY_OBJECT,
   answer: closedObject(
-    { provider: upstreamProvider('The `provider` of the entry the person picked.') },
+    {
+      provider: upstreamProvider(
+        'The `provider` of the entry the person picked.'
+      ),
+    },
     ['provider']
   ),
   errors: [
@@ -474,7 +514,9 @@ export const upstreamLink = defineStep({
     {
       provider: object(
         {
-          provider: upstreamProvider('The provider’s name: the AuthMethod `type`.'),
+          provider: upstreamProvider(
+            'The provider’s name: the AuthMethod `type`.'
+          ),
           name: displayText(
             'realm',
             64,
@@ -496,7 +538,7 @@ export const upstreamLink = defineStep({
       account: displayText(
         'account',
         254,
-        'The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
+        'The account at the provider the page is about, shortened: what the provider gave with the identity, its email address, else its user name, else its name. An email address the provider verified keeps its domain (`a…@gmail.com`); anything else is its first character alone (`a…`). The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
       ),
     },
     []
@@ -513,7 +555,10 @@ export const upstreamLink = defineStep({
   errors: ['already_linked', 'provider_linked', 'account_unavailable'],
   amr: [],
   example: {
-    params: { provider: { provider: 'oidc_corp', name: 'Example Corp' }, create: true },
+    params: {
+      provider: { provider: 'oidc_corp', name: 'Example Corp' },
+      create: true,
+    },
     personal: { account: 'a…@example.com' },
     answer: { decision: 'link' },
     next: { step: 'identifier' },
@@ -541,7 +586,8 @@ export const register = defineStep({
 export const signIn = defineStep({
   name: 'sign_in',
   transports: ['interaction'],
-  summary: 'Goes back to the start of a sign-in, from a registration or a wallet sign-in.',
+  summary:
+    'Goes back to the start of a sign-in, from a registration or a wallet sign-in.',
   description:
     'A path marker (#1079), the way back from `register`: answering it turns the registration into a sign-in in the same interaction, for the same authorization request, at the sign-in’s first round: the `identifier` step, with a passkey before it while passkey sign-in is on and the realm’s upstream providers beside it. Offered as an alternative of a registration’s address step, before anyone is named and before any mailbox is proved, whether the registration began with `prompt=create` or with `register`. Nothing the registration kept carries over: the sign-in starts empty. After the mailbox is proved, an address an account holds goes on to that account’s sign-in by itself, as before. The page shows it as “I have an account”. It is also offered beside the steps of a wallet sign-in (#620: `wallet`, `wallet_presentation`, `wallet_result`), where answering it leaves the wallet and goes back to the sign-in’s first step; the page shows it there as signing in another way. Works without JavaScript.',
   params: EMPTY_OBJECT,
@@ -561,7 +607,7 @@ export const addAccount = defineStep({
   transports: ['interaction'],
   summary: 'Signs in to another account, keeping the ones signed in.',
   description:
-    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the `identifier` step, and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
+    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the sign-in’s first step (the passkey while the realm or the client asks for it first, else the `identifier` step), and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: EMPTY_CLOSED_OBJECT,

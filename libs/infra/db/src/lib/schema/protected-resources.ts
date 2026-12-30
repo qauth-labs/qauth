@@ -101,23 +101,31 @@ export const protectedResources = pgTable(
     /** The RFC 8707 resource indicator, matched exactly. */
     resource: varchar('resource', { length: 2048 }).notNull(),
     /** The scopes the resource defines, with their consent texts. */
-    scopes: jsonb('scopes').$type<ProtectedResourceScope[]>().notNull().default(JSONB_EMPTY_ARRAY),
+    scopes: jsonb('scopes')
+      .$type<ProtectedResourceScope[]>()
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY),
     /** Whether every client of the realm may ask for the scopes. */
     anyClient: boolean('any_client').notNull().default(false),
     /** The `client_id`s that may, when {@link anyClient} is false. */
-    clientIds: jsonb('client_ids').$type<string[]>().notNull().default(JSONB_EMPTY_ARRAY),
+    clientIds: jsonb('client_ids')
+      .$type<string[]>()
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY),
     /**
      * The algorithm the resource's access tokens are signed with (#1177):
      * `RS256`, an ML-DSA parameter set (#1241), or NULL for the realm's own
      * access-token algorithm.
      */
-    accessTokenSigningAlg: varchar('access_token_signing_alg', { length: 16 }).$type<
-      'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87'
-    >(),
+    accessTokenSigningAlg: varchar('access_token_signing_alg', {
+      length: 16,
+    }).$type<'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87'>(),
     /** What the resource is called where it is listed (#605); never in a token. */
     name: varchar('name', { length: 200 }),
     /** The developer who registered it through the developer API (#605), or NULL. */
-    ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+    ownerUserId: uuid('owner_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     /** Where it stands (#605): only `approved` is in force. */
     status: varchar('status', { length: 16 })
       .$type<ProtectedResourceStatus>()
@@ -127,14 +135,23 @@ export const protectedResources = pgTable(
     vouched: boolean('vouched').notNull().default(true),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // Also the index of a realm's list: `realm_id` leads it.
     unique('protected_resources_realm_resource').on(t.realmId, t.resource),
     // A developer's own list (#605), newest first.
-    index('idx_protected_resources_owner').on(t.realmId, t.ownerUserId, t.createdAt, t.id),
+    index('idx_protected_resources_owner').on(
+      t.realmId,
+      t.ownerUserId,
+      t.createdAt,
+      t.id
+    ),
     // The names of the scopes a resource defines, which every request that asks
     // for a scope looks up (`PROTECTED_RESOURCE_SCOPE_NAMES`).
     index('idx_protected_resources_scope_names').using(
@@ -145,8 +162,14 @@ export const protectedResources = pgTable(
       'protected_resources_resource_form',
       sql`${t.resource} <> '' AND strpos(${t.resource}, '#') = 0`
     ),
-    check('protected_resources_scopes_array', sql`jsonb_typeof(${t.scopes}) = 'array'`),
-    check('protected_resources_client_ids_array', sql`jsonb_typeof(${t.clientIds}) = 'array'`),
+    check(
+      'protected_resources_scopes_array',
+      sql`jsonb_typeof(${t.scopes}) = 'array'`
+    ),
+    check(
+      'protected_resources_client_ids_array',
+      sql`jsonb_typeof(${t.clientIds}) = 'array'`
+    ),
     // Open to every client, or to the listed ones: never both.
     check(
       'protected_resources_any_client_lists_none',
@@ -157,7 +180,10 @@ export const protectedResources = pgTable(
       'protected_resources_status',
       sql`${t.status} IN ('pending', 'approved', 'rejected', 'disabled')`
     ),
-    check('protected_resources_name_form', sql`${t.name} IS NULL OR ${t.name} <> ''`),
+    check(
+      'protected_resources_name_form',
+      sql`${t.name} IS NULL OR ${t.name} <> ''`
+    ),
     // The realm's own algorithm (NULL), or one the realm also signs with.
     check(
       'protected_resources_access_token_signing_alg',

@@ -8,7 +8,11 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
+import {
+  loadConsoleView,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
 import { currentRequest } from './request-context';
 
 /**
@@ -38,7 +42,8 @@ export const REALMS_OPERATIONS = [
 ] as const;
 
 /** A UUID, as the admin API names a realm. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The most pages of realms one search reads: 1,000 realms. */
 const SEARCHED_PAGES = 5;
@@ -138,7 +143,14 @@ export type RealmView =
       readonly kind: 'shown';
       readonly realm: Pick<
         AdminSchemas.AdminRealm,
-        'id' | 'name' | 'enabled' | 'operator' | 'createdAt' | 'updatedAt' | 'issuer' | 'hosts'
+        | 'id'
+        | 'name'
+        | 'enabled'
+        | 'operator'
+        | 'createdAt'
+        | 'updatedAt'
+        | 'issuer'
+        | 'hosts'
       >;
       /** The realm's version, which its deletion names; `null` when the admin API gave none. */
       readonly etag: string | null;
@@ -157,7 +169,9 @@ export type RealmView =
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(url: URL | undefined): string | undefined {
   const cursor = url?.searchParams.get('cursor');
-  return cursor !== null && cursor !== undefined && /^[\x21-\x7e]{1,512}$/.test(cursor)
+  return cursor !== null &&
+    cursor !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(cursor)
     ? cursor
     : undefined;
 }
@@ -165,27 +179,42 @@ function cursorOf(url: URL | undefined): string | undefined {
 /** What `?done=` says, or `null`. */
 function doneOf(url: URL | undefined): RealmsDone | null {
   const done = url?.searchParams.get('done');
-  return done !== null && done !== undefined && REALMS_DONE.has(done) ? (done as RealmsDone) : null;
+  return done !== null && done !== undefined && REALMS_DONE.has(done)
+    ? (done as RealmsDone)
+    : null;
 }
 
 /** What the list's query narrows it by; a filter the page does not know is left out. */
 export function realmFiltersOf(url: URL | undefined): RealmFilters {
-  const q = url?.searchParams.get('q')?.trim().slice(0, MAX_SEARCH_LENGTH) ?? '';
-  const state = REALM_STATES.find((known) => known === url?.searchParams.get('state'));
-  return { ...(q === '' ? {} : { q }), ...(state === undefined ? {} : { state }) };
+  const q =
+    url?.searchParams.get('q')?.trim().slice(0, MAX_SEARCH_LENGTH) ?? '';
+  const state = REALM_STATES.find(
+    (known) => known === url?.searchParams.get('state')
+  );
+  return {
+    ...(q === '' ? {} : { q }),
+    ...(state === undefined ? {} : { state }),
+  };
 }
 
 /** Whether a listed realm matches the filters: its name, id, issuer or a host holds the search, in any case. */
 export function realmMatches(
-  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'enabled' | 'issuer' | 'hosts'>,
+  realm: Pick<
+    AdminSchemas.AdminRealmSummary,
+    'id' | 'name' | 'enabled' | 'issuer' | 'hosts'
+  >,
   { q, state }: RealmFilters
 ): boolean {
-  if (state !== undefined && realm.enabled !== (state === 'enabled')) return false;
+  if (state !== undefined && realm.enabled !== (state === 'enabled'))
+    return false;
   if (q === undefined) return true;
   const wanted = q.toLowerCase();
-  return [realm.name, realm.id, realm.issuer ?? '', ...realm.hosts.map(({ host }) => host)].some(
-    (text) => text.toLowerCase().includes(wanted)
-  );
+  return [
+    realm.name,
+    realm.id,
+    realm.issuer ?? '',
+    ...realm.hosts.map(({ host }) => host),
+  ].some((text) => text.toLowerCase().includes(wanted));
 }
 
 function rowOf(
@@ -198,7 +227,9 @@ function rowOf(
     operator: realm.operator,
     enabled: realm.enabled,
     issuer: realm.issuer,
-    endpointHosts: realm.hosts.filter(({ kind }) => kind === 'endpoint').map(({ host }) => host),
+    endpointHosts: realm.hosts
+      .filter(({ kind }) => kind === 'endpoint')
+      .map(({ host }) => host),
     sandboxOf:
       realm.sandboxOf === null
         ? null
@@ -222,23 +253,31 @@ export async function loadRealms(): Promise<RealmsView> {
   try {
     const read: AdminSchemas.AdminRealmSummary[] = [];
     let next: string | null | undefined = start;
-    for (let pages = 0; pages < (filtered ? SEARCHED_PAGES : 1) && next !== null; pages += 1) {
+    for (
+      let pages = 0;
+      pages < (filtered ? SEARCHED_PAGES : 1) && next !== null;
+      pages += 1
+    ) {
       const page = await admin.realms.list({
         path: { realmId: view.realm.id },
-        query: { limit: LIST_LIMIT, ...(next === undefined ? {} : { cursor: next }) },
+        query: {
+          limit: LIST_LIMIT,
+          ...(next === undefined ? {} : { cursor: next }),
+        },
       });
       read.push(...page.data.items);
       next = page.data.nextCursor;
     }
     const names = new Map<string, string>(
-      [...view.realms, ...read].map((realm: Pick<RealmSummary, 'id' | 'name'>) => [
-        realm.id,
-        realm.name,
-      ])
+      [...view.realms, ...read].map(
+        (realm: Pick<RealmSummary, 'id' | 'name'>) => [realm.id, realm.name]
+      )
     );
     return {
       kind: 'shown',
-      realms: read.filter((realm) => realmMatches(realm, filters)).map((r) => rowOf(r, names)),
+      realms: read
+        .filter((realm) => realmMatches(realm, filters))
+        .map((r) => rowOf(r, names)),
       filters,
       nextCursor: next ?? null,
       firstPage: start === undefined,
@@ -251,7 +290,9 @@ export async function loadRealms(): Promise<RealmsView> {
 }
 
 /** Whether `realms` holds the operator realm and no other. */
-function aloneIn(realms: readonly Pick<AdminSchemas.AdminRealmSummary, 'operator'>[]): boolean {
+function aloneIn(
+  realms: readonly Pick<AdminSchemas.AdminRealmSummary, 'operator'>[]
+): boolean {
   return realms.length === 1 && realms[0]?.operator === true;
 }
 
@@ -266,7 +307,10 @@ export async function loadNewRealm(): Promise<NewRealmView> {
   const { url } = currentRequest();
   try {
     // Two realms are enough to see that one is not the operator realm.
-    const page = await admin.realms.list({ path: { realmId: view.realm.id }, query: { limit: 2 } });
+    const page = await admin.realms.list({
+      path: { realmId: view.realm.id },
+      query: { limit: 2 },
+    });
     return {
       kind: 'shown',
       operatorAlone: page.data.nextCursor === null && aloneIn(page.data.items),
@@ -292,7 +336,9 @@ export async function loadRealm(id: string): Promise<RealmView> {
     // The operator realm is no sandbox and has none.
     const pairing = data.operator
       ? null
-      : await readable(async () => (await admin.realms.sandbox.get({ path })).data);
+      : await readable(
+          async () => (await admin.realms.sandbox.get({ path })).data
+        );
     const done = doneOf(url);
     return {
       kind: 'shown',
@@ -307,14 +353,19 @@ export async function loadRealm(id: string): Promise<RealmView> {
         hosts: data.hosts,
       },
       etag: answer.etag ?? null,
-      live: pairing !== null && pairing.live.id !== data.id ? pairing.live : null,
-      sandbox: pairing !== null && pairing.live.id === data.id ? pairing.sandbox : null,
+      live:
+        pairing !== null && pairing.live.id !== data.id ? pairing.live : null,
+      sandbox:
+        pairing !== null && pairing.live.id === data.id
+          ? pairing.sandbox
+          : null,
       done: done === 'deleted' ? null : done,
       security: securityOf(REALMS_OPERATIONS),
     };
   } catch (error) {
     // Unknown, deleted, or outside the admin's grants, which the admin API does not tell apart.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the realm');
   }
 }

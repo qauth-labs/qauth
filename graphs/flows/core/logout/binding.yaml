@@ -1,0 +1,192 @@
+# The sign-out pages (apps/ceremony-app/src/screens/logout and the error page, #708) bound to their graph, for delurio's
+# browser replay (#568). What runs is the ceremony app's check server: the pages and their scripts are the built app's,
+# and a stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here proves the pages.
+# What the server answers, each exit included, is walked on the real one by
+# apps/auth-server/src/app/logout.flow.integration.test.ts.
+#
+# The stub has no end-session route, so a walk opens the address the server sends the browser to. Left to that test are
+# the exits with no page of the ceremony app (the app's own address, QAuth's pages and the errors), and a cancel, for
+# which the page has no button.
+schema: delurio-graph/0
+kind: binding
+flow: core.logout
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+samples:
+  domain: notes.example.com
+  identifier: alice@example.com
+  traceId: stub-api-trace
+
+scenarios:
+  # The browser holds two accounts, and the person signs out of one.
+  signsOut:
+    given:
+      host: realm
+      overLimit: false
+      method: get
+      params: wellFormed
+      hint: absent
+      clientGate: consistent
+      returnTo: none
+      account: other
+      logoutOnly: none
+      decision: logout
+      recheck: kept
+      sessionAtFinish: live
+      otherAccounts: some
+      errorPage: named
+    vars:
+      {
+        status: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false',
+        address: '/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU',
+        press: Sign out,
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The person signs out of both.
+  signsOutOfAll:
+    given:
+      host: realm
+      overLimit: false
+      method: get
+      params: wellFormed
+      hint: absent
+      clientGate: consistent
+      returnTo: none
+      account: other
+      logoutOnly: none
+      decision: logoutAll
+      recheck: kept
+      sessionAtFinish: live
+      otherAccounts: some
+      errorPage: named
+    vars:
+      {
+        status: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false',
+        address: '/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU',
+        press: Sign out of all accounts on this browser,
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The app's ID token names the browser's only account.
+  hinted:
+    given:
+      host: realm
+      overLimit: false
+      method: get
+      params: wellFormed
+      hint: valid
+      clientGate: consistent
+      returnTo: none
+      account: hinted
+      logoutOnly: none
+      decision: logout
+      recheck: kept
+      sessionAtFinish: live
+      otherAccounts: none
+      errorPage: named
+    vars:
+      {
+        status: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false',
+        address: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true',
+        press: Sign out,
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The app's ID token names one of the browser's accounts.
+  hintedOne:
+    given:
+      host: realm
+      overLimit: false
+      method: get
+      params: wellFormed
+      hint: valid
+      clientGate: consistent
+      returnTo: none
+      account: hinted
+      logoutOnly: none
+      decision: logout
+      recheck: kept
+      sessionAtFinish: live
+      otherAccounts: some
+      errorPage: named
+    vars:
+      {
+        status: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false',
+        address: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false&accounts=one',
+        press: Sign out,
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # Nobody is signed in.
+  nobody:
+    given:
+      host: realm
+      overLimit: false
+      method: get
+      params: wellFormed
+      hint: absent
+      clientGate: consistent
+      returnTo: none
+      account: none
+      logoutOnly: none
+      decision: logout
+      recheck: kept
+      sessionAtFinish: live
+      otherAccounts: none
+      errorPage: named
+    vars:
+      {
+        status: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true',
+        address: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true',
+        press: Sign out,
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # A sign-out request that is not valid.
+  refused:
+    given:
+      host: realm
+      overLimit: false
+      method: get
+      params: wellFormed
+      hint: absent
+      clientGate: consistent
+      returnTo: noClient
+      account: other
+      logoutOnly: none
+      decision: logout
+      recheck: kept
+      sessionAtFinish: live
+      otherAccounts: some
+      errorPage: named
+    vars:
+      {
+        status: '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false',
+        address: '/ui/error?code=logout_refused&trace_id=stub-api-trace',
+        press: Sign out,
+      }
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  END_SESSION:
+    - goto: '{ceremonyApp}{address}'
+  # In a realm with an error page the status page is a redirect to it.
+  STATUS:
+    - goto: '{ceremonyApp}{status}'
+  READ: [] # the ceremony page's own server reads the step
+  READ_PERSONAL: [] # the page's script reads who is signed in
+  ANSWER:
+    - click: { role: button, name: '{press}' }
+
+states:
+  showingStep:
+    {
+      url: '{ceremonyApp}/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU',
+    }
+
+nodes:
+  confirmPage: { role: main }
+  endPage: { role: main }

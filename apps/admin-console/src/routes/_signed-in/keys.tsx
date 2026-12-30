@@ -18,7 +18,13 @@ export const Route = createFileRoute('/_signed-in/keys')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.realm-keys.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(translator, translator.t('admin.realm-keys.title')),
+        },
+      ],
+    };
   },
   component: KeysRoute,
 });

@@ -3,7 +3,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
-import { ENVIRONMENTS, parseEnvironment } from '../../helpers/environment-policy';
+import {
+  ENVIRONMENTS,
+  parseEnvironment,
+} from '../../helpers/environment-policy';
 import { familyOperation } from '../../helpers/family-token';
 import { requestRealm } from '../../helpers/request-realm';
 import { flowTestEnvironments } from '../../helpers/sandbox-realm';
@@ -105,7 +108,10 @@ export function registerDeveloperRealmRoutes(fastify: FastifyInstance): void {
         issuer: realm.issuer ?? resolved.issuer ?? '',
         environmentCeiling: parseEnvironment(realm.maxEnvironmentLaxity),
         sandbox: realm.sandboxOfRealmId !== null,
-        pairedRealm: paired === undefined ? null : { name: paired.name, issuer: paired.issuer },
+        pairedRealm:
+          paired === undefined
+            ? null
+            : { name: paired.name, issuer: paired.issuer },
         flowTestEnvironments: [...flowTestEnvironments(realm)],
       };
       return reply.send(body);

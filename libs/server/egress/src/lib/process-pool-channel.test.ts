@@ -14,7 +14,11 @@ import {
   MAX_FAILURE_PAYLOAD_BYTES,
   MAX_RESPONSE_FIELDS_BYTES,
 } from './exchange';
-import { createProcessPool, type ProcessPool, type ProcessPoolLimits } from './process-pool';
+import {
+  createProcessPool,
+  type ProcessPool,
+  type ProcessPoolLimits,
+} from './process-pool';
 
 /*
  * Fetch processes a host has taken over, which send the pool whatever they
@@ -41,7 +45,9 @@ vi.mock('node:child_process', async (importOriginal) => {
     options: ChildProcessModule.SpawnOptions
   ): ChildProcess => {
     const swapped = args.map((arg, i) =>
-      i > 0 && args[i - 1] === '--eval' && hostile.program !== undefined ? hostile.program : arg
+      i > 0 && args[i - 1] === '--eval' && hostile.program !== undefined
+        ? hostile.program
+        : arg
     );
     const child = actual.spawn(command, swapped, options);
     hostile.children.push(child);
@@ -269,7 +275,9 @@ describe(
       assert.isDefined(child);
       // The process sent the header and no payload: the refusal came from the
       // header, without waiting for a byte of the frame.
-      expect(channelOf(child).bytesRead).toBe(OPENING_BYTES + FRAME_HEADER_BYTES);
+      expect(channelOf(child).bytesRead).toBe(
+        OPENING_BYTES + FRAME_HEADER_BYTES
+      );
       await until(() => fetches.stats().processes === 0);
       expectKilledByPool(child);
       expect(fetches.stats().deadlineKills).toBe(0);
@@ -297,22 +305,37 @@ describe(
     it.each([
       ['a ready frame with a payload', 'ready.hostile.test', OVERSIZED],
       ['a failure above its cap', 'failure.hostile.test', OVERSIZED],
-      ['a response before the TLS handshake was reported', 'early.hostile.test', INVALID],
-      ['a key exchange that is not a group name', 'badname.hostile.test', INVALID],
-      ['a key exchange longer than a group name', 'longname.hostile.test', INVALID],
+      [
+        'a response before the TLS handshake was reported',
+        'early.hostile.test',
+        INVALID,
+      ],
+      [
+        'a key exchange that is not a group name',
+        'badname.hostile.test',
+        INVALID,
+      ],
+      [
+        'a key exchange longer than a group name',
+        'longname.hostile.test',
+        INVALID,
+      ],
       ['a size failure before the TLS handshake', 'size.hostile.test', INVALID],
       ['a failure reason only the pool gives', 'timeout.hostile.test', INVALID],
-    ])('kills a process that sends %s, and fails its call', async (_case, host, what) => {
-      hostile.program = HOSTILE_PROGRAM;
-      const fetches = pool();
-      await expect(fetches.exchange(job(host), AbortSignal.timeout(CALL_MS))).resolves.toEqual(
-        refused(host, what)
-      );
-      await until(() => fetches.stats().processes === 0);
-      const [child] = hostile.children;
-      assert.isDefined(child);
-      expectKilledByPool(child);
-    });
+    ])(
+      'kills a process that sends %s, and fails its call',
+      async (_case, host, what) => {
+        hostile.program = HOSTILE_PROGRAM;
+        const fetches = pool();
+        await expect(
+          fetches.exchange(job(host), AbortSignal.timeout(CALL_MS))
+        ).resolves.toEqual(refused(host, what));
+        await until(() => fetches.stats().processes === 0);
+        const [child] = hostile.children;
+        assert.isDefined(child);
+        expectKilledByPool(child);
+      }
+    );
 
     it("takes the key exchange a process names, as the response's", async () => {
       hostile.program = HOSTILE_PROGRAM;
@@ -326,7 +349,9 @@ describe(
         status: 200,
         keyExchange: 'X25519MLKEM768',
       });
-      expect(outcome.kind === 'response' && Buffer.from(outcome.body).toString()).toBe('ok');
+      expect(
+        outcome.kind === 'response' && Buffer.from(outcome.body).toString()
+      ).toBe('ok');
     });
 
     it('never hands a process that served one host an exchange for another (#934)', async () => {
@@ -343,14 +368,22 @@ describe(
       ];
       const handedTo = new Map<number, string[]>();
       const run = async ([hostname, port]: [string, number]): Promise<void> => {
-        const outcome = await fetches.exchange(job(hostname, port), AbortSignal.timeout(CALL_MS));
-        if (outcome.kind !== 'response') throw new Error(`${hostname}: ${outcome.message}`);
-        const { pid, handed } = JSON.parse(Buffer.from(outcome.body).toString()) as {
+        const outcome = await fetches.exchange(
+          job(hostname, port),
+          AbortSignal.timeout(CALL_MS)
+        );
+        if (outcome.kind !== 'response')
+          throw new Error(`${hostname}: ${outcome.message}`);
+        const { pid, handed } = JSON.parse(
+          Buffer.from(outcome.body).toString()
+        ) as {
           pid: number;
           handed: string[];
         };
         // Whatever the process was handed before, it was this origin only.
-        expect(new Set(handed)).toEqual(new Set([`https://${hostname}:${port}`]));
+        expect(new Set(handed)).toEqual(
+          new Set([`https://${hostname}:${port}`])
+        );
         handedTo.set(pid, handed);
       };
       // One after another, the same origin twice in a row, then in turns.
@@ -360,13 +393,20 @@ describe(
         await run(target);
       }
       // Then all at once, a few times over.
-      for (let round = 0; round < 3; round += 1) await Promise.all(targets.map(run));
+      for (let round = 0; round < 3; round += 1)
+        await Promise.all(targets.map(run));
 
       // Every process the pool started answered, and each served one origin.
       expect(handedTo.size).toBe(hostile.children.length);
       // A process was reused for its own origin, so reuse is still there.
-      expect(Math.max(...[...handedTo.values()].map((handed) => handed.length))).toBeGreaterThan(1);
-      expect(fetches.stats()).toMatchObject({ busy: 0, waiting: 0, deadlineKills: 0 });
+      expect(
+        Math.max(...[...handedTo.values()].map((handed) => handed.length))
+      ).toBeGreaterThan(1);
+      expect(fetches.stats()).toMatchObject({
+        busy: 0,
+        waiting: 0,
+        deadlineKills: 0,
+      });
       expect(fetches.stats().processes).toBeLessThanOrEqual(2);
     });
 
@@ -375,10 +415,12 @@ describe(
       const fetches = pool({ maxProcesses: 1 });
       const order: string[] = [];
       const call = (name: string, hostname: string): Promise<void> =>
-        fetches.exchange(job(hostname), AbortSignal.timeout(CALL_MS)).then((outcome) => {
-          expect(outcome.kind).toBe('response');
-          order.push(name);
-        });
+        fetches
+          .exchange(job(hostname), AbortSignal.timeout(CALL_MS))
+          .then((outcome) => {
+            expect(outcome.kind).toBe('response');
+            order.push(name);
+          });
       // The one process runs a slow host's call; a call to another host
       // waits for room, then more calls to the slow host come.
       const calls = [
@@ -399,10 +441,12 @@ describe(
       const fetches = pool({ maxProcesses: 2, maxProcessesPerFamily: 1 });
       const order: string[] = [];
       const call = (name: string, hostname: string): Promise<void> =>
-        fetches.exchange(job(hostname), AbortSignal.timeout(CALL_MS)).then((outcome) => {
-          expect(outcome.kind).toBe('response');
-          order.push(name);
-        });
+        fetches
+          .exchange(job(hostname), AbortSignal.timeout(CALL_MS))
+          .then((outcome) => {
+            expect(outcome.kind).toBe('response');
+            order.push(name);
+          });
       // The pool fills with idle processes: another family's, idle longest,
       // then one of the family's second origin.
       await call('X', 'x.two.test');
@@ -410,7 +454,11 @@ describe(
       // A call to the family's first origin waits: the other family's process
       // is ended for it, and the family's one slot is promised to it.
       const a = call('A', 'a.one.test');
-      expect(fetches.stats()).toMatchObject({ processes: 2, busy: 0, waiting: 1 });
+      expect(fetches.stats()).toMatchObject({
+        processes: 2,
+        busy: 0,
+        waiting: 1,
+      });
       // A later call to the second origin, whose process is idle, waits
       // behind it rather than take that slot.
       const b = call('B2', 'b.one.test');
@@ -424,9 +472,15 @@ describe(
       hostile.program = HOSTILE_PROGRAM;
       const fetches = pool({ maxProcesses: 3, maxProcessesPerFamily: 1 });
       const pidOf = async (hostname: string): Promise<number> => {
-        const outcome = await fetches.exchange(job(hostname), AbortSignal.timeout(CALL_MS));
-        if (outcome.kind !== 'response') throw new Error(`${hostname}: ${outcome.message}`);
-        return (JSON.parse(Buffer.from(outcome.body).toString()) as { pid: number }).pid;
+        const outcome = await fetches.exchange(
+          job(hostname),
+          AbortSignal.timeout(CALL_MS)
+        );
+        if (outcome.kind !== 'response')
+          throw new Error(`${hostname}: ${outcome.message}`);
+        return (
+          JSON.parse(Buffer.from(outcome.body).toString()) as { pid: number }
+        ).pid;
       };
       const a = await pidOf('a.one.test');
       const b = await pidOf('b.two.test');
@@ -434,7 +488,11 @@ describe(
       // origin waits, with that origin's process idle.
       const slow = pidOf('slow.one.test');
       const again = pidOf('a.one.test');
-      expect(fetches.stats()).toMatchObject({ processes: 3, busy: 1, waiting: 1 });
+      expect(fetches.stats()).toMatchObject({
+        processes: 3,
+        busy: 1,
+        waiting: 1,
+      });
       // A third origin needs room: the second origin's process, which no
       // waiting call wants, is ended, though the first has been idle longer.
       expect([a, b]).not.toContain(await pidOf('x.three.test'));
@@ -450,7 +508,10 @@ describe(
         // The stand-in program never sets its own priority.
         hostile.program = HOSTILE_PROGRAM;
         const fetches = pool();
-        const outcome = await fetches.exchange(job('a.one.test'), AbortSignal.timeout(CALL_MS));
+        const outcome = await fetches.exchange(
+          job('a.one.test'),
+          AbortSignal.timeout(CALL_MS)
+        );
         expect(outcome.kind).toBe('response');
         const [child] = hostile.children;
         assert.isDefined(child);

@@ -8,8 +8,8 @@
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - Drawn for a provider with a discovery document that takes a client secret. Not drawn: the endpoints by hand, the
-#   assertion's algorithm, the folded settings and the icon's file; what each field's help says; the shell
-#   (flows/admin/server-info/ui.yaml); and the focus as a review opens.
+#   assertion's algorithm, the folded settings and the icon's file; what each field's help says; and the shell
+#   (flows/admin/server-info/ui.yaml).
 schema: delurio-graph/0
 kind: ui
 id: admin.identity-provider-create
@@ -33,13 +33,17 @@ samples:
   reason: denied
   errorCode: conflict
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+
 nodes:
   formPage:
     type: page
     component: Page
     in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:63
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:78
   backLink:
     type: action
     component: LinkButton
@@ -48,26 +52,26 @@ nodes:
     text: { key: NewProvider.back }
     emits: NAVIGATE
     in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
-    source: apps/admin-console/src/components/identity-providers.tsx:1032
+    source: apps/admin-console/src/components/identity-providers.tsx:1132
   pageHeading:
     type: text
     component: Heading
     role: heading
     text: { key: NewProvider.heading }
     in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:87
   pageBody:
     type: text
     component: Text
     text: { key: NewProvider.body, params: { realm: realm } }
     in: [formShown, sealing, reviewing, steppingUp, notMade, noRoom]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:70
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:88
   fullNotice:
     type: text
     component: Text
     text: { key: NewProvider.full, params: { count: count } }
     in: [noRoom]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:75
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:95
   # Why the client secret could not be sealed: nothing was sent.
   sealAlert:
     type: alert
@@ -86,14 +90,15 @@ nodes:
       }
     when: sealError
     in: [formShown]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:162
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:192
   formHeading:
     type: text
     component: Heading
     role: heading
     text: { key: NewProvider.form }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:518
+    source: apps/admin-console/src/components/identity-providers.tsx:568
+  # The form's fields stay, and may be typed in, under an open review: this one is drawn where the flow takes it.
   nameField:
     type: field
     component: TextField
@@ -101,9 +106,8 @@ nodes:
     text: { key: NewProvider.name }
     value: { key: NewProvider.nameValue, params: { provider: provider } }
     emits: TYPE
-    in: [formShown, sealing, reviewing, steppingUp, notMade]
-    disabledIn: [sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:526
+    in: [formShown]
+    source: apps/admin-console/src/components/identity-providers.tsx:578
   aliasField:
     type: field
     component: TextField
@@ -111,7 +115,7 @@ nodes:
     text: { key: NewProvider.alias }
     value: { key: NewProvider.aliasValue, params: { alias: alias } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:537
+    source: apps/admin-console/src/components/identity-providers.tsx:589
   # The address to register at the provider, once the alias is one.
   redirectUri:
     type: list
@@ -119,13 +123,13 @@ nodes:
     role: group
     name: { key: NewProvider.redirectUri }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:180
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:210
   redirectUriValue:
     type: text
     component: Text
     text: { key: NewProvider.uriValue, params: { uri: uri } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:180
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:210
   copyButton:
     type: action
     component: Button
@@ -134,13 +138,13 @@ nodes:
     name: { key: NewProvider.copyLabel }
     text: { key: NewProvider.copy }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: libs/ui/src/primitives/copy-field.tsx:124
+    source: libs/ui/src/primitives/copy-field.tsx:148
   redirectUriHelp:
     type: text
     component: Text
     text: { key: NewProvider.redirectUriHelp }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:182
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.new.tsx:215
   issuerField:
     type: field
     component: TextField
@@ -148,7 +152,7 @@ nodes:
     text: { key: NewProvider.issuer }
     value: { key: NewProvider.issuerValue, params: { issuer: issuer } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:557
+    source: apps/admin-console/src/components/identity-providers.tsx:609
   clientIdField:
     type: field
     component: TextField
@@ -156,15 +160,23 @@ nodes:
     text: { key: NewProvider.clientId }
     value: { key: NewProvider.clientIdValue, params: { clientId: clientId } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:567
+    source: apps/admin-console/src/components/identity-providers.tsx:619
   methodSelect:
     type: field
     component: Select
     role: combobox
     text: { key: NewProvider.method }
-    value: { oneOf: [NewProvider.methodBasic, NewProvider.methodPost, NewProvider.methodJwt] }
+    value:
+      {
+        oneOf:
+          [
+            NewProvider.methodBasic,
+            NewProvider.methodPost,
+            NewProvider.methodJwt,
+          ],
+      }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:697
+    source: apps/admin-console/src/components/identity-providers.tsx:756
   # A password input: write-only, never filled from the server.
   secretField:
     type: field
@@ -174,7 +186,7 @@ nodes:
     value: { literal: '' }
     when: secretTyped
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:706
+    source: apps/admin-console/src/components/identity-providers.tsx:768
   scopesField:
     type: field
     component: TextField
@@ -182,50 +194,58 @@ nodes:
     text: { key: NewProvider.scopes }
     value: { key: NewProvider.scopesValue, params: { scopes: scopes } }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:585
+    source: apps/admin-console/src/components/identity-providers.tsx:637
   discoveryRadio:
     type: field
     component: Radio
     role: radio
     text: { key: NewProvider.discovery }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:772
+    source: apps/admin-console/src/components/identity-providers.tsx:844
   manualRadio:
     type: field
     component: Radio
     role: radio
     text: { key: NewProvider.manual }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:780
+    source: apps/admin-console/src/components/identity-providers.tsx:852
   iconSelect:
     type: field
     component: Select
     role: combobox
     text: { key: NewProvider.icon }
-    value: { oneOf: [NewProvider.iconNone, NewProvider.iconBuilding, NewProvider.iconUpload] }
+    value:
+      {
+        oneOf:
+          [
+            NewProvider.iconNone,
+            NewProvider.iconBuilding,
+            NewProvider.iconUpload,
+          ],
+      }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:989
+    source: apps/admin-console/src/components/identity-providers.tsx:1078
   hiddenBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewProvider.hidden }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:619
+    source: apps/admin-console/src/components/identity-providers.tsx:676
   verifiedBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewProvider.marksVerified }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:626
+    source: apps/admin-console/src/components/identity-providers.tsx:683
   enabledBox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: NewProvider.enabled }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:634
+    source: apps/admin-console/src/components/identity-providers.tsx:691
   # Under each field that does not pass, what it takes.
   entryError:
     type: text
@@ -246,7 +266,7 @@ nodes:
       }
     when: errorsShown
     in: [formShown]
-    source: apps/admin-console/src/components/identity-providers.tsx:463
+    source: apps/admin-console/src/components/identity-providers.tsx:509
   reviewButton:
     type: action
     component: Button
@@ -257,7 +277,7 @@ nodes:
     emits: REVIEW
     in: [formShown, sealing, reviewing, steppingUp, notMade]
     disabledIn: [sealing, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/identity-providers.tsx:658
+    source: apps/admin-console/src/components/identity-providers.tsx:717
   # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text
@@ -265,21 +285,21 @@ nodes:
     role: heading
     text: { key: NewProvider.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   # What the change does.
   reviewNote:
     type: text
     component: Text
     text: { key: NewProvider.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: NewProvider.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -290,7 +310,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -301,7 +321,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -319,7 +339,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 rules:
   - id: the-secret-is-write-only

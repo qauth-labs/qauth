@@ -12,7 +12,15 @@ import type { MlDsaAlgorithm, SlhDsaAlgorithm } from './algorithms';
  * PUBLISH a JWK that carries one is about to leak a secret — quietly repairing
  * the input hides both cases.
  */
-export const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k'] as const;
+export const PRIVATE_JWK_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'k',
+] as const;
 
 /**
  * The first private member a JWK carries, or `undefined` for a public one.
@@ -24,7 +32,9 @@ export const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k'] as con
  * @param jwk - Any JWK, trusted or not.
  * @returns The offending member name, for the caller's error message.
  */
-export function findPrivateJwkMember(jwk: JWK): (typeof PRIVATE_JWK_MEMBERS)[number] | undefined {
+export function findPrivateJwkMember(
+  jwk: JWK
+): (typeof PRIVATE_JWK_MEMBERS)[number] | undefined {
   return PRIVATE_JWK_MEMBERS.find((member) => jwk[member] !== undefined);
 }
 
@@ -87,11 +97,12 @@ export const ML_DSA_87_LENGTHS = {
 } as const satisfies MlDsaLengths;
 
 /** The byte lengths of each ML-DSA parameter set, by its JOSE name. */
-export const ML_DSA_LENGTHS: Readonly<Record<MlDsaAlgorithm, MlDsaLengths>> = Object.freeze({
-  'ML-DSA-44': ML_DSA_44_LENGTHS,
-  'ML-DSA-65': ML_DSA_65_LENGTHS,
-  'ML-DSA-87': ML_DSA_87_LENGTHS,
-});
+export const ML_DSA_LENGTHS: Readonly<Record<MlDsaAlgorithm, MlDsaLengths>> =
+  Object.freeze({
+    'ML-DSA-44': ML_DSA_44_LENGTHS,
+    'ML-DSA-65': ML_DSA_65_LENGTHS,
+    'ML-DSA-87': ML_DSA_87_LENGTHS,
+  });
 
 /**
  * Which {@link import('./primitives').SignatureBackend} produced a private
@@ -291,9 +302,10 @@ export const SLH_DSA_SHA2_128F_LENGTHS = {
 } as const satisfies SlhDsaLengths;
 
 /** The byte lengths of each SLH-DSA parameter set, by its name. */
-export const SLH_DSA_LENGTHS: Readonly<Record<SlhDsaAlgorithm, SlhDsaLengths>> = Object.freeze({
-  'SLH-DSA-SHA2-128f': SLH_DSA_SHA2_128F_LENGTHS,
-});
+export const SLH_DSA_LENGTHS: Readonly<Record<SlhDsaAlgorithm, SlhDsaLengths>> =
+  Object.freeze({
+    'SLH-DSA-SHA2-128f': SLH_DSA_SHA2_128F_LENGTHS,
+  });
 
 /**
  * A raw SLH-DSA key (FIPS 205, #1247), of one parameter set:
@@ -353,7 +365,12 @@ export class SlhDsaKey {
 
   /** Redact key material from JSON serialization. */
   toJSON(): Record<string, unknown> {
-    return { type: 'SlhDsaKey', alg: this.alg, kind: this.kind, material: '[redacted]' };
+    return {
+      type: 'SlhDsaKey',
+      alg: this.alg,
+      kind: this.kind,
+      material: '[redacted]',
+    };
   }
 
   /** Redact key material from `util.inspect` / console logging. */
@@ -369,7 +386,10 @@ export class SlhDsaKey {
  *
  * @throws Error if the key is not a private `alg` key.
  */
-export function assertSlhDsaSigningKey(privateKey: SlhDsaKey, alg: SlhDsaAlgorithm): void {
+export function assertSlhDsaSigningKey(
+  privateKey: SlhDsaKey,
+  alg: SlhDsaAlgorithm
+): void {
   if (
     !(privateKey instanceof SlhDsaKey) ||
     privateKey.alg !== alg ||

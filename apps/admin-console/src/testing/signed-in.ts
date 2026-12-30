@@ -1,4 +1,8 @@
-import { createMemorySessionStore, type SessionStore } from '@qauth-labs/node';
+import {
+  createMemorySessionStore,
+  type FetchLike,
+  type SessionStore,
+} from '@qauth-labs/node';
 
 import { createConsoleAuth } from '../server/console-auth';
 import { readConsoleSettings } from '../server/settings';
@@ -16,7 +20,8 @@ export const TEST_ISSUER = 'https://operator.example';
 /** The fake admin API's base URL in the tests. */
 export const TEST_ADMIN_API_URL = 'https://admin-api.example';
 /** The console's session secret in the tests. */
-export const TEST_SESSION_SECRET = 'a test session secret of the admin console, 48 chars';
+export const TEST_SESSION_SECRET =
+  'a test session secret of the admin console, 48 chars';
 
 /** A browser of the console: it keeps the cookies it is given, as a browser does. */
 export interface TestBrowser {
@@ -59,10 +64,12 @@ export async function createSignedInApp(
   > & {
     /** The most requests one admin keeps waiting for approvals. */
     readonly maxWaitingPerAdmin?: number;
+    /** The way to the realm, where a test has it answer otherwise. */
+    readonly between?: (toRealm: FetchLike) => FetchLike;
   } = {}
 ): Promise<SignedInApp> {
   const { privateJwk, publicJwk } = await createClientKeyPair();
-  const { maxWaitingPerAdmin, ...realmOptions } = options;
+  const { maxWaitingPerAdmin, between, ...realmOptions } = options;
   const realm = await createFakeOperatorRealm({
     issuer: TEST_ISSUER,
     adminApiUrl: TEST_ADMIN_API_URL,
@@ -81,10 +88,12 @@ export async function createSignedInApp(
     },
     () => JSON.stringify(privateJwk)
   );
-  if (settings === undefined) throw new Error('the test settings set sign-in up');
+  if (settings === undefined)
+    throw new Error('the test settings set sign-in up');
   const store = createMemorySessionStore();
+  const toRealm = between?.(realm.fetch) ?? realm.fetch;
   const app = createTestApp({
-    auth: (log) => createConsoleAuth({ settings, log, fetch: realm.fetch, store }),
+    auth: (log) => createConsoleAuth({ settings, log, fetch: toRealm, store }),
     stepUp: createStepUp({
       waitMs: 200,
       pollMs: 20,
@@ -101,7 +110,10 @@ export async function createSignedInApp(
       async fetch(path, init = {}) {
         const headers = new Headers(init.headers);
         if (cookies.size > 0) {
-          headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
+          headers.set(
+            'cookie',
+            [...cookies].map(([name, value]) => `${name}=${value}`).join('; ')
+          );
         }
         const response = await app.fetch(path, { ...init, headers }, address);
         for (const cookie of response.headers.getSetCookie()) {
@@ -110,7 +122,9 @@ export async function createSignedInApp(
           const at = pair.indexOf('=');
           const name = pair.slice(0, at).trim();
           const value = pair.slice(at + 1).trim();
-          const expired = attributes.some((attribute) => /^\s*max-age=0\s*$/i.test(attribute));
+          const expired = attributes.some((attribute) =>
+            /^\s*max-age=0\s*$/i.test(attribute)
+          );
           if (expired || value === '') cookies.delete(name);
           else cookies.set(name, value);
         }

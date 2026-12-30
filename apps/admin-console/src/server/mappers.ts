@@ -9,7 +9,12 @@ import {
   securityOf,
 } from './administration';
 import { SIGNED_OUT_PATH } from './console-auth';
-import { isRealmRefused, isSignedOut, logged, type requireSignedIn } from './console-data';
+import {
+  isRealmRefused,
+  isSignedOut,
+  logged,
+  type requireSignedIn,
+} from './console-data';
 import { profileFieldNames } from './user-profile';
 
 /**
@@ -36,13 +41,22 @@ import { profileFieldNames } from './user-profile';
  */
 
 /** The operations of the mapper screens: whether each is a security operation is the admin API document's word. */
-export const MAPPER_OPERATIONS = ['mappers.create', 'mappers.update', 'mappers.delete'] as const;
+export const MAPPER_OPERATIONS = [
+  'mappers.create',
+  'mappers.update',
+  'mappers.delete',
+] as const;
 
 /** What a mapper is attached to: a client of the realm by its client_id, or a scope of its catalog. */
-export type MapperAttachment = { readonly client_id: string } | { readonly scope: string };
+export type MapperAttachment =
+  | { readonly client_id: string }
+  | { readonly scope: string };
 
 /** What a change of a mapper did, as the page loaded after it says (`?done=`). */
-export type MappersDone = 'mapper-created' | 'mapper-updated' | 'mapper-deleted';
+export type MappersDone =
+  | 'mapper-created'
+  | 'mapper-updated'
+  | 'mapper-deleted';
 
 const MAPPERS_DONE: ReadonlySet<string> = new Set<MappersDone>([
   'mapper-created',
@@ -84,13 +98,18 @@ export function mappersDoneOf(url: URL | undefined): MappersDone | null {
 
 /** The query that names the attachment in `mappers.list`. */
 const attachmentQuery = (attachment: MapperAttachment) =>
-  'client_id' in attachment ? { client_id: attachment.client_id } : { scope: attachment.scope };
+  'client_id' in attachment
+    ? { client_id: attachment.client_id }
+    : { scope: attachment.scope };
 
 /**
  * `read()`, or `null` when the admin API refuses or fails it: the editor then takes a typed value.
  * A session that ended goes to the signed-out page.
  */
-async function offered<T>(read: () => Promise<T>, what: string): Promise<T | null> {
+async function offered<T>(
+  read: () => Promise<T>,
+  what: string
+): Promise<T | null> {
   try {
     return await read();
   } catch (error) {
@@ -101,7 +120,10 @@ async function offered<T>(read: () => Promise<T>, what: string): Promise<T | nul
 }
 
 /** The resource indicators of the realm's approved resource servers, up to one page of them. */
-async function approvedResources(admin: Admin, realmId: string): Promise<readonly string[] | null> {
+async function approvedResources(
+  admin: Admin,
+  realmId: string
+): Promise<readonly string[] | null> {
   return offered(async () => {
     const page = await admin.resourceServers.list({
       path: { realmId },
@@ -112,10 +134,15 @@ async function approvedResources(admin: Admin, realmId: string): Promise<readonl
 }
 
 /** The names of the fields of the realm's user profile schema. */
-async function profileFields(admin: Admin, realmId: string): Promise<readonly string[] | null> {
+async function profileFields(
+  admin: Admin,
+  realmId: string
+): Promise<readonly string[] | null> {
   return offered(async () => {
     const realm = await admin.realms.get({ path: { realmId } });
-    return profileFieldNames(realm.data.policies as unknown as Readonly<Record<string, unknown>>);
+    return profileFieldNames(
+      realm.data.policies as unknown as Readonly<Record<string, unknown>>
+    );
   }, 'the console could not read the realm’s profile fields');
 }
 
@@ -154,7 +181,8 @@ export async function loadMappersPanel(
 }
 
 /** A UUID, as the admin API names a realm and an account. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The longest search of the realm's accounts, as the users page sends one. */
 const QUERY_MAX_LENGTH = 255;
@@ -191,13 +219,19 @@ export type MapperPreviewAnswer =
       readonly more: boolean;
     }
   /** What the mapper adds, by token: claims only, never a token. */
-  | { readonly kind: 'claims'; readonly claims: AdminSchemas.AdminTokenMapperDryRun }
+  | {
+      readonly kind: 'claims';
+      readonly claims: AdminSchemas.AdminTokenMapperDryRun;
+    }
   /** The admin API refused the call: its status, its code, and the members at fault. */
   | {
       readonly kind: 'refused';
       readonly status: number;
       readonly code: string | null;
-      readonly errors: readonly { readonly pointer: string; readonly message: string }[];
+      readonly errors: readonly {
+        readonly pointer: string;
+        readonly message: string;
+      }[];
     }
   /** The admin's session ended: sign in again. */
   | { readonly kind: 'signedOut' }
@@ -205,11 +239,18 @@ export type MapperPreviewAnswer =
   | { readonly kind: 'failed' };
 
 /** The preview's input from its JSON body, or `undefined` when it is not one. */
-export function mapperPreviewInputOf(body: object): MapperPreviewInput | undefined {
+export function mapperPreviewInputOf(
+  body: object
+): MapperPreviewInput | undefined {
   const { realmId, q, userId, definition } = body as Record<string, unknown>;
-  if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return undefined;
+  if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId))
+    return undefined;
   const realm = realmId.toLowerCase();
-  if (typeof q === 'string' && userId === undefined && definition === undefined) {
+  if (
+    typeof q === 'string' &&
+    userId === undefined &&
+    definition === undefined
+  ) {
     const query = q.trim();
     if (query.length > QUERY_MAX_LENGTH) return undefined;
     return { kind: 'accounts', realmId: realm, q: query };
@@ -242,7 +283,8 @@ function previewAccountOf(user: AdminSchemas.AdminUser): PreviewAccount {
     id: user.id,
     name: name === '' ? null : name,
     address:
-      user.credentials.find((credential) => credential.type === 'password')?.identifier ??
+      user.credentials.find((credential) => credential.type === 'password')
+        ?.identifier ??
       user.invitation?.address ??
       null,
     enabled: user.enabled,
@@ -252,12 +294,19 @@ function previewAccountOf(user: AdminSchemas.AdminUser): PreviewAccount {
 /** The admin API's refusal as the preview answers it; anything else is thrown for the handler to log. */
 function refusalOf(error: unknown): MapperPreviewAnswer {
   if (isSignedOut(error)) return { kind: 'signedOut' };
-  if (error instanceof AdminApiError && error.status >= 400 && error.status < 500) {
+  if (
+    error instanceof AdminApiError &&
+    error.status >= 400 &&
+    error.status < 500
+  ) {
     return {
       kind: 'refused',
       status: error.status,
       code: error.code ?? null,
-      errors: error.errors.map(({ pointer, message }) => ({ pointer, message })),
+      errors: error.errors.map(({ pointer, message }) => ({
+        pointer,
+        message,
+      })),
     };
   }
   throw error;
@@ -284,7 +333,9 @@ export async function runMapperPreview(
       });
       return {
         kind: 'accounts',
-        accounts: page.data.items.filter((user) => !user.serviceAccount).map(previewAccountOf),
+        accounts: page.data.items
+          .filter((user) => !user.serviceAccount)
+          .map(previewAccountOf),
         more: page.data.nextCursor !== null,
       };
     }
@@ -292,7 +343,8 @@ export async function runMapperPreview(
       path: { realmId: input.realmId },
       body: {
         userId: input.userId,
-        definition: input.definition as unknown as AdminSchemas.AdminTokenMapperDefinitionInput,
+        definition:
+          input.definition as unknown as AdminSchemas.AdminTokenMapperDefinitionInput,
       },
     });
     return { kind: 'claims', claims: answer.data };

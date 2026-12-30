@@ -1,9 +1,22 @@
-import { Alert, Button, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction, useResumedResult } from './account-action';
+import {
+  ActionOutcome,
+  useAccountAction,
+  useResumedResult,
+} from './account-action';
 import {
   ADDRESS_CHANGE_CONFIRM_ACTION,
   ADDRESS_CHANGE_START_ACTION,
@@ -56,7 +69,8 @@ import { useHydrated } from './sign-in-methods';
 /** Something the page says about its form or its code, under the field or beside it. */
 type Problem =
   /** What was typed is no address, or no code of eight digits: nothing was sent. */
-  { readonly kind: 'malformed' } | { readonly kind: 'result'; readonly result: ActionResult };
+  | { readonly kind: 'malformed' }
+  | { readonly kind: 'result'; readonly result: ActionResult };
 
 /** Where a change stands on the page. */
 export type AddressStep =
@@ -82,10 +96,13 @@ export interface AddressChangeView {
 
 /** The code of a refusal the page reads, if it is one. */
 const codeOf = (problem: Problem | undefined): string | undefined =>
-  problem?.kind === 'result' && problem.result.kind === 'refused' ? problem.result.code : undefined;
+  problem?.kind === 'result' && problem.result.kind === 'refused'
+    ? problem.result.code
+    : undefined;
 
 /** Whether a refusal says the realm lets only an admin change the address. */
-const blockedBy = (problem: Problem | undefined) => codeOf(problem) === 'disabled_by_realm';
+const blockedBy = (problem: Problem | undefined) =>
+  codeOf(problem) === 'disabled_by_realm';
 
 /** Whether a code step's refusal asks for a new start: the change lapsed or ended, or the address was taken. */
 const restartsOn = (problem: Problem | undefined) => {
@@ -94,7 +111,11 @@ const restartsOn = (problem: Problem | undefined) => {
 };
 
 /** The current address, as the page names it: the one the account signs in with, or its contact address. */
-function CurrentAddress({ addresses }: { readonly addresses: ConsoleAddresses }) {
+function CurrentAddress({
+  addresses,
+}: {
+  readonly addresses: ConsoleAddresses;
+}) {
   const { t } = useTranslator();
   const signIn = addressUseOf(addresses) === 'sign_in';
   const address = signIn ? addresses.signInAddress : addresses.contactAddress;
@@ -107,7 +128,9 @@ function CurrentAddress({ addresses }: { readonly addresses: ConsoleAddresses })
             ? t('account.address.current.sign-in')
             : t('account.address.current.contact'),
           value: (
-            <span data-current-address="">{address ?? t('account.address.current.none')}</span>
+            <span data-current-address="">
+              {address ?? t('account.address.current.none')}
+            </span>
           ),
         },
       ]}
@@ -159,7 +182,9 @@ function AddressForm({
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const address = emailAddressOf(new FormData(event.currentTarget).get('address'));
+    const address = emailAddressOf(
+      new FormData(event.currentTarget).get('address')
+    );
     if (address === undefined) {
       setMalformed(true);
       fieldRef.current?.focus();
@@ -196,7 +221,11 @@ function AddressForm({
         ? t('account.address.form.heading.add')
         : t('account.address.form.heading.contact');
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-address-form="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-address-form=""
+    >
       <Heading level={2} id={headingId}>
         {heading}
       </Heading>
@@ -226,7 +255,9 @@ function AddressForm({
           maxLength={ADDRESS_MAX_LENGTH}
           readOnly={pending}
           aria-describedby={
-            fieldError === undefined ? 'new-address-hint' : 'new-address-hint new-address-error'
+            fieldError === undefined
+              ? 'new-address-hint'
+              : 'new-address-hint new-address-error'
           }
           {...(fieldError === undefined ? {} : { 'aria-invalid': true })}
         />
@@ -242,7 +273,9 @@ function AddressForm({
           <div className="mt-2">
             <Alert variant="error">{t('account.address.throttled')}</Alert>
           </div>
-        ) : problem?.kind === 'result' && fieldError === undefined && !blockedBy(problem) ? (
+        ) : problem?.kind === 'result' &&
+          fieldError === undefined &&
+          !blockedBy(problem) ? (
           <div className="mt-2">
             <ActionOutcome result={problem.result} />
           </div>
@@ -284,10 +317,14 @@ function CodeStep({
   const restartRef = useRef<HTMLButtonElement>(null);
   const headingId = useId();
   /** What takes the focus once an answer is said: the field, emptied after a wrong code, or Start again. */
-  const focusAfter = useRef<'code' | 'field' | 'restart' | undefined>(undefined);
+  const focusAfter = useRef<'code' | 'field' | 'restart' | undefined>(
+    undefined
+  );
   const result = state.kind === 'finished' ? state.result : undefined;
   const pending =
-    state.kind === 'running' || result?.kind === 'signInAgain' || result?.kind === 'renewSignIn';
+    state.kind === 'running' ||
+    result?.kind === 'signInAgain' ||
+    result?.kind === 'renewSignIn';
   const problem: Problem | undefined = malformed
     ? { kind: 'malformed' }
     : result === undefined
@@ -363,7 +400,11 @@ function CodeStep({
       <ActionOutcome result={problem.result} />
     ) : null;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-address-code="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-address-code=""
+    >
       <Heading level={2} id={headingId}>
         {t('account.address.code.heading')}
       </Heading>
@@ -420,7 +461,12 @@ function CodeStep({
           <Button type="submit" disabled={!hydrated} loading={pending}>
             {t('account.address.code.submit')}
           </Button>
-          <Button type="button" variant="outline" disabled={pending} onClick={onRestart}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onRestart}
+          >
             {t('account.address.code.other')}
           </Button>
         </div>
@@ -430,7 +476,12 @@ function CodeStep({
           {message}
           {restart ? (
             <div>
-              <Button ref={restartRef} type="button" variant="outline" onClick={onRestart}>
+              <Button
+                ref={restartRef}
+                type="button"
+                variant="outline"
+                onClick={onRestart}
+              >
                 {t('account.address.code.restart')}
               </Button>
             </div>
@@ -442,13 +493,19 @@ function CodeStep({
 }
 
 /** What the page says once the change is complete. */
-function DoneMessage({ step }: { readonly step: Extract<AddressStep, { at: 'done' }> }) {
+function DoneMessage({
+  step,
+}: {
+  readonly step: Extract<AddressStep, { at: 'done' }>;
+}) {
   const { t } = useTranslator();
   const { addresses, before } = step;
   if (addresses.signInAddress !== null) {
     return (
       <Alert variant="success">
-        {t('account.address.done.sign-in', { address: addresses.signInAddress })}
+        {t('account.address.done.sign-in', {
+          address: addresses.signInAddress,
+        })}
       </Alert>
     );
   }
@@ -470,15 +527,20 @@ function resumedStepOf(
 ): AddressStep | undefined {
   if (confirm?.kind === 'done') {
     const addresses = addressesOf(confirm.data);
-    return addresses === undefined ? undefined : { at: 'done', addresses, before: loaded };
+    return addresses === undefined
+      ? undefined
+      : { at: 'done', addresses, before: loaded };
   }
   if (confirm?.kind === 'refused')
     return { at: 'code', problem: { kind: 'result', result: confirm } };
   if (start?.kind === 'done') {
     const started = addressChangeStartedOf(start.data);
-    return started === undefined ? undefined : { at: 'code', address: started.address };
+    return started === undefined
+      ? undefined
+      : { at: 'code', address: started.address };
   }
-  if (start?.kind === 'refused') return { at: 'form', problem: { kind: 'result', result: start } };
+  if (start?.kind === 'refused')
+    return { at: 'form', problem: { kind: 'result', result: start } };
   return undefined;
 }
 
@@ -511,7 +573,9 @@ export function AddressChangePage({
   const addresses = step.at === 'done' ? step.addresses : loaded;
   const blocked =
     step.at !== 'done' &&
-    (blockedNow || changeBlocked(addresses) || (step.at === 'form' && blockedBy(step.problem)));
+    (blockedNow ||
+      changeBlocked(addresses) ||
+      (step.at === 'form' && blockedBy(step.problem)));
   const done = step.at === 'done';
 
   // Once done, what the page says takes the focus: the form it was said from is gone.
@@ -538,7 +602,12 @@ export function AddressChangePage({
       <Heading level={1}>{t('account.address.title')}</Heading>
       <Text>{intro}</Text>
       {step.at === 'done' ? (
-        <div ref={outcomeRef} tabIndex={-1} data-address-outcome="" className="outline-none">
+        <div
+          ref={outcomeRef}
+          tabIndex={-1}
+          data-address-outcome=""
+          className="outline-none"
+        >
           <DoneMessage step={step} />
         </div>
       ) : null}
@@ -554,7 +623,9 @@ export function AddressChangePage({
           {...(step.address === undefined ? {} : { address: step.address })}
           csrf={csrf}
           {...(step.problem === undefined ? {} : { problem: step.problem })}
-          onConfirmed={(after) => setStepNow({ at: 'done', addresses: after, before: loaded })}
+          onConfirmed={(after) =>
+            setStepNow({ at: 'done', addresses: after, before: loaded })
+          }
           onRestart={restart}
         />
       ) : (

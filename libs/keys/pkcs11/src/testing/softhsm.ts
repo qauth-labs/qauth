@@ -1,8 +1,19 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { type Handle, loadBinding, type Pkcs11, type Pkcs11Binding } from '../lib/binding';
+import {
+  type Handle,
+  loadBinding,
+  type Pkcs11,
+  type Pkcs11Binding,
+} from '../lib/binding';
 import { CKR, pkcs11CallError, returned } from '../lib/errors';
 import { acquireModule, call, type ModuleLease, ulongOf } from '../lib/hsm';
 
@@ -40,7 +51,8 @@ function isCiLane(): boolean {
 /** The SoftHSM library on this machine, or `undefined`. */
 export function findSoftHsmModule(): string | undefined {
   const named = process.env['SOFTHSM2_MODULE'];
-  if (named !== undefined && named !== '') return existsSync(named) ? named : undefined;
+  if (named !== undefined && named !== '')
+    return existsSync(named) ? named : undefined;
   return MODULE_CANDIDATES.find((path) => existsSync(path));
 }
 
@@ -149,7 +161,10 @@ export function startSoftHsm(): SoftHsm | undefined {
   }
 
   function withSession<T>(slot: Handle, run: (session: Handle) => T): T {
-    const session = pkcs11.C_OpenSession(slot, b.CKF_SERIAL_SESSION | b.CKF_RW_SESSION);
+    const session = pkcs11.C_OpenSession(
+      slot,
+      b.CKF_SERIAL_SESSION | b.CKF_RW_SESSION
+    );
     try {
       return run(session);
     } finally {
@@ -161,7 +176,13 @@ export function startSoftHsm(): SoftHsm | undefined {
     try {
       pkcs11.C_Login(session, userType, pin);
     } catch (error) {
-      if (!returned(pkcs11CallError('C_Login', error), CKR.CKR_USER_ALREADY_LOGGED_IN)) throw error;
+      if (
+        !returned(
+          pkcs11CallError('C_Login', error),
+          CKR.CKR_USER_ALREADY_LOGGED_IN
+        )
+      )
+        throw error;
     }
   }
 
@@ -174,12 +195,14 @@ export function startSoftHsm(): SoftHsm | undefined {
 
     createToken(label: string, userPin: string): TestToken {
       const free = call('C_GetSlotList', () => pkcs11.C_GetSlotList(true)).find(
-        (slot) => (pkcs11.C_GetTokenInfo(slot).flags & b.CKF_TOKEN_INITIALIZED) === 0
+        (slot) =>
+          (pkcs11.C_GetTokenInfo(slot).flags & b.CKF_TOKEN_INITIALIZED) === 0
       );
       if (free === undefined) throw new Error('SoftHSM has no free slot');
       pkcs11.C_InitToken(free, SO_PIN, label.padEnd(32, ' '));
       const created = slotOf(label);
-      if (created === undefined) throw new Error(`The token ${label} was not found after its init`);
+      if (created === undefined)
+        throw new Error(`The token ${label} was not found after its init`);
       withSession(created, (session) => {
         login(session, b.CKU_SO, SO_PIN);
         pkcs11.C_InitPIN(session, userPin);
@@ -191,7 +214,8 @@ export function startSoftHsm(): SoftHsm | undefined {
       pkcs11.C_Finalize();
       lease.reinitialize();
       const slot = slotOf(label);
-      if (slot === undefined) throw new Error(`The token ${label} was not found after a restart`);
+      if (slot === undefined)
+        throw new Error(`The token ${label} was not found after a restart`);
       const pinFile = writeFile(`${userPin}\n`);
       const slotId = ulongOf(slot);
 
@@ -228,7 +252,10 @@ export function startSoftHsm(): SoftHsm | undefined {
           withSession(slot, (session) => {
             login(session, b.CKU_USER, userPin);
             if (key.value !== undefined) {
-              pkcs11.C_CreateObject(session, [...common, { type: b.CKA_VALUE, value: key.value }]);
+              pkcs11.C_CreateObject(session, [
+                ...common,
+                { type: b.CKA_VALUE, value: key.value },
+              ]);
               return;
             }
             const mechanism = {
@@ -238,7 +265,9 @@ export function startSoftHsm(): SoftHsm | undefined {
             }[type];
             pkcs11.C_GenerateKey(session, { mechanism }, [
               ...common,
-              ...(type === 'des3' ? [] : [{ type: b.CKA_VALUE_LEN, value: key.bytes ?? 32 }]),
+              ...(type === 'des3'
+                ? []
+                : [{ type: b.CKA_VALUE_LEN, value: key.bytes ?? 32 }]),
             ]);
           });
         },

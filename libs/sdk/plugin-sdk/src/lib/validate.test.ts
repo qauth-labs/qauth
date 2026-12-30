@@ -10,10 +10,31 @@ import {
   UPSTREAM_STEP_URN,
 } from './contract';
 import { AuthMethodContractError } from './errors';
-import { assertAuthMethod, authMethodProblems, authMethodSnapshot, isAuthMethod } from './validate';
+import {
+  assertAuthMethod,
+  authMethodProblems,
+  authMethodSnapshot,
+  isAuthMethod,
+} from './validate';
 
-const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d);
-const handle = async () => ({ kind: 'failed' as const, reason: 'transaction_mismatch' as const });
+const PNG = Uint8Array.of(
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+  0,
+  0x0d
+);
+const handle = async () => ({
+  kind: 'failed' as const,
+  reason: 'transaction_mismatch' as const,
+});
 
 /** The sample method with some members replaced. */
 function sample(overrides: Record<string, unknown>): unknown {
@@ -38,7 +59,9 @@ describe('the static checks of the AuthMethod contract', () => {
   });
 
   it('refuses a method written against another contract version, naming both', () => {
-    expect(authMethodProblems(sample({ contract: 'qauth-auth-method/1-rc.0' }))).toEqual([
+    expect(
+      authMethodProblems(sample({ contract: 'qauth-auth-method/1-rc.0' }))
+    ).toEqual([
       'it is written against the contract qauth-auth-method/1-rc.0, and this server implements qauth-auth-method/1-rc.1',
     ]);
     expect(authMethodProblems(sample({ contract: 'something-else' }))).toEqual([
@@ -97,12 +120,22 @@ describe('the static checks of the AuthMethod contract', () => {
   it('accepts a PNG icon within its cap and refuses anything else', () => {
     expect(
       authMethodProblems(
-        sample({ display: { name: 'Corp', icon: { mediaType: 'image/png', bytes: PNG } } })
+        sample({
+          display: {
+            name: 'Corp',
+            icon: { mediaType: 'image/png', bytes: PNG },
+          },
+        })
       )
     ).toEqual([]);
     expect(
       authMethodProblems(
-        sample({ display: { name: 'Corp', icon: { mediaType: 'image/svg+xml', bytes: PNG } } })
+        sample({
+          display: {
+            name: 'Corp',
+            icon: { mediaType: 'image/svg+xml', bytes: PNG },
+          },
+        })
       )
     ).toEqual(['display.icon.mediaType must be image/png']);
     expect(
@@ -122,20 +155,28 @@ describe('the static checks of the AuthMethod contract', () => {
     large.set(PNG);
     expect(
       authMethodProblems(
-        sample({ display: { name: 'Corp', icon: { mediaType: 'image/png', bytes: large } } })
+        sample({
+          display: {
+            name: 'Corp',
+            icon: { mediaType: 'image/png', bytes: large },
+          },
+        })
       )
-    ).toEqual([`display.icon.bytes must be at most ${MAX_AUTH_METHOD_ICON_BYTES} bytes`]);
+    ).toEqual([
+      `display.icon.bytes must be at most ${MAX_AUTH_METHOD_ICON_BYTES} bytes`,
+    ]);
   });
 
   it('refuses a method with no config schema, or no function where one belongs', () => {
-    expect(authMethodProblems(sample({ configSchema: { type: 'object' } }))).toEqual([
-      'configSchema must be a Zod schema',
-    ]);
-    expect(authMethodProblems(sample({ start: undefined, verify: 'yes' }))).toEqual([
-      'verify must be a function',
-      'start must be a function',
-    ]);
-    expect(authMethodProblems(sample({ configSchema: z.object({}) }))).toEqual([]);
+    expect(
+      authMethodProblems(sample({ configSchema: { type: 'object' } }))
+    ).toEqual(['configSchema must be a Zod schema']);
+    expect(
+      authMethodProblems(sample({ start: undefined, verify: 'yes' }))
+    ).toEqual(['verify must be a function', 'start must be a function']);
+    expect(authMethodProblems(sample({ configSchema: z.object({}) }))).toEqual(
+      []
+    );
   });
 
   // #1031, #950: the members that shape where a method's secrets go.
@@ -143,8 +184,16 @@ describe('the static checks of the AuthMethod contract', () => {
     const problem = [
       'secretDestinationMembers must list the paths of config members, at most 64, each once',
     ];
-    for (const members of ['tenant', [''], [1], ['tenant', 'tenant'], Array(65).fill('a')]) {
-      expect(authMethodProblems(sample({ secretDestinationMembers: members }))).toEqual(problem);
+    for (const members of [
+      'tenant',
+      [''],
+      [1],
+      ['tenant', 'tenant'],
+      Array(65).fill('a'),
+    ]) {
+      expect(
+        authMethodProblems(sample({ secretDestinationMembers: members }))
+      ).toEqual(problem);
     }
     const secretDestinationMembers = ['tenant'];
     const method = sample({ secretDestinationMembers });
@@ -180,15 +229,19 @@ describe('the static checks of the AuthMethod contract', () => {
     expect(authMethodProblems(sample({ steps: [] }))).toEqual([
       'steps must list at least one step',
     ]);
-    expect(authMethodProblems(sample({ steps: ['urn:qauth:ia:upstream:v1'] }))).toEqual([
+    expect(
+      authMethodProblems(sample({ steps: ['urn:qauth:ia:upstream:v1'] }))
+    ).toEqual([
       'steps holds urn:qauth:ia:upstream:v1, which is not a step a method may contribute here (urn:qauth:ia:upstream:v1-rc.0)',
     ]);
-    expect(authMethodProblems(sample({ steps: ['urn:qauth:ia:password:v1-rc.0'] }))).toHaveLength(
-      1
-    );
-    expect(authMethodProblems(sample({ steps: [UPSTREAM_STEP_URN, UPSTREAM_STEP_URN] }))).toEqual([
-      'steps repeats urn:qauth:ia:upstream:v1-rc.0',
-    ]);
+    expect(
+      authMethodProblems(sample({ steps: ['urn:qauth:ia:password:v1-rc.0'] }))
+    ).toHaveLength(1);
+    expect(
+      authMethodProblems(
+        sample({ steps: [UPSTREAM_STEP_URN, UPSTREAM_STEP_URN] })
+      )
+    ).toEqual(['steps repeats urn:qauth:ia:upstream:v1-rc.0']);
   });
 
   describe('a method cannot mount a route outside its prefix', () => {
@@ -211,7 +264,9 @@ describe('the static checks of the AuthMethod contract', () => {
       '',
       '/',
     ])('refuses the path %j', (path) => {
-      expect(authMethodProblems(sample({ routes: [callbackAt(path)] }))).toEqual([outside]);
+      expect(
+        authMethodProblems(sample({ routes: [callbackAt(path)] }))
+      ).toEqual([outside]);
     });
 
     it('builds every prefix under the fixed root, from the type alone', () => {
@@ -222,19 +277,29 @@ describe('the static checks of the AuthMethod contract', () => {
   });
 
   it('refuses repeated routes, unknown kinds and methods, and a method with no callback', () => {
-    expect(authMethodProblems(sample({ routes: [callbackAt('/cb'), callbackAt('/cb')] }))).toEqual([
-      'routes[1] repeats GET /cb',
-    ]);
-    expect(authMethodProblems(sample({ routes: [callbackAt('/cb', 'PUT')] }))).toEqual([
-      'routes[0].method must be GET or POST',
+    expect(
+      authMethodProblems(
+        sample({ routes: [callbackAt('/cb'), callbackAt('/cb')] })
+      )
+    ).toEqual(['routes[1] repeats GET /cb']);
+    expect(
+      authMethodProblems(sample({ routes: [callbackAt('/cb', 'PUT')] }))
+    ).toEqual(['routes[0].method must be GET or POST']);
+    expect(
+      authMethodProblems(
+        sample({
+          routes: [{ kind: 'bounce', method: 'POST', path: '/cb', handle }],
+        })
+      )
+    ).toEqual([
+      'routes must hold at least one callback route: the upstream step returns there',
     ]);
     expect(
       authMethodProblems(
-        sample({ routes: [{ kind: 'bounce', method: 'POST', path: '/cb', handle }] })
+        sample({
+          routes: [{ kind: 'page', method: 'GET', path: '/cb', handle }],
+        })
       )
-    ).toEqual(['routes must hold at least one callback route: the upstream step returns there']);
-    expect(
-      authMethodProblems(sample({ routes: [{ kind: 'page', method: 'GET', path: '/cb', handle }] }))
     ).toEqual([
       'routes[0].kind must be callback or bounce',
       'routes must hold at least one callback route: the upstream step returns there',
@@ -243,20 +308,30 @@ describe('the static checks of the AuthMethod contract', () => {
 
   it('accepts a callback that names its binding parameter, and refuses a bad name or a bounce that names one', () => {
     expect(
-      authMethodProblems(sample({ routes: [{ ...callbackAt('/cb'), bindingParameter: 'rs' }] }))
+      authMethodProblems(
+        sample({ routes: [{ ...callbackAt('/cb'), bindingParameter: 'rs' }] })
+      )
     ).toEqual([]);
     const problem =
       'routes[0].bindingParameter must be the name of a parameter (^[A-Za-z0-9_.-]{1,64}$), on a callback route only';
     for (const bindingParameter of ['', 'a b', 'x'.repeat(65), 7]) {
       expect(
-        authMethodProblems(sample({ routes: [{ ...callbackAt('/cb'), bindingParameter }] }))
+        authMethodProblems(
+          sample({ routes: [{ ...callbackAt('/cb'), bindingParameter }] })
+        )
       ).toEqual([problem]);
     }
     expect(
       authMethodProblems(
         sample({
           routes: [
-            { kind: 'bounce', method: 'POST', path: '/cb', handle, bindingParameter: 'state' },
+            {
+              kind: 'bounce',
+              method: 'POST',
+              path: '/cb',
+              handle,
+              bindingParameter: 'state',
+            },
             callbackAt('/cb'),
           ],
         })

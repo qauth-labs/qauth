@@ -10,7 +10,8 @@
  *   portal's own pages, headers and server functions are what they read. It
  *   answers `502` until the sign-in is done, and Playwright waits for it.
  *   Every answer is inspected on its way: one that carries a token the realm
- *   issued the portal, in a header or its body, stops the run, and so does
+ *   issued the portal, in a header or its body, stops the run (but the ID
+ *   token a sign-out hands the realm in its redirect), and so does
  *   a test client's token anywhere but in the answer to a POST (the flow test
  *   console's exchange, #715). A request with the cookie
  *   `ui_checks_session=flow-test` goes with a second developer session, so
@@ -19,9 +20,12 @@
  *   cookies, so it reads the sign-in page and signs up as a new browser does
  *   (#711); with `ui_checks_session=sign-up-off` it goes so to the second
  *   portal below.
+ *   A replay of the UI graphs, which can only open an address, gets a
+ *   session of its own at `/checks/person` ({@link openAsNewPerson}).
  * - `127.0.0.1:4463`, the fake realm (`src/testing/fake-realm.ts`): its
  *   OpenID endpoints, which check the system client's key, PKCE and the code
- *   as QAuth does. It offers sign-up.
+ *   as QAuth does. It offers sign-up. It sends a browser straight back, but
+ *   asks one of `/checks/person` on a page of its own.
  * - `127.0.0.1:4465`, a second fake realm, which offers no sign-up, and
  *   `127.0.0.1:4464`, a second process of the same portal build that signs in
  *   there: the portal keeps a realm's discovery document for minutes, so one
@@ -65,7 +69,13 @@
  * exits when the portal does.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {
   createServer,
   type IncomingMessage,
@@ -75,7 +85,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createClientKeyPair, createFakeRealm } from '../src/testing/fake-realm.ts';
+import {
+  createClientKeyPair,
+  createFakeRealm,
+} from '../src/testing/fake-realm.ts';
 
 const HOST = '127.0.0.1';
 const FRONT_PORT = 4460;
@@ -105,6 +118,19 @@ const FLOW_SESSION_MARKER = 'ui_checks_session=flow-test';
 const SIGNED_OUT_MARKER = 'ui_checks_session=signed-out';
 /** The same, on the portal whose realm offers no sign-up (#711). */
 const SIGN_UP_OFF_MARKER = 'ui_checks_session=sign-up-off';
+/**
+ * The cookie that makes the fake realm ask on a page of its own, where a walk
+ * stops: `all` for every sign-in, `apps` for a client the flow test console
+ * runs alone. Without it the realm sends the browser straight back.
+ */
+const REALM_ASKS_COOKIE = 'ui_checks_realm';
+/** The cookie that names what a person of `/checks/person` has ({@link PERSONS}). */
+const PERSON_COOKIE = 'ui_checks_person';
+/** What the stub developer API answers a person who is not the shared one. */
+const PERSONS = new Set([
+  'noClients', // a developer with no client yet
+  'clients', // the shared developer's clients
+]);
 const DIST = join(import.meta.dirname, '../../../dist/apps/developer-portal');
 
 /**
@@ -121,7 +147,9 @@ const SERVER_ONLY_MARKERS = [
 ];
 
 const assetsDirectory = join(DIST, 'public/assets');
-for (const file of readdirSync(assetsDirectory).filter((name) => name.endsWith('.js'))) {
+for (const file of readdirSync(assetsDirectory).filter((name) =>
+  name.endsWith('.js')
+)) {
   const code = readFileSync(join(assetsDirectory, file), 'utf8');
   const found = SERVER_ONLY_MARKERS.filter((marker) => code.includes(marker));
   if (found.length > 0) {
@@ -142,9 +170,18 @@ writeFileSync(keyFile, JSON.stringify(privateJwk), { mode: 0o600 });
 
 // ── The stub developer API ──────────────────────────────────────────────────
 
-const ADA = { id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a11', displayName: 'Ada Lovelace' };
-const GRACE = { id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a12', displayName: 'Grace Hopper' };
-const NAMELESS = { id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a13', displayName: null };
+const ADA = {
+  id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a11',
+  displayName: 'Ada Lovelace',
+};
+const GRACE = {
+  id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a12',
+  displayName: 'Grace Hopper',
+};
+const NAMELESS = {
+  id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a13',
+  displayName: null,
+};
 
 function client(id: string, name: string, description: string | null) {
   return {
@@ -188,7 +225,11 @@ function flowTestClient(
 
 const CLIENTS = {
   demo: {
-    client: client('demo', 'Reports dashboard', 'Monthly reports for the finance team.'),
+    client: client(
+      'demo',
+      'Reports dashboard',
+      'Monthly reports for the finance team.'
+    ),
     families: [
       {
         familyId: '0190c1a0-0000-7000-8000-000000000001',
@@ -240,12 +281,22 @@ const CLIENTS = {
   // #715: a development public client the console runs to its tokens, and a
   // staging client that authenticates with a secret.
   flowtest: {
-    client: flowTestClient('flowtest', 'Flow test client', 'development', 'none'),
+    client: flowTestClient(
+      'flowtest',
+      'Flow test client',
+      'development',
+      'none'
+    ),
     families: [],
     sessions: [],
   },
   backend: {
-    client: flowTestClient('backend', 'Billing backend', 'staging', 'client_secret_basic'),
+    client: flowTestClient(
+      'backend',
+      'Billing backend',
+      'staging',
+      'client_secret_basic'
+    ),
     families: [],
     sessions: [],
   },
@@ -261,7 +312,10 @@ const REALM_INFO = {
   issuer: REALM,
   environmentCeiling: 'development',
   sandbox: false,
-  pairedRealm: { name: 'ui-checks-sandbox', issuer: 'https://sandbox.example.com' },
+  pairedRealm: {
+    name: 'ui-checks-sandbox',
+    issuer: 'https://sandbox.example.com',
+  },
   flowTestEnvironments: ['development', 'staging'],
 };
 
@@ -271,7 +325,13 @@ const realm = await createFakeRealm({
   testClients: [CLIENTS.flowtest.client.client_id],
   signUp: true,
 });
-const closedRealm = await createFakeRealm({ issuer: CLOSED_REALM, clientKey: publicJwk });
+const closedRealm = await createFakeRealm({
+  issuer: CLOSED_REALM,
+  clientKey: publicJwk,
+});
+
+/** What the person has whom a code, a refresh token or an access token of the realm is for. */
+const personOf = new Map<string, string>();
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
 
@@ -303,13 +363,31 @@ function resourceServer(
 type StubResourceServer = ReturnType<typeof resourceServer>;
 
 const RESOURCE_SERVERS: Readonly<Record<string, StubResourceServer>> = {
-  notes: resourceServer('notes', 'https://mcp.example.com/notes', 'Notes MCP server', 'pending', [
-    { scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false },
-    { scope: 'notes:write', text: { en: 'Change and delete your notes' }, sensitive: true },
-  ]),
-  files: resourceServer('files', 'https://files.example.com/api', 'Files API', 'approved', [
-    { scope: 'files:read', text: { en: 'Read your files' }, sensitive: false },
-  ]),
+  notes: resourceServer(
+    'notes',
+    'https://mcp.example.com/notes',
+    'Notes MCP server',
+    'pending',
+    [
+      {
+        scope: 'notes:read',
+        text: { en: 'Read your notes' },
+        sensitive: false,
+      },
+      {
+        scope: 'notes:write',
+        text: { en: 'Change and delete your notes' },
+        sensitive: true,
+      },
+    ]
+  ),
+  files: resourceServer(
+    'files',
+    'https://files.example.com/api',
+    'Files API',
+    'approved',
+    [{ scope: 'files:read', text: { en: 'Read your files' }, sensitive: false }]
+  ),
 };
 
 /**
@@ -321,17 +399,24 @@ const createdResourceServers = new Map<string, StubResourceServer>();
 const CREATED_RESOURCE_SERVERS_MAX = 100;
 
 /** The developer API's answer to a registration (#605): pending, as a realm that asks for an approval answers. */
-function createdResourceServer(input: Record<string, unknown>): StubResourceServer {
-  const scopes = (Array.isArray(input['scopes']) ? input['scopes'] : []).flatMap(
-    (entry: unknown): StubScope[] => {
-      if (typeof entry !== 'object' || entry === null) return [];
-      const { scope, text, sensitive } = entry as Record<string, unknown>;
-      if (typeof scope !== 'string' || typeof text !== 'object' || text === null) return [];
-      return [
-        { scope, text: { ...(text as Record<string, string>) }, sensitive: sensitive === true },
-      ];
-    }
-  );
+function createdResourceServer(
+  input: Record<string, unknown>
+): StubResourceServer {
+  const scopes = (
+    Array.isArray(input['scopes']) ? input['scopes'] : []
+  ).flatMap((entry: unknown): StubScope[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { scope, text, sensitive } = entry as Record<string, unknown>;
+    if (typeof scope !== 'string' || typeof text !== 'object' || text === null)
+      return [];
+    return [
+      {
+        scope,
+        text: { ...(text as Record<string, string>) },
+        sensitive: sensitive === true,
+      },
+    ];
+  });
   const id = `created-${createdResourceServers.size + 1}`;
   const created = resourceServer(
     id,
@@ -353,7 +438,8 @@ function createdResourceServer(input: Record<string, unknown>): StubResourceServ
  * cannot be read now; any other host holds a document it accepts.
  */
 function cimdValidation(url: unknown) {
-  const host = typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '';
+  const host =
+    typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '';
   if (host === 'bad.example.com') {
     return {
       verdict: 'refused',
@@ -362,7 +448,8 @@ function cimdValidation(url: unknown) {
           code: 'redirect_uri_http_not_loopback',
           severity: 'error',
           field: 'redirect_uris[0]',
-          message: 'The redirect URI uses plain http to a host that is not a loopback address.',
+          message:
+            'The redirect URI uses plain http to a host that is not a loopback address.',
           hint: 'Use https, or plain http only to 127.0.0.1, [::1] or localhost (RFC 8252 §7.3).',
         },
         {
@@ -385,7 +472,8 @@ function cimdValidation(url: unknown) {
           code: 'grant_type_ignored',
           severity: 'info',
           field: 'grant_types[1]',
-          message: 'QAuth does not support this grant type for a CIMD client, and ignores it.',
+          message:
+            'QAuth does not support this grant type for a CIMD client, and ignores it.',
           hint: 'Nothing to fix when another authorization server uses it.',
         },
       ],
@@ -418,7 +506,9 @@ const REVOKED_JTI = 'revoked-jti-1';
  */
 function searchResults(query: string) {
   const needle = query.toLowerCase();
-  const sessions = CLIENTS.demo.sessions.filter((session) => session.sessionId === query);
+  const sessions = CLIENTS.demo.sessions.filter(
+    (session) => session.sessionId === query
+  );
   return {
     clients: Object.values(CLIENTS)
       .map((stub) => stub.client)
@@ -441,13 +531,20 @@ function searchResults(query: string) {
     })),
     tokens:
       query === REVOKED_JTI
-        ? [{ jti: REVOKED_JTI, client_id: CLIENTS.demo.client.client_id, revoked: true }]
+        ? [
+            {
+              jti: REVOKED_JTI,
+              client_id: CLIENTS.demo.client.client_id,
+              revoked: true,
+            },
+          ]
         : [],
   };
 }
 
 /** Whether a query reads as a JWT, or the start of one: a JOSE header, then a dot. The API refuses it (400). */
-const looksLikeJwt = (query: string): boolean => /^\s*eyJ[A-Za-z0-9_-]*\./.test(query);
+const looksLikeJwt = (query: string): boolean =>
+  /^\s*eyJ[A-Za-z0-9_-]*\./.test(query);
 
 /** The developer API's reading of a token (#607): an access token of `demo`, expired and not revoked. */
 const INSPECTION = {
@@ -492,7 +589,9 @@ function createdClient(input: Record<string, unknown>) {
   return {
     ...client(
       'created',
-      typeof input['client_name'] === 'string' ? input['client_name'] : 'New client',
+      typeof input['client_name'] === 'string'
+        ? input['client_name']
+        : 'New client',
       typeof input['description'] === 'string' ? input['description'] : null
     ),
     redirect_uris: strings(input['redirect_uris']),
@@ -508,12 +607,25 @@ function createdClient(input: Record<string, unknown>) {
   };
 }
 
-function json(response: ServerResponse, status: number, body: unknown, headers = {}): void {
-  response.writeHead(status, { 'content-type': 'application/json', ...headers });
+function json(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  headers = {}
+): void {
+  response.writeHead(status, {
+    'content-type': 'application/json',
+    ...headers,
+  });
   response.end(JSON.stringify(body));
 }
 
-function problem(response: ServerResponse, status: number, code: string, title: string): void {
+function problem(
+  response: ServerResponse,
+  status: number,
+  code: string,
+  title: string
+): void {
   response.writeHead(status, { 'content-type': 'application/problem+json' });
   response.end(JSON.stringify({ type: 'about:blank', title, status, code }));
 }
@@ -523,12 +635,16 @@ function page(items: readonly unknown[]) {
 }
 
 /** Reads a JSON body, `{}` when it is not one. */
-async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(
+  request: IncomingMessage
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
   try {
     const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {};
+    return typeof parsed === 'object' && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
@@ -544,19 +660,43 @@ async function answerClient(
   const [collection, member, action] = rest;
   if (collection === undefined && method === 'GET') {
     json(response, 200, stub.client, { etag: '"ui-checks-1"' });
-  } else if (collection === 'api-keys' && member === undefined && method === 'GET') {
+  } else if (
+    collection === 'api-keys' &&
+    member === undefined &&
+    method === 'GET'
+  ) {
     json(response, 200, page([]));
-  } else if (collection === 'secrets' && member === undefined && method === 'GET') {
+  } else if (
+    collection === 'secrets' &&
+    member === undefined &&
+    method === 'GET'
+  ) {
     json(response, 200, page([]));
-  } else if (collection === 'refresh-families' && member === undefined && method === 'GET') {
+  } else if (
+    collection === 'refresh-families' &&
+    member === undefined &&
+    method === 'GET'
+  ) {
     json(response, 200, page(stub.families));
-  } else if (collection === 'sessions' && member === undefined && method === 'GET') {
+  } else if (
+    collection === 'sessions' &&
+    member === undefined &&
+    method === 'GET'
+  ) {
     json(response, 200, page(stub.sessions));
-  } else if (collection === 'refresh-families' && member !== undefined && method === 'DELETE') {
+  } else if (
+    collection === 'refresh-families' &&
+    member !== undefined &&
+    method === 'DELETE'
+  ) {
     const known = stub.families.some((family) => family.familyId === member);
     if (known) response.writeHead(204).end();
     else problem(response, 404, 'not_found', 'Not Found');
-  } else if (collection === 'sessions' && member === 'revoke-all' && method === 'POST') {
+  } else if (
+    collection === 'sessions' &&
+    member === 'revoke-all' &&
+    method === 'POST'
+  ) {
     const { confirm } = await body(request);
     if (confirm === stub.client.client_id) {
       json(response, 200, {
@@ -589,6 +729,7 @@ const api = createServer((request, response) => {
     problem(response, 401, 'invalid_token', 'Unauthorized');
     return;
   }
+  const person = personOf.get(token ?? '');
   if (path === '/oauth/userinfo' && request.method === 'GET') {
     json(response, 200, {
       sub: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a01',
@@ -598,13 +739,18 @@ const api = createServer((request, response) => {
     return;
   }
   if (path === `${DEVELOPER}/realm` && request.method === 'GET') {
-    json(response, 200, REALM_INFO, { 'cache-control': 'no-store' });
+    // A person of a replay works in a realm with no sandbox, as the flow's main story does.
+    const info =
+      person === undefined ? REALM_INFO : { ...REALM_INFO, pairedRealm: null };
+    json(response, 200, info, { 'cache-control': 'no-store' });
     return;
   }
   if (path === `${DEVELOPER}/cimd/validate` && request.method === 'POST') {
     body(request)
       .then((input) =>
-        json(response, 200, cimdValidation(input['url']), { 'cache-control': 'no-store' })
+        json(response, 200, cimdValidation(input['url']), {
+          'cache-control': 'no-store',
+        })
       )
       .catch(() => {
         response.destroy();
@@ -612,11 +758,16 @@ const api = createServer((request, response) => {
     return;
   }
   if (path === `${DEVELOPER}/search` && request.method === 'GET') {
-    const query = new URL(request.url ?? '/', `http://${HOST}`).searchParams.get('q')?.trim() ?? '';
+    const query =
+      new URL(request.url ?? '/', `http://${HOST}`).searchParams
+        .get('q')
+        ?.trim() ?? '';
     if (query === '' || looksLikeJwt(query)) {
       problem(response, 400, 'bad_request', 'Bad Request');
     } else {
-      json(response, 200, searchResults(query), { 'cache-control': 'no-store' });
+      json(response, 200, searchResults(query), {
+        'cache-control': 'no-store',
+      });
     }
     return;
   }
@@ -624,7 +775,8 @@ const api = createServer((request, response) => {
     body(request)
       .then((input) => {
         const token = typeof input['token'] === 'string' ? input['token'] : '';
-        if (token.endsWith('.not-issued')) problem(response, 404, 'not_found', 'Not Found');
+        if (token.endsWith('.not-issued'))
+          problem(response, 404, 'not_found', 'Not Found');
         else if (token.endsWith('.limited')) {
           response.writeHead(429, {
             'content-type': 'application/problem+json',
@@ -665,8 +817,13 @@ const api = createServer((request, response) => {
       });
     return;
   }
-  if (path.startsWith(`${DEVELOPER}/resource-servers/`) && request.method === 'GET') {
-    const id = decodeURIComponent(path.slice(`${DEVELOPER}/resource-servers/`.length));
+  if (
+    path.startsWith(`${DEVELOPER}/resource-servers/`) &&
+    request.method === 'GET'
+  ) {
+    const id = decodeURIComponent(
+      path.slice(`${DEVELOPER}/resource-servers/`.length)
+    );
     const stub = Object.hasOwn(RESOURCE_SERVERS, id)
       ? RESOURCE_SERVERS[id]
       : createdResourceServers.get(id);
@@ -676,12 +833,22 @@ const api = createServer((request, response) => {
     }
   }
   if (path === `${DEVELOPER}/clients` && request.method === 'GET') {
-    json(response, 200, page(Object.values(CLIENTS).map((stub) => stub.client)));
+    json(
+      response,
+      200,
+      page(
+        person === 'noClients'
+          ? []
+          : Object.values(CLIENTS).map((stub) => stub.client)
+      )
+    );
     return;
   }
   if (path.startsWith(`${DEVELOPER}/clients/`)) {
     const [id, ...rest] = path.slice(`${DEVELOPER}/clients/`.length).split('/');
-    const stub = (CLIENTS as Record<string, StubClient | undefined>)[decodeURIComponent(id ?? '')];
+    const stub = (CLIENTS as Record<string, StubClient | undefined>)[
+      decodeURIComponent(id ?? '')
+    ];
     if (stub !== undefined) {
       answerClient(request, response, stub, rest).catch(() => {
         response.destroy();
@@ -694,26 +861,92 @@ const api = createServer((request, response) => {
 
 // ── The fake realm, over HTTP ───────────────────────────────────────────────
 
-async function requestOf(incoming: IncomingMessage, origin: string): Promise<Request> {
+async function requestOf(
+  incoming: IncomingMessage,
+  origin: string
+): Promise<Request> {
   const chunks: Buffer[] = [];
   for await (const chunk of incoming) chunks.push(chunk as Buffer);
   const headers = new Headers();
   for (const [name, value] of Object.entries(incoming.headers)) {
     if (typeof value === 'string') headers.set(name, value);
-    else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
+    else if (Array.isArray(value))
+      for (const item of value) headers.append(name, item);
   }
   const method = incoming.method ?? 'GET';
   return new Request(new URL(incoming.url ?? '/', origin), {
     method,
     headers,
-    ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
+    ...(method === 'GET' || method === 'HEAD'
+      ? {}
+      : { body: Buffer.concat(chunks) }),
   });
+}
+
+/** The value of a request's cookie. */
+const cookieOf = (header: string | null | undefined, name: string) =>
+  (header ?? '')
+    .split(/;\s*/)
+    .find((pair) => pair.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+
+/** The fake realm's own page, for a browser whose cookie asks for one: the person goes on, or gives the sign-in up. */
+function askPage(served: typeof realm, request: Request): Response {
+  const goOn = new URL(served.authorize(request.url));
+  const giveUp = new URL(goOn);
+  giveUp.searchParams.delete('code');
+  giveUp.searchParams.set('error', 'access_denied');
+  const href = (url: URL) => url.href.replaceAll('&', '&amp;');
+  return new Response(
+    '<!doctype html><html lang="en"><title>Fake realm</title><main>' +
+      '<h1>Sign in to the fake realm</h1>' +
+      `<p><a href="${href(goOn)}">Continue</a></p>` +
+      `<p><a href="${href(giveUp)}">Cancel</a></p></main></html>`,
+    { headers: { 'content-type': 'text/html; charset=utf-8' } }
+  );
+}
+
+/** The realm's answer; what a person has goes with the code they sign in with to the tokens it gets. */
+async function realmAnswer(
+  served: typeof realm,
+  request: Request
+): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === '/oauth/authorize') {
+    const cookies = request.headers.get('cookie');
+    const asks = cookieOf(cookies, REALM_ASKS_COOKIE);
+    const runsApp =
+      url.searchParams.get('client_id') === CLIENTS.flowtest.client.client_id;
+    if (asks === 'all' || (asks === 'apps' && runsApp))
+      return askPage(served, request);
+    const answer = await served.handle(request);
+    const code = new URL(
+      answer.headers.get('location') ?? request.url
+    ).searchParams.get('code');
+    const person = cookieOf(cookies, PERSON_COOKIE);
+    if (code !== null && person !== undefined) personOf.set(code, person);
+    return answer;
+  }
+  if (url.pathname !== '/oauth/token') return served.handle(request);
+  const sent = new URLSearchParams(await request.clone().text());
+  const person = personOf.get(
+    sent.get('code') ?? sent.get('refresh_token') ?? ''
+  );
+  const answer = await served.handle(request);
+  if (person !== undefined && answer.ok) {
+    const tokens = (await answer.clone().json()) as Record<string, unknown>;
+    for (const name of ['access_token', 'refresh_token']) {
+      const token = tokens[name];
+      if (typeof token === 'string') personOf.set(token, person);
+    }
+  }
+  return answer;
 }
 
 const realmServerOf = (served: typeof realm, origin: string) =>
   createServer((incoming, response) => {
     requestOf(incoming, origin)
-      .then((request) => served.handle(request))
+      .then((request) => realmAnswer(served, request))
       .then(async (answer) => {
         response.writeHead(answer.status, Object.fromEntries(answer.headers));
         response.end(Buffer.from(await answer.arrayBuffer()));
@@ -747,12 +980,19 @@ const pairsOf = (response: Response): string[] =>
 async function signIn(): Promise<string> {
   const start = await portalFetch('/auth/login?returnTo=%2Fclients');
   const location = start.headers.get('location');
-  if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
+  if (start.status !== 302 || location === null)
+    throw new Error(`sign-in: ${start.status}`);
   const login = pairsOf(start).join('; ');
   const callback = new URL(realm.authorize(location));
-  const done = await portalFetch(`${callback.pathname}${callback.search}`, login);
-  const session = pairsOf(done).find((pair) => pair.startsWith(`${SESSION_COOKIE}=`));
-  if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
+  const done = await portalFetch(
+    `${callback.pathname}${callback.search}`,
+    login
+  );
+  const session = pairsOf(done).find((pair) =>
+    pair.startsWith(`${SESSION_COOKIE}=`)
+  );
+  if (done.status !== 303 || session === undefined)
+    throw new Error(`callback: ${done.status}`);
   return session;
 }
 
@@ -768,7 +1008,9 @@ async function signInOnceUp(): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
   }
-  process.stderr.write('The checks could not sign in to the developer portal.\n');
+  process.stderr.write(
+    'The checks could not sign in to the developer portal.\n'
+  );
   stop();
 }
 
@@ -782,14 +1024,94 @@ function tokensIn(
   return issued.filter((token) => text.includes(token));
 }
 
+/**
+ * The headers of a sign-out's answer without the ID token its redirect hands
+ * the realm as `id_token_hint`: the one token of the portal's own a browser
+ * carries, to the realm that made it.
+ */
+function withoutHint(
+  request: IncomingMessage,
+  headers: IncomingMessage['headers']
+): IncomingMessage['headers'] {
+  const { location } = headers;
+  if (
+    request.method !== 'POST' ||
+    request.url !== '/auth/logout' ||
+    location === undefined ||
+    !URL.canParse(location) ||
+    ![REALM, CLOSED_REALM].includes(new URL(location).origin)
+  )
+    return headers;
+  const to = new URL(location);
+  to.searchParams.delete('id_token_hint');
+  return { ...headers, location: to.href };
+}
+
 /** The test client's tokens the browser was given, each once (#715). */
 const shownTestTokens = new Set<string>();
+
+/**
+ * `GET /checks/person?to=<path>[&with=<one of PERSONS>][&signIn=false][&signUp=false]`:
+ * gives this browser a session of its own, signed in through the portal and
+ * the fake realm, and opens the path: a replay of the UI graphs can only open
+ * an address. With `signIn=false` nobody is signed in, and the realm asks on
+ * a page of its own once they do; with `signUp=false` the portal is the one
+ * whose realm offers no sign-up.
+ */
+function openAsNewPerson(url: URL, response: ServerResponse): void {
+  const person = url.searchParams.get('with') ?? 'clients';
+  if (!PERSONS.has(person)) {
+    response.writeHead(400).end();
+    return;
+  }
+  const to = url.searchParams.get('to') ?? '/';
+  const signsIn = url.searchParams.get('signIn') !== 'false';
+  const marker =
+    url.searchParams.get('signUp') === 'false'
+      ? SIGN_UP_OFF_MARKER
+      : SIGNED_OUT_MARKER;
+  response.writeHead(302, {
+    // `/.` begins the path, so nothing in `to` can change the host. A browser drops it.
+    location: signsIn
+      ? `/auth/login?returnTo=${encodeURIComponent(to)}`
+      : `${FRONT}/.${to}`,
+    'set-cookie': [
+      `${marker}; Path=/`,
+      `${REALM_ASKS_COOKIE}=${signsIn ? 'apps' : 'all'}; Path=/`,
+      `${PERSON_COOKIE}=${person}; Path=/`,
+    ],
+  });
+  response.end();
+}
+
+/**
+ * `GET /checks/stale-page`: what is left on a browser's screen of a page of
+ * the portal once its session ended: the button that signs out, which posts
+ * as the portal's own does.
+ */
+function sendStalePage(response: ServerResponse): void {
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  response.end(
+    '<!doctype html><html lang="en"><title>Developer portal</title><main>' +
+      '<form method="post" action="/auth/logout">' +
+      '<button>Log out</button></form></main></html>'
+  );
+}
 
 const front = createServer((request, response) => {
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('The developer portal is not signed in yet.\n');
     request.resume();
+    return;
+  }
+  const asked = new URL(request.url ?? '/', FRONT);
+  if (request.method === 'GET' && asked.pathname === '/checks/person') {
+    openAsNewPerson(asked, response);
+    return;
+  }
+  if (request.method === 'GET' && asked.pathname === '/checks/stale-page') {
+    sendStalePage(response);
     return;
   }
   const markers = (request.headers.cookie ?? '').split(/;\s*/);
@@ -800,7 +1122,10 @@ const front = createServer((request, response) => {
     ? request.headers
     : {
         ...request.headers,
-        cookie: flowCheck && flowSessionCookie !== undefined ? flowSessionCookie : sessionCookie,
+        cookie:
+          flowCheck && flowSessionCookie !== undefined
+            ? flowSessionCookie
+            : sessionCookie,
       };
   const upstream = httpRequest(
     {
@@ -819,14 +1144,25 @@ const front = createServer((request, response) => {
         // #715: a test client's tokens reach it only in the answer to the
         // flow test console's exchange, a server function's POST, and once:
         // any other answer that carries one fails the check.
-        const testTokens = tokensIn(realm.issuedTestTokens(), answer.headers, body);
+        const testTokens = tokensIn(
+          realm.issuedTestTokens(),
+          answer.headers,
+          body
+        );
         const testTokensRefused =
           testTokens.length > 0 &&
-          (request.method !== 'POST' || testTokens.some((token) => shownTestTokens.has(token)));
+          (request.method !== 'POST' ||
+            testTokens.some((token) => shownTestTokens.has(token)));
         for (const token of testTokens) shownTestTokens.add(token);
         const issued = [...realm.issuedTokens(), ...closedRealm.issuedTokens()];
-        if (tokensIn(issued, answer.headers, body).length > 0 || testTokensRefused) {
-          process.stderr.write(`The portal's answer to ${request.url} carries a token.\n`);
+        if (
+          tokensIn(issued, withoutHint(request, answer.headers), body).length >
+            0 ||
+          testTokensRefused
+        ) {
+          process.stderr.write(
+            `The portal's answer to ${request.url} carries a token.\n`
+          );
           response.writeHead(500).end();
           process.exitCode = 1;
           stop();
@@ -844,25 +1180,36 @@ const front = createServer((request, response) => {
   request.pipe(upstream);
 });
 
+// A replay's engine is far away and keeps its connections between walks. Node
+// closes an idle one after some seconds, and a request sent before the engine
+// hears of it is lost, so these stay open for longer than a walk takes.
+const IDLE_LIMIT = 10 * 60_000;
+for (const server of [realmServer, closedRealmServer, front])
+  server.keepAliveTimeout = IDLE_LIMIT;
+
 realmServer.listen(REALM_PORT, HOST);
 closedRealmServer.listen(CLOSED_REALM_PORT, HOST);
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 
 const startPortal = (port: number, issuer: string) =>
-  spawn(process.execPath, ['../../dist/apps/developer-portal/server/index.mjs'], {
-    cwd: join(import.meta.dirname, '..'),
-    env: {
-      ...process.env,
-      PORT: String(port),
-      HOST,
-      AUTH_SERVER_URL: `http://${HOST}:${API_PORT}`,
-      PORTAL_ISSUER: issuer,
-      PORTAL_CLIENT_KEY_FILE: keyFile,
-      PORTAL_URL: FRONT,
-    },
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
+  spawn(
+    process.execPath,
+    ['../../dist/apps/developer-portal/server/index.mjs'],
+    {
+      cwd: join(import.meta.dirname, '..'),
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOST,
+        AUTH_SERVER_URL: `http://${HOST}:${API_PORT}`,
+        PORTAL_ISSUER: issuer,
+        PORTAL_CLIENT_KEY_FILE: keyFile,
+        PORTAL_URL: FRONT,
+      },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    }
+  );
 const portal = startPortal(PORTAL_PORT, REALM);
 const closedPortal = startPortal(CLOSED_PORTAL_PORT, CLOSED_REALM);
 

@@ -38,12 +38,15 @@ const FREE = PASSWORD_LADDER_POLICY.freeRetentionMs;
 
 /** A keyed HMAC as the digests make it: base64url, never the input. */
 const hmacOf = (label: string, value: string) =>
-  createHmac('sha256', `key:${label}`).update(`${REALM}\u0000${value}`).digest('base64url');
+  createHmac('sha256', `key:${label}`)
+    .update(`${REALM}\u0000${value}`)
+    .digest('base64url');
 const IDENTIFIER_HMAC = hmacOf('identifier', IDENTIFIER);
 const COUNTER = ladderCounterKey(REALM, IDENTIFIER_HMAC, 'password');
 const KNOWN_IPS = ladderKnownIpsKey(REALM, IDENTIFIER_HMAC);
-const ipDigest = vi.fn(async ({ identifier }: { realmId: string; identifier: string }) =>
-  hmacOf('ip', identifier)
+const ipDigest = vi.fn(
+  async ({ identifier }: { realmId: string; identifier: string }) =>
+    hmacOf('ip', identifier)
 );
 
 /**
@@ -83,17 +86,34 @@ class FakeRedis implements LadderRedis {
     for (const arg of args) this.sent.push(String(arg));
   }
 
-  async evalsha(sha: string, numKeys: number, ...args: (string | number)[]): Promise<unknown> {
+  async evalsha(
+    sha: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown> {
     this.record(args);
-    if (!this.loaded.has(sha)) throw new Error('NOSCRIPT No matching script. Please use EVAL.');
-    return this.run(sha, args.slice(0, numKeys).map(String), args.slice(numKeys).map(String));
+    if (!this.loaded.has(sha))
+      throw new Error('NOSCRIPT No matching script. Please use EVAL.');
+    return this.run(
+      sha,
+      args.slice(0, numKeys).map(String),
+      args.slice(numKeys).map(String)
+    );
   }
 
-  async eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown> {
+  async eval(
+    script: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown> {
     this.record(args);
     const sha = createHash('sha1').update(script).digest('hex');
     this.loaded.add(sha);
-    return this.run(sha, args.slice(0, numKeys).map(String), args.slice(numKeys).map(String));
+    return this.run(
+      sha,
+      args.slice(0, numKeys).map(String),
+      args.slice(numKeys).map(String)
+    );
   }
 
   async hget(key: string, field: string): Promise<string | null> {
@@ -116,7 +136,8 @@ class FakeRedis implements LadderRedis {
   private run(sha: string, keys: string[], argv: string[]): unknown {
     for (const key of keys) this.expire(key);
     if (sha === RESERVE_SCRIPT_SHA) return this.reserve(keys, argv);
-    if (sha === SETTLE_SUCCESS_SCRIPT_SHA) return this.settleSuccess(keys, argv);
+    if (sha === SETTLE_SUCCESS_SCRIPT_SHA)
+      return this.settleSuccess(keys, argv);
     if (sha === REMEMBER_IP_SCRIPT_SHA) return this.remember(keys, argv);
     if (sha === SKIP_WAIT_SCRIPT_SHA) return this.skipWait(keys, argv);
     throw new Error('ERR unknown script');
@@ -131,11 +152,16 @@ class FakeRedis implements LadderRedis {
   }
 
   private skipWait([key = '']: string[], argv: string[]): unknown {
-    const [now = 0, knownMs = 0, limit = 0, window = 0] = argv.slice(0, 4).map(Number);
+    const [now = 0, knownMs = 0, limit = 0, window = 0] = argv
+      .slice(0, 4)
+      .map(Number);
     const hash = this.hashes.get(key);
-    if (hash === undefined || now - Number(hash.get('seen')) >= knownMs) return 0;
+    if (hash === undefined || now - Number(hash.get('seen')) >= knownMs)
+      return 0;
     let n = Number(hash.get(`${argv[4]}:n`) ?? 0);
-    let since = Number(hash.get(`${argv[4]}:since`) ?? Number.NEGATIVE_INFINITY);
+    let since = Number(
+      hash.get(`${argv[4]}:since`) ?? Number.NEGATIVE_INFINITY
+    );
     if (now - since >= window) {
       n = 0;
       since = now;
@@ -173,7 +199,8 @@ class FakeRedis implements LadderRedis {
     let wait = 0;
     if (n >= free) {
       const doublings = n - free;
-      wait = doublings >= 40 ? longest : Math.min(first * 2 ** doublings, longest);
+      wait =
+        doublings >= 40 ? longest : Math.min(first * 2 ** doublings, longest);
     }
     const nextUntil = Math.max(now + wait, waitUntil);
     const hash = new Map([
@@ -183,13 +210,20 @@ class FakeRedis implements LadderRedis {
       ['w', String(nextUntil - now)],
     ]);
     // HSET leaves `k` as it was; HINCRBY adds this attempt when its IP is known.
-    if (state?.has('k') || knownIp) hash.set('k', String(k + (knownIp ? 1 : 0)));
+    if (state?.has('k') || knownIp)
+      hash.set('k', String(k + (knownIp ? 1 : 0)));
     this.hashes.set(counter, hash);
-    this.expiries.set(counter, now + (n >= longFrom ? retention : freeRetention));
+    this.expiries.set(
+      counter,
+      now + (n >= longFrom ? retention : freeRetention)
+    );
     return [1, n, run];
   }
 
-  private settleSuccess([counter = '', known = '']: string[], argv: string[]): unknown {
+  private settleSuccess(
+    [counter = '', known = '']: string[],
+    argv: string[]
+  ): unknown {
     const now = Number(argv[0]);
     if (this.hashes.get(counter)?.get('run') !== argv[2]) {
       // Another run: nothing to settle on it.
@@ -209,7 +243,8 @@ class FakeRedis implements LadderRedis {
     if (knownMs > 0 && argv[4] !== '') {
       const set = this.sets.get(known) ?? new Map<string, number>();
       set.set(argv[4] ?? '', now);
-      for (const [member, score] of set) if (score <= now - knownMs) set.delete(member);
+      for (const [member, score] of set)
+        if (score <= now - knownMs) set.delete(member);
       const excess = set.size - Number(argv[5]);
       if (excess > 0) {
         const oldest = [...set].sort((a, b) => a[1] - b[1]).slice(0, excess);
@@ -231,7 +266,9 @@ function setup(policy: LadderPolicy = PASSWORD_LADDER_POLICY) {
     now,
     policies: { password: policy },
   });
-  const attempt = (endUserIp: string | undefined = IP): Promise<LadderVerdict> =>
+  const attempt = (
+    endUserIp: string | undefined = IP
+  ): Promise<LadderVerdict> =>
     ladder.reserve({
       realmId: REALM,
       identifierHmac: IDENTIFIER_HMAC,
@@ -240,7 +277,8 @@ function setup(policy: LadderPolicy = PASSWORD_LADDER_POLICY) {
     });
   const reserved = async (endUserIp?: string): Promise<LadderReservation> => {
     const verdict = await attempt(endUserIp);
-    if (verdict.kind !== 'reserved') throw new Error(`expected a reservation, got ${verdict.kind}`);
+    if (verdict.kind !== 'reserved')
+      throw new Error(`expected a reservation, got ${verdict.kind}`);
     return verdict;
   };
   const fail = async (times: number, endUserIp?: string) => {
@@ -303,13 +341,20 @@ describe('the Redis failure ladder', () => {
       advance(15 * 60_000);
     }
     await fail(1);
-    expect(await attempt()).toEqual({ kind: 'wait', retryAfterSeconds: 15 * 60 });
+    expect(await attempt()).toEqual({
+      kind: 'wait',
+      retryAfterSeconds: 15 * 60,
+    });
   });
 
   it('counts parallel attempts one at a time: past the free failures every one waits', async () => {
     const { attempt } = setup();
-    const verdicts = await Promise.all(Array.from({ length: 50 }, () => attempt()));
-    expect(verdicts.filter((verdict) => verdict.kind === 'reserved')).toHaveLength(5);
+    const verdicts = await Promise.all(
+      Array.from({ length: 50 }, () => attempt())
+    );
+    expect(
+      verdicts.filter((verdict) => verdict.kind === 'reserved')
+    ).toHaveLength(5);
   });
 
   it('clears the password counter on a success and touches no other key', async () => {
@@ -321,7 +366,9 @@ describe('the Redis failure ladder', () => {
     await success.settle('success');
     expect(counter()).toBeUndefined();
     expect(redis.hashes.get(otp)?.get('n')).toBe('3');
-    expect([...redis.sets.keys()]).toEqual([ladderKnownIpsKey(REALM, IDENTIFIER_HMAC)]);
+    expect([...redis.sets.keys()]).toEqual([
+      ladderKnownIpsKey(REALM, IDENTIFIER_HMAC),
+    ]);
   });
 
   it('takes back an attempt whose credential was never checked, and makes no IP known', async () => {
@@ -375,7 +422,9 @@ describe('the Redis failure ladder', () => {
       }
       settled.push(await verdict.settle('failure'));
     }
-    expect(settled.slice(0, 99).every((result) => !result.ceilingReached)).toBe(true);
+    expect(settled.slice(0, 99).every((result) => !result.ceilingReached)).toBe(
+      true
+    );
     expect(settled[99]).toEqual({ ceilingReached: true });
     // The waits the 20th to the 99th failures set, 15 minutes each: 20 hours.
     expect(waited).toBe(80 * 15 * 60_000);
@@ -384,8 +433,12 @@ describe('the Redis failure ladder', () => {
   it('counts parallel attempts from a known IP one at a time: past 20 every one waits (#968)', async () => {
     const { attempt, reserved, counter } = setup();
     await (await reserved(IP)).settle('success');
-    const verdicts = await Promise.all(Array.from({ length: 50 }, () => attempt(IP)));
-    expect(verdicts.filter((verdict) => verdict.kind === 'reserved')).toHaveLength(20);
+    const verdicts = await Promise.all(
+      Array.from({ length: 50 }, () => attempt(IP))
+    );
+    expect(
+      verdicts.filter((verdict) => verdict.kind === 'reserved')
+    ).toHaveLength(20);
     expect(counter()?.get('n')).toBe('20');
   });
 
@@ -422,7 +475,11 @@ describe('the Redis failure ladder', () => {
   it('gives an identifier the IP never signed in to the same verdicts as the one it did, 20 skipped waits a day over all of them', async () => {
     const { redis, ladder, reserved, now, advance } = setup();
     await (await reserved(IP)).settle('success');
-    const kinds = async (identifierHmac: string, times: number, factor = 'password' as const) => {
+    const kinds = async (
+      identifierHmac: string,
+      times: number,
+      factor = 'password' as const
+    ) => {
       const seen: string[] = [];
       for (let i = 0; i < times; i += 1) {
         const verdict = await ladder.reserve({
@@ -442,7 +499,14 @@ describe('the Redis failure ladder', () => {
     await kinds('third', 10);
     await kinds('fourth', 10);
     const last = await kinds('fifth', 6);
-    expect(last).toEqual(['reserved', 'reserved', 'reserved', 'reserved', 'reserved', 'wait']);
+    expect(last).toEqual([
+      'reserved',
+      'reserved',
+      'reserved',
+      'reserved',
+      'reserved',
+      'wait',
+    ]);
     expect(await kinds(IDENTIFIER_HMAC, 1)).toEqual(['wait']);
     const network = redis.hashes.get(ladderNetworkKey(REALM, hmacOf('ip', IP)));
     expect(network?.get('password:n')).toBe('20');
@@ -472,7 +536,9 @@ describe('the Redis failure ladder', () => {
     const known = redis.sets.get(ladderKnownIpsKey(REALM, IDENTIFIER_HMAC));
     expect(known?.size).toBe(LADDER_MAX_KNOWN_IPS);
     expect(known?.has(hmacOf('ip', '192.0.2.0'))).toBe(false);
-    expect(known?.has(hmacOf('ip', `192.0.2.${LADDER_MAX_KNOWN_IPS + 3}`))).toBe(true);
+    expect(
+      known?.has(hmacOf('ip', `192.0.2.${LADDER_MAX_KNOWN_IPS + 3}`))
+    ).toBe(true);
   });
 
   it('says the hard action is due at the 100th counted failure and every one after it', async () => {
@@ -482,7 +548,9 @@ describe('the Redis failure ladder', () => {
       settled.push(...(await fail(1)));
       advance(15 * 60_000);
     }
-    expect(settled.slice(0, 99).every((result) => !result.ceilingReached)).toBe(true);
+    expect(settled.slice(0, 99).every((result) => !result.ceilingReached)).toBe(
+      true
+    );
     expect(settled[99]).toEqual({ ceilingReached: true });
     expect(settled[100]).toEqual({ ceilingReached: true });
   });
@@ -494,7 +562,9 @@ describe('the Redis failure ladder', () => {
     // The owner signs in, once the wait the 100th set is over, before the 100th settles: the run ends.
     advance(15 * 60_000);
     await (await reserved(IP)).settle('success');
-    expect(await hundredth.settle('failure')).toEqual({ ceilingReached: false });
+    expect(await hundredth.settle('failure')).toEqual({
+      ceilingReached: false,
+    });
   });
 
   it('leaves a run begun after it alone when a success settles late', async () => {
@@ -508,7 +578,10 @@ describe('the Redis failure ladder', () => {
   });
 
   it('takes the attempt back on a success for a counter of failures alone', async () => {
-    const { fail, reserved, counter } = setup({ ...PASSWORD_LADDER_POLICY, onSuccess: 'withdraw' });
+    const { fail, reserved, counter } = setup({
+      ...PASSWORD_LADDER_POLICY,
+      onSuccess: 'withdraw',
+    });
     await fail(3);
     await (await reserved()).settle('success');
     expect(counter()?.get('n')).toBe('3');
@@ -607,7 +680,11 @@ describe('the Redis failure ladder', () => {
     await (await reserved(IP)).settle('success');
     await fail(5, OTHER_IP);
     expect(await attempt(OTHER_IP)).toMatchObject({ kind: 'wait' });
-    await ladder.reset({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' });
+    await ladder.reset({
+      realmId: REALM,
+      identifierHmac: IDENTIFIER_HMAC,
+      factor: 'password',
+    });
     const forbidden = [IDENTIFIER, 'alice', IP, OTHER_IP].flatMap((value) => [
       value,
       createHash('sha256').update(value).digest('hex'),
@@ -646,9 +723,15 @@ describe('the Redis failure ladder', () => {
       hget: async () => null,
       del: async () => 0,
     };
-    const input = { realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' } as const;
+    const input = {
+      realmId: REALM,
+      identifierHmac: IDENTIFIER_HMAC,
+      factor: 'password',
+    } as const;
     await expect(
-      createRedisFailureLadder(stuck, { ipDigest, timeoutMs: 10 }).reserve(input)
+      createRedisFailureLadder(stuck, { ipDigest, timeoutMs: 10 }).reserve(
+        input
+      )
     ).rejects.toThrow(/timed out/);
     const broken: LadderRedis = {
       ...stuck,
@@ -656,31 +739,45 @@ describe('the Redis failure ladder', () => {
         throw new Error('ECONNREFUSED');
       },
     };
-    await expect(createRedisFailureLadder(broken, { ipDigest }).reserve(input)).rejects.toThrow(
-      'ECONNREFUSED'
-    );
+    await expect(
+      createRedisFailureLadder(broken, { ipDigest }).reserve(input)
+    ).rejects.toThrow('ECONNREFUSED');
     const odd: LadderRedis = { ...stuck, evalsha: async () => 'OK' };
-    await expect(createRedisFailureLadder(odd, { ipDigest }).reserve(input)).rejects.toThrow(
-      /no list/
-    );
+    await expect(
+      createRedisFailureLadder(odd, { ipDigest }).reserve(input)
+    ).rejects.toThrow(/no list/);
     const failingDigest = createRedisFailureLadder(new FakeRedis(() => 0), {
       ipDigest: async () => {
         throw new Error('signer down');
       },
     });
-    await expect(failingDigest.reserve({ ...input, endUserIp: IP })).rejects.toThrow('signer down');
+    await expect(
+      failingDigest.reserve({ ...input, endUserIp: IP })
+    ).rejects.toThrow('signer down');
   });
 
   it('refuses a factor without a ladder and key parts out of shape', async () => {
     const { ladder } = setup();
     await expect(
-      ladder.reserve({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'passkey' })
+      ladder.reserve({
+        realmId: REALM,
+        identifierHmac: IDENTIFIER_HMAC,
+        factor: 'passkey',
+      })
     ).rejects.toThrow(/no ladder for passkey/);
     await expect(
-      ladder.reserve({ realmId: REALM, identifierHmac: 'a}:b', factor: 'password' })
+      ladder.reserve({
+        realmId: REALM,
+        identifierHmac: 'a}:b',
+        factor: 'password',
+      })
     ).rejects.toThrow(/out of shape/);
     await expect(
-      ladder.reserve({ realmId: `${REALM}:x`, identifierHmac: IDENTIFIER_HMAC, factor: 'password' })
+      ladder.reserve({
+        realmId: `${REALM}:x`,
+        identifierHmac: IDENTIFIER_HMAC,
+        factor: 'password',
+      })
     ).rejects.toThrow(/out of shape/);
   });
 
@@ -688,23 +785,37 @@ describe('the Redis failure ladder', () => {
     const { reserved } = setup();
     const reservation = await reserved();
     await reservation.settle('failure');
-    await expect(reservation.settle('success')).rejects.toThrow(/settled twice/);
+    await expect(reservation.settle('success')).rejects.toThrow(
+      /settled twice/
+    );
   });
 
   it('keeps the wrong email codes on a counter of their own by default, never a hard stop (#638)', async () => {
     let clock = Date.UTC(2026, 10, 1);
     const redis = new FakeRedis(() => clock);
-    const ladder = createRedisFailureLadder(redis, { ipDigest, now: () => clock });
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest,
+      now: () => clock,
+    });
     const code = () =>
-      ladder.reserve({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'email_code' });
+      ladder.reserve({
+        realmId: REALM,
+        identifierHmac: IDENTIFIER_HMAC,
+        factor: 'email_code',
+      });
     for (let i = 0; i < 5; i += 1) {
       const verdict = await code();
-      if (verdict.kind !== 'reserved') throw new Error('expected a reservation');
-      expect(await verdict.settle('failure')).toEqual({ ceilingReached: false });
+      if (verdict.kind !== 'reserved')
+        throw new Error('expected a reservation');
+      expect(await verdict.settle('failure')).toEqual({
+        ceilingReached: false,
+      });
     }
-    expect(redis.hashes.get(ladderCounterKey(REALM, IDENTIFIER_HMAC, 'email_code'))?.get('n')).toBe(
-      '5'
-    );
+    expect(
+      redis.hashes
+        .get(ladderCounterKey(REALM, IDENTIFIER_HMAC, 'email_code'))
+        ?.get('n')
+    ).toBe('5');
     // The password's counter is untouched, and the 6th code waits a second.
     expect(redis.hashes.has(COUNTER)).toBe(false);
     expect(await code()).toEqual({ kind: 'wait', retryAfterSeconds: 1 });
@@ -712,21 +823,32 @@ describe('the Redis failure ladder', () => {
     const right = await code();
     if (right.kind !== 'reserved') throw new Error('expected a reservation');
     await right.settle('success');
-    expect(redis.hashes.has(ladderCounterKey(REALM, IDENTIFIER_HMAC, 'email_code'))).toBe(false);
+    expect(
+      redis.hashes.has(ladderCounterKey(REALM, IDENTIFIER_HMAC, 'email_code'))
+    ).toBe(false);
   });
 
   it('keeps the wrong recovery codes on a counter of the account by default: no known IP, a hard ceiling at 100 (#649)', async () => {
     let clock = Date.UTC(2026, 10, 1);
     const redis = new FakeRedis(() => clock);
-    const digest = vi.fn(async ({ identifier }: { realmId: string; identifier: string }) =>
-      hmacOf('ip', identifier)
+    const digest = vi.fn(
+      async ({ identifier }: { realmId: string; identifier: string }) =>
+        hmacOf('ip', identifier)
     );
-    const ladder = createRedisFailureLadder(redis, { ipDigest: digest, now: () => clock });
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest: digest,
+      now: () => clock,
+    });
     const USER = '0199fa20-0000-7000-8000-00000000bbbb';
     const ceiling = RECOVERY_CODE_LADDER_POLICY.hardCeiling ?? 0;
     expect(ceiling).toBe(100);
     const code = (endUserIp: string) =>
-      ladder.reserve({ realmId: REALM, userId: USER, factor: 'recovery_code', endUserIp });
+      ladder.reserve({
+        realmId: REALM,
+        userId: USER,
+        factor: 'recovery_code',
+        endUserIp,
+      });
     const key = ladderAccountCounterKey(REALM, USER, 'recovery_code');
     expect(key).toBe(`sign-in-ladder:{${REALM}:user:${USER}}:recovery_code`);
     // A success from an address makes it known to no counter of the account.
@@ -737,7 +859,8 @@ describe('the Redis failure ladder', () => {
     const settled = [];
     for (let i = 0; i < ceiling; i += 1) {
       const verdict = await code(i % 2 === 0 ? IP : OTHER_IP);
-      if (verdict.kind !== 'reserved') throw new Error(`expected a reservation at ${i}`);
+      if (verdict.kind !== 'reserved')
+        throw new Error(`expected a reservation at ${i}`);
       settled.push(await verdict.settle('failure'));
       clock += RECOVERY_CODE_LADDER_POLICY.maxWaitMs;
     }
@@ -746,7 +869,8 @@ describe('the Redis failure ladder', () => {
     expect(settled[99]).toEqual({ ceilingReached: true });
     // Every address waits, the one a success came from too.
     const past = await code(IP);
-    if (past.kind !== 'reserved') throw new Error('expected a reservation past the ceiling');
+    if (past.kind !== 'reserved')
+      throw new Error('expected a reservation past the ceiling');
     expect(await past.settle('failure')).toEqual({ ceilingReached: true });
     expect(await code(IP)).toMatchObject({ kind: 'wait' });
     expect(await code(OTHER_IP)).toMatchObject({ kind: 'wait' });
@@ -754,24 +878,42 @@ describe('the Redis failure ladder', () => {
     expect([...redis.hashes.keys()]).toEqual([key]);
     expect(digest).not.toHaveBeenCalled();
     expect(
-      await ladder.softThreshold?.({ realmId: REALM, userId: USER, counters: ['recovery_code'] })
+      await ladder.softThreshold?.({
+        realmId: REALM,
+        userId: USER,
+        counters: ['recovery_code'],
+      })
     ).toBe(true);
   });
 
   it('keys each counter on its own subject only: the account’s on a user, the others on an identifier (#649)', async () => {
-    const ladder = createRedisFailureLadder(new FakeRedis(() => 0), { ipDigest });
+    const ladder = createRedisFailureLadder(new FakeRedis(() => 0), {
+      ipDigest,
+    });
     const USER = '0199fa20-0000-7000-8000-00000000bbbb';
     await expect(
-      ladder.reserve({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'recovery_code' })
+      ladder.reserve({
+        realmId: REALM,
+        identifierHmac: IDENTIFIER_HMAC,
+        factor: 'recovery_code',
+      })
     ).rejects.toThrow(/the recovery_code counter is the account's/);
     await expect(
       ladder.reserve({ realmId: REALM, userId: USER, factor: 'password' })
     ).rejects.toThrow(/the password counter is an identifier's/);
     await expect(
-      ladder.reserve({ realmId: REALM, userId: 'a}:b', factor: 'recovery_code' })
+      ladder.reserve({
+        realmId: REALM,
+        userId: 'a}:b',
+        factor: 'recovery_code',
+      })
     ).rejects.toThrow(/out of shape/);
     await expect(
-      ladder.softThreshold?.({ realmId: REALM, userId: USER, counters: ['password'] })
+      ladder.softThreshold?.({
+        realmId: REALM,
+        userId: USER,
+        counters: ['password'],
+      })
     ).rejects.toThrow(/an identifier's/);
     await expect(
       ladder.softThreshold?.({
@@ -796,10 +938,14 @@ describe('the Redis failure ladder', () => {
   it('keeps the wrong TOTP codes on a counter of the account by default, which a binding resets (#653)', async () => {
     const clock = Date.UTC(2026, 10, 1);
     const redis = new FakeRedis(() => clock);
-    const digest = vi.fn(async ({ identifier }: { realmId: string; identifier: string }) =>
-      hmacOf('ip', identifier)
+    const digest = vi.fn(
+      async ({ identifier }: { realmId: string; identifier: string }) =>
+        hmacOf('ip', identifier)
     );
-    const ladder = createRedisFailureLadder(redis, { ipDigest: digest, now: () => clock });
+    const ladder = createRedisFailureLadder(redis, {
+      ipDigest: digest,
+      now: () => clock,
+    });
     const USER = '0199fa20-0000-7000-8000-00000000bbbb';
     expect(TOTP_LADDER_POLICY).toMatchObject({
       freeFailures: 5,
@@ -818,17 +964,26 @@ describe('the Redis failure ladder', () => {
     expect(key).toBe(`sign-in-ladder:{${REALM}:user:${USER}}:totp`);
     for (let i = 0; i < TOTP_LADDER_POLICY.freeFailures; i += 1) {
       const verdict = await code(i % 2 === 0 ? IP : OTHER_IP);
-      if (verdict.kind !== 'reserved') throw new Error(`expected a reservation at ${i}`);
-      expect(await verdict.settle('failure')).toEqual({ ceilingReached: false });
+      if (verdict.kind !== 'reserved')
+        throw new Error(`expected a reservation at ${i}`);
+      expect(await verdict.settle('failure')).toEqual({
+        ceilingReached: false,
+      });
     }
     // Every address waits: the counter knows no IP.
     expect(await code(IP)).toEqual({ kind: 'wait', retryAfterSeconds: 1 });
     expect(await code()).toEqual({ kind: 'wait', retryAfterSeconds: 1 });
-    expect(redis.hashes.get(key)?.get('n')).toBe(String(TOTP_LADDER_POLICY.freeFailures));
+    expect(redis.hashes.get(key)?.get('n')).toBe(
+      String(TOTP_LADDER_POLICY.freeFailures)
+    );
     expect(digest).not.toHaveBeenCalled();
     // A binding ends the run; the identifier's counters are the identifier's.
     await expect(
-      ladder.reserve({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'totp' })
+      ladder.reserve({
+        realmId: REALM,
+        identifierHmac: IDENTIFIER_HMAC,
+        factor: 'totp',
+      })
     ).rejects.toThrow(/the totp counter is the account's/);
     await ladder.resetAccount({ realmId: REALM, userId: USER, factor: 'totp' });
     expect(redis.hashes.has(key)).toBe(false);
@@ -844,15 +999,28 @@ describe('the Redis failure ladder', () => {
   it('resets a factor’s run for the owner’s reset', async () => {
     const { ladder, fail, attempt, counter } = setup();
     await fail(5);
-    await ladder.reset({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' });
+    await ladder.reset({
+      realmId: REALM,
+      identifierHmac: IDENTIFIER_HMAC,
+      factor: 'password',
+    });
     expect(counter()).toBeUndefined();
     expect(await attempt()).toMatchObject({ kind: 'reserved' });
   });
 
   it('says a soft threshold holds once a counter reached its free failures (#643)', async () => {
     const { ladder, fail, advance, redis } = setup();
-    const soft = (counters: readonly ('password' | 'email_code')[] = ['password', 'email_code']) =>
-      ladder.softThreshold?.({ realmId: REALM, identifierHmac: IDENTIFIER_HMAC, counters });
+    const soft = (
+      counters: readonly ('password' | 'email_code')[] = [
+        'password',
+        'email_code',
+      ]
+    ) =>
+      ladder.softThreshold?.({
+        realmId: REALM,
+        identifierHmac: IDENTIFIER_HMAC,
+        counters,
+      });
     expect(await soft()).toBe(false);
     await fail(PASSWORD_LADDER_POLICY.freeFailures - 1);
     expect(await soft()).toBe(false);
@@ -883,7 +1051,10 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
   function setupRealms() {
     let clock = Date.UTC(2026, 11, 25);
     const redis = new FakeRedis(() => clock);
-    const strict = realmPasswordLadder({ freeFailures: 3, maxWaitMs: 60 * MINUTE });
+    const strict = realmPasswordLadder({
+      freeFailures: 3,
+      maxWaitMs: 60 * MINUTE,
+    });
     const realmLadderPolicyOf = vi.fn(async (realmId: string) =>
       realmId === STRICT_REALM ? strict : PASSWORD_LADDER_POLICY
     );
@@ -948,7 +1119,12 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
       await waitsAfter(STRICT_REALM, times);
       const n = Number(redis.hashes.get(key)?.get('n'));
       expect(redis.expiries.get(key)).not.toBe(before);
-      return { n, days: Math.round(((redis.expiries.get(key) ?? 0) - redis.clock()) / DAY) };
+      return {
+        n,
+        days: Math.round(
+          ((redis.expiries.get(key) ?? 0) - redis.clock()) / DAY
+        ),
+      };
     };
     // Its first wait is set at 3 failures, and the run is still kept 2 days.
     expect(await keptFor(3)).toEqual({ n: 3, days: 2 });
@@ -971,8 +1147,12 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
     );
     // Three are counted already; the fourth is let through, and is past the new number.
     expect(await waitsAfter(REALM, 1)).toBe(2);
-    expect(realmLadderPolicyOf.mock.calls.every((call) => call.length === 1)).toBe(true);
-    expect(new Set(realmLadderPolicyOf.mock.calls.flat())).toEqual(new Set([REALM]));
+    expect(
+      realmLadderPolicyOf.mock.calls.every((call) => call.length === 1)
+    ).toBe(true);
+    expect(new Set(realmLadderPolicyOf.mock.calls.flat())).toEqual(
+      new Set([REALM])
+    );
   });
 
   it('shortens a wait that runs when the realm shortens its longest one, and lengthens none', async () => {
@@ -982,9 +1162,14 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
     const ladder = createRedisFailureLadder(redis, {
       ipDigest,
       now: () => clock,
-      realmLadderPolicyOf: async () => realmPasswordLadder({ freeFailures: 5, maxWaitMs }),
+      realmLadderPolicyOf: async () =>
+        realmPasswordLadder({ freeFailures: 5, maxWaitMs }),
     });
-    const input = { realmId: REALM, identifierHmac: IDENTIFIER_HMAC, factor: 'password' } as const;
+    const input = {
+      realmId: REALM,
+      identifierHmac: IDENTIFIER_HMAC,
+      factor: 'password',
+    } as const;
     const waitNow = async () => {
       const verdict = await ladder.reserve(input);
       if (verdict.kind === 'wait') return verdict.retryAfterSeconds;
@@ -992,7 +1177,8 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
       return 0;
     };
     // Up to a wait of a day, one attempt at a time.
-    for (let wait = 0; wait < DAY / 1_000; wait = await waitNow()) clock += wait * 1_000;
+    for (let wait = 0; wait < DAY / 1_000; wait = await waitNow())
+      clock += wait * 1_000;
     clock += 60_000;
     expect(await waitNow()).toBe(DAY / 1_000 - 60);
 
@@ -1015,8 +1201,9 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
 
   it('refuses the attempt, counting nothing, when the realm’s ladder cannot be read or cannot hold', async () => {
     const redis = new FakeRedis(() => 0);
-    const over = (realmLadderPolicyOf: (realmId: string) => Promise<LadderPolicy>) =>
-      createRedisFailureLadder(redis, { ipDigest, realmLadderPolicyOf });
+    const over = (
+      realmLadderPolicyOf: (realmId: string) => Promise<LadderPolicy>
+    ) => createRedisFailureLadder(redis, { ipDigest, realmLadderPolicyOf });
     const attempt = {
       realmId: REALM,
       identifierHmac: IDENTIFIER_HMAC,
@@ -1026,11 +1213,16 @@ describe('the password ladder of a realm (#1603, ADR-017 Decision 7)', () => {
       throw new Error('database down');
     });
     await expect(unread.reserve(attempt)).rejects.toThrow('database down');
-    await expect(unread.softThreshold?.({ ...attempt, counters: ['password'] })).rejects.toThrow(
-      'database down'
+    await expect(
+      unread.softThreshold?.({ ...attempt, counters: ['password'] })
+    ).rejects.toThrow('database down');
+    const broken = over(async () => ({
+      ...PASSWORD_LADDER_POLICY,
+      freeFailures: 0,
+    }));
+    await expect(broken.reserve(attempt)).rejects.toThrow(
+      /freeFailures below 1/
     );
-    const broken = over(async () => ({ ...PASSWORD_LADDER_POLICY, freeFailures: 0 }));
-    await expect(broken.reserve(attempt)).rejects.toThrow(/freeFailures below 1/);
     expect(redis.hashes.size).toBe(0);
   });
 });
@@ -1041,13 +1233,20 @@ describe('knownEndUserIp (#637)', () => {
   const LATELY = String(NOW - PASSWORD_LADDER_POLICY.knownIpMs + 1);
   const LONG_AGO = String(NOW - PASSWORD_LADDER_POLICY.knownIpMs);
   /** Redis with the last sign-ins of `realm` and of the account, by IP HMAC. */
-  const redisWith = (realm: Record<string, string>, account: Record<string, string>) => ({
+  const redisWith = (
+    realm: Record<string, string>,
+    account: Record<string, string>
+  ) => ({
     hget: vi.fn(async (key: string, field: string) => {
-      const ip = Object.keys(realm).find((name) => key === ladderNetworkKey(REALM, name));
+      const ip = Object.keys(realm).find(
+        (name) => key === ladderNetworkKey(REALM, name)
+      );
       return ip === undefined || field !== 'seen' ? null : (realm[ip] ?? null);
     }),
     zscore: vi.fn(async (key: string, member: string) =>
-      key === ladderKnownIpsKey(REALM, 'id-hmac') ? (account[member] ?? null) : null
+      key === ladderKnownIpsKey(REALM, 'id-hmac')
+        ? (account[member] ?? null)
+        : null
     ),
   });
   const query = { realmId: REALM, identifierHmac: 'id-hmac', now: () => NOW };
@@ -1057,26 +1256,40 @@ describe('knownEndUserIp (#637)', () => {
       { 'own-ip': LATELY, 'shared-ip': LATELY, 'old-ip': LONG_AGO },
       { 'own-ip': LATELY, 'old-ip': LONG_AGO, 'unrecorded-ip': LATELY }
     );
-    const ask = (endUserIpHmac: string) => knownEndUserIp(redis, { ...query, endUserIpHmac });
+    const ask = (endUserIpHmac: string) =>
+      knownEndUserIp(redis, { ...query, endUserIpHmac });
 
     expect(await ask('own-ip')).toEqual({ inRealm: true, toAccount: true });
     expect(await ask('shared-ip')).toEqual({ inRealm: true, toAccount: false });
     expect(await ask('old-ip')).toEqual({ inRealm: false, toAccount: false });
     expect(await ask('other-ip')).toEqual({ inRealm: false, toAccount: false });
     // Recorded for the account alone, by a release before the realm's record.
-    expect(await ask('unrecorded-ip')).toEqual({ inRealm: false, toAccount: false });
+    expect(await ask('unrecorded-ip')).toEqual({
+      inRealm: false,
+      toAccount: false,
+    });
   });
 
   it('knows no IP when the exemption is off, and refuses a key part out of shape', async () => {
     const redis = redisWith({}, {});
-    expect(await knownEndUserIp(redis, { ...query, endUserIpHmac: 'ip', knownIpMs: 0 })).toEqual({
+    expect(
+      await knownEndUserIp(redis, {
+        ...query,
+        endUserIpHmac: 'ip',
+        knownIpMs: 0,
+      })
+    ).toEqual({
       inRealm: false,
       toAccount: false,
     });
     expect(redis.zscore).not.toHaveBeenCalled();
     expect(redis.hget).not.toHaveBeenCalled();
     await expect(
-      knownEndUserIp(redis, { ...query, identifierHmac: 'a:b', endUserIpHmac: 'ip' })
+      knownEndUserIp(redis, {
+        ...query,
+        identifierHmac: 'a:b',
+        endUserIpHmac: 'ip',
+      })
     ).rejects.toThrow(/out of shape/);
   });
 

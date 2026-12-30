@@ -1,4 +1,7 @@
-import { INTERACTION_OPENAPI, stepNamed } from '@qauth-labs/shared-interaction-contract';
+import {
+  INTERACTION_OPENAPI,
+  stepNamed,
+} from '@qauth-labs/shared-interaction-contract';
 import {
   exampleInteraction,
   examplePersonal,
@@ -27,7 +30,9 @@ function exampleOffer(name: StepName): StepOffer {
     current: {
       step: name,
       params: example.step.params,
-      ...(example.step.error === undefined ? {} : { error: example.step.error }),
+      ...(example.step.error === undefined
+        ? {}
+        : { error: example.step.error }),
     },
     alternatives: (example.alternatives ?? []).map((alternative) => ({
       step: alternative,
@@ -37,7 +42,8 @@ function exampleOffer(name: StepName): StepOffer {
 }
 
 /** The params of a step's example, for an offer built by hand. */
-const paramsOf = (name: StepName) => stepNamed(name).example.step.params as never;
+const paramsOf = (name: StepName) =>
+  stepNamed(name).example.step.params as never;
 
 function expectRefusal(run: () => unknown, code: StepMappingErrorCode) {
   let caught: unknown;
@@ -64,9 +70,8 @@ describe('the Interaction API mapper', () => {
     '%s: gives the step-grammar members of the contract’s example step read',
     (name) => {
       const view = mapper.stepView(exampleOffer(name));
-      const { step, error, alternatives, params, ...envelope } = exampleInteraction(
-        stepNamed(name)
-      );
+      const { step, error, alternatives, params, ...envelope } =
+        exampleInteraction(stepNamed(name));
       expect(view).toStrictEqual({
         step,
         ...(error === undefined ? {} : { error }),
@@ -99,7 +104,9 @@ describe('the Interaction API mapper', () => {
   });
 
   it('serves the steps its configuration names: an alternative it does not serve is left out', () => {
-    const narrow = createInteractionMapper({ serves: ['identifier', 'password'] });
+    const narrow = createInteractionMapper({
+      serves: ['identifier', 'password'],
+    });
     const view = narrow.stepView({
       current: { step: 'password', params: {} },
       alternatives: [
@@ -108,9 +115,16 @@ describe('the Interaction API mapper', () => {
       ],
     });
     expect(view.alternatives).toEqual([STEP_URNS.identifier]);
-    expect(Object.keys(view.params)).toEqual([STEP_URNS.password, STEP_URNS.identifier]);
+    expect(Object.keys(view.params)).toEqual([
+      STEP_URNS.password,
+      STEP_URNS.identifier,
+    ]);
     expectRefusal(
-      () => narrow.stepView({ current: { step: 'recovery_code', params: {} }, alternatives: [] }),
+      () =>
+        narrow.stepView({
+          current: { step: 'recovery_code', params: {} },
+          alternatives: [],
+        }),
       'not_served'
     );
   });
@@ -123,7 +137,11 @@ describe('the Interaction API mapper', () => {
       resend_after: 60,
     } as const;
     expectRefusal(
-      () => mapper.stepView({ current: { step: 'email_code', params: confirm }, alternatives: [] }),
+      () =>
+        mapper.stepView({
+          current: { step: 'email_code', params: confirm },
+          alternatives: [],
+        }),
       'not_served'
     );
     expectRefusal(
@@ -140,7 +158,11 @@ describe('the Interaction API mapper', () => {
     expectRefusal(
       () =>
         mapper.stepView({
-          current: { step: 'password', params: {}, error: 'code_expired' as never },
+          current: {
+            step: 'password',
+            params: {},
+            error: 'code_expired' as never,
+          },
           alternatives: [],
         }),
       'invalid_error'
@@ -161,7 +183,13 @@ describe('the Interaction API mapper', () => {
       () =>
         mapper.stepView({
           current: { step: 'identifier', params: {} },
-          alternatives: [{ step: 'password', params: {}, error: 'invalid_credentials' } as never],
+          alternatives: [
+            {
+              step: 'password',
+              params: {},
+              error: 'invalid_credentials',
+            } as never,
+          ],
         }),
       'unknown_member'
     );
@@ -192,7 +220,10 @@ describe('the Interaction API mapper', () => {
   it('refuses an unknown step, and params that do not match their step', () => {
     expectRefusal(
       () =>
-        mapper.stepView({ current: { step: 'sms_code' as never, params: {} }, alternatives: [] }),
+        mapper.stepView({
+          current: { step: 'sms_code' as never, params: {} },
+          alternatives: [],
+        }),
       'unknown_step'
     );
     expectRefusal(
@@ -221,9 +252,13 @@ describe('the Interaction API mapper', () => {
   // to come.
   it('carries at most the contract’s maximum of alternatives, and accepts the longest offer the grammar allows', () => {
     const { schemas } = INTERACTION_OPENAPI['components'] as {
-      schemas: { Interaction: { properties: { alternatives: { maxItems: number } } } };
+      schemas: {
+        Interaction: { properties: { alternatives: { maxItems: number } } };
+      };
     };
-    expect(MAX_INTERACTION_ALTERNATIVES).toBe(schemas.Interaction.properties.alternatives.maxItems);
+    expect(MAX_INTERACTION_ALTERNATIVES).toBe(
+      schemas.Interaction.properties.alternatives.maxItems
+    );
     const left = new Set([
       'password',
       'captcha',
@@ -258,8 +293,12 @@ describe('the Interaction API mapper', () => {
 
   it('puts nothing of the offer’s required flag on the wire: it serves every step', () => {
     const offer = exampleOffer('webauthn_get');
-    expect(mapper.stepView({ ...offer, required: false })).toStrictEqual(mapper.stepView(offer));
-    expect(mapper.stepView({ ...offer, required: true })).toStrictEqual(mapper.stepView(offer));
+    expect(mapper.stepView({ ...offer, required: false })).toStrictEqual(
+      mapper.stepView(offer)
+    );
+    expect(mapper.stepView({ ...offer, required: true })).toStrictEqual(
+      mapper.stepView(offer)
+    );
   });
 
   it('refuses a configuration that names an unknown step or a step twice', () => {
@@ -339,7 +378,10 @@ describe('the Interaction API mapper’s personal data read', () => {
     expectRefusal(
       () =>
         mapper.personalView(
-          { current: { step: 'totp_setup', params: paramsOf('totp_setup') }, alternatives: [] },
+          {
+            current: { step: 'totp_setup', params: paramsOf('totp_setup') },
+            alternatives: [],
+          },
           { ...(personalOf('totp_setup') as object), secret: 'not-base32' }
         ),
       'invalid_personal_data'
@@ -380,7 +422,10 @@ describe('the Interaction API mapper’s personal data read', () => {
     expectRefusal(
       () =>
         mapper.personalView(
-          { current: { step: 'password', params: { note: 'x' } as never }, alternatives: [] },
+          {
+            current: { step: 'password', params: { note: 'x' } as never },
+            alternatives: [],
+          },
           {}
         ),
       'invalid_params'

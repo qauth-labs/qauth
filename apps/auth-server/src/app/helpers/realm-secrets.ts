@@ -1,4 +1,7 @@
-import type { RealmMailRead, RealmMailSource } from '@qauth-labs/fastify-plugin-email';
+import type {
+  RealmMailRead,
+  RealmMailSource,
+} from '@qauth-labs/fastify-plugin-email';
 import {
   mailTransportGaps,
   PolicyValidationError,
@@ -43,7 +46,9 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
  * `fastify.signer` is read on each call: the signer plugin registers after the
  * policy store that holds this cipher.
  */
-export function realmSecretCipher(fastify: Pick<FastifyInstance, 'signer'>): RealmSecretCipher {
+export function realmSecretCipher(
+  fastify: Pick<FastifyInstance, 'signer'>
+): RealmSecretCipher {
   const cipher: RealmSecretCipher = {
     encrypt: ({ realmId, plaintext, context }) =>
       fastify.signer.encrypt('local', {
@@ -52,9 +57,9 @@ export function realmSecretCipher(fastify: Pick<FastifyInstance, 'signer'>): Rea
         context,
       }),
     async decrypt({ realmId, ciphertext, context }) {
-      return (await fastify.signer.decrypt('api', { realmId, ciphertext, context })).toString(
-        'utf8'
-      );
+      return (
+        await fastify.signer.decrypt('api', { realmId, ciphertext, context })
+      ).toString('utf8');
     },
   };
   return Object.freeze(cipher);
@@ -86,14 +91,21 @@ export interface SmtpServer {
 
 /** What {@link seedRealmSecrets} works through. */
 export interface RealmSecretSeedDependencies {
-  readonly realms: Pick<FastifyInstance['repositories']['realms'], 'listPolicyRecords'>;
+  readonly realms: Pick<
+    FastifyInstance['repositories']['realms'],
+    'listPolicyRecords'
+  >;
   readonly policies: Pick<RealmPolicyStoreOfRealms, 'get'>;
   readonly secrets: Pick<RealmSecretStoreOfRealms, 'seed' | 'isSet'>;
   readonly log: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>;
 }
 
 /** Logged once per boot for each secret seed key the environment sets after the realm's secret was seeded. */
-export function secretSeedKeyIgnoredWarning(key: string, realmName: string, path: string): string {
+export function secretSeedKeyIgnoredWarning(
+  key: string,
+  realmName: string,
+  path: string
+): string {
   return `${key} only seeds the first realm's ${path} at its first boot, and is ignored: the realm "${realmName}" keeps its stored ${path}. To replace it, see "Mail secrets move into the realm" on operate/upgrades; remove ${key} from the environment once no node of an earlier release runs`;
 }
 
@@ -115,7 +127,10 @@ export function mailTransportIncompleteWarning(
  * the environment's (review of #937): `SMTP_PASSWORD` belongs to another
  * server, so it is not stored, where it would reach the realm's server.
  */
-export function smtpPasswordForAnotherServerError(key: string, realmName: string): string {
+export function smtpPasswordForAnotherServerError(
+  key: string,
+  realmName: string
+): string {
   return `${key} is not stored in the realm "${realmName}": the realm's mail.smtp.host, port or user is not SMTP_HOST, SMTP_PORT or SMTP_USER, and the password would go to a server it was not given for. Set the realm's password through a policy update, or make the environment name the realm's server`;
 }
 
@@ -176,7 +191,11 @@ export async function seedRealmSecrets(
       if (!(error instanceof PolicyValidationError)) throw error;
       // Its own boot step names the realm's refused values; the secrets wait.
       deps.log.warn(
-        { realm: realm.name, realmId: realm.id, paths: error.issues.map((issue) => issue.path) },
+        {
+          realm: realm.name,
+          realmId: realm.id,
+          paths: error.issues.map((issue) => issue.path),
+        },
         `the realm "${realm.name}" holds policies this release refuses: its secrets are not seeded until they are fixed`
       );
       continue;
@@ -214,7 +233,10 @@ async function seedRealm(
       .map((issue) => issue.path)
       .filter((path) => settings.seedKeys.has(path))
   );
-  const smtpMatches = sameSmtpServer(policies.mail.smtp, settings.environmentSmtp);
+  const smtpMatches = sameSmtpServer(
+    policies.mail.smtp,
+    settings.environmentSmtp
+  );
   const seeds = new Map<string, string>();
   const forAnotherServer: string[] = [];
   for (const [path, value] of settings.seeds) {
@@ -225,13 +247,20 @@ async function seedRealm(
     }
     seeds.set(path, value);
   }
-  const leaveWithoutRow = new Set(isDefault ? needed : settings.seedKeys.keys());
+  const leaveWithoutRow = new Set(
+    isDefault ? needed : settings.seedKeys.keys()
+  );
   for (const path of forAnotherServer) leaveWithoutRow.add(path);
   const report = await deps.secrets.seed(realm.id, seeds, { leaveWithoutRow });
 
   for (const path of report.seeded) {
     deps.log.info(
-      { realm: realm.name, realmId: realm.id, policy: path, variable: settings.seedKeys.get(path) },
+      {
+        realm: realm.name,
+        realmId: realm.id,
+        policy: path,
+        variable: settings.seedKeys.get(path),
+      },
       'realm secret seeded from the environment: the realm stores it encrypted from now on'
     );
   }
@@ -275,7 +304,9 @@ const MAIL_LOCALE = 'en';
 function brandStringsOfMail<Strings>(
   strings: Readonly<Record<string, Strings>>
 ): Strings | undefined {
-  return Object.entries(strings).find(([locale]) => locale.toLowerCase() === MAIL_LOCALE)?.[1];
+  return Object.entries(strings).find(
+    ([locale]) => locale.toLowerCase() === MAIL_LOCALE
+  )?.[1];
 }
 
 /**
@@ -321,7 +352,10 @@ export function realmMailSource(
         },
         accountConsole: accounts.consoleUrl !== null,
         async logo() {
-          const logo = await fastify.repositories.realmBrandLogos.find(realmId, 'light');
+          const logo = await fastify.repositories.realmBrandLogos.find(
+            realmId,
+            'light'
+          );
           return logo === undefined
             ? undefined
             : { png: logo.image, width: logo.width, height: logo.height };

@@ -24,7 +24,10 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
   expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
   expect(response.headers.get('cache-control')).toBe('no-store');
-  const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+  const problem = await expectProblem(response, {
+    status: 401,
+    code: 'unauthorized',
+  });
   for (const field of ['fields', 'groups', 'errors']) {
     expect(problem).not.toHaveProperty(field);
   }
@@ -38,6 +41,8 @@ describe('[GET /account/v1-rc.1/profile] the profile', () => {
 
 describe('[PATCH /account/v1-rc.1/profile] its change', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('PATCH', '/account/v1-rc.1/profile'));
+    await expectUnauthorized(
+      await request('PATCH', '/account/v1-rc.1/profile')
+    );
   });
 });

@@ -4,8 +4,14 @@ import { gzipSync } from 'node:zlib';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createHttpsStatusListFetch, type StatusListFetchResult } from './status-list-fetch';
-import { MAX_STATUS_LIST_TOKEN_BYTES, STATUS_LIST_TOKEN_MEDIA_TYPE } from './status-list-spec';
+import {
+  createHttpsStatusListFetch,
+  type StatusListFetchResult,
+} from './status-list-fetch';
+import {
+  MAX_STATUS_LIST_TOKEN_BYTES,
+  STATUS_LIST_TOKEN_MEDIA_TYPE,
+} from './status-list-spec';
 import {
   httpResponseBytes,
   startTestStatusEndpoint,
@@ -25,7 +31,10 @@ describe('createHttpsStatusListFetch (#297)', () => {
     timeoutMs = 1_000
   ): Promise<StatusListFetchResult> {
     endpoint = await startTestStatusEndpoint(respond);
-    return createHttpsStatusListFetch(endpoint.request)({ uri: URI, timeoutMs });
+    return createHttpsStatusListFetch(endpoint.request)({
+      uri: URI,
+      timeoutMs,
+    });
   }
 
   /** Fetch {@link URI} from an endpoint that sends one response and closes. */
@@ -43,14 +52,19 @@ describe('createHttpsStatusListFetch (#297)', () => {
   it('asks for the Status List Token media type', async () => {
     await fetchAnswer('a.b.c');
 
-    const [requestLine, ...headers] = (endpoint.requests[0] as string).toLowerCase().split('\r\n');
+    const [requestLine, ...headers] = (endpoint.requests[0] as string)
+      .toLowerCase()
+      .split('\r\n');
     expect(requestLine).toBe('get /lists/1 http/1.1');
     expect(headers).toContain(`accept: ${STATUS_LIST_TOKEN_MEDIA_TYPE}`);
   });
 
   it('does not follow a redirect', async () => {
     // A redirect is the cheapest way out of the operator's URI allowlist.
-    const result = await fetchAnswer('', { status: 302, headers: { Location: '/lists/2' } });
+    const result = await fetchAnswer('', {
+      status: 302,
+      headers: { Location: '/lists/2' },
+    });
 
     expect(result).toEqual({ outcome: 'failed' });
     expect(endpoint.requests).toHaveLength(1);
@@ -81,7 +95,9 @@ describe('createHttpsStatusListFetch (#297)', () => {
   ])('fails on %s', async (_label, contentType) => {
     // Without this the JWS parser is handed a captive-portal page and every
     // downstream failure is misreported as "unverifiable token".
-    expect(await fetchAnswer('<html>nope</html>', { contentType })).toEqual({ outcome: 'failed' });
+    expect(await fetchAnswer('<html>nope</html>', { contentType })).toEqual({
+      outcome: 'failed',
+    });
   });
 
   it.each([
@@ -93,18 +109,28 @@ describe('createHttpsStatusListFetch (#297)', () => {
       'an unsupported coding',
       { headers: { 'Content-Encoding': 'gzip, gzip, gzip, gzip, gzip, gzip' } },
     ],
-  ])('survives %s too large to buffer from a peer that then closes', async (_label, init) => {
-    // Over the 64 KiB at which the platform `fetch` pauses its parser on a body
-    // nobody reads. The close that follows ended the PROCESS, from a socket
-    // event handler: vitest reports that as an unhandled error and fails the run.
-    expect(await fetchAnswer('x'.repeat(72 * 1024), init)).toEqual({ outcome: 'failed' });
-    await endpoint.hungUp();
-  });
+  ])(
+    'survives %s too large to buffer from a peer that then closes',
+    async (_label, init) => {
+      // Over the 64 KiB at which the platform `fetch` pauses its parser on a body
+      // nobody reads. The close that follows ended the PROCESS, from a socket
+      // event handler: vitest reports that as an unhandled error and fails the run.
+      expect(await fetchAnswer('x'.repeat(72 * 1024), init)).toEqual({
+        outcome: 'failed',
+      });
+      await endpoint.hungUp();
+    }
+  );
 
   it('hangs up on a response it refuses', async () => {
     // The endpoint never closes; the refusal must not leave the socket behind.
     const result = await fetchFrom((socket) =>
-      socket.write(httpResponseBytes('', { status: 404, headers: { 'Content-Length': '100000' } }))
+      socket.write(
+        httpResponseBytes('', {
+          status: 404,
+          headers: { 'Content-Length': '100000' },
+        })
+      )
     );
 
     expect(result).toEqual({ outcome: 'failed' });
@@ -115,20 +141,26 @@ describe('createHttpsStatusListFetch (#297)', () => {
     const fetchToken = createHttpsStatusListFetch((() => {
       throw new Error('ERR_INVALID_PROTOCOL');
     }) as unknown as typeof request);
-    expect(await fetchToken({ uri: URI, timeoutMs: 1_000 })).toEqual({ outcome: 'failed' });
+    expect(await fetchToken({ uri: URI, timeoutMs: 1_000 })).toEqual({
+      outcome: 'failed',
+    });
   });
 
   it.each([
     ['is not https', 'http://issuer.example/lists/1'],
     ['is not a URI', 'lists/1'],
   ])('fails without dialling when the URI %s', async (_label, uri) => {
-    expect(await createHttpsStatusListFetch()({ uri, timeoutMs: 1_000 })).toEqual({
+    expect(
+      await createHttpsStatusListFetch()({ uri, timeoutMs: 1_000 })
+    ).toEqual({
       outcome: 'failed',
     });
   });
 
   it('fails when the connection is dropped before a response', async () => {
-    expect(await fetchFrom((socket) => socket.destroy())).toEqual({ outcome: 'failed' });
+    expect(await fetchFrom((socket) => socket.destroy())).toEqual({
+      outcome: 'failed',
+    });
   });
 
   it('fails on an empty body', async () => {
@@ -139,7 +171,9 @@ describe('createHttpsStatusListFetch (#297)', () => {
     const result = await fetchFrom((socket) =>
       socket.write(
         httpResponseBytes('a.b.c', {
-          headers: { 'Content-Length': String(MAX_STATUS_LIST_TOKEN_BYTES + 1) },
+          headers: {
+            'Content-Length': String(MAX_STATUS_LIST_TOKEN_BYTES + 1),
+          },
         })
       )
     );
@@ -172,8 +206,9 @@ describe('createHttpsStatusListFetch (#297)', () => {
 
   it('fails when the body stream errors', async () => {
     const result = await fetchFrom((socket) => {
-      socket.write(httpResponseBytes('a.b', { headers: { 'Content-Length': '100' } }), () =>
-        socket.resetAndDestroy()
+      socket.write(
+        httpResponseBytes('a.b', { headers: { 'Content-Length': '100' } }),
+        () => socket.resetAndDestroy()
       );
     });
     expect(result).toEqual({ outcome: 'failed' });
@@ -186,15 +221,23 @@ describe('createHttpsStatusListFetch (#297)', () => {
     });
 
     expect(result).toEqual({ outcome: 'ok', token: 'a.b.c' });
-    expect((endpoint.requests[0] as string).toLowerCase()).toContain('accept-encoding: gzip\r\n');
+    expect((endpoint.requests[0] as string).toLowerCase()).toContain(
+      'accept-encoding: gzip\r\n'
+    );
   });
 
   it.each([
-    ['inflates past the bound', gzipSync(Buffer.alloc(MAX_STATUS_LIST_TOKEN_BYTES + 1)), 'gzip'],
+    [
+      'inflates past the bound',
+      gzipSync(Buffer.alloc(MAX_STATUS_LIST_TOKEN_BYTES + 1)),
+      'gzip',
+    ],
     ['is not the gzip it claims to be', Buffer.from('a.b.c'), 'gzip'],
     ['uses a coding that was not offered', Buffer.from('a.b.c'), 'br'],
   ])('fails on a body that %s', async (_label, body, coding) => {
-    expect(await fetchAnswer(body, { headers: { 'Content-Encoding': coding } })).toEqual({
+    expect(
+      await fetchAnswer(body, { headers: { 'Content-Encoding': coding } })
+    ).toEqual({
       outcome: 'failed',
     });
   });
@@ -202,7 +245,9 @@ describe('createHttpsStatusListFetch (#297)', () => {
   it('gives up on an endpoint that drips its body, at the deadline', async () => {
     // Each byte restarts a socket idle timer; it must not restart this one.
     const result = await fetchFrom((socket) => {
-      socket.write(httpResponseBytes('', { headers: { 'Content-Length': '4096' } }));
+      socket.write(
+        httpResponseBytes('', { headers: { 'Content-Length': '4096' } })
+      );
       const drip = setInterval(() => socket.write('x'), 20);
       socket.once('close', () => clearInterval(drip));
     }, 200);
@@ -216,12 +261,16 @@ describe('createHttpsStatusListFetch (#297)', () => {
 
     expect(
       await fetchFrom((socket) =>
-        socket.end(Buffer.concat([Buffer.from(hint), httpResponseBytes('a.b.c')]))
+        socket.end(
+          Buffer.concat([Buffer.from(hint), httpResponseBytes('a.b.c')])
+        )
       )
     ).toEqual({ outcome: 'ok', token: 'a.b.c' });
     await endpoint.close();
 
-    expect(await fetchFrom((socket) => socket.write(hint.repeat(100)), 10_000)).toEqual({
+    expect(
+      await fetchFrom((socket) => socket.write(hint.repeat(100)), 10_000)
+    ).toEqual({
       outcome: 'failed',
     });
   });

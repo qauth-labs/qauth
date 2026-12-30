@@ -26,7 +26,12 @@ export function parseHex(value: string): Rgb | null {
   const [, digits] = HEX.exec(value) ?? [];
   if (digits === undefined) return null;
   const n = Number.parseInt(digits, 16);
-  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, alpha: 1 };
+  return {
+    r: ((n >> 16) & 255) / 255,
+    g: ((n >> 8) & 255) / 255,
+    b: (n & 255) / 255,
+    alpha: 1,
+  };
 }
 
 /** Formats an sRGB colour as `#rrggbb`, dropping alpha. */
@@ -43,11 +48,15 @@ function clamp01(v: number): number {
 }
 
 function encode(linear: number): number {
-  return linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055;
+  return linear <= 0.0031308
+    ? 12.92 * linear
+    : 1.055 * linear ** (1 / 2.4) - 0.055;
 }
 
 function decode(encoded: number): number {
-  return encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4;
+  return encoded <= 0.04045
+    ? encoded / 12.92
+    : ((encoded + 0.055) / 1.055) ** 2.4;
 }
 
 /**
@@ -64,7 +73,12 @@ export function oklchToRgb({ l, c, h, alpha }: Oklch): Rgb {
   const r = 4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_;
   const g = -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_;
   const bl = -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_;
-  return { r: clamp01(encode(r)), g: clamp01(encode(g)), b: clamp01(encode(bl)), alpha };
+  return {
+    r: clamp01(encode(r)),
+    g: clamp01(encode(g)),
+    b: clamp01(encode(bl)),
+    alpha,
+  };
 }
 
 /** Paints `top` over the opaque `bottom`, as a translucent colour shows on its background. */
@@ -88,7 +102,8 @@ export function relativeLuminance({ r, g, b }: Rgb): number {
  * is first painted over the background; the background must be opaque.
  */
 export function contrastRatio(foreground: Rgb, background: Rgb): number {
-  const fg = foreground.alpha < 1 ? composite(foreground, background) : foreground;
+  const fg =
+    foreground.alpha < 1 ? composite(foreground, background) : foreground;
   const lf = relativeLuminance(fg);
   const lb = relativeLuminance(background);
   return (Math.max(lf, lb) + 0.05) / (Math.min(lf, lb) + 0.05);

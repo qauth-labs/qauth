@@ -5,7 +5,10 @@ import {
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   PQC_VERSIONS_METADATA_MEMBER,
 } from '@qauth-labs/core-crypto';
-import { type BuiltServerItemId, EXPERIMENTAL_ITEMS } from '@qauth-labs/shared-stability';
+import {
+  type BuiltServerItemId,
+  EXPERIMENTAL_ITEMS,
+} from '@qauth-labs/shared-stability';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -45,15 +48,24 @@ describe('buildAuthorizationServerMetadata', () => {
 
   it('leaves the registration endpoint out while the realm takes no dynamic registrations (#696)', () => {
     for (const meta of [
-      buildAuthorizationServerMetadata({ issuer: ISSUER, dynamicRegistrationEnabled: false }),
-      buildOpenIdConfiguration({ issuer: ISSUER, dynamicRegistrationEnabled: false }),
+      buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        dynamicRegistrationEnabled: false,
+      }),
+      buildOpenIdConfiguration({
+        issuer: ISSUER,
+        dynamicRegistrationEnabled: false,
+      }),
     ]) {
       expect(meta).not.toHaveProperty('registration_endpoint');
       // The rest of the document is unchanged.
       expect(meta['token_endpoint']).toBe(`${ISSUER}/oauth/token`);
     }
     for (const meta of [
-      buildAuthorizationServerMetadata({ issuer: ISSUER, dynamicRegistrationEnabled: true }),
+      buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        dynamicRegistrationEnabled: true,
+      }),
       buildOpenIdConfiguration({ issuer: ISSUER }),
     ]) {
       expect(meta['registration_endpoint']).toBe(`${ISSUER}/oauth/register`);
@@ -65,7 +77,9 @@ describe('buildAuthorizationServerMetadata', () => {
       buildAuthorizationServerMetadata({ issuer: ISSUER }),
       buildOpenIdConfiguration({ issuer: ISSUER }),
     ]) {
-      expect(meta['device_authorization_endpoint']).toBe(`${ISSUER}/oauth/device_authorization`);
+      expect(meta['device_authorization_endpoint']).toBe(
+        `${ISSUER}/oauth/device_authorization`
+      );
       expect(meta['grant_types_supported']).toContain(DEVICE_CODE_GRANT_TYPE);
     }
   });
@@ -95,8 +109,13 @@ describe('buildAuthorizationServerMetadata', () => {
   describe('private_key_jwt client authentication (#384)', () => {
     it('advertises private_key_jwt unconditionally — it is opt-in per client, not feature-flagged', () => {
       for (const idJagEnabled of [true, false]) {
-        const meta = buildAuthorizationServerMetadata({ issuer: ISSUER, idJagEnabled });
-        expect(meta['token_endpoint_auth_methods_supported']).toContain('private_key_jwt');
+        const meta = buildAuthorizationServerMetadata({
+          issuer: ISSUER,
+          idJagEnabled,
+        });
+        expect(meta['token_endpoint_auth_methods_supported']).toContain(
+          'private_key_jwt'
+        );
       }
     });
 
@@ -113,7 +132,9 @@ describe('buildAuthorizationServerMetadata', () => {
 
     it('never advertises a symmetric or "none" client-assertion algorithm', () => {
       const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
-      const algs = meta['token_endpoint_auth_signing_alg_values_supported'] as string[];
+      const algs = meta[
+        'token_endpoint_auth_signing_alg_values_supported'
+      ] as string[];
 
       // `HS*` would be client_secret_jwt (not implemented); `none` would be an
       // unsigned assertion. Either would let a caller authenticate without
@@ -137,10 +158,12 @@ describe('buildAuthorizationServerMetadata', () => {
         'client_secret_basic',
         'client_secret_post',
         'private_key_jwt',
+        // A public client revokes its own tokens.
+        'none',
       ]);
-      expect(meta['revocation_endpoint_auth_signing_alg_values_supported']).toEqual([
-        ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
-      ]);
+      expect(
+        meta['revocation_endpoint_auth_signing_alg_values_supported']
+      ).toEqual([...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED]);
     });
 
     it('lists private_key_jwt and the signing algorithms of the introspection endpoint', () => {
@@ -151,19 +174,25 @@ describe('buildAuthorizationServerMetadata', () => {
         'client_secret_post',
         'private_key_jwt',
       ]);
-      expect(meta['introspection_endpoint_auth_signing_alg_values_supported']).toEqual([
-        ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
-      ]);
+      expect(
+        meta['introspection_endpoint_auth_signing_alg_values_supported']
+      ).toEqual([...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED]);
     });
 
-    it('lists neither `none` nor a symmetric algorithm at either endpoint', () => {
+    it('lists `none` at revocation alone, and a symmetric algorithm at neither endpoint', () => {
       const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
+      // A public client revokes its own tokens; introspection takes none.
+      expect(meta['revocation_endpoint_auth_methods_supported']).toContain(
+        'none'
+      );
+      expect(
+        meta['introspection_endpoint_auth_methods_supported']
+      ).not.toContain('none');
       for (const endpoint of ['revocation', 'introspection']) {
-        // Neither endpoint takes a public client: `none` is the token
-        // endpoint's alone.
-        expect(meta[`${endpoint}_endpoint_auth_methods_supported`]).not.toContain('none');
-        const algs = meta[`${endpoint}_endpoint_auth_signing_alg_values_supported`] as string[];
+        const algs = meta[
+          `${endpoint}_endpoint_auth_signing_alg_values_supported`
+        ] as string[];
         expect(algs).not.toContain('none');
         expect(algs.some((alg) => alg.startsWith('HS'))).toBe(false);
       }
@@ -173,79 +202,119 @@ describe('buildAuthorizationServerMetadata', () => {
       const oidc = buildOpenIdConfiguration({ issuer: ISSUER });
 
       for (const endpoint of ['revocation', 'introspection']) {
-        expect(oidc[`${endpoint}_endpoint_auth_methods_supported`]).toContain('private_key_jwt');
-        expect(oidc[`${endpoint}_endpoint_auth_signing_alg_values_supported`]).toEqual([
-          ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
-        ]);
+        expect(oidc[`${endpoint}_endpoint_auth_methods_supported`]).toContain(
+          'private_key_jwt'
+        );
+        expect(
+          oidc[`${endpoint}_endpoint_auth_signing_alg_values_supported`]
+        ).toEqual([...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED]);
       }
     });
   });
 
   describe('ID-JAG gating (ADR-011) — discovery must never advertise a disabled capability', () => {
     it('omits the jwt-bearer grant and the grant-profile member when ID-JAG is disabled', () => {
-      const off = buildAuthorizationServerMetadata({ issuer: ISSUER, idJagEnabled: false });
+      const off = buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        idJagEnabled: false,
+      });
       const defaulted = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
       for (const meta of [off, defaulted]) {
         // Default-off must behave identically to explicitly-off: the config
         // default is false, so an unwired caller cannot accidentally advertise.
-        expect(meta['grant_types_supported']).not.toContain(JWT_BEARER_GRANT_TYPE);
+        expect(meta['grant_types_supported']).not.toContain(
+          JWT_BEARER_GRANT_TYPE
+        );
         expect('authorization_grant_profiles_supported' in meta).toBe(false);
       }
     });
 
     it('advertises both once ID-JAG is enabled', () => {
-      const meta = buildAuthorizationServerMetadata({ issuer: ISSUER, idJagEnabled: true });
+      const meta = buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        idJagEnabled: true,
+      });
 
       expect(meta['grant_types_supported']).toContain(JWT_BEARER_GRANT_TYPE);
-      expect(meta['authorization_grant_profiles_supported']).toEqual([ID_JAG_GRANT_PROFILE]);
+      expect(meta['authorization_grant_profiles_supported']).toEqual([
+        ID_JAG_GRANT_PROFILE,
+      ]);
     });
 
     it('keeps the pre-existing grants untouched in both states', () => {
       // Enabling a new grant must never remove or reorder an advertised one.
-      const base = ['authorization_code', 'client_credentials', 'refresh_token'];
+      const base = [
+        'authorization_code',
+        'client_credentials',
+        'refresh_token',
+      ];
       for (const idJagEnabled of [true, false]) {
-        const grants = buildAuthorizationServerMetadata({ issuer: ISSUER, idJagEnabled })[
-          'grant_types_supported'
-        ] as string[];
+        const grants = buildAuthorizationServerMetadata({
+          issuer: ISSUER,
+          idJagEnabled,
+        })['grant_types_supported'] as string[];
         expect(grants.slice(0, 3)).toEqual(base);
-        expect(grants).toContain('urn:ietf:params:oauth:grant-type:token-exchange');
+        expect(grants).toContain(
+          'urn:ietf:params:oauth:grant-type:token-exchange'
+        );
       }
     });
   });
 
   describe('pqc_signature_endpoint (ADR-022 §2, #1232) — named only while hybrid signing is on', () => {
     it('is absent by default and with hybrid signing off, on both documents', () => {
-      for (const input of [{ issuer: ISSUER }, { issuer: ISSUER, hybridSigningEnabled: false }]) {
+      for (const input of [
+        { issuer: ISSUER },
+        { issuer: ISSUER, hybridSigningEnabled: false },
+      ]) {
         expect(buildAuthorizationServerMetadata(input)).not.toHaveProperty(
           'pqc_signature_endpoint'
         );
-        expect(buildOpenIdConfiguration(input)).not.toHaveProperty('pqc_signature_endpoint');
+        expect(buildOpenIdConfiguration(input)).not.toHaveProperty(
+          'pqc_signature_endpoint'
+        );
       }
     });
 
     it('is the reference endpoint on the issuer with hybrid signing on, on both documents', () => {
       const input = { issuer: `${ISSUER}/`, hybridSigningEnabled: true };
       const expected = `${ISSUER}/pqc/signature`;
-      expect(buildAuthorizationServerMetadata(input)['pqc_signature_endpoint']).toBe(expected);
-      expect(buildOpenIdConfiguration(input)['pqc_signature_endpoint']).toBe(expected);
+      expect(
+        buildAuthorizationServerMetadata(input)['pqc_signature_endpoint']
+      ).toBe(expected);
+      expect(buildOpenIdConfiguration(input)['pqc_signature_endpoint']).toBe(
+        expected
+      );
     });
 
     it('leaves every other member as it is', () => {
       const off = buildAuthorizationServerMetadata({ issuer: ISSUER });
-      const on = buildAuthorizationServerMetadata({ issuer: ISSUER, hybridSigningEnabled: true });
-      const { pqc_signature_endpoint: _added, pqc_ver_values_supported: _version, ...rest } = on;
+      const on = buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        hybridSigningEnabled: true,
+      });
+      const {
+        pqc_signature_endpoint: _added,
+        pqc_ver_values_supported: _version,
+        ...rest
+      } = on;
       expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
     });
   });
 
   describe('pqc_ver_values_supported (ADR-018 §3, #1199) — the carrier version, named only while hybrid signing is on', () => {
     it('is absent by default and with hybrid signing off, on both documents', () => {
-      for (const input of [{ issuer: ISSUER }, { issuer: ISSUER, hybridSigningEnabled: false }]) {
+      for (const input of [
+        { issuer: ISSUER },
+        { issuer: ISSUER, hybridSigningEnabled: false },
+      ]) {
         expect(buildAuthorizationServerMetadata(input)).not.toHaveProperty(
           PQC_VERSIONS_METADATA_MEMBER
         );
-        expect(buildOpenIdConfiguration(input)).not.toHaveProperty(PQC_VERSIONS_METADATA_MEMBER);
+        expect(buildOpenIdConfiguration(input)).not.toHaveProperty(
+          PQC_VERSIONS_METADATA_MEMBER
+        );
       }
     });
 
@@ -255,7 +324,9 @@ describe('buildAuthorizationServerMetadata', () => {
         buildAuthorizationServerMetadata(input),
         buildOpenIdConfiguration(input),
       ]) {
-        expect(document[PQC_VERSIONS_METADATA_MEMBER]).toEqual([PQC_PARALLEL_HYBRID_ID_V1_RC_0]);
+        expect(document[PQC_VERSIONS_METADATA_MEMBER]).toEqual([
+          PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+        ]);
         expect(document['pqc_ver_values_supported']).toEqual([
           'urn:qauth:jws:parallel-hybrid:v1-rc.0',
         ]);
@@ -263,7 +334,11 @@ describe('buildAuthorizationServerMetadata', () => {
     });
 
     it('lists v1-rc.1 too while the realm publishes an SLH-DSA token key (#1248)', () => {
-      const input = { issuer: ISSUER, hybridSigningEnabled: true, hashBasedKeyPublished: true };
+      const input = {
+        issuer: ISSUER,
+        hybridSigningEnabled: true,
+        hashBasedKeyPublished: true,
+      };
       for (const document of [
         buildAuthorizationServerMetadata(input),
         buildOpenIdConfiguration(input),
@@ -275,7 +350,10 @@ describe('buildAuthorizationServerMetadata', () => {
       }
       // Never with hybrid signing off: the server signs no hybrid token then.
       expect(
-        buildAuthorizationServerMetadata({ issuer: ISSUER, hashBasedKeyPublished: true })
+        buildAuthorizationServerMetadata({
+          issuer: ISSUER,
+          hashBasedKeyPublished: true,
+        })
       ).not.toHaveProperty(PQC_VERSIONS_METADATA_MEMBER);
     });
   });
@@ -285,7 +363,8 @@ describe('buildAuthorizationServerMetadata', () => {
       const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
       expect('dpop_signing_alg_values_supported' in meta).toBe(false);
       expect(
-        'dpop_signing_alg_values_supported' in buildOpenIdConfiguration({ issuer: ISSUER })
+        'dpop_signing_alg_values_supported' in
+          buildOpenIdConfiguration({ issuer: ISSUER })
       ).toBe(false);
     });
 
@@ -296,20 +375,27 @@ describe('buildAuthorizationServerMetadata', () => {
         dpopSigningAlgValuesSupported: ['ES256'],
       });
       const rest = Object.fromEntries(
-        Object.entries(on).filter(([member]) => member !== 'dpop_signing_alg_values_supported')
+        Object.entries(on).filter(
+          ([member]) => member !== 'dpop_signing_alg_values_supported'
+        )
       );
       expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
     });
 
     it('publishes the algorithms passed in, on both documents', () => {
       const algorithms = ['ES256', 'EdDSA', 'PS256'];
-      const input = { issuer: ISSUER, dpopSigningAlgValuesSupported: algorithms };
-      expect(buildAuthorizationServerMetadata(input)['dpop_signing_alg_values_supported']).toEqual(
-        algorithms
-      );
-      expect(buildOpenIdConfiguration(input)['dpop_signing_alg_values_supported']).toEqual(
-        algorithms
-      );
+      const input = {
+        issuer: ISSUER,
+        dpopSigningAlgValuesSupported: algorithms,
+      };
+      expect(
+        buildAuthorizationServerMetadata(input)[
+          'dpop_signing_alg_values_supported'
+        ]
+      ).toEqual(algorithms);
+      expect(
+        buildOpenIdConfiguration(input)['dpop_signing_alg_values_supported']
+      ).toEqual(algorithms);
     });
   });
 
@@ -319,7 +405,10 @@ describe('buildAuthorizationServerMetadata', () => {
       idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA'],
     });
 
-    expect(meta['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
+    expect(meta['id_token_signing_alg_values_supported']).toEqual([
+      'RS256',
+      'EdDSA',
+    ]);
   });
 
   it('defaults the ID-token signing algorithms to EdDSA-only when none is passed (#309)', () => {
@@ -346,13 +435,28 @@ describe('buildAuthorizationServerMetadata', () => {
   // #507: QAuth's own scopes (the qauth: namespace) are never advertised;
   // other servers' admin: scopes are ordinary scopes.
   it('never advertises a scope in the qauth: namespace, whatever list it is given', () => {
-    expect(DEFAULT_SCOPES_SUPPORTED.filter((scope) => scope.startsWith('qauth:'))).toEqual([]);
+    expect(
+      DEFAULT_SCOPES_SUPPORTED.filter((scope) => scope.startsWith('qauth:'))
+    ).toEqual([]);
     const input = {
       issuer: ISSUER,
-      scopesSupported: ['openid', ...ADMIN_SCOPE_LIST, 'QAuth:other', 'admin:org', 'agent:admin'],
+      scopesSupported: [
+        'openid',
+        ...ADMIN_SCOPE_LIST,
+        'QAuth:other',
+        'admin:org',
+        'agent:admin',
+      ],
     };
-    for (const meta of [buildAuthorizationServerMetadata(input), buildOpenIdConfiguration(input)]) {
-      expect(meta['scopes_supported']).toEqual(['openid', 'admin:org', 'agent:admin']);
+    for (const meta of [
+      buildAuthorizationServerMetadata(input),
+      buildOpenIdConfiguration(input),
+    ]) {
+      expect(meta['scopes_supported']).toEqual([
+        'openid',
+        'admin:org',
+        'agent:admin',
+      ]);
     }
   });
 
@@ -399,8 +503,12 @@ describe('buildAuthorizationServerMetadata', () => {
       clientIdMetadataDocumentSupported: false,
     });
 
-    expect('client_id_metadata_document_supported' in enabledDefault).toBe(false);
-    expect('client_id_metadata_document_supported' in explicitlyOff).toBe(false);
+    expect('client_id_metadata_document_supported' in enabledDefault).toBe(
+      false
+    );
+    expect('client_id_metadata_document_supported' in explicitlyOff).toBe(
+      false
+    );
   });
 });
 
@@ -415,28 +523,36 @@ describe('buildOpenIdConfiguration', () => {
 
     // OIDC-only.
     expect(oidc['claims_supported']).toEqual(
-      expect.arrayContaining(['sub', 'iss', 'aud', 'exp', 'iat', 'email', 'email_verified'])
+      expect.arrayContaining([
+        'sub',
+        'iss',
+        'aud',
+        'exp',
+        'iat',
+        'email',
+        'email_verified',
+      ])
     );
   });
 
   it('lists auth_time and amr among the claims it supplies (#662)', () => {
     // How and when the user signed in: on the ID token and the JWT access
     // token of a browser sign-in.
-    expect(buildOpenIdConfiguration({ issuer: ISSUER })['claims_supported']).toEqual(
-      expect.arrayContaining(['auth_time', 'amr'])
-    );
+    expect(
+      buildOpenIdConfiguration({ issuer: ISSUER })['claims_supported']
+    ).toEqual(expect.arrayContaining(['auth_time', 'amr']));
     // Not an OAuth AS metadata member (RFC 8414): the OIDC document alone lists claims.
-    expect(buildAuthorizationServerMetadata({ issuer: ISSUER })).not.toHaveProperty(
-      'claims_supported'
-    );
+    expect(
+      buildAuthorizationServerMetadata({ issuer: ISSUER })
+    ).not.toHaveProperty('claims_supported');
   });
 
   it('lists qauth_upstream among the claims it supplies (#1176)', () => {
     // The upstream provider a browser sign-in went through, on the same
     // tokens as `amr`.
-    expect(buildOpenIdConfiguration({ issuer: ISSUER })['claims_supported']).toContain(
-      'qauth_upstream'
-    );
+    expect(
+      buildOpenIdConfiguration({ issuer: ISSUER })['claims_supported']
+    ).toContain('qauth_upstream');
   });
 
   it('carries the RS256+EdDSA signing algorithms into the OIDC config (#309)', () => {
@@ -445,7 +561,10 @@ describe('buildOpenIdConfiguration', () => {
       idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA'],
     });
 
-    expect(oidc['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
+    expect(oidc['id_token_signing_alg_values_supported']).toEqual([
+      'RS256',
+      'EdDSA',
+    ]);
   });
 
   it('carries the CIMD flag into the OIDC config too (advertised on BOTH documents)', () => {
@@ -473,9 +592,14 @@ describe('buildOpenIdConfiguration', () => {
     // reads /.well-known/openid-configuration must see the same truth.
     const on = buildOpenIdConfiguration({ issuer: ISSUER, idJagEnabled: true });
     expect(on['grant_types_supported']).toContain(JWT_BEARER_GRANT_TYPE);
-    expect(on['authorization_grant_profiles_supported']).toEqual([ID_JAG_GRANT_PROFILE]);
+    expect(on['authorization_grant_profiles_supported']).toEqual([
+      ID_JAG_GRANT_PROFILE,
+    ]);
 
-    const off = buildOpenIdConfiguration({ issuer: ISSUER, idJagEnabled: false });
+    const off = buildOpenIdConfiguration({
+      issuer: ISSUER,
+      idJagEnabled: false,
+    });
     expect(off['grant_types_supported']).not.toContain(JWT_BEARER_GRANT_TYPE);
     expect('authorization_grant_profiles_supported' in off).toBe(false);
   });
@@ -483,7 +607,9 @@ describe('buildOpenIdConfiguration', () => {
   it('carries the private_key_jwt auth method and its algorithms into the OIDC config (#384)', () => {
     const oidc = buildOpenIdConfiguration({ issuer: ISSUER });
 
-    expect(oidc['token_endpoint_auth_methods_supported']).toContain('private_key_jwt');
+    expect(oidc['token_endpoint_auth_methods_supported']).toContain(
+      'private_key_jwt'
+    );
     expect(oidc['token_endpoint_auth_signing_alg_values_supported']).toEqual([
       ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
     ]);
@@ -501,25 +627,24 @@ describe('buildOpenIdConfiguration', () => {
   it('lists end_session_endpoint on the https issuer in the OIDC config only (RP-Initiated Logout 1.0 §2.1, #675)', () => {
     const oidc = buildOpenIdConfiguration({ issuer: ISSUER });
     expect(oidc['end_session_endpoint']).toBe(`${ISSUER}/oauth/end-session`);
-    expect(new URL(oidc['end_session_endpoint'] as string).protocol).toBe('https:');
+    expect(new URL(oidc['end_session_endpoint'] as string).protocol).toBe(
+      'https:'
+    );
     // On the issuer as discovery publishes it: no double slash.
-    expect(buildOpenIdConfiguration({ issuer: `${ISSUER}/` })['end_session_endpoint']).toBe(
-      `${ISSUER}/oauth/end-session`
-    );
+    expect(
+      buildOpenIdConfiguration({ issuer: `${ISSUER}/` })['end_session_endpoint']
+    ).toBe(`${ISSUER}/oauth/end-session`);
     // An OpenID Provider member: the RFC 8414 document does not carry it.
-    expect(buildAuthorizationServerMetadata({ issuer: ISSUER })).not.toHaveProperty(
-      'end_session_endpoint'
-    );
+    expect(
+      buildAuthorizationServerMetadata({ issuer: ISSUER })
+    ).not.toHaveProperty('end_session_endpoint');
   });
 
   it('lists the prompt values the endpoint accepts, with create only while the realm offers sign-up (Prompt Create 1.0 §4.2, #640)', () => {
     // Without the realm's say-so nothing registers, so create is not claimed.
-    expect(buildOpenIdConfiguration({ issuer: ISSUER })['prompt_values_supported']).toEqual([
-      'none',
-      'login',
-      'consent',
-      'select_account',
-    ]);
+    expect(
+      buildOpenIdConfiguration({ issuer: ISSUER })['prompt_values_supported']
+    ).toEqual(['none', 'login', 'consent', 'select_account']);
     expect(
       buildOpenIdConfiguration({ issuer: ISSUER, registrationOffered: false })[
         'prompt_values_supported'
@@ -532,7 +657,10 @@ describe('buildOpenIdConfiguration', () => {
     ).toEqual(['none', 'login', 'consent', 'create', 'select_account']);
     // An OpenID Provider member: the RFC 8414 document does not carry it.
     expect(
-      buildAuthorizationServerMetadata({ issuer: ISSUER, registrationOffered: true })
+      buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        registrationOffered: true,
+      })
     ).not.toHaveProperty('prompt_values_supported');
   });
 
@@ -546,12 +674,9 @@ describe('buildOpenIdConfiguration', () => {
   });
 
   it('lists select_account, which shows the account chooser (OpenID Connect Core 1.0 §3.1.2.1, #657)', () => {
-    expect(buildOpenIdConfiguration({ issuer: ISSUER })['prompt_values_supported']).toEqual([
-      'none',
-      'login',
-      'consent',
-      'select_account',
-    ]);
+    expect(
+      buildOpenIdConfiguration({ issuer: ISSUER })['prompt_values_supported']
+    ).toEqual(['none', 'login', 'consent', 'select_account']);
   });
 
   it('lists backchannel_logout_supported and backchannel_logout_session_supported only once delivery is there (Back-Channel Logout 1.0 §2.1, #624)', () => {
@@ -560,16 +685,25 @@ describe('buildOpenIdConfiguration', () => {
     expect(without).not.toHaveProperty('backchannel_logout_supported');
     expect(without).not.toHaveProperty('backchannel_logout_session_supported');
     expect(
-      buildOpenIdConfiguration({ issuer: ISSUER, backchannelLogoutSupported: false })
+      buildOpenIdConfiguration({
+        issuer: ISSUER,
+        backchannelLogoutSupported: false,
+      })
     ).not.toHaveProperty('backchannel_logout_supported');
 
-    const oidc = buildOpenIdConfiguration({ issuer: ISSUER, backchannelLogoutSupported: true });
+    const oidc = buildOpenIdConfiguration({
+      issuer: ISSUER,
+      backchannelLogoutSupported: true,
+    });
     expect(oidc['backchannel_logout_supported']).toBe(true);
     // The logout token carries sid, as the ID tokens do (#549).
     expect(oidc['backchannel_logout_session_supported']).toBe(true);
     // OpenID Provider members: the RFC 8414 document does not carry them.
     expect(
-      buildAuthorizationServerMetadata({ issuer: ISSUER, backchannelLogoutSupported: true })
+      buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        backchannelLogoutSupported: true,
+      })
     ).not.toHaveProperty('backchannel_logout_supported');
   });
 });
@@ -587,7 +721,13 @@ describe('experimental items', () => {
   /** Every stable option of the builders turned on. */
   const EVERY_STABLE_OPTION: DiscoveryMetadataInput = {
     issuer: ISSUER,
-    scopesSupported: ['openid', 'profile', 'email', 'offline_access', 'agent:act'],
+    scopesSupported: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+      'agent:act',
+    ],
     clientIdMetadataDocumentSupported: true,
     idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA'],
     idJagEnabled: true,
@@ -607,15 +747,21 @@ describe('experimental items', () => {
 
   describe.each(BUILDERS)('%s', (_label, build) => {
     // The first acceptance criterion of #477, over the whole registry.
-    it.each(REGISTRY_MEMBERS)('omits %s (from %s) under the default configuration', (member) => {
-      expect(Object.keys(build({ issuer: ISSUER }))).not.toContain(member);
-    });
+    it.each(REGISTRY_MEMBERS)(
+      'omits %s (from %s) under the default configuration',
+      (member) => {
+        expect(Object.keys(build({ issuer: ISSUER }))).not.toContain(member);
+      }
+    );
 
     // A registry member that shared a stable member's name would replace it
     // while its item is on; with every stable option on, none is present.
-    it.each(REGISTRY_MEMBERS)('has no stable member named %s (from %s)', (member) => {
-      expect(Object.keys(build(EVERY_STABLE_OPTION))).not.toContain(member);
-    });
+    it.each(REGISTRY_MEMBERS)(
+      'has no stable member named %s (from %s)',
+      (member) => {
+        expect(Object.keys(build(EVERY_STABLE_OPTION))).not.toContain(member);
+      }
+    );
   });
 
   describe('each built server item', () => {
@@ -626,8 +772,11 @@ describe('experimental items', () => {
     it.each(builtServerItems.map((item) => [item.id, item] as const))(
       '%s adds exactly the members its registry entry lists',
       (id, item) => {
-        const added = EXPERIMENTAL_MEMBER_VALUES[id as BuiltServerItemId](ISSUER);
-        expect(Object.keys(added).sort()).toEqual([...item.discoveryMembers].sort());
+        const added =
+          EXPERIMENTAL_MEMBER_VALUES[id as BuiltServerItemId](ISSUER);
+        expect(Object.keys(added).sort()).toEqual(
+          [...item.discoveryMembers].sort()
+        );
         expect(Object.values(added)).not.toContain(null);
         expect(Object.values(added)).not.toContain(false);
       }
@@ -638,7 +787,8 @@ describe('experimental items', () => {
       (_id, item) => {
         for (const [, build] of BUILDERS) {
           const document = build({ issuer: ISSUER, experimentalItems: [item] });
-          for (const member of item.discoveryMembers) expect(document).toHaveProperty(member);
+          for (const member of item.discoveryMembers)
+            expect(document).toHaveProperty(member);
         }
       }
     );
@@ -686,7 +836,9 @@ describe('experimental items', () => {
 
     it('leaves every other member as it is, key order included', () => {
       const rest = Object.fromEntries(
-        Object.entries(on()).filter(([member]) => !ITEM.discoveryMembers.includes(member))
+        Object.entries(on()).filter(
+          ([member]) => !ITEM.discoveryMembers.includes(member)
+        )
       );
       expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
     });
@@ -696,7 +848,9 @@ describe('experimental items', () => {
     });
 
     it('builds its values from the issuer identifier, without a trailing slash', () => {
-      expect(on(`${ISSUER}/`)['sample_endpoint']).toBe(`${ISSUER}/oauth/sample`);
+      expect(on(`${ISSUER}/`)['sample_endpoint']).toBe(
+        `${ISSUER}/oauth/sample`
+      );
     });
 
     it('reaches the OpenID configuration too', () => {
@@ -715,7 +869,10 @@ describe('experimental items', () => {
     it('skips a listed member whose value is undefined', () => {
       expect(
         experimentalDiscoveryMembers(ISSUER, [ITEM], {
-          'sample-feature': () => ({ sample_endpoint: undefined, sample_values_supported: [] }),
+          'sample-feature': () => ({
+            sample_endpoint: undefined,
+            sample_values_supported: [],
+          }),
         })
       ).toEqual({ sample_values_supported: [] });
     });
@@ -733,13 +890,15 @@ describe('resolveIssuerIdentifier (RFC 9207 §2 verbatim contract, #282)', () =>
     // RFC 9207 §2.4 has clients compare `iss` to their configured issuer by
     // simple string comparison (RFC 3986 §6.2.1) with NO normalisation, so any
     // rewrite here silently breaks every conforming client.
-    expect(resolveIssuerIdentifier('https://Auth.EXAMPLE.com')).toBe('https://Auth.EXAMPLE.com');
+    expect(resolveIssuerIdentifier('https://Auth.EXAMPLE.com')).toBe(
+      'https://Auth.EXAMPLE.com'
+    );
     expect(resolveIssuerIdentifier('https://auth.example.com:443')).toBe(
       'https://auth.example.com:443'
     );
-    expect(resolveIssuerIdentifier('https://auth.example.com/tenant%2Done')).toBe(
-      'https://auth.example.com/tenant%2Done'
-    );
+    expect(
+      resolveIssuerIdentifier('https://auth.example.com/tenant%2Done')
+    ).toBe('https://auth.example.com/tenant%2Done');
     expect(resolveIssuerIdentifier('https://auth.example.com/a/../b')).toBe(
       'https://auth.example.com/a/../b'
     );
@@ -748,7 +907,11 @@ describe('resolveIssuerIdentifier (RFC 9207 §2 verbatim contract, #282)', () =>
   it('is the exact function that produces the advertised `issuer` member (RFC 9207 §2.3)', () => {
     // The invariant #282 rests on: whatever /oauth/authorize puts in `iss` is
     // byte-identical to discovery's `issuer` because both go through here.
-    for (const raw of [ISSUER, `${ISSUER}/`, 'https://Auth.EXAMPLE.com:8443/idp']) {
+    for (const raw of [
+      ISSUER,
+      `${ISSUER}/`,
+      'https://Auth.EXAMPLE.com:8443/idp',
+    ]) {
       expect(buildAuthorizationServerMetadata({ issuer: raw })['issuer']).toBe(
         resolveIssuerIdentifier(raw)
       );
@@ -769,7 +932,9 @@ describe('resolveIssuerIdentifier (RFC 9207 §2 verbatim contract, #282)', () =>
 describe('the discovery documents, as a snapshot', () => {
   it('are the committed snapshot (regenerate with `pnpm nx test auth-server -- -u`)', async () => {
     const documents = {
-      'oauth-authorization-server': buildAuthorizationServerMetadata({ issuer: ISSUER }),
+      'oauth-authorization-server': buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+      }),
       'openid-configuration': buildOpenIdConfiguration({ issuer: ISSUER }),
     };
 
@@ -783,10 +948,19 @@ describe('the discovery documents, as a snapshot', () => {
   // the snapshot plus `authorization_challenge_endpoint` and nothing else.
   it('are the committed snapshot plus authorization_challenge_endpoint alone while the first-party login switch is on (FiPA draft-04 §8)', () => {
     const snapshot = JSON.parse(
-      readFileSync(resolve(__dirname, '__snapshots__/discovery-documents.json'), 'utf8')
-    ) as Record<'oauth-authorization-server' | 'openid-configuration', Record<string, unknown>>;
-    const fipa = EXPERIMENTAL_ITEMS.find((item) => item.id === 'fipa-challenge-endpoint');
-    if (fipa === undefined) throw new Error('fipa-challenge-endpoint is not in the registry');
+      readFileSync(
+        resolve(__dirname, '__snapshots__/discovery-documents.json'),
+        'utf8'
+      )
+    ) as Record<
+      'oauth-authorization-server' | 'openid-configuration',
+      Record<string, unknown>
+    >;
+    const fipa = EXPERIMENTAL_ITEMS.find(
+      (item) => item.id === 'fipa-challenge-endpoint'
+    );
+    if (fipa === undefined)
+      throw new Error('fipa-challenge-endpoint is not in the registry');
 
     const on = {
       'oauth-authorization-server': buildAuthorizationServerMetadata({
@@ -799,7 +973,10 @@ describe('the discovery documents, as a snapshot', () => {
       }),
     };
 
-    for (const name of ['oauth-authorization-server', 'openid-configuration'] as const) {
+    for (const name of [
+      'oauth-authorization-server',
+      'openid-configuration',
+    ] as const) {
       expect(on[name]).toEqual({
         ...snapshot[name],
         authorization_challenge_endpoint: `${ISSUER}/oauth/authorize-challenge`,

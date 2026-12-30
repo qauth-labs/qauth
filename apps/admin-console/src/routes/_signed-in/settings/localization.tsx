@@ -2,8 +2,15 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ListFailureNotice, ScreenHeading } from '../../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../../components/console-shell';
+import {
+  ListFailureNotice,
+  ScreenHeading,
+} from '../../../components/administration';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../../components/console-shell';
 import { LocalizationScreen } from '../../../components/localization-settings';
 import { loadRealmPolicies } from '../../../server/realm-settings';
 import { useConsoleView } from '../../_signed-in';
@@ -19,7 +26,16 @@ export const Route = createFileRoute('/_signed-in/settings/localization')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.localization.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.localization.title')
+          ),
+        },
+      ],
+    };
   },
   component: Page,
 });
@@ -30,7 +46,10 @@ function Page() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="settings-localization">
-      <section aria-labelledby="settings-localization-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="settings-localization-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="settings-localization-heading"
           heading={t('admin.localization.heading')}
@@ -39,7 +58,10 @@ function Page() {
         {data.kind === 'shown' ? (
           <LocalizationScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realm-settings.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realm-settings.refused')}
+          />
         )}
       </section>
     </ConsoleShell>

@@ -45,9 +45,13 @@ describe('migration 0054 (admin approvals keep no request body)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0053', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0053_oid4vp_response_key_sealing_kid');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0053_oid4vp_response_key_sealing_kid'
+    );
   });
 
   it('touches only admin_approvals', () => {
@@ -59,7 +63,9 @@ describe('migration 0054 (admin approvals keep no request body)', () => {
   });
 
   it('empties the stored request and overwrites both hashes before it drops their columns', () => {
-    const fill = statements.findIndex((statement) => statement.startsWith('UPDATE '));
+    const fill = statements.findIndex((statement) =>
+      statement.startsWith('UPDATE ')
+    );
     const dropRequest = statements.indexOf(
       'ALTER TABLE "admin_approvals" DROP COLUMN "canonical_request";'
     );
@@ -73,7 +79,9 @@ describe('migration 0054 (admin approvals keep no request body)', () => {
     expect(statements[fill]).toMatch(/"request_hash" = sha256\(/);
     expect(statements[fill]).toMatch(/"nonce" = sha256\(/);
     // The fill runs before the new columns turn NOT NULL.
-    const notNull = statements.findIndex((statement) => statement.includes('SET NOT NULL'));
+    const notNull = statements.findIndex((statement) =>
+      statement.includes('SET NOT NULL')
+    );
     expect(notNull).toBeGreaterThan(fill);
   });
 

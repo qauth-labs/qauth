@@ -277,7 +277,8 @@ the account gives after it adds `["pop","mfa"]` beside the claim.
 `qauth_link=<type>` links an account of one of the realm's upstream identity
 providers to the person's QAuth account (#670), as the account console's
 "Link an account" does. The browser goes to that provider first. A hosted page
-then says which account there it is, in a short form (`a…@gmail.com`), and the
+then says which account there it is, in a short form (`a…@gmail.com`, or `a…`
+when the provider did not verify the address), and the
 person signs in to their QAuth account again, under its MFA policy, whatever
 session the browser already has: a session never links an account on its own
 (NIST SP 800-63C-4 §5.4). That sign-in takes the account's own factors, or
@@ -544,18 +545,18 @@ Notes:
 ### ID token claims (OIDC)
 
 Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
-(all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:176-226`):
+(all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:180-230`):
 
-| Claim            | Present when                                                                                                                                                                       |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                      |
-| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset.                                                              |
-| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.  |
-| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in. |
-| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                              |
-| `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                    |
-| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                      |
-| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                             |
+| Claim            | Present when                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                                                           |
+| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset, nor for a sign-in through an upstream provider that did not show when the person signed in there. |
+| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.                                       |
+| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in.                                      |
+| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                                                                   |
+| `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                                                         |
+| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                                                           |
+| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                                                                  |
 
 `sid` names the browser session the user signed in with on the auth server, and
 is what back-channel logout will name when that session ends (ADR-019 Decisions
@@ -613,7 +614,9 @@ The access token of the code flow also carries the ID token's `auth_time`,
 `amr` and `qauth_upstream`, and every refresh of its family keeps them as they
 were (RFC 9068 §2.2.1): they say when and how the user signed in, not when the
 token was issued, so a resource server can require a recent sign-in, a given
-method or a given upstream provider. Discovery lists the three in
+method or a given upstream provider. A token with no `auth_time` says nothing of
+when the user signed in: a resource server that requires a recent sign-in asks
+for a new one. Discovery lists the three in
 `claims_supported`. The tokens of the other grants carry none of them.
 
 Every access token also carries the client's `client_name` beside its
@@ -968,7 +971,9 @@ when its registration asks for it (#1177).
   "resources": [
     {
       "resource": "https://api.partner.example",
-      "scopes": [{ "scope": "partner:call", "text": { "en": "Call the partner API" } }],
+      "scopes": [
+        { "scope": "partner:call", "text": { "en": "Call the partner API" } }
+      ],
       "clients": ["reports-workload"],
       "access_token_signing_alg": "RS256"
     }
@@ -1191,7 +1196,8 @@ The revocation and introspection endpoints take the same assertion, under the
 same rules, and list `private_key_jwt` in their own
 `revocation_endpoint_auth_methods_supported` and
 `introspection_endpoint_auth_methods_supported`, each with its
-`…_auth_signing_alg_values_supported` member.
+`…_auth_signing_alg_values_supported` member. The revocation endpoint lists
+`none` too, for [public clients](#token-revocation-rfc-7009).
 
 The practical motivation is CIMD: a client identified by an HTTPS URL was never
 issued a secret, so assertion-based authentication is the only confidential
@@ -1530,11 +1536,14 @@ resolves.
 
 ## Token Revocation (RFC 7009)
 
-`POST /oauth/revoke` invalidates an access or refresh token. Requires
-**confidential** client authentication, by the method the client registered:
+`POST /oauth/revoke` invalidates an access or refresh token. A client revokes
+only its own tokens. A confidential client authenticates by the method it
+registered:
 `client_secret_basic` (header), `client_secret_post` (body) or `private_key_jwt`
 (a [client assertion](#client-authentication-with-private_key_jwt-rfc-7523-22)
-in the body). The route rejects a request using none of them, or more than one.
+in the body). The route rejects its request if it uses none of them, or more
+than one. A public client, registered with `token_endpoint_auth_method` `none`,
+sends its `client_id` alone.
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/revoke \
@@ -1545,11 +1554,20 @@ curl -s -X POST http://localhost:3000/oauth/revoke \
 # → HTTP/1.1 200 OK  (empty body)
 ```
 
+A public client:
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/revoke \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d client_id=CLIENT_ID \
+  -d token=REFRESH_TOKEN -i
+```
+
 | Field                                       | Required | Notes                                                                                                         |
 | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | `token`                                     | Yes      | The access or refresh token to revoke.                                                                        |
 | `token_type_hint`                           | No       | `access_token` or `refresh_token`. **Advisory only** (§2.1) — the server determines the real type regardless. |
-| `client_id`                                 | No       | Only when authenticating via `client_secret_post`; optional beside an assertion.                              |
+| `client_id`                                 | No       | A public client's own, or with `client_secret_post`; optional beside an assertion.                            |
 | `client_secret`                             | No       | Only when authenticating via `client_secret_post`.                                                            |
 | `client_assertion_type`, `client_assertion` | No       | Only when authenticating via `private_key_jwt`.                                                               |
 
@@ -1562,7 +1580,10 @@ when client authentication fails, and `503` `temporarily_unavailable` with
 so send the request again.
 
 Revoking a refresh token also revokes its whole rotation family, so a stolen
-descendant cannot be replayed.
+descendant cannot be replayed. When it was the last live refresh token of a
+[native app's sign-in](/integrate/first-party-login/#signing-out), the
+logout-only session that sign-in left ends with it, and the other clients on
+that session are told by back-channel logout. A browser's session stays.
 
 ### What revocation reaches
 

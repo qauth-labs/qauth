@@ -9,8 +9,12 @@ import { describe, expect, it } from 'vitest';
  */
 const APP = join(__dirname, '..');
 const SOURCES = ['helpers', 'routes', 'routes/auth']
-  .flatMap((folder) => readdirSync(join(APP, folder)).map((name) => join(folder, name)))
-  .filter((path) => /wallet[^/]*\.ts$/.test(path) && !path.endsWith('.test.ts'));
+  .flatMap((folder) =>
+    readdirSync(join(APP, folder)).map((name) => join(folder, name))
+  )
+  .filter(
+    (path) => /wallet[^/]*\.ts$/.test(path) && !path.endsWith('.test.ts')
+  );
 
 describe('the sources of wallet sign-in and wallet link', () => {
   it('are the interaction’s', () => {
@@ -18,9 +22,12 @@ describe('the sources of wallet sign-in and wallet link', () => {
     expect(SOURCES).toContain('routes/interaction-wallet.ts');
   });
 
-  it.each(SOURCES)('%s names no return address and no page under /ui/ of its own', (path) => {
-    expect(readFileSync(join(APP, path), 'utf8')).not.toMatch(
-      /return_to|\/ui\/resume|\/ui\/wallet-/
-    );
-  });
+  it.each(SOURCES)(
+    '%s names no return address and no page under /ui/ of its own',
+    (path) => {
+      expect(readFileSync(join(APP, path), 'utf8')).not.toMatch(
+        /return_to|\/ui\/resume|\/ui\/wallet-/
+      );
+    }
+  );
 });

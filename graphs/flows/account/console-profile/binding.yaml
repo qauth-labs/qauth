@@ -1,0 +1,82 @@
+# The profile page (apps/account-console/src/components/profile-details.tsx, #698) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/profile.test.ts.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-profile
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  helpText: What colleagues see beside your messages.
+  min: '2'
+  max: '60'
+  fixedLabel: Department
+  fixedValue: Analytical engines
+  group: Engineering
+  language: English
+
+scenarios:
+  changed:
+    given: { schema: fields, change: valid, languages: one }
+    vars: { nickname: Countess }
+    signIn: false
+    open: '{accountConsole}/checks/person?stay=/connected-apps&to=/profile'
+  emptied:
+    given: { schema: fields, change: refused, languages: one }
+    vars: { nickname: '' }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/profile'
+  unchanged:
+    given: { schema: fields, change: none, languages: one }
+    vars: { nickname: Ada }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/profile'
+
+events:
+  OPEN: [] # the scenario opened it
+  SAVE:
+    - fill: { role: textbox, name: Nickname (required), value: '{nickname}' }
+    - click: { role: button, name: Save details }
+  LEAVE:
+    - fill: { role: textbox, name: Nickname (required), value: '{nickname}' }
+    # The link before the first field, followed by the keyboard: a click would wait for the page it opens.
+    - key: Shift+Tab
+    - key: Enter
+
+states:
+  savingDetails:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.refusedValues:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":422,"code":"unprocessable_content","name":"profile.update","fieldErrors":[{"pointer":"/fields/nickname","reason":"required"}]}'
+      FAIL.changedMeanwhile:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":412,"code":"precondition_failed","name":"profile.update"}'
+      FAIL.notSaved:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"profile.update"}'
+  # The replay's browser answers its own question by leaving. The page it leaves for keeps it where it is, so what is
+  # read is the page it asks on. That the browser asks is proved by profile-details.browser.test.tsx.
+  leavingAsked:
+    url: '{accountConsole}/profile'
+  left:
+    url: '{accountConsole}/connected-apps'
+
+nodes:
+  page: { role: main }
+  refusedBody: { css: '[data-profile-details] [role=alert]' } # the title and these words are one alert
+  conflictBody: { css: '[data-profile-details] [role=alert]' } # the title and these words are one alert
+  requiredField: { role: textbox, name: Nickname (required) }
+  optionalField: { role: textbox, name: How to say your name }

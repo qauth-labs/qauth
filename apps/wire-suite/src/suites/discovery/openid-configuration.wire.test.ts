@@ -13,9 +13,13 @@ describe('[GET /.well-known/openid-configuration] OIDC Discovery 1.0 §4 — the
     const text = await response.text();
 
     expect(response.status, text).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      /^application\/json\b/i
+    );
     const body: unknown = JSON.parse(text);
-    expect(body !== null && typeof body === 'object' && !Array.isArray(body)).toBe(true);
+    expect(
+      body !== null && typeof body === 'object' && !Array.isArray(body)
+    ).toBe(true);
     expect(Object.keys(body as object).length).toBeGreaterThan(0);
   });
 
@@ -39,7 +43,9 @@ describe('[GET /.well-known/openid-configuration] OIDC Discovery 1.0 §3 — the
     }
     expect(configuration['issuer']).toBe(baseUrl);
     expect(configuration['subject_types_supported']).toContain('public');
-    expect(configuration['userinfo_endpoint']).toBe(serverPath(baseUrl, '/oauth/userinfo'));
+    expect(configuration['userinfo_endpoint']).toBe(
+      serverPath(baseUrl, '/oauth/userinfo')
+    );
     const algorithms = configuration['id_token_signing_alg_values_supported'];
     expect(Array.isArray(algorithms) && algorithms.length > 0).toBe(true);
   });
@@ -50,11 +56,18 @@ describe('[GET /.well-known/openid-configuration] OIDC Discovery 1.0 §3 — the
     // #1241: the classical algorithms and the plain ML-DSA sets (RFC 9964),
     // each only while the realm holds a key of it; the JWKS test checks that
     // every one listed has a published key.
-    const algorithms = body['id_token_signing_alg_values_supported'] as string[];
+    const algorithms = body[
+      'id_token_signing_alg_values_supported'
+    ] as string[];
     for (const algorithm of algorithms) {
-      expect(['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']).toContain(
-        algorithm
-      );
+      expect([
+        'RS256',
+        'ES384',
+        'EdDSA',
+        'ML-DSA-44',
+        'ML-DSA-65',
+        'ML-DSA-87',
+      ]).toContain(algorithm);
     }
     expect(new Set(algorithms).size).toBe(algorithms.length);
   });
@@ -86,7 +99,9 @@ describe('[GET /.well-known/openid-configuration] OIDC Discovery 1.0 §3 — the
   it('lists auth_time and amr in claims_supported, the sign-in claims the tokens carry (§3; OIDC Core 1.0 §2)', async () => {
     const { body } = await getJsonObject(documentUrl);
 
-    expect(body['claims_supported']).toEqual(expect.arrayContaining(['auth_time', 'amr']));
+    expect(body['claims_supported']).toEqual(
+      expect.arrayContaining(['auth_time', 'amr'])
+    );
   });
 });
 
@@ -106,10 +121,18 @@ describe('[GET /.well-known/openid-configuration] OpenID Connect Prompt Create 1
     const values = body['prompt_values_supported'];
 
     expect(Array.isArray(values)).toBe(true);
-    expect(values).toEqual(expect.arrayContaining(['none', 'login', 'consent', 'select_account']));
+    expect(values).toEqual(
+      expect.arrayContaining(['none', 'login', 'consent', 'select_account'])
+    );
     // `create` is listed only while the realm allows sign-up.
     for (const value of values as unknown[]) {
-      expect(['none', 'login', 'consent', 'create', 'select_account']).toContain(value);
+      expect([
+        'none',
+        'login',
+        'consent',
+        'create',
+        'select_account',
+      ]).toContain(value);
     }
   });
 });

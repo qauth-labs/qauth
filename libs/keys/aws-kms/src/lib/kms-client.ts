@@ -10,7 +10,10 @@ import {
   KMSClient,
   type KMSClientConfig,
 } from '@aws-sdk/client-kms';
-import { observeTlsConnections, PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
+import {
+  observeTlsConnections,
+  PREFERRED_TLS_GROUPS,
+} from '@qauth-labs/core-crypto';
 
 /**
  * The two KMS operations the provider calls (ADR-019 Decision 9, #577).
@@ -72,7 +75,9 @@ export function kmsClientConfig(
       requestTimeout: KMS_REQUEST_TIMEOUT_MS,
       throwOnRequestTimeout: true,
       httpsAgent:
-        onSecureConnection === undefined ? agent : observeTlsConnections(agent, onSecureConnection),
+        onSecureConnection === undefined
+          ? agent
+          : observeTlsConnections(agent, onSecureConnection),
     },
   };
 }

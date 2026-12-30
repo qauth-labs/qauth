@@ -15,6 +15,7 @@
     "@qauth-labs/fastify-plugin-signer": "workspace:*",
     "@qauth-labs/server-egress": "workspace:*",
     "@qauth-labs/server-keys": "workspace:*",
+    "@qauth-labs/shared-testing": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
     "jose": "catalog:",

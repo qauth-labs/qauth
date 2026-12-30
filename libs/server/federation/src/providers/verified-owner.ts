@@ -1,6 +1,15 @@
-import { PASSWORD_PROVIDER_TYPE, passwordCredentialDataSchema } from './password.provider';
-import { isUpstreamCredentialData, upstreamCredentialDataSchema } from './upstream-credential-data';
-import { WALLET_PROVIDER_TYPE, walletCredentialDataSchema } from './wallet.provider';
+import {
+  PASSWORD_PROVIDER_TYPE,
+  passwordCredentialDataSchema,
+} from './password.provider';
+import {
+  isUpstreamCredentialData,
+  upstreamCredentialDataSchema,
+} from './upstream-credential-data';
+import {
+  WALLET_PROVIDER_TYPE,
+  walletCredentialDataSchema,
+} from './wallet.provider';
 import { WEBAUTHN_PROVIDER_TYPE } from './webauthn.provider';
 import { webauthnCredentialDataSchema } from './webauthn-credential-data';
 
@@ -61,7 +70,8 @@ export const VERIFIED_OWNER_REFUSAL_REASONS = [
   'account_not_verified',
 ] as const;
 
-export type VerifiedOwnerRefusalReason = (typeof VERIFIED_OWNER_REFUSAL_REASONS)[number];
+export type VerifiedOwnerRefusalReason =
+  (typeof VERIFIED_OWNER_REFUSAL_REASONS)[number];
 
 /** The kind of an account's primary identity, as Decision 8's table names it. */
 export const PRIMARY_IDENTITY_KINDS = [
@@ -106,7 +116,9 @@ export type VerifiedOwnerDecision =
     };
 
 /** The kind of a primary credential. An upstream identity is told apart by its data. */
-export function primaryIdentityKindOf(primary: PrimaryIdentity): PrimaryIdentityKind {
+export function primaryIdentityKindOf(
+  primary: PrimaryIdentity
+): PrimaryIdentityKind {
   switch (primary.providerType) {
     case PASSWORD_PROVIDER_TYPE:
       return 'password';
@@ -115,7 +127,9 @@ export function primaryIdentityKindOf(primary: PrimaryIdentity): PrimaryIdentity
     case WALLET_PROVIDER_TYPE:
       return 'wallet';
     default:
-      return isUpstreamCredentialData(primary.credentialData) ? 'upstream' : 'other';
+      return isUpstreamCredentialData(primary.credentialData)
+        ? 'upstream'
+        : 'other';
   }
 }
 
@@ -164,32 +178,41 @@ function decideByPrimaryIdentity(
   upstreamProvider: UpstreamProviderSwitch | undefined
 ): VerifiedOwnerDecision {
   const identity = primaryIdentityKindOf(primary);
-  const refuse = (reason: VerifiedOwnerRefusalReason): VerifiedOwnerDecision => ({
+  const refuse = (
+    reason: VerifiedOwnerRefusalReason
+  ): VerifiedOwnerDecision => ({
     verified: false,
     identity,
     reason,
   });
   switch (identity) {
     case 'password': {
-      const data = passwordCredentialDataSchema.safeParse(primary.credentialData);
+      const data = passwordCredentialDataSchema.safeParse(
+        primary.credentialData
+      );
       if (!data.success) return refuse('account_not_verified');
       return data.data.email_verified === true
         ? { verified: true, identity }
         : refuse('account_not_verified');
     }
     case 'passkey': {
-      const data = webauthnCredentialDataSchema.safeParse(primary.credentialData);
+      const data = webauthnCredentialDataSchema.safeParse(
+        primary.credentialData
+      );
       if (!data.success) return refuse('account_not_verified');
       return data.data.user_verified !== false
         ? { verified: true, identity }
         : refuse('account_not_verified');
     }
     case 'wallet':
-      return walletCredentialDataSchema.safeParse(primary.credentialData).success
+      return walletCredentialDataSchema.safeParse(primary.credentialData)
+        .success
         ? { verified: true, identity }
         : refuse('account_not_verified');
     case 'upstream':
-      if (!upstreamCredentialDataSchema.safeParse(primary.credentialData).success) {
+      if (
+        !upstreamCredentialDataSchema.safeParse(primary.credentialData).success
+      ) {
         return refuse('account_not_verified');
       }
       return upstreamProvider?.marksVerified === true

@@ -61,8 +61,10 @@ async function renderPage(sessions: ConsoleSessions = SESSIONS) {
   );
 }
 
-const entry = (id: string) => document.querySelector<HTMLElement>(`[data-session="${id}"]`);
-const outcome = () => document.querySelector<HTMLElement>('[data-session-outcome]');
+const entry = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-session="${id}"]`);
+const outcome = () =>
+  document.querySelector<HTMLElement>('[data-session-outcome]');
 const end = page.getByRole('button', { name: en.t('account.sessions.end') });
 
 describe('the sessions list', () => {
@@ -74,7 +76,9 @@ describe('the sessions list', () => {
     expect(mine?.textContent).toContain('Berlin, Germany');
     expect(mine?.querySelector('button')).toBeNull();
     const phone = entry(PHONE);
-    expect(phone?.textContent).toContain(en.t('account.sessions.location.unknown'));
+    expect(phone?.textContent).toContain(
+      en.t('account.sessions.location.unknown')
+    );
     // The heading names the entry, and describes its button.
     const heading = phone?.querySelector('h3')?.textContent ?? '';
     await expect.element(phone).toHaveAccessibleName(heading);
@@ -82,12 +86,18 @@ describe('the sessions list', () => {
   });
 
   it('ends one session, takes it off the list, says so and moves the focus there', async () => {
-    const bodies = answering({ kind: 'done', name: 'sessions.end', data: { ended: PHONE } });
+    const bodies = answering({
+      kind: 'done',
+      name: 'sessions.end',
+      data: { ended: PHONE },
+    });
     await renderPage();
     await userEvent.click(end);
     await expect
       .element(page.getByRole('status'))
-      .toHaveTextContent(en.t('account.sessions.ended', { device: 'Safari on iPhone' }));
+      .toHaveTextContent(
+        en.t('account.sessions.ended', { device: 'Safari on iPhone' })
+      );
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -102,46 +112,73 @@ describe('the sessions list', () => {
   });
 
   it('says a session ended already, and takes it off the list', async () => {
-    answering({ kind: 'refused', status: 404, code: 'not_found', name: 'sessions.end' });
+    answering({
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'sessions.end',
+    });
     await renderPage();
     await userEvent.click(end);
     await expect
       .poll(() => outcome()?.textContent)
-      .toBe(en.t('account.sessions.already-ended', { device: 'Safari on iPhone' }));
+      .toBe(
+        en.t('account.sessions.already-ended', { device: 'Safari on iPhone' })
+      );
     expect(entry(PHONE)).toBeNull();
   });
 
   it('keeps a session it could not end, and never calls an undecided end not made', async () => {
-    answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
+    answering({
+      kind: 'refused',
+      status: 502,
+      code: 'account_api_unavailable',
+    });
     await renderPage();
     await userEvent.click(end);
     await expect
       .poll(() => outcome()?.textContent)
-      .toBe(en.t('account.action.undecided', { errorCode: 'account_api_unavailable' }));
+      .toBe(
+        en.t('account.action.undecided', {
+          errorCode: 'account_api_unavailable',
+        })
+      );
     expect(entry(PHONE)).not.toBeNull();
   });
 });
 
 describe('sign out everywhere', () => {
-  const opener = page.getByRole('button', { name: en.t('account.sessions.everywhere.open') });
+  const opener = page.getByRole('button', {
+    name: en.t('account.sessions.everywhere.open'),
+  });
   const dialog = page.getByRole('alertdialog');
   const inDialog = (name: string) => dialog.getByRole('button', { name });
   const cancel = inDialog(en.t('account.sessions.everywhere.dialog.cancel'));
   const confirm = inDialog(en.t('account.sessions.everywhere.dialog.confirm'));
-  const confirmOthers = inDialog(en.t('account.sessions.everywhere.dialog.confirm-others'));
+  const confirmOthers = inDialog(
+    en.t('account.sessions.everywhere.dialog.confirm-others')
+  );
   const keepThisBrowser = dialog.getByRole('checkbox');
   /** Press the checkbox's label: the input itself is visually hidden. */
   const pressKeepThisBrowser = () =>
-    userEvent.click(dialog.getByText(en.t('account.sessions.everywhere.dialog.keep')));
+    userEvent.click(
+      dialog.getByText(en.t('account.sessions.everywhere.dialog.keep'))
+    );
 
   it('asks first, in a dialog that takes the focus and gives it back when cancelled', async () => {
-    const bodies = answering({ kind: 'done', name: 'sessions.endAll', data: null });
+    const bodies = answering({
+      kind: 'done',
+      name: 'sessions.endAll',
+      data: null,
+    });
     await renderPage();
     await userEvent.click(opener);
     await expect
       .element(dialog)
       .toHaveAccessibleName(en.t('account.sessions.everywhere.dialog.title'));
-    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await expect
+      .poll(() => dialog.element().contains(document.activeElement))
+      .toBe(true);
     expect(bodies).toEqual([]);
 
     await userEvent.click(cancel);
@@ -151,24 +188,34 @@ describe('sign out everywhere', () => {
   });
 
   it('opens afresh each time: this browser not kept, and no earlier answer', async () => {
-    answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
+    answering({
+      kind: 'refused',
+      status: 502,
+      code: 'account_api_unavailable',
+    });
     await renderPage();
     await userEvent.click(opener);
     await pressKeepThisBrowser();
     await userEvent.click(confirmOthers);
-    await expect
-      .element(dialog)
-      .toMatchTextContent(
-        en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
-      );
+    await expect.element(dialog).toMatchTextContent(
+      en.t('account.action.undecided', {
+        errorCode: 'account_api_unavailable',
+      })
+    );
     await userEvent.click(cancel);
     await userEvent.click(opener);
     await expect.element(keepThisBrowser).not.toBeChecked();
-    await expect.element(dialog).not.toMatchTextContent('account_api_unavailable');
+    await expect
+      .element(dialog)
+      .not.toMatchTextContent('account_api_unavailable');
   });
 
   it('closes on Escape, ending nothing, and gives the focus back', async () => {
-    const bodies = answering({ kind: 'done', name: 'sessions.endAll', data: null });
+    const bodies = answering({
+      kind: 'done',
+      name: 'sessions.endAll',
+      data: null,
+    });
     await renderPage();
     await userEvent.click(opener);
     await expect.element(dialog).toBeVisible();
@@ -179,7 +226,11 @@ describe('sign out everywhere', () => {
   });
 
   it('signs out everywhere, this browser too, then signs out of the console', async () => {
-    const bodies = answering({ kind: 'done', name: 'sessions.endAll', data: null });
+    const bodies = answering({
+      kind: 'done',
+      name: 'sessions.endAll',
+      data: null,
+    });
     const held = holdNavigations();
     await renderPage();
     await userEvent.click(opener);
@@ -206,20 +257,33 @@ describe('sign out everywhere', () => {
     await expect.element(keepThisBrowser).toBeChecked();
     // The button says what it does now.
     await userEvent.click(confirmOthers);
-    await expect.element(dialog).toMatchTextContent(en.t('account.sessions.everywhere.renewing'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.sessions.everywhere.renewing'));
     expect(bodies.map((body) => body['name'])).toEqual(['sessions.endOthers']);
     expect(held).toEqual([
-      { type: 'push', url: '/auth/login?returnTo=%2Fsessions%3Frenewed%3Dabc', formData: null },
+      {
+        type: 'push',
+        url: '/auth/login?returnTo=%2Fsessions%3Frenewed%3Dabc',
+        formData: null,
+      },
     ]);
   });
 
   it('says a refusal in the dialog, which stays open', async () => {
-    answering({ kind: 'refused', status: 409, code: 'sign_in_not_renewed', name: 'x' });
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'sign_in_not_renewed',
+      name: 'x',
+    });
     await renderPage();
     await userEvent.click(opener);
     await userEvent.click(confirm);
     await expect
       .element(dialog)
-      .toMatchTextContent(en.t('account.action.refused', { errorCode: 'sign_in_not_renewed' }));
+      .toMatchTextContent(
+        en.t('account.action.refused', { errorCode: 'sign_in_not_renewed' })
+      );
   });
 });

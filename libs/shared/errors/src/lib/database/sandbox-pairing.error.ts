@@ -26,9 +26,12 @@ const SANDBOX_PAIRING_MESSAGES: Readonly<Record<SandboxPairingRule, string>> = {
   sandbox_of_sandbox: 'A sandbox realm has no sandbox realm',
   operator: 'The operator realm is no sandbox realm and has none',
   self: 'A realm is not its own sandbox realm',
-  permanent: 'A sandbox realm stays paired with the live realm it was created for',
-  ceiling: "A sandbox realm's environment ceiling is staging or production, never development",
-  live_realm_has_sandbox: 'The realm has a sandbox realm: delete the sandbox realm first',
+  permanent:
+    'A sandbox realm stays paired with the live realm it was created for',
+  ceiling:
+    "A sandbox realm's environment ceiling is staging or production, never development",
+  live_realm_has_sandbox:
+    'The realm has a sandbox realm: delete the sandbox realm first',
 };
 
 /**

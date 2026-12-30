@@ -6,7 +6,10 @@
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
-import { type CacheClient, createRedisConnection } from '@qauth-labs/infra-cache';
+import {
+  type CacheClient,
+  createRedisConnection,
+} from '@qauth-labs/infra-cache';
 import { describeSendCapStore } from '@qauth-labs/server-sign-in-engine/src/testing/send-cap-store-contract';
 import {
   requireDockerOrSkip,
@@ -32,7 +35,10 @@ beforeAll(async () => {
   dockerUp = await requireDockerOrSkip();
   if (!dockerUp) return;
   container = await startRedisContainer();
-  redis = createRedisConnection({ url: container.connectionUrl, logger: silent });
+  redis = createRedisConnection({
+    url: container.connectionUrl,
+    logger: silent,
+  });
 }, 180_000);
 
 afterAll(async () => {
@@ -67,9 +73,19 @@ describe('the Redis send caps’ keys', () => {
     });
 
     const keys = await redis.keys(`send-caps:{${realmId}}:*`);
-    const kinds = keys.map((key) => key.slice(`send-caps:{${realmId}}:`.length).split(':')[0]);
-    expect(kinds.sort()).toEqual(['address-client', 'address-ip', 'ceiling', 'client', 'ip']);
-    expect(keys).toContain(sendCapKey(realmId, 'address-ip', 'address-hmac', 'ip-hmac'));
+    const kinds = keys.map(
+      (key) => key.slice(`send-caps:{${realmId}}:`.length).split(':')[0]
+    );
+    expect(kinds.sort()).toEqual([
+      'address-client',
+      'address-ip',
+      'ceiling',
+      'client',
+      'ip',
+    ]);
+    expect(keys).toContain(
+      sendCapKey(realmId, 'address-ip', 'address-hmac', 'ip-hmac')
+    );
     // A client is keyed by a hash of its id, never the id.
     expect(keys.join(' ')).not.toContain('client-id');
     for (const key of keys) {

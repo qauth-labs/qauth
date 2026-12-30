@@ -1,12 +1,16 @@
+import { RecoveryCodesNotAdmittedError } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { emitUserEvent, bindsNewFactor, tokenSessionOf } = vi.hoisted(() => ({
-  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'event-id'),
+  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(
+    async () => 'event-id'
+  ),
   bindsNewFactor: vi.fn(() => false),
   tokenSessionOf: vi.fn(
-    async (): Promise<{ id: string; recoveryCodeUsed?: boolean } | undefined> => undefined
+    async (): Promise<{ id: string; recoveryCodeUsed?: boolean } | undefined> =>
+      undefined
   ),
 }));
 // The helpers' modules read the environment at import; these rules read none of it.
@@ -40,7 +44,11 @@ const CREDENTIAL_ID = '00000000-0000-4000-8000-0000000000d1';
 const NOW = Date.UTC(2026, 10, 14, 12);
 /** The token's `auth_time`: a minute before now, in whole seconds. */
 const AUTH_TIME = NOW - 60_000;
-const OWNER = { realmId: REALM_ID, userId: USER_ID, clientId: 'account-console' };
+const OWNER = {
+  realmId: REALM_ID,
+  userId: USER_ID,
+  clientId: 'account-console',
+};
 const KEY = REDIS_KEYS.ACCOUNT_TOTP_ENROLMENT(REALM_ID, USER_ID);
 const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const SEALED = 'sealed-ciphertext';
@@ -79,13 +87,17 @@ interface Fakes {
     readonly findSession: ReturnType<typeof vi.fn>;
     readonly currentSet: ReturnType<typeof vi.fn>;
     readonly findAllByUserId: ReturnType<typeof vi.fn>;
+    readonly lockUser: ReturnType<typeof vi.fn>;
     readonly recordSecurityChange: ReturnType<typeof vi.fn>;
   };
 }
 
 /** A server whose Redis is a map, and the account API's ports over fakes. */
 function fakes(
-  options: { redisDown?: boolean; credentials?: { providerType: string }[] } = {}
+  options: {
+    redisDown?: boolean;
+    credentials?: { providerType: string }[];
+  } = {}
 ): Fakes {
   const redis = new Map<string, string>();
   const down = async () => {
@@ -103,20 +115,32 @@ function fakes(
     status: vi.fn(async () => ({ issued: false, confirmed: false, unused: 0 })),
     issue: vi.fn(async () => ({ codes: CODES, setId: 'set-1' })),
     confirm: vi.fn(async () => true),
-    regenerate: vi.fn(async () => ({ codes: CODES, setId: 'set-2' })),
+    lockUser: vi.fn(async () => true),
+    regenerate: vi.fn(
+      async (_account: unknown, admit?: (tx: string) => Promise<boolean>) => {
+        if (admit !== undefined && !(await admit('tx')))
+          throw new RecoveryCodesNotAdmittedError();
+        return { codes: CODES, setId: 'set-2' };
+      }
+    ),
     nameNewCredential: vi.fn(async () => true),
     // The sign-in's session, ended: it signed in at the token's `auth_time`.
-    findSession: vi.fn(async (): Promise<Record<string, unknown> | undefined> => ({
-      id: SESSION_ID,
-      userId: USER_ID,
-      authTime: AUTH_TIME + 250,
-      revokedAt: NOW - 1000,
-    })),
+    findSession: vi.fn(
+      async (): Promise<Record<string, unknown> | undefined> => ({
+        id: SESSION_ID,
+        userId: USER_ID,
+        authTime: AUTH_TIME + 250,
+        revokedAt: NOW - 1000,
+      })
+    ),
     currentSet: vi.fn(async () => ({ issuedAt: NOW - 1000, unused: 10 })),
-    findAllByUserId: vi.fn(async () =>
-      (options.credentials ?? [{ providerType: 'password' }, { providerType: 'totp' }]).map(
-        (row) => ({ ...row, realmId: REALM_ID, userId: USER_ID })
-      )
+    findAllByUserId: vi.fn(async (_userId: string, _tx?: string) =>
+      (
+        options.credentials ?? [
+          { providerType: 'password' },
+          { providerType: 'totp' },
+        ]
+      ).map((row) => ({ ...row, realmId: REALM_ID, userId: USER_ID }))
     ),
     recordSecurityChange: vi.fn(async () => 1),
   };
@@ -130,16 +154,27 @@ function fakes(
             redis.set(key, value);
             return 'OK';
           },
-          eval: async (_script: string, _keys: number, key: string, value: string) => {
+          eval: async (
+            _script: string,
+            _keys: number,
+            key: string,
+            value: string
+          ) => {
             if (redis.get(key) !== value) return 0;
             redis.delete(key);
             return 1;
           },
         },
     repositories: {
-      sessions: { nameNewCredential: ports.nameNewCredential, findById: ports.findSession },
+      sessions: {
+        nameNewCredential: ports.nameNewCredential,
+        findById: ports.findSession,
+      },
       userRecoveryCodes: { currentSet: ports.currentSet },
-      userCredentials: { findAllByUserId: ports.findAllByUserId },
+      userCredentials: {
+        findAllByUserId: ports.findAllByUserId,
+        lockUser: ports.lockUser,
+      },
       adminGrants: { recordSecurityChange: ports.recordSecurityChange },
     },
   } as unknown as FastifyInstance;
@@ -162,7 +197,8 @@ function fakes(
       confirm: ports.confirm,
       regenerate: ports.regenerate,
     },
-    forRequest: (_request: FastifyRequest, work: () => Promise<unknown>) => work(),
+    forRequest: (_request: FastifyRequest, work: () => Promise<unknown>) =>
+      work(),
     accounts: { findByUserId: ports.findByUserId },
   } as unknown as AccountFactors;
   return { fastify, request, factors, redis, error, ports };
@@ -182,7 +218,13 @@ beforeEach(() => {
 describe('startTotpEnrolment (#1109)', () => {
   it('draws a secret, keeps only its ciphertext, and answers the secret once', async () => {
     const f = fakes();
-    const started = await startTotpEnrolment(f.fastify, f.request, f.factors, OWNER, NOW);
+    const started = await startTotpEnrolment(
+      f.fastify,
+      f.request,
+      f.factors,
+      OWNER,
+      NOW
+    );
     expect(started).toEqual({
       kind: 'started',
       secret: SECRET,
@@ -209,7 +251,9 @@ describe('startTotpEnrolment (#1109)', () => {
   ] as const)('refuses with conflict (%s)', async (reason, overrides) => {
     const f = fakes();
     f.ports.findByUserId.mockResolvedValue(account(overrides));
-    expect(await startTotpEnrolment(f.fastify, f.request, f.factors, OWNER, NOW)).toEqual({
+    expect(
+      await startTotpEnrolment(f.fastify, f.request, f.factors, OWNER, NOW)
+    ).toEqual({
       kind: 'conflict',
       reason,
     });
@@ -229,11 +273,25 @@ describe('confirmTotpEnrolment (#1109)', () => {
   it('is not_found without a started enrolment, or after it lapsed', async () => {
     const f = fakes();
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '123456', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '123456',
+        NOW
+      )
     ).toEqual({ kind: 'not_found' });
     held(f, NOW);
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '123456', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '123456',
+        NOW
+      )
     ).toEqual({ kind: 'not_found' });
     expect(f.ports.check).not.toHaveBeenCalled();
   });
@@ -243,7 +301,14 @@ describe('confirmTotpEnrolment (#1109)', () => {
     held(f);
     f.ports.check.mockResolvedValue({ kind: 'invalid' });
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '000000', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '000000',
+        NOW
+      )
     ).toEqual({ kind: 'invalid_code' });
     expect(f.ports.check).toHaveBeenCalledWith({
       realmId: REALM_ID,
@@ -289,7 +354,14 @@ describe('confirmTotpEnrolment (#1109)', () => {
     expect(f.ports.nameNewCredential).not.toHaveBeenCalled();
     // Taken: a second confirmation finds none.
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toEqual({ kind: 'not_found' });
   });
 
@@ -298,8 +370,17 @@ describe('confirmTotpEnrolment (#1109)', () => {
     held(f);
     bindsNewFactor.mockReturnValue(true);
     tokenSessionOf.mockResolvedValue({ id: SESSION_ID });
-    await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW);
-    expect(f.ports.bind).toHaveBeenCalledWith(expect.objectContaining({ isNew: true }));
+    await confirmTotpEnrolment(
+      f.fastify,
+      f.request,
+      f.factors,
+      OWNER,
+      '492039',
+      NOW
+    );
+    expect(f.ports.bind).toHaveBeenCalledWith(
+      expect.objectContaining({ isNew: true })
+    );
     // The binding's own transaction names it (`totp-sign-in.ts`), never a
     // write after it.
     expect(f.ports.nameNewCredential).not.toHaveBeenCalled();
@@ -309,16 +390,28 @@ describe('confirmTotpEnrolment (#1109)', () => {
     f.ports.findByUserId.mockResolvedValue(account());
     tokenSessionOf.mockResolvedValue(undefined);
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toMatchObject({ kind: 'bound' });
     expect(f.ports.findSession).toHaveBeenCalledWith(REALM_ID, SESSION_ID);
   });
 
   it('binds no new app that no session of its sign-in could name, and keeps the enrolment', async () => {
     bindsNewFactor.mockReturnValue(true);
-    for (const missing of ['no session', 'another sign-in', 'no sid'] as const) {
+    for (const missing of [
+      'no session',
+      'another sign-in',
+      'no sid',
+    ] as const) {
       const f = fakes();
-      if (missing === 'no session') f.ports.findSession.mockResolvedValue(undefined);
+      if (missing === 'no session')
+        f.ports.findSession.mockResolvedValue(undefined);
       if (missing === 'another sign-in') {
         f.ports.findSession.mockResolvedValue({
           id: SESSION_ID,
@@ -327,8 +420,9 @@ describe('confirmTotpEnrolment (#1109)', () => {
         });
       }
       if (missing === 'no sid') {
-        (f.request as unknown as { jwtPayload: Record<string, unknown> }).jwtPayload['sid'] =
-          undefined;
+        (
+          f.request as unknown as { jwtPayload: Record<string, unknown> }
+        ).jwtPayload['sid'] = undefined;
       }
       // Refused at the start, before a secret is drawn...
       await expect(
@@ -338,7 +432,14 @@ describe('confirmTotpEnrolment (#1109)', () => {
       // ...and at the confirmation, before the enrolment is taken.
       held(f);
       await expect(
-        confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+        confirmTotpEnrolment(
+          f.fastify,
+          f.request,
+          f.factors,
+          OWNER,
+          '492039',
+          NOW
+        )
       ).rejects.toBeInstanceOf(InsufficientUserAuthenticationError);
       expect(f.ports.bind).not.toHaveBeenCalled();
       expect(f.redis.has(KEY)).toBe(true);
@@ -347,13 +448,27 @@ describe('confirmTotpEnrolment (#1109)', () => {
 
   it('lets a recovery-code sign-in rebind a lost app, which the binding replaces', async () => {
     const f = fakes();
-    f.ports.findByUserId.mockResolvedValue(account({ factors: [{ type: 'totp' }] }));
-    tokenSessionOf.mockResolvedValue({ id: SESSION_ID, recoveryCodeUsed: true });
-    expect(await startTotpEnrolment(f.fastify, f.request, f.factors, OWNER, NOW)).toMatchObject({
+    f.ports.findByUserId.mockResolvedValue(
+      account({ factors: [{ type: 'totp' }] })
+    );
+    tokenSessionOf.mockResolvedValue({
+      id: SESSION_ID,
+      recoveryCodeUsed: true,
+    });
+    expect(
+      await startTotpEnrolment(f.fastify, f.request, f.factors, OWNER, NOW)
+    ).toMatchObject({
       kind: 'started',
     });
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toMatchObject({ kind: 'bound' });
     expect(f.ports.bind).toHaveBeenCalledTimes(1);
   });
@@ -361,9 +476,20 @@ describe('confirmTotpEnrolment (#1109)', () => {
   it('answers no set where the account holds one it confirmed', async () => {
     const f = fakes();
     held(f);
-    f.ports.status.mockResolvedValue({ issued: true, confirmed: true, unused: 7 });
+    f.ports.status.mockResolvedValue({
+      issued: true,
+      confirmed: true,
+      unused: 7,
+    });
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toEqual({ kind: 'bound', enabledAt: expect.any(Number) });
     expect(f.ports.issue).not.toHaveBeenCalled();
   });
@@ -373,7 +499,14 @@ describe('confirmTotpEnrolment (#1109)', () => {
     held(f);
     f.ports.issue.mockRejectedValue(new Error('database down'));
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toEqual({ kind: 'bound', enabledAt: expect.any(Number) });
     expect(f.error).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(f.error.mock.calls)).not.toContain('492039');
@@ -382,9 +515,18 @@ describe('confirmTotpEnrolment (#1109)', () => {
   it('binds nothing where the account bound an app meanwhile, or another call took the enrolment', async () => {
     const f = fakes();
     held(f);
-    f.ports.findByUserId.mockResolvedValue(account({ factors: [{ type: 'totp' }] }));
+    f.ports.findByUserId.mockResolvedValue(
+      account({ factors: [{ type: 'totp' }] })
+    );
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toEqual({ kind: 'not_found' });
     // A read that refuses leaves the enrolment where it was.
     expect(f.redis.has(KEY)).toBe(true);
@@ -396,7 +538,14 @@ describe('confirmTotpEnrolment (#1109)', () => {
       return { kind: 'valid', step: 123 };
     });
     expect(
-      await confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      await confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).toEqual({ kind: 'not_found' });
     expect(f.ports.bind).not.toHaveBeenCalled();
   });
@@ -404,7 +553,14 @@ describe('confirmTotpEnrolment (#1109)', () => {
   it('answers 503 when the enrolment cannot be read', async () => {
     const f = fakes({ redisDown: true });
     await expect(
-      confirmTotpEnrolment(f.fastify, f.request, f.factors, OWNER, '492039', NOW)
+      confirmTotpEnrolment(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        '492039',
+        NOW
+      )
     ).rejects.toBeInstanceOf(TemporarilyUnavailableError);
   });
 });
@@ -412,20 +568,31 @@ describe('confirmTotpEnrolment (#1109)', () => {
 describe('the recovery codes (#1109)', () => {
   it('reads how many are left and when the set was issued, never the codes', async () => {
     const f = fakes();
-    expect(await readRecoveryCodeSummary(f.fastify, REALM_ID, USER_ID)).toEqual({
-      remaining: 10,
-      issuedAt: NOW - 1000,
-    });
+    expect(await readRecoveryCodeSummary(f.fastify, REALM_ID, USER_ID)).toEqual(
+      {
+        remaining: 10,
+        issuedAt: NOW - 1000,
+      }
+    );
     f.ports.currentSet.mockResolvedValue(undefined);
-    expect(await readRecoveryCodeSummary(f.fastify, REALM_ID, USER_ID)).toEqual({
-      remaining: 0,
-      issuedAt: null,
-    });
+    expect(await readRecoveryCodeSummary(f.fastify, REALM_ID, USER_ID)).toEqual(
+      {
+        remaining: 0,
+        issuedAt: null,
+      }
+    );
   });
 
   it('regenerates a set, confirms it as it is answered, and records it', async () => {
     const f = fakes();
-    expect(await regenerateAnsweredRecoveryCodes(f.fastify, f.request, f.factors, OWNER)).toEqual({
+    expect(
+      await regenerateAnsweredRecoveryCodes(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER
+      )
+    ).toEqual({
       codes: CODES,
       issuedAt: NOW - 1000,
     });
@@ -438,40 +605,118 @@ describe('the recovery codes (#1109)', () => {
       f.request,
       'urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0',
       {},
-      { realmId: REALM_ID, userId: USER_ID, clientId: 'account-console', actor: 'user' }
+      {
+        realmId: REALM_ID,
+        userId: USER_ID,
+        clientId: 'account-console',
+        actor: 'user',
+      }
     );
   });
 
   // The two-admin rule (#521): a new set stops an admin approving for 7
-  // days. The store keeps its own transaction, so the record comes first,
-  // and one that fails refuses the regeneration instead of being logged.
-  it('records the security change before the set, and regenerates nothing when it fails', async () => {
+  // days. The record commits with the set, and one that fails refuses the
+  // regeneration instead of being logged.
+  it('records the security change with the set, and regenerates nothing when it fails', async () => {
     const f = fakes();
-    await regenerateAnsweredRecoveryCodes(f.fastify, f.request, f.factors, OWNER);
-    expect(f.ports.recordSecurityChange).toHaveBeenCalledWith(REALM_ID, USER_ID, undefined);
-    expect(f.ports.recordSecurityChange.mock.invocationCallOrder[0]).toBeLessThan(
-      f.ports.regenerate.mock.invocationCallOrder[0] ?? 0
+    await regenerateAnsweredRecoveryCodes(
+      f.fastify,
+      f.request,
+      f.factors,
+      OWNER
+    );
+    expect(f.ports.recordSecurityChange).toHaveBeenCalledWith(
+      REALM_ID,
+      USER_ID,
+      'tx'
     );
 
     const failing = fakes();
-    failing.ports.recordSecurityChange.mockRejectedValue(new Error('ECONNRESET'));
+    failing.ports.recordSecurityChange.mockRejectedValue(
+      new Error('ECONNRESET')
+    );
     await expect(
-      regenerateAnsweredRecoveryCodes(failing.fastify, failing.request, failing.factors, OWNER)
+      regenerateAnsweredRecoveryCodes(
+        failing.fastify,
+        failing.request,
+        failing.factors,
+        OWNER
+      )
     ).rejects.toThrow('ECONNRESET');
-    expect(failing.ports.regenerate).not.toHaveBeenCalled();
+    expect(failing.ports.confirm).not.toHaveBeenCalled();
+  });
+
+  it('decides on what the account holds in the transaction that writes the set', async () => {
+    const f = fakes();
+    // The last second factor went while the codes were being hashed.
+    f.ports.findAllByUserId.mockImplementation(async (_userId, tx) =>
+      (tx === undefined ? ['password', 'totp'] : ['password']).map(
+        (providerType) => ({
+          providerType,
+          realmId: REALM_ID,
+          userId: USER_ID,
+        })
+      )
+    );
+    expect(
+      await regenerateAnsweredRecoveryCodes(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER
+      )
+    ).toBe('conflict');
+    expect(f.ports.lockUser).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
+    expect(f.ports.recordSecurityChange).not.toHaveBeenCalled();
+    expect(emitUserEvent).not.toHaveBeenCalled();
+  });
+
+  it('asks the caller’s own rule there too, whose refusal writes nothing', async () => {
+    const f = fakes();
+    const held: string[][] = [];
+    const admit = (rows: readonly { providerType: string }[]) => {
+      held.push(rows.map((row) => row.providerType));
+      if (held.length === 2)
+        throw new Error('a factor the sign-in did not prove');
+    };
+    await expect(
+      regenerateAnsweredRecoveryCodes(
+        f.fastify,
+        f.request,
+        f.factors,
+        OWNER,
+        admit
+      )
+    ).rejects.toThrow('did not prove');
+    expect(held).toEqual([
+      ['password', 'totp'],
+      ['password', 'totp'],
+    ]);
+    expect(f.ports.recordSecurityChange).not.toHaveBeenCalled();
+    expect(f.ports.confirm).not.toHaveBeenCalled();
   });
 
   it('is a conflict without a second factor, or when another set replaced the new one', async () => {
     const plain = fakes({ credentials: [{ providerType: 'password' }] });
     expect(
-      await regenerateAnsweredRecoveryCodes(plain.fastify, plain.request, plain.factors, OWNER)
+      await regenerateAnsweredRecoveryCodes(
+        plain.fastify,
+        plain.request,
+        plain.factors,
+        OWNER
+      )
     ).toBe('conflict');
     expect(plain.ports.regenerate).not.toHaveBeenCalled();
 
     const raced = fakes();
     raced.ports.confirm.mockResolvedValue(false);
     expect(
-      await regenerateAnsweredRecoveryCodes(raced.fastify, raced.request, raced.factors, OWNER)
+      await regenerateAnsweredRecoveryCodes(
+        raced.fastify,
+        raced.request,
+        raced.factors,
+        OWNER
+      )
     ).toBe('conflict');
   });
 });

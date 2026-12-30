@@ -20,7 +20,12 @@ export const EVENT_CATEGORIES = ['user', 'admin'] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
 /** The kinds of actor an event names. The set may grow in a minor release. */
-export const ACTOR_TYPES = ['user', 'client', 'system', 'operator_cli'] as const;
+export const ACTOR_TYPES = [
+  'user',
+  'client',
+  'system',
+  'operator_cli',
+] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
 /** The kinds of subject an event is about. The set may grow in a minor release. */
@@ -45,7 +50,9 @@ export const EXTENSIBLE_ENUM_META = 'qauthExtensibleEnum';
  * An enum whose value set may grow in a minor release. QAuth emits only the
  * listed values; a consumer must accept others.
  */
-export function extensibleEnum<const T extends readonly [string, ...string[]]>(values: T) {
+export function extensibleEnum<const T extends readonly [string, ...string[]]>(
+  values: T
+) {
   return z.enum(values).meta({ [EXTENSIBLE_ENUM_META]: true });
 }
 
@@ -80,7 +87,9 @@ export const actorSchema = z
 /** The subject: what the event is about. A plain id, never a foreign key. */
 export const subjectSchema = z
   .strictObject({
-    type: extensibleEnum(SUBJECT_TYPES).describe('What kind of thing the subject is.'),
+    type: extensibleEnum(SUBJECT_TYPES).describe(
+      'What kind of thing the subject is.'
+    ),
     id: z
       .string()
       .min(1)
@@ -192,7 +201,8 @@ export const TYPE_DESCRIPTION =
   'The event type, `urn:qauth:event:<name>:v<N>`, or `:v<N>-rc.<M>` for a release candidate. The registry lists every type.';
 export const CATEGORY_DESCRIPTION =
   "`user`: an end user's own activity. `admin`: an administrator's change. Fixed by the type.";
-export const DATA_DESCRIPTION = "The type's own payload. Its schema is the type's.";
+export const DATA_DESCRIPTION =
+  "The type's own payload. Its schema is the type's.";
 
 /**
  * The envelope's members, in the order they are documented and published.
@@ -212,7 +222,9 @@ function envelopeMembers<
     type: type.describe(TYPE_DESCRIPTION),
     time: z.iso
       .datetime()
-      .describe('When the event happened, as an RFC 3339 time in UTC. Not when it was delivered.'),
+      .describe(
+        'When the event happened, as an RFC 3339 time in UTC. Not when it was delivered.'
+      ),
     realm: z.uuid().describe('The id of the realm the event happened in.'),
     category: category.describe(CATEGORY_DESCRIPTION),
     actor: actorSchema.optional(),

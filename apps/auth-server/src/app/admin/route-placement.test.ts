@@ -29,7 +29,9 @@ describe('adminRealmRouteProblem', () => {
       '/admin/v1-rc.1/realms/:realmId',
       '/realms/:realmId',
     ]) {
-      expect(adminRealmRouteProblem({ method: ['GET', 'POST'], url })).toContain(
+      expect(
+        adminRealmRouteProblem({ method: ['GET', 'POST'], url })
+      ).toContain(
         `GET,POST ${url}: every admin route acts on the realm its path names`
       );
     }

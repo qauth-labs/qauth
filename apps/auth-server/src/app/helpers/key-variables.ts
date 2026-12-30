@@ -63,11 +63,22 @@ export function keyVariableSettings(
     ...names: string[]
   ): EnvironmentKeySource | undefined => {
     if (value === undefined || value.length === 0) return undefined;
-    return { value, variables: names.filter((name) => (raw[name]?.trim() ?? '') !== '') };
+    return {
+      value,
+      variables: names.filter((name) => (raw[name]?.trim() ?? '') !== ''),
+    };
   };
 
-  const ed25519 = source(config.JWT_PRIVATE_KEY, 'JWT_PRIVATE_KEY', 'JWT_PRIVATE_KEY_PATH');
-  const ed25519Public = source(config.JWT_PUBLIC_KEY, 'JWT_PUBLIC_KEY', 'JWT_PUBLIC_KEY_PATH');
+  const ed25519 = source(
+    config.JWT_PRIVATE_KEY,
+    'JWT_PRIVATE_KEY',
+    'JWT_PRIVATE_KEY_PATH'
+  );
+  const ed25519Public = source(
+    config.JWT_PUBLIC_KEY,
+    'JWT_PUBLIC_KEY',
+    'JWT_PUBLIC_KEY_PATH'
+  );
   const rs256 = source(
     config.JWT_RS256_PRIVATE_KEY,
     'JWT_RS256_PRIVATE_KEY',
@@ -80,7 +91,11 @@ export function keyVariableSettings(
   );
   const rs256Kid = source(config.JWT_RS256_KID, 'JWT_RS256_KID');
   const mlDsa = config.HYBRID_SIGNING_ENABLED
-    ? source(config.JWT_MLDSA_PRIVATE_KEY, 'JWT_MLDSA_PRIVATE_KEY', 'JWT_MLDSA_PRIVATE_KEY_PATH')
+    ? source(
+        config.JWT_MLDSA_PRIVATE_KEY,
+        'JWT_MLDSA_PRIVATE_KEY',
+        'JWT_MLDSA_PRIVATE_KEY_PATH'
+      )
     : undefined;
   const mlDsaKid = source(config.JWT_MLDSA_KID, 'JWT_MLDSA_KID');
   const cookieSecret =
@@ -103,7 +118,9 @@ export function keyVariableSettings(
       : {
           ed25519: {
             privateKey: ed25519,
-            ...(ed25519Public === undefined ? {} : { publicKey: ed25519Public }),
+            ...(ed25519Public === undefined
+              ? {}
+              : { publicKey: ed25519Public }),
           },
         }),
     ...(rs256 === undefined
@@ -117,10 +134,19 @@ export function keyVariableSettings(
         }),
     ...(mlDsa === undefined
       ? {}
-      : { mlDsa: { seed: mlDsa, ...(mlDsaKid === undefined ? {} : { kid: mlDsaKid }) } }),
+      : {
+          mlDsa: {
+            seed: mlDsa,
+            ...(mlDsaKid === undefined ? {} : { kid: mlDsaKid }),
+          },
+        }),
     // Only a secret the operator set in the environment, as for every key.
-    ...(cookieSecret === undefined || cookieSecret.variables.length === 0 ? {} : { cookieSecret }),
-    ...(verifierKey === undefined ? {} : { oid4vpRequestSigning: { privateKey: verifierKey } }),
+    ...(cookieSecret === undefined || cookieSecret.variables.length === 0
+      ? {}
+      : { cookieSecret }),
+    ...(verifierKey === undefined
+      ? {}
+      : { oid4vpRequestSigning: { privateKey: verifierKey } }),
   };
 }
 

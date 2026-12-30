@@ -36,7 +36,9 @@ import { trustedAttributeOf } from './trusted-attributes';
  * login-time verified-account gate (`accounts.requireVerifiedAccount`) is a
  * separate control and does not read this.
  */
-export type EmailClaims = { email: string; email_verified: true } | Record<string, never>;
+export type EmailClaims =
+  | { email: string; email_verified: true }
+  | Record<string, never>;
 
 /** The OIDC scope that releases `email` / `email_verified` (OIDC Core §5.4). */
 export const EMAIL_SCOPE = 'email';

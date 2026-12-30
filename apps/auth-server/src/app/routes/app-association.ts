@@ -32,10 +32,13 @@ import {
  * takes it (ADR-019 Decision 1: no URL is built from the request).
  */
 export default async function (fastify: FastifyInstance) {
-  const relyingParty = resolveRealmRelyingParty(defaultRealmIssuerFrom(env.JWT_ISSUER).host, {
-    rpId: env.WEBAUTHN_RP_ID,
-    allowParentDomainRpId: env.WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN,
-  });
+  const relyingParty = resolveRealmRelyingParty(
+    defaultRealmIssuerFrom(env.JWT_ISSUER).host,
+    {
+      rpId: env.WEBAUTHN_RP_ID,
+      allowParentDomainRpId: env.WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN,
+    }
+  );
   if (!servesAssociationFiles(relyingParty)) return;
 
   if (env.WEBAUTHN_APPLE_APP_IDS.length > 0) {
@@ -78,7 +81,10 @@ export default async function (fastify: FastifyInstance) {
  * guides name. Fastify's JSON path appends `; charset=utf-8`; a serializer of
  * the reply's own keeps the header as set.
  */
-function sendAssociationFile(reply: FastifyReply, document: unknown): FastifyReply {
+function sendAssociationFile(
+  reply: FastifyReply,
+  document: unknown
+): FastifyReply {
   return reply
     .header('Cache-Control', ASSOCIATION_FILES_CACHE_CONTROL)
     .type('application/json')

@@ -25,10 +25,13 @@ export const CHALLENGE_FRAME_PATH = '/ui/challenge/';
  */
 export const HOSTED_CHALLENGE_PROVIDERS = ['turnstile', 'hcaptcha'] as const;
 
-export type HostedChallengeProvider = (typeof HOSTED_CHALLENGE_PROVIDERS)[number];
+export type HostedChallengeProvider =
+  (typeof HOSTED_CHALLENGE_PROVIDERS)[number];
 
 /** Whether the reference frame can render the hosted provider called `name`. */
-export function isHostedChallengeProvider(name: string): name is HostedChallengeProvider {
+export function isHostedChallengeProvider(
+  name: string
+): name is HostedChallengeProvider {
   return (HOSTED_CHALLENGE_PROVIDERS as readonly string[]).includes(name);
 }
 
@@ -42,7 +45,9 @@ export function isHostedChallengeProvider(name: string): name is HostedChallenge
  * @throws Error naming the problem; `node-entry.ts` then stops before
  *   listening.
  */
-export function parseChallengeOrigin(raw: string | undefined): string | undefined {
+export function parseChallengeOrigin(
+  raw: string | undefined
+): string | undefined {
   const value = raw?.trim() ?? '';
   if (value === '') return undefined;
   let url: URL;
@@ -52,10 +57,14 @@ export function parseChallengeOrigin(raw: string | undefined): string | undefine
     throw new Error('CEREMONY_CHALLENGE_ORIGIN is not a URL.');
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error('CEREMONY_CHALLENGE_ORIGIN must be an http or https origin.');
+    throw new Error(
+      'CEREMONY_CHALLENGE_ORIGIN must be an http or https origin.'
+    );
   }
   if (url.username !== '' || url.password !== '') {
-    throw new Error('CEREMONY_CHALLENGE_ORIGIN must not carry a user name or password.');
+    throw new Error(
+      'CEREMONY_CHALLENGE_ORIGIN must not carry a user name or password.'
+    );
   }
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
     throw new Error(
@@ -86,7 +95,10 @@ function escapeHtml(value: string): string {
  * allows. `color-scheme` follows the page that frames it, so a dark page gets
  * no light box behind the widget.
  */
-export function challengeFrameDocument(locale: string, scriptUrl: string): string {
+export function challengeFrameDocument(
+  locale: string,
+  scriptUrl: string
+): string {
   return (
     '<!DOCTYPE html>' +
     `<html lang="${escapeHtml(locale)}">` +

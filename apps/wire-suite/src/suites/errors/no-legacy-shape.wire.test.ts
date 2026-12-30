@@ -19,7 +19,11 @@ import { expectOAuthError, expectProblem } from '../../helpers/error-shape';
 
 const { baseUrl, ssfTransmitter } = wireConfig();
 
-function post(path: string, contentType: string, body: string): Promise<Response> {
+function post(
+  path: string,
+  contentType: string,
+  body: string
+): Promise<Response> {
   return fetch(serverPath(baseUrl, path), {
     method: 'POST',
     headers: { 'content-type': contentType },
@@ -32,12 +36,22 @@ function postJson(path: string, body: unknown): Promise<Response> {
   return post(path, 'application/json', JSON.stringify(body));
 }
 
-function postForm(path: string, fields: Record<string, string>): Promise<Response> {
-  return post(path, 'application/x-www-form-urlencoded', new URLSearchParams(fields).toString());
+function postForm(
+  path: string,
+  fields: Record<string, string>
+): Promise<Response> {
+  return post(
+    path,
+    'application/x-www-form-urlencoded',
+    new URLSearchParams(fields).toString()
+  );
 }
 
 function get(path: string): Promise<Response> {
-  return fetch(serverPath(baseUrl, path), { method: 'GET', redirect: 'manual' });
+  return fetch(serverPath(baseUrl, path), {
+    method: 'GET',
+    redirect: 'manual',
+  });
 }
 
 describe('RFC 9457 §3 — every route but the protocol endpoints answers a problem document', () => {
@@ -57,18 +71,26 @@ describe('RFC 9457 §3 — every route but the protocol endpoints answers a prob
   it('answers the developer API without an access token with a 401 unauthorized problem and a bare Bearer challenge (§3.1)', async () => {
     const response = await get('/api/clients');
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
 
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
 
     expect(problem).not.toHaveProperty('statusCode');
   });
 
   it('answers a path no route serves with a 404 not_found problem (§3.1)', async () => {
-    const problem = await expectProblem(await get(`/wire-suite/no-such-route/${randomUUID()}`), {
-      status: 404,
-      code: 'not_found',
-    });
+    const problem = await expectProblem(
+      await get(`/wire-suite/no-such-route/${randomUUID()}`),
+      {
+        status: 404,
+        code: 'not_found',
+      }
+    );
 
     expect(problem).not.toHaveProperty('statusCode');
   });
@@ -83,10 +105,17 @@ describe('SSF stream management without a receiver token', () => {
     'answers a 401 unauthorized problem and a bare Bearer challenge (RFC 6750 §3.1)',
     async () => {
       const response = await get('/ssf/stream');
-      expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-      expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
+      expect(response.headers.get('www-authenticate') ?? '').toMatch(
+        /^Bearer\b/
+      );
+      expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+        /error=/
+      );
 
-      const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+      const problem = await expectProblem(response, {
+        status: 401,
+        code: 'unauthorized',
+      });
 
       expect(problem).not.toHaveProperty('statusCode');
     }
@@ -108,10 +137,13 @@ describe('RFC 6749 §5.2 — the token endpoint answers the error response body'
   });
 
   it('answers a request without a grant type with 400 invalid_request (§5.2)', async () => {
-    const error = await expectOAuthError(await postForm('/oauth/token', { scope: 'openid' }), {
-      status: 400,
-      error: 'invalid_request',
-    });
+    const error = await expectOAuthError(
+      await postForm('/oauth/token', { scope: 'openid' }),
+      {
+        status: 400,
+        error: 'invalid_request',
+      }
+    );
 
     expect(error).not.toHaveProperty('statusCode');
   });
@@ -142,7 +174,9 @@ describe('RFC 7009 §2.2.1 — revocation answers the error response body', () =
 describe('RFC 7591 §3.2.2 — dynamic registration answers the error response body', () => {
   it('answers redirect_uris that are not an array with 400 invalid_redirect_uri (§3.2.2)', async () => {
     const error = await expectOAuthError(
-      await postJson('/oauth/register', { redirect_uris: 'https://wire-suite.example/cb' }),
+      await postJson('/oauth/register', {
+        redirect_uris: 'https://wire-suite.example/cb',
+      }),
       { status: 400, error: 'invalid_redirect_uri' }
     );
 
@@ -168,9 +202,14 @@ describe('RFC 6750 §3.1 — userinfo answers the error response body and a chal
   it('answers a request without an access token with 401 invalid_token and a bare challenge (§3, §3.1)', async () => {
     const response = await get('/oauth/userinfo');
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
 
-    const error = await expectOAuthError(response, { status: 401, error: 'invalid_token' });
+    const error = await expectOAuthError(response, {
+      status: 401,
+      error: 'invalid_token',
+    });
 
     expect(error).not.toHaveProperty('statusCode');
   });

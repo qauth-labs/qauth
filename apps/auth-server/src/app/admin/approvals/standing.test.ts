@@ -29,7 +29,11 @@ const human = (accountId: string, realmId = OPERATOR): ApprovalAccount => ({
 const requester = human('requester');
 const second = human('second');
 const third = human('third');
-const robot: ApprovalAccount = { realmId: OPERATOR, accountId: 'robot', kind: 'service_account' };
+const robot: ApprovalAccount = {
+  realmId: OPERATOR,
+  accountId: 'robot',
+  kind: 'service_account',
+};
 
 function approval(
   required: number,
@@ -67,12 +71,16 @@ describe('approval standings (#512)', () => {
       mayRead: false,
     });
     // Once given, it is not given twice.
-    expect(approvalStanding(approval(1, [requester]), requester, true).mayApprove).toBe(false);
+    expect(
+      approvalStanding(approval(1, [requester]), requester, true).mayApprove
+    ).toBe(false);
   });
 
   it('takes a required second approval only from a different human account with approvals.approve', () => {
     const afterStepUp = approval(2, [requester]);
-    expect(approvalStanding(afterStepUp, requester, true).mayApprove).toBe(false);
+    expect(approvalStanding(afterStepUp, requester, true).mayApprove).toBe(
+      false
+    );
     expect(approvalStanding(afterStepUp, second, true)).toMatchObject({
       mayApprove: true,
       mayRead: true,
@@ -82,7 +90,9 @@ describe('approval standings (#512)', () => {
       mayRead: false,
     });
     // The same account id in another realm is another account.
-    expect(approvalStanding(afterStepUp, human('requester', TENANT), true).mayApprove).toBe(true);
+    expect(
+      approvalStanding(afterStepUp, human('requester', TENANT), true).mayApprove
+    ).toBe(true);
     // A service account never approves.
     expect(approvalStanding(afterStepUp, robot, true).mayApprove).toBe(false);
     // Once the second is in, a third admin has nothing to give, and cannot
@@ -102,7 +112,9 @@ describe('approval standings (#512)', () => {
   it("lets the second admin approve before the requester's step-up, and keeps the step-up the requester's", () => {
     const secondFirst = approval(2, [second]);
     expect(approvalStanding(secondFirst, third, true).mayApprove).toBe(false);
-    expect(approvalStanding(secondFirst, requester, false).mayApprove).toBe(true);
+    expect(approvalStanding(secondFirst, requester, false).mayApprove).toBe(
+      true
+    );
   });
 
   it("has humans approve in a service account's place, each a different one", () => {
@@ -116,7 +128,9 @@ describe('approval standings (#512)', () => {
     const one = approval(2, [second], robot);
     expect(approvalStanding(one, second, true).mayApprove).toBe(false);
     expect(approvalStanding(one, third, true).mayApprove).toBe(true);
-    expect(approvalStanding(approval(1, [second], robot), third, true).mayApprove).toBe(false);
+    expect(
+      approvalStanding(approval(1, [second], robot), third, true).mayApprove
+    ).toBe(false);
   });
 
   // #522, acceptance criterion: a service account cannot approve. The admin
@@ -135,7 +149,9 @@ describe('approval standings (#512)', () => {
 
     for (const required of [1, 2]) {
       // Its own request: it reads it, and gives it no approval.
-      expect(approvalStanding(approval(required, [], robot), account, true)).toEqual({
+      expect(
+        approvalStanding(approval(required, [], robot), account, true)
+      ).toEqual({
         isRequester: true,
         hasApproved: false,
         mayApprove: false,
@@ -143,7 +159,13 @@ describe('approval standings (#512)', () => {
       });
       // A person's request, with approvals.approve on the realm: no approval,
       // and nothing to read.
-      expect(approvalStanding(approval(required, [requester], requester), account, true)).toEqual({
+      expect(
+        approvalStanding(
+          approval(required, [requester], requester),
+          account,
+          true
+        )
+      ).toEqual({
         isRequester: false,
         hasApproved: false,
         mayApprove: false,
@@ -152,22 +174,39 @@ describe('approval standings (#512)', () => {
     }
     // An account id the same as a person's request's: the kind tells them apart.
     expect(
-      approvalStanding(approval(1, [], { ...robot, kind: 'human' }), account, true).isRequester
+      approvalStanding(
+        approval(1, [], { ...robot, kind: 'human' }),
+        account,
+        true
+      ).isRequester
     ).toBe(false);
   });
 
   it('shows an open approval as expired from its expiry on, and a closed one as it is', () => {
-    expect(shownStatus({ status: 'pending', expiresAt: 10 }, 9)).toBe('pending');
-    expect(shownStatus({ status: 'pending', expiresAt: 10 }, 10)).toBe('expired');
-    expect(shownStatus({ status: 'approved', expiresAt: 10 }, 11)).toBe('expired');
-    expect(shownStatus({ status: 'consumed', expiresAt: 10 }, 11)).toBe('consumed');
-    expect(shownStatus({ status: 'cancelled', expiresAt: 10 }, 11)).toBe('cancelled');
+    expect(shownStatus({ status: 'pending', expiresAt: 10 }, 9)).toBe(
+      'pending'
+    );
+    expect(shownStatus({ status: 'pending', expiresAt: 10 }, 10)).toBe(
+      'expired'
+    );
+    expect(shownStatus({ status: 'approved', expiresAt: 10 }, 11)).toBe(
+      'expired'
+    );
+    expect(shownStatus({ status: 'consumed', expiresAt: 10 }, 11)).toBe(
+      'consumed'
+    );
+    expect(shownStatus({ status: 'cancelled', expiresAt: 10 }, 11)).toBe(
+      'cancelled'
+    );
   });
 
   it('names a version every move changes, and reads back only what it names', () => {
     const versions = [
       approvalVersion({ status: 'pending', approvals: [] }),
-      approvalVersion({ status: 'pending', approvals: approval(2, [requester]).approvals }),
+      approvalVersion({
+        status: 'pending',
+        approvals: approval(2, [requester]).approvals,
+      }),
       approvalVersion({
         status: 'approved',
         approvals: approval(2, [requester, second]).approvals,
@@ -177,12 +216,33 @@ describe('approval standings (#512)', () => {
         approvals: approval(2, [requester, second]).approvals,
       }),
       // The expiry sweep's move (#901).
-      approvalVersion({ status: 'expired', approvals: approval(2, [requester]).approvals }),
+      approvalVersion({
+        status: 'expired',
+        approvals: approval(2, [requester]).approvals,
+      }),
     ];
-    expect(versions).toEqual(['pending.0', 'pending.1', 'approved.2', 'consumed.2', 'expired.1']);
-    expect(parseApprovalVersion('approved.2')).toEqual({ status: 'approved', approvalCount: 2 });
-    expect(parseApprovalVersion('expired.1')).toEqual({ status: 'expired', approvalCount: 1 });
-    for (const other of ['lapsed.0', 'pending.-1', 'pending.01', 'pending', '"pending.0"']) {
+    expect(versions).toEqual([
+      'pending.0',
+      'pending.1',
+      'approved.2',
+      'consumed.2',
+      'expired.1',
+    ]);
+    expect(parseApprovalVersion('approved.2')).toEqual({
+      status: 'approved',
+      approvalCount: 2,
+    });
+    expect(parseApprovalVersion('expired.1')).toEqual({
+      status: 'expired',
+      approvalCount: 1,
+    });
+    for (const other of [
+      'lapsed.0',
+      'pending.-1',
+      'pending.01',
+      'pending',
+      '"pending.0"',
+    ]) {
       expect(parseApprovalVersion(other), other).toBeUndefined();
     }
   });

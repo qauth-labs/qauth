@@ -42,17 +42,25 @@ function formatTimestamp(value: number | string): string {
  * API's calls. Revoking all needs the client ID typed first. A single revocation answered 404
  * ended meanwhile, so the lists load again.
  */
-export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessionsSectionProps) {
+export function ClientSessionsSection({
+  client,
+  onUnauthenticated,
+}: ClientSessionsSectionProps) {
   const { t } = useTranslator();
   const [sessions, setSessions] = useState<ClientAccessList<ClientSession>>({
     status: 'loading',
   });
-  const [families, setFamilies] = useState<ClientAccessList<ClientRefreshFamily>>({
+  const [families, setFamilies] = useState<
+    ClientAccessList<ClientRefreshFamily>
+  >({
     status: 'loading',
   });
 
   /** Handle a refused call: a lapsed sign-in leaves the page, anything else is a message. */
-  function refused(error: ApiError, message: (error: ApiError) => string): string | undefined {
+  function refused(
+    error: ApiError,
+    message: (error: ApiError) => string
+  ): string | undefined {
     if (error.code === 'UNAUTHENTICATED') {
       onUnauthenticated();
       return undefined;
@@ -65,10 +73,16 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
    * generation (a next page asked for before a reload or before the client changed) is dropped
    * instead of mixed in.
    */
-  const generation = useRef<Record<ClientAccessListName, number>>({ sessions: 0, families: 0 });
+  const generation = useRef<Record<ClientAccessListName, number>>({
+    sessions: 0,
+    families: 0,
+  });
 
   /** The generation a load of `list` belongs to: a first page starts a new one. */
-  function startLoad(list: ClientAccessListName, cursor: string | undefined): number {
+  function startLoad(
+    list: ClientAccessListName,
+    cursor: string | undefined
+  ): number {
     if (cursor === undefined) generation.current[list] += 1;
     return generation.current[list];
   }
@@ -76,17 +90,25 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
   async function loadSessions(cursor?: string) {
     const mine = startLoad('sessions', cursor);
     const result = await listClientSessionsFn({
-      data: { clientId: client.id, ...(cursor === undefined ? {} : { cursor }) },
+      data: {
+        clientId: client.id,
+        ...(cursor === undefined ? {} : { cursor }),
+      },
     });
-    if (generation.current.sessions === mine) applyPage(result, cursor, setSessions);
+    if (generation.current.sessions === mine)
+      applyPage(result, cursor, setSessions);
   }
 
   async function loadFamilies(cursor?: string) {
     const mine = startLoad('families', cursor);
     const result = await listClientRefreshFamiliesFn({
-      data: { clientId: client.id, ...(cursor === undefined ? {} : { cursor }) },
+      data: {
+        clientId: client.id,
+        ...(cursor === undefined ? {} : { cursor }),
+      },
     });
-    if (generation.current.families === mine) applyPage(result, cursor, setFamilies);
+    if (generation.current.families === mine)
+      applyPage(result, cursor, setFamilies);
   }
 
   /**
@@ -133,7 +155,9 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
   function revoked(result: Result<unknown>): ClientAccessOutcome {
     if (result.ok) return { ok: true, value: undefined };
     const message = refused(result.error, (error) =>
-      error.code === 'NOT_FOUND' ? t('ui.client-sessions.error.gone') : clientErrorMessage(error)
+      error.code === 'NOT_FOUND'
+        ? t('ui.client-sessions.error.gone')
+        : clientErrorMessage(error)
     );
     return {
       ok: false,
@@ -157,12 +181,18 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
           onChanged={reload}
           onMore={(list, cursor) => {
             const set = list === 'sessions' ? setSessions : setFamilies;
-            (set as React.Dispatch<React.SetStateAction<ClientAccessList<unknown>>>)((current) =>
+            (
+              set as React.Dispatch<
+                React.SetStateAction<ClientAccessList<unknown>>
+              >
+            )((current) =>
               current.status === 'ready'
                 ? { ...current, more: true, moreError: undefined }
                 : current
             );
-            void (list === 'sessions' ? loadSessions(cursor) : loadFamilies(cursor));
+            void (list === 'sessions'
+              ? loadSessions(cursor)
+              : loadFamilies(cursor));
           }}
           endSession={async (session) =>
             revoked(

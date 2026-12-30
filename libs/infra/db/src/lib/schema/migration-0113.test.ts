@@ -22,7 +22,8 @@ import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0113_user_attributes_profile_values';
 const MIGRATION_IDX = 113;
-const SIGNATURE = '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)';
+const SIGNATURE =
+  '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)';
 
 interface JournalEntry {
   idx: number;
@@ -53,28 +54,41 @@ describe('migration 0113 (an account’s profile values)', () => {
   const body = statements[0] ?? '';
 
   it('is in the journal, after 0112', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0112_realm_brand_logos');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0112_realm_brand_logos'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
 
   it('only adds a function: no statement changes a table or a row', () => {
     expect(statements).toHaveLength(2);
-    expect(body).toMatch(/^CREATE FUNCTION "user_attributes_set_profile_value"/);
-    expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${SIGNATURE} FROM PUBLIC;`);
+    expect(body).toMatch(
+      /^CREATE FUNCTION "user_attributes_set_profile_value"/
+    );
+    expect(statements[1]).toBe(
+      `REVOKE ALL ON FUNCTION ${SIGNATURE} FROM PUBLIC;`
+    );
   });
 
   it('runs as a definer with a pinned search path, only the admin, web and api roles executing it', () => {
@@ -82,7 +96,9 @@ describe('migration 0113 (an account’s profile values)', () => {
     expect(body).toContain('SET search_path = pg_catalog, pg_temp');
     // Every table it names is schema-qualified: the search path holds none of ours.
     const unqualified = [
-      ...body.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g),
+      ...body.matchAll(
+        /\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g
+      ),
     ].map((match) => match[1]);
     expect(unqualified).toEqual([]);
     // For the person's own values: `web` in the sign-in's `profile` step (#1506), `api` in the
@@ -114,25 +130,39 @@ describe('migration 0113 (an account’s profile values)', () => {
     }
     // A value it writes is never verified: claim resolution reads none of them.
     expect(body).toContain('"verified" = false');
-    expect(body).toMatch(/VALUES \(p_user_id, p_source, p_attr_key, p_value, false,/);
+    expect(body).toMatch(
+      /VALUES \(p_user_id, p_source, p_attr_key, p_value, false,/
+    );
   });
 
   it('refuses the key shapes and the server-set claims the schema refuses', () => {
-    expect(body).toContain(`p_attr_key !~ '${PROFILE_FIELD_NAME_PATTERN.source}'`);
+    expect(body).toContain(
+      `p_attr_key !~ '${PROFILE_FIELD_NAME_PATTERN.source}'`
+    );
     const folded = /lower\(p_attr_key\) IN \(([^)]*)\)/.exec(body)?.[1] ?? '';
     const names = folded
       .split(',')
       .map((name) => name.trim().replace(/^'|'$/g, ''))
       .sort();
     expect(names).toEqual(
-      [...new Set(SERVER_SET_CLAIMS.map((claim) => claim.toLowerCase().replaceAll('_', '')))].sort()
+      [
+        ...new Set(
+          SERVER_SET_CLAIMS.map((claim) =>
+            claim.toLowerCase().replaceAll('_', '')
+          )
+        ),
+      ].sort()
     );
-    expect(body).toContain(`char_length(p_value) > ${PROFILE_VALUE_MAX_LENGTH}`);
+    expect(body).toContain(
+      `char_length(p_value) > ${PROFILE_VALUE_MAX_LENGTH}`
+    );
   });
 
   it('leaves the admin role no table write on user_attributes', () => {
     for (const privilege of ['INSERT', 'UPDATE', 'DELETE'] as const) {
-      expect(TABLE_GRANTS['user_attributes']?.['admin'] ?? []).not.toContain(privilege);
+      expect(TABLE_GRANTS['user_attributes']?.['admin'] ?? []).not.toContain(
+        privilege
+      );
     }
   });
 });

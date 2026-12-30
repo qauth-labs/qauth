@@ -13,7 +13,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&
   value !== null &&
   !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
 
 /** The JSON text of `value` with every object's members sorted by name: equal values, equal text. */
 function canonicalJson(value: unknown): string {
@@ -39,7 +40,8 @@ export function entriesOf(value: unknown): ReadonlySet<string> | undefined {
   if (value.every((entry) => typeof entry === 'string')) {
     return new Set(value.map((entry) => `s${entry as string}`));
   }
-  if (value.every(isRecord)) return new Set(value.map((entry) => `o${canonicalJson(entry)}`));
+  if (value.every(isRecord))
+    return new Set(value.map((entry) => `o${canonicalJson(entry)}`));
   return undefined;
 }
 
@@ -52,7 +54,9 @@ function isSubsetOf(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 export function sameEntries(before: unknown, after: unknown): boolean {
   const a = entriesOf(before);
   const b = entriesOf(after);
-  return a !== undefined && b !== undefined && a.size === b.size && isSubsetOf(a, b);
+  return (
+    a !== undefined && b !== undefined && a.size === b.size && isSubsetOf(a, b)
+  );
 }
 
 /**
@@ -72,22 +76,32 @@ export function compareDirection(
   before: unknown,
   after: unknown
 ): ChangeDirection {
-  const kind: unknown = typeof direction === 'string' ? direction : direction?.kind;
+  const kind: unknown =
+    typeof direction === 'string' ? direction : direction?.kind;
   switch (kind) {
     case 'opaque':
       return 'neutral';
     case 'lower-is-stricter':
     case 'higher-is-stricter': {
-      if (!isNumber(before) || !isNumber(after) || before === after) return 'loosening';
+      if (!isNumber(before) || !isNumber(after) || before === after)
+        return 'loosening';
       const lower = after < before;
-      return lower === (kind === 'lower-is-stricter') ? 'tightening' : 'loosening';
+      return lower === (kind === 'lower-is-stricter')
+        ? 'tightening'
+        : 'loosening';
     }
     case 'true-is-stricter':
     case 'false-is-stricter': {
-      if (typeof before !== 'boolean' || typeof after !== 'boolean' || before === after) {
+      if (
+        typeof before !== 'boolean' ||
+        typeof after !== 'boolean' ||
+        before === after
+      ) {
         return 'loosening';
       }
-      return after === (kind === 'true-is-stricter') ? 'tightening' : 'loosening';
+      return after === (kind === 'true-is-stricter')
+        ? 'tightening'
+        : 'loosening';
     }
     case 'ordered': {
       const order = (direction as { order?: unknown }).order;
@@ -104,7 +118,8 @@ export function compareDirection(
       if (a === undefined || b === undefined) return 'loosening';
       // subset-is-stricter tightens only when nothing is added; superset-is-stricter
       // only when nothing is removed.
-      const tightens = kind === 'subset-is-stricter' ? isSubsetOf(b, a) : isSubsetOf(a, b);
+      const tightens =
+        kind === 'subset-is-stricter' ? isSubsetOf(b, a) : isSubsetOf(a, b);
       return tightens ? 'tightening' : 'loosening';
     }
     default:

@@ -25,12 +25,18 @@ import { TermsLine } from './terms-line';
  * A realm that allows no password (#1504) offers no address step: the page is
  * the passkey control alone, and its note then points at another browser.
  */
-export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) {
+export function PasskeyOfferScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives } = interaction;
   return (
     <div className="flex flex-col gap-6">
-      <SignInHeading variant="register" heading={t('ceremony.sign-in.register.heading')} />
+      <SignInHeading
+        variant="register"
+        heading={t('ceremony.sign-in.register.heading')}
+      />
       <StepError
         id="passkey-error"
         interaction={interaction}
@@ -40,7 +46,11 @@ export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) 
             : undefined
         }
       />
-      <SignInSlot name="passkey" interactionId={interactionId} interaction={interaction} />
+      <SignInSlot
+        name="passkey"
+        interactionId={interactionId}
+        interaction={interaction}
+      />
       {offers(alternatives, IDENTIFIER_STEP) ? (
         <AddressForm
           interactionId={interactionId}
@@ -50,7 +60,11 @@ export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) 
       ) : null}
       <TermsLine interaction={interaction} />
       {offers(alternatives, SIGN_IN_STEP) ? (
-        <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={SIGN_IN_STEP}
+        >
           {t('ceremony.sign-in.sign-in')}
         </PathForm>
       ) : null}

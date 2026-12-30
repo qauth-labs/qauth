@@ -41,7 +41,9 @@ function ClientListPage() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
       <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-foreground text-3xl leading-tight">OAuth Clients</h1>
+        <h1 className="text-foreground text-3xl leading-tight">
+          OAuth Clients
+        </h1>
         <Link to="/clients/new">
           <Button type="button">New client</Button>
         </Link>
@@ -60,18 +62,26 @@ function ClientListPage() {
         </p>
       ) : null}
 
-      {state.status === 'ready' && state.clients.length === 0 ? <FirstClientEmptyState /> : null}
+      {state.status === 'ready' && state.clients.length === 0 ? (
+        <FirstClientEmptyState />
+      ) : null}
 
       {state.status === 'ready' && state.clients.length > 0 ? (
         <ul className="space-y-3">
           {state.clients.map((c) => (
             <li key={c.id}>
-              <Link to="/clients/$clientId" params={{ clientId: c.id }} className="block">
+              <Link
+                to="/clients/$clientId"
+                params={{ clientId: c.id }}
+                className="block"
+              >
                 <Card className="hover:border-ring transition-colors">
                   <CardHeader className="flex-row items-center justify-between space-y-0">
                     <div>
                       <CardTitle>{c.name}</CardTitle>
-                      <code className="text-muted-foreground text-xs">{c.clientId}</code>
+                      <code className="text-muted-foreground text-xs">
+                        {c.clientId}
+                      </code>
                     </div>
                     <div className="text-muted-foreground text-end text-xs">
                       <span
@@ -81,9 +91,15 @@ function ClientListPage() {
                             : 'rounded-control bg-muted text-body px-2 py-0.5'
                         }
                       >
-                        {c.suspended ? 'Suspended' : c.enabled ? 'Enabled' : 'Disabled'}
+                        {c.suspended
+                          ? 'Suspended'
+                          : c.enabled
+                            ? 'Enabled'
+                            : 'Disabled'}
                       </span>
-                      <div className="mt-1">{c.redirectUris.length} redirect URI(s)</div>
+                      <div className="mt-1">
+                        {c.redirectUris.length} redirect URI(s)
+                      </div>
                     </div>
                   </CardHeader>
                 </Card>

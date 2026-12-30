@@ -229,7 +229,10 @@ response_type=code&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
 ```
 
 ```json
-{ "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ", "iss": "https://auth.example.com" }
+{
+  "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ",
+  "iss": "https://auth.example.com"
+}
 ```
 
 **Registration and reset.** `prompt=create` starts a registration, if the realm
@@ -359,17 +362,19 @@ A finished sign-in ends in a code, which the backend redeems at
 ## Signing out
 
 The backend revokes its refresh token at `/oauth/revoke`, authenticated as on
-every request, which ends the token's refresh family. To end the session the
-sign-in left as well, it sends the person's ID token to
+every request, which ends the token's refresh family. That also ends the
+session the sign-in left, once no other live refresh token is linked to it, and
+every other client recorded on the session is told by back-channel logout.
+
+An app that holds no refresh token sends the person's ID token to
 [RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) as
 `id_token_hint`, with its `client_id`. No browser holds that session, so the
-hint alone ends it at once, with its refresh family, and every other client
-recorded on it is told by back-channel logout. Two cases leave the session
-standing until its end, or until the person ends it in the account console or
-signs out everywhere:
+hint alone ends it at once, with its refresh family. Two cases leave the session
+of such an app standing until its end, or until the person ends it in the
+account console or signs out everywhere:
 
 - A sign-in without `openid` in its `scope` gets no ID token, so it has no
-  hint to send. Its refresh family still ends at `/oauth/revoke`.
+  hint to send.
 - With hybrid signing on (`HYBRID_SIGNING_ENABLED`), an ID token past its
   `exp` names no session any more: its post-quantum signatures are not kept
   that long. Send the hint while the ID token is still valid.

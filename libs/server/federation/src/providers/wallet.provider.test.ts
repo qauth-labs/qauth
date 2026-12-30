@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { rankAttributeSource } from '../claims/attribute-trust';
 import type { VerifiedIdentity } from './credential-provider.interface';
-import { createWalletProvider, WALLET_PROVIDER_TYPE, WALLET_SOURCE } from './wallet.provider';
+import {
+  createWalletProvider,
+  WALLET_PROVIDER_TYPE,
+  WALLET_SOURCE,
+} from './wallet.provider';
 
 /**
  * WalletProvider is a REGISTRATION-ONLY skeleton (#232). These tests pin the
@@ -54,7 +58,9 @@ describe('WalletProvider (ADR-004 skeleton, #232)', () => {
           // construct, and the flat-string `vp_token` of the pre-1.0 drafts is
           // superseded. #234 must build against this shape — see ADR-004
           // § "Spec status (2026-07-19)" and the module JSDoc.
-          vp_token: { pid_credential: ['eyJhbGciOiJFZERTQSJ9.e30.sig~disclosure~'] },
+          vp_token: {
+            pid_credential: ['eyJhbGciOiJFZERTQSJ9.e30.sig~disclosure~'],
+          },
           state: 'abc123',
         },
       ],
@@ -89,18 +95,21 @@ describe('WalletProvider (ADR-004 skeleton, #232)', () => {
       await expect(provider.verify(input)).rejects.toThrow(/not implemented/);
     });
 
-    it.each(plausibleInputs)('never resolves a VerifiedIdentity for %s', async (_label, input) => {
-      // Stronger than `.rejects`: proves the promise settles as a rejection
-      // rather than resolving anything at all (an empty or placeholder identity
-      // would authenticate whoever presented it).
-      const settled = await provider.verify(input).then(
-        (value) => ({ status: 'resolved' as const, value }),
-        (reason: unknown) => ({ status: 'rejected' as const, value: reason })
-      );
+    it.each(plausibleInputs)(
+      'never resolves a VerifiedIdentity for %s',
+      async (_label, input) => {
+        // Stronger than `.rejects`: proves the promise settles as a rejection
+        // rather than resolving anything at all (an empty or placeholder identity
+        // would authenticate whoever presented it).
+        const settled = await provider.verify(input).then(
+          (value) => ({ status: 'resolved' as const, value }),
+          (reason: unknown) => ({ status: 'rejected' as const, value: reason })
+        );
 
-      expect(settled.status).toBe('rejected');
-      expect(settled.value).toBeInstanceOf(Error);
-    });
+        expect(settled.status).toBe('rejected');
+        expect(settled.value).toBeInstanceOf(Error);
+      }
+    );
 
     it('names this issue and the follow-ups that implement verification', async () => {
       const error = await provider.verify({}).then(
@@ -155,8 +164,18 @@ describe('WalletProvider (ADR-004 skeleton, #232)', () => {
 
     it('normalizes the envelope’s claims into verified wallet attributes', () => {
       expect(provider.extractAttributes(identity)).toEqual([
-        { source: WALLET_SOURCE, attrKey: 'given_name', attrValue: 'Alice', verified: true },
-        { source: WALLET_SOURCE, attrKey: 'family_name', attrValue: 'Doe', verified: true },
+        {
+          source: WALLET_SOURCE,
+          attrKey: 'given_name',
+          attrValue: 'Alice',
+          verified: true,
+        },
+        {
+          source: WALLET_SOURCE,
+          attrKey: 'family_name',
+          attrValue: 'Doe',
+          verified: true,
+        },
       ]);
     });
 
@@ -175,16 +194,32 @@ describe('WalletProvider (ADR-004 skeleton, #232)', () => {
     });
 
     it.each([
-      ['a password-shaped rawClaims', { email: 'a@example.com', email_verified: true }],
-      ['an unknown credential format', { ...identity.rawClaims, credential_format: 'mso_mdoc' }],
+      [
+        'a password-shaped rawClaims',
+        { email: 'a@example.com', email_verified: true },
+      ],
+      [
+        'an unknown credential format',
+        { ...identity.rawClaims, credential_format: 'mso_mdoc' },
+      ],
       ['a missing issuer', { ...identity.rawClaims, issuer: '' }],
-      ['an unexpected sibling key', { ...identity.rawClaims, sub: 'did:example:123' }],
-      ['claims that are not an object', { ...identity.rawClaims, claims: 'given_name=Alice' }],
+      [
+        'an unexpected sibling key',
+        { ...identity.rawClaims, sub: 'did:example:123' },
+      ],
+      [
+        'claims that are not an object',
+        { ...identity.rawClaims, claims: 'given_name=Alice' },
+      ],
     ] as ReadonlyArray<readonly [string, Record<string, unknown>]>)(
       'throws for %s',
       (_label, rawClaims) => {
         expect(() =>
-          provider.extractAttributes({ externalSub: 'x', assuranceLevel: 'low', rawClaims })
+          provider.extractAttributes({
+            externalSub: 'x',
+            assuranceLevel: 'low',
+            rawClaims,
+          })
         ).toThrow();
       }
     );

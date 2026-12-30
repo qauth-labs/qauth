@@ -3,8 +3,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import rateLimit from '@fastify/rate-limit';
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import {
+  calculateJwkThumbprint,
+  CompactSign,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -46,7 +55,9 @@ const READ = defineOperation({
   permissions: ['realms.read'],
   description: 'Read a realm (fixture).',
 });
-const REGISTRY = createOperationRegistry([READ] as AdminOperation[], { reserved: [] });
+const REGISTRY = createOperationRegistry([READ] as AdminOperation[], {
+  reserved: [],
+});
 
 let instance: FastifyInstance | undefined;
 
@@ -56,7 +67,10 @@ afterEach(async () => {
 });
 
 /** A count that never holds a call back. */
-const UNCOUNTED: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+const UNCOUNTED: AdminRateLimitCheck = async () => ({
+  isAllowed: true,
+  key: 'uncounted',
+});
 
 /**
  * Boot a bare listener with the pipeline in front of `route`, after what
@@ -81,7 +95,10 @@ async function boot(
   await app.ready();
 }
 
-const options = { config: { operation: READ.id }, schema: operationSchemaExtensions(READ) };
+const options = {
+  config: { operation: READ.id },
+  schema: operationSchemaExtensions(READ),
+};
 
 describe('the admin pipeline at boot', () => {
   it('boots a route on the realm its path names', async () => {
@@ -140,7 +157,11 @@ describe('the admin pipeline at boot', () => {
       await expect(
         boot((scope) => {
           addEarlyHook(scope, hook);
-          scope.get('/admin/v1-rc.0/realms/:realmId', options, async () => ({}));
+          scope.get(
+            '/admin/v1-rc.0/realms/:realmId',
+            options,
+            async () => ({})
+          );
         })
       ).rejects.toThrow(`adds an ${hook} hook`);
       await instance?.close();
@@ -148,7 +169,11 @@ describe('the admin pipeline at boot', () => {
         boot((scope) => {
           void scope.register(async (module) => {
             addEarlyHook(module, hook);
-            module.get('/admin/v1-rc.0/realms/:realmId', options, async () => ({}));
+            module.get(
+              '/admin/v1-rc.0/realms/:realmId',
+              options,
+              async () => ({})
+            );
           });
         })
       ).rejects.toThrow(`adds an ${hook} hook`);
@@ -161,7 +186,11 @@ describe('the admin pipeline at boot', () => {
         void scope.register(async (module) => {
           module.addHook('onRoute', () => undefined);
           module.addHook('preHandler', async () => undefined);
-          module.get('/admin/v1-rc.0/realms/:realmId', options, async () => ({}));
+          module.get(
+            '/admin/v1-rc.0/realms/:realmId',
+            options,
+            async () => ({})
+          );
         });
       })
     ).resolves.toBeUndefined();
@@ -203,13 +232,20 @@ describe('the routes of security operations at boot (#512)', () => {
     instance = app;
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
-    const registry = createAdminOperationRegistry([operation], { reserved: [] });
+    const registry = createAdminOperationRegistry([operation], {
+      reserved: [],
+    });
     await app.register(adminPipeline, {
       registry,
       refusalsByAddress: UNCOUNTED,
       callsBySubject: UNCOUNTED,
       routes: (scope) =>
-        routes(scope, operationSchemaExtensions(registry.get(operation.id) as AdminOperation)),
+        routes(
+          scope,
+          operationSchemaExtensions(
+            registry.get(operation.id) as AdminOperation
+          )
+        ),
     });
     await app.ready();
     return app;
@@ -223,7 +259,11 @@ describe('the routes of security operations at boot (#512)', () => {
   it('refuses the route of a security operation without a renderer', async () => {
     await expect(
       bootSecurity(rotate(), (scope, schema) => {
-        scope.post(path, { config: { operation: 'fixtureKeys.rotate' }, schema }, async () => ({}));
+        scope.post(
+          path,
+          { config: { operation: 'fixtureKeys.rotate' }, schema },
+          async () => ({})
+        );
       })
     ).rejects.toThrow(/fixtureKeys.rotate, which has no renderer/);
   });
@@ -237,7 +277,10 @@ describe('the routes of security operations at boot (#512)', () => {
         context = scope.adminApi;
         scope.post(
           path,
-          { config: { operation: 'fixtureKeys.rotate' }, schema: { ...schema, params, body } },
+          {
+            config: { operation: 'fixtureKeys.rotate' },
+            schema: { ...schema, params, body },
+          },
           async () => ({})
         );
       }
@@ -280,13 +323,17 @@ describe('the routes of security operations at boot (#512)', () => {
 
   it('refuses a security route whose schemas a filed request cannot be parsed with', async () => {
     const params = z.object({ realmId: z.uuid() });
-    const withSchema = (extra: object) => (scope: FastifyInstance, schema: object) => {
-      scope.post(
-        path,
-        { config: { operation: 'fixtureKeys.rotate' }, schema: { ...schema, ...extra } },
-        async () => ({})
-      );
-    };
+    const withSchema =
+      (extra: object) => (scope: FastifyInstance, schema: object) => {
+        scope.post(
+          path,
+          {
+            config: { operation: 'fixtureKeys.rotate' },
+            schema: { ...schema, ...extra },
+          },
+          async () => ({})
+        );
+      };
     const operation = rotate(() => ({ title: 'Rotate' }));
     // The path always holds the realm, so the route parses its parameters.
     await expect(bootSecurity(operation, withSchema({}))).rejects.toThrow(
@@ -302,30 +349,39 @@ describe('the routes of security operations at boot (#512)', () => {
     // Fastify's `query`, which it folds into `querystring` after onRoute.
     await expect(
       bootSecurity(operation, withSchema({ params, query: { type: 'object' } }))
-    ).rejects.toThrow(/querystring schema of the security operation fixtureKeys.rotate/);
+    ).rejects.toThrow(
+      /querystring schema of the security operation fixtureKeys.rotate/
+    );
   });
 
   it('refuses a security route whose params schema does not name every path parameter', async () => {
     const operation = rotate(() => ({ title: 'Rotate' }));
     const keyPath = '/admin/v1-rc.0/realms/:realmId/keys/:keyId/rotate';
-    const route = (params: object) => (scope: FastifyInstance, schema: object) => {
-      scope.post(
-        keyPath,
-        { config: { operation: 'fixtureKeys.rotate' }, schema: { ...schema, params, body } },
-        async () => ({})
-      );
-    };
+    const route =
+      (params: object) => (scope: FastifyInstance, schema: object) => {
+        scope.post(
+          keyPath,
+          {
+            config: { operation: 'fixtureKeys.rotate' },
+            schema: { ...schema, params, body },
+          },
+          async () => ({})
+        );
+      };
     // The handler could read a key the approval never bound.
-    await expect(bootSecurity(operation, route(z.object({ realmId: z.uuid() })))).rejects.toThrow(
-      /not a Zod object naming every path parameter \(keyId\)/
-    );
-    await instance?.close();
-    await expect(bootSecurity(operation, route(z.record(z.string(), z.string())))).rejects.toThrow(
-      /not a Zod object naming every path parameter/
-    );
+    await expect(
+      bootSecurity(operation, route(z.object({ realmId: z.uuid() })))
+    ).rejects.toThrow(/not a Zod object naming every path parameter \(keyId\)/);
     await instance?.close();
     await expect(
-      bootSecurity(operation, route(z.object({ realmId: z.uuid(), keyId: z.string() })))
+      bootSecurity(operation, route(z.record(z.string(), z.string())))
+    ).rejects.toThrow(/not a Zod object naming every path parameter/);
+    await instance?.close();
+    await expect(
+      bootSecurity(
+        operation,
+        route(z.object({ realmId: z.uuid(), keyId: z.string() }))
+      )
     ).resolves.toBeDefined();
   });
 
@@ -351,7 +407,10 @@ describe('the routes of security operations at boot (#512)', () => {
       bootSecurity(operation, (scope, schema) => {
         scope.get(
           path,
-          { config: { operation: 'fixtureKeys.rotate' }, schema: { ...schema, params } },
+          {
+            config: { operation: 'fixtureKeys.rotate' },
+            schema: { ...schema, params },
+          },
           async () => ({})
         );
       })
@@ -396,11 +455,23 @@ describe('the routes of security operations at boot (#512)', () => {
           config: { operation: 'fixtureKeys.rotate' },
           schema: { ...schema, params },
         };
-        scope.route({ method: 'HEAD', url: path, ...options, handler: async () => ({}) });
-        scope.post(path, { ...options, schema: { ...options.schema, body } }, async () => ({}));
+        scope.route({
+          method: 'HEAD',
+          url: path,
+          ...options,
+          handler: async () => ({}),
+        });
+        scope.post(
+          path,
+          { ...options, schema: { ...options.schema, body } },
+          async () => ({})
+        );
       }
     );
-    expect(context?.routeOf('fixtureKeys.rotate')).toMatchObject({ method: 'POST', url: path });
+    expect(context?.routeOf('fixtureKeys.rotate')).toMatchObject({
+      method: 'POST',
+      url: path,
+    });
   });
 
   it('checks a HEAD route of a security operation, but never files against it', async () => {
@@ -451,7 +522,9 @@ describe('the routes of security operations at boot (#512)', () => {
       ['a plain string', z.strictObject({ password: z.string().min(1) })],
       [
         'a string beside a sealed value',
-        z.strictObject({ password: z.union([z.string(), SEALED_VALUE_SCHEMA]) }),
+        z.strictObject({
+          password: z.union([z.string(), SEALED_VALUE_SCHEMA]),
+        }),
       ],
       [
         'a look-alike of the sealed schema',
@@ -463,18 +536,26 @@ describe('the routes of security operations at boot (#512)', () => {
       ],
       [
         'the sealed schema behind a transform',
-        z.strictObject({ password: SEALED_VALUE_SCHEMA.transform((value) => value) }),
+        z.strictObject({
+          password: SEALED_VALUE_SCHEMA.transform((value) => value),
+        }),
       ],
       ['an untyped member', z.strictObject({ password: z.unknown() })],
-    ])('refuses to boot a declared secret member that is %s', async (_label, body) => {
-      await expect(bootWithBody(['/password'], body)).rejects.toThrow(
-        /declares the secret member \/password, but the schema of \/password is not the sealed-value schema/
-      );
-    });
+    ])(
+      'refuses to boot a declared secret member that is %s',
+      async (_label, body) => {
+        await expect(bootWithBody(['/password'], body)).rejects.toThrow(
+          /declares the secret member \/password, but the schema of \/password is not the sealed-value schema/
+        );
+      }
+    );
 
     it('refuses to boot a declared secret member its body schema does not have, or cannot be followed to', async () => {
       await expect(
-        bootWithBody(['/password'], z.strictObject({ secret: SEALED_VALUE_SCHEMA }))
+        bootWithBody(
+          ['/password'],
+          z.strictObject({ secret: SEALED_VALUE_SCHEMA })
+        )
       ).rejects.toThrow(/the body schema has no member \/password/);
       await instance?.close();
       // The check cannot say what a union or a transform hands the handler.
@@ -493,14 +574,18 @@ describe('the routes of security operations at boot (#512)', () => {
       await expect(
         bootWithBody(
           ['/password'],
-          z.strictObject({ password: SEALED_VALUE_SCHEMA }).transform((body) => body)
+          z
+            .strictObject({ password: SEALED_VALUE_SCHEMA })
+            .transform((body) => body)
         )
       ).rejects.toThrow(/the schema of the body is a Zod pipe/);
       await instance?.close();
       // `*` stands for every member of a record or item of an array, not of an object.
       await expect(
         bootWithBody(['/*'], z.strictObject({ password: SEALED_VALUE_SCHEMA }))
-      ).rejects.toThrow(/the body is an object, so \/\* names each of its secret members/);
+      ).rejects.toThrow(
+        /the body is an object, so \/\* names each of its secret members/
+      );
     });
 
     it('boots a declared secret member that takes the sealed schema, as it is, nullable, optional or described', async () => {
@@ -508,21 +593,38 @@ describe('the routes of security operations at boot (#512)', () => {
         .strictObject({
           password: SEALED_VALUE_SCHEMA,
           previous: SEALED_VALUE_SCHEMA.nullable(),
-          recovery: SEALED_VALUE_SCHEMA.meta({ description: 'The recovery code.' }).optional(),
-          secrets: z.record(z.string(), SEALED_VALUE_SCHEMA.nullable()).optional(),
+          recovery: SEALED_VALUE_SCHEMA.meta({
+            description: 'The recovery code.',
+          }).optional(),
+          secrets: z
+            .record(z.string(), SEALED_VALUE_SCHEMA.nullable())
+            .optional(),
           keys: z
-            .array(z.strictObject({ id: z.string(), private: SEALED_VALUE_SCHEMA }))
+            .array(
+              z.strictObject({ id: z.string(), private: SEALED_VALUE_SCHEMA })
+            )
             .default([]),
           label: z.string(),
         })
         .refine(() => true)
         .meta({ description: 'A credential.' });
       await expect(
-        bootWithBody(['/password', '/previous', '/recovery', '/secrets/*', '/keys/*/private'], body)
+        bootWithBody(
+          [
+            '/password',
+            '/previous',
+            '/recovery',
+            '/secrets/*',
+            '/keys/*/private',
+          ],
+          body
+        )
       ).resolves.toBeDefined();
       await instance?.close();
       // A record takes a named member as one of its own.
-      await expect(bootWithBody(['/secrets/clientSecret'], body)).resolves.toBeDefined();
+      await expect(
+        bootWithBody(['/secrets/clientSecret'], body)
+      ).resolves.toBeDefined();
     });
 
     it('holds no member it does not declare: a plain string elsewhere still boots', async () => {
@@ -558,13 +660,15 @@ describe('the routes of security operations at boot (#512)', () => {
     it('records what the route binds a sealed value to, beside its path parameters', async () => {
       const sealScope = () => 'the installed version';
       await bootWithScope(credentials(['/password']), sealScope);
-      expect(routeScope?.adminApi.routeOf('fixtureCredentials.update')?.sealScope).toBe(sealScope);
+      expect(
+        routeScope?.adminApi.routeOf('fixtureCredentials.update')?.sealScope
+      ).toBe(sealScope);
     });
 
     it('refuses to boot a sealScope that is no function, or on an operation that declares no secret member', async () => {
-      await expect(bootWithScope(credentials(['/password']), 'scope')).rejects.toThrow(
-        /sealScope is a function of the path parameters/
-      );
+      await expect(
+        bootWithScope(credentials(['/password']), 'scope')
+      ).rejects.toThrow(/sealScope is a function of the path parameters/);
       await instance?.close();
       const plain = defineOperation({
         id: 'fixtureCredentials.update',
@@ -583,7 +687,11 @@ describe('the routes of security operations at boot (#512)', () => {
 
 describe('the token guard', () => {
   const ISSUER = 'https://alpha.example.com';
-  const REALM = { id: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f', issuer: ISSUER, enabled: true };
+  const REALM = {
+    id: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f',
+    issuer: ISSUER,
+    enabled: true,
+  };
 
   /**
    * A request's credential (`none` for none), its claims before
@@ -601,7 +709,9 @@ describe('the token guard', () => {
    * stubs: one realm, `alpha`, and a token that claims `iss`.
    */
   async function present(presented: Presented) {
-    const findByIssuer = vi.fn(async (issuer: string) => (issuer === ISSUER ? REALM : undefined));
+    const findByIssuer = vi.fn(async (issuer: string) =>
+      issuer === ISSUER ? REALM : undefined
+    );
     const decodeTokenUnsafe = vi.fn(() => ({ iss: presented.iss }));
     await boot(
       (scope) => {
@@ -656,14 +766,17 @@ describe('the token guard', () => {
     );
   };
 
-  const REFUSAL = 'The request carries no admin access token this listener accepts';
+  const REFUSAL =
+    'The request carries no admin access token this listener accepts';
 
   it('answers every refusal alike, whether the issuer names a realm or not', async () => {
     const unknown = await present({ iss: 'https://unknown.example.com' });
     const wrongKey = await present({
       iss: ISSUER,
       verify: async () => {
-        throw new JWTInvalidError('Invalid JWT token: no key of this realm verifies it');
+        throw new JWTInvalidError(
+          'Invalid JWT token: no key of this realm verifies it'
+        );
       },
     });
     const expired = await present({
@@ -696,7 +809,10 @@ describe('the token guard', () => {
       verify,
     });
     expect(response.statusCode).toBe(401);
-    expect(response.json()).toMatchObject({ code: 'INVALID_ACCESS_TOKEN', message: REFUSAL });
+    expect(response.json()).toMatchObject({
+      code: 'INVALID_ACCESS_TOKEN',
+      message: REFUSAL,
+    });
     expect(decodeTokenUnsafe).not.toHaveBeenCalled();
     expect(findByIssuer).not.toHaveBeenCalled();
     expect(verify).not.toHaveBeenCalled();
@@ -704,7 +820,11 @@ describe('the token guard', () => {
 
   it('counts a Bearer token against the address, and refuses it before the guard past its count', async () => {
     const under = refusalCount('under', 'under');
-    const counted = await present({ scheme: 'Bearer', iss: ISSUER, refusals: under });
+    const counted = await present({
+      scheme: 'Bearer',
+      iss: ISSUER,
+      refusals: under,
+    });
     expect(counted.response.statusCode).toBe(401);
     expect(under.mock.calls.map(([, callOptions]) => callOptions)).toEqual([
       { increment: false },
@@ -712,7 +832,11 @@ describe('the token guard', () => {
     ]);
 
     const over = refusalCount('over', 'over');
-    const held = await present({ scheme: 'Bearer', iss: ISSUER, refusals: over });
+    const held = await present({
+      scheme: 'Bearer',
+      iss: ISSUER,
+      refusals: over,
+    });
     expect(held.response.statusCode).toBe(429);
     expect(held.decodeTokenUnsafe).not.toHaveBeenCalled();
   });
@@ -721,12 +845,18 @@ describe('the token guard', () => {
     ['a NUL character', '\u0000'],
     ['a control character', `${ISSUER}\n`],
     ['more than 2048 characters', `${ISSUER}/${'a'.repeat(2048)}`],
-  ])('refuses an issuer with %s before it looks the issuer up', async (_what, iss) => {
-    const { response, findByIssuer } = await present({ iss });
-    expect(response.statusCode).toBe(401);
-    expect(response.json()).toMatchObject({ code: 'INVALID_ACCESS_TOKEN', message: REFUSAL });
-    expect(findByIssuer).not.toHaveBeenCalled();
-  });
+  ])(
+    'refuses an issuer with %s before it looks the issuer up',
+    async (_what, iss) => {
+      const { response, findByIssuer } = await present({ iss });
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({
+        code: 'INVALID_ACCESS_TOKEN',
+        message: REFUSAL,
+      });
+      expect(findByIssuer).not.toHaveBeenCalled();
+    }
+  );
 
   it('leaves a failure that is no refusal of the token as it is', async () => {
     const { response } = await present({
@@ -740,7 +870,11 @@ describe('the token guard', () => {
 
   it('counts each refusal against the address, and answers 401 below its count', async () => {
     const refusals = refusalCount('under', 'under');
-    const { response } = await present({ scheme: 'none', iss: ISSUER, refusals });
+    const { response } = await present({
+      scheme: 'none',
+      iss: ISSUER,
+      refusals,
+    });
     expect(response.statusCode).toBe(401);
     expect(refusals.mock.calls.map(([, callOptions]) => callOptions)).toEqual([
       { increment: false },
@@ -767,12 +901,16 @@ describe('the token guard', () => {
   it("lets a call with a token on to the guard, whatever its address's count", async () => {
     const refusals = refusalCount('over', 'under');
     const verify = vi.fn(async () => {
-      throw new JWTInvalidError('Invalid JWT token: no key of this realm verifies it');
+      throw new JWTInvalidError(
+        'Invalid JWT token: no key of this realm verifies it'
+      );
     });
     const { response } = await present({ iss: ISSUER, verify, refusals });
     expect(verify).toHaveBeenCalledOnce();
     expect(response.statusCode).toBe(401);
-    expect(refusals.mock.calls.map(([, callOptions]) => callOptions)).toEqual([undefined]);
+    expect(refusals.mock.calls.map(([, callOptions]) => callOptions)).toEqual([
+      undefined,
+    ]);
   });
 
   it("answers 429 for a refusal of the guard past its address's count", async () => {
@@ -808,7 +946,11 @@ describe('the request ceiling of the routes behind the pipeline', () => {
   it("keeps the listener's own rate limit and adds none", async () => {
     expect(
       await routeOnRequestHooks(async (app) => {
-        await app.register(rateLimit, { global: false, max: 1, timeWindow: 60_000 });
+        await app.register(rateLimit, {
+          global: false,
+          max: 1,
+          timeWindow: 60_000,
+        });
       })
     ).toEqual([]);
   });
@@ -864,7 +1006,11 @@ describe('a call the pipeline admits', () => {
   async function admit(
     routes: (scope: FastifyInstance) => void,
     path = ''
-  ): Promise<{ statusCode: number; body: string; headers: Record<string, unknown> }> {
+  ): Promise<{
+    statusCode: number;
+    body: string;
+    headers: Record<string, unknown>;
+  }> {
     rows = [];
     await boot(routes, async (app) => {
       app.decorate('jwtUtils', {
@@ -882,8 +1028,10 @@ describe('a call the pipeline admits', () => {
       })) as never);
       app.decorate('repositories', {
         realms: {
-          findByIssuer: async (issuer: string) => (issuer === ISSUER ? OPERATOR : undefined),
-          findById: async (id: string) => (id === TARGET.id ? TARGET : undefined),
+          findByIssuer: async (issuer: string) =>
+            issuer === ISSUER ? OPERATOR : undefined,
+          findById: async (id: string) =>
+            id === TARGET.id ? TARGET : undefined,
         },
         users: {
           findById: async (realmId: string, id: string) =>
@@ -912,7 +1060,10 @@ describe('a call the pipeline admits', () => {
           ],
         },
         adminAuditLog: {
-          appendAdminAudit: async (transaction: unknown, entry: { outcome: string }) => {
+          appendAdminAudit: async (
+            transaction: unknown,
+            entry: { outcome: string }
+          ) => {
             rows.push({ outcome: entry.outcome, transaction });
           },
         },
@@ -920,7 +1071,8 @@ describe('a call the pipeline admits', () => {
         serviceAccounts: { findByUser: async () => undefined },
       } as never);
       app.decorate('db', {
-        transaction: async (work: (transaction: unknown) => Promise<unknown>) => work(TX),
+        transaction: async (work: (transaction: unknown) => Promise<unknown>) =>
+          work(TX),
       } as never);
     });
     const app = instance;
@@ -930,7 +1082,11 @@ describe('a call the pipeline admits', () => {
       url: `/admin/v1-rc.0/realms/${TARGET.id}${path}`,
       headers: { authorization: 'DPoP token' },
     });
-    return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+    return {
+      statusCode: response.statusCode,
+      body: response.body,
+      headers: response.headers,
+    };
   }
 
   it('runs the handler in its transaction, answers 200 and writes one succeeded row in it', async () => {
@@ -952,17 +1108,28 @@ describe('a call the pipeline admits', () => {
   it('sends a text the handler returns as it is, under the JSON type and headers it set', async () => {
     const text = '{\n  "realm": "alpha",\n  "clients": []\n}\n';
     const response = await admit((scope) => {
-      scope.get('/admin/v1-rc.0/realms/:realmId', options, async (_request, reply) => {
-        reply
-          .header('content-disposition', 'attachment; filename="alpha.realm.json"')
-          .type('application/json; charset=utf-8');
-        return text;
-      });
+      scope.get(
+        '/admin/v1-rc.0/realms/:realmId',
+        options,
+        async (_request, reply) => {
+          reply
+            .header(
+              'content-disposition',
+              'attachment; filename="alpha.realm.json"'
+            )
+            .type('application/json; charset=utf-8');
+          return text;
+        }
+      );
     });
     expect(response.statusCode).toBe(200);
     expect(response.body).toBe(text);
-    expect(response.headers['content-type']).toBe('application/json; charset=utf-8');
-    expect(response.headers['content-disposition']).toBe('attachment; filename="alpha.realm.json"');
+    expect(response.headers['content-type']).toBe(
+      'application/json; charset=utf-8'
+    );
+    expect(response.headers['content-disposition']).toBe(
+      'attachment; filename="alpha.realm.json"'
+    );
     expect(rows).toEqual([{ outcome: 'succeeded', transaction: TX }]);
   });
 
@@ -1013,7 +1180,9 @@ describe('a call the pipeline admits', () => {
   it('fails a call whose preHandler a module added sends the reply, and lets one that throws refuse', async () => {
     const sending = await admit((scope) => {
       void scope.register(async (module) => {
-        module.addHook('preHandler', async (_request, reply) => reply.send({ early: true }));
+        module.addHook('preHandler', async (_request, reply) =>
+          reply.send({ early: true })
+        );
         module.get('/admin/v1-rc.0/realms/:realmId', options, async () => ({}));
       });
     });
@@ -1039,7 +1208,10 @@ describe('a call the pipeline admits', () => {
         '/admin/v1-rc.0/realms/:realmId',
         {
           ...options,
-          schema: { ...options.schema, response: { 200: z.object({ id: z.uuid() }) } },
+          schema: {
+            ...options.schema,
+            response: { 200: z.object({ id: z.uuid() }) },
+          },
         },
         async (request) => {
           recordAdminChange(request, {
@@ -1089,7 +1261,10 @@ describe('a call the pipeline admits', () => {
         '/admin/v1-rc.0/realms/:realmId',
         {
           ...options,
-          schema: { ...options.schema, response: { 200: z.object({ id: z.uuid() }) } },
+          schema: {
+            ...options.schema,
+            response: { 200: z.object({ id: z.uuid() }) },
+          },
         },
         async (request) => {
           afterAdminCommit(request, () => {
@@ -1105,7 +1280,9 @@ describe('a call the pipeline admits', () => {
   });
 
   it('refuses an effect asked for outside the handler of an admin route', () => {
-    expect(() => afterAdminCommit({} as FastifyRequest, () => undefined)).toThrow(
+    expect(() =>
+      afterAdminCommit({} as FastifyRequest, () => undefined)
+    ).toThrow(
       'There is no admin transaction outside the handler of an admin route'
     );
   });
@@ -1138,13 +1315,22 @@ describe('the DPoP check (#520)', () => {
   }
 
   async function proofKey(): Promise<ProofKey> {
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
     const jwk = await exportJWK(publicKey);
-    return { privateKey, jwk, thumbprint: await calculateJwkThumbprint(jwk, 'sha256') };
+    return {
+      privateKey,
+      jwk,
+      thumbprint: await calculateJwkThumbprint(jwk, 'sha256'),
+    };
   }
 
   /** A proof for GET {@link BASE_URL}{@link PATH} with the token's `ath`, now, overridden by `claims`. */
-  async function proof(key: ProofKey, claims: Record<string, unknown> = {}): Promise<string> {
+  async function proof(
+    key: ProofKey,
+    claims: Record<string, unknown> = {}
+  ): Promise<string> {
     const payload = Object.fromEntries(
       Object.entries({
         jti: randomUUID(),
@@ -1207,7 +1393,9 @@ describe('the DPoP check (#520)', () => {
             try {
               return await service.verifyRequest(request, check);
             } catch (error) {
-              reasons.push((error as { reason?: string }).reason ?? String(error));
+              reasons.push(
+                (error as { reason?: string }).reason ?? String(error)
+              );
               throw error;
             }
           },
@@ -1215,7 +1403,9 @@ describe('the DPoP check (#520)', () => {
         app.decorate('jwtUtils', {
           extractCredentialFromHeader: (header: string | undefined) => {
             const [scheme, token] = (header ?? '').split(' ');
-            return scheme === 'DPoP' || scheme === 'Bearer' ? { scheme, token } : null;
+            return scheme === 'DPoP' || scheme === 'Bearer'
+              ? { scheme, token }
+              : null;
           },
           decodeTokenUnsafe: () => ({ iss: ISSUER }),
         } as never);
@@ -1239,14 +1429,17 @@ describe('the DPoP check (#520)', () => {
             clientId: 'admin-console',
             cnf: { jkt: boundKey.thumbprint },
           };
-          if (policy.requireDpop === undefined) throw new Error('the admin guard must check DPoP');
+          if (policy.requireDpop === undefined)
+            throw new Error('the admin guard must check DPoP');
           await policy.requireDpop(request, TOKEN, claims);
           return claims;
         }) as never);
         app.decorate('repositories', {
           realms: {
-            findByIssuer: async (issuer: string) => (issuer === ISSUER ? OPERATOR : undefined),
-            findById: async (id: string) => (id === OPERATOR.id ? OPERATOR : undefined),
+            findByIssuer: async (issuer: string) =>
+              issuer === ISSUER ? OPERATOR : undefined,
+            findById: async (id: string) =>
+              id === OPERATOR.id ? OPERATOR : undefined,
           },
           users: {
             findById: async (realmId: string, id: string) =>
@@ -1277,14 +1470,19 @@ describe('the DPoP check (#520)', () => {
           serviceAccounts: { findByUser: async () => undefined },
         } as never);
         app.decorate('db', {
-          transaction: async (work: (transaction: unknown) => Promise<unknown>) => work({}),
+          transaction: async (
+            work: (transaction: unknown) => Promise<unknown>
+          ) => work({}),
         } as never);
       }
     );
     return { reasons, handled, redis };
   }
 
-  function call(dpop: string | undefined, init: { scheme?: string; host?: string } = {}) {
+  function call(
+    dpop: string | undefined,
+    init: { scheme?: string; host?: string } = {}
+  ) {
     const app = instance;
     if (app === undefined) throw new Error('not booted');
     return app.inject({
@@ -1306,7 +1504,9 @@ describe('the DPoP check (#520)', () => {
     expect(seen.handled.count).toBe(1);
     expect(seen.reasons).toEqual([]);
     // The used proof is kept for longer than twice the 60-second window.
-    expect([...seen.redis.keys.values()]).toEqual([expect.any(Number) as unknown as number]);
+    expect([...seen.redis.keys.values()]).toEqual([
+      expect.any(Number) as unknown as number,
+    ]);
     expect([...seen.redis.keys.values()][0]).toBeGreaterThanOrEqual(
       2 * ADMIN_DPOP_IAT_WINDOW_SECONDS * 1000
     );
@@ -1329,9 +1529,12 @@ describe('the DPoP check (#520)', () => {
     // The realm's issuer, as the public listener's proofs name it.
     const issuer = await call(await proof(key, { htu: `${ISSUER}${PATH}` }));
     // The URL the request's own Host header would build.
-    const host = await call(await proof(key, { htu: `https://attacker.example${PATH}` }), {
-      host: 'attacker.example',
-    });
+    const host = await call(
+      await proof(key, { htu: `https://attacker.example${PATH}` }),
+      {
+        host: 'attacker.example',
+      }
+    );
     for (const response of [issuer, host]) {
       expect(response.statusCode).toBe(401);
       expect(response.json()).toMatchObject({ code: 'INVALID_DPOP_PROOF' });
@@ -1343,7 +1546,9 @@ describe('the DPoP check (#520)', () => {
   it('refuses a proof whose iat is more than 60 seconds old (iat)', async () => {
     const key = await proofKey();
     const seen = await listener(key);
-    const response = await call(await proof(key, { iat: Math.floor(Date.now() / 1000) - 61 }));
+    const response = await call(
+      await proof(key, { iat: Math.floor(Date.now() / 1000) - 61 })
+    );
     expect(response.statusCode).toBe(401);
     expect(response.json()).toMatchObject({ code: 'INVALID_DPOP_PROOF' });
     expect(seen.reasons).toEqual(['iat']);
@@ -1354,7 +1559,9 @@ describe('the DPoP check (#520)', () => {
     const seen = await listener(key);
     const missing = await call(await proof(key, { ath: undefined }));
     const other = await call(
-      await proof(key, { ath: createHash('sha256').update('another.token').digest('base64url') })
+      await proof(key, {
+        ath: createHash('sha256').update('another.token').digest('base64url'),
+      })
     );
     for (const response of [missing, other]) {
       expect(response.statusCode).toBe(401);
@@ -1403,11 +1610,14 @@ describe('the DPoP check (#520)', () => {
   });
 
   it('refuses to build the service without DPoP on, or without a base URL', () => {
-    expect(() => adminDpopService({ dpop: null, redis: fakeRedis() } as never, BASE_URL)).toThrow(
-      'DPOP_ENABLED'
-    );
     expect(() =>
-      adminDpopService({ dpop: { algorithms: ['ES256'] }, redis: fakeRedis() } as never, undefined)
+      adminDpopService({ dpop: null, redis: fakeRedis() } as never, BASE_URL)
+    ).toThrow('DPOP_ENABLED');
+    expect(() =>
+      adminDpopService(
+        { dpop: { algorithms: ['ES256'] }, redis: fakeRedis() } as never,
+        undefined
+      )
     ).toThrow('ADMIN_API_BASE_URL');
   });
 });
@@ -1437,13 +1647,27 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     description: 'A security operation (fixture).',
     render: () => ({ title: 'Rotate' }),
   });
-  const SECURITY_REGISTRY = createAdminOperationRegistry([ROTATE, READ] as AdminOperation[], {
-    reserved: [],
-  });
+  const SECURITY_REGISTRY = createAdminOperationRegistry(
+    [ROTATE, READ] as AdminOperation[],
+    {
+      reserved: [],
+    }
+  );
 
   /** The outcomes of the audit rows the stub log received, and the handlers that ran. */
   let rows: string[] = [];
   let ran: string[] = [];
+  /** The `jti` the stub denylist holds. */
+  let revokedJti: string | undefined;
+  /** The signing key the stub key denylist denies, and whether its copy is current. */
+  let deniedKid: string | undefined;
+  let denylistIsCurrent = true;
+  const TOKEN = `${Buffer.from('{"alg":"ES384","kid":"key-1"}').toString('base64url')}.e30.sig`;
+  afterEach(() => {
+    revokedJti = undefined;
+    deniedKid = undefined;
+    denylistIsCurrent = true;
+  });
 
   /**
    * Boot a stubbed listener whose token holds `claims` beside an admin's
@@ -1462,7 +1686,7 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
     app.decorate('jwtUtils', {
-      extractCredentialFromHeader: () => ({ scheme: 'DPoP', token: 'token' }),
+      extractCredentialFromHeader: () => ({ scheme: 'DPoP', token: TOKEN }),
       decodeTokenUnsafe: () => ({ iss: ISSUER }),
     } as never);
     app.decorate('verifyRequestAccessToken', (async () => ({
@@ -1477,7 +1701,8 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     })) as never);
     app.decorate('repositories', {
       realms: {
-        findByIssuer: async (issuer: string) => (issuer === ISSUER ? OPERATOR : undefined),
+        findByIssuer: async (issuer: string) =>
+          issuer === ISSUER ? OPERATOR : undefined,
         findById: async (id: string) => (id === TARGET.id ? TARGET : undefined),
       },
       users: {
@@ -1506,19 +1731,34 @@ describe('the fresh sign-in of a security operation (#959)', () => {
         ],
       },
       adminAuditLog: {
-        appendAdminAudit: async (_transaction: unknown, entry: { outcome: string }) => {
+        appendAdminAudit: async (
+          _transaction: unknown,
+          entry: { outcome: string }
+        ) => {
           rows.push(entry.outcome);
         },
       },
       // A person's admin account: no service account (#522).
       serviceAccounts: { findByUser: async () => undefined },
     } as never);
+    app.decorate('redis', {
+      exists: async (key: string) =>
+        revokedJti !== undefined && key.endsWith(revokedJti) ? 1 : 0,
+    } as never);
+    app.decorate('keyDenylist', {
+      isCurrent: () => denylistIsCurrent,
+      isDenied: (realmId: string, kid: string) =>
+        realmId === OPERATOR.id && kid === deniedKid,
+    } as never);
     // The realm makes no operation's second approval mandatory.
     app.decorate('policyStore', {
-      ofRealm: () => ({ policies: { admin: { twoAdminMandatoryOperations: [] } } }),
+      ofRealm: () => ({
+        policies: { admin: { twoAdminMandatoryOperations: [] } },
+      }),
     } as never);
     app.decorate('db', {
-      transaction: async (work: (transaction: unknown) => Promise<unknown>) => work({}),
+      transaction: async (work: (transaction: unknown) => Promise<unknown>) =>
+        work({}),
     } as never);
     await app.register(adminPipeline, {
       registry: SECURITY_REGISTRY,
@@ -1553,22 +1793,35 @@ describe('the fresh sign-in of a security operation (#959)', () => {
       headers: { authorization: 'DPoP token' },
       ...(method === 'POST' ? { payload: { retireAfterDays: 7 } } : {}),
     });
-    return { statusCode: response.statusCode, code: response.json<{ code?: unknown }>().code };
+    return {
+      statusCode: response.statusCode,
+      code: response.json<{ code?: unknown }>().code,
+    };
   }
 
-  const rotate = (claims: Record<string, unknown>) => call(claims, 'POST', '/keys/rotate');
+  const rotate = (claims: Record<string, unknown>) =>
+    call(claims, 'POST', '/keys/rotate');
 
   it.each([
     ['a sign-in more than 300 seconds old', { authTime: Date.now() - 301_000 }],
     ['no sign-in at all', {}],
-    ['a sign-in dated more than a minute ahead of the clock', { authTime: Date.now() + 120_000 }],
-  ])('refuses a security request on a token of %s, before the approval gate', async (_, claims) => {
-    const response = await rotate(claims);
-    expect(response).toEqual({ statusCode: 401, code: 'INSUFFICIENT_USER_AUTHENTICATION' });
-    expect(ran).toEqual([]);
-    // Refused after the authority stage: the call has its `denied` row.
-    expect(rows).toEqual(['denied']);
-  });
+    [
+      'a sign-in dated more than a minute ahead of the clock',
+      { authTime: Date.now() + 120_000 },
+    ],
+  ])(
+    'refuses a security request on a token of %s, before the approval gate',
+    async (_, claims) => {
+      const response = await rotate(claims);
+      expect(response).toEqual({
+        statusCode: 401,
+        code: 'INSUFFICIENT_USER_AUTHENTICATION',
+      });
+      expect(ran).toEqual([]);
+      // Refused after the authority stage: the call has its `denied` row.
+      expect(rows).toEqual(['denied']);
+    }
+  );
 
   it('lets the same request on to the approval gate right after a sign-in', async () => {
     const response = await rotate({ authTime: Date.now() - 30_000 });
@@ -1577,8 +1830,51 @@ describe('the fresh sign-in of a security operation (#959)', () => {
     expect(rows).toEqual(['denied']);
   });
 
+  // The token guard, a stub here, admitted the token: what follows is the
+  // check once the body is in.
+  it('refuses a token that expired or was revoked before its body was in', async () => {
+    const fresh = { authTime: Date.now() - 30_000 };
+    const expired = await rotate({
+      ...fresh,
+      exp: Math.floor(Date.now() / 1000) - 1,
+    });
+    expect(expired).toEqual({ statusCode: 401, code: 'ACCESS_TOKEN_EXPIRED' });
+    expect(rows).toEqual(['denied']);
+    await instance?.close();
+
+    revokedJti = 'jti-1';
+    const revoked = await rotate(fresh);
+    expect(revoked).toEqual({ statusCode: 401, code: 'INVALID_ACCESS_TOKEN' });
+    expect(ran).toEqual([]);
+    expect(rows).toEqual(['denied']);
+  });
+
+  it('refuses a token whose signing key was retired before its body was in', async () => {
+    const fresh = { authTime: Date.now() - 30_000 };
+    deniedKid = 'key-1';
+    expect(await rotate(fresh)).toEqual({
+      statusCode: 401,
+      code: 'INVALID_ACCESS_TOKEN',
+    });
+    expect(rows).toEqual(['denied']);
+    await instance?.close();
+
+    // Nor one whose key this node cannot check.
+    deniedKid = undefined;
+    denylistIsCurrent = false;
+    expect(await rotate(fresh)).toEqual({
+      statusCode: 401,
+      code: 'INVALID_ACCESS_TOKEN',
+    });
+    expect(ran).toEqual([]);
+  });
+
   it('holds a read operation to no fresh sign-in', async () => {
-    const response = await call({ authTime: Date.now() - 3_600_000 }, 'GET', '');
+    const response = await call(
+      { authTime: Date.now() - 3_600_000 },
+      'GET',
+      ''
+    );
     expect(response.statusCode).toBe(200);
     expect(ran).toEqual([READ.id]);
     expect(rows).toEqual(['succeeded']);
@@ -1602,6 +1898,8 @@ describe('adminSignInIsFresh (#959)', () => {
   });
 
   it('never counts an act-chain token, however recent its sign-in', () => {
-    expect(adminSignInIsFresh({ authTime: NOW, act: { sub: 'agent' } }, NOW)).toBe(false);
+    expect(
+      adminSignInIsFresh({ authTime: NOW, act: { sub: 'agent' } }, NOW)
+    ).toBe(false);
   });
 });

@@ -4,7 +4,10 @@
  * which only warn, what the refusal names, and the heartbeat's life cycle.
  * `deployment-nodes.integration.test.ts` boots real servers against Postgres.
  */
-import type { DeploymentNode, DeploymentNodesRepository } from '@qauth-labs/fastify-plugin-db';
+import type {
+  DeploymentNode,
+  DeploymentNodesRepository,
+} from '@qauth-labs/fastify-plugin-db';
 import {
   AUTH_SERVER_KEYS,
   configurationDigest,
@@ -30,7 +33,11 @@ const SELF = {
   roles: ['web', 'api', 'admin', 'signer', 'delivery'],
   version: '0.3.0',
   configDigest: 'a'.repeat(64),
-  configKeys: { HYBRID_SIGNING_ENABLED: 'h1', JWT_ISSUER: 'i1', KEK_PROVIDER: 'k1' },
+  configKeys: {
+    HYBRID_SIGNING_ENABLED: 'h1',
+    JWT_ISSUER: 'i1',
+    KEK_PROVIDER: 'k1',
+  },
 };
 
 let counter = 1;
@@ -101,7 +108,8 @@ function recordingLog() {
         errors.push({ details, message }),
       warn: (details: Record<string, unknown>, message: string) =>
         warnings.push({ details, message }),
-      info: (_details: Record<string, unknown>, message: string) => infos.push(message),
+      info: (_details: Record<string, unknown>, message: string) =>
+        infos.push(message),
     },
   };
 }
@@ -112,13 +120,21 @@ afterEach(() => {
 
 describe('compareWithLiveNodes', () => {
   it('finds nothing among nodes of the release with the same digest, and skips its own row', () => {
-    const same = peer({ configDigest: SELF.configDigest, configKeys: SELF.configKeys });
+    const same = peer({
+      configDigest: SELF.configDigest,
+      configKeys: SELF.configKeys,
+    });
     const own = peer({ nodeId: SELF.nodeId, configKeys: {} });
-    expect(compareWithLiveNodes(SELF, [same, own])).toEqual({ mismatched: [], otherReleases: [] });
+    expect(compareWithLiveNodes(SELF, [same, own])).toEqual({
+      mismatched: [],
+      otherReleases: [],
+    });
   });
 
   it('names the keys a node of the release differs in, and leaves out a key it does not compare', () => {
-    const other = peer({ configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i1' } });
+    const other = peer({
+      configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i1' },
+    });
     expect(compareWithLiveNodes(SELF, [other])).toEqual({
       mismatched: [
         {
@@ -136,8 +152,14 @@ describe('compareWithLiveNodes', () => {
 
   it('puts a node of another release apart, whether or not it differs', () => {
     const same = peer({ version: '0.2.0', configKeys: SELF.configKeys });
-    const differs = peer({ version: '0.4.0', configKeys: { JWT_ISSUER: 'i2' } });
-    const { mismatched, otherReleases } = compareWithLiveNodes(SELF, [same, differs]);
+    const differs = peer({
+      version: '0.4.0',
+      configKeys: { JWT_ISSUER: 'i2' },
+    });
+    const { mismatched, otherReleases } = compareWithLiveNodes(SELF, [
+      same,
+      differs,
+    ]);
     expect(mismatched).toEqual([]);
     expect(otherReleases.map((node) => [node.version, node.keys])).toEqual([
       ['0.2.0', []],
@@ -148,7 +170,9 @@ describe('compareWithLiveNodes', () => {
 
 describe('the node list of a booting node', () => {
   it('refuses a node of the release whose settings differ, naming the keys and the node', async () => {
-    const other = peer({ configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i2' } });
+    const other = peer({
+      configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i2' },
+    });
     const memory = memoryList([other]);
     const { log } = recordingLog();
     const list = createDeploymentNodeList({
@@ -167,15 +191,21 @@ describe('the node list of a booting node', () => {
     expect(error.message).toContain('CONFIG_DIGEST_ROLLOUT=true');
     // The digests are no values, and are not printed either.
     expect(error.message).not.toMatch(/\bh[12]\b|\bi[12]\b/);
-    expect(memory.calls).toEqual([`listLive:${DEPLOYMENT_NODE_LIVE_WINDOW_MS}`]);
+    expect(memory.calls).toEqual([
+      `listLive:${DEPLOYMENT_NODE_LIVE_WINDOW_MS}`,
+    ]);
 
     // The registration compares again, under the lock, and writes nothing.
-    await expect(list.register()).rejects.toBeInstanceOf(ConfigDigestMismatchError);
+    await expect(list.register()).rejects.toBeInstanceOf(
+      ConfigDigestMismatchError
+    );
     expect(memory.rows()).toEqual([other]);
   });
 
   it('boots with a warning while CONFIG_DIGEST_ROLLOUT is on', async () => {
-    const other = peer({ configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i1' } });
+    const other = peer({
+      configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i1' },
+    });
     const memory = memoryList([other]);
     const { log, warnings } = recordingLog();
     const list = createDeploymentNodeList({
@@ -194,7 +224,10 @@ describe('the node list of a booting node', () => {
       nodes: [other.nodeId],
     });
     expect(warnings[0]?.message).toMatch(/^CONFIG_DIGEST_ROLLOUT is on/);
-    expect(memory.rows().map((row) => row.nodeId)).toEqual([other.nodeId, SELF.nodeId]);
+    expect(memory.rows().map((row) => row.nodeId)).toEqual([
+      other.nodeId,
+      SELF.nodeId,
+    ]);
     await list.stop();
   });
 
@@ -228,12 +261,17 @@ describe('the node list of a booting node', () => {
     await list.check();
     await list.register();
     expect(
-      warnings.map((warning) => [warning.details['version'], warning.details['keys']])
+      warnings.map((warning) => [
+        warning.details['version'],
+        warning.details['keys'],
+      ])
     ).toEqual([
       ['0.2.0', ['JWT_ISSUER']],
       ['0.4.0', []],
     ]);
-    expect(warnings[0]?.message).toMatch(/release 0\.2\.0 run beside this node of release 0\.3\.0/);
+    expect(warnings[0]?.message).toMatch(
+      /release 0\.2\.0 run beside this node of release 0\.3\.0/
+    );
     await list.stop();
   });
 
@@ -283,7 +321,12 @@ describe('the node list of a booting node', () => {
       },
     };
     const { log, warnings, infos } = recordingLog();
-    const list = createDeploymentNodeList({ repository, log, node: SELF, rollout: false });
+    const list = createDeploymentNodeList({
+      repository,
+      log,
+      node: SELF,
+      rollout: false,
+    });
     await list.register();
 
     down = true;
@@ -293,7 +336,9 @@ describe('the node list of a booting node', () => {
 
     down = false;
     await vi.advanceTimersByTimeAsync(DEPLOYMENT_NODE_HEARTBEAT_MS);
-    expect(infos).toContain('This node marks itself seen in the node list again');
+    expect(infos).toContain(
+      'This node marks itself seen in the node list again'
+    );
     await list.stop();
   });
 
@@ -311,17 +356,24 @@ describe('the node list of a booting node', () => {
 
     // Its row went as stale while it could not reach the database, and a
     // node of the release with another HYBRID_SIGNING_ENABLED registered.
-    const newcomer = peer({ configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i1' } });
+    const newcomer = peer({
+      configKeys: { HYBRID_SIGNING_ENABLED: 'h2', JWT_ISSUER: 'i1' },
+    });
     memory.set([newcomer]);
     await vi.advanceTimersByTimeAsync(DEPLOYMENT_NODE_HEARTBEAT_MS);
-    expect(memory.rows().map((row) => row.nodeId)).toEqual([newcomer.nodeId, SELF.nodeId]);
+    expect(memory.rows().map((row) => row.nodeId)).toEqual([
+      newcomer.nodeId,
+      SELF.nodeId,
+    ]);
     expect(errors).toEqual([
       {
         details: expect.objectContaining({
           keys: ['HYBRID_SIGNING_ENABLED'],
           nodes: [newcomer.nodeId],
         }),
-        message: expect.stringMatching(/differs from running nodes .* in HYBRID_SIGNING_ENABLED/),
+        message: expect.stringMatching(
+          /differs from running nodes .* in HYBRID_SIGNING_ENABLED/
+        ),
       },
     ]);
     await expect(list.assertListed()).rejects.toThrow(
@@ -342,10 +394,17 @@ describe('the node list of a booting node', () => {
       },
     };
     const { log, warnings } = recordingLog();
-    const list = createDeploymentNodeList({ repository, log, node: SELF, rollout: false });
+    const list = createDeploymentNodeList({
+      repository,
+      log,
+      node: SELF,
+      rollout: false,
+    });
     await list.register();
     const cannotCompare = () =>
-      warnings.filter((warning) => /cannot compare its configuration/.test(warning.message));
+      warnings.filter((warning) =>
+        /cannot compare its configuration/.test(warning.message)
+      );
 
     // The row went as stale, and the list fails right after the beat that
     // writes it again: the comparison stays owed, and the node unready.
@@ -354,12 +413,16 @@ describe('the node list of a booting node', () => {
     await vi.advanceTimersByTimeAsync(DEPLOYMENT_NODE_HEARTBEAT_MS);
     expect(memory.rows().map((row) => row.nodeId)).toEqual([SELF.nodeId]);
     expect(cannotCompare()).toHaveLength(1);
-    await expect(list.assertListed()).rejects.toThrow('has not compared its configuration');
+    await expect(list.assertListed()).rejects.toThrow(
+      'has not compared its configuration'
+    );
 
     // The next beat finds its row, and still owes the comparison.
     await vi.advanceTimersByTimeAsync(DEPLOYMENT_NODE_HEARTBEAT_MS);
     expect(cannotCompare()).toHaveLength(1);
-    await expect(list.assertListed()).rejects.toThrow('has not compared its configuration');
+    await expect(list.assertListed()).rejects.toThrow(
+      'has not compared its configuration'
+    );
 
     listDown = false;
     await vi.advanceTimersByTimeAsync(DEPLOYMENT_NODE_HEARTBEAT_MS);
@@ -466,7 +529,10 @@ describe("the auth server's configuration digest", () => {
     ]);
     const legacy = configurationDigest(
       KEYS,
-      parsed({ HYBRID_SIGNING_ENABLED: 'false', SIGNING_ALGORITHM_MODE: 'ed25519' }),
+      parsed({
+        HYBRID_SIGNING_ENABLED: 'false',
+        SIGNING_ALGORITHM_MODE: 'ed25519',
+      }),
       SERVICE_ROLE_NAMES
     );
     expect(legacy).toEqual(optedOut);
@@ -487,7 +553,9 @@ describe("the auth server's configuration digest", () => {
     );
     expect(after.digest).not.toBe(before.digest);
     expect(
-      Object.keys(after.keys).filter((name) => after.keys[name] !== before.keys[name])
+      Object.keys(after.keys).filter(
+        (name) => after.keys[name] !== before.keys[name]
+      )
     ).toEqual(['JWT_ISSUER']);
   });
 });

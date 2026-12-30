@@ -14,7 +14,10 @@ export class CookieJar {
   private readonly cookies = new Map<string, string>();
 
   /** Store every `Set-Cookie` header of an answer. */
-  storeAll(setCookie: readonly string[] | undefined, now: number = Date.now()): void {
+  storeAll(
+    setCookie: readonly string[] | undefined,
+    now: number = Date.now()
+  ): void {
     for (const value of setCookie ?? []) this.store(value, now);
   }
 
@@ -31,7 +34,8 @@ export class CookieJar {
       const attributeValue = rest.join('=').trim();
       switch (key.trim().toLowerCase()) {
         case 'max-age':
-          if (/^-?\d+$/.test(attributeValue) && Number(attributeValue) <= 0) expired = true;
+          if (/^-?\d+$/.test(attributeValue) && Number(attributeValue) <= 0)
+            expired = true;
           break;
         case 'expires': {
           const at = Date.parse(attributeValue);
@@ -62,7 +66,9 @@ export class CookieJar {
   /** The `Cookie` header, or undefined when the jar is empty. */
   header(): string | undefined {
     if (this.cookies.size === 0) return undefined;
-    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    return [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
   }
 }
 
@@ -79,7 +85,10 @@ export interface HtmlForm {
     readonly value: string;
   }>;
   /** Every named submit `<button>`, in document order. */
-  readonly buttons: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+  readonly buttons: ReadonlyArray<{
+    readonly name: string;
+    readonly value: string;
+  }>;
 }
 
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -92,22 +101,26 @@ const ENTITIES: Readonly<Record<string, string>> = {
 
 /** Decode the character references an HTML attribute value may carry. */
 export function decodeHtmlAttribute(value: string): string {
-  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, reference: string) => {
-    if (reference.startsWith('#')) {
-      const code =
-        reference[1] === 'x' || reference[1] === 'X'
-          ? Number.parseInt(reference.slice(2), 16)
-          : Number.parseInt(reference.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+  return value.replace(
+    /&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
+    (match, reference: string) => {
+      if (reference.startsWith('#')) {
+        const code =
+          reference[1] === 'x' || reference[1] === 'X'
+            ? Number.parseInt(reference.slice(2), 16)
+            : Number.parseInt(reference.slice(1), 10);
+        return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+      }
+      return ENTITIES[reference.toLowerCase()] ?? match;
     }
-    return ENTITIES[reference.toLowerCase()] ?? match;
-  });
+  );
 }
 
 /** The attributes of one start tag, names lower-cased. */
 function attributesOf(tag: string): Map<string, string> {
   const attributes = new Map<string, string>();
-  const pattern = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  const pattern =
+    /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
   // Skip the tag name itself.
   const body = tag.replace(/^<\s*[a-z]+/i, '').replace(/\/?>$/, '');
   for (const match of body.matchAll(pattern)) {
@@ -133,7 +146,11 @@ export function parseForms(html: string): HtmlForm[] {
       if (!name) continue;
       const type = (attributes.get('type') ?? 'text').toLowerCase();
       // An unchecked box is not submitted (HTML §4.10.21.4).
-      if ((type === 'checkbox' || type === 'radio') && !attributes.has('checked')) continue;
+      if (
+        (type === 'checkbox' || type === 'radio') &&
+        !attributes.has('checked')
+      )
+        continue;
       inputs.push({
         name,
         type,
@@ -173,7 +190,9 @@ export function formBody(
   const overridden = new Set<string>();
   for (const input of form.inputs) {
     if (input.type === 'submit' || input.type === 'button') continue;
-    const override = Object.hasOwn(fields, input.name) ? fields[input.name] : undefined;
+    const override = Object.hasOwn(fields, input.name)
+      ? fields[input.name]
+      : undefined;
     if (override !== undefined) {
       if (!overridden.has(input.name)) body.append(input.name, override);
       overridden.add(input.name);
@@ -186,7 +205,8 @@ export function formBody(
   }
   if (submitter) {
     const button = form.buttons.find(
-      (candidate) => candidate.name === submitter.name && candidate.value === submitter.value
+      (candidate) =>
+        candidate.name === submitter.name && candidate.value === submitter.value
     );
     if (!button) {
       throw new Error(
@@ -208,7 +228,9 @@ export function refreshTarget(html: string): string | undefined {
   for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
     const attributes = attributesOf(tag[0]);
     if (attributes.get('http-equiv')?.toLowerCase() !== 'refresh') continue;
-    return /^\s*\d+\s*;\s*url=(.+)$/i.exec(attributes.get('content') ?? '')?.[1]?.trim();
+    return /^\s*\d+\s*;\s*url=(.+)$/i
+      .exec(attributes.get('content') ?? '')?.[1]
+      ?.trim();
   }
   return undefined;
 }
@@ -246,13 +268,17 @@ export interface PageAnswer {
  * a step too, without its field. Undefined for a page that asks for something
  * else, or that signs up a user without `mailedCode`.
  */
-export async function answerPage(html: string, user: User): Promise<PageAnswer | undefined> {
+export async function answerPage(
+  html: string,
+  user: User
+): Promise<PageAnswer | undefined> {
   const forms = parseForms(html).filter((form) => form.method === 'post');
   const formOf = (page: CeremonyPage, answers: (form: HtmlForm) => boolean) =>
     forms.find(
       (form) =>
         form.inputs.some(
-          ({ name, value }) => name === 'type' && value === `urn:qauth:ia:${page}:v1-rc.0`
+          ({ name, value }) =>
+            name === 'type' && value === `urn:qauth:ia:${page}:v1-rc.0`
         ) && answers(form)
     );
   const takes = (field: string) => (form: HtmlForm) =>
@@ -296,14 +322,24 @@ export async function answerPage(html: string, user: User): Promise<PageAnswer |
       form.inputs.some(({ name }) => name.startsWith('values.'))
     );
     if (profile !== undefined) {
-      return { page: 'profile', action: profile.action, body: formBody(profile) };
+      return {
+        page: 'profile',
+        action: profile.action,
+        body: formBody(profile),
+      };
     }
   }
   const consent = formOf('consent', (form) =>
-    form.buttons.some(({ name, value }) => name === allow.name && value === allow.value)
+    form.buttons.some(
+      ({ name, value }) => name === allow.name && value === allow.value
+    )
   );
   if (consent !== undefined) {
-    return { page: 'consent', action: consent.action, body: formBody(consent, {}, allow) };
+    return {
+      page: 'consent',
+      action: consent.action,
+      body: formBody(consent, {}, allow),
+    };
   }
   return undefined;
 }

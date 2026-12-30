@@ -83,7 +83,10 @@ beforeEach(() => {
  * cleared EXPLICITLY. A value left behind by an earlier case would otherwise
  * turn a later one into a conflict.
  */
-function setGateEnv(gate: { REQUIRE_VERIFIED_ACCOUNT?: string; REQUIRE_EMAIL_VERIFIED?: string }) {
+function setGateEnv(gate: {
+  REQUIRE_VERIFIED_ACCOUNT?: string;
+  REQUIRE_EMAIL_VERIFIED?: string;
+}) {
   setEnv({
     NODE_ENV: 'development',
     REQUIRE_VERIFIED_ACCOUNT: gate.REQUIRE_VERIFIED_ACCOUNT,
@@ -149,7 +152,9 @@ describe('REQUIRE_EMAIL_VERIFIED deprecated alias', () => {
       {
         variable: 'REQUIRE_EMAIL_VERIFIED',
         replacement: 'REQUIRE_VERIFIED_ACCOUNT',
-        message: expect.stringContaining('Rename it to REQUIRE_VERIFIED_ACCOUNT'),
+        message: expect.stringContaining(
+          'Rename it to REQUIRE_VERIFIED_ACCOUNT'
+        ),
       },
     ]);
   });
@@ -167,7 +172,10 @@ describe('REQUIRE_EMAIL_VERIFIED deprecated alias', () => {
   });
 
   it('both names set to the same value boot, and still warn about the old one', async () => {
-    setGateEnv({ REQUIRE_VERIFIED_ACCOUNT: 'true', REQUIRE_EMAIL_VERIFIED: 'true' });
+    setGateEnv({
+      REQUIRE_VERIFIED_ACCOUNT: 'true',
+      REQUIRE_EMAIL_VERIFIED: 'true',
+    });
     const mod = await import('./env');
     expect(mod.env.REQUIRE_VERIFIED_ACCOUNT).toBe(true);
     expect(mod.envDeprecationWarnings).toHaveLength(1);
@@ -179,7 +187,10 @@ describe('REQUIRE_EMAIL_VERIFIED deprecated alias', () => {
   ])(
     'fails the boot when REQUIRE_VERIFIED_ACCOUNT=%s and REQUIRE_EMAIL_VERIFIED=%s disagree',
     async (current, alias) => {
-      setGateEnv({ REQUIRE_VERIFIED_ACCOUNT: current, REQUIRE_EMAIL_VERIFIED: alias });
+      setGateEnv({
+        REQUIRE_VERIFIED_ACCOUNT: current,
+        REQUIRE_EMAIL_VERIFIED: alias,
+      });
       await expect(import('./env')).rejects.toThrow(
         `REQUIRE_VERIFIED_ACCOUNT=${current} and REQUIRE_EMAIL_VERIFIED=${alias} disagree`
       );
@@ -243,7 +254,10 @@ describe('service roles and key material (#495)', () => {
   });
 
   it('parses hybrid signing without the signer: the process verifies hybrid tokens (#491)', async () => {
-    setApiEnv({ HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' });
+    setApiEnv({
+      HYBRID_SIGNING_ENABLED: 'true',
+      SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
+    });
     const mod = await import('./env');
     expect(mod.env.HYBRID_SIGNING_ENABLED).toBe(true);
     expect(mod.env.SERVICE_ROLES).toEqual(['api']);
@@ -265,14 +279,22 @@ describe('SESSION_COOKIE_SECRET production guard (F-12)', () => {
         `${value}\n`,
         ` ${value} `,
       ])) {
-        for (const roles of ['all', 'web', 'api', 'signer', 'signer,delivery']) {
+        for (const roles of [
+          'all',
+          'web',
+          'api',
+          'signer',
+          'signer,delivery',
+        ]) {
           setEnv({
             NODE_ENV: 'production',
             SESSION_COOKIE_SECRET: secret,
             SERVICE_ROLES: roles,
             // A process without the signer refuses a key variable first.
             JWT_PRIVATE_KEY:
-              roles.includes('signer') || roles === 'all' ? JWT_PRIVATE_KEY : undefined,
+              roles.includes('signer') || roles === 'all'
+                ? JWT_PRIVATE_KEY
+                : undefined,
           });
           await expect(import('./env'), `${roles} ${secret}`).rejects.toThrow(
             /SESSION_COOKIE_SECRET is set to a value QAuth's examples published/
@@ -285,29 +307,45 @@ describe('SESSION_COOKIE_SECRET production guard (F-12)', () => {
   });
 
   it('accepts the published development value outside production, where it is never imported', async () => {
-    setEnv({ NODE_ENV: 'development', SESSION_COOKIE_SECRET: DEV_SESSION_COOKIE_SECRET_DEFAULT });
+    setEnv({
+      NODE_ENV: 'development',
+      SESSION_COOKIE_SECRET: DEV_SESSION_COOKIE_SECRET_DEFAULT,
+    });
     const mod = await import('./env');
-    expect(mod.env.SESSION_COOKIE_SECRET).toBe(DEV_SESSION_COOKIE_SECRET_DEFAULT);
+    expect(mod.env.SESSION_COOKIE_SECRET).toBe(
+      DEV_SESSION_COOKIE_SECRET_DEFAULT
+    );
   });
 
   it('leaves it unset when unset or blank: the realm key store holds the cookie key (#493)', async () => {
     for (const value of [undefined, '', '   ']) {
       setEnv({ NODE_ENV: 'development', SESSION_COOKIE_SECRET: value });
       const mod = await import('./env');
-      expect(mod.env.SESSION_COOKIE_SECRET, JSON.stringify(value)).toBeUndefined();
+      expect(
+        mod.env.SESSION_COOKIE_SECRET,
+        JSON.stringify(value)
+      ).toBeUndefined();
     }
   });
 
   it('does not ask for it in production, on any role: the signer supplies the cookie key (#493)', async () => {
     try {
-      for (const roles of ['all', 'web', 'api', 'web,signer', 'signer,delivery']) {
+      for (const roles of [
+        'all',
+        'web',
+        'api',
+        'web,signer',
+        'signer,delivery',
+      ]) {
         setEnv({
           NODE_ENV: 'production',
           SESSION_COOKIE_SECRET: undefined,
           SERVICE_ROLES: roles,
           // A process without the signer refuses a key variable first.
           JWT_PRIVATE_KEY:
-            roles.includes('signer') || roles === 'all' ? JWT_PRIVATE_KEY : undefined,
+            roles.includes('signer') || roles === 'all'
+              ? JWT_PRIVATE_KEY
+              : undefined,
         });
         try {
           const mod = await import('./env');
@@ -346,7 +384,10 @@ describe('SESSION_COOKIE_SECRET production guard (F-12)', () => {
  * NODE_ENV, and the error must name the replacement.
  */
 describe('the removed private-address switches stop the boot (#481)', () => {
-  const SWITCHES = ['CIMD_ALLOW_PRIVATE_ADDRESSES', 'ID_JAG_ALLOW_PRIVATE_ADDRESSES'] as const;
+  const SWITCHES = [
+    'CIMD_ALLOW_PRIVATE_ADDRESSES',
+    'ID_JAG_ALLOW_PRIVATE_ADDRESSES',
+  ] as const;
 
   it.each(
     SWITCHES.flatMap((name) =>
@@ -357,10 +398,16 @@ describe('the removed private-address switches stop the boot (#481)', () => {
   )(
     '%s=%s fails the boot when NODE_ENV=%s, naming the replacement',
     async (name, value, nodeEnv) => {
-      setEnv({ NODE_ENV: nodeEnv, SESSION_COOKIE_SECRET: PROD_SECRET, [name]: value });
+      setEnv({
+        NODE_ENV: nodeEnv,
+        SESSION_COOKIE_SECRET: PROD_SECRET,
+        [name]: value,
+      });
 
       const boot = import('./env');
-      await expect(boot).rejects.toThrow(`${name} was removed in 0.2.0 and is set.`);
+      await expect(boot).rejects.toThrow(
+        `${name} was removed in 0.2.0 and is set.`
+      );
       await expect(boot).rejects.toThrow('EGRESS_ALLOWLIST_PATH');
     }
   );
@@ -374,8 +421,12 @@ describe('the removed private-address switches stop the boot (#481)', () => {
     });
 
     const boot = import('./env');
-    await expect(boot).rejects.toThrow('CIMD_ALLOW_PRIVATE_ADDRESSES was removed');
-    await expect(boot).rejects.toThrow('ID_JAG_ALLOW_PRIVATE_ADDRESSES was removed');
+    await expect(boot).rejects.toThrow(
+      'CIMD_ALLOW_PRIVATE_ADDRESSES was removed'
+    );
+    await expect(boot).rejects.toThrow(
+      'ID_JAG_ALLOW_PRIVATE_ADDRESSES was removed'
+    );
   });
 
   it('boots when they are blank, as docker-compose forwards an unset variable', async () => {
@@ -410,7 +461,9 @@ describe('PQC delivery settings, removed keys, stop the boot (#875, #1232)', () 
       });
 
       const boot = import('./env');
-      await expect(boot).rejects.toThrow('PQC_TOKEN_DELIVERY was removed in 0.2.11 and is set.');
+      await expect(boot).rejects.toThrow(
+        'PQC_TOKEN_DELIVERY was removed in 0.2.11 and is set.'
+      );
       await expect(boot).rejects.toThrow('GET /pqc/signature');
     }
   );
@@ -423,7 +476,9 @@ describe('PQC delivery settings, removed keys, stop the boot (#875, #1232)', () 
     });
 
     const boot = import('./env');
-    await expect(boot).rejects.toThrow('PQC_SELF_CONTAINED_ACK was removed in 0.2.4 and is set.');
+    await expect(boot).rejects.toThrow(
+      'PQC_SELF_CONTAINED_ACK was removed in 0.2.4 and is set.'
+    );
     await expect(boot).rejects.toThrow('GET /pqc/signature');
   });
 
@@ -454,7 +509,9 @@ describe('EGRESS_ALLOWLIST_PATH', () => {
     setEnv({ EGRESS_ALLOWLIST_PATH: '/etc/qauth/egress-allowlist.json' });
     const mod = await import('./env');
 
-    expect(mod.env.EGRESS_ALLOWLIST_PATH).toBe('/etc/qauth/egress-allowlist.json');
+    expect(mod.env.EGRESS_ALLOWLIST_PATH).toBe(
+      '/etc/qauth/egress-allowlist.json'
+    );
   });
 });
 
@@ -521,7 +578,11 @@ describe('WEBAUTHN_ENABLED turns passkeys on (#467, #655)', () => {
  */
 describe('DPOP_ENABLED (#479, #480)', () => {
   it('DPOP_ENABLED=true boots with DPoP on, in production too', async () => {
-    setEnv({ NODE_ENV: 'production', SESSION_COOKIE_SECRET: PROD_SECRET, DPOP_ENABLED: 'true' });
+    setEnv({
+      NODE_ENV: 'production',
+      SESSION_COOKIE_SECRET: PROD_SECRET,
+      DPOP_ENABLED: 'true',
+    });
     expect((await import('./env')).env.DPOP_ENABLED).toBe(true);
   });
 
@@ -624,15 +685,21 @@ describe('OID4VP_TRUSTED_ISSUERS reaches the app env (#236)', () => {
 
   it.each([
     ['malformed JSON', '{not json'],
-    ['a bare array with no realm to attach trust to', '["https://issuer.example"]'],
+    [
+      'a bare array with no realm to attach trust to',
+      '["https://issuer.example"]',
+    ],
     ['a plain-http issuer', '{"master":["http://issuer.example"]}'],
-  ])('fails the boot on %s rather than degrading to "trusts nothing"', async (_label, raw) => {
-    // "Trusts nothing" is also the legitimate default, so a typo that degraded
-    // to it silently would be indistinguishable from a correct empty config.
-    setEnv({ NODE_ENV: 'development', OID4VP_TRUSTED_ISSUERS: raw });
+  ])(
+    'fails the boot on %s rather than degrading to "trusts nothing"',
+    async (_label, raw) => {
+      // "Trusts nothing" is also the legitimate default, so a typo that degraded
+      // to it silently would be indistinguishable from a correct empty config.
+      setEnv({ NODE_ENV: 'development', OID4VP_TRUSTED_ISSUERS: raw });
 
-    await expect(import('./env')).rejects.toThrow(/OID4VP_TRUSTED_ISSUERS/);
-  });
+      await expect(import('./env')).rejects.toThrow(/OID4VP_TRUSTED_ISSUERS/);
+    }
+  );
 });
 
 /**
@@ -682,7 +749,8 @@ describe('OID4VP_ISSUER_ASSURANCE / ACR_VALUE_STYLE reach the app env (#237)', (
 
   it('a configured policy arrives as a per-realm, per-issuer map', async () => {
     setAssuranceEnv({
-      OID4VP_ISSUER_ASSURANCE: '{"master":{"https://issuer.example":{"level":"high"}}}',
+      OID4VP_ISSUER_ASSURANCE:
+        '{"master":{"https://issuer.example":{"level":"high"}}}',
     });
     const mod = await import('./env');
 
@@ -693,14 +761,23 @@ describe('OID4VP_ISSUER_ASSURANCE / ACR_VALUE_STYLE reach the app env (#237)', (
 
   it.each([
     ['malformed JSON', '{not json'],
-    ['a bare array with no realm to attach a policy to', '["https://issuer.example"]'],
-    ['a plain-http issuer', '{"master":{"http://issuer.example":{"level":"high"}}}'],
+    [
+      'a bare array with no realm to attach a policy to',
+      '["https://issuer.example"]',
+    ],
+    [
+      'a plain-http issuer',
+      '{"master":{"http://issuer.example":{"level":"high"}}}',
+    ],
     ['a level of low', '{"master":{"https://issuer.example":{"level":"low"}}}'],
-  ])('fails the boot on %s rather than degrading to "assures nothing"', async (_label, raw) => {
-    setAssuranceEnv({ OID4VP_ISSUER_ASSURANCE: raw });
+  ])(
+    'fails the boot on %s rather than degrading to "assures nothing"',
+    async (_label, raw) => {
+      setAssuranceEnv({ OID4VP_ISSUER_ASSURANCE: raw });
 
-    await expect(import('./env')).rejects.toThrow(/OID4VP_ISSUER_ASSURANCE/);
-  });
+      await expect(import('./env')).rejects.toThrow(/OID4VP_ISSUER_ASSURANCE/);
+    }
+  );
 
   it('ACR_VALUE_STYLE defaults to the eIDAS URI form', async () => {
     setAssuranceEnv({});
@@ -735,10 +812,14 @@ describe('OID4VP_ISSUER_ASSURANCE / ACR_VALUE_STYLE reach the app env (#237)', (
  */
 describe('ACR_VALUE_STYLE ↔ ACR_VALUE_STYLES cross-lib pin (#237)', () => {
   function acceptedStyles(): readonly string[] {
-    const result = assuranceEnvSchema.safeParse({ ACR_VALUE_STYLE: '__not-an-acr-style__' });
+    const result = assuranceEnvSchema.safeParse({
+      ACR_VALUE_STYLE: '__not-an-acr-style__',
+    });
 
     expect(result.success).toBe(false);
-    const issue = result.error?.issues.find((candidate) => candidate.path[0] === 'ACR_VALUE_STYLE');
+    const issue = result.error?.issues.find(
+      (candidate) => candidate.path[0] === 'ACR_VALUE_STYLE'
+    );
     expect(issue?.code).toBe('invalid_value');
 
     return issue !== undefined && issue.code === 'invalid_value'
@@ -750,9 +831,14 @@ describe('ACR_VALUE_STYLE ↔ ACR_VALUE_STYLES cross-lib pin (#237)', () => {
     expect([...acceptedStyles()].sort()).toEqual([...ACR_VALUE_STYLES].sort());
   });
 
-  it.each(ACR_VALUE_STYLES)('parses %s and hands it back unchanged', (style) => {
-    expect(assuranceEnvSchema.parse({ ACR_VALUE_STYLE: style }).ACR_VALUE_STYLE).toBe(style);
-  });
+  it.each(ACR_VALUE_STYLES)(
+    'parses %s and hands it back unchanged',
+    (style) => {
+      expect(
+        assuranceEnvSchema.parse({ ACR_VALUE_STYLE: style }).ACR_VALUE_STYLE
+      ).toBe(style);
+    }
+  );
 });
 
 /**
@@ -806,17 +892,24 @@ describe('OID4VP_VERIFIER_PROFILE ↔ VERIFIER_PROFILE_IDS cross-lib pin (#299)'
     // Fails in BOTH drift directions: a profile added to the table but not to
     // the enum (unselectable), and an enum value with no profile behind it
     // (accepted at parse time, then refused at boot as "no profile selected").
-    expect([...acceptedProfileValues()].sort()).toEqual([...VERIFIER_PROFILE_IDS].sort());
+    expect([...acceptedProfileValues()].sort()).toEqual(
+      [...VERIFIER_PROFILE_IDS].sort()
+    );
   });
 
-  it.each(VERIFIER_PROFILE_IDS)('parses %s and hands it back unchanged', (profileId) => {
-    // The pin above compares lists; this proves the enum genuinely accepts each
-    // id and does not normalise, alias or default it into something the
-    // federation gate would then fail to recognise.
-    const parsed = federationEnvSchema.parse({ OID4VP_VERIFIER_PROFILE: profileId });
+  it.each(VERIFIER_PROFILE_IDS)(
+    'parses %s and hands it back unchanged',
+    (profileId) => {
+      // The pin above compares lists; this proves the enum genuinely accepts each
+      // id and does not normalise, alias or default it into something the
+      // federation gate would then fail to recognise.
+      const parsed = federationEnvSchema.parse({
+        OID4VP_VERIFIER_PROFILE: profileId,
+      });
 
-    expect(parsed.OID4VP_VERIFIER_PROFILE).toBe(profileId);
-  });
+      expect(parsed.OID4VP_VERIFIER_PROFILE).toBe(profileId);
+    }
+  );
 });
 
 /**
@@ -855,29 +948,38 @@ describe('OID4VP_SUBJECT_RESOLUTION ↔ SUBJECT_RESOLUTION_STRATEGY_IDS cross-li
     );
   });
 
-  it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)('parses %s and hands it back unchanged', (strategy) => {
-    const parsed = federationEnvSchema.parse({ OID4VP_SUBJECT_RESOLUTION: strategy });
+  it.each(SUBJECT_RESOLUTION_STRATEGY_IDS)(
+    'parses %s and hands it back unchanged',
+    (strategy) => {
+      const parsed = federationEnvSchema.parse({
+        OID4VP_SUBJECT_RESOLUTION: strategy,
+      });
 
-    expect(parsed.OID4VP_SUBJECT_RESOLUTION).toBe(strategy);
-  });
+      expect(parsed.OID4VP_SUBJECT_RESOLUTION).toBe(strategy);
+    }
+  );
 
   it('treats a blank value as unset, not as a bad value', () => {
     // `${OID4VP_SUBJECT_RESOLUTION:-}` is how an orchestrator materialises an
     // absent variable. Unset means "use the profile default", which is a real
     // answer — unlike OID4VP_VERIFIER_PROFILE, where unset is a refusal.
     expect(
-      federationEnvSchema.parse({ OID4VP_SUBJECT_RESOLUTION: '   ' }).OID4VP_SUBJECT_RESOLUTION
+      federationEnvSchema.parse({ OID4VP_SUBJECT_RESOLUTION: '   ' })
+        .OID4VP_SUBJECT_RESOLUTION
     ).toBeUndefined();
   });
 
   it('splits and trims the binding claim list, and refuses an entry with whitespace', () => {
     expect(
-      federationEnvSchema.parse({ OID4VP_SUBJECT_BINDING_CLAIMS: ' family_name , given_name ' })
-        .OID4VP_SUBJECT_BINDING_CLAIMS
+      federationEnvSchema.parse({
+        OID4VP_SUBJECT_BINDING_CLAIMS: ' family_name , given_name ',
+      }).OID4VP_SUBJECT_BINDING_CLAIMS
     ).toEqual(['family_name', 'given_name']);
 
     expect(
-      federationEnvSchema.safeParse({ OID4VP_SUBJECT_BINDING_CLAIMS: 'family name' }).success
+      federationEnvSchema.safeParse({
+        OID4VP_SUBJECT_BINDING_CLAIMS: 'family name',
+      }).success
     ).toBe(false);
   });
 });
@@ -906,10 +1008,14 @@ describe('the §D.2 vocabulary agrees across server-config and server-federation
   it('accepts every grade the runtime orders, in OID4VP_ATTESTING_ISSUERS', () => {
     for (const grade of ATTACK_POTENTIAL_RESISTANCE_ORDER) {
       const parsed = keyAttestationEnvSchema.parse({
-        OID4VP_ATTESTING_ISSUERS: JSON.stringify({ 'https://pid.issuer.example': grade }),
+        OID4VP_ATTESTING_ISSUERS: JSON.stringify({
+          'https://pid.issuer.example': grade,
+        }),
       });
 
-      expect(parsed.OID4VP_ATTESTING_ISSUERS).toEqual({ 'https://pid.issuer.example': grade });
+      expect(parsed.OID4VP_ATTESTING_ISSUERS).toEqual({
+        'https://pid.issuer.example': grade,
+      });
     }
   });
 
@@ -938,7 +1044,9 @@ describe('the §D.2 vocabulary agrees across server-config and server-federation
     // `DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL` is what an entry gets when it
     // states no floor. If config could not express it, an operator could never
     // write the default down explicitly to see what they were already getting.
-    expect(ATTACK_POTENTIAL_RESISTANCE_ORDER).toContain(DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL);
+    expect(ATTACK_POTENTIAL_RESISTANCE_ORDER).toContain(
+      DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL
+    );
 
     const parsed = keyAttestationEnvSchema.parse({
       OID4VP_ATTESTING_ISSUERS: JSON.stringify({
@@ -954,7 +1062,8 @@ describe('the §D.2 vocabulary agrees across server-config and server-federation
     // then fail to recognise, which fails closed to "no assurance" silently.
     expect(
       keyAttestationEnvSchema.safeParse({
-        OID4VP_ATTESTING_ISSUERS: '{"https://pid.issuer.example":"iso_18045_beyond-high"}',
+        OID4VP_ATTESTING_ISSUERS:
+          '{"https://pid.issuer.example":"iso_18045_beyond-high"}',
       }).success
     ).toBe(false);
   });
@@ -999,7 +1108,8 @@ describe('OID4VP_ATTESTING_ISSUERS reaches the app env (#308/#379)', () => {
 
   it('a configured map arrives as issuer → grade', async () => {
     setAttestingEnv({
-      OID4VP_ATTESTING_ISSUERS: '{"https://pid.issuer.example":"iso_18045_high"}',
+      OID4VP_ATTESTING_ISSUERS:
+        '{"https://pid.issuer.example":"iso_18045_high"}',
     });
     const mod = await import('./env');
 
@@ -1018,11 +1128,17 @@ describe('DB_POOL_MAX leaves room for the job lock (#452)', () => {
   it.each(['development', 'production'] as const)(
     'DB_POOL_MAX=1 fails the boot when NODE_ENV=%s',
     async (nodeEnv) => {
-      setEnv({ NODE_ENV: nodeEnv, SESSION_COOKIE_SECRET: PROD_SECRET, DB_POOL_MAX: '1' });
+      setEnv({
+        NODE_ENV: nodeEnv,
+        SESSION_COOKIE_SECRET: PROD_SECRET,
+        DB_POOL_MAX: '1',
+      });
 
       const boot = import('./env');
       await expect(boot).rejects.toThrow('DB_POOL_MAX must be at least 2');
-      await expect(boot).rejects.toThrow('holds one pool connection for its lock');
+      await expect(boot).rejects.toThrow(
+        'hold one pool connection for their locks'
+      );
     }
   );
 

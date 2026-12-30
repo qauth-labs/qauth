@@ -14,13 +14,22 @@ as routes.
 ## Usage
 
 ```typescript
-import { startDeliveryRole, type DeliveryRoute } from '@qauth-labs/server-event-delivery';
+import {
+  startDeliveryRole,
+  type DeliveryRoute,
+} from '@qauth-labs/server-event-delivery';
 
 const webhooks: DeliveryRoute = {
   kind: 'webhook',
   // Every enabled destination, before each fan-out.
   async destinations() {
-    return [{ id: subscription.id, realmId: subscription.realmId, types: subscription.types }];
+    return [
+      {
+        id: subscription.id,
+        realmId: subscription.realmId,
+        types: subscription.types,
+      },
+    ];
   },
   // One attempt. A throw counts as a failed attempt that is retried.
   async deliver(delivery, event, { signer }) {
@@ -40,7 +49,13 @@ const webhooks: DeliveryRoute = {
   },
 };
 
-const role = startDeliveryRole({ store, routes: [webhooks], signer, log, metrics });
+const role = startDeliveryRole({
+  store,
+  routes: [webhooks],
+  signer,
+  log,
+  metrics,
+});
 // At shutdown:
 await role.stop();
 ```

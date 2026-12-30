@@ -21,7 +21,10 @@ const PUBLIC: ResolvedAddress = { address: '93.184.215.14', family: 4 };
 
 function dependencies(
   addresses: readonly ResolvedAddress[] | Error,
-  answer: Awaited<ReturnType<FetchDependencies['get']>> = { status: 200, body: '{}' }
+  answer: Awaited<ReturnType<FetchDependencies['get']>> = {
+    status: 200,
+    body: '{}',
+  }
 ) {
   const get = vi.fn<FetchDependencies['get']>(async () => answer);
   const resolve = vi.fn<FetchDependencies['resolve']>(async () => {
@@ -83,7 +86,10 @@ describe('fetchCimdDocument', () => {
   });
 
   it('fetches from the checked address and answers the JSON', async () => {
-    const deps = dependencies([PUBLIC], { status: 200, body: '{"client_id":"x"}' });
+    const deps = dependencies([PUBLIC], {
+      status: 200,
+      body: '{"client_id":"x"}',
+    });
     expect(await fetchCimdDocument(URL_OF_DOCUMENT, deps)).toEqual({
       ok: true,
       json: { client_id: 'x' },
@@ -100,16 +106,22 @@ describe('fetchCimdDocument', () => {
     ['a private address', [{ address: '10.0.0.9', family: 4 }]],
     ['a loopback address', [{ address: '127.0.0.1', family: 4 }]],
     ['a link-local address', [{ address: '169.254.169.254', family: 4 }]],
-    ['a public and a private address', [PUBLIC, { address: '192.168.0.10', family: 4 }]],
+    [
+      'a public and a private address',
+      [PUBLIC, { address: '192.168.0.10', family: 4 }],
+    ],
     ['an IPv6 loopback', [{ address: '::1', family: 6 }]],
-  ] as const)('refuses a host with %s and sends nothing', async (_name, addresses) => {
-    const deps = dependencies(addresses);
-    expect(await fetchCimdDocument(URL_OF_DOCUMENT, deps)).toEqual({
-      ok: false,
-      problem: { kind: 'address' },
-    });
-    expect(deps.get).not.toHaveBeenCalled();
-  });
+  ] as const)(
+    'refuses a host with %s and sends nothing',
+    async (_name, addresses) => {
+      const deps = dependencies(addresses);
+      expect(await fetchCimdDocument(URL_OF_DOCUMENT, deps)).toEqual({
+        ok: false,
+        problem: { kind: 'address' },
+      });
+      expect(deps.get).not.toHaveBeenCalled();
+    }
+  );
 
   it('resolves an IPv6 literal without its brackets', async () => {
     const deps = dependencies([{ address: '::1', family: 6 }]);
@@ -145,7 +157,9 @@ describe('fetchCimdDocument', () => {
       { kind: 'size', maxBytes: CIMD_MAX_DOCUMENT_BYTES },
     ],
   ] as const)('turns %j into the problem %j', async (answer, problem) => {
-    expect(await fetchCimdDocument(URL_OF_DOCUMENT, dependencies([PUBLIC], answer))).toEqual({
+    expect(
+      await fetchCimdDocument(URL_OF_DOCUMENT, dependencies([PUBLIC], answer))
+    ).toEqual({
       ok: false,
       problem,
     });
@@ -165,7 +179,10 @@ describe('fetchCimdDocument', () => {
   it.each(['https://127.0.0.1/client.json', 'https://[::1]/client.json'])(
     'refuses %s on the real resolver, without connecting',
     async (url) => {
-      expect(await fetchCimdDocument(url)).toEqual({ ok: false, problem: { kind: 'address' } });
+      expect(await fetchCimdDocument(url)).toEqual({
+        ok: false,
+        problem: { kind: 'address' },
+      });
     }
   );
 });

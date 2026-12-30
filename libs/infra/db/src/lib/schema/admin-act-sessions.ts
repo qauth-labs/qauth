@@ -87,8 +87,14 @@ export const adminActSessions = pgTable(
       foreignColumns: [users.id, users.realmId],
       name: 'admin_act_sessions_user_realm_fk',
     }).onDelete('cascade'),
-    check('admin_act_sessions_admin_client_id_not_empty', sql`${t.adminClientId} <> ''`),
-    check('admin_act_sessions_operation_id_not_empty', sql`${t.operationId} <> ''`),
+    check(
+      'admin_act_sessions_admin_client_id_not_empty',
+      sql`${t.adminClientId} <> ''`
+    ),
+    check(
+      'admin_act_sessions_operation_id_not_empty',
+      sql`${t.operationId} <> ''`
+    ),
     check('admin_act_sessions_token_jti_not_empty', sql`${t.tokenJti} <> ''`),
     check(
       'admin_act_sessions_scopes_strings',

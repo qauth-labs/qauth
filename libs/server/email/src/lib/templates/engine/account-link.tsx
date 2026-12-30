@@ -39,8 +39,11 @@ export function AccountLinkEmail({
       title={accountLinkSubject(kind)}
     >
       <Paragraph brand={brand}>
-        An administrator of this service sent this link for the account that uses this email
-        address. {reset ? 'Use it to choose a new password.' : 'Use it to set up how you sign in.'}
+        An administrator of this service sent this link for the account that
+        uses this email address.{' '}
+        {reset
+          ? 'Use it to choose a new password.'
+          : 'Use it to set up how you sign in.'}
       </Paragraph>
       <LinkButton
         brand={brand}
@@ -48,12 +51,13 @@ export function AccountLinkEmail({
         label={reset ? 'Choose a new password' : 'Set up my sign-in'}
       />
       <Paragraph brand={brand}>
-        The link works once and expires in {expiresIn}. Do not forward this email: whoever opens the
-        link can {reset ? 'reset' : 'set up'} the account.
+        The link works once and expires in {expiresIn}. Do not forward this
+        email: whoever opens the link can {reset ? 'reset' : 'set up'} the
+        account.
       </Paragraph>
       <Paragraph brand={brand}>
-        If you did not ask for this, you can safely ignore this email: nothing changes until the
-        link is used.
+        If you did not ask for this, you can safely ignore this email: nothing
+        changes until the link is used.
       </Paragraph>
     </EngineMailLayout>
   );
@@ -64,5 +68,7 @@ export const ACCOUNT_LINK_RESET_SUBJECT = 'Reset your password';
 
 /** The subject of the mail for `kind`. */
 export function accountLinkSubject(kind: AccountLinkKind): string {
-  return kind === 'reset' ? ACCOUNT_LINK_RESET_SUBJECT : ACCOUNT_LINK_SETUP_SUBJECT;
+  return kind === 'reset'
+    ? ACCOUNT_LINK_RESET_SUBJECT
+    : ACCOUNT_LINK_SETUP_SUBJECT;
 }

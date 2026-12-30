@@ -1,0 +1,78 @@
+# The realm settings pages (#695, #696, #705) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The twelve screens are one form with other settings in it: the walks are on sessions and tokens, whose shorter
+#   lifetime is a write.
+# - A preview and a save are real ones, of the console's server and the fake realm. A preview that asks for a fresh
+#   sign-in is answered by the replay, in the words of the console's step-up function (`fail`).
+# - The walks act on Acme, a realm the console lists: the shell reads the operator realm itself, and fails with it.
+# - A realm the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+# - A security change, a new SMTP password, a preview or a save that fails and every other way through the form:
+#   apps/admin-console/src/routes/_signed-in/settings.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.realm-settings
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  setting: Access token lifetime (seconds)
+  traceId: fake-trace-0001
+
+scenarios:
+  shorterTokens:
+    given:
+      {
+        screen: sessions,
+        edit: valid,
+        password: keep,
+        saveClass: write,
+        locales: one,
+        passwordSet: unset,
+        contrast: enough,
+        methodTurnedOff: 'no',
+        upstreamOnlyMfa: none,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/settings/sessions?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20&status=401&code=unauthorized&to=/settings/sessions?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20&failRealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&status=403&code=forbidden&to=/settings/sessions?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20&failRealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&status=500&to=/settings/sessions?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+states:
+  sign_in_required.session_ended: { url: '{adminConsole}/signed-out*' }
+  editing:
+    before:
+      - fill:
+          {
+            role: spinbutton,
+            name: Access token lifetime (seconds),
+            value: '600',
+          }
+  previewing:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"/auth/login?fresh&returnTo=%2Fsettings%2Fsessions"}'
+  saving:
+    call: { url: '**/actions/step-up', method: POST }
+  signInAgain: { url: '{adminConsole}/settings/sessions' }
+
+nodes:
+  settingsPage: { role: main }
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  notDefaultMark:
+    {
+      skip: 'only a setting off its default has the mark, and no setting is until the save',
+    }
+  accessTokenField: { skip: 'it holds the 600 the walk typed' }

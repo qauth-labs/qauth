@@ -72,7 +72,10 @@ export const KEY_DENYLIST_STORE_READ_INTERVAL_MS = 8_000;
 export const KEY_DENYLIST_STORE_TIMEOUT_MS = 5_000;
 
 /** The Redis commands the denylist uses. */
-export type KeyDenylistRedis = Pick<FastifyInstance['redis'], 'get' | 'set' | 'del'>;
+export type KeyDenylistRedis = Pick<
+  FastifyInstance['redis'],
+  'get' | 'set' | 'del'
+>;
 
 /** Where a node reads the denylist. */
 export interface KeyDenylistSources {
@@ -91,7 +94,11 @@ export interface KeyDenylistTiming {
 }
 
 /** A call, given up after `timeoutMs`; its late failure is ignored. */
-function bounded<T>(call: () => Promise<T>, timeoutMs: number, what: string): Promise<T> {
+function bounded<T>(
+  call: () => Promise<T>,
+  timeoutMs: number,
+  what: string
+): Promise<T> {
   let started: Promise<T>;
   try {
     started = call();
@@ -101,7 +108,10 @@ function bounded<T>(call: () => Promise<T>, timeoutMs: number, what: string): Pr
   started.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} did not answer in time`)), timeoutMs);
+    timer = setTimeout(
+      () => reject(new Error(`${what} did not answer in time`)),
+      timeoutMs
+    );
     timer.unref?.();
   });
   return Promise.race([started, timeout]).finally(() => clearTimeout(timer));
@@ -109,7 +119,11 @@ function bounded<T>(call: () => Promise<T>, timeoutMs: number, what: string): Pr
 
 /** A Redis call on the snapshot, given up after {@link KEY_DENYLIST_CACHE_TIMEOUT_MS}. */
 function cacheCall<T>(call: () => Promise<T>): Promise<T> {
-  return bounded(call, KEY_DENYLIST_CACHE_TIMEOUT_MS, 'The key denylist snapshot');
+  return bounded(
+    call,
+    KEY_DENYLIST_CACHE_TIMEOUT_MS,
+    'The key denylist snapshot'
+  );
 }
 
 /** The windows a node reads under: the bound, and how often and how long it reads the database. */
@@ -123,7 +137,8 @@ function windowsOf(timing: KeyDenylistTiming): {
   );
   return {
     storeReadIntervalMs:
-      timing.storeReadIntervalMs ?? Math.min(KEY_DENYLIST_STORE_READ_INTERVAL_MS, third),
+      timing.storeReadIntervalMs ??
+      Math.min(KEY_DENYLIST_STORE_READ_INTERVAL_MS, third),
     storeTimeoutMs: Math.min(KEY_DENYLIST_STORE_TIMEOUT_MS, third),
   };
 }
@@ -159,7 +174,8 @@ function singleFlight(
 ): () => StoreQuery {
   let running: StoreQuery | undefined;
   return () => {
-    if (running !== undefined && now() - running.since < maxAgeMs) return running;
+    if (running !== undefined && now() - running.since < maxAgeMs)
+      return running;
     const since = now();
     let started: Promise<readonly DeniedKid[]>;
     try {
@@ -180,10 +196,16 @@ function singleFlight(
 }
 
 /** The snapshot's list, or `undefined` when there is none, Redis fails, or it cannot be read. */
-async function readSnapshot(sources: KeyDenylistSources): Promise<DeniedKid[] | undefined> {
+async function readSnapshot(
+  sources: KeyDenylistSources
+): Promise<DeniedKid[] | undefined> {
   try {
-    const cached = await cacheCall(() => sources.redis().get(KEY_DENYLIST_SNAPSHOT_KEY));
-    return typeof cached === 'string' ? parseKeyDenylistSnapshot(cached) : undefined;
+    const cached = await cacheCall(() =>
+      sources.redis().get(KEY_DENYLIST_SNAPSHOT_KEY)
+    );
+    return typeof cached === 'string'
+      ? parseKeyDenylistSnapshot(cached)
+      : undefined;
   } catch {
     // Redis is a cache here: the database answers.
     return undefined;
@@ -193,11 +215,18 @@ async function readSnapshot(sources: KeyDenylistSources): Promise<DeniedKid[] | 
 function isDeniedKid(value: unknown): value is DeniedKid {
   if (typeof value !== 'object' || value === null) return false;
   const { realmId, kid } = value as Record<string, unknown>;
-  return typeof realmId === 'string' && realmId !== '' && typeof kid === 'string' && kid !== '';
+  return (
+    typeof realmId === 'string' &&
+    realmId !== '' &&
+    typeof kid === 'string' &&
+    kid !== ''
+  );
 }
 
 /** A snapshot's list, or `undefined` for one this release cannot read. */
-export function parseKeyDenylistSnapshot(text: string): DeniedKid[] | undefined {
+export function parseKeyDenylistSnapshot(
+  text: string
+): DeniedKid[] | undefined {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -284,7 +313,8 @@ export function createAppKeyDenylist(
 ): KidDenylist {
   let failing = false;
   const load = keyDenylistLoader(sources, timing);
-  const staleAfterSeconds = (timing.maxStalenessMs ?? KID_DENYLIST_MAX_STALENESS_MS) / 1000;
+  const staleAfterSeconds =
+    (timing.maxStalenessMs ?? KID_DENYLIST_MAX_STALENESS_MS) / 1000;
   return createKidDenylist({
     load: async () => {
       const read = await load();
@@ -295,7 +325,9 @@ export function createAppKeyDenylist(
     ...(timing.refreshIntervalMs === undefined
       ? {}
       : { refreshIntervalMs: timing.refreshIntervalMs }),
-    ...(timing.maxStalenessMs === undefined ? {} : { maxStalenessMs: timing.maxStalenessMs }),
+    ...(timing.maxStalenessMs === undefined
+      ? {}
+      : { maxStalenessMs: timing.maxStalenessMs }),
     onError: (error) => {
       if (failing) return;
       failing = true;
@@ -326,7 +358,9 @@ export async function invalidateKeyDenylist(
   const { storeTimeoutMs } = windowsOf({});
   try {
     const rows = await readStore(sources, storeTimeoutMs);
-    const known = new Set(rows.map(({ realmId, kid }) => `${realmId}\u0000${kid}`));
+    const known = new Set(
+      rows.map(({ realmId, kid }) => `${realmId}\u0000${kid}`)
+    );
     for (const { realmId, kid } of retired) {
       if (!known.has(`${realmId}\u0000${kid}`)) rows.push({ realmId, kid });
     }
@@ -354,6 +388,9 @@ export async function invalidateKeyDenylist(
   try {
     await bounded(() => denylist.refresh(), storeTimeoutMs, 'The key denylist');
   } catch (error) {
-    log.warn({ err: error }, 'The key denylist could not be read again after a retirement');
+    log.warn(
+      { err: error },
+      'The key denylist could not be read again after a retirement'
+    );
   }
 }

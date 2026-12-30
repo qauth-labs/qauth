@@ -134,6 +134,7 @@ export {
   type PasskeyCeremonies,
   type PasskeyRegistration,
   type PasskeyRegistrationStart,
+  type PasswordCeilingInput,
   type PasswordHardAction,
   type PasswordHardActionInput,
   type PasswordRehash,
@@ -187,10 +188,12 @@ export {
   RECOVERY_CODE_BITS,
   RECOVERY_CODE_COUNT,
   RECOVERY_CODE_PATTERN,
+  type RecoveryCodeAdmission,
   type RecoveryCodeHasher,
   type RecoveryCodeLookup,
   type RecoveryCodeService,
   type RecoveryCodeServiceDependencies,
+  RecoveryCodesNotAdmittedError,
   type RecoveryCodeStore,
   type StoredRecoveryCode,
 } from './lib/recovery-codes';
@@ -280,7 +283,11 @@ export {
 } from './lib/steps/handler';
 export { createPasskeyStep, holdsUsablePasskey } from './lib/steps/passkey';
 export { createTotpStep, holdsTotp, holdsUsableTotp } from './lib/steps/totp';
-export { fromStore, PasswordCheckBusyError, SignInStoreUnavailableError } from './lib/store';
+export {
+  fromStore,
+  PasswordCheckBusyError,
+  SignInStoreUnavailableError,
+} from './lib/store';
 export {
   createTotpService,
   hotp,

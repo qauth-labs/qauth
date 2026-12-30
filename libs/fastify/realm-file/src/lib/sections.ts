@@ -75,7 +75,8 @@ const realmFileKeySetSchema = z.strictObject({
  */
 export const realmFileResourceSchema = resourceSpecSchema;
 
-const { methods, mfa, passkeyFirst, stepUp } = CLIENT_SIGN_IN_POLICY_SCHEMA.shape;
+const { methods, mfa, passkeyFirst, stepUp } =
+  CLIENT_SIGN_IN_POLICY_SCHEMA.shape;
 
 /**
  * A client's own sign-in policy (ADR-020 §2 B, #1511), in the names of a
@@ -91,11 +92,15 @@ export const realmFileClientSignInPolicySchema = z.strictObject({
   mfa: mfa
     .unwrap()
     .optional()
-    .describe('Who needs a second factor to sign in to this client. Left out: as the realm asks.'),
+    .describe(
+      'Who needs a second factor to sign in to this client. Left out: as the realm asks.'
+    ),
   passkey_first: passkeyFirst
     .unwrap()
     .optional()
-    .describe('Whether a sign-in to this client starts at a passkey. Left out: as the realm asks.'),
+    .describe(
+      'Whether a sign-in to this client starts at a passkey. Left out: as the realm asks.'
+    ),
   step_up: z
     .strictObject({
       fresh_sign_in_seconds: stepUp.shape.freshSignInSeconds
@@ -131,8 +136,13 @@ export const realmFileRoleReferenceSchema = z.strictObject({
  * `<client_id>/<name>` for a client role. A role's name holds no `/`, so the
  * last `/` splits the two.
  */
-export function roleKeyOf(role: { readonly role: string; readonly client_id?: string }): string {
-  return role.client_id === undefined ? role.role : `${role.client_id}/${role.role}`;
+export function roleKeyOf(role: {
+  readonly role: string;
+  readonly client_id?: string;
+}): string {
+  return role.client_id === undefined
+    ? role.role
+    : `${role.client_id}/${role.role}`;
 }
 
 /** Refuse a role listed twice: a list of roles holds each once. */
@@ -210,7 +220,9 @@ export const realmFileRoleSchema = z.strictObject({
     "The role's name: unique among the realm roles, or among its client's roles. A mapper carries it into tokens as a claim value."
   ),
   client_id: roleClientIdSchema.optional(),
-  description: roleDescriptionSchema.optional().describe('What the role is for; never in a token.'),
+  description: roleDescriptionSchema
+    .optional()
+    .describe('What the role is for; never in a token.'),
 });
 
 /**
@@ -297,7 +309,11 @@ export const realmFileScopeSchema = z
     }
     const problem = catalogScopeNameProblem(entry.scope);
     if (problem !== undefined) {
-      ctx.addIssue({ code: 'custom', path: ['scope'], message: `the scope ${problem}` });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scope'],
+        message: `the scope ${problem}`,
+      });
     }
   });
 
@@ -307,7 +323,12 @@ export const MAPPER_NAME_MAX_LENGTH = 100;
 /** A code point that is no part of one line of text: a control, or a line or paragraph separator. */
 const isLineBreaking = (character: string): boolean => {
   const code = character.codePointAt(0) ?? 0;
-  return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+  return (
+    code < 0x20 ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029
+  );
 };
 
 /** A claim path, as a mapper's `claim` names it. */
@@ -356,7 +377,9 @@ const roleMapperSchema = z.strictObject({
     .min(1)
     .max(MAX_IDENTIFIER_LENGTH)
     .optional()
-    .describe('The client_id whose client roles are written. Left out: the realm roles.'),
+    .describe(
+      'The client_id whose client roles are written. Left out: the realm roles.'
+    ),
 });
 
 const groupMapperSchema = z.strictObject({
@@ -429,10 +452,16 @@ export const realmFileMapperDefinitionSchema = z
     audienceMapperSchema,
   ])
   .superRefine((definition, ctx) => {
-    const check = checkTokenMapper(definition, { registeredResources: ANY_RESOURCE });
+    const check = checkTokenMapper(definition, {
+      registeredResources: ANY_RESOURCE,
+    });
     if (check.ok) return;
     for (const problem of check.problems) {
-      ctx.addIssue({ code: 'custom', path: [...problem.path], message: problem.message });
+      ctx.addIssue({
+        code: 'custom',
+        path: [...problem.path],
+        message: problem.message,
+      });
     }
   })
   .describe(
@@ -464,9 +493,13 @@ export const realmFileMapperSchema = z
       .string()
       .min(1)
       .max(MAPPER_NAME_MAX_LENGTH)
-      .refine((name) => name.trim() === name && !Array.from(name).some(isLineBreaking), {
-        message: 'is one line of text, with no white space around it',
-      })
+      .refine(
+        (name) =>
+          name.trim() === name && !Array.from(name).some(isLineBreaking),
+        {
+          message: 'is one line of text, with no white space around it',
+        }
+      )
       .describe(
         `What an admin calls the mapper: 1 to ${MAPPER_NAME_MAX_LENGTH} characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token.`
       ),
@@ -484,7 +517,8 @@ export const realmFileMapperSchema = z
   });
 
 /** A JSON Pointer reference token (RFC 6901 §3): `~` written `~0` and `/` written `~1`. */
-const pointerToken = (value: string): string => value.replaceAll('~', '~0').replaceAll('/', '~1');
+const pointerToken = (value: string): string =>
+  value.replaceAll('~', '~0').replaceAll('/', '~1');
 
 /**
  * The key a mapper is matched by: what it is attached to and its name,
@@ -535,7 +569,8 @@ export interface RealmFileSection {
 }
 
 /** Strings in UTF-16 code unit order, as RFC 8785 orders object members. */
-export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -544,7 +579,8 @@ const isStringList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((member) => typeof member === 'string');
 
 /** A list of strings that is a set: each value once, in code unit order. */
-const sortedSet = (values: readonly string[]): string[] => [...new Set(values)].sort(byCodeUnit);
+const sortedSet = (values: readonly string[]): string[] =>
+  [...new Set(values)].sort(byCodeUnit);
 
 /** Entries sorted by `key`, each in its canonical order. */
 function sortedEntries(
@@ -569,7 +605,8 @@ function sortedEntries(
  * written: a JWK's `x5c` is a certificate chain, in the order its RFC gives it.
  */
 function canonicalKeySet(value: unknown): unknown {
-  if (!isRecord(value) || !Array.isArray(value['keys'])) return structuredClone(value);
+  if (!isRecord(value) || !Array.isArray(value['keys']))
+    return structuredClone(value);
   const keys: unknown[] = value['keys'];
   return {
     ...structuredClone(value),
@@ -598,7 +635,8 @@ function canonicalClient(entry: unknown): unknown {
   for (const [member, value] of Object.entries(entry)) {
     if (isStringList(value)) canonical[member] = sortedSet(value);
     else if (member === 'jwks') canonical[member] = canonicalKeySet(value);
-    else if (member === 'service_account_roles') canonical[member] = sortedRoles(value);
+    else if (member === 'service_account_roles')
+      canonical[member] = sortedRoles(value);
     else if (isRecord(value)) canonical[member] = canonicalClient(value);
     else canonical[member] = structuredClone(value);
   }
@@ -633,7 +671,8 @@ function canonicalResource(entry: unknown): unknown {
   if (!isRecord(entry)) return structuredClone(entry);
   const canonical: Record<string, unknown> = {};
   for (const [member, value] of Object.entries(entry)) {
-    if (member === 'scopes') canonical[member] = sortedEntries(value, 'scope', canonicalScope);
+    if (member === 'scopes')
+      canonical[member] = sortedEntries(value, 'scope', canonicalScope);
     else if (isStringList(value)) canonical[member] = sortedSet(value);
     else canonical[member] = structuredClone(value);
   }
@@ -647,14 +686,16 @@ function canonicalResource(entry: unknown): unknown {
 function canonicalCatalogScope(entry: unknown): unknown {
   if (!isRecord(entry)) return structuredClone(entry);
   const canonical = canonicalScope(entry) as Record<string, unknown>;
-  if (isStringList(canonical['clients'])) canonical['clients'] = sortedSet(canonical['clients']);
+  if (isStringList(canonical['clients']))
+    canonical['clients'] = sortedSet(canonical['clients']);
   return canonical;
 }
 
 /** A role's key, from an entry that may not be one. */
 function roleEntryKey(entry: unknown): string {
   if (!isRecord(entry) || typeof entry['role'] !== 'string') return '';
-  const clientId = typeof entry['client_id'] === 'string' ? entry['client_id'] : undefined;
+  const clientId =
+    typeof entry['client_id'] === 'string' ? entry['client_id'] : undefined;
   return roleKeyOf({
     role: entry['role'],
     ...(clientId === undefined ? {} : { client_id: clientId }),
@@ -692,7 +733,8 @@ function canonicalGroup(entry: unknown): unknown {
 /** A mapper's key, from an entry that may not be one. */
 function mapperEntryKey(entry: unknown): string {
   if (!isRecord(entry) || typeof entry['name'] !== 'string') return '';
-  const clientId = typeof entry['client_id'] === 'string' ? entry['client_id'] : undefined;
+  const clientId =
+    typeof entry['client_id'] === 'string' ? entry['client_id'] : undefined;
   const scope = typeof entry['scope'] === 'string' ? entry['scope'] : undefined;
   if (clientId === undefined && scope === undefined) return '';
   return mapperKeyOf({ client_id: clientId, scope, name: entry['name'] });
@@ -729,7 +771,8 @@ function canonicalMapper(entry: unknown): unknown {
     }
     const definition: Record<string, unknown> = {};
     for (const [field, item] of Object.entries(value)) {
-      if (field === 'tokens' && isStringList(item)) definition[field] = sortedSet(item);
+      if (field === 'tokens' && isStringList(item))
+        definition[field] = sortedSet(item);
       else if (field === 'value') definition[field] = canonicalConstant(item);
       else definition[field] = structuredClone(item);
     }
@@ -861,7 +904,8 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
     summary:
       "The realm's generic OpenID Connect providers (ADR-020 §3): each one's issuer, client id, authentication method, scopes and endpoints, its button's name, built-in icon and place, whether it is on, hidden and marks accounts verified, and its mappers, matched by alias. Never a client secret or an uploaded icon; no plugin, whose config is its own.",
     schema: () => realmFileIdentityProviderSchema,
-    canonical: (value) => sortedEntries(value, 'alias', canonicalIdentityProvider),
+    canonical: (value) =>
+      sortedEntries(value, 'alias', canonicalIdentityProvider),
   },
   {
     name: 'system_client',

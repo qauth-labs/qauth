@@ -72,15 +72,22 @@ describe('migration 0042 — authorization code session (seed-then-migrate)', ()
   }
 
   /** A realm, a user, a client and a live browser session, as 0041 left them. */
-  async function seedOwner(): Promise<{ userId: string; clientId: string; sessionId: string }> {
+  async function seedOwner(): Promise<{
+    userId: string;
+    clientId: string;
+    sessionId: string;
+  }> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -150,10 +157,10 @@ describe('migration 0042 — authorization code session (seed-then-migrate)', ()
     const owner = await seedOwner();
     await migrate();
     const code = await seedCode(owner, 'code-with-session');
-    await db().query(`UPDATE authorization_codes SET session_id = $1 WHERE id = $2`, [
-      owner.sessionId,
-      code,
-    ]);
+    await db().query(
+      `UPDATE authorization_codes SET session_id = $1 WHERE id = $2`,
+      [owner.sessionId, code]
+    );
     expect(await sessionOf(code)).toBe(owner.sessionId);
 
     await db().query(`DELETE FROM sessions WHERE id = $1`, [owner.sessionId]);
@@ -167,10 +174,10 @@ describe('migration 0042 — authorization code session (seed-then-migrate)', ()
     const code = await seedCode(owner, 'code-dangling');
 
     await expect(
-      db().query(`UPDATE authorization_codes SET session_id = $1 WHERE id = $2`, [
-        '0199f9a1-0000-7000-8000-0000000000ff',
-        code,
-      ])
+      db().query(
+        `UPDATE authorization_codes SET session_id = $1 WHERE id = $2`,
+        ['0199f9a1-0000-7000-8000-0000000000ff', code]
+      )
     ).rejects.toMatchObject({
       code: '23503',
       constraint: 'authorization_codes_session_id_sessions_id_fk',

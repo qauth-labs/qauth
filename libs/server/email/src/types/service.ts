@@ -1,5 +1,8 @@
 import type { MailBrand } from '../lib/engine-mail/brand';
-import type { EngineMail, EngineMailSendContext } from '../lib/engine-mail/registry';
+import type {
+  EngineMail,
+  EngineMailSendContext,
+} from '../lib/engine-mail/registry';
 import type { EmailResult } from './core';
 
 /**

@@ -4,13 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { consentAudienceOf } from './mapped-audiences';
 
 const REALM = '018f0000-0000-7000-8000-000000000001';
-const CLIENT = { id: '018f0000-0000-7000-8000-000000000003', clientId: 'orders-app' };
+const CLIENT = {
+  id: '018f0000-0000-7000-8000-000000000003',
+  clientId: 'orders-app',
+};
 const RESOURCE = 'https://api.example.com/orders';
 
 function stub() {
   const listForToken = vi
     .fn()
-    .mockResolvedValue([{ id: 'm0', definition: { type: 'audience', resource: RESOURCE } }]);
+    .mockResolvedValue([
+      { id: 'm0', definition: { type: 'audience', resource: RESOURCE } },
+    ]);
   const server = {
     repositories: {
       tokenMappers: { listForToken },
@@ -37,7 +42,11 @@ describe('the audience the consent step shows (#703, #629)', () => {
   it('adds the resources the audience mappers add, after the client’s own, each once', async () => {
     const { server, listForToken } = stub();
     expect(
-      await consentAudienceOf(server, { ...request, defaultAudience: [], resources: [] })
+      await consentAudienceOf(server, {
+        ...request,
+        defaultAudience: [],
+        resources: [],
+      })
     ).toEqual([RESOURCE]);
     expect(
       await consentAudienceOf(server, {

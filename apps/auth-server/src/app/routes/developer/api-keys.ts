@@ -12,7 +12,10 @@ import {
   mintDeveloperApiKey,
   revokeDeveloperApiKey,
 } from '../../helpers/developer-api-keys';
-import { requireDeveloperId, resolveOwnedClient } from '../../helpers/developer-clients';
+import {
+  requireDeveloperId,
+  resolveOwnedClient,
+} from '../../helpers/developer-clients';
 import { familyOperation } from '../../helpers/family-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import {
@@ -101,7 +104,12 @@ export function registerDeveloperApiKeyRoutes(fastify: FastifyInstance): void {
           position: (row: ApiKeyRow) => ({ at: row.createdAt, id: row.id }),
           item: toDeveloperApiKey,
         },
-        (keyset) => fastify.repositories.apiKeys.pageByClient(client.realmId, client.id, keyset)
+        (keyset) =>
+          fastify.repositories.apiKeys.pageByClient(
+            client.realmId,
+            client.id,
+            keyset
+          )
       );
       reply.header('Cache-Control', 'no-store');
       return reply.send(page);

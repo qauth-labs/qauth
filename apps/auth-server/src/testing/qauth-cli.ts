@@ -49,7 +49,9 @@ type RunCli = (argv: readonly string[], runtime: CliRuntime) => Promise<number>;
 /** `runCli` of `apps/cli/src/cli.ts`, loaded by its path: no project imports an application. */
 async function loadCli(): Promise<RunCli> {
   const path = join(REPO_ROOT, 'apps', 'cli', 'src', 'cli.ts');
-  const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+  const module = (await import(
+    /* @vite-ignore */ pathToFileURL(path).href
+  )) as {
     runCli: RunCli;
   };
   return module.runCli;
@@ -61,7 +63,8 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return address.port;
 }
 
@@ -124,7 +127,11 @@ export async function bootServerWithCli(
   await booted.admin?.listen({ host: '127.0.0.1', port: adminPort });
   const runCli = await loadCli();
 
-  const start: ServerWithCli['start'] = (argv, env, fetchImpl = globalThis.fetch) => {
+  const start: ServerWithCli['start'] = (
+    argv,
+    env,
+    fetchImpl = globalThis.fetch
+  ) => {
     const out: string[] = [];
     const err: string[] = [];
     const done = runCli(argv, {
@@ -137,7 +144,8 @@ export async function bootServerWithCli(
       now: () => Date.now(),
       // The CLI reads an approval every five seconds; four times a second here,
       // which keeps several imports under the listener's 100 calls a minute.
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 250))),
+      sleep: (ms) =>
+        new Promise((resolve) => setTimeout(resolve, Math.min(ms, 250))),
     });
     return { done, stdout: () => out.join(''), stderr: () => err.join('') };
   };
@@ -155,7 +163,9 @@ export async function bootServerWithCli(
 }
 
 /** The operator realm: the default realm of the harness. */
-export async function operatorRealm(app: FastifyInstance): Promise<{ id: string }> {
+export async function operatorRealm(
+  app: FastifyInstance
+): Promise<{ id: string }> {
   const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
   if (!realm?.isOperator) throw new Error('operator realm missing');
   return { id: realm.id };
@@ -173,7 +183,9 @@ export async function operatorServiceAccount(
   name = 'ci-realm-import'
 ): Promise<{ userId: string; keyDir: string; env: Record<string, string> }> {
   const operator = await operatorRealm(app);
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const created = await app.repositories.serviceAccounts.create({
     realmId: operator.id,
     name,
@@ -189,9 +201,13 @@ export async function operatorServiceAccount(
   });
   const dir = mkdtempSync(join(tmpdir(), 'qauth-cli-key-'));
   const keyFile = join(dir, 'service-account.jwk.json');
-  writeFileSync(keyFile, JSON.stringify({ ...(await exportJWK(privateKey)), kid: 'sa-1' }), {
-    mode: 0o600,
-  });
+  writeFileSync(
+    keyFile,
+    JSON.stringify({ ...(await exportJWK(privateKey)), kid: 'sa-1' }),
+    {
+      mode: 0o600,
+    }
+  );
   return {
     userId: created.userId,
     keyDir: dir,
@@ -206,10 +222,16 @@ export interface HumanApprover {
 }
 
 /** A human admin of the operator realm who may approve on `realmId`. */
-export async function humanApprover(app: FastifyInstance, realmId: string): Promise<HumanApprover> {
+export async function humanApprover(
+  app: FastifyInstance,
+  realmId: string
+): Promise<HumanApprover> {
   const operator = await operatorRealm(app);
   const accountId = (
-    await app.repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+    await app.repositories.users.create(
+      { realmId: operator.id },
+      testPrimaryCredential()
+    )
   ).id;
   await app.repositories.adminGrants.create({
     userId: accountId,
@@ -232,7 +254,12 @@ export async function approveRequest(
 ) {
   // Imported after the boot, which resets the modules.
   const engine = await import('../app/admin/approvals/engine');
-  const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
+  const decision = {
+    realmId,
+    approvalId,
+    approver,
+    sessionIssuedAtMs: Date.now(),
+  };
   const { challenge } = await engine.startApproval(app, test.factor, decision);
   return engine.completeApproval(app, test.factor, {
     ...decision,
@@ -248,7 +275,10 @@ export function filedApprovalId(stdout: string): string {
 }
 
 /** Wait until `check` holds, for at most 30 seconds. */
-export async function eventually(check: () => boolean, what: string): Promise<void> {
+export async function eventually(
+  check: () => boolean,
+  what: string
+): Promise<void> {
   const deadline = Date.now() + 30_000;
   while (!check()) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);

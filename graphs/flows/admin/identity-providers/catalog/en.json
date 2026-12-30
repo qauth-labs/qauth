@@ -1,6 +1,7 @@
 {
   "Providers.task": "See the identity providers of a realm and change their order",
   "Providers.changes": "The sign-in page shows a button for each identity provider that is on and not hidden, in this order. A new order needs your passkey and an approval first.",
+  "Providers.navOverview": "Overview",
   "Providers.providerName": "{provider}",
   "Providers.changesCaption": "The changes this save makes",
   "Providers.save": "Save changes",

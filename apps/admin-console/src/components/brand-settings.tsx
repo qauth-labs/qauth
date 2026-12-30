@@ -1,4 +1,8 @@
-import { contrastRatio, parseHex, type SettingControlProps } from '@qauth-labs/ui';
+import {
+  contrastRatio,
+  parseHex,
+  type SettingControlProps,
+} from '@qauth-labs/ui';
 import {
   installedLocales,
   languageName,
@@ -68,14 +72,18 @@ const isPair = (value: unknown): value is ColorPair =>
 
 /** The contrast of a pair, or `undefined` when either is no `#rrggbb` colour. */
 export function pairContrast(pair: ColorPair): number | undefined {
-  if (!BRAND_COLOR.test(pair.primary) || !BRAND_COLOR.test(pair.background)) return undefined;
+  if (!BRAND_COLOR.test(pair.primary) || !BRAND_COLOR.test(pair.background))
+    return undefined;
   const primary = parseHex(pair.primary);
   const background = parseHex(pair.background);
-  return primary === null || background === null ? undefined : contrastRatio(primary, background);
+  return primary === null || background === null
+    ? undefined
+    : contrastRatio(primary, background);
 }
 
 /** A ratio as the screen shows it: cut, never rounded up, to two decimals, so 4.499 never reads 4.50. */
-export const ratioText = (ratio: number) => (Math.floor(ratio * 100) / 100).toFixed(2);
+export const ratioText = (ratio: number) =>
+  (Math.floor(ratio * 100) / 100).toFixed(2);
 
 /** A colour pair, or `null`: two `#rrggbb` colours at least 4.5:1 apart. */
 function pairCheck(t: Translator['t']): PolicyCheck {
@@ -85,7 +93,10 @@ function pairCheck(t: Translator['t']): PolicyCheck {
     if (ratio === undefined) return t('admin.brand.color-invalid');
     return ratio >= BRAND_MIN_CONTRAST
       ? undefined
-      : t('admin.brand.contrast-low', { ratio: ratioText(ratio), min: BRAND_MIN_CONTRAST });
+      : t('admin.brand.contrast-low', {
+          ratio: ratioText(ratio),
+          min: BRAND_MIN_CONTRAST,
+        });
   };
 }
 
@@ -98,7 +109,8 @@ const STRING_MAX = { name: 64, title: 120, footer: 280 } as const;
 /** The brand strings: at most 32 locales, each string one line of text with no `<` or `>`. */
 function stringsCheck(t: Translator['t']): PolicyCheck {
   return (value) => {
-    if (typeof value !== 'object' || value === null) return t('admin.brand.strings-invalid');
+    if (typeof value !== 'object' || value === null)
+      return t('admin.brand.strings-invalid');
     const entries = Object.values(value as Record<string, BrandStrings>);
     if (entries.length > 32) return t('admin.brand.strings-invalid');
     for (const strings of entries) {
@@ -161,7 +173,9 @@ export function BrandScreen({
       <BrandLogoSection
         csrf={view.csrf}
         realmId={data.realm.id}
-        {...(view.selected.id === view.realm.id ? {} : { realmQuery: view.selected.id })}
+        {...(view.selected.id === view.realm.id
+          ? {}
+          : { realmQuery: view.selected.id })}
         logos={logos}
       />
       <SettingsSection
@@ -211,7 +225,10 @@ export function BrandScreen({
               onChange={(value) => editor.set('brand.font', value)}
               options={[
                 { value: 'system', label: t('admin.brand.font-system') },
-                ...Object.entries(BRAND_FONT_NAMES).map(([value, label]) => ({ value, label })),
+                ...Object.entries(BRAND_FONT_NAMES).map(([value, label]) => ({
+                  value,
+                  label,
+                })),
               ]}
             />
           )}
@@ -348,12 +365,20 @@ function ColorPairControl({
               disabled={pair === null}
               value={shown[member]}
               onChange={(event) =>
-                onChange({ ...shown, [member]: event.target.value.toLowerCase() })
+                onChange({
+                  ...shown,
+                  [member]: event.target.value.toLowerCase(),
+                })
               }
               className="rounded-control border-input h-10 w-14 border disabled:opacity-60"
             />
-            <label htmlFor={`${id}-${member}`} className="text-foreground text-sm">
-              {member === 'primary' ? t('admin.brand.primary') : t('admin.brand.background')}{' '}
+            <label
+              htmlFor={`${id}-${member}`}
+              className="text-foreground text-sm"
+            >
+              {member === 'primary'
+                ? t('admin.brand.primary')
+                : t('admin.brand.background')}{' '}
               <code className="font-mono" data-color={member}>
                 {shown[member]}
               </code>
@@ -372,7 +397,10 @@ function ColorPairControl({
         >
           {ratio === undefined
             ? t('admin.brand.color-invalid')
-            : t('admin.brand.contrast', { ratio: ratioText(ratio), min: BRAND_MIN_CONTRAST })}
+            : t('admin.brand.contrast', {
+                ratio: ratioText(ratio),
+                min: BRAND_MIN_CONTRAST,
+              })}
         </output>
       )}
     </fieldset>
@@ -397,9 +425,9 @@ function BrandStringsControl({
 }) {
   const { t } = useTranslator();
   const id = useId();
-  const record = (typeof value === 'object' && value !== null ? value : {}) as Readonly<
-    Record<string, BrandStrings>
-  >;
+  const record = (
+    typeof value === 'object' && value !== null ? value : {}
+  ) as Readonly<Record<string, BrandStrings>>;
   const locales = editableLocales(installedLocales(), record);
   const [locale, setLocale] = useState(locales[0] ?? 'en');
   const strings = record[locale] ?? {};
@@ -433,7 +461,10 @@ function BrandStringsControl({
       />
       {fields.map(({ member, label }) => (
         <div key={member} className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-${member}`} className="text-foreground text-sm font-medium">
+          <label
+            htmlFor={`${id}-${member}`}
+            className="text-foreground text-sm font-medium"
+          >
             {label}
           </label>
           <input

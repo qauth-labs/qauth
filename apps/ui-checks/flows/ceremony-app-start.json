@@ -21,7 +21,9 @@
         "text": "The email address or password is not right. Check them and try again."
       }
     },
-    { "fill": { "label": "Password", "value": "correct horse battery staple" } },
+    {
+      "fill": { "label": "Password", "value": "correct horse battery staple" }
+    },
     { "submit": "Sign in" },
     { "expect": { "heading": "Signed in to the example client" } }
   ]

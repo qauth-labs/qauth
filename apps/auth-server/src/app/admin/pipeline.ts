@@ -22,6 +22,7 @@ import type {
   RouteHandlerMethod,
   RouteOptions,
 } from 'fastify';
+import { decodeProtectedHeader } from 'jose';
 
 import { DPOP_SECURITY_SCHEME } from '../api-conventions/family-documents';
 import { InsufficientUserAuthenticationError } from '../helpers/account-operation-errors';
@@ -40,17 +41,28 @@ import {
 } from '../helpers/admin-operations';
 import type { PermissionRegistry } from '../helpers/admin-permissions';
 import { ADMIN_SCOPES, tokenScopeSet } from '../helpers/admin-scopes';
-import { ApprovalRequiredError, ApprovalUnavailableError } from '../helpers/approval-required';
+import {
+  ApprovalRequiredError,
+  ApprovalUnavailableError,
+} from '../helpers/approval-required';
 import { verifyResourceRequestProof } from '../helpers/dpop';
 import { requireFamilyToken } from '../helpers/family-token';
-import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS, isFreshSignIn } from '../helpers/fresh-sign-in';
+import {
+  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+  isFreshSignIn,
+} from '../helpers/fresh-sign-in';
+import { isJtiRevoked } from '../helpers/token-revocation';
 import {
   adminOperationsPlugin,
   DEFAULT_ADMIN_RATE_LIMIT,
   requestClassification,
 } from '../plugins/admin-operations';
 import { intendedStatusCode } from '../plugins/error-handler';
-import { type CanonicalRequest, canonicalRequest, opHashOf } from './approvals/canonical-request';
+import {
+  type CanonicalRequest,
+  canonicalRequest,
+  opHashOf,
+} from './approvals/canonical-request';
 import { eligibleApprovers } from './approvals/eligibility';
 import { auditApproval } from './approvals/engine';
 import {
@@ -261,7 +273,9 @@ export class AdminCallsInFlight {
  * parses the retried one.
  */
 export interface RouteSchemaPart {
-  safeParse(value: unknown): { success: true; data: unknown } | { success: false; error?: unknown };
+  safeParse(
+    value: unknown
+  ): { success: true; data: unknown } | { success: false; error?: unknown };
 }
 
 /**
@@ -333,7 +347,9 @@ declare module 'fastify' {
  * A count of the listener's, made with `createRateLimit`: counts the request
  * against its key, or with `{ increment: false }` only reads the count.
  */
-export type AdminRateLimitCheck = ReturnType<FastifyInstance['createRateLimit']>;
+export type AdminRateLimitCheck = ReturnType<
+  FastifyInstance['createRateLimit']
+>;
 
 /** Options for {@link adminPipeline}. */
 export interface AdminPipelineOptions {
@@ -379,7 +395,9 @@ function pipelineState(request: FastifyRequest): AdminPipelineState {
 export function requestAdminCaller(request: FastifyRequest): AdminCaller {
   const authority = request.adminPipeline?.authority;
   if (authority === undefined) {
-    throw new Error('The request has no admin caller: it has not passed the authority stage');
+    throw new Error(
+      'The request has no admin caller: it has not passed the authority stage'
+    );
   }
   return authority;
 }
@@ -390,7 +408,9 @@ export function requestAdminCaller(request: FastifyRequest): AdminCaller {
  * `client` it signs in with, acting for itself, by its `client_id`. A machine
  * is never recorded as a person signed in.
  */
-export function adminEventActor(caller: Pick<AdminCaller, 'userId' | 'serviceAccount'>): {
+export function adminEventActor(
+  caller: Pick<AdminCaller, 'userId' | 'serviceAccount'>
+): {
   readonly type: 'user' | 'client';
   readonly id: string;
 } {
@@ -409,7 +429,9 @@ export function adminEventActor(caller: Pick<AdminCaller, 'userId' | 'serviceAcc
 export function adminTransaction(request: FastifyRequest): AdminTransaction {
   const transaction = request.adminPipeline?.transaction;
   if (transaction === undefined) {
-    throw new Error('There is no admin transaction outside the handler of an admin route');
+    throw new Error(
+      'There is no admin transaction outside the handler of an admin route'
+    );
   }
   return transaction;
 }
@@ -430,23 +452,38 @@ export function adminTransaction(request: FastifyRequest): AdminTransaction {
  *
  * @throws {Error} outside the handler of an admin route
  */
-export function afterAdminCommit(request: FastifyRequest, effect: () => void): void {
+export function afterAdminCommit(
+  request: FastifyRequest,
+  effect: () => void
+): void {
   const state = request.adminPipeline;
-  if (state === null || state === undefined || state.transaction === undefined) {
-    throw new Error('There is no admin transaction outside the handler of an admin route');
+  if (
+    state === null ||
+    state === undefined ||
+    state.transaction === undefined
+  ) {
+    throw new Error(
+      'There is no admin transaction outside the handler of an admin route'
+    );
   }
   (state.afterCommit ??= []).push(effect);
 }
 
 /** Run what the handler asked for once its transaction committed ({@link afterAdminCommit}). */
-function runAfterCommit(request: FastifyRequest, state: AdminPipelineState): void {
+function runAfterCommit(
+  request: FastifyRequest,
+  state: AdminPipelineState
+): void {
   const effects = state.afterCommit ?? [];
   state.afterCommit = undefined;
   for (const effect of effects) {
     try {
       effect();
     } catch (error) {
-      request.log.error({ err: error }, 'An effect after an admin call committed failed');
+      request.log.error(
+        { err: error },
+        'An effect after an admin call committed failed'
+      );
     }
   }
 }
@@ -474,9 +511,14 @@ const CAPABILITY_EFFECTS: readonly SecurityEffect[] = Object.freeze([
  *   that was issued none: not a security operation consumed on an approval, or
  *   one whose effects no such write needs
  */
-export function requestAuthorizedOperation(request: FastifyRequest): AuthorizedOperation {
+export function requestAuthorizedOperation(
+  request: FastifyRequest
+): AuthorizedOperation {
   const state = request.adminPipeline;
-  if (state?.transaction === undefined || state.authorizedOperation === undefined) {
+  if (
+    state?.transaction === undefined ||
+    state.authorizedOperation === undefined
+  ) {
     throw new Error(
       'There is no approved operation outside the handler of a security operation run on its approval'
     );
@@ -494,7 +536,9 @@ function authorizedOperationOf(
   const classification = requestClassification(request);
   if (
     classification.class !== 'security' ||
-    !classification.effects.some((effect) => CAPABILITY_EFFECTS.includes(effect))
+    !classification.effects.some((effect) =>
+      CAPABILITY_EFFECTS.includes(effect)
+    )
   ) {
     return undefined;
   }
@@ -507,7 +551,9 @@ function authorizedOperationOf(
   ) {
     // The token guard admitted a DPoP-bound admin token: one without its
     // issuer, client or key is the server's error, never the caller's.
-    throw new Error('The admin token of an approved operation names no issuer, client or key');
+    throw new Error(
+      'The admin token of an approved operation names no issuer, client or key'
+    );
   }
   return issueAuthorizedOperation({
     request,
@@ -531,13 +577,20 @@ function authorizedOperationOf(
  * @throws {Error} outside the handler of an admin route, or when a change is
  *   already recorded
  */
-export function recordAdminChange(request: FastifyRequest, change: AdminChange): void {
+export function recordAdminChange(
+  request: FastifyRequest,
+  change: AdminChange
+): void {
   const state = request.adminPipeline;
   if (state?.transaction === undefined) {
-    throw new Error('An admin change is recorded only inside the handler of an admin route');
+    throw new Error(
+      'An admin change is recorded only inside the handler of an admin route'
+    );
   }
   if (state.change !== undefined) {
-    throw new Error('An admin call records one change: its audit row holds one diff');
+    throw new Error(
+      'An admin call records one change: its audit row holds one diff'
+    );
   }
   state.change = change;
 }
@@ -548,7 +601,8 @@ export function recordAdminChange(request: FastifyRequest, change: AdminChange):
  * check, the answer reads the same, so it says nothing about realms. Each
  * refusal keeps its kind: no credential, an expired token, an invalid one.
  */
-const ADMIN_TOKEN_REFUSAL = 'The request carries no admin access token this listener accepts';
+const ADMIN_TOKEN_REFUSAL =
+  'The request carries no admin access token this listener accepts';
 
 /** The longest issuer the guard looks up: far longer than any realm's URL. */
 const MAX_ISSUER_LENGTH = 2048;
@@ -574,7 +628,9 @@ function unverifiedIssuer(request: FastifyRequest, token: string): string {
     throw new JWTInvalidError('Access token lacks an issuer');
   }
   if (issuer.length > MAX_ISSUER_LENGTH || CONTROL_CHARACTERS.test(issuer)) {
-    throw new JWTInvalidError('Access token issuer is not one a realm could have');
+    throw new JWTInvalidError(
+      'Access token issuer is not one a realm could have'
+    );
   }
   return issuer;
 }
@@ -587,8 +643,10 @@ function uniformTokenRefusal(error: unknown): unknown {
   if (error instanceof MissingAccessTokenError) {
     return new MissingAccessTokenError(ADMIN_TOKEN_REFUSAL);
   }
-  if (error instanceof JWTExpiredError) return new JWTExpiredError(ADMIN_TOKEN_REFUSAL);
-  if (error instanceof JWTInvalidError) return new JWTInvalidError(ADMIN_TOKEN_REFUSAL);
+  if (error instanceof JWTExpiredError)
+    return new JWTExpiredError(ADMIN_TOKEN_REFUSAL);
+  if (error instanceof JWTInvalidError)
+    return new JWTInvalidError(ADMIN_TOKEN_REFUSAL);
   return error;
 }
 
@@ -681,21 +739,34 @@ const adminFamilyGuard = requireFamilyToken('admin', {
  * whatever its network position, and before any realm of the path is read,
  * with one description ({@link ADMIN_TOKEN_REFUSAL}).
  */
-async function adminTokenStage(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+async function adminTokenStage(
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<void> {
   request.adminPipeline = { handlerStarted: false, committed: false };
   try {
     const credential = request.server.jwtUtils.extractCredentialFromHeader(
       request.headers.authorization
     );
     if (credential === null) {
-      throw new MissingAccessTokenError('Missing or malformed Authorization header');
+      throw new MissingAccessTokenError(
+        'Missing or malformed Authorization header'
+      );
     }
     if (credential.scheme !== 'DPoP') {
-      throw new JWTInvalidError('The admin API takes a DPoP-bound access token only');
+      throw new JWTInvalidError(
+        'The admin API takes a DPoP-bound access token only'
+      );
     }
     const issuer = unverifiedIssuer(request, credential.token);
-    const issuerRealm = await deploymentRealmIssuerDirectory(request.server).realmForIssuer(issuer);
-    if (issuerRealm === undefined || !issuerRealm.enabled || issuerRealm.issuer === null) {
+    const issuerRealm = await deploymentRealmIssuerDirectory(
+      request.server
+    ).realmForIssuer(issuer);
+    if (
+      issuerRealm === undefined ||
+      !issuerRealm.enabled ||
+      issuerRealm.issuer === null
+    ) {
       throw new JWTInvalidError('Access token issuer is not accepted here');
     }
     request.realm = issuerRealm;
@@ -727,17 +798,23 @@ function presentsDpopToken(request: FastifyRequest): boolean {
 }
 
 /** Answer 429, with `Retry-After`, for a ceiling's count. */
-function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): never {
+function tooManyRequests(
+  reply: FastifyReply,
+  count: { ttlInSeconds: number }
+): never {
   reply.header('retry-after', String(count.ttlInSeconds));
   throw new TooManyRequestsError();
 }
 
 /** Stage 4: the realm the request acts on, from its path. */
 function targetRealmIdOf(request: FastifyRequest): string {
-  const realmId = (request.params as { realmId?: unknown } | undefined)?.realmId;
+  const realmId = (request.params as { realmId?: unknown } | undefined)
+    ?.realmId;
   if (typeof realmId !== 'string') {
     // The boot check keeps every route under the realm prefix.
-    throw new Error(`${request.method} ${request.routeOptions.url ?? ''} names no realm`);
+    throw new Error(
+      `${request.method} ${request.routeOptions.url ?? ''} names no realm`
+    );
   }
   return realmId;
 }
@@ -762,13 +839,50 @@ async function adminAuthorityStage(request: FastifyRequest): Promise<void> {
 }
 
 /**
+ * Whether the key that signed the call's token, verified by the token guard,
+ * is still not denied (#551). `false` when this node's copy of the denylist is
+ * not current, and for a token that names no key, which no admin token does.
+ */
+function signingKeyStands(request: FastifyRequest): boolean {
+  const denylist = request.server.keyDenylist ?? null;
+  if (denylist === null) return true;
+  const credential = request.server.jwtUtils.extractCredentialFromHeader(
+    request.headers.authorization
+  );
+  const kid =
+    credential === null
+      ? undefined
+      : decodeProtectedHeader(credential.token).kid;
+  const { issuerRealm } = requestAdminCaller(request);
+  return (
+    kid !== undefined &&
+    denylist.isCurrent() &&
+    !denylist.isDenied(issuerRealm.id, kid)
+  );
+}
+
+/**
  * Stages 4 and 5 again, once the body of a call that may change something is
  * in: a body can take as long to arrive as its sender likes, and the caller's
  * account, its client and its grants are the ones that hold when the call is
- * judged, not when it was opened. A read has no body to wait for.
+ * judged, not when it was opened. So is its token: one that expired or was
+ * revoked meanwhile, or whose signing key was retired in an emergency
+ * ({@link signingKeyStands}), is refused as the token guard refuses it. Its DPoP proof
+ * is single use and was spent there, so it is not checked again. A read has
+ * no body to wait for.
  */
 async function adminAuthorityAgain(request: FastifyRequest): Promise<void> {
   if (request.method === 'GET' || request.method === 'HEAD') return;
+  const claims = request.jwtPayload;
+  if (claims?.exp === undefined || claims.exp * 1000 <= Date.now()) {
+    throw new JWTExpiredError(ADMIN_TOKEN_REFUSAL);
+  }
+  if (
+    !signingKeyStands(request) ||
+    (await isJtiRevoked(request.server, claims.jti))
+  ) {
+    throw new JWTInvalidError(ADMIN_TOKEN_REFUSAL);
+  }
   pipelineState(request).authority = await resolvedCaller(request);
 }
 
@@ -791,7 +905,10 @@ async function resolvedCaller(request: FastifyRequest) {
   if (!authority.allowed) {
     if (authority.refusal === 'realm_not_found') {
       request.log.warn(
-        { adminCaller: { issuer: claims.iss, subject: claims.sub }, realmId: targetRealmId },
+        {
+          adminCaller: { issuer: claims.iss, subject: claims.sub },
+          realmId: targetRealmId,
+        },
         "An admin call named a realm outside the caller's grants: refused, and not written to that realm's audit chain"
       );
     }
@@ -814,7 +931,9 @@ function authorizeAdminRequest(
   permissions: PermissionRegistry
 ) {
   const caller = requestAdminCaller(request);
-  const missing = classification.permissions.filter((id) => !caller.permissions.has(id));
+  const missing = classification.permissions.filter(
+    (id) => !caller.permissions.has(id)
+  );
   if (missing.length === 0) return;
   const granted = tokenScopeSet(request.jwtPayload?.scope ?? '');
   const scopes = missing.every((id) => caller.rolePermissions.has(id))
@@ -948,16 +1067,23 @@ export function adminSignInIsFresh(
  * (ADR-014 §14, #623) comes on top of this check, at the approval gate.
  */
 function freshSignInGate() {
-  return async function adminFreshSignInGate(request: FastifyRequest): Promise<void> {
+  return async function adminFreshSignInGate(
+    request: FastifyRequest
+  ): Promise<void> {
     const classification = requestClassification(request);
     if (classification.class !== 'security') return;
     if (requestAdminCaller(request).kind === 'service_account') return;
     if (adminSignInIsFresh(request.jwtPayload, Date.now())) return;
     request.log.info(
-      { operation: classification.operationId, maxAge: FRESH_AUTHENTICATION_MAX_AGE_SECONDS },
+      {
+        operation: classification.operationId,
+        maxAge: FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+      },
       'A security operation was refused: the sign-in behind the token is not fresh'
     );
-    throw new InsufficientUserAuthenticationError(FRESH_AUTHENTICATION_MAX_AGE_SECONDS);
+    throw new InsufficientUserAuthenticationError(
+      FRESH_AUTHENTICATION_MAX_AGE_SECONDS
+    );
   };
 }
 
@@ -982,21 +1108,29 @@ function freshSignInGate() {
  * gave `account-closer` on the realm (#1090).
  */
 function approvalGate(registry: OperationRegistry) {
-  return async function adminApprovalGate(request: FastifyRequest): Promise<void> {
+  return async function adminApprovalGate(
+    request: FastifyRequest
+  ): Promise<void> {
     const classification = requestClassification(request);
     if (classification.class !== 'security') return;
-    if (isApprovalEngineRoute(request, registry, classification.operationId)) return;
+    if (isApprovalEngineRoute(request, registry, classification.operationId))
+      return;
     const { operationId } = classification;
     const caller = requestAdminCaller(request);
     // What this request needs on its realm as it stands (the two-admin rule,
     // #521): an approval filed for fewer approvals does not approve it.
     const operation = registry.get(operationId);
-    if (operation === undefined) throw new Error(`${operationId} is not a registered operation`);
-    const { approvalsRequired } = await operationApprovalRequirement(request.server, {
-      operation,
-      realm: caller.targetRealm,
-      body: request.body,
-    });
+    if (operation === undefined)
+      throw new Error(`${operationId} is not a registered operation`);
+    const { approvalsRequired } = await operationApprovalRequirement(
+      request.server,
+      {
+        operation,
+        realm: caller.targetRealm,
+        body: request.body,
+        effects: classification.effects,
+      }
+    );
     const header = request.headers[APPROVAL_HEADER];
     if (header === undefined) {
       // A service account the operator gave `account-closer` on this realm
@@ -1004,7 +1138,10 @@ function approvalGate(registry: OperationRegistry) {
       // the request: the two-admin rule still binds it (#1090).
       if (runsUnattended(caller, operationId, approvalsRequired)) {
         request.log.info(
-          { operation: operationId, serviceAccount: caller.serviceAccount?.name },
+          {
+            operation: operationId,
+            serviceAccount: caller.serviceAccount?.name,
+          },
           'A service account runs a security operation with no approval, under its grant on the realm'
         );
         return;
@@ -1031,7 +1168,8 @@ function approvalGate(registry: OperationRegistry) {
     }
 
     const approvalId = approvalIdOf(header);
-    if (approvalId === null) throw refusedApproval(request, operationId, null, 'malformed-header');
+    if (approvalId === null)
+      throw refusedApproval(request, operationId, null, 'malformed-header');
     let canonical: CanonicalRequest;
     try {
       canonical = canonicalRequest({
@@ -1047,15 +1185,30 @@ function approvalGate(registry: OperationRegistry) {
         stateVersion: classification.stateVersion,
       });
     } catch {
-      throw refusedApproval(request, operationId, approvalId, 'uncanonical-request');
+      throw refusedApproval(
+        request,
+        operationId,
+        approvalId,
+        'uncanonical-request'
+      );
     }
     const approval = await request.server.repositories.adminApprovals.findById(
       caller.targetRealm.id,
       approvalId
     );
-    const refusal = approvalRefusal(approval, canonical, Date.now(), approvalsRequired);
+    const refusal = approvalRefusal(
+      approval,
+      canonical,
+      Date.now(),
+      approvalsRequired
+    );
     if (approval === undefined || refusal !== null) {
-      throw refusedApproval(request, operationId, approvalId, refusal ?? 'not-found');
+      throw refusedApproval(
+        request,
+        operationId,
+        approvalId,
+        refusal ?? 'not-found'
+      );
     }
     pipelineState(request).approval = {
       id: approvalId,
@@ -1068,7 +1221,11 @@ function approvalGate(registry: OperationRegistry) {
 function auditedOperation(
   request: FastifyRequest,
   registry: OperationRegistry
-): { operationId: string; operationClass: OperationClass; effects: readonly string[] } {
+): {
+  operationId: string;
+  operationClass: OperationClass;
+  effects: readonly string[];
+} {
   const classification = request.adminOperation;
   if (classification !== undefined && classification !== null) {
     return {
@@ -1080,9 +1237,15 @@ function auditedOperation(
   const id = request.routeOptions.config.operation;
   const operation = typeof id === 'string' ? registry.get(id) : undefined;
   if (operation === undefined) {
-    throw new Error(`${request.method} ${request.routeOptions.url ?? ''} has no admin operation`);
+    throw new Error(
+      `${request.method} ${request.routeOptions.url ?? ''} has no admin operation`
+    );
   }
-  return { operationId: operation.id, operationClass: operation.class, effects: operation.effects };
+  return {
+    operationId: operation.id,
+    operationClass: operation.class,
+    effects: operation.effects,
+  };
 }
 
 /**
@@ -1098,7 +1261,10 @@ function auditedApproval(
   if (outcome !== 'succeeded' || consumed === undefined) {
     return { approvals: [], requestDigest: null };
   }
-  return { approvals: consumed.approvals.map(auditApproval), requestDigest: consumed.opHash };
+  return {
+    approvals: consumed.approvals.map(auditApproval),
+    requestDigest: consumed.opHash,
+  };
 }
 
 /** The audit row of `request`, with `outcome`. */
@@ -1114,7 +1280,8 @@ function auditEntry(
     // The guard admits only a user as the subject: a person's admin account,
     // or a service account's (#522), named by its user id as its approvals'
     // requester is.
-    actorKind: caller.kind === 'service_account' ? 'service_account' : 'human_admin',
+    actorKind:
+      caller.kind === 'service_account' ? 'service_account' : 'human_admin',
     actorId: caller.userId,
     actorRealmId: caller.issuerRealm.id,
     // The admin family refuses a delegated token.
@@ -1225,12 +1392,18 @@ function prepareAnswer(
   body: unknown
 ): { readonly serialized: string } | { readonly body: unknown } {
   const contentType = reply.getHeader('content-type');
-  if (sentAsItIs(body) || (contentType !== undefined && !String(contentType).includes('json'))) {
+  if (
+    sentAsItIs(body) ||
+    (contentType !== undefined && !String(contentType).includes('json'))
+  ) {
     return { body };
   }
   const serialized = reply.serialize(body);
   return {
-    serialized: typeof serialized === 'string' ? serialized : new TextDecoder().decode(serialized),
+    serialized:
+      typeof serialized === 'string'
+        ? serialized
+        : new TextDecoder().decode(serialized),
   };
 }
 
@@ -1246,7 +1419,10 @@ function prepareAnswer(
  * transaction, where the admin listener's repositories refuse a call that
  * does not pass it ({@link runInAdminHandler}).
  */
-function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry) {
+function inTransaction(
+  handler: RouteHandlerMethod,
+  registry: OperationRegistry
+) {
   const wrapped = async function adminTransactionStage(
     this: FastifyInstance,
     request: FastifyRequest,
@@ -1262,12 +1438,13 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
         // refused, and an operation that rolls back leaves it approved.
         const gated = state.approval;
         if (gated !== undefined) {
-          const consumed = await request.server.repositories.adminApprovals.consume(
-            caller.targetRealm.id,
-            gated.id,
-            { opHash: gated.opHash, now: Date.now() },
-            tx
-          );
+          const consumed =
+            await request.server.repositories.adminApprovals.consume(
+              caller.targetRealm.id,
+              gated.id,
+              { opHash: gated.opHash, now: Date.now() },
+              tx
+            );
           if (consumed === undefined) {
             throw refusedApproval(
               request,
@@ -1276,13 +1453,25 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
               'used-meanwhile'
             );
           }
-          // Each approval of another admin still counts only while that admin
-          // could give it: the refusal rolls the consumption back.
+          // Each approval still counts only while its passkey is registered,
+          // and another admin's only while that admin could give it: the
+          // refusal rolls the consumption back.
           const operationId = requestClassification(request).operationId;
           if (
-            await anApproverWithdrew(request.server, consumed, caller.targetRealm, operationId, tx)
+            await anApproverWithdrew(
+              request.server,
+              consumed,
+              caller.targetRealm,
+              operationId,
+              tx
+            )
           ) {
-            throw refusedApproval(request, operationId, gated.id, 'approver-withdrawn');
+            throw refusedApproval(
+              request,
+              operationId,
+              gated.id,
+              'approver-withdrawn'
+            );
           }
           state.consumedApproval = consumed;
         }
@@ -1295,13 +1484,20 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
         state.authorizedOperation =
           state.consumedApproval === undefined
             ? undefined
-            : authorizedOperationOf(request, caller, tx, state.consumedApproval);
+            : authorizedOperationOf(
+                request,
+                caller,
+                tx,
+                state.consumedApproval
+              );
         refuseAnswering(reply);
         let result: unknown;
         try {
           // In its transaction's scope: a repository call that does not pass
           // it throws (`./handler-scope.ts`).
-          result = await runInAdminHandler(tx, () => handler.call(this, request, reply));
+          result = await runInAdminHandler(tx, () =>
+            handler.call(this, request, reply)
+          );
         } finally {
           allowAnswering(reply);
           state.transaction = undefined;
@@ -1330,7 +1526,8 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
     state.rowSettled?.();
     runAfterCommit(request, state);
     if ('serialized' in answer) {
-      if (!reply.hasHeader('content-type')) reply.type('application/json; charset=utf-8');
+      if (!reply.hasHeader('content-type'))
+        reply.type('application/json; charset=utf-8');
       return reply.send(answer.serialized);
     }
     if (answer.body === undefined) return reply.send();
@@ -1354,13 +1551,17 @@ async function auditRefusal(
   serverFailure: boolean
 ): Promise<void> {
   const state = request.adminPipeline;
-  if (state === null || state.authority === undefined || state.committed) return;
+  if (state === null || state.authority === undefined || state.committed)
+    return;
   const caller = state.authority;
   const outcome = state.handlerStarted || serverFailure ? 'failed' : 'denied';
   try {
     const entry = auditEntry(request, registry, caller, outcome, undefined);
     await request.server.db.transaction(async (tx) => {
-      await request.server.repositories.adminAuditLog.appendAdminAudit(tx, entry);
+      await request.server.repositories.adminAuditLog.appendAdminAudit(
+        tx,
+        entry
+      );
     });
   } catch (error) {
     request.log.error(
@@ -1385,10 +1586,14 @@ const EARLY_ROUTE_HOOKS = ['onRequest', 'preParsing', 'preValidation'] as const;
 function earlyRouteHookProblem(route: RouteOptions): string | undefined {
   const early = EARLY_ROUTE_HOOKS.filter((name) => {
     const hooks: unknown = route[name];
-    return Array.isArray(hooks) ? hooks.length > 0 : hooks !== undefined && hooks !== null;
+    return Array.isArray(hooks)
+      ? hooks.length > 0
+      : hooks !== undefined && hooks !== null;
   });
   if (early.length === 0) return undefined;
-  const methods = Array.isArray(route.method) ? route.method.join(',') : route.method;
+  const methods = Array.isArray(route.method)
+    ? route.method.join(',')
+    : route.method;
   return `${methods} ${route.url} has its own ${early.join(', ')} hook, which would run before the admin pipeline authorizes the caller; use a preHandler hook or the handler`;
 }
 
@@ -1406,7 +1611,11 @@ function refuseEarlyScopeHooks(scope: FastifyInstance): void {
   // oxlint-disable-next-line typescript/unbound-method -- applied below to the scope it is called on
   const addHook = scope.addHook;
   Object.defineProperty(scope, 'addHook', {
-    value: function addAdminScopeHook(this: FastifyInstance, name: unknown, ...rest: unknown[]) {
+    value: function addAdminScopeHook(
+      this: FastifyInstance,
+      name: unknown,
+      ...rest: unknown[]
+    ) {
       if ((EARLY_ROUTE_HOOKS as readonly unknown[]).includes(name)) {
         throw new Error(
           `An admin route module adds an ${String(name)} hook, which would run before the admin pipeline authorizes the caller; use a preHandler hook or the handler`
@@ -1450,15 +1659,22 @@ function urlParameterNames(url: string): string[] {
 /** The keys a Zod object schema names, or `undefined` for a schema that is not an object. */
 function shapeKeys(schema: RouteSchemaPart): ReadonlySet<string> | undefined {
   const shape = (schema as { shape?: unknown }).shape;
-  return typeof shape === 'object' && shape !== null ? new Set(Object.keys(shape)) : undefined;
+  return typeof shape === 'object' && shape !== null
+    ? new Set(Object.keys(shape))
+    : undefined;
 }
 
 /**
  * A route's schema part `name`. Fastify takes `query` for `querystring`, but
  * folds it in only after the `onRoute` hooks have run, so both are read.
  */
-function schemaPart(schema: Record<string, unknown>, name: (typeof FILED_PARTS)[number]): unknown {
-  return name === 'querystring' ? (schema['querystring'] ?? schema['query']) : schema[name];
+function schemaPart(
+  schema: Record<string, unknown>,
+  name: (typeof FILED_PARTS)[number]
+): unknown {
+  return name === 'querystring'
+    ? (schema['querystring'] ?? schema['query'])
+    : schema[name];
 }
 
 /**
@@ -1492,10 +1708,13 @@ function operationRouteProblem(
   const id = route.config?.operation;
   const operation = typeof id === 'string' ? registry.get(id) : undefined;
   if (operation === undefined) return undefined;
-  const methods = [route.method].flat().map((method) => String(method).toUpperCase());
+  const methods = [route.method]
+    .flat()
+    .map((method) => String(method).toUpperCase());
   const [method] = methods;
   const where = `${methods.join(',')} ${route.url}`;
-  if (method === undefined) return `${where} performs ${operation.id} under no method`;
+  if (method === undefined)
+    return `${where} performs ${operation.id} under no method`;
   const schema = (route.schema ?? {}) as Record<string, unknown>;
   if (operation.class === 'security' && !isApprovalEngineOperation(operation)) {
     if (operation.render === undefined) {
@@ -1515,17 +1734,25 @@ function operationRouteProblem(
       }
     }
     const named = shapeKeys(params);
-    const unnamed = urlParameterNames(route.url).filter((name) => !named?.has(name));
+    const unnamed = urlParameterNames(route.url).filter(
+      (name) => !named?.has(name)
+    );
     if (named === undefined || unnamed.length > 0) {
       return `${where}: the params schema of the security operation ${operation.id} is not a Zod object naming every path parameter (${unnamed.join(', ') || 'none named'}), so an approval would not bind what its handler reads`;
     }
-    if (!BODYLESS_METHODS.has(method) && schemaPart(schema, 'body') === undefined) {
+    if (
+      !BODYLESS_METHODS.has(method) &&
+      schemaPart(schema, 'body') === undefined
+    ) {
       return `${where}: the security operation ${operation.id} has no Zod body schema, so its handler would read a body no schema parsed`;
     }
     // An approval keeps a digest of the request that a copy of the approvals
     // table can test a guessed body against: a secret reaches it only sealed.
     for (const member of operation.secretMembers ?? []) {
-      const problem = secretMemberSchemaProblem(schemaPart(schema, 'body'), member);
+      const problem = secretMemberSchemaProblem(
+        schemaPart(schema, 'body'),
+        member
+      );
       if (problem !== undefined) {
         return `${where}: the security operation ${operation.id} declares the secret member ${member}, but ${problem}; a secret member takes only a value sealed with secrets.seal (#984)`;
       }
@@ -1536,7 +1763,10 @@ function operationRouteProblem(
     if (typeof sealScope !== 'function') {
       return `${where}: sealScope is a function of the path parameters`;
     }
-    if (operation.class !== 'security' || (operation.secretMembers ?? []).length === 0) {
+    if (
+      operation.class !== 'security' ||
+      (operation.secretMembers ?? []).length === 0
+    ) {
       return `${where}: only the route of a security operation that declares secret members binds a sealed value (sealScope), and ${operation.id} declares none`;
     }
   }
@@ -1555,7 +1785,9 @@ function operationRouteProblem(
     ...part('params'),
     ...part('querystring'),
     ...part('body'),
-    ...(typeof sealScope === 'function' ? { sealScope: sealScope as SealScope } : {}),
+    ...(typeof sealScope === 'function'
+      ? { sealScope: sealScope as SealScope }
+      : {}),
   });
   return undefined;
 }
@@ -1583,7 +1815,9 @@ function wrapPreHandlers(hooks: unknown[]): unknown[] {
 function keepWrapped(route: RouteOptions, registry: OperationRegistry): void {
   let handler = route.handler;
   const wrapHandler = (value: RouteHandlerMethod) =>
-    wrappedHandlers.has(value) ? value : (inTransaction(value, registry) as RouteHandlerMethod);
+    wrappedHandlers.has(value)
+      ? value
+      : (inTransaction(value, registry) as RouteHandlerMethod);
   handler = wrapHandler(handler);
   Object.defineProperty(route, 'handler', {
     configurable: true,
@@ -1603,9 +1837,11 @@ function keepWrapped(route: RouteOptions, registry: OperationRegistry): void {
   Object.defineProperty(route, 'preHandler', {
     configurable: true,
     enumerable: true,
-    get: () => (preHandlers === undefined ? undefined : wrapPreHandlers(preHandlers)),
+    get: () =>
+      preHandlers === undefined ? undefined : wrapPreHandlers(preHandlers),
     set: (value: unknown) => {
-      preHandlers = value === undefined || value === null ? undefined : [value].flat();
+      preHandlers =
+        value === undefined || value === null ? undefined : [value].flat();
     },
   });
 }
@@ -1670,7 +1906,8 @@ export async function adminPipeline(
   fastify.addHook('onRequest', async (request, reply) => {
     if (presentsDpopToken(request)) return;
     const count = await refusalsByAddress(request, { increment: false });
-    if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
+    if (!count.isAllowed && count.remaining === 0)
+      tooManyRequests(reply, count);
   });
   // Stages 2 and 3. Each refusal counts against the address, and past its
   // count the answer is 429.
@@ -1710,7 +1947,10 @@ export async function adminPipeline(
 
   // Before a body's schema, which checks the icon it uploads.
   fastify.addHook('preValidation', async (request) => {
-    await prepareIconUpload(requestAdminCaller(request).targetRealm.id, request.body);
+    await prepareIconUpload(
+      requestAdminCaller(request).targetRealm.id,
+      request.body
+    );
   });
 
   // Stages 4 and 5 once more, with the body in and before anything is judged.

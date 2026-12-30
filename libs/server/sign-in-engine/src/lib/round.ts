@@ -6,7 +6,11 @@ import type {
 } from '@qauth-labs/server-step-grammar';
 
 import type { EmailCodePurpose } from './email-code';
-import type { AuditSink, SignInAuditReason, UpstreamProviderEntry } from './ports';
+import type {
+  AuditSink,
+  SignInAuditReason,
+  UpstreamProviderEntry,
+} from './ports';
 import type { RoundEnvironment } from './round-limits';
 import type { ProvedAccount } from './steps/handler';
 import type { SignInTransaction, WalletSignIn } from './transaction';
@@ -93,7 +97,9 @@ export type UpstreamStartOutcome =
  * browser's flow cookie, and answers where the browser goes. A throw is an
  * outage of the transport's store, which refuses the round.
  */
-export type UpstreamStarter = (provider: UpstreamProviderEntry) => Promise<UpstreamStartOutcome>;
+export type UpstreamStarter = (
+  provider: UpstreamProviderEntry
+) => Promise<UpstreamStartOutcome>;
 
 /**
  * What an upstream provider's callback proved (#639), for

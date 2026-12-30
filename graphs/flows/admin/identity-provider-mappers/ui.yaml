@@ -8,7 +8,7 @@
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - Not drawn: the provider's page around the tab (flows/admin/identity-provider/ui.yaml), whose alert says what a change
-#   did; the shell; the default mappers' list; and the focus as a review opens.
+#   did; the shell; and the default mappers' list.
 schema: delurio-graph/0
 kind: ui
 id: admin.identity-provider-mappers
@@ -28,6 +28,10 @@ samples:
   reason: denied
   errorCode: conflict
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+
 nodes:
   mappersTab:
     type: page
@@ -45,7 +49,7 @@ nodes:
         deleted,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:86
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:110
   mappersHeading:
     type: text
     component: Heading
@@ -63,7 +67,7 @@ nodes:
         updated,
         deleted,
       ]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:246
+    source: apps/admin-console/src/components/upstream-mappers.tsx:271
   mappersBody:
     type: text
     component: Text
@@ -80,7 +84,7 @@ nodes:
         updated,
         deleted,
       ]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:249
+    source: apps/admin-console/src/components/upstream-mappers.tsx:274
   # A mapper changed since the tab loaded: a change was refused (412 or 404).
   movedNotice:
     type: alert
@@ -90,7 +94,7 @@ nodes:
     text: { key: ProviderMappers.moved }
     when: moved
     in: [listShown, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:252
+    source: apps/admin-console/src/components/upstream-mappers.tsx:277
   reloadLink:
     type: action
     component: LinkButton
@@ -100,14 +104,14 @@ nodes:
     emits: RELOAD
     when: moved
     in: [listShown, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:252
+    source: apps/admin-console/src/components/upstream-mappers.tsx:277
   noMappers:
     type: text
     component: Text
     text: { key: ProviderMappers.none }
     when: "mappers == 'none'"
     in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:257
+    source: apps/admin-console/src/components/upstream-mappers.tsx:283
   mapperList:
     type: list
     component: List
@@ -115,15 +119,16 @@ nodes:
     name: { key: ProviderMappers.list }
     when: "mappers != 'none'"
     in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:259
+    source: apps/admin-console/src/components/upstream-mappers.tsx:285
   mapperName:
     type: text
     component: Heading
     role: heading
-    text: { key: ProviderMappers.entry, params: { count: count, mapper: mapper } }
+    text:
+      { key: ProviderMappers.entry, params: { count: count, mapper: mapper } }
     when: "mappers != 'none'"
     in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:332
+    source: apps/admin-console/src/components/upstream-mappers.tsx:371
   editButton:
     type: action
     component: Button
@@ -136,7 +141,8 @@ nodes:
     in: [listShown, editing, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: moved
-    source: apps/admin-console/src/components/upstream-mappers.tsx:352
+    source: apps/admin-console/src/components/upstream-mappers.tsx:391
+  # Under an open review it is disabled too: the review takes the focus from the dialog, so it is not drawn there.
   deleteButton:
     type: action
     component: Button
@@ -147,17 +153,17 @@ nodes:
     text: { key: ProviderMappers.deleteOpen }
     emits: DELETE
     when: "mappers != 'none'"
-    in: [listShown, editing, reviewing, steppingUp, notMade]
-    disabledIn: [reviewing, steppingUp, notMade]
+    in: [listShown, editing, steppingUp, notMade]
+    disabledIn: [steppingUp, notMade]
     disabledWhen: moved
-    source: apps/admin-console/src/components/upstream-mappers.tsx:361
+    source: apps/admin-console/src/components/upstream-mappers.tsx:400
   # Opens the default mappers, each with whether a mapper of the provider replaces it.
   defaultsSummary:
     type: text
     component: Text
     text: { key: ProviderMappers.defaults }
     in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:377
+    source: apps/admin-console/src/components/upstream-mappers.tsx:418
   addButton:
     type: action
     component: Button
@@ -170,15 +176,15 @@ nodes:
     in: [listShown, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
     disabledWhen: "mappers == 'full' or moved"
-    source: apps/admin-console/src/components/upstream-mappers.tsx:278
+    source: apps/admin-console/src/components/upstream-mappers.tsx:311
   fullNote:
     type: text
     component: Text
     text: { key: ProviderMappers.full, params: { count: count } }
     when: "mappers == 'full' and editor == 'closed'"
     in: [listShown, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:283
-  # The editor of a new mapper, or of one of the list.
+    source: apps/admin-console/src/components/upstream-mappers.tsx:316
+  # The editor of a new mapper, or of one of the list. Once a change was refused as moved, it stays open, disabled.
   editorHeading:
     type: text
     component: Heading
@@ -189,8 +195,9 @@ nodes:
         params: { mapper: mapper },
       }
     when: "editor != 'closed'"
-    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:510
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:560
+  # The editor's fields stay, and may be typed in, under an open review: this one is drawn where the flow takes it.
   nameField:
     type: field
     component: TextField
@@ -199,9 +206,8 @@ nodes:
     value: { key: ProviderMappers.nameValue, params: { mapper: mapper } }
     emits: TYPE
     when: "editor != 'closed'"
-    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
-    disabledIn: [confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:514
+    in: [editing]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:564
   claimField:
     type: field
     component: TextField
@@ -209,8 +215,8 @@ nodes:
     text: { key: ProviderMappers.claim }
     value: { key: ProviderMappers.claimValue, params: { claim: claim } }
     when: "editor != 'closed'"
-    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:536
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:591
   attributeSelect:
     type: field
     component: Select
@@ -218,8 +224,8 @@ nodes:
     text: { key: ProviderMappers.attribute }
     value: { key: ProviderMappers.attributeValue }
     when: "editor != 'closed'"
-    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:576
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:639
   transformSelect:
     type: field
     component: Select
@@ -227,8 +233,8 @@ nodes:
     text: { key: ProviderMappers.transform }
     value: { key: ProviderMappers.transformValue }
     when: "editor != 'closed'"
-    in: [editing, confirmingDelete, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:605
+    in: [listShown, editing, confirmingDelete, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/upstream-mappers.tsx:676
   # Under each field that does not pass, what it takes.
   entryError:
     type: text
@@ -247,7 +253,7 @@ nodes:
       }
     when: "editorSays == 'faults'"
     in: [editing]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:456
+    source: apps/admin-console/src/components/upstream-mappers.tsx:500
   unchangedStatus:
     type: status
     component: Status
@@ -256,7 +262,7 @@ nodes:
     text: { key: ProviderMappers.unchanged }
     when: "editorSays == 'unchanged'"
     in: [editing]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:619
+    source: apps/admin-console/src/components/upstream-mappers.tsx:692
   reviewButton:
     type: action
     component: Button
@@ -266,9 +272,10 @@ nodes:
     text: { key: ProviderMappers.review }
     emits: REVIEW
     when: "editor != 'closed'"
-    in: [editing, reviewing, steppingUp, notMade]
+    in: [listShown, editing, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:624
+    disabledWhen: moved
+    source: apps/admin-console/src/components/upstream-mappers.tsx:697
   cancelEditButton:
     type: action
     component: Button
@@ -278,9 +285,10 @@ nodes:
     text: { key: ProviderMappers.cancelEdit }
     emits: CANCEL
     when: "editor != 'closed'"
-    in: [editing, reviewing, steppingUp, notMade]
+    in: [listShown, editing, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:627
+    disabledWhen: moved
+    source: apps/admin-console/src/components/upstream-mappers.tsx:705
 
   # The typed confirmation.
   confirmDialog:
@@ -290,20 +298,20 @@ nodes:
     name: { labelledBy: confirmTitle }
     initialFocus: phraseField
     in: [confirmingDelete]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:298
+    source: apps/admin-console/src/components/upstream-mappers.tsx:335
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ProviderMappers.confirmTitle, params: { mapper: mapper } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:299
+    source: apps/admin-console/src/components/upstream-mappers.tsx:336
   confirmBody:
     type: text
     component: Text
     text: { key: ProviderMappers.deleteEffect }
     in: [confirmingDelete]
-    source: apps/admin-console/src/components/upstream-mappers.tsx:305
+    source: apps/admin-console/src/components/upstream-mappers.tsx:344
   phraseField:
     type: field
     component: TextField
@@ -312,7 +320,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [confirmingDelete]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+    source: libs/ui/src/interactive/confirm-dialog.tsx:110
   cancelButton:
     type: action
     component: Button
@@ -334,7 +342,7 @@ nodes:
     emits: CONFIRM
     in: [confirmingDelete]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+    source: libs/ui/src/interactive/confirm-dialog.tsx:83
   # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text
@@ -351,7 +359,7 @@ nodes:
         params: { mapper: mapper },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   # What the change does.
   reviewNote:
     type: text
@@ -366,14 +374,14 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ProviderMappers.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -384,7 +392,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -395,7 +403,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -413,11 +421,11 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  # By Cancel and Escape. A confirm opens the review, which takes the focus.
   - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:

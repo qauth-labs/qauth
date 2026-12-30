@@ -16,7 +16,8 @@ const DAY = 24 * 60 * 60_000;
 
 /** The repository, deleting `batches[i]` approvals on its i-th call. */
 function repositories(...batches: number[]) {
-  const deleteClosed = vi.fn<(expiredBefore: number, limit: number) => Promise<number>>();
+  const deleteClosed =
+    vi.fn<(expiredBefore: number, limit: number) => Promise<number>>();
   for (const deleted of batches) deleteClosed.mockResolvedValueOnce(deleted);
   deleteClosed.mockResolvedValue(0);
   return { adminApprovals: { deleteClosed } };
@@ -24,7 +25,12 @@ function repositories(...batches: number[]) {
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn() };
-  return { signal, now: () => NOW, log: log as unknown as FastifyBaseLogger, info: log.info };
+  return {
+    signal,
+    now: () => NOW,
+    log: log as unknown as FastifyBaseLogger,
+    info: log.info,
+  };
 }
 
 const job = (repos: ReturnType<typeof repositories>) =>
@@ -42,7 +48,9 @@ describe('approval-purge (#903)', () => {
     expect(defined.intervalMs).toBe(APPROVAL_PURGE_INTERVAL_MS);
     expect(APPROVAL_PURGE_INTERVAL_MS).toBe(60 * 60_000);
     expect(APPROVAL_RETENTION_DAYS).toBe(90);
-    expect(APPROVAL_RETENTION_DAYS).toBeGreaterThanOrEqual(ADMIN_EVENT_RETENTION_MIN_DAYS);
+    expect(APPROVAL_RETENTION_DAYS).toBeGreaterThanOrEqual(
+      ADMIN_EVENT_RETENTION_MIN_DAYS
+    );
   });
 
   it('deletes what expired more than the retention ago, batch after batch until one comes back short', async () => {
@@ -66,7 +74,9 @@ describe('approval-purge (#903)', () => {
     const controller = new AbortController();
     controller.abort(new Error('shutdown'));
 
-    await expect(job(repos).run(context(controller.signal))).rejects.toThrow('shutdown');
+    await expect(job(repos).run(context(controller.signal))).rejects.toThrow(
+      'shutdown'
+    );
 
     expect(repos.adminApprovals.deleteClosed).not.toHaveBeenCalled();
   });
@@ -79,7 +89,9 @@ describe('approval-purge (#903)', () => {
       return APPROVAL_PURGE_BATCH;
     });
 
-    await expect(job(repos).run(context(controller.signal))).rejects.toThrow('shutdown');
+    await expect(job(repos).run(context(controller.signal))).rejects.toThrow(
+      'shutdown'
+    );
 
     expect(repos.adminApprovals.deleteClosed).toHaveBeenCalledTimes(1);
   });

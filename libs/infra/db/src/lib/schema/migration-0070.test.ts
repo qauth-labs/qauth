@@ -50,9 +50,13 @@ describe("migration 0070 (an operator's verification of an account)", () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0069', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0069_auth_method_plugin_binding');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0069_auth_method_plugin_binding'
+    );
   });
 
   /** The statements that change the table: the columns and their CHECKs. */
@@ -69,7 +73,9 @@ describe("migration 0070 (an operator's verification of an account)", () => {
       /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
     );
     expect(tableStatements.join('\n')).not.toContain('NOT NULL');
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|DELETE|INSERT|RENAME)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|DELETE|INSERT|RENAME)\b/
+    );
   });
 
   it('holds both columns set together, the operator in its one form', () => {
@@ -112,12 +118,11 @@ describe("migration 0070 (an operator's verification of an account)", () => {
     );
     // It sets the verification's two columns and updated_at, and only on an
     // enabled account of the realm no operator verified yet.
-    const assignments = /\bSET\b([\s\S]*?)\bWHERE\b/.exec(record ?? '')?.[1] ?? '';
-    expect([...assignments.matchAll(/"([a-z_]+)" =/g)].map((match) => match[1])).toEqual([
-      'operator_verified_at',
-      'operator_verified_by',
-      'updated_at',
-    ]);
+    const assignments =
+      /\bSET\b([\s\S]*?)\bWHERE\b/.exec(record ?? '')?.[1] ?? '';
+    expect(
+      [...assignments.matchAll(/"([a-z_]+)" =/g)].map((match) => match[1])
+    ).toEqual(['operator_verified_at', 'operator_verified_by', 'updated_at']);
     expect(record).toContain(`'operator:' || p_operator_id::text`);
     expect(record).toContain('u."enabled"');
     expect(record).toContain('u."operator_verified_at" IS NULL');
@@ -129,7 +134,9 @@ describe("migration 0070 (an operator's verification of an account)", () => {
 
   it('matches the schema', () => {
     const config = getTableConfig(users);
-    const columns = Object.fromEntries(config.columns.map((column) => [column.name, column]));
+    const columns = Object.fromEntries(
+      config.columns.map((column) => [column.name, column])
+    );
     expect(columns['operator_verified_at']?.notNull).toBe(false);
     expect(columns['operator_verified_at']?.hasDefault).toBe(false);
     expect(columns['operator_verified_by']?.notNull).toBe(false);

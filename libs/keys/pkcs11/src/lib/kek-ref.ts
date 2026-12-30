@@ -43,7 +43,9 @@ export interface ParsedKekRef {
  */
 export function formatKekRef(label: string, keyId: Uint8Array): string {
   if (keyId.length === 0 || keyId.length > MAX_KEY_ID_BYTES) {
-    throw new RangeError(`A key version (CKA_ID) is 1 to ${MAX_KEY_ID_BYTES} bytes`);
+    throw new RangeError(
+      `A key version (CKA_ID) is 1 to ${MAX_KEY_ID_BYTES} bytes`
+    );
   }
   return `${PREFIX}${label}${SEPARATOR}${Buffer.from(keyId).toString('hex')}`;
 }

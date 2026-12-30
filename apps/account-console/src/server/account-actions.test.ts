@@ -21,7 +21,10 @@ function challengingApi() {
     async call() {
       state.calls += 1;
       if (!state.fresh) {
-        throw new AccountApiError(401, { code: 'insufficient_user_authentication', maxAge: 300 });
+        throw new AccountApiError(401, {
+          code: 'insufficient_user_authentication',
+          maxAge: 300,
+        });
       }
       return { status: 200, data: { ok: true } };
     },
@@ -30,17 +33,26 @@ function challengingApi() {
 }
 
 const actions = {
-  'test.change': { run: async (api: AccountApi) => (await api.call('PUT', '/x')).data },
+  'test.change': {
+    run: async (api: AccountApi) => (await api.call('PUT', '/x')).data,
+  },
 };
 
 /** A person, in the browser they start their actions from. */
-const PERSON: ActionOwner = { subject: 'person', session: 'session-of-their-browser' };
+const PERSON: ActionOwner = {
+  subject: 'person',
+  session: 'session-of-their-browser',
+};
 /** Another person, in their own browser. */
-const OTHER: ActionOwner = { subject: 'other', session: 'session-of-another-browser' };
+const OTHER: ActionOwner = {
+  subject: 'other',
+  session: 'session-of-another-browser',
+};
 
 /** The id a `signInAgain` answer keeps the action under. */
 function idOf(url: string): string {
-  const returnTo = new URL(url, 'https://account.example').searchParams.get('returnTo') ?? '';
+  const returnTo =
+    new URL(url, 'https://account.example').searchParams.get('returnTo') ?? '';
   const back = new URL(returnTo, 'https://account.example').searchParams;
   return back.get('resume') ?? back.get('renewed') ?? '';
 }
@@ -48,7 +60,12 @@ function idOf(url: string): string {
 describe('the action runner', () => {
   it('asks the person who signed in before it runs a challenged action, and runs it once they confirm', async () => {
     const runner = createActionRunner({
-      actions: { 'test.change': { ...actions['test.change'], confirmDetail: () => 'the detail' } },
+      actions: {
+        'test.change': {
+          ...actions['test.change'],
+          confirmDetail: () => 'the detail',
+        },
+      },
     });
     const { api, state } = challengingApi();
     const run = await runner.run(
@@ -59,14 +76,28 @@ describe('the action runner', () => {
     );
     const id = idOf((run as { url: string }).url);
     state.fresh = true;
-    const asked = { kind: 'confirm', id, name: 'test.change', detail: 'the detail' };
+    const asked = {
+      kind: 'confirm',
+      id,
+      name: 'test.change',
+      detail: 'the detail',
+    };
 
     // Asked as often as the page is read: only a confirmation runs it.
-    expect(await runner.run(api, PERSON, { action: 'resume', id }, '/')).toEqual(asked);
-    expect(await runner.run(api, PERSON, { action: 'resume', id }, '/')).toEqual(asked);
+    expect(
+      await runner.run(api, PERSON, { action: 'resume', id }, '/')
+    ).toEqual(asked);
+    expect(
+      await runner.run(api, PERSON, { action: 'resume', id }, '/')
+    ).toEqual(asked);
     expect(state.calls).toBe(1);
 
-    const done = await runner.run(api, PERSON, { action: 'resume', id, confirmed: true }, '/');
+    const done = await runner.run(
+      api,
+      PERSON,
+      { action: 'resume', id, confirmed: true },
+      '/'
+    );
     expect(done.kind).toBe('done');
     expect(state.calls).toBe(2);
   });
@@ -83,11 +114,22 @@ describe('the action runner', () => {
     const id = idOf((run as { url: string }).url);
     state.fresh = true;
 
-    expect(await runner.run(api, OTHER, { action: 'cancel', id }, '/')).toEqual({ kind: 'closed' });
-    expect(await runner.run(api, PERSON, { action: 'cancel', id }, '/')).toEqual({
+    expect(await runner.run(api, OTHER, { action: 'cancel', id }, '/')).toEqual(
+      { kind: 'closed' }
+    );
+    expect(
+      await runner.run(api, PERSON, { action: 'cancel', id }, '/')
+    ).toEqual({
       kind: 'cancelled',
     });
-    expect(await runner.run(api, PERSON, { action: 'resume', id, confirmed: true }, '/')).toEqual({
+    expect(
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id, confirmed: true },
+        '/'
+      )
+    ).toEqual({
       kind: 'closed',
     });
     expect(state.calls).toBe(1);
@@ -107,7 +149,14 @@ describe('the action runner', () => {
     const id = idOf((run as { url: string }).url);
     state.fresh = true;
     now += PENDING_LIFETIME_MS;
-    expect(await runner.run(api, PERSON, { action: 'resume', id, confirmed: true }, '/')).toEqual({
+    expect(
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id, confirmed: true },
+        '/'
+      )
+    ).toEqual({
       kind: 'closed',
     });
     expect(state.calls).toBe(1);
@@ -131,10 +180,16 @@ describe('the action runner', () => {
       );
     const others = await start(OTHER);
     const ids: string[] = [];
-    for (let index = 0; index <= MAX_PENDING_PER_PERSON; index += 1) ids.push(await start(PERSON));
+    for (let index = 0; index <= MAX_PENDING_PER_PERSON; index += 1)
+      ids.push(await start(PERSON));
     state.fresh = true;
     expect(
-      await runner.run(api, PERSON, { action: 'resume', id: ids[0] ?? '', confirmed: true }, '/')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id: ids[0] ?? '', confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
@@ -149,7 +204,14 @@ describe('the action runner', () => {
       ).kind
     ).toBe('done');
     expect(
-      (await runner.run(api, OTHER, { action: 'resume', id: others, confirmed: true }, '/')).kind
+      (
+        await runner.run(
+          api,
+          OTHER,
+          { action: 'resume', id: others, confirmed: true },
+          '/'
+        )
+      ).kind
     ).toBe('done');
   });
 
@@ -173,27 +235,57 @@ describe('the action runner', () => {
     state.fresh = true;
     // The same person's other session (a sign-in left open elsewhere) cannot
     // run it with its own fresh sign-in.
-    const elsewhere: ActionOwner = { subject: 'person', session: 'session-of-another-browser' };
+    const elsewhere: ActionOwner = {
+      subject: 'person',
+      session: 'session-of-another-browser',
+    };
     expect(
-      await runner.run(api, elsewhere, { action: 'resume', id: first, confirmed: true }, '/')
+      await runner.run(
+        api,
+        elsewhere,
+        { action: 'resume', id: first, confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
     expect(state.calls).toBe(3);
     // Nor can a session its browser's new sign-in did not replace.
-    const renewed: ActionOwner = { subject: 'person', session: 'its-new-session' };
+    const renewed: ActionOwner = {
+      subject: 'person',
+      session: 'its-new-session',
+    };
     expect(
-      (await runner.run(api, renewed, { action: 'resume', id: second, confirmed: true }, '/')).kind
+      (
+        await runner.run(
+          api,
+          renewed,
+          { action: 'resume', id: second, confirmed: true },
+          '/'
+        )
+      ).kind
     ).toBe('closed');
     // The browser that kept it signs in again: its new session resumes it.
     runner.moveKept(PERSON.session, renewed.session);
     expect(
-      await runner.run(api, PERSON, { action: 'resume', id: third, confirmed: true }, '/')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id: third, confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
     expect(
-      (await runner.run(api, renewed, { action: 'resume', id: third, confirmed: true }, '/')).kind
+      (
+        await runner.run(
+          api,
+          renewed,
+          { action: 'resume', id: third, confirmed: true },
+          '/'
+        )
+      ).kind
     ).toBe('done');
   });
 
@@ -202,7 +294,12 @@ describe('the action runner', () => {
     const { api, state } = challengingApi();
     const big = { note: 'x'.repeat(MAX_ACTION_INPUT_BYTES) };
     expect(
-      await runner.run(api, PERSON, { action: 'run', name: 'test.change', input: big }, '/')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'run', name: 'test.change', input: big },
+        '/'
+      )
     ).toEqual({ kind: 'refused', status: 413, code: 'payload_too_large' });
     expect(state.calls).toBe(0);
   });
@@ -210,18 +307,27 @@ describe('the action runner', () => {
   it('takes a larger input of an action that says so, up to its own bound', async () => {
     const run = vi.fn(async () => 'done');
     const runner = createActionRunner({
-      actions: { 'test.large': { run, maxInputBytes: 2 * MAX_ACTION_INPUT_BYTES } },
+      actions: {
+        'test.large': { run, maxInputBytes: 2 * MAX_ACTION_INPUT_BYTES },
+      },
     });
     const { api } = challengingApi();
     const sent = (length: number) =>
       runner.run(
         api,
         PERSON,
-        { action: 'run', name: 'test.large', input: { note: 'x'.repeat(length) } },
+        {
+          action: 'run',
+          name: 'test.large',
+          input: { note: 'x'.repeat(length) },
+        },
         '/'
       );
     expect(await sent(MAX_ACTION_INPUT_BYTES)).toMatchObject({ kind: 'done' });
-    expect(await sent(2 * MAX_ACTION_INPUT_BYTES)).toMatchObject({ kind: 'refused', status: 413 });
+    expect(await sent(2 * MAX_ACTION_INPUT_BYTES)).toMatchObject({
+      kind: 'refused',
+      status: 413,
+    });
     expect(run).toHaveBeenCalledTimes(1);
   });
 
@@ -231,14 +337,22 @@ describe('the action runner', () => {
       actions: {
         'test.change': {
           run: async () => {
-            throw new AccountApiError(422, { code: 'unprocessable_content', fieldErrors });
+            throw new AccountApiError(422, {
+              code: 'unprocessable_content',
+              fieldErrors,
+            });
           },
         },
       },
     });
     const { api } = challengingApi();
     expect(
-      await runner.run(api, PERSON, { action: 'run', name: 'test.change', input: undefined }, '/')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'run', name: 'test.change', input: undefined },
+        '/'
+      )
     ).toEqual({
       kind: 'refused',
       status: 422,
@@ -258,9 +372,16 @@ describe('the action runner', () => {
         },
       },
     });
-    const api: AccountApi = { call: async () => ({ status: 200, data: undefined }) };
+    const api: AccountApi = {
+      call: async () => ({ status: 200, data: undefined }),
+    };
     expect(
-      await runner.run(api, PERSON, { action: 'run', name: 'test.change', input: undefined }, '/')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'run', name: 'test.change', input: undefined },
+        '/'
+      )
     ).toEqual({ kind: 'signedOut' });
   });
 });
@@ -268,8 +389,10 @@ describe('the action runner', () => {
 describe('an action whose answer says whether it ended the console’s refresh token (#690)', () => {
   const deciding = {
     'addressChange.confirm': {
-      run: async (api: AccountApi) => (await api.call('POST', '/address-change/confirm')).data,
-      renewsSignIn: (data: unknown) => (data as { readonly signIn: boolean }).signIn,
+      run: async (api: AccountApi) =>
+        (await api.call('POST', '/address-change/confirm')).data,
+      renewsSignIn: (data: unknown) =>
+        (data as { readonly signIn: boolean }).signIn,
     },
   };
   const answering = (data: unknown): AccountApi => ({
@@ -278,7 +401,11 @@ describe('an action whose answer says whether it ended the console’s refresh t
 
   it('renews the sign-in when its answer says so, and answers at once when it does not', async () => {
     const runner = createActionRunner({ actions: deciding });
-    const input = { action: 'run', name: 'addressChange.confirm', input: undefined } as const;
+    const input = {
+      action: 'run',
+      name: 'addressChange.confirm',
+      input: undefined,
+    } as const;
 
     const renewed = await runner.run(
       answering({ signIn: true }),
@@ -288,22 +415,40 @@ describe('an action whose answer says whether it ended the console’s refresh t
     );
     expect(renewed.kind).toBe('renewSignIn');
     expect(
-      new URL((renewed as { url: string }).url, 'https://account.example').searchParams.get(
-        'returnTo'
-      )
+      new URL(
+        (renewed as { url: string }).url,
+        'https://account.example'
+      ).searchParams.get('returnTo')
     ).toMatch(/^\/profile\/address\?renewed=[A-Za-z0-9_-]{22}$/);
     expect(
       await runner.run(
         answering(undefined),
         PERSON,
-        { action: 'resume', id: idOf((renewed as { url: string }).url), confirmed: true },
+        {
+          action: 'resume',
+          id: idOf((renewed as { url: string }).url),
+          confirmed: true,
+        },
         '/profile/address'
       )
-    ).toEqual({ kind: 'done', name: 'addressChange.confirm', data: { signIn: true } });
+    ).toEqual({
+      kind: 'done',
+      name: 'addressChange.confirm',
+      data: { signIn: true },
+    });
 
     expect(
-      await runner.run(answering({ signIn: false }), PERSON, input, '/profile/address')
-    ).toEqual({ kind: 'done', name: 'addressChange.confirm', data: { signIn: false } });
+      await runner.run(
+        answering({ signIn: false }),
+        PERSON,
+        input,
+        '/profile/address'
+      )
+    ).toEqual({
+      kind: 'done',
+      name: 'addressChange.confirm',
+      data: { signIn: false },
+    });
   });
 });
 
@@ -326,7 +471,10 @@ describe('an action that ends the console’s refresh token (#685)', () => {
         return { status: 204, data: undefined };
       },
     };
-    const input = { currentPassword: 'old one', newPassword: 'a new and long one' };
+    const input = {
+      currentPassword: 'old one',
+      newPassword: 'a new and long one',
+    };
     const run = await runner.run(
       api,
       PERSON,
@@ -334,31 +482,51 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       '/security'
     );
     expect(run.kind).toBe('renewSignIn');
-    const url = new URL((run as { url: string }).url, 'https://account.example');
+    const url = new URL(
+      (run as { url: string }).url,
+      'https://account.example'
+    );
     // The console's own sign-in, with no max_age: the realm's session answers it.
     expect(url.pathname).toBe('/auth/login');
     expect(url.searchParams.has('maxAge')).toBe(false);
     // Named as a renewal's: the change ran already, whatever the resume finds.
-    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\?renewed=[A-Za-z0-9_-]{22}$/);
+    expect(url.searchParams.get('returnTo')).toMatch(
+      /^\/security\?renewed=[A-Za-z0-9_-]{22}$/
+    );
     // The passwords go nowhere but the API: not into the URL.
     expect(url.href).not.toContain('long');
     const id = idOf((run as { url: string }).url);
 
     // Another person cannot read it, and reading it does not spend it.
     expect(
-      await runner.run(api, OTHER, { action: 'resume', id, confirmed: true }, '/security')
+      await runner.run(
+        api,
+        OTHER,
+        { action: 'resume', id, confirmed: true },
+        '/security'
+      )
     ).toEqual({
       kind: 'closed',
     });
     expect(
-      await runner.run(api, PERSON, { action: 'resume', id, confirmed: true }, '/security')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id, confirmed: true },
+        '/security'
+      )
     ).toEqual({
       kind: 'done',
       name: 'password.change',
       data: undefined,
     });
     expect(
-      await runner.run(api, PERSON, { action: 'resume', id, confirmed: true }, '/security')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id, confirmed: true },
+        '/security'
+      )
     ).toEqual({
       kind: 'closed',
     });
@@ -412,7 +580,10 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     const api: AccountApi = {
       async call(_method, _path, body) {
         if (!fresh) {
-          throw new AccountApiError(401, { code: 'insufficient_user_authentication', maxAge: 0 });
+          throw new AccountApiError(401, {
+            code: 'insufficient_user_authentication',
+            maxAge: 0,
+          });
         }
         if ((body as { newPassword: string }).newPassword === 'short') {
           throw new AccountApiError(422, {
@@ -431,7 +602,10 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       {
         action: 'run',
         name: 'password.change',
-        input: { currentPassword: 'old one', newPassword: 'a new and long one' },
+        input: {
+          currentPassword: 'old one',
+          newPassword: 'a new and long one',
+        },
       },
       '/security'
     );
@@ -441,7 +615,11 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     const resumed = await runner.run(
       api,
       PERSON,
-      { action: 'resume', id: idOf((challenged as { url: string }).url), confirmed: true },
+      {
+        action: 'resume',
+        id: idOf((challenged as { url: string }).url),
+        confirmed: true,
+      },
       '/security'
     );
     expect(resumed.kind).toBe('renewSignIn');
@@ -496,20 +674,31 @@ describe('an action that ends the console’s refresh token (#685)', () => {
     expect(run.kind).toBe('renewSignIn');
     const url = (run as { url: string }).url;
     expect(url).not.toContain('maxAge');
-    expect(new URL(url, 'https://account.example').searchParams.get('returnTo')).toMatch(
-      /^\/sessions\?resume=/
-    );
+    expect(
+      new URL(url, 'https://account.example').searchParams.get('returnTo')
+    ).toMatch(/^\/sessions\?resume=/);
     expect(calls).toEqual([]);
     // Another person cannot resume it.
     expect(
-      await runner.run(api, OTHER, { action: 'resume', id: idOf(url), confirmed: true }, '/')
+      await runner.run(
+        api,
+        OTHER,
+        { action: 'resume', id: idOf(url), confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
     // A person who signed in after it was kept is asked first.
     const resume = { action: 'resume', id: idOf(url) } as const;
     const authTime = Math.ceil(Date.now() / 1000) + 1;
-    expect((await runner.run(api, PERSON, resume, '/sessions', { authTime })).kind).toBe('confirm');
+    expect(
+      (await runner.run(api, PERSON, resume, '/sessions', { authTime })).kind
+    ).toBe('confirm');
+    // As is one whose sign-in does not say when it was.
+    expect((await runner.run(api, PERSON, resume, '/sessions', {})).kind).toBe(
+      'confirm'
+    );
     expect(calls).toEqual([]);
     tokens.named = true;
     expect(
@@ -534,16 +723,27 @@ describe('an action that ends the console’s refresh token (#685)', () => {
       await runner.run(
         api,
         PERSON,
-        { action: 'resume', id: idOf((again as { url: string }).url), confirmed: true },
+        {
+          action: 'resume',
+          id: idOf((again as { url: string }).url),
+          confirmed: true,
+        },
         '/sessions'
       )
-    ).toEqual({ kind: 'refused', status: 409, code: 'sign_in_not_renewed', name: 'test.keep' });
+    ).toEqual({
+      kind: 'refused',
+      status: 409,
+      code: 'sign_in_not_renewed',
+      name: 'test.keep',
+    });
     expect(calls).toEqual(['/kept']);
   });
 });
 
 describe('the passkeys page’s actions (#686)', () => {
-  const quietApi: AccountApi = { call: async () => ({ status: 200, data: null }) };
+  const quietApi: AccountApi = {
+    call: async () => ({ status: 200, data: null }),
+  };
 
   it('hands each action the facts of the session’s sign-in, none by default', async () => {
     const seen: unknown[] = [];
@@ -557,9 +757,16 @@ describe('the passkeys page’s actions (#686)', () => {
         },
       },
     });
-    const input = { action: 'run', name: 'test.read', input: undefined } as const;
+    const input = {
+      action: 'run',
+      name: 'test.read',
+      input: undefined,
+    } as const;
     await runner.run(quietApi, PERSON, input, '/');
-    await runner.run(quietApi, PERSON, input, '/', { authTime: 1_800_000_000, amr: ['pwd'] });
+    await runner.run(quietApi, PERSON, input, '/', {
+      authTime: 1_800_000_000,
+      amr: ['pwd'],
+    });
     expect(seen).toEqual([{}, { authTime: 1_800_000_000, amr: ['pwd'] }]);
   });
 
@@ -582,9 +789,14 @@ describe('the passkeys page’s actions (#686)', () => {
       '/security/passkeys'
     );
     expect(run.kind).toBe('signInAgain');
-    const url = new URL((run as { url: string }).url, 'https://account.example');
+    const url = new URL(
+      (run as { url: string }).url,
+      'https://account.example'
+    );
     expect(url.searchParams.get('maxAge')).toBe('0');
-    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/passkeys\?resume=/);
+    expect(url.searchParams.get('returnTo')).toMatch(
+      /^\/security\/passkeys\?resume=/
+    );
     fresh = true;
     expect(
       await runner.run(
@@ -607,14 +819,27 @@ describe('the passkeys page’s actions (#686)', () => {
       },
     });
     expect(
-      await runner.run(quietApi, PERSON, { action: 'run', name: 'test.add', input: undefined }, '/')
-    ).toEqual({ kind: 'refused', status: 409, code: 'passkeys_unavailable', name: 'test.add' });
+      await runner.run(
+        quietApi,
+        PERSON,
+        { action: 'run', name: 'test.add', input: undefined },
+        '/'
+      )
+    ).toEqual({
+      kind: 'refused',
+      status: 409,
+      code: 'passkeys_unavailable',
+      name: 'test.add',
+    });
   });
 
   it('sends the person to the realm’s passkey set-up, and keeps the result for them alone, once', async () => {
     const runner = createActionRunner({
       actions: {
-        'test.add': { run: async () => ({ known: [] }), setUp: () => ({ kind: 'passkey' }) },
+        'test.add': {
+          run: async () => ({ known: [] }),
+          setUp: () => ({ kind: 'passkey' }),
+        },
       },
     });
     const run = await runner.run(
@@ -624,26 +849,46 @@ describe('the passkeys page’s actions (#686)', () => {
       '/security/passkeys'
     );
     expect(run.kind).toBe('setUpPasskey');
-    const url = new URL((run as { url: string }).url, 'https://account.example');
+    const url = new URL(
+      (run as { url: string }).url,
+      'https://account.example'
+    );
     expect(url.pathname).toBe('/auth/login');
     expect(url.searchParams.get('action')).toBe('setup_passkey');
     expect(url.searchParams.has('maxAge')).toBe(false);
-    expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/passkeys\?renewed=/);
+    expect(url.searchParams.get('returnTo')).toMatch(
+      /^\/security\/passkeys\?renewed=/
+    );
     const id = idOf(url.href);
     expect(
-      await runner.run(quietApi, OTHER, { action: 'resume', id, confirmed: true }, '/')
+      await runner.run(
+        quietApi,
+        OTHER,
+        { action: 'resume', id, confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
     expect(
-      await runner.run(quietApi, PERSON, { action: 'resume', id, confirmed: true }, '/')
+      await runner.run(
+        quietApi,
+        PERSON,
+        { action: 'resume', id, confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'done',
       name: 'test.add',
       data: { known: [] },
     });
     expect(
-      await runner.run(quietApi, PERSON, { action: 'resume', id, confirmed: true }, '/')
+      await runner.run(
+        quietApi,
+        PERSON,
+        { action: 'resume', id, confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
@@ -651,8 +896,11 @@ describe('the passkeys page’s actions (#686)', () => {
 });
 
 describe('a set-up the realm’s pages do (#1507)', () => {
-  const quietApi: AccountApi = { call: async () => ({ status: 200, data: null }) };
-  const run = (name: string) => ({ action: 'run', name, input: undefined }) as const;
+  const quietApi: AccountApi = {
+    call: async () => ({ status: 200, data: null }),
+  };
+  const run = (name: string) =>
+    ({ action: 'run', name, input: undefined }) as const;
   const linking = (options: { readonly now?: () => number } = {}) =>
     createActionRunner({
       ...options,
@@ -664,7 +912,10 @@ describe('a set-up the realm’s pages do (#1507)', () => {
             provider: (data as { readonly provider: string }).provider,
           }),
         },
-        'test.wallet': { run: async () => ({}), setUp: () => ({ kind: 'wallet' }) },
+        'test.wallet': {
+          run: async () => ({}),
+          setUp: () => ({ kind: 'wallet' }),
+        },
         'test.plain': { run: async () => ({}) },
       },
     });
@@ -675,12 +926,22 @@ describe('a set-up the realm’s pages do (#1507)', () => {
       ['test.link', 'link', 'oidc_work'],
       ['test.wallet', 'action', 'link_wallet'],
     ] as const) {
-      const asked = await runner.run(quietApi, PERSON, run(name), '/security/linked-sign-ins');
+      const asked = await runner.run(
+        quietApi,
+        PERSON,
+        run(name),
+        '/security/linked-sign-ins'
+      );
       expect(asked.kind).toBe('link');
-      const url = new URL((asked as { url: string }).url, 'https://account.example');
+      const url = new URL(
+        (asked as { url: string }).url,
+        'https://account.example'
+      );
       expect(url.pathname).toBe('/auth/login');
       expect(url.searchParams.get(parameter)).toBe(value);
-      expect(url.searchParams.get('returnTo')).toMatch(/^\/security\/linked-sign-ins\?renewed=/);
+      expect(url.searchParams.get('returnTo')).toMatch(
+        /^\/security\/linked-sign-ins\?renewed=/
+      );
     }
   });
 
@@ -690,11 +951,22 @@ describe('a set-up the realm’s pages do (#1507)', () => {
     expect(runner.setUpReturn(PERSON.session)).toBeUndefined();
     await runner.run(quietApi, PERSON, run('test.plain'), '/profile');
     expect(runner.setUpReturn(PERSON.session)).toBeUndefined();
-    await runner.run(quietApi, PERSON, run('test.link'), '/security/linked-sign-ins');
-    const last = await runner.run(quietApi, PERSON, run('test.wallet'), '/security?from=wallet');
-    const path = new URL((last as { url: string }).url, 'https://account.example').searchParams.get(
-      'returnTo'
+    await runner.run(
+      quietApi,
+      PERSON,
+      run('test.link'),
+      '/security/linked-sign-ins'
     );
+    const last = await runner.run(
+      quietApi,
+      PERSON,
+      run('test.wallet'),
+      '/security?from=wallet'
+    );
+    const path = new URL(
+      (last as { url: string }).url,
+      'https://account.example'
+    ).searchParams.get('returnTo');
     expect(path).toMatch(/^\/security\?from=wallet&renewed=/);
     expect(runner.setUpReturn(PERSON.session)).toBe(path);
     expect(runner.setUpReturn('another-session')).toBeUndefined();
@@ -703,7 +975,9 @@ describe('a set-up the realm’s pages do (#1507)', () => {
   });
 
   it('never comes back to another host, however the path is written', () => {
-    expect(resumePath('/.//evil.example/x', 'id', 'renewed')).toBe('/evil.example/x?renewed=id');
+    expect(resumePath('/.//evil.example/x', 'id', 'renewed')).toBe(
+      '/evil.example/x?renewed=id'
+    );
   });
 });
 
@@ -734,15 +1008,30 @@ describe('the authenticator app page’s actions (#687)', () => {
     });
     for (const name of ['test.confirm', 'test.console']) {
       expect(
-        await runner.run(api, PERSON, { action: 'run', name, input: { code: '123456' } }, '/')
-      ).toEqual({ kind: 'refused', status: 401, code: 'insufficient_user_authentication', name });
+        await runner.run(
+          api,
+          PERSON,
+          { action: 'run', name, input: { code: '123456' } },
+          '/'
+        )
+      ).toEqual({
+        kind: 'refused',
+        status: 401,
+        code: 'insufficient_user_authentication',
+        name,
+      });
     }
     expect(state.calls).toBe(1);
     // Nothing was kept under any id, so nothing can be resumed with the code.
     expect(newIds).toBe(0);
     state.fresh = true;
     expect(
-      await runner.run(api, PERSON, { action: 'resume', id: 'A'.repeat(22), confirmed: true }, '/')
+      await runner.run(
+        api,
+        PERSON,
+        { action: 'resume', id: 'A'.repeat(22), confirmed: true },
+        '/'
+      )
     ).toEqual({
       kind: 'closed',
     });
@@ -752,7 +1041,9 @@ describe('the authenticator app page’s actions (#687)', () => {
 
 describe('the page’s post', () => {
   it('takes a run with a dotted name, or a resume with an id the console made', () => {
-    expect(actionInputOf({ action: 'run', name: 'password.change', input: { a: 1 } })).toEqual({
+    expect(
+      actionInputOf({ action: 'run', name: 'password.change', input: { a: 1 } })
+    ).toEqual({
       action: 'run',
       name: 'password.change',
       input: { a: 1 },
@@ -776,9 +1067,17 @@ describe('the page’s post', () => {
   });
 
   it('comes back to its page with the kept action named', () => {
-    expect(resumePath('/security?tab=password', 'abc')).toBe('/security?tab=password&resume=abc');
-    expect(resumePath('/security?resume=old', 'new')).toBe('/security?resume=new');
-    expect(resumePath('/security?resume=old', 'new', 'renewed')).toBe('/security?renewed=new');
-    expect(resumePath('/security?renewed=old', 'new')).toBe('/security?resume=new');
+    expect(resumePath('/security?tab=password', 'abc')).toBe(
+      '/security?tab=password&resume=abc'
+    );
+    expect(resumePath('/security?resume=old', 'new')).toBe(
+      '/security?resume=new'
+    );
+    expect(resumePath('/security?resume=old', 'new', 'renewed')).toBe(
+      '/security?renewed=new'
+    );
+    expect(resumePath('/security?renewed=old', 'new')).toBe(
+      '/security?resume=new'
+    );
   });
 });

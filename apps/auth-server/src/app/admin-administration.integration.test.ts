@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { exportJWK, generateKeyPair, type JWK } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -79,7 +82,11 @@ interface AdminAccountBody {
   realmId: string;
   kind: string;
   approvesFrom: string | null;
-  grants: Array<{ id: string; role: Record<string, unknown>; targetRealmId: string }>;
+  grants: Array<{
+    id: string;
+    role: Record<string, unknown>;
+    targetRealmId: string;
+  }>;
 }
 
 describe('the administration of admins in the admin API (#1320, real containers)', () => {
@@ -89,7 +96,8 @@ describe('the administration of admins in the admin API (#1320, real containers)
   /** The server's error lines: an unexpected 500's assertion shows its cause. */
   const sent: { readonly to: string; readonly mail: EngineMail }[] = [];
   const errorLines: string[] = [];
-  const serverErrors = () => errorLines.filter((line) => /"level":50/.test(line)).join('\n');
+  const serverErrors = () =>
+    errorLines.filter((line) => /"level":50/.test(line)).join('\n');
 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
@@ -104,7 +112,12 @@ describe('the administration of admins in the admin API (#1320, real containers)
     // The admin listener holds the same mail sender as the app.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realmId,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       sent.push({ to, mail });
       return original(realmId, to, mail, context);
     };
@@ -124,7 +137,8 @@ describe('the administration of admins in the admin API (#1320, real containers)
     await resetE2eState(booted.app);
     sent.length = 0;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -140,7 +154,8 @@ describe('the administration of admins in the admin API (#1320, real containers)
 
   async function operatorRealm(): Promise<{ id: string; issuer: string }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
-    if (!realm?.issuer || !realm.isOperator) throw new Error('operator realm missing');
+    if (!realm?.issuer || !realm.isOperator)
+      throw new Error('operator realm missing');
     return { id: realm.id, issuer: realm.issuer };
   }
 
@@ -169,12 +184,17 @@ describe('the administration of admins in the admin API (#1320, real containers)
   ) {
     const home = options.realmLocal ? { id: realmId } : await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: home.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: home.id },
+        testPrimaryCredential()
+      )
     ).id;
     const grant = await app().repositories.adminGrants.create({
       userId,
       role:
-        typeof role === 'string' ? { kind: 'built-in', name: role } : { kind: 'custom', ...role },
+        typeof role === 'string'
+          ? { kind: 'built-in', name: role }
+          : { kind: 'custom', ...role },
       targetRealmId: realmId,
       createdBy: null,
     });
@@ -184,12 +204,22 @@ describe('the administration of admins in the admin API (#1320, real containers)
       aud: ADMIN,
       scope: options.scope ?? ALL_ADMIN_SCOPES,
     });
-    return { userId, grantId: grant.id, token, approver: { realmId: home.id, accountId: userId } };
+    return {
+      userId,
+      grantId: grant.id,
+      token,
+      approver: { realmId: home.id, accountId: userId },
+    };
   }
 
   /** An account of `realmId`, with nothing more. */
   async function account(realmId: string): Promise<string> {
-    return (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    return (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
@@ -206,7 +236,9 @@ describe('the administration of admins in the admin API (#1320, real containers)
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -233,8 +265,17 @@ describe('the administration of admins in the admin API (#1320, real containers)
     approver: { realmId: string; accountId: string }
   ) {
     const engine = await import('./admin/approvals/engine');
-    const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const decision = {
+      realmId,
+      approvalId,
+      approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
@@ -252,16 +293,27 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const filed = await file(realmId, requester.token, operation, body, params);
     expect(filed.statusCode, filed.body).toBe(201);
     const { id } = filed.json<Filed>();
-    expect((await approve(realmId, id, requester.approver)).status).toBe('approved');
+    expect((await approve(realmId, id, requester.approver)).status).toBe(
+      'approved'
+    );
     return id;
   }
 
   /** Make `operation` a mandatory two-admin operation of the realm, with `requester`'s approval. */
-  async function makeMandatory(realmId: string, requester: Admin, operation: string) {
+  async function makeMandatory(
+    realmId: string,
+    requester: Admin,
+    operation: string
+  ) {
     const read = await send('GET', realmPath(realmId), requester.token);
     expect(read.statusCode, read.body).toBe(200);
     const body = { admin: { twoAdminMandatoryOperations: [operation] } };
-    const approvalId = await approvedAlone(realmId, requester, 'realms.policies.update', body);
+    const approvalId = await approvedAlone(
+      realmId,
+      requester,
+      'realms.policies.update',
+      body
+    );
     const patched = await send(
       'PATCH',
       `${realmPath(realmId)}/policies`,
@@ -277,9 +329,9 @@ describe('the administration of admins in the admin API (#1320, real containers)
   }
 
   async function liveGrants(realmId: string, userId: string) {
-    return (await app().repositories.adminGrants.listByUser(realmId, userId)).filter(
-      (grant) => grant.revokedAt === null
-    );
+    return (
+      await app().repositories.adminGrants.listByUser(realmId, userId)
+    ).filter((grant) => grant.revokedAt === null);
   }
 
   // Acceptance criteria: a token with qauth:admin:write but not
@@ -287,7 +339,9 @@ describe('the administration of admins in the admin API (#1320, real containers)
   // role cannot hold a security permission under qauth:admin:write.
   it('gives qauth:admin:write no admin, no grant and no role, whatever the role lists', async () => {
     const realm = await tenant('alpha');
-    const writer = await adminOf(realm.id, 'security-admin', { scope: WRITE_SCOPES });
+    const writer = await adminOf(realm.id, 'security-admin', {
+      scope: WRITE_SCOPES,
+    });
     const target = await account(realm.id);
 
     const created = await send(
@@ -306,15 +360,23 @@ describe('the administration of admins in the admin API (#1320, real containers)
       { 'if-match': '*' }
     );
     expect(granted.statusCode, granted.body).toBe(403);
-    const role = await send('POST', `${realmPath(realm.id)}/admin-roles`, writer.token, {
-      name: 'grant-manager',
-      permissions: ['admins.read', 'admins.security'],
-    });
+    const role = await send(
+      'POST',
+      `${realmPath(realm.id)}/admin-roles`,
+      writer.token,
+      {
+        name: 'grant-manager',
+        permissions: ['admins.read', 'admins.security'],
+      }
+    );
     expect(role.statusCode, role.body).toBe(403);
     // Not even an approval is filed for it.
     expect(
-      (await file(realm.id, writer.token, 'admins.create', { role: { builtIn: 'viewer' } }))
-        .statusCode
+      (
+        await file(realm.id, writer.token, 'admins.create', {
+          role: { builtIn: 'viewer' },
+        })
+      ).statusCode
     ).toBe(403);
 
     // A custom role that lists the security permission: under write, its
@@ -322,10 +384,23 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const custom = await app().repositories.adminRoles.create({
       realmId: realm.id,
       name: 'grant-manager',
-      permissionIds: ['admins.read', 'admins.security', 'users.security', 'users.delete'],
+      permissionIds: [
+        'admins.read',
+        'admins.security',
+        'users.security',
+        'users.delete',
+      ],
     });
-    const holder = await adminOf(realm.id, { roleId: custom.id }, { scope: WRITE_SCOPES });
-    const list = await send('GET', `${realmPath(realm.id)}/admins`, holder.token);
+    const holder = await adminOf(
+      realm.id,
+      { roleId: custom.id },
+      { scope: WRITE_SCOPES }
+    );
+    const list = await send(
+      'GET',
+      `${realmPath(realm.id)}/admins`,
+      holder.token
+    );
     expect(list.statusCode, list.body).toBe(200);
     const asWriter = await send(
       'POST',
@@ -377,9 +452,18 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const operator = await operatorRealm();
     const requester = await adminOf(operator.id);
     const privateJwk = { ...publicKey, d: 'cHJpdmF0ZS1rZXktbWF0ZXJpYWw' };
-    const body = { name: 'ci-import', client_id: 'ci-import', jwks: { keys: [privateJwk] } };
+    const body = {
+      name: 'ci-import',
+      client_id: 'ci-import',
+      jwks: { keys: [privateJwk] },
+    };
 
-    const filed = await file(operator.id, requester.token, 'serviceAccounts.create', body);
+    const filed = await file(
+      operator.id,
+      requester.token,
+      'serviceAccounts.create',
+      body
+    );
     expect(filed.statusCode, filed.body).toBe(400);
     const direct = await send(
       'POST',
@@ -389,9 +473,12 @@ describe('the administration of admins in the admin API (#1320, real containers)
     );
     expect(direct.statusCode, direct.body).toBe(400);
     expect(direct.body).toContain('private member');
-    expect(await app().repositories.serviceAccounts.findByName(operator.id, 'ci-import')).toBe(
-      undefined
-    );
+    expect(
+      await app().repositories.serviceAccounts.findByName(
+        operator.id,
+        'ci-import'
+      )
+    ).toBe(undefined);
 
     // The public half alone is taken, once an approval is given.
     const publicBody = { ...body, jwks: { keys: [publicKey] } };
@@ -414,7 +501,10 @@ describe('the administration of admins in the admin API (#1320, real containers)
       client_id: 'ci-import',
       enabled: true,
     });
-    const client = await app().repositories.oauthClients.findByClientId(operator.id, 'ci-import');
+    const client = await app().repositories.oauthClients.findByClientId(
+      operator.id,
+      'ci-import'
+    );
     expect(client?.tokenEndpointAuthMethod).toBe('private_key_jwt');
     expect(JSON.stringify(client?.jwks)).not.toContain('"d"');
 
@@ -422,7 +512,13 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const other = await tenant('alpha');
     const elsewhere = await adminOf(other.id);
     expect(
-      (await send('GET', `${realmPath(other.id)}/service-accounts`, elsewhere.token)).statusCode
+      (
+        await send(
+          'GET',
+          `${realmPath(other.id)}/service-accounts`,
+          elsewhere.token
+        )
+      ).statusCode
     ).toBe(404);
   }, 120_000);
 
@@ -453,7 +549,13 @@ describe('the administration of admins in the admin API (#1320, real containers)
     await ageAdminAccount(app().dbPool, human.userId);
     const body = { name: 'auditor', permissions: ['events.read'] };
     const create = (headers: Record<string, string> = {}) =>
-      send('POST', `${realmPath(operator.id)}/admin-roles`, token, body, headers);
+      send(
+        'POST',
+        `${realmPath(operator.id)}/admin-roles`,
+        token,
+        body,
+        headers
+      );
 
     const unapproved = await create();
     expect(unapproved.statusCode, unapproved.body).toBe(403);
@@ -479,14 +581,21 @@ describe('the administration of admins in the admin API (#1320, real containers)
       })
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(
-      (await app().repositories.adminRoles.listByRealm(operator.id)).map(({ name }) => name)
+      (await app().repositories.adminRoles.listByRealm(operator.id)).map(
+        ({ name }) => name
+      )
     ).not.toContain('auditor');
 
     // A human's approval runs it.
-    expect((await approve(operator.id, approval.id, human.approver)).status).toBe('approved');
+    expect(
+      (await approve(operator.id, approval.id, human.approver)).status
+    ).toBe('approved');
     const done = await create({ 'qauth-approval': approval.id });
     expect(done.statusCode, done.body).toBe(201);
-    expect(done.json()).toMatchObject({ name: 'auditor', permissions: ['events.read'] });
+    expect(done.json()).toMatchObject({
+      name: 'auditor',
+      permissions: ['events.read'],
+    });
   }, 120_000);
 
   // Acceptance criteria: a new admin cannot approve within 7 days, and the
@@ -501,7 +610,12 @@ describe('the administration of admins in the admin API (#1320, real containers)
     // A new admin, with no mandatory operation yet: the requester's own
     // approval is enough.
     const createBody = { role: { builtIn: 'security-admin' } };
-    const createApproval = await approvedAlone(realm.id, requester, 'admins.create', createBody);
+    const createApproval = await approvedAlone(
+      realm.id,
+      requester,
+      'admins.create',
+      createBody
+    );
     const created = await send(
       'POST',
       `${realmPath(realm.id)}/admins`,
@@ -519,12 +633,16 @@ describe('the administration of admins in the admin API (#1320, real containers)
       { role: { builtIn: 'security-admin' }, targetRealmId: realm.id },
     ]);
     expect(newAdmin.approvesFrom).not.toBeNull();
-    expect(Math.abs(Date.parse(newAdmin.approvesFrom ?? '') - (Date.now() + WEEK_MS))).toBeLessThan(
-      60_000
-    );
-    expect(enrolment.url.startsWith(`${realm.issuer}/ui/admin-enrolment#token=`)).toBe(true);
+    expect(
+      Math.abs(Date.parse(newAdmin.approvesFrom ?? '') - (Date.now() + WEEK_MS))
+    ).toBeLessThan(60_000);
+    expect(
+      enrolment.url.startsWith(`${realm.issuer}/ui/admin-enrolment#token=`)
+    ).toBe(true);
     // The link is the answer's alone: the audit row does not keep it.
-    const token = enrolment.url.slice(enrolment.url.indexOf('#token=') + '#token='.length);
+    const token = enrolment.url.slice(
+      enrolment.url.indexOf('#token=') + '#token='.length
+    );
     const { rows: audit } = await app().dbPool.query<{ diff: unknown }>(
       `SELECT masked_diff AS diff FROM admin_audit_log WHERE realm_id = $1 AND operation_id = 'admins.create'`,
       [realm.id]
@@ -532,19 +650,31 @@ describe('the administration of admins in the admin API (#1320, real containers)
     expect(audit.length).toBeGreaterThan(0);
     expect(JSON.stringify(audit)).not.toContain(token);
     // The list says it too.
-    const listed = await send('GET', `${realmPath(realm.id)}/admins`, requester.token);
+    const listed = await send(
+      'GET',
+      `${realmPath(realm.id)}/admins`,
+      requester.token
+    );
     expect(listed.statusCode, listed.body).toBe(200);
     expect(
-      listed.json<{ items: AdminAccountBody[] }>().items.find(({ id }) => id === newAdmin.id)
+      listed
+        .json<{ items: AdminAccountBody[] }>()
+        .items.find(({ id }) => id === newAdmin.id)
     ).toMatchObject({ approvesFrom: newAdmin.approvesFrom });
 
     // The rule made mandatory: granting a role needs two admins.
     await makeMandatory(realm.id, requester, 'keys.rotate');
     const target = await account(realm.id);
     const grantBody = { role: { builtIn: 'security-admin' } };
-    const filed = await file(realm.id, requester.token, 'adminGrants.create', grantBody, {
-      accountId: target,
-    });
+    const filed = await file(
+      realm.id,
+      requester.token,
+      'adminGrants.create',
+      grantBody,
+      {
+        accountId: target,
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approval = filed.json<Filed>();
     expect(approval).toMatchObject({
@@ -553,13 +683,21 @@ describe('the administration of admins in the admin API (#1320, real containers)
       twoAdmin: 'mandatory',
     });
     const grant = (approvalId: string) =>
-      send('POST', `${realmPath(realm.id)}/admins/${target}/grants`, requester.token, grantBody, {
-        'if-match': '*',
-        'qauth-approval': approvalId,
-      });
+      send(
+        'POST',
+        `${realmPath(realm.id)}/admins/${target}/grants`,
+        requester.token,
+        grantBody,
+        {
+          'if-match': '*',
+          'qauth-approval': approvalId,
+        }
+      );
 
     // The requester's own approval is not enough.
-    expect((await approve(realm.id, approval.id, requester.approver)).status).toBe('pending');
+    expect(
+      (await approve(realm.id, approval.id, requester.approver)).status
+    ).toBe('pending');
     const early = await grant(approval.id);
     expect(early.statusCode).toBe(403);
     expect(early.json()).toMatchObject({ code: 'approval_required' });
@@ -574,17 +712,22 @@ describe('the administration of admins in the admin API (#1320, real containers)
         sessionIssuedAtMs: Date.now(),
         response: {},
       })
-    ).rejects.toMatchObject({ statusCode: 403, message: expect.stringContaining('7 days') });
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining('7 days'),
+    });
 
     // A second admin, old enough, approves; the grant is made.
-    expect((await approve(realm.id, approval.id, second.approver)).status).toBe('approved');
+    expect((await approve(realm.id, approval.id, second.approver)).status).toBe(
+      'approved'
+    );
     const granted = await grant(approval.id);
     expect(granted.statusCode, granted.body).toBe(201);
     const holder = granted.json<AdminAccountBody>();
     expect(holder).toMatchObject({ id: target, kind: 'person' });
-    expect(Math.abs(Date.parse(holder.approvesFrom ?? '') - (Date.now() + WEEK_MS))).toBeLessThan(
-      60_000
-    );
+    expect(
+      Math.abs(Date.parse(holder.approvesFrom ?? '') - (Date.now() + WEEK_MS))
+    ).toBeLessThan(60_000);
     expect(await liveGrants(realm.id, target)).toHaveLength(1);
   }, 180_000);
 
@@ -593,10 +736,18 @@ describe('the administration of admins in the admin API (#1320, real containers)
   it("keeps a realm's admins out of another realm's admin's reach", async () => {
     const alpha = await tenant('alpha');
     const beta = await tenant('beta');
-    const alphaAdmin = await adminOf(alpha.id, 'security-admin', { realmLocal: true });
-    const betaAdmin = await adminOf(beta.id, 'security-admin', { realmLocal: true });
+    const alphaAdmin = await adminOf(alpha.id, 'security-admin', {
+      realmLocal: true,
+    });
+    const betaAdmin = await adminOf(beta.id, 'security-admin', {
+      realmLocal: true,
+    });
 
-    const read = await send('GET', `${realmPath(beta.id)}/admins`, alphaAdmin.token);
+    const read = await send(
+      'GET',
+      `${realmPath(beta.id)}/admins`,
+      alphaAdmin.token
+    );
     expect(read.statusCode, read.body).toBe(404);
     const grant = await send(
       'POST',
@@ -625,9 +776,15 @@ describe('the administration of admins in the admin API (#1320, real containers)
     ).toBe(404);
 
     // Its own realm's list names its own admins, never the other realm's.
-    const own = await send('GET', `${realmPath(alpha.id)}/admins`, alphaAdmin.token);
+    const own = await send(
+      'GET',
+      `${realmPath(alpha.id)}/admins`,
+      alphaAdmin.token
+    );
     expect(own.statusCode, own.body).toBe(200);
-    const ids = own.json<{ items: AdminAccountBody[] }>().items.map(({ id }) => id);
+    const ids = own
+      .json<{ items: AdminAccountBody[] }>()
+      .items.map(({ id }) => id);
     expect(ids).toContain(alphaAdmin.userId);
     expect(ids).not.toContain(betaAdmin.userId);
     // Through its own realm's path, the other realm's admin names nothing.
@@ -657,9 +814,17 @@ describe('the administration of admins in the admin API (#1320, real containers)
       name: 'empty',
       permissionIds: [],
     });
-    const manager = await adminOf(realm.id, { roleId: custom.id }, { realmLocal: true });
+    const manager = await adminOf(
+      realm.id,
+      { roleId: custom.id },
+      { realmLocal: true }
+    );
     const target = await account(realm.id);
-    const grantTo = (accountId: string, roleId: string, token = manager.token) =>
+    const grantTo = (
+      accountId: string,
+      roleId: string,
+      token = manager.token
+    ) =>
       file(
         realm.id,
         token,
@@ -678,13 +843,28 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const wide = await app().repositories.adminRoles.create({
       realmId: realm.id,
       name: 'wide',
-      permissionIds: ['admins.read', 'admins.security', 'users.security', 'users.delete'],
+      permissionIds: [
+        'admins.read',
+        'admins.security',
+        'users.security',
+        'users.delete',
+      ],
     });
-    const narrowed = await adminOf(realm.id, { roleId: wide.id }, { realmLocal: true });
+    const narrowed = await adminOf(
+      realm.id,
+      { roleId: wide.id },
+      { realmLocal: true }
+    );
     const body = { role: { customRoleId: empty.id } };
-    const approvalId = await approvedAlone(realm.id, narrowed, 'adminGrants.create', body, {
-      accountId: target,
-    });
+    const approvalId = await approvedAlone(
+      realm.id,
+      narrowed,
+      'adminGrants.create',
+      body,
+      {
+        accountId: target,
+      }
+    );
     await app().repositories.adminGrants.create({
       userId: narrowed.userId,
       role: { kind: 'custom', roleId: custom.id },
@@ -704,10 +884,16 @@ describe('the administration of admins in the admin API (#1320, real containers)
 
     // An account that is an admin already gets another role from it, and a
     // caller that holds the authority over accounts makes a new one.
-    const other = await adminOf(realm.id, { roleId: custom.id }, { realmLocal: true });
+    const other = await adminOf(
+      realm.id,
+      { roleId: custom.id },
+      { realmLocal: true }
+    );
     const again = await grantTo(other.userId, empty.id);
     expect(again.statusCode, again.body).toBe(201);
-    const full = await adminOf(realm.id, 'security-admin', { realmLocal: true });
+    const full = await adminOf(realm.id, 'security-admin', {
+      realmLocal: true,
+    });
     const first = await grantTo(target, empty.id, full.token);
     expect(first.statusCode, first.body).toBe(201);
   }, 120_000);
@@ -746,9 +932,15 @@ describe('the administration of admins in the admin API (#1320, real containers)
     });
 
     const body = { remove: [passkey.id] };
-    const approvalId = await approvedAlone(realm.id, requester, 'admins.credentials.update', body, {
-      accountId,
-    });
+    const approvalId = await approvedAlone(
+      realm.id,
+      requester,
+      'admins.credentials.update',
+      body,
+      {
+        accountId,
+      }
+    );
     const removed = await send(
       'POST',
       `${realmPath(realm.id)}/admins/${accountId}/credentials`,
@@ -760,7 +952,9 @@ describe('the administration of admins in the admin API (#1320, real containers)
 
     await expect
       .poll(() => sent, { timeout: 5_000 })
-      .toEqual([{ to: email, mail: { template: 'passkey_removed', by: 'admin' } }]);
+      .toEqual([
+        { to: email, mail: { template: 'passkey_removed', by: 'admin' } },
+      ]);
   }, 120_000);
 
   /**
@@ -842,7 +1036,13 @@ describe('the administration of admins in the admin API (#1320, real containers)
   ) {
     const params = { accountId: userId };
     const operation = 'admins.credentials.update';
-    const approvalId = await approvedAlone(realmId, requester, operation, body, params);
+    const approvalId = await approvedAlone(
+      realmId,
+      requester,
+      operation,
+      body,
+      params
+    );
     const changed = await send(
       'POST',
       `${realmPath(realmId)}/admins/${userId}/credentials`,
@@ -853,7 +1053,10 @@ describe('the administration of admins in the admin API (#1320, real containers)
     expect(changed.statusCode, changed.body).toBe(200);
   }
 
-  async function rows<Row extends Record<string, unknown>>(sql: string, userId: string) {
+  async function rows<Row extends Record<string, unknown>>(
+    sql: string,
+    userId: string
+  ) {
     return (await app().dbPool.query<Row>(sql, [userId])).rows;
   }
 
@@ -862,24 +1065,42 @@ describe('the administration of admins in the admin API (#1320, real containers)
     const requester = await adminOf(realm.id);
     const { userId, passkeyId, link, sid } = await enrolledAdmin(realm.id);
     const sessions = await import('./helpers/browser-session');
-    expect(await sessions.liveBrowserSession(app(), realm.id, sid, userId)).not.toBeNull();
+    expect(
+      await sessions.liveBrowserSession(app(), realm.id, sid, userId)
+    ).not.toBeNull();
     const before = Date.now();
 
-    await changeCredentials(realm.id, requester, userId, { remove: [passkeyId] });
+    await changeCredentials(realm.id, requester, userId, {
+      remove: [passkeyId],
+    });
 
     expect(
-      await rows('SELECT revoked, revoked_reason FROM refresh_tokens WHERE user_id = $1', userId)
+      await rows(
+        'SELECT revoked, revoked_reason FROM refresh_tokens WHERE user_id = $1',
+        userId
+      )
     ).toEqual([{ revoked: true, revoked_reason: 'credentials_removed' }]);
     expect(
-      await app().repositories.adminEnrolments.findRedeemable(realm.id, link, Date.now())
+      await app().repositories.adminEnrolments.findRedeemable(
+        realm.id,
+        link,
+        Date.now()
+      )
     ).toBeUndefined();
     const { signInOvertaken } = await import('./helpers/password-reset');
     await expect
-      .poll(() => signInOvertaken(app(), realm.id, userId, before), { timeout: 5_000 })
+      .poll(
+        () => signInOvertaken(app(), realm.id, userId, { receivedAt: before }),
+        {
+          timeout: 5_000,
+        }
+      )
       .toBe(true);
     // The session cache holds a session up to a minute unless it is told.
     await expect
-      .poll(() => sessions.liveBrowserSession(app(), realm.id, sid, userId), { timeout: 5_000 })
+      .poll(() => sessions.liveBrowserSession(app(), realm.id, sid, userId), {
+        timeout: 5_000,
+      })
       .toBeNull();
   }, 120_000);
 
@@ -889,13 +1110,19 @@ describe('the administration of admins in the admin API (#1320, real containers)
       const realm = await operatorRealm();
       const requester = await adminOf(realm.id);
       const { userId, passkeyId } = await enrolledAdmin(realm.id);
-      const body = change === 'a removed passkey' ? { remove: [passkeyId] } : { enrolment: {} };
+      const body =
+        change === 'a removed passkey'
+          ? { remove: [passkeyId] }
+          : { enrolment: {} };
 
       await changeCredentials(realm.id, requester, userId, body);
 
-      expect(await rows('SELECT 1 FROM user_recovery_codes WHERE user_id = $1', userId)).toEqual(
-        []
-      );
+      expect(
+        await rows(
+          'SELECT 1 FROM user_recovery_codes WHERE user_id = $1',
+          userId
+        )
+      ).toEqual([]);
       expect(
         await rows(
           "SELECT actor_id FROM events WHERE subject_id = $1 AND type = 'urn:qauth:event:user.recovery_codes_removed:v1-rc.0'",

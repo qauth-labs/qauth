@@ -11,7 +11,11 @@ import { count, FIRST_RELEASE, recordId, scopeList } from './fields';
  * envelope's `client`.
  */
 
-export const CLIENT_REGISTRATIONS = ['dynamic', 'developer_api', 'admin_api'] as const;
+export const CLIENT_REGISTRATIONS = [
+  'dynamic',
+  'developer_api',
+  'admin_api',
+] as const;
 
 /**
  * Why a client's suspension and deletion have no SSF event: no standard event
@@ -52,7 +56,9 @@ export const clientCreated = defineEventType({
     registration: extensibleEnum(CLIENT_REGISTRATIONS).describe(
       '`dynamic`: RFC 7591 dynamic client registration. `developer_api`: a developer created it. `admin_api`: an admin created it, for no developer. The set may grow in a minor release.'
     ),
-    isPublic: z.boolean().describe('Whether the client is public, with no client authentication.'),
+    isPublic: z
+      .boolean()
+      .describe('Whether the client is public, with no client authentication.'),
     isAgent: z
       .boolean()
       .optional()
@@ -67,7 +73,9 @@ export const clientCreated = defineEventType({
       .min(1)
       .max(64)
       .optional()
-      .describe('How the client authenticates at the token endpoint, such as `private_key_jwt`.'),
+      .describe(
+        'How the client authenticates at the token endpoint, such as `private_key_jwt`.'
+      ),
   }),
 });
 
@@ -111,7 +119,8 @@ export const clientSecretRotated = defineEventType({
   version: 1,
   rc: 0,
   title: 'Client secret replaced',
-  description: "A developer replaced a client's secret. The old secret stopped working.",
+  description:
+    "A developer replaced a client's secret. The old secret stopped working.",
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -188,7 +197,11 @@ export const clientSecretRetired = defineEventType({
 });
 
 /** What a revocation of a client's access ended (#625). */
-export const CLIENT_ACCESS_REVOCATION_TARGETS = ['refresh_family', 'session', 'all'] as const;
+export const CLIENT_ACCESS_REVOCATION_TARGETS = [
+  'refresh_family',
+  'session',
+  'all',
+] as const;
 
 export const clientAccessRevoked = defineEventType({
   name: 'client.access_revoked',
@@ -208,7 +221,9 @@ export const clientAccessRevoked = defineEventType({
     refreshFamilyId: recordId(
       'The refresh family revoked. Present for `refresh_family`.'
     ).optional(),
-    sid: recordId('The session whose part for the client ended. Present for `session`.').optional(),
+    sid: recordId(
+      'The session whose part for the client ended. Present for `session`.'
+    ).optional(),
     revokedRefreshCount: count(
       'How many refresh tokens it revoked; 1000000 stands for as many or more.'
     ),
@@ -259,7 +274,10 @@ export const clientSuspensionLifted = defineEventType({
  * The first-party profiles of ADR-017 Decision 2, as an event names them.
  * ADR-017 phase F4 adds `native_attested`.
  */
-export const CLIENT_FIRST_PARTY_PROFILES = ['web_redirect', 'native_backend'] as const;
+export const CLIENT_FIRST_PARTY_PROFILES = [
+  'web_redirect',
+  'native_backend',
+] as const;
 
 /** The flows a `native_backend` client's policy may allow. */
 export const CLIENT_FIRST_PARTY_FLOWS = ['login', 'register', 'reset'] as const;

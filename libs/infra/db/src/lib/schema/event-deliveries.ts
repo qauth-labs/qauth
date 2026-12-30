@@ -26,7 +26,11 @@ import { EPOCH_MS_NOW } from './sql-helpers';
  * - `failed` — the last attempt failed, or the route refused the event for
  *   good. The row stays, so the history can show it.
  */
-export const EVENT_DELIVERY_STATUSES = ['pending', 'delivered', 'failed'] as const;
+export const EVENT_DELIVERY_STATUSES = [
+  'pending',
+  'delivered',
+  'failed',
+] as const;
 
 export type EventDeliveryStatus = (typeof EVENT_DELIVERY_STATUSES)[number];
 
@@ -100,8 +104,12 @@ export const eventDeliveries = pgTable(
     lastStatusCode: smallint('last_status_code'),
     /** Why the last attempt failed, as a short class such as `timeout`; never a message. */
     lastErrorClass: varchar('last_error_class', { length: 64 }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When the row became `delivered` or `failed`; `null` while it is `pending`. */
     finishedAt: bigint('finished_at', { mode: 'number' }),
   },
@@ -116,8 +124,14 @@ export const eventDeliveries = pgTable(
       'event_deliveries_status_known',
       sql`${t.status} in (${sql.raw(EVENT_DELIVERY_STATUSES.map((s) => `'${s}'`).join(', '))})`
     ),
-    check('event_deliveries_destination_kind_not_empty', sql`${t.destinationKind} <> ''`),
-    check('event_deliveries_destination_id_not_empty', sql`${t.destinationId} <> ''`),
+    check(
+      'event_deliveries_destination_kind_not_empty',
+      sql`${t.destinationKind} <> ''`
+    ),
+    check(
+      'event_deliveries_destination_id_not_empty',
+      sql`${t.destinationId} <> ''`
+    ),
     check('event_deliveries_attempt_count_valid', sql`${t.attemptCount} >= 0`),
     check(
       'event_deliveries_last_status_code_valid',
@@ -165,9 +179,14 @@ export const eventDeliveries = pgTable(
  * (#538): `delivered`; `retry`, failed and tried again later; `failed`,
  * failed for good. A hold is no attempt and is not stored.
  */
-export const EVENT_DELIVERY_ATTEMPT_RESULTS = ['delivered', 'retry', 'failed'] as const;
+export const EVENT_DELIVERY_ATTEMPT_RESULTS = [
+  'delivered',
+  'retry',
+  'failed',
+] as const;
 
-export type EventDeliveryAttemptResult = (typeof EVENT_DELIVERY_ATTEMPT_RESULTS)[number];
+export type EventDeliveryAttemptResult =
+  (typeof EVENT_DELIVERY_ATTEMPT_RESULTS)[number];
 
 /** The longest response excerpt an attempt keeps, in characters (#538). */
 export const EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH = 256;
@@ -201,7 +220,9 @@ export const eventDeliveryAttempts = pgTable(
       .references(() => eventDeliveries.id, { onDelete: 'cascade' }),
     /** The delivery's attempt count when this attempt ran, 1 for the first. */
     attempt: integer('attempt').notNull(),
-    result: varchar('result', { length: 16 }).$type<EventDeliveryAttemptResult>().notNull(),
+    result: varchar('result', { length: 16 })
+      .$type<EventDeliveryAttemptResult>()
+      .notNull(),
     /** The HTTP status the destination answered, when it answered. */
     statusCode: smallint('status_code'),
     /** Why the attempt failed, as a short class; `null` when it delivered. */
@@ -259,11 +280,19 @@ export const eventDeliveryPositions = pgTable(
     xid: xid8('xid').notNull(),
     /** The `seq` of the position; 0 before the first event of `xid`. */
     seq: bigint('seq', { mode: 'bigint' }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ columns: [t.realmId, t.destinationKind], name: 'event_delivery_positions_pk' }),
+    primaryKey({
+      columns: [t.realmId, t.destinationKind],
+      name: 'event_delivery_positions_pk',
+    }),
     check('event_delivery_positions_seq_valid', sql`${t.seq} >= 0`),
-    check('event_delivery_positions_kind_not_empty', sql`${t.destinationKind} <> ''`),
+    check(
+      'event_delivery_positions_kind_not_empty',
+      sql`${t.destinationKind} <> ''`
+    ),
   ]
 );

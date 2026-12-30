@@ -30,15 +30,20 @@ describe('OID4VP_ISSUER_JWKS — fail-closed absence (#234)', () => {
     ['empty', ''],
     ['whitespace', '   '],
     ['an empty object', '{}'],
-  ] as const)('yields an empty map for %s rather than failing the boot', (_label, raw) => {
-    const result = parse(raw);
-    expect(result.success).toBe(true);
-    if (!result.success) return;
-    expect(Object.keys(result.data.OID4VP_ISSUER_JWKS)).toEqual([]);
-  });
+  ] as const)(
+    'yields an empty map for %s rather than failing the boot',
+    (_label, raw) => {
+      const result = parse(raw);
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(Object.keys(result.data.OID4VP_ISSUER_JWKS)).toEqual([]);
+    }
+  );
 
   it('produces a prototype-less map so an issuer identifier cannot address Object.prototype', () => {
-    const result = parse(JSON.stringify({ 'https://issuer.example': [P256_JWK] }));
+    const result = parse(
+      JSON.stringify({ 'https://issuer.example': [P256_JWK] })
+    );
     expect(result.success).toBe(true);
     if (!result.success) return;
 
@@ -48,7 +53,9 @@ describe('OID4VP_ISSUER_JWKS — fail-closed absence (#234)', () => {
   });
 
   it('freezes the parsed key sets', () => {
-    const result = parse(JSON.stringify({ 'https://issuer.example': [P256_JWK] }));
+    const result = parse(
+      JSON.stringify({ 'https://issuer.example': [P256_JWK] })
+    );
     expect(result.success).toBe(true);
     if (!result.success) return;
 
@@ -70,18 +77,24 @@ describe('OID4VP_ISSUER_JWKS — refusals (#236)', () => {
   });
 
   it('rejects a non-HTTPS issuer identifier', () => {
-    expect(parse(JSON.stringify({ 'http://issuer.example': [P256_JWK] })).success).toBe(false);
+    expect(
+      parse(JSON.stringify({ 'http://issuer.example': [P256_JWK] })).success
+    ).toBe(false);
   });
 
   it('rejects an issuer with an empty key set', () => {
     // An issuer with no keys can never verify anything, so configuring one is
     // always a mistake — and a silent one, since it looks exactly like an issuer
     // whose credentials are all being rejected for a different reason.
-    expect(parse(JSON.stringify({ 'https://issuer.example': [] })).success).toBe(false);
+    expect(
+      parse(JSON.stringify({ 'https://issuer.example': [] })).success
+    ).toBe(false);
   });
 
   it('rejects a JWK with no kty', () => {
-    expect(parse(JSON.stringify({ 'https://issuer.example': [{ x: 'a' }] })).success).toBe(false);
+    expect(
+      parse(JSON.stringify({ 'https://issuer.example': [{ x: 'a' }] })).success
+    ).toBe(false);
   });
 
   it.each(['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'])(
@@ -103,13 +116,20 @@ describe('OID4VP_ISSUER_JWKS — refusals (#236)', () => {
       // `z.record` copies entries onto a plain object and loses `__proto__`
       // before any key validator sees it, so an operator-written entry would
       // vanish without a word. Refused explicitly instead.
-      expect(parse(`{${JSON.stringify(name)}:[${JSON.stringify(P256_JWK)}]}`).success).toBe(false);
+      expect(
+        parse(`{${JSON.stringify(name)}:[${JSON.stringify(P256_JWK)}]}`).success
+      ).toBe(false);
     }
   );
 
   it('rejects more keys for one issuer than the cap allows', () => {
-    const jwks = Array.from({ length: 17 }, (_value, index) => ({ ...P256_JWK, kid: `k${index}` }));
-    expect(parse(JSON.stringify({ 'https://issuer.example': jwks })).success).toBe(false);
+    const jwks = Array.from({ length: 17 }, (_value, index) => ({
+      ...P256_JWK,
+      kid: `k${index}`,
+    }));
+    expect(
+      parse(JSON.stringify({ 'https://issuer.example': jwks })).success
+    ).toBe(false);
   });
 });
 
@@ -122,7 +142,9 @@ describe('OID4VP_ISSUER_JWKS — accepted shapes (#234)', () => {
     );
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.OID4VP_ISSUER_JWKS['https://issuer.example']).toHaveLength(2);
+    expect(
+      result.data.OID4VP_ISSUER_JWKS['https://issuer.example']
+    ).toHaveLength(2);
   });
 
   it('accepts several issuers, and keeps their key sets separate', () => {
@@ -145,8 +167,11 @@ describe('OID4VP_ISSUER_JWKS — accepted shapes (#234)', () => {
     // schema that enumerated key types would make adding one a config change in
     // two libraries.
     expect(
-      parse(JSON.stringify({ 'https://issuer.example': [{ kty: 'OKP', crv: 'Ed25519', x: 'a' }] }))
-        .success
+      parse(
+        JSON.stringify({
+          'https://issuer.example': [{ kty: 'OKP', crv: 'Ed25519', x: 'a' }],
+        })
+      ).success
     ).toBe(true);
   });
 });

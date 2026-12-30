@@ -65,7 +65,11 @@ export function AdminEnrolmentPage() {
           data-enrolment-start=""
           hidden
         >
-          <input type="hidden" name={ADMIN_ENROLMENT_TOKEN_MEMBER} defaultValue="" />
+          <input
+            type="hidden"
+            name={ADMIN_ENROLMENT_TOKEN_MEMBER}
+            defaultValue=""
+          />
           <Button type="submit" className="w-full">
             {t('ceremony.admin-enrolment.continue')}
           </Button>

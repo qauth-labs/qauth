@@ -161,7 +161,11 @@ export const LEGACY_EVENT_MAP: readonly LegacyEventMapping[] = [
     type: 'urn:qauth:event:token.request_failed:v1-rc.0',
     source: 'audit',
   },
-  { event: 'oauth.revoke.success', type: 'urn:qauth:event:token.revoked:v1-rc.0', source: 'audit' },
+  {
+    event: 'oauth.revoke.success',
+    type: 'urn:qauth:event:token.revoked:v1-rc.0',
+    source: 'audit',
+  },
   {
     event: 'oauth.revoke.failure',
     type: 'urn:qauth:event:token.revocation_failed:v1-rc.0',
@@ -226,8 +230,16 @@ export const LEGACY_EVENT_MAP: readonly LegacyEventMapping[] = [
     type: 'urn:qauth:event:client.suspension_lifted:v1-rc.0',
     source: 'audit',
   },
-  { event: 'api_key.created', type: 'urn:qauth:event:api_key.created:v1-rc.0', source: 'audit' },
-  { event: 'api_key.revoked', type: 'urn:qauth:event:api_key.revoked:v1-rc.0', source: 'audit' },
+  {
+    event: 'api_key.created',
+    type: 'urn:qauth:event:api_key.created:v1-rc.0',
+    source: 'audit',
+  },
+  {
+    event: 'api_key.revoked',
+    type: 'urn:qauth:event:api_key.revoked:v1-rc.0',
+    source: 'audit',
+  },
 
   // Wallet federation.
   {
@@ -258,6 +270,8 @@ const BY_EVENT: ReadonlyMap<string, LegacyEventMapping> = new Map(
 );
 
 /** The mapping of one old event name, or `undefined` when the name is unknown. */
-export function legacyEventMapping(event: string): LegacyEventMapping | undefined {
+export function legacyEventMapping(
+  event: string
+): LegacyEventMapping | undefined {
   return BY_EVENT.get(event);
 }

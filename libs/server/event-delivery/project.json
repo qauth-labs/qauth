@@ -14,7 +14,13 @@
           "fields": ["compilerOptions"]
         },
         {
-          "externalDependencies": ["vitest", "oxlint", "@nx/js", "nx", "typescript"]
+          "externalDependencies": [
+            "vitest",
+            "oxlint",
+            "@nx/js",
+            "nx",
+            "typescript"
+          ]
         },
         {
           "env": "CI"

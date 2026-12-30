@@ -103,7 +103,10 @@ export interface MlDsaBackendReport {
 const SETTING_VARIABLE = 'ML_DSA_BACKEND';
 
 let report: MlDsaBackendReport | undefined;
-const signatures: Record<MlDsaBackendName, number> = { native: 0, typescript: 0 };
+const signatures: Record<MlDsaBackendName, number> = {
+  native: 0,
+  typescript: 0,
+};
 
 /**
  * The backend as the registry hands it out: every call goes to `backend`, and
@@ -111,7 +114,10 @@ const signatures: Record<MlDsaBackendName, number> = { native: 0, typescript: 0 
  * (#248 F2: a key carries the tag of the backend that made it), so nothing
  * that reads a key can tell the wrapper from the backend.
  */
-function countingBackend(backend: SignatureBackend, name: MlDsaBackendName): SignatureBackend {
+function countingBackend(
+  backend: SignatureBackend,
+  name: MlDsaBackendName
+): SignatureBackend {
   return Object.freeze({
     algorithm: backend.algorithm,
     generateKeyPair: (options) => backend.generateKeyPair(options),
@@ -120,9 +126,11 @@ function countingBackend(backend: SignatureBackend, name: MlDsaBackendName): Sig
       signatures[name] += 1;
       return signature;
     },
-    verify: (publicKey, message, signature) => backend.verify(publicKey, message, signature),
+    verify: (publicKey, message, signature) =>
+      backend.verify(publicKey, message, signature),
     exportKey: (key) => backend.exportKey(key),
-    importKey: (encoded, kind, options) => backend.importKey(encoded, kind, options),
+    importKey: (encoded, kind, options) =>
+      backend.importKey(encoded, kind, options),
   } satisfies SignatureBackend);
 }
 
@@ -141,11 +149,14 @@ function countingBackend(backend: SignatureBackend, name: MlDsaBackendName): Sig
  *   when this process signs ML-DSA-65, no binding is installed and
  *   ML_DSA_BACKEND is not `typescript`
  */
-export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackendName {
+export function bootMlDsaBackend(
+  options: MlDsaBackendBootOptions
+): MlDsaBackendName {
   const status = options.status ?? nativeAddonStatus();
   const register = options.register ?? registerSignatureBackend;
   // The parameter sets the operator enabled, each served by the same choice.
-  const algorithms = options.enabledSignatureAlgorithms.filter(isMlDsaAlgorithm);
+  const algorithms =
+    options.enabledSignatureAlgorithms.filter(isMlDsaAlgorithm);
   const mlDsaEnabled = algorithms.length > 0;
   const signs = options.holdsSigner && mlDsaEnabled;
 
@@ -162,7 +173,11 @@ export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackend
       for (const algorithm of ML_DSA_ALGORITHMS) {
         register(countingBackend(NATIVE_ML_DSA_BACKENDS[algorithm], 'native'));
       }
-      report = Object.freeze({ backend: 'native', integrity: status.integrity, signs });
+      report = Object.freeze({
+        backend: 'native',
+        integrity: status.integrity,
+        signs,
+      });
       options.log.info(
         {
           mlDsaBackend: 'native',
@@ -203,9 +218,19 @@ export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackend
           )
         );
       }
-      report = Object.freeze({ backend: 'typescript', integrity: 'none', signs });
+      report = Object.freeze({
+        backend: 'typescript',
+        integrity: 'none',
+        signs,
+      });
       options.log.info(
-        { mlDsaBackend: 'typescript', lookedFor: status.expected, mlDsaEnabled, algorithms, signs },
+        {
+          mlDsaBackend: 'typescript',
+          lookedFor: status.expected,
+          mlDsaEnabled,
+          algorithms,
+          signs,
+        },
         'ML-DSA-65 backend: typescript'
       );
       if (signs) {

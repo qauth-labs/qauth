@@ -19,7 +19,8 @@ import { relative } from 'node:path';
 
 import type { RealmPolicySettingsFile } from '@qauth-labs/shared-admin-settings';
 import { sourceFiles } from '@qauth-labs/ui/i18n/testing';
-import * as ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 /** The components a screen renders a setting with: their `path` names it. */
 const SETTING_COMPONENTS = new Set(['RealmSettingRow']);
@@ -71,7 +72,11 @@ const BARE_COMPONENTS = new Set(['SettingRow']);
  */
 function trackedNames(source: ts.SourceFile): Map<string, string> {
   const names = new Map<string, string>();
-  for (const name of [...SETTING_COMPONENTS, ...SETTING_FUNCTIONS, ...BARE_COMPONENTS]) {
+  for (const name of [
+    ...SETTING_COMPONENTS,
+    ...SETTING_FUNCTIONS,
+    ...BARE_COMPONENTS,
+  ]) {
     names.set(name, name);
   }
   for (const statement of source.statements) {
@@ -88,7 +93,10 @@ function trackedNames(source: ts.SourceFile): Map<string, string> {
 }
 
 /** What a JSX tag or a callee names, through an alias or a namespace (`settings.RealmSettingRow`). */
-function trackedName(expression: ts.Node, names: ReadonlyMap<string, string>): string | undefined {
+function trackedName(
+  expression: ts.Node,
+  names: ReadonlyMap<string, string>
+): string | undefined {
   if (ts.isIdentifier(expression)) return names.get(expression.text);
   if (ts.isPropertyAccessExpression(expression)) {
     const name = expression.name.text;
@@ -99,7 +107,10 @@ function trackedName(expression: ts.Node, names: ReadonlyMap<string, string>): s
 
 function literalOf(expression: ts.Expression | undefined): string | undefined {
   if (expression === undefined) return undefined;
-  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
+  if (
+    ts.isStringLiteral(expression) ||
+    ts.isNoSubstitutionTemplateLiteral(expression)
+  ) {
     return expression.text;
   }
   return undefined;
@@ -119,14 +130,12 @@ export function extractRenderedSettings(
   const paths: SettingUse[] = [];
   const dynamic: SettingUse[] = [];
   const bare: SettingUse[] = [];
+  using compiler = new API();
   for (const file of directories.flatMap(sourceFiles)) {
-    const source = ts.createSourceFile(
+    const source = compiler.createSourceFile(
       file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-    );
+      readFileSync(file, 'utf8')
+    ).sourceFile;
     const names = trackedNames(source);
     const isGlue = glue.includes(relative(root, file));
     const at = (node: ts.Node) =>
@@ -145,7 +154,8 @@ export function extractRenderedSettings(
           const tag = node.tagName.getText(source);
           const attribute = node.attributes.properties.find(
             (property): property is ts.JsxAttribute =>
-              ts.isJsxAttribute(property) && property.name.getText(source) === 'path'
+              ts.isJsxAttribute(property) &&
+              property.name.getText(source) === 'path'
           );
           const initializer = attribute?.initializer;
           if (node.attributes.properties.some(ts.isJsxSpreadAttribute)) {
@@ -156,7 +166,11 @@ export function extractRenderedSettings(
           } else if (ts.isStringLiteral(initializer)) {
             record(initializer, initializer.text, initializer.getText(source));
           } else if (ts.isJsxExpression(initializer)) {
-            record(initializer, literalOf(initializer.expression), initializer.getText(source));
+            record(
+              initializer,
+              literalOf(initializer.expression),
+              initializer.getText(source)
+            );
           } else {
             record(initializer, undefined, initializer.getText(source));
           }
@@ -167,10 +181,14 @@ export function extractRenderedSettings(
         if (name !== undefined && SETTING_FUNCTIONS.has(name)) {
           const [first] = node.arguments;
           // The definition's own parameter is no use: only calls name a setting.
-          record(node, literalOf(first), first?.getText(source) ?? node.getText(source));
+          record(
+            node,
+            literalOf(first),
+            first?.getText(source) ?? node.getText(source)
+          );
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(source);
   }
@@ -185,10 +203,17 @@ export function settingProblems(setting: {
 }): string[] {
   const problems: string[] = [];
   if (!isOneSentence(setting.summary)) {
-    problems.push(`${setting.path}: the metadata gives it no one-sentence explanation`);
+    problems.push(
+      `${setting.path}: the metadata gives it no one-sentence explanation`
+    );
   }
-  if (typeof setting.docs !== 'string' || !DOCS_LINK_PATTERN.test(setting.docs)) {
-    problems.push(`${setting.path}: the metadata gives it no https://docs.qauth.dev/ link`);
+  if (
+    typeof setting.docs !== 'string' ||
+    !DOCS_LINK_PATTERN.test(setting.docs)
+  ) {
+    problems.push(
+      `${setting.path}: the metadata gives it no https://docs.qauth.dev/ link`
+    );
   }
   return problems;
 }
@@ -202,7 +227,9 @@ export function checkRenderedSettings(
   extraction: SettingExtraction,
   metadata: Pick<RealmPolicySettingsFile, 'settings'>
 ): string[] {
-  const byPath = new Map(metadata.settings.map((setting) => [setting.path, setting]));
+  const byPath = new Map(
+    metadata.settings.map((setting) => [setting.path, setting])
+  );
   const problems: string[] = [];
   for (const use of extraction.paths) {
     const setting = byPath.get(use.path);
@@ -210,13 +237,19 @@ export function checkRenderedSettings(
       problems.push(`${use.at}: ${use.path} is not a setting of the metadata`);
       continue;
     }
-    problems.push(...settingProblems(setting).map((problem) => `${use.at}: ${problem}`));
+    problems.push(
+      ...settingProblems(setting).map((problem) => `${use.at}: ${problem}`)
+    );
   }
   for (const use of extraction.dynamic) {
-    problems.push(`${use.at}: name the setting with a literal path, not ${use.path}`);
+    problems.push(
+      `${use.at}: name the setting with a literal path, not ${use.path}`
+    );
   }
   for (const use of extraction.bare) {
-    problems.push(`${use.at}: render a realm policy setting with RealmSettingRow, not ${use.path}`);
+    problems.push(
+      `${use.at}: render a realm policy setting with RealmSettingRow, not ${use.path}`
+    );
   }
   return problems;
 }

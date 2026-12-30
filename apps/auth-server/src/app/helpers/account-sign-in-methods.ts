@@ -22,7 +22,9 @@ import { type AccountFactor, requiredFactorOf } from './strongest-factor';
 
 /** One credential row of an account, as the repository returns it. */
 export type AccountCredentialRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['userCredentials']['findAllByUserId']>
+  ReturnType<
+    FastifyInstance['repositories']['userCredentials']['findAllByUserId']
+  >
 >[number];
 
 /** One passkey of the account, as the page shows it. */
@@ -107,7 +109,10 @@ export function passkeysOf(
       const passkey = passkeyOf(row, now);
       return passkey === undefined ? [] : [passkey];
     })
-    .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    .sort(
+      (a, b) =>
+        b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+    );
 }
 
 /** The time a password credential records it was set, when it records one. */
@@ -122,9 +127,9 @@ export async function accountCredentials(
   realmId: string,
   userId: string
 ): Promise<AccountCredentialRow[]> {
-  return (await fastify.repositories.userCredentials.findAllByUserId(userId)).filter(
-    (credential) => credential.realmId === realmId
-  );
+  return (
+    await fastify.repositories.userCredentials.findAllByUserId(userId)
+  ).filter((credential) => credential.realmId === realmId);
 }
 
 /**
@@ -139,10 +144,17 @@ export async function signInMethodsOf(
   credentials: readonly AccountCredentialRow[],
   now: number
 ): Promise<AccountSignInMethods> {
-  const password = credentials.find((row) => row.providerType === PASSWORD_PROVIDER_TYPE);
+  const password = credentials.find(
+    (row) => row.providerType === PASSWORD_PROVIDER_TYPE
+  );
   const passkeys = passkeysOf(credentials, now);
-  const totp = credentials.find((row) => row.providerType === TOTP_PROVIDER_TYPE);
-  const recovery = await fastify.repositories.userRecoveryCodes.status(realmId, userId);
+  const totp = credentials.find(
+    (row) => row.providerType === TOTP_PROVIDER_TYPE
+  );
+  const recovery = await fastify.repositories.userRecoveryCodes.status(
+    realmId,
+    userId
+  );
   return {
     password:
       password === undefined
@@ -162,9 +174,12 @@ export async function signInMethodsOf(
     recoveryCodes: { issued: recovery.issued, unused: recovery.unused },
     linkedCount: credentials.filter(
       (row) =>
-        row.providerType === WALLET_PROVIDER_TYPE || isUpstreamCredentialData(row.credentialData)
+        row.providerType === WALLET_PROVIDER_TYPE ||
+        isUpstreamCredentialData(row.credentialData)
     ).length,
-    walletCount: credentials.filter((row) => row.providerType === WALLET_PROVIDER_TYPE).length,
+    walletCount: credentials.filter(
+      (row) => row.providerType === WALLET_PROVIDER_TYPE
+    ).length,
     requiredFactor: requiredFactorOf(credentials, realmId, now),
   };
 }

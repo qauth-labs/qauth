@@ -37,7 +37,10 @@ export const PAGE_CURSOR_MAX_LENGTH = 512;
 export const pageQuerySchema = z.object({
   limit: z
     .preprocess(
-      (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value),
+      (value) =>
+        typeof value === 'string' && /^\d+$/.test(value)
+          ? Number(value)
+          : value,
       z.number().int().min(1).max(PAGE_LIMIT_MAX)
     )
     .prefault(PAGE_LIMIT_DEFAULT),

@@ -35,16 +35,30 @@ samples:
   reason: denied
   errorCode: conflict
 
+# Cancel and Escape give the focus back to the button that opened the dialog, whichever of the five it is; a confirm
+# gives it to the review.
 focus:
+  tabShown:
+    [removePasskey, removeTotp, unlinkAccount, removeCodes, unlinkSubject]
+  reviewing: reviewHeading
   removed: doneNotice
 
 nodes:
   accountPage:
     type: page
     component: Page
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
   # The way back to the list.
   backLink:
     type: action
@@ -53,8 +67,17 @@ nodes:
     name: { key: UserCredentialRemove.back }
     text: { key: UserCredentialRemove.back }
     emits: NAVIGATE
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
   # The tabs: links that load the page again, the current one marked aria-current="page".
   tabOverview:
     type: action
@@ -63,8 +86,17 @@ nodes:
     name: { key: UserCredentialRemove.tabOverview }
     text: { key: UserCredentialRemove.tabOverview }
     emits: NAVIGATE
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
   tabCredentials:
     type: action
     component: LinkButton
@@ -72,8 +104,17 @@ nodes:
     name: { key: UserCredentialRemove.tabCredentials }
     text: { key: UserCredentialRemove.tabCredentials }
     emits: NAVIGATE
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
   # What the removal before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -92,7 +133,7 @@ nodes:
           ],
       }
     in: [removed]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
   serviceAccountNotice:
     type: status
     component: Status
@@ -101,7 +142,7 @@ nodes:
     text: { key: UserCredentialRemove.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:353
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
   # The page holds no version of the account: it changes nothing.
   staleNotice:
     type: alert
@@ -111,7 +152,7 @@ nodes:
     text: { key: UserCredentialRemove.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:363
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:417
 
   # The sign-in methods.
   methodsHeading:
@@ -119,29 +160,49 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserCredentialRemove.methodsHeading }
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:388
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/components/user-credentials.tsx:409
   methodsBody:
     type: text
     component: Text
     text: { key: UserCredentialRemove.methodsBody }
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:390
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/components/user-credentials.tsx:411
   # Disabled while a review is open, and while the page holds no current version.
+  # The page loaded again after a removal draws the buttons of what is left (`removed`).
   removePasskey:
     type: action
     component: Button
     role: button
     intent: destructive
-    name: { key: UserCredentialRemove.removePasskeyLabel, params: { time: time } }
+    name:
+      { key: UserCredentialRemove.removePasskeyLabel, params: { time: time } }
     text: { key: UserCredentialRemove.remove }
     emits: REMOVE_PASSKEY
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:422
+    source: apps/admin-console/src/components/user-credentials.tsx:454
   removeTotp:
     type: action
     component: Button
@@ -151,23 +212,24 @@ nodes:
     text: { key: UserCredentialRemove.remove }
     emits: REMOVE_TOTP
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:422
+    source: apps/admin-console/src/components/user-credentials.tsx:454
   unlinkAccount:
     type: action
     component: Button
     role: button
     intent: destructive
-    name: { key: UserCredentialRemove.unlinkLinkedLabel, params: { label: label } }
+    name:
+      { key: UserCredentialRemove.unlinkLinkedLabel, params: { label: label } }
     text: { key: UserCredentialRemove.unlink }
     emits: UNLINK_ACCOUNT
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:422
+    source: apps/admin-console/src/components/user-credentials.tsx:454
 
   # The recovery codes.
   codesHeading:
@@ -175,8 +237,17 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserCredentialRemove.codesHeading }
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:443
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/components/user-credentials.tsx:478
   removeCodes:
     type: action
     component: Button
@@ -186,10 +257,10 @@ nodes:
     text: { key: UserCredentialRemove.removeCodes }
     emits: REMOVE_CODES
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:457
+    source: apps/admin-console/src/components/user-credentials.tsx:492
 
   # The enterprise subjects.
   subjectsHeading:
@@ -197,22 +268,34 @@ nodes:
     component: Heading
     role: heading
     text: { key: UserCredentialRemove.subjectsHeading }
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:498
+    in:
+      [
+        tabShown,
+        confirming,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        removed,
+      ]
+    source: apps/admin-console/src/components/user-credentials.tsx:536
   unlinkSubject:
     type: action
     component: Button
     role: button
     intent: destructive
     name:
-      { key: UserCredentialRemove.unlinkSubjectLabel, params: { subject: subject, issuer: issuer } }
+      {
+        key: UserCredentialRemove.unlinkSubjectLabel,
+        params: { subject: subject, issuer: issuer },
+      }
     text: { key: UserCredentialRemove.unlink }
     emits: UNLINK_SUBJECT
     when: "kind == 'person'"
-    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:520
+    source: apps/admin-console/src/components/user-credentials.tsx:558
 
   # The confirmation.
   confirmDialog:
@@ -221,7 +304,7 @@ nodes:
     role: alertdialog
     name: { labelledBy: confirmTitle }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:951
+    source: apps/admin-console/src/components/user-credentials.tsx:1041
   confirmTitle:
     type: text
     component: Heading
@@ -238,7 +321,7 @@ nodes:
           ],
       }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:953
+    source: apps/admin-console/src/components/user-credentials.tsx:1043
   confirmBody:
     type: text
     component: Text
@@ -254,7 +337,7 @@ nodes:
           ],
       }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:966
+    source: apps/admin-console/src/components/user-credentials.tsx:1056
   cancelButton:
     type: action
     component: Button
@@ -264,7 +347,7 @@ nodes:
     text: { key: UserCredentialRemove.cancel }
     emits: CANCEL
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:957
+    source: apps/admin-console/src/components/user-credentials.tsx:1047
   confirmButton:
     type: action
     component: Button
@@ -275,7 +358,7 @@ nodes:
     text: { oneOf: [UserCredentialRemove.remove, UserCredentialRemove.unlink] }
     emits: CONFIRM
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:960
+    source: apps/admin-console/src/components/user-credentials.tsx:1050
 
   # The review: what the removal does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -294,7 +377,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
@@ -310,14 +393,14 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:375
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserCredentialRemove.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -328,7 +411,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -339,7 +422,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why the removal did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -357,7 +440,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -366,7 +449,7 @@ nodes:
     tone: warning
     text: { key: UserCredentialRemove.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
   reloadLink:
     type: action
     component: LinkButton
@@ -375,12 +458,10 @@ nodes:
     text: { key: UserCredentialRemove.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [confirmDialog, opener] }
 
 rules:
   - id: confirmed-before-reviewed

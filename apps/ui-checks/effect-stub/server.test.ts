@@ -11,7 +11,10 @@ import { type EffectStub, startEffectStub } from './server.ts';
 
 /** The effect stub (#566): an action's three modes, what releases a held one, and what is not an action. */
 
-const FIXTURE_DOMAIN = join(import.meta.dirname, '../fixtures/replay/graphs/domain');
+const FIXTURE_DOMAIN = join(
+  import.meta.dirname,
+  '../fixtures/replay/graphs/domain'
+);
 const CONSENT = '/account/consents/0199fa10-5c6d-7e8f-9a0b-1c2d3e4f5a6b';
 const EXAMPLE = {
   id: '0199fa10-5c6d-7e8f-9a0b-1c2d3e4f5a6b',
@@ -34,11 +37,14 @@ async function start(options: { domains?: Domain[]; upstream?: string } = {}) {
 }
 
 const read = (stub: EffectStub) => fetch(new URL(CONSENT, stub.origin));
-const revoke = (stub: EffectStub) => fetch(new URL(CONSENT, stub.origin), { method: 'DELETE' });
+const revoke = (stub: EffectStub) =>
+  fetch(new URL(CONSENT, stub.origin), { method: 'DELETE' });
 
 /** Whether a request is still unanswered a moment after it was sent. */
 async function waits(answer: Promise<Response>): Promise<boolean> {
-  const later = new Promise<'later'>((resolve) => setTimeout(() => resolve('later'), 100));
+  const later = new Promise<'later'>((resolve) =>
+    setTimeout(() => resolve('later'), 100)
+  );
   return (await Promise.race([answer, later])) === 'later';
 }
 
@@ -66,7 +72,9 @@ describe('an action of the domain', () => {
     stub.set('Consent.revoke', { mode: 'fail', code: 'not_found' });
     const refused = await revoke(stub);
     expect(refused.status).toBe(404);
-    expect(refused.headers.get('content-type')).toBe('application/problem+json');
+    expect(refused.headers.get('content-type')).toBe(
+      'application/problem+json'
+    );
     expect(await refused.json()).toMatchObject({
       type: 'https://docs.qauth.dev/reference/problem-types/#not-found',
       status: 404,
@@ -102,7 +110,9 @@ describe('an action of the domain', () => {
   });
 
   it('refuses to release what is not held', async () => {
-    await expect(stub.release({ mode: 'ok' })).rejects.toThrow('no request is held');
+    await expect(stub.release({ mode: 'ok' })).rejects.toThrow(
+      'no request is held'
+    );
   });
 
   it('answers what is held when the mode changes, and drops it when it is held anew', async () => {
@@ -117,14 +127,18 @@ describe('an action of the domain', () => {
     await waits(dropped);
     stub.set('Consent.revoke', { mode: 'hold' });
     await expect(dropped).rejects.toThrow();
-    await expect(stub.release({ mode: 'ok' })).rejects.toThrow('no request is held');
+    await expect(stub.release({ mode: 'ok' })).rejects.toThrow(
+      'no request is held'
+    );
   });
 
   it('refuses an action and a refusal the domain does not have, naming those it has', () => {
     expect(() => stub.set('Consent.forget', { mode: 'hold' })).toThrow(
       'no action with a route is named Consent.forget; there are: Consent.read, Consent.revoke'
     );
-    expect(() => stub.set('Consent.revoke', { mode: 'fail', code: 'gone' })).toThrow(
+    expect(() =>
+      stub.set('Consent.revoke', { mode: 'fail', code: 'gone' })
+    ).toThrow(
       'Consent.revoke does not refuse with gone; it can fail with: not_found, 5xx'
     );
   });
@@ -140,8 +154,12 @@ describe('what the domain does not say', () => {
             responses: { 200: { content: { 'application/json': { schema } } } },
           },
         },
-        '/notes/{id}': { get: { operationId: 'Note.read', responses: { 204: {} } } },
-        '/notes/count': { get: { operationId: 'Note.count', responses: { 202: {} } } },
+        '/notes/{id}': {
+          get: { operationId: 'Note.read', responses: { 204: {} } },
+        },
+        '/notes/count': {
+          get: { operationId: 'Note.count', responses: { 202: {} } },
+        },
       },
       components: { schemas: { Note: { examples: [{ id: 'n1' }] }, Tag: {} } },
     });
@@ -166,12 +184,16 @@ describe('what the domain does not say', () => {
 
   it('takes a path written out before one with a parameter', async () => {
     const stub = await start({ domains: [answering(note)] });
-    expect((await fetch(new URL('/notes/count?of=all', stub.origin))).status).toBe(202);
+    expect(
+      (await fetch(new URL('/notes/count?of=all', stub.origin))).status
+    ).toBe(202);
     expect((await fetch(new URL('/notes/n1', stub.origin))).status).toBe(204);
   });
 
   it('refuses two domains with an action of one name', async () => {
-    await expect(start({ domains: [domain, domain] })).rejects.toThrow('two domains have Consent.');
+    await expect(start({ domains: [domain, domain] })).rejects.toThrow(
+      'two domains have Consent.'
+    );
   });
 });
 
@@ -180,7 +202,9 @@ describe('a request no action answers', () => {
     const stub = await start();
     const answer = await fetch(new URL('/jwks', stub.origin));
     expect(answer.status).toBe(404);
-    expect(await answer.json()).toMatchObject({ detail: 'no action answers GET /jwks' });
+    expect(await answer.json()).toMatchObject({
+      detail: 'no action answers GET /jwks',
+    });
   });
 
   it('goes to the upstream, whole, where there is one', async () => {
@@ -219,21 +243,32 @@ describe('a request no action answers', () => {
 
 describe('the control command, as a binding runs it', () => {
   async function control(stub: EffectStub, ...args: string[]) {
-    const child = spawn(process.execPath, [join(import.meta.dirname, 'control.ts'), ...args], {
-      env: { ...process.env, EFFECT_STUB_URL: stub.origin },
-    });
+    const child = spawn(
+      process.execPath,
+      [join(import.meta.dirname, 'control.ts'), ...args],
+      {
+        env: { ...process.env, EFFECT_STUB_URL: stub.origin },
+      }
+    );
     let stderr = '';
-    child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr += text));
+    child.stderr
+      .setEncoding('utf8')
+      .on('data', (text: string) => (stderr += text));
     const [code] = (await once(child, 'close')) as [number];
     return { code, stderr };
   }
 
   it('holds, releases and fails an action', async () => {
     const stub = await start();
-    expect(await control(stub, 'hold', 'Consent.revoke')).toEqual({ code: 0, stderr: '' });
+    expect(await control(stub, 'hold', 'Consent.revoke')).toEqual({
+      code: 0,
+      stderr: '',
+    });
     const held = revoke(stub);
     expect(await waits(held)).toBe(true);
-    expect((await control(stub, 'release', '--fail', 'not_found')).code).toBe(0);
+    expect((await control(stub, 'release', '--fail', 'not_found')).code).toBe(
+      0
+    );
     expect((await held).status).toBe(404);
     expect((await control(stub, 'fail', 'Consent.revoke')).code).toBe(0);
     expect((await revoke(stub)).status).toBe(500);

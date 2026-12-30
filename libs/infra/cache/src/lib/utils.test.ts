@@ -111,11 +111,15 @@ describe('cache deserialization validation (F-11)', () => {
       const utils = createCacheUtils(client, logger);
       const fallback = vi.fn(async () => ({ a: 42 }));
 
-      await expect(utils.getOrSetCache('k', fallback, 60, schema)).resolves.toEqual({ a: 42 });
+      await expect(
+        utils.getOrSetCache('k', fallback, 60, schema)
+      ).resolves.toEqual({ a: 42 });
       expect(fallback).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledTimes(1);
       // The recomputed value should have been written back to the cache.
-      expect(store.get(`${KEY_PREFIXES.CACHE}k`)).toBe(JSON.stringify({ a: 42 }));
+      expect(store.get(`${KEY_PREFIXES.CACHE}k`)).toBe(
+        JSON.stringify({ a: 42 })
+      );
     });
   });
 
@@ -140,14 +144,18 @@ describe('cache deserialization validation (F-11)', () => {
       });
       const utils = createUserUtils(client, logger);
 
-      await expect(utils.getUserData('u', schema)).resolves.toEqual({ email: 'a@b.com' });
+      await expect(utils.getUserData('u', schema)).resolves.toEqual({
+        email: 'a@b.com',
+      });
       expect(logger.warn).not.toHaveBeenCalled();
     });
   });
 
   describe('takeValue (GETDEL)', () => {
     it('returns the value once and deletes the key in the same command', async () => {
-      const { client, store } = createFakeClient({ k: JSON.stringify({ a: 1 }) });
+      const { client, store } = createFakeClient({
+        k: JSON.stringify({ a: 1 }),
+      });
 
       await expect(takeValue(client, 'k', logger)).resolves.toEqual({ a: 1 });
       expect(store.has('k')).toBe(false);
@@ -160,7 +168,9 @@ describe('cache deserialization validation (F-11)', () => {
 
     it('consumes a value that fails validation, and reads it as a miss', async () => {
       const schema = z.object({ a: z.number() });
-      const { client, store } = createFakeClient({ k: JSON.stringify({ a: 'bad' }) });
+      const { client, store } = createFakeClient({
+        k: JSON.stringify({ a: 'bad' }),
+      });
 
       await expect(takeValue(client, 'k', logger, schema)).resolves.toBeNull();
       expect(store.has('k')).toBe(false);
@@ -184,7 +194,9 @@ describe('cache deserialization validation (F-11)', () => {
       const sessions = createSessionUtils(client, logger);
       const cache = createCacheUtils(client, logger);
 
-      await expect(sessions.takeSession('s', z.object({ userId: z.string() }))).resolves.toEqual({
+      await expect(
+        sessions.takeSession('s', z.object({ userId: z.string() }))
+      ).resolves.toEqual({
         userId: 'u1',
       });
       await expect(sessions.takeSession('s')).resolves.toBeNull();

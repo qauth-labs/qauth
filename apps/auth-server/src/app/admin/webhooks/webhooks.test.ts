@@ -5,11 +5,19 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import type { AdminRateLimitCheck } from '../pipeline';
-import { changeLines, fitsApprovalLine, settingsLines, urlLines } from './approval-lines';
+import {
+  changeLines,
+  fitsApprovalLine,
+  settingsLines,
+  urlLines,
+} from './approval-lines';
 import {
   applyWebhookPatch,
   assertWebhookDestination,
@@ -54,7 +62,9 @@ const USER_REGISTERED = 'urn:qauth:event:user.registered:v1-rc.0';
 const CHANGE_APPLIED = 'urn:qauth:event:admin.change_applied:v1-rc.0';
 
 /** A stored subscription, as the repository returns it. */
-function row(overrides: Partial<WebhookSubscriptionRecord> = {}): WebhookSubscriptionRecord {
+function row(
+  overrides: Partial<WebhookSubscriptionRecord> = {}
+): WebhookSubscriptionRecord {
   return {
     id: SUBSCRIPTION,
     realmId: REALM,
@@ -134,15 +144,29 @@ describe('the webhook operations in the registry (#537)', () => {
       ['webhooks.create', 'security', ['token-content'], ['webhooks.security']],
       ['webhooks.update', 'security', ['token-content'], ['webhooks.security']],
       ['webhooks.delete', 'security', ['token-content'], ['webhooks.security']],
-      ['webhooks.rotateSecret', 'security', ['token-content'], ['webhooks.security']],
+      [
+        'webhooks.rotateSecret',
+        'security',
+        ['token-content'],
+        ['webhooks.security'],
+      ],
       ['webhooks.test', 'security', ['token-content'], ['webhooks.security']],
       // The delivery history (#538): its read, and a redelivery, which sends
       // an event to the destination as a test event does.
       ['webhooks.deliveries.list', 'read', [], ['webhooks.read']],
-      ['webhooks.deliveries.redeliver', 'security', ['token-content'], ['webhooks.security']],
+      [
+        'webhooks.deliveries.redeliver',
+        'security',
+        ['token-content'],
+        ['webhooks.security'],
+      ],
     ]);
-    expect(OPERATION_REGISTRY.permissions.get('webhooks.read')?.class).toBe('read');
-    expect(OPERATION_REGISTRY.permissions.get('webhooks.security')?.class).toBe('security');
+    expect(OPERATION_REGISTRY.permissions.get('webhooks.read')?.class).toBe(
+      'read'
+    );
+    expect(OPERATION_REGISTRY.permissions.get('webhooks.security')?.class).toBe(
+      'security'
+    );
   });
 
   it('takes the reserved ids, none classifying: every request needs its declaration', () => {
@@ -153,7 +177,9 @@ describe('the webhook operations in the registry (#537)', () => {
       'webhooks.rotateSecret',
       'webhooks.test',
     ]) {
-      const entry = RESERVED_OPERATIONS.find((candidate) => candidate.id === id);
+      const entry = RESERVED_OPERATIONS.find(
+        (candidate) => candidate.id === id
+      );
       expect(entry, id).toMatchObject({ effects: ['token-content'] });
       expect(entry?.requestDependent, id).toBeUndefined();
       expect(entry?.source, id).toContain('#537');
@@ -173,8 +199,12 @@ describe('the webhook operations in the registry (#537)', () => {
   it('gives the permissions to the built-in roles that hold the client ones', () => {
     for (const role of Object.values(BUILT_IN_ROLES)) {
       const held = new Set(role.permissionIds);
-      expect(held.has('webhooks.read'), role.name).toBe(held.has('clients.read'));
-      expect(held.has('webhooks.security'), role.name).toBe(held.has('clients.security'));
+      expect(held.has('webhooks.read'), role.name).toBe(
+        held.has('clients.read')
+      );
+      expect(held.has('webhooks.security'), role.name).toBe(
+        held.has('clients.security')
+      );
     }
   });
 
@@ -201,7 +231,9 @@ describe('the webhook operations in the registry (#537)', () => {
 
 describe('the webhook subscription representation (#537)', () => {
   it('shows the destination, the events, the state, the failures and the version, and no secret', () => {
-    const shown = subscription({ previousSecretExpiresAt: Date.UTC(2026, 10, 4) });
+    const shown = subscription({
+      previousSecretExpiresAt: Date.UTC(2026, 10, 4),
+    });
     expect(shown).toEqual({
       id: SUBSCRIPTION,
       url: URL_A,
@@ -211,7 +243,11 @@ describe('the webhook subscription representation (#537)', () => {
       enabled: true,
       disabledReason: null,
       previousSecretExpiresAt: '2026-11-04T00:00:00.000Z',
-      failures: { consecutive: 0, total: 4, lastFailureAt: '2026-11-03T00:00:00.000Z' },
+      failures: {
+        consecutive: 0,
+        total: 4,
+        lastFailureAt: '2026-11-03T00:00:00.000Z',
+      },
       createdBy: ADMIN,
       version: 3,
       createdAt: '2026-11-01T00:00:00.000Z',
@@ -219,15 +255,20 @@ describe('the webhook subscription representation (#537)', () => {
     });
     expect(adminWebhookSubscriptionSchema.parse(shown)).toEqual(shown);
     expect(JSON.stringify(shown)).not.toContain('whk-2026-11-01');
-    expect(Object.keys(adminWebhookSubscriptionSchema.shape)).not.toContain('secret');
+    expect(Object.keys(adminWebhookSubscriptionSchema.shape)).not.toContain(
+      'secret'
+    );
   });
 
   it('shows all for every type, and the reason only while disabled', () => {
     expect(subscription({ eventTypes: null }).eventTypes).toBe('all');
     expect(
-      subscription({ enabled: false, disabledReason: 'delivery_failures' }).disabledReason
+      subscription({ enabled: false, disabledReason: 'delivery_failures' })
+        .disabledReason
     ).toBe('delivery_failures');
-    expect(subscription({ enabled: true, disabledReason: 'stale' }).disabledReason).toBeNull();
+    expect(
+      subscription({ enabled: true, disabledReason: 'stale' }).disabledReason
+    ).toBeNull();
   });
 
   it('copies the row, so a change of the representation never reaches it', () => {
@@ -266,7 +307,9 @@ describe('a webhook subscription as a read answers it (#1509)', () => {
   });
 
   it('keeps the delivery out of the state an approval and a diff are made of', () => {
-    expect(Object.keys(adminWebhookSubscriptionSchema.shape)).not.toContain('lastDelivery');
+    expect(Object.keys(adminWebhookSubscriptionSchema.shape)).not.toContain(
+      'lastDelivery'
+    );
     expect(subscription()).not.toHaveProperty('lastDelivery');
   });
 });
@@ -282,7 +325,9 @@ describe('the query of the delivery history (#1509)', () => {
       })
     ).toEqual({ limit: 20, status: 'failed', eventType: [USER_REGISTERED] });
     expect(
-      webhookDeliveryQuerySchema.parse({ eventType: [USER_REGISTERED, webhookTest.type] }).eventType
+      webhookDeliveryQuerySchema.parse({
+        eventType: [USER_REGISTERED, webhookTest.type],
+      }).eventType
     ).toEqual([USER_REGISTERED, webhookTest.type]);
   });
 
@@ -292,9 +337,10 @@ describe('the query of the delivery history (#1509)', () => {
       { eventType: 'user.registered' },
       { eventType: '' },
     ]) {
-      expect(webhookDeliveryQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(
-        false
-      );
+      expect(
+        webhookDeliveryQuerySchema.safeParse(query).success,
+        JSON.stringify(query)
+      ).toBe(false);
     }
   });
 });
@@ -307,29 +353,38 @@ describe('the body of a webhook create (#537)', () => {
   });
   const issues = (value: unknown) => {
     const result = webhookCreateBodySchema.safeParse(value);
-    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+    return result.success
+      ? []
+      : result.error.issues.map((issue) => issue.message);
   };
 
   it('takes an https URL, its categories, and defaults for the rest', () => {
     expect(webhookCreateBodySchema.parse(body())).toEqual(body());
     expect(
-      issues(body({ eventTypes: [USER_REGISTERED, CHANGE_APPLIED], categories: ['user', 'admin'] }))
+      issues(
+        body({
+          eventTypes: [USER_REGISTERED, CHANGE_APPLIED],
+          categories: ['user', 'admin'],
+        })
+      )
     ).toEqual([]);
-    expect(issues(body({ description: 'CRM sync', enabled: false, eventTypes: 'all' }))).toEqual(
-      []
-    );
+    expect(
+      issues(
+        body({ description: 'CRM sync', enabled: false, eventTypes: 'all' })
+      )
+    ).toEqual([]);
   });
 
   it('refuses http, a user name or password, a fragment and what is not a URL, before anything is filed', () => {
     expect(issues(body({ url: 'http://hooks.example.com/qauth' }))).toEqual([
       'url must be an https URL',
     ]);
-    expect(issues(body({ url: 'https://user:pass@hooks.example.com/qauth' }))).toEqual([
-      'url must not carry a user name or password',
-    ]);
-    expect(issues(body({ url: 'https://token@hooks.example.com/qauth' }))).toEqual([
-      'url must not carry a user name or password',
-    ]);
+    expect(
+      issues(body({ url: 'https://user:pass@hooks.example.com/qauth' }))
+    ).toEqual(['url must not carry a user name or password']);
+    expect(
+      issues(body({ url: 'https://token@hooks.example.com/qauth' }))
+    ).toEqual(['url must not carry a user name or password']);
     expect(issues(body({ url: 'https://hooks.example.com/qauth#x' }))).toEqual([
       'url must not carry a fragment',
     ]);
@@ -339,12 +394,14 @@ describe('the body of a webhook create (#537)', () => {
   });
 
   it('refuses an unknown, a repeated or a test event type, and one of a category not listed', () => {
-    expect(issues(body({ eventTypes: ['urn:qauth:event:nope:v1-rc.0'] }))).toEqual([
+    expect(
+      issues(body({ eventTypes: ['urn:qauth:event:nope:v1-rc.0'] }))
+    ).toEqual([
       'urn:qauth:event:nope:v1-rc.0 is not a registered event type: name each by its identifier, urn:qauth:event:<name>:<version>',
     ]);
-    expect(issues(body({ eventTypes: [USER_REGISTERED, USER_REGISTERED] }))).toEqual([
-      `${USER_REGISTERED} is listed twice`,
-    ]);
+    expect(
+      issues(body({ eventTypes: [USER_REGISTERED, USER_REGISTERED] }))
+    ).toEqual([`${USER_REGISTERED} is listed twice`]);
     expect(issues(body({ eventTypes: [webhookTest.type] }))[0]).toContain(
       'sent only by webhooks.test'
     );
@@ -352,7 +409,9 @@ describe('the body of a webhook create (#537)', () => {
       `${CHANGE_APPLIED} is an admin event, a category the subscription does not receive: list admin in categories`,
     ]);
     expect(issues(body({ categories: [] })).length).toBeGreaterThan(0);
-    expect(issues(body({ categories: ['user', 'user'] }))).toEqual(['user is listed twice']);
+    expect(issues(body({ categories: ['user', 'user'] }))).toEqual([
+      'user is listed twice',
+    ]);
     expect(issues(body({ eventTypes: [] })).length).toBeGreaterThan(0);
   });
 
@@ -374,10 +433,16 @@ describe('the body of a webhook create (#537)', () => {
 
 describe('the body of a webhook update and of a rotation (#537)', () => {
   it('takes any member, null included, and nothing else', () => {
-    expect(webhookPatchBodySchema.safeParse({ description: null }).success).toBe(true);
+    expect(
+      webhookPatchBodySchema.safeParse({ description: null }).success
+    ).toBe(true);
     expect(webhookPatchBodySchema.safeParse({ url: null }).success).toBe(true);
-    expect(webhookPatchBodySchema.safeParse({ url: 'http://x.example' }).success).toBe(false);
-    expect(webhookPatchBodySchema.safeParse({ version: 4 }).success).toBe(false);
+    expect(
+      webhookPatchBodySchema.safeParse({ url: 'http://x.example' }).success
+    ).toBe(false);
+    expect(webhookPatchBodySchema.safeParse({ version: 4 }).success).toBe(
+      false
+    );
   });
 
   it('takes no body, an empty one or an overlap of 0 to 7 days, 24 hours by default', () => {
@@ -386,10 +451,18 @@ describe('the body of a webhook update and of a rotation (#537)', () => {
       expect(overlapSecondsOf(body)).toBe(86_400);
     }
     expect(overlapSecondsOf({ overlapSeconds: 0 })).toBe(0);
-    expect(webhookRotateBodySchema.safeParse({ overlapSeconds: 604_800 }).success).toBe(true);
-    expect(webhookRotateBodySchema.safeParse({ overlapSeconds: 604_801 }).success).toBe(false);
-    expect(webhookRotateBodySchema.safeParse({ overlapSeconds: -1 }).success).toBe(false);
-    expect(webhookRotateBodySchema.safeParse({ overlapSeconds: 1.5 }).success).toBe(false);
+    expect(
+      webhookRotateBodySchema.safeParse({ overlapSeconds: 604_800 }).success
+    ).toBe(true);
+    expect(
+      webhookRotateBodySchema.safeParse({ overlapSeconds: 604_801 }).success
+    ).toBe(false);
+    expect(
+      webhookRotateBodySchema.safeParse({ overlapSeconds: -1 }).success
+    ).toBe(false);
+    expect(
+      webhookRotateBodySchema.safeParse({ overlapSeconds: 1.5 }).success
+    ).toBe(false);
   });
 });
 
@@ -423,12 +496,19 @@ describe('a merge patch of a webhook subscription (#537)', () => {
     const state = subscription();
     expect(webhookPatchProblems(state, { url: null, enabled: null })).toEqual([
       { pointer: '/url', message: 'url is required and has no default' },
-      { pointer: '/enabled', message: 'enabled is required and has no default' },
+      {
+        pointer: '/enabled',
+        message: 'enabled is required and has no default',
+      },
     ]);
-    expect(webhookPatchProblems(state, { eventTypes: null })[0]?.message).toContain(
-      'send all for every type'
-    );
-    expect(webhookPatchProblems(state, { eventTypes: [USER_REGISTERED, CHANGE_APPLIED] })).toEqual([
+    expect(
+      webhookPatchProblems(state, { eventTypes: null })[0]?.message
+    ).toContain('send all for every type');
+    expect(
+      webhookPatchProblems(state, {
+        eventTypes: [USER_REGISTERED, CHANGE_APPLIED],
+      })
+    ).toEqual([
       {
         pointer: '/eventTypes/1',
         message: `${CHANGE_APPLIED} is an admin event, a category the subscription does not receive: list admin in categories`,
@@ -447,7 +527,11 @@ describe('a merge patch of a webhook subscription (#537)', () => {
 describe('the destination check of a webhook subscription (#537)', () => {
   it('asks the egress client as an admin of the realm sets it, so the deployment allowlist may open it', async () => {
     const validateDestination = vi.fn(async () => ({}));
-    await assertWebhookDestination({ egress: { validateDestination } } as never, URL_A, 'acme');
+    await assertWebhookDestination(
+      { egress: { validateDestination } } as never,
+      URL_A,
+      'acme'
+    );
     expect(validateDestination).toHaveBeenCalledWith(URL_A, {
       purpose: 'webhook',
       source: 'admin',
@@ -457,7 +541,12 @@ describe('the destination check of a webhook subscription (#537)', () => {
 
   it('answers a refusal with 422 naming /url, one answer for a private and an unresolved host', async () => {
     const messages: string[] = [];
-    for (const reason of ['scheme', 'credentials', 'address', 'network'] as const) {
+    for (const reason of [
+      'scheme',
+      'credentials',
+      'address',
+      'network',
+    ] as const) {
       const validateDestination = vi.fn(async () => {
         throw refusal(reason);
       });
@@ -467,7 +556,9 @@ describe('the destination check of a webhook subscription (#537)', () => {
         'acme'
       ).catch((caught: unknown) => caught);
       expect(error, reason).toMatchObject({ statusCode: 422 });
-      const fields = (error as { fields: { pointer: string; message: string }[] }).fields;
+      const fields = (
+        error as { fields: { pointer: string; message: string }[] }
+      ).fields;
       expect(fields.map((field) => field.pointer)).toEqual(['/url']);
       messages.push(fields[0]?.message ?? '');
     }
@@ -482,7 +573,11 @@ describe('the destination check of a webhook subscription (#537)', () => {
       throw new TypeError('egress purpose');
     });
     await expect(
-      assertWebhookDestination({ egress: { validateDestination } } as never, URL_A, 'acme')
+      assertWebhookDestination(
+        { egress: { validateDestination } } as never,
+        URL_A,
+        'acme'
+      )
     ).rejects.toBeInstanceOf(TypeError);
   });
 });
@@ -490,19 +585,25 @@ describe('the destination check of a webhook subscription (#537)', () => {
 describe('the state of a webhook operation (#537)', () => {
   it('is 404 for a subscription the realm does not have, one of another realm included', async () => {
     const { request, findById } = pipelineRequest(undefined);
-    for (const id of [WEBHOOK_OPERATION_IDS.update, WEBHOOK_OPERATION_IDS.delete]) {
-      await expect(operation(id).loadState?.(request, patch({}))).rejects.toBeInstanceOf(
-        NotFoundError
-      );
+    for (const id of [
+      WEBHOOK_OPERATION_IDS.update,
+      WEBHOOK_OPERATION_IDS.delete,
+    ]) {
+      await expect(
+        operation(id).loadState?.(request, patch({}))
+      ).rejects.toBeInstanceOf(NotFoundError);
     }
     // Keyed by the realm of the path, in the handler's transaction.
     expect(findById).toHaveBeenCalledWith(REALM, SUBSCRIPTION, 'tx');
   });
 
   it('checks a new destination before the update is filed, and only a new one', async () => {
-    const { request, validateDestination } = pipelineRequest(row(), async () => {
-      throw refusal('address');
-    });
+    const { request, validateDestination } = pipelineRequest(
+      row(),
+      async () => {
+        throw refusal('address');
+      }
+    );
     await expect(
       operation(WEBHOOK_OPERATION_IDS.update).loadState?.(
         request,
@@ -516,17 +617,27 @@ describe('the state of a webhook operation (#537)', () => {
     });
     validateDestination.mockClear();
     await expect(
-      operation(WEBHOOK_OPERATION_IDS.update).loadState?.(request, patch({ enabled: false }))
+      operation(WEBHOOK_OPERATION_IDS.update).loadState?.(
+        request,
+        patch({ enabled: false })
+      )
     ).resolves.toMatchObject({ version: 3 });
     expect(validateDestination).not.toHaveBeenCalled();
     await expect(
-      operation(WEBHOOK_OPERATION_IDS.update).loadState?.(request, patch({ categories: null }))
+      operation(WEBHOOK_OPERATION_IDS.update).loadState?.(
+        request,
+        patch({ categories: null })
+      )
     ).rejects.toMatchObject({ statusCode: 422 });
   });
 });
 
 describe('what an approver is shown of a webhook operation (#537)', () => {
-  const render = (id: string, body: unknown, state?: AdminWebhookSubscription) => {
+  const render = (
+    id: string,
+    body: unknown,
+    state?: AdminWebhookSubscription
+  ) => {
     const entry = operation(id);
     if (entry.render === undefined) throw new Error(`${id} renders nothing`);
     return entry.render({
@@ -558,7 +669,11 @@ describe('what an approver is shown of a webhook operation (#537)', () => {
   it('shows an update as each member it changes, beside the value it replaces', () => {
     const shown = render(
       WEBHOOK_OPERATION_IDS.update,
-      { url: 'https://other.example.com/hook', enabled: false, eventTypes: 'all' },
+      {
+        url: 'https://other.example.com/hook',
+        enabled: false,
+        eventTypes: 'all',
+      },
       subscription()
     );
     expect(shown.fields).toEqual([
@@ -568,29 +683,46 @@ describe('what an approver is shown of a webhook operation (#537)', () => {
       { label: 'event types', value: 'every type of the categories' },
       { label: 'enabled', value: 'no', before: 'yes' },
     ]);
-    expect(() => render(WEBHOOK_OPERATION_IDS.update, {})).toThrow(/filed against/);
+    expect(() => render(WEBHOOK_OPERATION_IDS.update, {})).toThrow(
+      /filed against/
+    );
   });
 
   it('shows a deletion, a rotation and a test by the subscription they act on', () => {
-    expect(render(WEBHOOK_OPERATION_IDS.delete, null, subscription()).fields?.slice(0, 2)).toEqual([
+    expect(
+      render(WEBHOOK_OPERATION_IDS.delete, null, subscription()).fields?.slice(
+        0,
+        2
+      )
+    ).toEqual([
       { label: 'subscription', value: SUBSCRIPTION },
       { label: 'url', value: URL_A },
     ]);
-    const rotation = render(WEBHOOK_OPERATION_IDS.rotateSecret, { overlapSeconds: 0 });
-    expect(rotation.fields?.[0]).toEqual({ label: 'subscription', value: SUBSCRIPTION });
-    expect(rotation.fields?.[1]?.value).toContain('the old secret stops signing');
-    expect(render(WEBHOOK_OPERATION_IDS.rotateSecret, null).fields?.[1]?.value).toContain(
-      '86400 seconds'
+    const rotation = render(WEBHOOK_OPERATION_IDS.rotateSecret, {
+      overlapSeconds: 0,
+    });
+    expect(rotation.fields?.[0]).toEqual({
+      label: 'subscription',
+      value: SUBSCRIPTION,
+    });
+    expect(rotation.fields?.[1]?.value).toContain(
+      'the old secret stops signing'
     );
-    expect(render(WEBHOOK_OPERATION_IDS.test, null).fields?.[1]?.value).toContain(
-      'for this subscription and no other'
-    );
+    expect(
+      render(WEBHOOK_OPERATION_IDS.rotateSecret, null).fields?.[1]?.value
+    ).toContain('86400 seconds');
+    expect(
+      render(WEBHOOK_OPERATION_IDS.test, null).fields?.[1]?.value
+    ).toContain('for this subscription and no other');
   });
 
   it('splits a long URL and a long list of types over lines, each whole and marked as its part', () => {
     const long = `https://hooks.example.com/${'a'.repeat(1500)}`;
     const lines = urlLines('url', long);
-    expect(lines.map((line) => line.label)).toEqual(['url, part 1 of 2', 'url, part 2 of 2']);
+    expect(lines.map((line) => line.label)).toEqual([
+      'url, part 1 of 2',
+      'url, part 2 of 2',
+    ]);
     expect(lines.map((line) => line.value).join('')).toBe(long);
     const types = EVENT_TYPES.map((definition) => definition.type).filter(
       (type) => type !== webhookTest.type
@@ -602,9 +734,13 @@ describe('what an approver is shown of a webhook operation (#537)', () => {
       categories: ['user', 'admin'],
       enabled: true,
     });
-    const typeLines = fields.filter((field) => field.label.startsWith('event types'));
+    const typeLines = fields.filter((field) =>
+      field.label.startsWith('event types')
+    );
     expect(typeLines.length).toBeGreaterThan(1);
-    expect(typeLines.every((field) => fitsApprovalLine(field.value))).toBe(true);
+    expect(typeLines.every((field) => fitsApprovalLine(field.value))).toBe(
+      true
+    );
     expect(
       typeLines
         .map((field) => field.value)
@@ -619,22 +755,33 @@ describe('what an approver is shown of a webhook operation (#537)', () => {
       categories: ['user'],
       enabled: true,
     };
-    const after = { ...before, url: `${long}b`, eventTypes: 'all' as const, enabled: false };
+    const after = {
+      ...before,
+      url: `${long}b`,
+      eventTypes: 'all' as const,
+      enabled: false,
+    };
     expect(changeLines(before, after).length).toBeLessThan(50);
   });
 });
 
 describe('the webhook routes in the admin OpenAPI document (#537)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { webhookRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -642,7 +789,10 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -665,7 +815,9 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
         '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver',
       ]);
       const one = defined(
-        document.paths['/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}']
+        document.paths[
+          '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}'
+        ]
       );
       expect(one['patch']).toMatchObject({
         operationId: 'webhooks.update',
@@ -674,19 +826,29 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
       });
       // Only the create and the rotation answer a secret.
       const answers = JSON.stringify(document.paths);
-      expect(answers.match(/AdminWebhookSubscriptionWithSecret/g)?.length).toBe(2);
-      expect(JSON.stringify(defined(one['get'])['responses'])).not.toContain('WithSecret');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      expect(answers.match(/AdminWebhookSubscriptionWithSecret/g)?.length).toBe(
+        2
+      );
+      expect(JSON.stringify(defined(one['get'])['responses'])).not.toContain(
+        'WithSecret'
+      );
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(9);
       // The history shows an excerpt of each answer, never a signature, a
       // header or a whole answer (#538).
       const schemas = (
         document as unknown as {
-          components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
+          components: {
+            schemas: Record<string, { properties?: Record<string, unknown> }>;
+          };
         }
       ).components.schemas;
-      expect(Object.keys(schemas['AdminWebhookDeliveryAttempt']?.properties ?? {})).toEqual([
+      expect(
+        Object.keys(schemas['AdminWebhookDeliveryAttempt']?.properties ?? {})
+      ).toEqual([
         'attempt',
         'result',
         'statusCode',
@@ -695,9 +857,9 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
         'startedAt',
         'finishedAt',
       ]);
-      expect(Object.keys(schemas['AdminWebhookDelivery']?.properties ?? {})).not.toContain(
-        'secret'
-      );
+      expect(
+        Object.keys(schemas['AdminWebhookDelivery']?.properties ?? {})
+      ).not.toContain('secret');
     } finally {
       await app.close();
     }
@@ -716,10 +878,13 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
       ...fastify,
       adminApi: {
         registry: {
-          get: (id: string) => (id === WEBHOOK_OPERATION_IDS.list ? operation(id) : undefined),
+          get: (id: string) =>
+            id === WEBHOOK_OPERATION_IDS.list ? operation(id) : undefined,
         },
       },
     };
-    await expect(webhookRoutes(partial as never, {})).rejects.toThrow(/only some/);
+    await expect(webhookRoutes(partial as never, {})).rejects.toThrow(
+      /only some/
+    );
   });
 });

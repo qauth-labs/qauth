@@ -19,7 +19,9 @@ const INPUT = {
 };
 
 /** Repositories and a policy that record every step in one array, as one transaction's would. */
-function build(options: { locks?: boolean; ends?: boolean; successor?: string } = {}) {
+function build(
+  options: { locks?: boolean; ends?: boolean; successor?: string } = {}
+) {
   const steps: string[] = [];
   let committed: string[] = [];
   const stores: UnclaimedAccountRepositories<string> = {
@@ -40,11 +42,15 @@ function build(options: { locks?: boolean; ends?: boolean; successor?: string } 
       return { sessions: ['sid-1'] };
     }),
     recorded: vi.fn(async (ending, read, tx) => {
-      steps.push(`event:${ending.userId}->${ending.successor}:${read.sessions.join()}:${tx}`);
+      steps.push(
+        `event:${ending.userId}->${ending.successor}:${read.sessions.join()}:${tx}`
+      );
     }),
     committed: vi.fn(async () => undefined),
   };
-  const transaction = async <T>(work: (tx: string) => Promise<T>): Promise<T> => {
+  const transaction = async <T>(
+    work: (tx: string) => Promise<T>
+  ): Promise<T> => {
     const before = steps.length;
     try {
       const result = await work('tx-1');
@@ -55,14 +61,21 @@ function build(options: { locks?: boolean; ends?: boolean; successor?: string } 
       throw error;
     }
   };
-  const accounts = createRepositoryUnclaimedAccounts(stores, transaction, policy);
+  const accounts = createRepositoryUnclaimedAccounts(
+    stores,
+    transaction,
+    policy
+  );
   return { accounts, policy, steps, committed: () => committed };
 }
 
 describe('createRepositoryUnclaimedAccounts (#641)', () => {
   it('locks, ends the sessions, deletes the account and records the end, in one transaction', async () => {
     const built = build();
-    expect(await built.accounts.end(INPUT)).toEqual({ kind: 'ended', successor: SUCCESSOR });
+    expect(await built.accounts.end(INPUT)).toEqual({
+      kind: 'ended',
+      successor: SUCCESSOR,
+    });
     expect(built.committed()).toEqual([
       `lock:${REALM}:${USER}:${ADDRESS}:tx-1`,
       `sessions:${USER}:tx-1`,
@@ -99,7 +112,9 @@ describe('createRepositoryUnclaimedAccounts (#641)', () => {
 
   it('lets a failure of the store through, with nothing committed', async () => {
     const built = build();
-    vi.mocked(built.policy.recorded).mockRejectedValueOnce(new Error('events down'));
+    vi.mocked(built.policy.recorded).mockRejectedValueOnce(
+      new Error('events down')
+    );
     await expect(built.accounts.end(INPUT)).rejects.toThrow('events down');
     expect(built.steps).toEqual([]);
     expect(built.policy.committed).not.toHaveBeenCalled();

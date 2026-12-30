@@ -63,7 +63,9 @@ export class AccountApiError extends Error {
 
   /** Whether this is the fresh-authentication challenge of ACC-02. */
   get isFreshAuthenticationChallenge(): boolean {
-    return this.status === 401 && this.code === 'insufficient_user_authentication';
+    return (
+      this.status === 401 && this.code === 'insufficient_user_authentication'
+    );
   }
 }
 
@@ -105,7 +107,8 @@ export interface AccountApi {
 
 /** The `max_age` a `WWW-Authenticate` challenge names, if any. */
 function maxAgeOfChallenge(header: string | null): number | undefined {
-  const match = header === null ? null : /\bmax_age="?(\d{1,9})"?/i.exec(header);
+  const match =
+    header === null ? null : /\bmax_age="?(\d{1,9})"?/i.exec(header);
   return match === null ? undefined : Number(match[1]);
 }
 
@@ -114,19 +117,25 @@ function maxAgeOfChallenge(header: string | null): number | undefined {
  * characters), else `undefined`: nothing else of a header reaches a change.
  */
 function entityTagOf(header: string | null): string | undefined {
-  return header !== null && header.length <= 200 && /^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(header)
+  return header !== null &&
+    header.length <= 200 &&
+    /^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(header)
     ? header
     : undefined;
 }
 
 /** A whole number of seconds, or `undefined`. */
 function seconds(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+    ? value
+    : undefined;
 }
 
 /** A short string of the problem's, or `undefined`. */
 function member(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : undefined;
+  return typeof value === 'string' && value.length > 0 && value.length <= 200
+    ? value
+    : undefined;
 }
 
 /** A problem's reason code, as the account contract bounds one. */
@@ -137,9 +146,13 @@ const REASON = /^[a-z][a-z0-9_]{0,63}$/;
  * else `undefined`: nothing else of the problem reaches the page.
  */
 function reasonsOf(value: unknown): readonly string[] | undefined {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 8) return undefined;
-  const reasons = value.filter((reason): reason is string => typeof reason === 'string');
-  return reasons.length === value.length && reasons.every((reason) => REASON.test(reason))
+  if (!Array.isArray(value) || value.length === 0 || value.length > 8)
+    return undefined;
+  const reasons = value.filter(
+    (reason): reason is string => typeof reason === 'string'
+  );
+  return reasons.length === value.length &&
+    reasons.every((reason) => REASON.test(reason))
     ? [...new Set(reasons)]
     : undefined;
 }
@@ -153,14 +166,18 @@ const MAX_FIELD_ERRORS = 64;
  */
 function fieldErrorsOf(value: unknown): readonly FieldError[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const errors = value.slice(0, MAX_FIELD_ERRORS).flatMap((entry: unknown): FieldError[] => {
-    if (typeof entry !== 'object' || entry === null) return [];
-    const { pointer, reason } = entry as Record<string, unknown>;
-    const at = member(pointer);
-    return at !== undefined && typeof reason === 'string' && REASON.test(reason)
-      ? [{ pointer: at, reason }]
-      : [];
-  });
+  const errors = value
+    .slice(0, MAX_FIELD_ERRORS)
+    .flatMap((entry: unknown): FieldError[] => {
+      if (typeof entry !== 'object' || entry === null) return [];
+      const { pointer, reason } = entry as Record<string, unknown>;
+      const at = member(pointer);
+      return at !== undefined &&
+        typeof reason === 'string' &&
+        REASON.test(reason)
+        ? [{ pointer: at, reason }]
+        : [];
+    });
   return errors.length === 0 ? undefined : errors;
 }
 
@@ -169,7 +186,11 @@ async function errorOf(response: Response): Promise<AccountApiError> {
   let problem: Record<string, unknown> = {};
   try {
     const parsed: unknown = await response.json();
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
       problem = parsed as Record<string, unknown>;
     }
   } catch {
@@ -178,7 +199,8 @@ async function errorOf(response: Response): Promise<AccountApiError> {
   const code = member(problem['code']);
   const traceId = member(problem['trace_id']) ?? member(problem['traceId']);
   const maxAge =
-    seconds(problem['max_age']) ?? maxAgeOfChallenge(response.headers.get('www-authenticate'));
+    seconds(problem['max_age']) ??
+    maxAgeOfChallenge(response.headers.get('www-authenticate'));
   const reasons = reasonsOf(problem['reasons']);
   const fieldErrors = fieldErrorsOf(problem['errors']);
   return new AccountApiError(response.status, {
@@ -198,7 +220,8 @@ async function errorOf(response: Response): Promise<AccountApiError> {
  * token.
  */
 export function isAccountApiPath(path: string): boolean {
-  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return false;
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\'))
+    return false;
   const [pathname = ''] = path.split(/[?#]/, 1);
   for (const segment of pathname.slice(1).split('/')) {
     let decoded: string;
@@ -207,7 +230,8 @@ export function isAccountApiPath(path: string): boolean {
     } catch {
       return false;
     }
-    if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded)) return false;
+    if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded))
+      return false;
   }
   return true;
 }
@@ -218,14 +242,20 @@ export function accountApiOf(session: Session, baseUrl: string): AccountApi {
   return {
     async call(method, path, body, options = {}) {
       if (!isAccountApiPath(path)) {
-        throw new TypeError('an account API path starts with one slash and stays under the API');
+        throw new TypeError(
+          'an account API path starts with one slash and stays under the API'
+        );
       }
       const url = new URL(`${baseUrl}${path}`);
-      if (url.origin !== base.origin || !url.pathname.startsWith(`${base.pathname}/`)) {
+      if (
+        url.origin !== base.origin ||
+        !url.pathname.startsWith(`${base.pathname}/`)
+      ) {
         throw new TypeError('an account API path stays under the API');
       }
       const headers: Record<string, string> = { accept: 'application/json' };
-      if (body !== undefined) headers['content-type'] = options.contentType ?? 'application/json';
+      if (body !== undefined)
+        headers['content-type'] = options.contentType ?? 'application/json';
       if (options.ifMatch !== undefined) {
         if (entityTagOf(options.ifMatch) === undefined) {
           throw new TypeError('an If-Match names one entity tag');
@@ -238,7 +268,8 @@ export function accountApiOf(session: Session, baseUrl: string): AccountApi {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: 'manual',
       });
-      if (response.status < 200 || response.status >= 300) throw await errorOf(response);
+      if (response.status < 200 || response.status >= 300)
+        throw await errorOf(response);
       const text = await response.text();
       const etag = entityTagOf(response.headers.get('etag'));
       return {

@@ -15,15 +15,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from '../api-conventions/families';
-import { ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS, mintActChainToken } from './act-chain-tokens';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from '../api-conventions/families';
+import {
+  ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS,
+  mintActChainToken,
+} from './act-chain-tokens';
 import {
   type AuthorizedOperation,
   AuthorizedOperationRefusedError,
   issueAuthorizedOperation,
   retireAuthorizedOperation,
 } from './authorized-operation';
-import type { AdminCaller, AdminPipelineState, AdminTransaction } from './pipeline';
+import type {
+  AdminCaller,
+  AdminPipelineState,
+  AdminTransaction,
+} from './pipeline';
 
 const REALM = {
   id: '0192a000-0000-7000-8000-0000000000aa',
@@ -43,12 +53,16 @@ const CLIENT_ID = 'admin-console';
 const JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
 
 const findUser = vi.fn(async (_realmId: string, id: string, _tx?: unknown) =>
-  id === USER_ID ? { id, realmId: REALM.id, enabled: true, notValidBefore: null } : undefined
+  id === USER_ID
+    ? { id, realmId: REALM.id, enabled: true, notValidBefore: null }
+    : undefined
 );
-const createSession = vi.fn(async (_tx: unknown, session: Record<string, unknown>) => ({
-  ...session,
-  id: SESSION_ID,
-}));
+const createSession = vi.fn(
+  async (_tx: unknown, session: Record<string, unknown>) => ({
+    ...session,
+    id: SESSION_ID,
+  })
+);
 
 let app: FastifyInstance;
 
@@ -96,9 +110,18 @@ function approvedCall(
     readonly effects?: readonly ('issue-for-other' | 'key-custody')[];
   } = {}
 ) {
-  const transaction = { the: 'operation transaction' } as unknown as AdminTransaction;
-  const state: AdminPipelineState = { handlerStarted: true, committed: false, transaction };
-  const request = { server: app, adminPipeline: state } as unknown as FastifyRequest;
+  const transaction = {
+    the: 'operation transaction',
+  } as unknown as AdminTransaction;
+  const state: AdminPipelineState = {
+    handlerStarted: true,
+    committed: false,
+    transaction,
+  };
+  const request = {
+    server: app,
+    adminPipeline: state,
+  } as unknown as FastifyRequest;
   const caller = {
     allowed: true,
     issuerRealm: OPERATOR,
@@ -159,7 +182,9 @@ describe('mintActChainToken (#523)', () => {
     });
     // What the signer holds the admin role to: the token fits it.
     const { iss: _iss, ...signed } = claims;
-    expect(actChainTokenClaimsProblem(signed, claims.iat as number)).toBeUndefined();
+    expect(
+      actChainTokenClaimsProblem(signed, claims.iat as number)
+    ).toBeUndefined();
 
     // Its row, in the operation's transaction, with the token's own times.
     expect(createSession).toHaveBeenCalledTimes(1);
@@ -180,7 +205,10 @@ describe('mintActChainToken (#523)', () => {
     });
     expect(findUser).toHaveBeenCalledWith(REALM.id, USER_ID, transaction);
     // The operation's change, for its audit row.
-    expect(state.change?.change.after).toMatchObject({ id: SESSION_ID, userId: USER_ID });
+    expect(state.change?.change.after).toMatchObject({
+      id: SESSION_ID,
+      userId: USER_ID,
+    });
   });
 
   it('lives at most ten minutes', async () => {
@@ -192,7 +220,10 @@ describe('mintActChainToken (#523)', () => {
     expect((claims.exp as number) - (claims.iat as number)).toBe(120);
     for (const lifetimeSeconds of [601, 0, -1, 1.5, Number.NaN]) {
       await expect(
-        mintActChainToken(approvedCall().operation, { userId: USER_ID, lifetimeSeconds })
+        mintActChainToken(approvedCall().operation, {
+          userId: USER_ID,
+          lifetimeSeconds,
+        })
       ).rejects.toThrow(RangeError);
     }
     expect(ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS).toBe(600);
@@ -214,11 +245,20 @@ describe('mintActChainToken (#523)', () => {
         scopes: [API_FAMILY_SCOPES.account.read, write],
       }
     );
-    expect(decodeJwt(approved.accessToken)['scope']).toBe(`qauth:account:read ${write}`);
+    expect(decodeJwt(approved.accessToken)['scope']).toBe(
+      `qauth:account:read ${write}`
+    );
 
-    for (const scopes of [['openid'], [], ['qauth:account:read', 'qauth:account:read']]) {
+    for (const scopes of [
+      ['openid'],
+      [],
+      ['qauth:account:read', 'qauth:account:read'],
+    ]) {
       await expect(
-        mintActChainToken(approvedCall({ body: { scopes } }).operation, { userId: USER_ID, scopes })
+        mintActChainToken(approvedCall({ body: { scopes } }).operation, {
+          userId: USER_ID,
+          scopes,
+        })
       ).rejects.toThrow(RangeError);
     }
     expect(createSession).toHaveBeenCalledTimes(1);
@@ -232,9 +272,13 @@ describe('mintActChainToken (#523)', () => {
     ).rejects.toThrow(/the user the approved request names/);
     const absent = '0192a000-0000-7000-8000-000000000098';
     await expect(
-      mintActChainToken(approvedCall({ params: { realmId: REALM.id, userId: absent } }).operation, {
-        userId: absent,
-      })
+      mintActChainToken(
+        approvedCall({ params: { realmId: REALM.id, userId: absent } })
+          .operation,
+        {
+          userId: absent,
+        }
+      )
     ).rejects.toThrow(NotFoundError);
     findUser.mockResolvedValueOnce({
       id: USER_ID,
@@ -242,46 +286,56 @@ describe('mintActChainToken (#523)', () => {
       enabled: false,
       notValidBefore: null,
     });
-    await expect(mintActChainToken(approvedCall().operation, { userId: USER_ID })).rejects.toThrow(
-      NotFoundError
-    );
+    await expect(
+      mintActChainToken(approvedCall().operation, { userId: USER_ID })
+    ).rejects.toThrow(NotFoundError);
     expect(createSession).not.toHaveBeenCalled();
   });
 
   it('is refused to a service account', async () => {
     const { operation } = approvedCall({
-      caller: { kind: 'service_account', serviceAccount: { clientId: 'ci' } as never },
+      caller: {
+        kind: 'service_account',
+        serviceAccount: { clientId: 'ci' } as never,
+      },
     });
-    await expect(mintActChainToken(operation, { userId: USER_ID })).rejects.toThrow(ForbiddenError);
+    await expect(
+      mintActChainToken(operation, { userId: USER_ID })
+    ).rejects.toThrow(ForbiddenError);
   });
 
   it('needs the capability of an approved issue-for-other operation, once, while its handler runs', async () => {
     const forged = { ...approvedCall().operation } as AuthorizedOperation;
-    await expect(mintActChainToken(forged, { userId: USER_ID })).rejects.toThrow(
-      AuthorizedOperationRefusedError
-    );
+    await expect(
+      mintActChainToken(forged, { userId: USER_ID })
+    ).rejects.toThrow(AuthorizedOperationRefusedError);
 
     const { operation } = approvedCall();
     await mintActChainToken(operation, { userId: USER_ID });
-    await expect(mintActChainToken(operation, { userId: USER_ID })).rejects.toThrow(
-      /its one write/
-    );
+    await expect(
+      mintActChainToken(operation, { userId: USER_ID })
+    ).rejects.toThrow(/its one write/);
 
     const retired = approvedCall().operation;
     retireAuthorizedOperation(retired);
-    await expect(mintActChainToken(retired, { userId: USER_ID })).rejects.toThrow(
-      /while its handler runs/
-    );
+    await expect(
+      mintActChainToken(retired, { userId: USER_ID })
+    ).rejects.toThrow(/while its handler runs/);
 
     const otherEffect = approvedCall({ effects: ['key-custody'] }).operation;
-    await expect(mintActChainToken(otherEffect, { userId: USER_ID })).rejects.toThrow(
-      AuthorizedOperationRefusedError
-    );
+    await expect(
+      mintActChainToken(otherEffect, { userId: USER_ID })
+    ).rejects.toThrow(AuthorizedOperationRefusedError);
     expect(createSession).toHaveBeenCalledTimes(1);
   });
 
   it('takes the capability as its first argument (type test)', () => {
-    const literal = { operationId: 'x', effects: [], permissions: [], approvalId: 'a' };
+    const literal = {
+      operationId: 'x',
+      effects: [],
+      permissions: [],
+      approvalId: 'a',
+    };
     const typeOnly = async () => {
       // @ts-expect-error An object literal is no capability: its brand cannot be named.
       await mintActChainToken(literal, { userId: USER_ID });
@@ -296,6 +350,8 @@ describe('mintActChainToken (#523)', () => {
     expect([...ACT_CHAIN_TOKEN_SCOPES].sort()).toEqual(
       Object.values(API_FAMILY_SCOPES.account).sort()
     );
-    expect(SIGNER_MAX_LIFETIME_SECONDS).toBe(ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS);
+    expect(SIGNER_MAX_LIFETIME_SECONDS).toBe(
+      ACT_CHAIN_TOKEN_MAX_LIFETIME_SECONDS
+    );
   });
 });

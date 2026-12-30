@@ -4,7 +4,9 @@
   "steps": [
     { "goto": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
     { "expect": { "heading": "Sign in" } },
-    { "fill": { "label": "Email address", "value": "unavailable@example.com" } },
+    {
+      "fill": { "label": "Email address", "value": "unavailable@example.com" }
+    },
     { "submit": "Continue" },
     {
       "expect": {

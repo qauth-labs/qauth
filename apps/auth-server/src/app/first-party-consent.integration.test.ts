@@ -2,7 +2,13 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import {
   afterAll,
   afterEach,
@@ -81,8 +87,13 @@ describe('administrative consent and the native fresh login (#633, real containe
   let dockerUp = false;
 
   beforeAll(async () => {
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-    clientKey = { privateKey, jwk: { ...(await exportJWK(publicKey)), kid: 'first-party-1' } };
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
+    clientKey = {
+      privateKey,
+      jwk: { ...(await exportJWK(publicKey)), kid: 'first-party-1' },
+    };
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
@@ -123,11 +134,14 @@ describe('administrative consent and the native fresh login (#633, real containe
    *
    * @returns the user's id and the browser session's cookie
    */
-  async function signedInUser(app: FastifyInstance): Promise<{ userId: string; cookie: string }> {
+  async function signedInUser(
+    app: FastifyInstance
+  ): Promise<{ userId: string; cookie: string }> {
     const userId = await registerPasswordAccount(app, EMAIL);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
-    if (clientKey === undefined) throw new Error('the client key is made before the tests');
+    if (clientKey === undefined)
+      throw new Error('the client key is made before the tests');
     for (const [clientId, name, redirectUri, authMethod] of [
       [PORTAL_ID, 'Developer Portal', PORTAL_CALLBACK, 'private_key_jwt'],
       [NATIVE_ID, 'Notes', NATIVE_CALLBACK, 'private_key_jwt'],
@@ -211,13 +225,18 @@ describe('administrative consent and the native fresh login (#633, real containe
       data: unknown;
       client_id: string;
       subject_id: string;
-    }>('SELECT data, client_id, subject_id FROM events WHERE type = $1 ORDER BY seq', [
-      ADMINISTRATIVE,
-    ]);
+    }>(
+      'SELECT data, client_id, subject_id FROM events WHERE type = $1 ORDER BY seq',
+      [ADMINISTRATIVE]
+    );
     return rows;
   }
 
-  async function count(app: FastifyInstance, sql: string, params: unknown[]): Promise<number> {
+  async function count(
+    app: FastifyInstance,
+    sql: string,
+    params: unknown[]
+  ): Promise<number> {
     const { rows } = await app.dbPool.query<{ count: string }>(sql, params);
     return Number(defined(rows[0]).count);
   }
@@ -236,7 +255,10 @@ describe('administrative consent and the native fresh login (#633, real containe
     app: FastifyInstance,
     response: LightMyRequestResponse
   ): Promise<void> {
-    const { step } = await readInteractionStep(app, interactionIdOf(response, '/oauth/authorize'));
+    const { step } = await readInteractionStep(
+      app,
+      interactionIdOf(response, '/oauth/authorize')
+    );
     expect(step).toBe(stepUrn('consent'));
   }
 
@@ -253,14 +275,22 @@ describe('administrative consent and the native fresh login (#633, real containe
 
     expect(await administrativeEvents(app)).toEqual([
       {
-        data: { basis: 'web_redirect', scopes: ['openid', 'email'], path: '/oauth/authorize' },
+        data: {
+          basis: 'web_redirect',
+          scopes: ['openid', 'email'],
+          path: '/oauth/authorize',
+        },
         client_id: PORTAL_ID,
         subject_id: userId,
       },
     ]);
     // No stored consent: the waiver writes no oauth_consents row.
     expect(
-      await count(app, 'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1', [userId])
+      await count(
+        app,
+        'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1',
+        [userId]
+      )
     ).toBe(0);
   });
 
@@ -269,12 +299,18 @@ describe('administrative consent and the native fresh login (#633, real containe
     const { userId, cookie } = await signedInUser(app);
     for (let i = 0; i < 2; i++) {
       expect(
-        new URL(location(await authorize(app, cookie, PORTAL_ID))).searchParams.has('code')
+        new URL(
+          location(await authorize(app, cookie, PORTAL_ID))
+        ).searchParams.has('code')
       ).toBe(true);
     }
     expect(await administrativeEvents(app)).toHaveLength(2);
     expect(
-      await count(app, 'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1', [userId])
+      await count(
+        app,
+        'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1',
+        [userId]
+      )
     ).toBe(0);
   });
 
@@ -296,7 +332,10 @@ describe('administrative consent and the native fresh login (#633, real containe
     const app = server();
     const { cookie } = await signedInUser(app);
 
-    await expectConsentScreen(app, await authorize(app, cookie, PORTAL_ID, { prompt: 'consent' }));
+    await expectConsentScreen(
+      app,
+      await authorize(app, cookie, PORTAL_ID, { prompt: 'consent' })
+    );
     expect(await codesOf(app, PORTAL_ID)).toBe(0);
     expect(await administrativeEvents(app)).toEqual([]);
   });
@@ -310,14 +349,19 @@ describe('administrative consent and the native fresh login (#633, real containe
     vi.setSystemTime(Date.now() + 3 * MINUTE);
 
     const toSignIn = await authorize(app, cookie, NATIVE_ID);
-    const { step } = await readInteractionStep(app, interactionIdOf(toSignIn, '/oauth/authorize'));
+    const { step } = await readInteractionStep(
+      app,
+      interactionIdOf(toSignIn, '/oauth/authorize')
+    );
     expect(step).toBe(stepUrn('identifier'));
     expect(await codesOf(app, NATIVE_ID)).toBe(0);
 
     // The same request from the portal is served from the same session: the
     // fresh login is the native profile's alone.
     expect(
-      new URL(location(await authorize(app, cookie, PORTAL_ID))).searchParams.has('code')
+      new URL(
+        location(await authorize(app, cookie, PORTAL_ID))
+      ).searchParams.has('code')
     ).toBe(true);
 
     // A visible login, and the native leg completes under the waiver.
@@ -327,8 +371,16 @@ describe('administrative consent and the native fresh login (#633, real containe
     expect(done.searchParams.get('code')).toMatch(/.+/);
     expect(await codesOf(app, NATIVE_ID)).toBe(1);
     expect((await administrativeEvents(app)).map(({ data }) => data)).toEqual([
-      { basis: 'web_redirect', scopes: ['openid', 'email'], path: '/oauth/authorize' },
-      { basis: 'native_backend', scopes: ['openid', 'email'], path: '/oauth/authorize' },
+      {
+        basis: 'web_redirect',
+        scopes: ['openid', 'email'],
+        path: '/oauth/authorize',
+      },
+      {
+        basis: 'native_backend',
+        scopes: ['openid', 'email'],
+        path: '/oauth/authorize',
+      },
     ]);
   });
 
@@ -338,7 +390,10 @@ describe('administrative consent and the native fresh login (#633, real containe
 
     // The sign-in is seconds old, so the forced login is met; prompt=consent
     // is the request's own and still asks for the screen.
-    await expectConsentScreen(app, await authorize(app, cookie, NATIVE_ID, { prompt: 'consent' }));
+    await expectConsentScreen(
+      app,
+      await authorize(app, cookie, NATIVE_ID, { prompt: 'consent' })
+    );
     expect(await codesOf(app, NATIVE_ID)).toBe(0);
     expect(await administrativeEvents(app)).toEqual([]);
   });
@@ -349,7 +404,9 @@ describe('administrative consent and the native fresh login (#633, real containe
 
     // The session is seconds old: a client without the profile would get a
     // code here.
-    const target = new URL(location(await authorize(app, cookie, NATIVE_ID, { prompt: 'none' })));
+    const target = new URL(
+      location(await authorize(app, cookie, NATIVE_ID, { prompt: 'none' }))
+    );
     expect(`${target.origin}${target.pathname}`).toBe(NATIVE_CALLBACK);
     expect(target.searchParams.get('error')).toBe('login_required');
     expect(target.searchParams.get('state')).toBe('fp-state');
@@ -368,15 +425,22 @@ describe('administrative consent and the native fresh login (#633, real containe
 
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
-    const client = await app.repositories.oauthClients.findByClientId(realm.id, PLAIN_ID);
-    if (!client) throw new Error('client missing');
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, [
-      'openid',
-      'email',
-    ]);
-    expect(new URL(location(await authorize(app, cookie, PLAIN_ID))).searchParams.has('code')).toBe(
-      true
+    const client = await app.repositories.oauthClients.findByClientId(
+      realm.id,
+      PLAIN_ID
     );
+    if (!client) throw new Error('client missing');
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      ['openid', 'email']
+    );
+    expect(
+      new URL(
+        location(await authorize(app, cookie, PLAIN_ID))
+      ).searchParams.has('code')
+    ).toBe(true);
     expect(await administrativeEvents(app)).toEqual([]);
   });
 
@@ -386,15 +450,20 @@ describe('administrative consent and the native fresh login (#633, real containe
   // session behind the code is live. No consent row stands for the family, so
   // the profile and that session are what end it.
   describe('a refresh family for a code under administrative consent (#958)', () => {
-    async function realmOf(app: FastifyInstance): Promise<{ id: string; issuer: string }> {
+    async function realmOf(
+      app: FastifyInstance
+    ): Promise<{ id: string; issuer: string }> {
       const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
       if (!realm?.issuer) throw new Error('default realm missing');
       return { id: realm.id, issuer: realm.issuer };
     }
 
     /** The portal's client authentication: a `private_key_jwt` assertion for the realm's issuer. */
-    async function portalCredentials(app: FastifyInstance): Promise<Record<string, string>> {
-      if (clientKey === undefined) throw new Error('the client key is made before the tests');
+    async function portalCredentials(
+      app: FastifyInstance
+    ): Promise<Record<string, string>> {
+      if (clientKey === undefined)
+        throw new Error('the client key is made before the tests');
       const now = Math.floor(Date.now() / 1000);
       const assertion = await new SignJWT({})
         .setProtectedHeader({ alg: 'ES256', kid: 'first-party-1' })
@@ -407,7 +476,8 @@ describe('administrative consent and the native fresh login (#633, real containe
         .sign(clientKey.privateKey);
       return {
         client_id: PORTAL_ID,
-        client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+        client_assertion_type:
+          'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
         client_assertion: assertion,
       };
     }
@@ -440,7 +510,8 @@ describe('administrative consent and the native fresh login (#633, real containe
       );
       expect(allowed.statusCode, allowed.body).toBe(200);
       const answer = allowed.json<InteractionAnswerResult>();
-      if (answer.result !== 'redirect') throw new Error(`no code: ${allowed.body}`);
+      if (answer.result !== 'redirect')
+        throw new Error(`no code: ${allowed.body}`);
       return answer.location;
     }
 
@@ -510,7 +581,9 @@ describe('administrative consent and the native fresh login (#633, real containe
     }
 
     /** The portal's refresh tokens, oldest first. */
-    async function portalRefreshTokens(app: FastifyInstance): Promise<FamilyRow[]> {
+    async function portalRefreshTokens(
+      app: FastifyInstance
+    ): Promise<FamilyRow[]> {
       const { rows } = await app.dbPool.query<FamilyRow>(
         `SELECT r.family_id, r.consent_basis, r.family_session_expires_at, r.expires_at,
                 r.revoked, r.revoked_reason
@@ -532,7 +605,9 @@ describe('administrative consent and the native fresh login (#633, real containe
       return rows.map((row) => row.consent_basis);
     }
 
-    async function tokenFailureReasons(app: FastifyInstance): Promise<unknown[]> {
+    async function tokenFailureReasons(
+      app: FastifyInstance
+    ): Promise<unknown[]> {
       const { rows } = await app.dbPool.query<{ data: { reason?: string } }>(
         'SELECT data FROM events WHERE type = $1 ORDER BY seq',
         [TOKEN_REQUEST_FAILED]
@@ -556,8 +631,10 @@ describe('administrative consent and the native fresh login (#633, real containe
     ): Promise<{ refreshToken: string; familyId: string; sid: string }> {
       const issued = await exchange(app, await portalCode(app, cookie));
       expect(issued.statusCode, issued.body).toBe(200);
-      const refreshToken = issued.json<{ refresh_token?: string }>().refresh_token;
-      if (refreshToken === undefined) throw new Error('the exchange issued no refresh token');
+      const refreshToken = issued.json<{ refresh_token?: string }>()
+        .refresh_token;
+      if (refreshToken === undefined)
+        throw new Error('the exchange issued no refresh token');
       const [row] = await portalRefreshTokens(app);
       assert.isDefined(row);
       const {
@@ -566,7 +643,8 @@ describe('administrative consent and the native fresh login (#633, real containe
         'SELECT session_id FROM session_refresh_families WHERE family_id = $1',
         [row.family_id]
       );
-      if (link === undefined) throw new Error('the family is linked to no session');
+      if (link === undefined)
+        throw new Error('the family is linked to no session');
       return { refreshToken, familyId: row.family_id, sid: link.session_id };
     }
 
@@ -577,13 +655,19 @@ describe('administrative consent and the native fresh login (#633, real containe
       const issued = await exchange(app, await portalCode(app, cookie));
 
       expect(issued.statusCode, issued.body).toBe(200);
-      const body = issued.json<{ access_token?: string; refresh_token?: string }>();
+      const body = issued.json<{
+        access_token?: string;
+        refresh_token?: string;
+      }>();
       expect(body.access_token).toMatch(/.+/);
       expect(body.refresh_token).toMatch(/.+/);
       expect(await portalCodeBases(app)).toEqual(['administrative']);
       const [row] = await portalRefreshTokens(app);
       assert.isDefined(row);
-      expect(row).toMatchObject({ consent_basis: 'administrative', revoked: false });
+      expect(row).toMatchObject({
+        consent_basis: 'administrative',
+        revoked: false,
+      });
       // The family is linked to the session behind the code, and capped at its
       // end, though the realm sets no sso_max_lifespan.
       const {
@@ -594,23 +678,30 @@ describe('administrative consent and the native fresh login (#633, real containe
         [row.family_id]
       );
       expect(session).toBeDefined();
-      expect(Number(row.family_session_expires_at)).toBe(Number(defined(session).expires_at));
-      expect(Number(row.expires_at)).toBeLessThanOrEqual(Number(defined(session).expires_at));
+      expect(Number(row.family_session_expires_at)).toBe(
+        Number(defined(session).expires_at)
+      );
+      expect(Number(row.expires_at)).toBeLessThanOrEqual(
+        Number(defined(session).expires_at)
+      );
       // Still no stored consent: the family stands on the waiver alone.
       expect(
-        await count(app, 'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1', [
-          userId,
-        ])
+        await count(
+          app,
+          'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1',
+          [userId]
+        )
       ).toBe(0);
 
       // A rotation keeps the basis.
       const rotated = await refresh(app, body.refresh_token as string);
       expect(rotated.statusCode, rotated.body).toBe(200);
-      expect(rotated.json<{ refresh_token?: string }>().refresh_token).toMatch(/.+/);
-      expect((await portalRefreshTokens(app)).map((token) => token.consent_basis)).toEqual([
-        'administrative',
-        'administrative',
-      ]);
+      expect(rotated.json<{ refresh_token?: string }>().refresh_token).toMatch(
+        /.+/
+      );
+      expect(
+        (await portalRefreshTokens(app)).map((token) => token.consent_basis)
+      ).toEqual(['administrative', 'administrative']);
     });
 
     it('gives none when the profile is removed between authorize and token', async () => {
@@ -622,7 +713,9 @@ describe('administrative consent and the native fresh login (#633, real containe
       const issued = await exchange(app, code);
 
       expect(issued.statusCode, issued.body).toBe(200);
-      expect(issued.json<{ access_token?: string }>().access_token).toMatch(/.+/);
+      expect(issued.json<{ access_token?: string }>().access_token).toMatch(
+        /.+/
+      );
       expect(issued.json()).not.toHaveProperty('refresh_token');
       expect(await portalRefreshTokens(app)).toEqual([]);
     });
@@ -633,7 +726,10 @@ describe('administrative consent and the native fresh login (#633, real containe
 
       // The waiver never covers a dangerous scope: the user approves it on the
       // consent screen without remembering it, and the code says so.
-      const approved = await exchange(app, await portalCode(app, cookie, 'openid write:notes'));
+      const approved = await exchange(
+        app,
+        await portalCode(app, cookie, 'openid write:notes')
+      );
       expect(approved.statusCode, approved.body).toBe(200);
       expect(approved.json()).not.toHaveProperty('refresh_token');
       expect(await portalCodeBases(app)).toEqual(['user']);
@@ -652,9 +748,11 @@ describe('administrative consent and the native fresh login (#633, real containe
 
       expect(await portalRefreshTokens(app)).toEqual([]);
       expect(
-        await count(app, 'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1', [
-          userId,
-        ])
+        await count(
+          app,
+          'SELECT count(*) AS count FROM oauth_consents WHERE user_id = $1',
+          [userId]
+        )
       ).toBe(0);
     });
 
@@ -676,9 +774,14 @@ describe('administrative consent and the native fresh login (#633, real containe
       expect(refused.statusCode).toBe(400);
       expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
       expect(await portalRefreshTokens(app)).toEqual([
-        expect.objectContaining({ revoked: true, revoked_reason: 'session_ended' }),
+        expect.objectContaining({
+          revoked: true,
+          revoked_reason: 'session_ended',
+        }),
       ]);
-      expect(await tokenFailureReasons(app)).toEqual(['refresh_family_session_ended']);
+      expect(await tokenFailureReasons(app)).toEqual([
+        'refresh_family_session_ended',
+      ]);
     });
 
     it('refuses the family and revokes it whole once the profile is removed', async () => {
@@ -697,7 +800,9 @@ describe('administrative consent and the native fresh login (#633, real containe
           revoked_reason: 'administrative_consent_lapsed',
         }),
       ]);
-      expect(await tokenFailureReasons(app)).toEqual(['administrative_consent_lapsed']);
+      expect(await tokenFailureReasons(app)).toEqual([
+        'administrative_consent_lapsed',
+      ]);
     });
   });
 });

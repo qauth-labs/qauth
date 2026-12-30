@@ -72,6 +72,16 @@ scope:
       flows/core/consent)'
     - 'the approval setting itself (/settings/resource-servers, flows/admin/realm-settings)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}
+    - POST /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview
+  admin-console:
+    - /resource-servers
+    - /resource-servers/{resourceServerId}
+
 context:
   queue:
     values: [empty, waiting]
@@ -105,6 +115,12 @@ context:
     say:
       developer: 'a developer registered it in the developer portal, whose account the page links'
       operator: 'an operator registered it, with the admin API or the realm file'
+  scopes:
+    values: [one, several]
+    initial: any
+    say:
+      one: 'it defines one scope, which the form does not remove: a resource server keeps one at least'
+      several: 'it defines more than one, and the form removes any of them'
   version:
     values: [held, none]
     initial: any
@@ -184,13 +200,24 @@ effects:
   markMoved: { set: { moved: true } }
   # Another admin may have decided on the resource server since: the page reads its status again.
   readAgain:
-    { set: { moved: false, change: none, typed: false, saidUnchanged: false }, havoc: [status] }
+    {
+      set: { moved: false, change: none, typed: false, saidUnchanged: false },
+      havoc: [status],
+    }
   sayUnchanged: { set: { saidUnchanged: true } }
 
 failures:
   previewing:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+      ]
     session: [session_ended]
     freshSignIn: [insufficient_user_authentication]
     unanswered: [network, timeout]
@@ -230,33 +257,33 @@ states:
     title: Show the queue and the realm's resource servers
     description: >-
       Whether the realm asks an admin to approve a developer's new resource server, or that the console could not read
-      it, with Change the approval setting. Then Waiting for approval: how many wait and the ones that do, newest first,
+      it, with Change resource server approval. Then Waiting for approval: how many wait and the ones that do, newest first,
       or that none waits. Then Every resource server: the filter by status, a GET form to this page; the resource
       servers of the status it names, or of every status, newest first, a page at a time, each its name or its
       indicator, which links to its page, its indicator under a name, its status, who registered it (a developer's
       account, linked to its page, or an operator) and when; or that the realm has none yet, or none of that status.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:80
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:100
     on:
       OPEN_SERVER:
         target: openingServer
         say: "the admin follows a resource server's name, in the queue or the list: its page loads"
-        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:240
+        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:290
       FILTER:
         target: listShown
         effect: [chooseFilter]
         say: 'the admin picks a status and presses Filter: the page loads again with ?status='
-        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:203
+        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:253
       CLEAR_FILTER:
         target: listShown
         guard: filtering
         effect: [clearFilter]
         say: 'the admin follows Show every status: the page loads again with no filter'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:207
+        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:257
       NAVIGATE:
         target: left
         say: >-
-          the admin leaves the list: by Change the approval setting, a developer's account, or the navigation
-        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:100
+          the admin leaves the list: by Change resource server approval, a developer's account, or the navigation
+        source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:126
 
   # A resource server's page.
 
@@ -266,15 +293,15 @@ states:
       resourceServers.get on the realm the pages act on, with the resource server's version; the account of the
       developer who registered it; and the realm's clients for the client picker. An id that is no UUID is not asked
       for.
-    source: apps/admin-console/src/server/resource-servers.ts:241
+    source: apps/admin-console/src/server/resource-servers.ts:272
     always:
       - guard: serverGone
         target: serverNotFound
         say: 'the realm holds no resource server with that id: none, a deleted one, or one of another realm'
-        source: apps/admin-console/src/server/resource-servers.ts:269
+        source: apps/admin-console/src/server/resource-servers.ts:304
       - target: serverShown
         say: 'the admin API answers the resource server'
-        source: apps/admin-console/src/server/resource-servers.ts:257
+        source: apps/admin-console/src/server/resource-servers.ts:292
 
   serverShown:
     title: Show the resource server's page
@@ -286,60 +313,60 @@ states:
       scopes and its indicator off the realm and cannot be undone. The decisions, the form and the deletion are
       disabled while the page holds no current version of it. After a Review the change that found it as it is, a
       status under the form says nothing changed.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:297
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:341
     on:
       APPROVE:
         target: previewing
         guard: approvable
         effect: [chooseApprove]
         say: 'the admin presses Approve, on one that waits, was rejected or was disabled'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:220
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:264
       REJECT:
         target: previewing
         guard: rejectable
         effect: [chooseReject]
         say: 'the admin presses Reject, on one that waits'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:233
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:277
       DISABLE:
         target: previewing
         guard: disableable
         effect: [chooseDisable]
         say: 'the admin presses Disable, on one approved'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:246
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:290
       REVIEW:
         - guard: refusedEdit
           target: updateRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/resource-servers.tsx:309
+          source: apps/admin-console/src/components/resource-servers.tsx:350
         - guard: unchangedEdit
           target: serverShown
           effect: [sayUnchanged]
           say: >-
             the admin presses Review the change with the resource server as it is: no preview is asked, nothing is
             sent, and the form says nothing changed
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:262
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:306
         - guard: changeable
           target: previewing
           effect: [chooseUpdate]
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:263
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:307
       DELETE:
         target: confirmingDelete
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:508
       NAVIGATE:
         target: left
         say: "the admin leaves the page, by Back to the resource servers, the developer's account or the navigation"
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:82
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:102
 
   updateRefused:
     title: Say what the resource server form's entry lacks
     description: >-
       Under each part that does not pass, what it takes, and its fields are marked invalid: the name's rule, the
       scopes' rule, or the number of clients listed. Nothing is sent.
-    source: apps/admin-console/src/components/resource-servers.tsx:308
+    source: apps/admin-console/src/components/resource-servers.tsx:349
     on:
       TYPE:
         target: updateRefused
@@ -349,46 +376,46 @@ states:
         - guard: entryInvalid
           target: updateRefused
           say: 'the admin presses Review the change again, with the same entry'
-          source: apps/admin-console/src/components/resource-servers.tsx:309
+          source: apps/admin-console/src/components/resource-servers.tsx:350
         - guard: nothingChanged
           target: serverShown
           effect: [sayUnchanged]
           say: >-
             the entry passes and holds the resource server as it is: the errors go, nothing is sent, and the form says
             nothing changed
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:262
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:306
         - target: previewing
           effect: [chooseUpdate]
           say: 'the admin presses Review the change with an entry that passes'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:263
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:307
       APPROVE:
         target: previewing
         guard: approvable
         effect: [chooseApprove]
         say: 'the admin presses Approve'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:220
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:264
       REJECT:
         target: previewing
         guard: rejectable
         effect: [chooseReject]
         say: 'the admin presses Reject'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:233
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:277
       DISABLE:
         target: previewing
         guard: disableable
         effect: [chooseDisable]
         say: 'the admin presses Disable'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:246
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:290
       DELETE:
         target: confirmingDelete
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:508
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:82
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:102
 
   previewing:
     title: Ask the step-up function for the decision's or the change's preview
@@ -397,85 +424,85 @@ states:
       whole, as a change of the resource server (resourceServers.update): the function asks the admin API's
       resourceServers.preview, which changes nothing and answers the diff with the resource server's ETag. While it is
       on its way, the decisions, the form and the deletion are disabled.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:175
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:213
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         say: "the function answers the admin API's preview, which read the version the page holds"
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:203
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:244
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the preview, with its code'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:192
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:233
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:184
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:225
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:180
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:221
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:188
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:229
       FAIL.moved:
         target: serverMoved
         effect: [markMoved]
         say: 'the preview read a version of the resource server another admin saved after the page loaded'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:199
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:240
 
   previewFailed:
     title: Say the preview could not be had
     description: >-
       An error alert over the facts: the refusal with its code, the session that ended or the console that stopped
       answering. Nothing changed, and the form stays as the admin left it.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:315
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:366
     on:
       APPROVE:
         target: previewing
         guard: approvable
         effect: [chooseApprove]
         say: 'the admin presses Approve again, or for the first time'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:220
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:264
       REJECT:
         target: previewing
         guard: rejectable
         effect: [chooseReject]
         say: 'the admin presses Reject'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:233
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:277
       DISABLE:
         target: previewing
         guard: disableable
         effect: [chooseDisable]
         say: 'the admin presses Disable'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:246
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:290
       REVIEW:
         - guard: refusedEdit
           target: updateRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/resource-servers.tsx:309
+          source: apps/admin-console/src/components/resource-servers.tsx:350
         - guard: unchangedEdit
           target: serverShown
           effect: [sayUnchanged]
           say: 'the admin presses Review the change with the resource server as it is: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:262
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:306
         - guard: changeable
           target: previewing
           effect: [chooseUpdate]
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:263
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:307
       DELETE:
         target: confirmingDelete
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:508
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:82
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:102
 
   confirmingDelete:
     title: Ask for the resource indicator, typed
@@ -486,22 +513,22 @@ states:
       longer sees it, that disabling it instead keeps it out of every new token, and that it cannot be undone; and a
       field for the
       phrase, the resource indicator. Review the deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:447
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:515
     on:
       TYPE:
         target: confirmingDelete
         effect: [typePhrase]
         say: 'the admin types the resource indicator'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+        source: libs/ui/src/interactive/confirm-dialog.tsx:110
       CONFIRM:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the indicator typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:451
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:521
       CANCEL:
         target: serverShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:452
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:522
 
   reviewing:
     title: Review the decision, the change or the deletion before saving it
@@ -513,16 +540,16 @@ states:
       the save does: an approval or a rejection of one a developer registered says the developer is told by mail.
       Each is a security operation, so the page says it needs the step-up. The decisions, the form and the deletion
       are disabled while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:318
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:371
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: serverShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:322
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:375
 
   steppingUp:
     title: Run the decision, the change or the deletion through the step-up
@@ -532,65 +559,65 @@ states:
       function, which files its approval; the admin approves it with a passkey on the approval page, a second admin
       too where the realm's two-admin rule names the operation, and it runs once. The admin API mails the developer
       once an approval or a rejection of theirs commits.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: deleting
           target: deleted
           say: 'the resource server was deleted: the console loads the list with ?done=deleted'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:157
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:195
         - guard: approving
           target: approved
           say: 'it was approved: the console loads its page again with ?done=approved'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:158
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:196
         - guard: rejecting
           target: rejected
           say: 'it was rejected: the console loads its page again with ?done=rejected'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:158
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:196
         - guard: disabling
           target: disabled
           say: 'it was disabled: the console loads its page again with ?done=disabled'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:158
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:196
         - target: updated
           say: 'it changed: the console loads its page again with ?done=updated'
-          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:158
+          source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:196
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses it (a status change it does not
           take, or an algorithm with no key, among them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
       FAIL.moved:
         target: serverMoved
         effect: [markMoved]
         say: >-
           the admin API answers 412: the resource server changed since the page read its version, so the review
           closes
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:163
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:201
 
   notMade:
     title: Say the decision, the change or the deletion was not made
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         target: serverShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:322
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:375
 
   serverMoved:
     title: Say the resource server changed since the page loaded
     description: >-
       No review is open, and the page says the resource server changed since it loaded, so the change was not made,
       with a link that loads the page again. Until then the decisions, the form and the deletion are disabled.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:308
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:357
     on:
       RELOAD:
         target: serverShown
@@ -598,18 +625,18 @@ states:
         say: >-
           the admin follows Load the page again: the page reads the resource server as it now stands, its status and
           its version
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:310
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:359
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:82
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:102
 
   # The outcomes, each of which takes the focus.
 
   approved:
     type: final
     title: Say the resource server was approved, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:496
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:570
     response:
       body:
         outcome: >-
@@ -619,7 +646,7 @@ states:
   rejected:
     type: final
     title: Say the resource server was rejected, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:498
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:576
     response:
       body:
         outcome: >-
@@ -629,7 +656,7 @@ states:
   disabled:
     type: final
     title: Say the resource server was disabled, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:500
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:582
     response:
       body:
         outcome: >-
@@ -640,7 +667,7 @@ states:
   updated:
     type: final
     title: Say the resource server was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:502
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:588
     response:
       body:
         outcome: >-
@@ -650,7 +677,7 @@ states:
   deleted:
     type: final
     title: Say the resource server was deleted, on the list
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:92
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:113
     response:
       body:
         outcome: >-
@@ -660,14 +687,17 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:188
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:229
     response:
-      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+      body:
+        {
+          outcome: 'not previewed: the browser goes to the sign-in, and nothing changed',
+        }
 
   serverNotFound:
     type: final
     title: Say the realm holds no such resource server
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:90
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:113
     response:
       body:
         outcome: >-
@@ -684,7 +714,7 @@ assertions:
   - id: never-deletes-untyped
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
     say: "A resource server's deletion is reviewed, and run, only once its resource indicator is typed"
-    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+    source: libs/ui/src/interactive/confirm-dialog.tsx:96
   - id: decisions-follow-the-status
     never: >-
       state in ['previewing', 'previewFailed', 'reviewing', 'steppingUp', 'notMade', 'approved', 'rejected',
@@ -693,22 +723,22 @@ assertions:
     say: >-
       A resource server's page offers only the decisions its status allows: Approve and Reject on one that waits,
       Disable on one approved, Approve on one rejected or disabled
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:119
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:153
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['previewing', 'reviewing', 'steppingUp', 'notMade', 'updated'] and change == 'update' and entry == 'invalid'"
     say: 'A resource server is changed only from an entry that passes the form’s checks'
-    source: apps/admin-console/src/components/resource-servers.tsx:309
+    source: apps/admin-console/src/components/resource-servers.tsx:350
   - id: no-change-without-the-version
     never: "state in ['previewing', 'confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
     say: >-
       No decision, change or deletion of a resource server is asked while the page holds no current version of it to
       name in If-Match
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:149
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:187
   - id: no-preview-of-a-change-said-to-be-none
     never: "state in ['previewing', 'reviewing', 'steppingUp', 'notMade'] and change == 'update' and saidUnchanged"
     say: 'The form says nothing changed only while no preview or review of a change of the resource server is open'
-    source: apps/admin-console/src/components/resource-servers.tsx:310
+    source: apps/admin-console/src/components/resource-servers.tsx:351
   - id: a-decision-changes-the-status-alone
     never: "state in ['approved', 'rejected', 'disabled'] and change not in ['approve', 'reject', 'disable']"
     say: 'Only a decision approves, rejects or disables a resource server: a change of the form never moves its status'
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:217
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:261

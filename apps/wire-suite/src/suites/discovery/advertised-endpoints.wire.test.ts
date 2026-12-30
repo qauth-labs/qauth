@@ -17,14 +17,21 @@ const { baseUrl } = wireConfig();
  */
 const PROBES: Record<
   string,
-  { readonly method: 'GET' | 'POST'; readonly body?: string; readonly contentType?: RegExp }
+  {
+    readonly method: 'GET' | 'POST';
+    readonly body?: string;
+    readonly contentType?: RegExp;
+  }
 > = {
   authorization_endpoint: { method: 'GET' },
   token_endpoint: { method: 'POST', body: 'grant_type=' },
   // RFC 8628 §3.1 (#659): with no client and no credential it is refused as
   // the token endpoint refuses one; no code is issued.
   device_authorization_endpoint: { method: 'POST', body: 'scope=openid' },
-  introspection_endpoint: { method: 'POST', body: 'token=wire-suite-not-a-token' },
+  introspection_endpoint: {
+    method: 'POST',
+    body: 'token=wire-suite-not-a-token',
+  },
   revocation_endpoint: { method: 'POST', body: 'token=wire-suite-not-a-token' },
   userinfo_endpoint: { method: 'GET' },
   // RP-Initiated Logout 1.0 §2 (#675): a browser without a session, and no
@@ -38,10 +45,15 @@ const PROBES: Record<
 };
 
 /** Registration takes JSON (RFC 7591 §3.1); an empty object registers nothing. */
-const REGISTRATION_PROBE: (typeof PROBES)[string] = { method: 'POST', body: '{}' };
+const REGISTRATION_PROBE: (typeof PROBES)[string] = {
+  method: 'POST',
+  body: '{}',
+};
 
 /** The URL members of a discovery document: every `*_endpoint` and `jwks_uri`. */
-function endpointMembers(document: Record<string, unknown>): [string, string][] {
+function endpointMembers(
+  document: Record<string, unknown>
+): [string, string][] {
   return Object.entries(document)
     .filter(([member]) => member.endsWith('_endpoint') || member === 'jwks_uri')
     .map(([member, value]) => {
@@ -51,7 +63,8 @@ function endpointMembers(document: Record<string, unknown>): [string, string][] 
 }
 
 function probeOf(member: string): (typeof PROBES)[string] {
-  const known = member === 'registration_endpoint' ? REGISTRATION_PROBE : PROBES[member];
+  const known =
+    member === 'registration_endpoint' ? REGISTRATION_PROBE : PROBES[member];
   expect(known, `no probe for the advertised ${member}`).toBeDefined();
   return known as (typeof PROBES)[string];
 }
@@ -81,18 +94,28 @@ describe.each([
 ])('%s — every endpoint the discovery document advertises', (_spec, path) => {
   it('lives under the issuer and answers as a route, never as a path that does not exist', async () => {
     const { body: document } = await getJsonObject(serverPath(baseUrl, path));
-    const unknown = await fetch(serverPath(baseUrl, `/wire-suite/no-such-route/${randomUUID()}`), {
-      redirect: 'manual',
-    });
+    const unknown = await fetch(
+      serverPath(baseUrl, `/wire-suite/no-such-route/${randomUUID()}`),
+      {
+        redirect: 'manual',
+      }
+    );
     expect(unknown.status).toBe(404);
     await unknown.body?.cancel();
 
     const members = endpointMembers(document);
     expect(members.map(([member]) => member)).toEqual(
-      expect.arrayContaining(['authorization_endpoint', 'token_endpoint', 'jwks_uri'])
+      expect.arrayContaining([
+        'authorization_endpoint',
+        'token_endpoint',
+        'jwks_uri',
+      ])
     );
     for (const [member, url] of members) {
-      expect(url.startsWith(`${baseUrl.replace(/\/$/, '')}/`), `${member} ${url}`).toBe(true);
+      expect(
+        url.startsWith(`${baseUrl.replace(/\/$/, '')}/`),
+        `${member} ${url}`
+      ).toBe(true);
 
       const response = await probe(member, url);
       const text = await response.text();

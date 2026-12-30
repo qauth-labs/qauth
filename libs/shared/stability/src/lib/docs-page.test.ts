@@ -50,7 +50,9 @@ describe('the experimental features page', () => {
       expect(section).toContain(item.description);
       for (const condition of PROMOTION_CONDITIONS) {
         expect(section).toMatch(
-          new RegExp(`\\| \\d\\. ${escapeRegExp(condition.text)} +\\| (yes|no) +\\|`)
+          new RegExp(
+            `\\| \\d\\. ${escapeRegExp(condition.text)} +\\| (yes|no) +\\|`
+          )
         );
       }
     }
@@ -74,7 +76,8 @@ describe('the experimental features page', () => {
     'names the discovery members and the docs page of %s',
     (id, item) => {
       const section = sectionOf(id);
-      for (const member of item.discoveryMembers) expect(section).toContain(`\`${member}\``);
+      for (const member of item.discoveryMembers)
+        expect(section).toContain(`\`${member}\``);
       if (item.surface === 'server' && item.discoveryMembers.length === 0) {
         expect(section).toContain('- Discovery members: none.');
       }
@@ -88,7 +91,9 @@ describe('the experimental features page', () => {
 
   it('lists the four conditions of ADR-018 §5', () => {
     expect(page).toContain(
-      PROMOTION_CONDITIONS.map((condition, index) => `${index + 1}. ${condition.text}`).join('\n')
+      PROMOTION_CONDITIONS.map(
+        (condition, index) => `${index + 1}. ${condition.text}`
+      ).join('\n')
     );
   });
 });

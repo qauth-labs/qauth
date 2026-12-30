@@ -23,7 +23,10 @@
  */
 import * as dotenv from 'dotenv';
 
-import { DATABASE_USER_GRANTS_EXIT, runDatabaseUserGrants } from './database-user-grants';
+import {
+  DATABASE_USER_GRANTS_EXIT,
+  runDatabaseUserGrants,
+} from './database-user-grants';
 
 dotenv.config({ path: '../../../.env' });
 

@@ -29,7 +29,10 @@ describe('isPinned', () => {
   it.each([
     ['a tag alone', 'node:26-alpine'],
     ['no tag', 'node'],
-    ['a digest with no tag, which Dependabot would move to `latest`', `node@${DIGEST}`],
+    [
+      'a digest with no tag, which Dependabot would move to `latest`',
+      `node@${DIGEST}`,
+    ],
     ['a port and no tag', `registry.example:5000/tool@${DIGEST}`],
     ['a short digest', 'node:26-alpine@sha256:0123abcd'],
     ['a placeholder', 'node:26-alpine@sha256:<digest>'],
@@ -133,21 +136,31 @@ describe('the repository', () => {
   })();
 
   /** The files of one kind that name an image, each with its images. */
-  const imagesOf = (matches: (file: string) => boolean, read: typeof yamlImages) =>
+  const imagesOf = (
+    matches: (file: string) => boolean,
+    read: typeof yamlImages
+  ) =>
     tracked
       .filter(matches)
-      .map((file) => ({ file, images: read(readFileSync(join(ROOT, file), 'utf8')) }))
+      .map((file) => ({
+        file,
+        images: read(readFileSync(join(ROOT, file), 'utf8')),
+      }))
       .filter(({ images }) => images.length > 0);
 
   const dockerfiles = imagesOf(
-    (file) => /^(Dockerfile|Containerfile)(?!.*\.dockerignore$)/.test(basename(file)),
+    (file) =>
+      /^(Dockerfile|Containerfile)(?!.*\.dockerignore$)/.test(basename(file)),
     dockerfileImages
   );
   const composeFiles = imagesOf(
     (file) => /^(docker-)?compose\b.*\.ya?ml$/.test(basename(file)),
     yamlImages
   );
-  const workflows = imagesOf((file) => /^\.github\/workflows\/.*\.ya?ml$/.test(file), yamlImages);
+  const workflows = imagesOf(
+    (file) => /^\.github\/workflows\/.*\.ya?ml$/.test(file),
+    yamlImages
+  );
 
   it('names no image without a digest', () => {
     // The six app images, the three dev images and the security-review image.
@@ -155,23 +168,30 @@ describe('the repository', () => {
     expect(composeFiles.length).toBeGreaterThanOrEqual(4);
     expect(workflows.length).toBeGreaterThanOrEqual(2);
 
-    const unpinned = [...dockerfiles, ...composeFiles, ...workflows].flatMap(({ file, images }) =>
-      images
-        .filter(({ image }) => !isPinned(image))
-        .map(({ line, image }) => `${file}:${line}: ${image}`)
+    const unpinned = [...dockerfiles, ...composeFiles, ...workflows].flatMap(
+      ({ file, images }) =>
+        images
+          .filter(({ image }) => !isPinned(image))
+          .map(({ line, image }) => `${file}:${line}: ${image}`)
     );
     expect(unpinned, 'write the image as tag@sha256:…').toEqual([]);
   });
 
   it('lets Dependabot move the digest of every Dockerfile and Compose file', () => {
-    const config = readFileSync(join(ROOT, '.github', 'dependabot.yml'), 'utf8');
+    const config = readFileSync(
+      join(ROOT, '.github', 'dependabot.yml'),
+      'utf8'
+    );
     /** The directories the update entry of one ecosystem lists. */
     const listed = (ecosystem: string) => {
       const entry = config
         .split(/^ {2}- package-ecosystem: /m)
         .find((text) => text.startsWith(`${ecosystem}\n`));
-      const block = /^ {4}directories:\n((?: {6}- .*\n)+)/m.exec(entry ?? '')?.[1] ?? '';
-      return [...block.matchAll(/- (.*)/g)].map(([, directory]) => directory).sort();
+      const block =
+        /^ {4}directories:\n((?: {6}- .*\n)+)/m.exec(entry ?? '')?.[1] ?? '';
+      return [...block.matchAll(/- (.*)/g)]
+        .map(([, directory]) => directory)
+        .sort();
     };
     const directoriesOf = (files: readonly { file: string }[]) =>
       [...new Set(files.map(({ file }) => join('/', dirname(file))))].sort();

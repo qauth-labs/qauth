@@ -19,13 +19,21 @@ const { baseUrl } = wireConfig();
 
 describe('[GET /developer/v1-rc.1/realm] the realm the developer works in', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    const response = await fetch(serverPath(baseUrl, '/developer/v1-rc.1/realm'), {
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      serverPath(baseUrl, '/developer/v1-rc.1/realm'),
+      {
+        redirect: 'manual',
+      }
+    );
 
     expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
-    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
-    const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+    expect(response.headers.get('www-authenticate') ?? '').not.toMatch(
+      /error=/
+    );
+    const problem = await expectProblem(response, {
+      status: 401,
+      code: 'unauthorized',
+    });
     expect(problem).not.toHaveProperty('issuer');
     expect(problem).not.toHaveProperty('flowTestEnvironments');
   });

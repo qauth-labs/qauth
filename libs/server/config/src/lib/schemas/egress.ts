@@ -14,7 +14,8 @@ import { z } from 'zod';
 export const egressEnvSchema = z.object({
   /** The allowlist file. Blank, as `docker-compose.yml` forwards an unset one, is unset. */
   EGRESS_ALLOWLIST_PATH: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.string().optional()
   ),
 });

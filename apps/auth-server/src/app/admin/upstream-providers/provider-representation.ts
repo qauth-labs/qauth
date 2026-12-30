@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import type { RealmAuthMethodPlugin, RealmUpstreamProvider } from '@qauth-labs/fastify-plugin-db';
+import type {
+  RealmAuthMethodPlugin,
+  RealmUpstreamProvider,
+} from '@qauth-labs/fastify-plugin-db';
 import {
   type DescribedAuthMethodPlugin,
   MAX_UPSTREAM_CLIENT_ID_LENGTH,
@@ -100,7 +103,8 @@ export const providerIconInputSchema = z
         .max(PROVIDER_ICON_MAX_BASE64_LENGTH)
         .superRefine((image, context) => {
           const problem = iconUploadProblem(image);
-          if (problem !== undefined) context.addIssue({ code: 'custom', message: problem });
+          if (problem !== undefined)
+            context.addIssue({ code: 'custom', message: problem });
         })
         .meta({
           description: `An icon to upload: a PNG of at most ${PROVIDER_ICON_MAX_UPLOAD_BYTES} bytes and ${PROVIDER_ICON_MAX_DIMENSION} by ${PROVIDER_ICON_MAX_DIMENSION} pixels, as base64. The server re-encodes it and stores only the re-encoded image.`,
@@ -109,7 +113,8 @@ export const providerIconInputSchema = z
   ])
   .meta({
     id: 'AdminUpstreamProviderIconChange',
-    description: 'The icon of the provider’s button: a built-in one, or a PNG to upload.',
+    description:
+      'The icon of the provider’s button: a built-in one, or a PNG to upload.',
   });
 
 /** What a request sets an icon to, parsed. */
@@ -119,12 +124,12 @@ export type ProviderIconInput = z.infer<typeof providerIconInputSchema>;
 const providerIconSchema = z
   .object({
     kind: z.enum(['builtin', 'uploaded']).meta({
-      description: 'builtin: one of the built-in icons. uploaded: a PNG an admin uploaded.',
+      description:
+        'builtin: one of the built-in icons. uploaded: a PNG an admin uploaded.',
     }),
-    name: z
-      .string()
-      .nullable()
-      .meta({ description: 'The built-in icon’s name; null for an uploaded one.' }),
+    name: z.string().nullable().meta({
+      description: 'The built-in icon’s name; null for an uploaded one.',
+    }),
     sha256: z.string().nullable().meta({
       description:
         'The lower-case hex SHA-256 of the PNG; null for a built-in icon this server does not know.',
@@ -158,21 +163,29 @@ const providerOidcSchema = z
     issuer: shownUrl.meta({
       description: 'The provider’s issuer identifier, compared byte for byte.',
     }),
-    client_id: z
-      .string()
-      .max(MAX_UPSTREAM_CLIENT_ID_LENGTH)
-      .meta({ description: 'The client id QAuth is registered under at the provider.' }),
-    token_endpoint_auth_method: z.enum(UPSTREAM_CLIENT_AUTHENTICATION_METHODS).meta({
-      description: 'How QAuth authenticates at the provider’s token endpoint.',
+    client_id: z.string().max(MAX_UPSTREAM_CLIENT_ID_LENGTH).meta({
+      description: 'The client id QAuth is registered under at the provider.',
     }),
-    token_endpoint_auth_signing_alg: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).nullable().meta({
-      description: 'The algorithm of the client assertions of private_key_jwt; null otherwise.',
-    }),
+    token_endpoint_auth_method: z
+      .enum(UPSTREAM_CLIENT_AUTHENTICATION_METHODS)
+      .meta({
+        description:
+          'How QAuth authenticates at the provider’s token endpoint.',
+      }),
+    token_endpoint_auth_signing_alg: z
+      .enum(UPSTREAM_ASSERTION_ALGORITHMS)
+      .nullable()
+      .meta({
+        description:
+          'The algorithm of the client assertions of private_key_jwt; null otherwise.',
+      }),
     clientSecretSet: z.boolean().meta({
       description:
         'Whether a client secret is stored. Its value is never shown. A provider that authenticates with one and holds none signs nobody in and cannot be turned on.',
     }),
-    scopes: z.array(z.string()).meta({ description: 'The scopes QAuth asks the provider for.' }),
+    scopes: z
+      .array(z.string())
+      .meta({ description: 'The scopes QAuth asks the provider for.' }),
     endpoints: shownEndpointsSchema.nullable().meta({
       description:
         'The provider’s endpoints, set by hand; null when QAuth reads them from the issuer’s discovery document.',
@@ -180,11 +193,14 @@ const providerOidcSchema = z
     responseMode: z.enum(['query', 'form_post']).meta({
       description: 'How the provider sends its authorization response back.',
     }),
-    idTokenSigningAlgorithms: z.array(z.enum(UPSTREAM_ID_TOKEN_ALGORITHMS)).meta({
-      description: 'The algorithms an ID token may be signed with.',
-    }),
+    idTokenSigningAlgorithms: z
+      .array(z.enum(UPSTREAM_ID_TOKEN_ALGORITHMS))
+      .meta({
+        description: 'The algorithms an ID token may be signed with.',
+      }),
     fetchUserinfo: z.boolean().meta({
-      description: 'Whether QAuth reads the provider’s userinfo endpoint after the code exchange.',
+      description:
+        'Whether QAuth reads the provider’s userinfo endpoint after the code exchange.',
     }),
   })
   .meta({ id: 'AdminUpstreamProviderOidc' });
@@ -201,18 +217,20 @@ const providerMembers = {
     description:
       'oidc: a generic OpenID Connect provider. plugin: an installed AuthMethod plugin the realm has configured.',
   }),
-  alias: z
-    .string()
-    .nullable()
-    .meta({ description: 'The alias of a generic provider; null for a plugin.' }),
+  alias: z.string().nullable().meta({
+    description: 'The alias of a generic provider; null for a plugin.',
+  }),
   plugin: z.string().nullable().meta({
     description:
       'The plugin’s name, by which plugins.get and plugins.update read and set its config; null for a generic provider.',
   }),
   displayName: z.string().meta({
-    description: 'The name on its button. A plugin’s own name until an admin sets one.',
+    description:
+      'The name on its button. A plugin’s own name until an admin sets one.',
   }),
-  icon: providerIconSchema.nullable().meta({ description: 'The icon on its button, or null.' }),
+  icon: providerIconSchema
+    .nullable()
+    .meta({ description: 'The icon on its button, or null.' }),
   order: z.int().meta({
     description:
       'Its place among the realm’s providers, lowest first. The sign-in page lists the first 16 that are on and not hidden.',
@@ -221,7 +239,9 @@ const providerMembers = {
     description:
       'Left out of the sign-in page. An authorization request still reaches it with qauth_upstream.',
   }),
-  enabled: z.boolean().meta({ description: 'Whether anyone can sign in through it.' }),
+  enabled: z
+    .boolean()
+    .meta({ description: 'Whether anyone can sign in through it.' }),
   marksVerified: z.boolean().meta({
     description:
       'The verified switch (ADR-020 §3): an account created through the provider counts as verified, and an email address the provider says is verified is stored as verified. Off, neither is.',
@@ -262,7 +282,9 @@ export const adminUpstreamProviderDetailSchema = z
 export type AdminUpstreamProvider = z.infer<typeof adminUpstreamProviderSchema>;
 
 /** A provider with how many accounts are linked to it: what its operations read and bind to. */
-export type AdminUpstreamProviderDetail = z.infer<typeof adminUpstreamProviderDetailSchema>;
+export type AdminUpstreamProviderDetail = z.infer<
+  typeof adminUpstreamProviderDetailSchema
+>;
 
 /** A generic provider's settings, as the library holds them, in the API's form. */
 export function oidcViewOf(
@@ -357,7 +379,9 @@ function shownColumns(realm: ProviderRealm, type: string, row: DisplayColumns) {
 }
 
 const redirectUriOf = (realm: ProviderRealm, type: string): string | null =>
-  realm.issuer === null ? null : upstreamOidcRedirectUri(new URL(realm.issuer).origin, type);
+  realm.issuer === null
+    ? null
+    : upstreamOidcRedirectUri(new URL(realm.issuer).origin, type);
 
 /** A generic provider, as the admin API shows it. */
 export function genericProviderOf(
@@ -379,7 +403,10 @@ export function genericProviderOf(
 /** The installed plugin's provider in a realm, whose state of it is `row`. */
 export function pluginProviderOf(
   realm: ProviderRealm,
-  plugin: Pick<DescribedAuthMethodPlugin, 'id' | 'type' | 'displayName' | 'kind'>,
+  plugin: Pick<
+    DescribedAuthMethodPlugin,
+    'id' | 'type' | 'displayName' | 'kind'
+  >,
   row: RealmAuthMethodPlugin
 ): AdminUpstreamProvider {
   return {
@@ -390,13 +417,18 @@ export function pluginProviderOf(
     displayName: row.displayName ?? plugin.displayName,
     oidc: null,
     // A preset runs on the server's own client, whose callback this is.
-    redirectUri: plugin.kind === 'upstream-oidc-preset' ? redirectUriOf(realm, plugin.type) : null,
+    redirectUri:
+      plugin.kind === 'upstream-oidc-preset'
+        ? redirectUriOf(realm, plugin.type)
+        : null,
     ...shownColumns(realm, plugin.type, row),
   };
 }
 
 /** `providers` in the realm's order, as the sign-in page lists them. */
-export function inOrder(providers: readonly AdminUpstreamProvider[]): AdminUpstreamProvider[] {
+export function inOrder(
+  providers: readonly AdminUpstreamProvider[]
+): AdminUpstreamProvider[] {
   return [...providers].sort((left, right) =>
     compareUpstreamProviders(
       { type: left.provider, order: left.order },
@@ -426,6 +458,9 @@ export function providerOrderVersion(
   providers: readonly Pick<AdminUpstreamProvider, 'provider' | 'order'>[]
 ): string {
   return createHash('sha256')
-    .update(JSON.stringify(providers.map(({ provider, order }) => [provider, order])), 'utf8')
+    .update(
+      JSON.stringify(providers.map(({ provider, order }) => [provider, order])),
+      'utf8'
+    )
     .digest('base64url');
 }

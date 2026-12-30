@@ -97,13 +97,23 @@ function serverUrl(value: string, what: string): URL {
   } catch {
     throw new UsageError(`${what} is not a URL.`);
   }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback(url.hostname))) {
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && isLoopback(url.hostname))
+  ) {
     throw new UsageError(
       `${what} must be an https URL: a token travels over TLS, or plain http to this machine alone.`
     );
   }
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    throw new UsageError(`${what} must carry no user name, password, query or fragment.`);
+  if (
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    throw new UsageError(
+      `${what} must carry no user name, password, query or fragment.`
+    );
   }
   return url;
 }
@@ -130,11 +140,15 @@ export function remoteOptionsOf(
 ): RemoteOptions {
   const adminUrl = setting(values['admin-url'], env, REMOTE_ENV.adminUrl);
   if (adminUrl === undefined) {
-    throw new UsageError(`Give the admin API's URL: --admin-url, or ${REMOTE_ENV.adminUrl}.`);
+    throw new UsageError(
+      `Give the admin API's URL: --admin-url, or ${REMOTE_ENV.adminUrl}.`
+    );
   }
   const issuer = setting(values.issuer, env, REMOTE_ENV.issuer);
   if (issuer === undefined) {
-    throw new UsageError(`Give the operator realm's issuer: --issuer, or ${REMOTE_ENV.issuer}.`);
+    throw new UsageError(
+      `Give the operator realm's issuer: --issuer, or ${REMOTE_ENV.issuer}.`
+    );
   }
   serverUrl(issuer, 'The issuer');
   const admin = serverUrl(adminUrl, 'The admin URL');

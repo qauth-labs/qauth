@@ -31,9 +31,14 @@ import {
  *   Running the same request again starts a new job, which adds only what
  *   is missing.
  */
-export const REQUIRED_ACTION_JOB_STATES = ['running', 'completed', 'failed'] as const;
+export const REQUIRED_ACTION_JOB_STATES = [
+  'running',
+  'completed',
+  'failed',
+] as const;
 
-export type RequiredActionJobState = (typeof REQUIRED_ACTION_JOB_STATES)[number];
+export type RequiredActionJobState =
+  (typeof REQUIRED_ACTION_JOB_STATES)[number];
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((value) => `'${value}'`).join(', '));
@@ -71,7 +76,9 @@ export const requiredActionJobs = pgTable(
     /** The group whose members the job reads. Must belong to `realm_id`. */
     groupId: uuid('group_id').notNull(),
     /** The action every member must take. */
-    action: varchar('action', { length: 32 }).$type<UserRequiredAction>().notNull(),
+    action: varchar('action', { length: 32 })
+      .$type<UserRequiredAction>()
+      .notNull(),
     /** The kind of the admin who asked: `user` or `client`. */
     requestedByType: varchar('requested_by_type', { length: 8 })
       .$type<RequiredActionRequesterType>()
@@ -95,9 +102,13 @@ export const requiredActionJobs = pgTable(
     /** The last member read, by user id: the next batch starts after it. */
     cursor: uuid('cursor'),
     /** When the job was asked for, in epoch ms. */
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When a batch last moved the job, or a request took it over, in epoch ms. */
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When the job completed or failed, in epoch ms. */
     finishedAt: bigint('finished_at', { mode: 'number' }),
   },
@@ -134,7 +145,16 @@ export const requiredActionJobs = pgTable(
   ]
 );
 
-export const requiredActionJobsRelations = relations(requiredActionJobs, ({ one }) => ({
-  realm: one(realms, { fields: [requiredActionJobs.realmId], references: [realms.id] }),
-  group: one(groups, { fields: [requiredActionJobs.groupId], references: [groups.id] }),
-}));
+export const requiredActionJobsRelations = relations(
+  requiredActionJobs,
+  ({ one }) => ({
+    realm: one(realms, {
+      fields: [requiredActionJobs.realmId],
+      references: [realms.id],
+    }),
+    group: one(groups, {
+      fields: [requiredActionJobs.groupId],
+      references: [groups.id],
+    }),
+  })
+);

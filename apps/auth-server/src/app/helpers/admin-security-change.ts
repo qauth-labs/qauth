@@ -16,15 +16,18 @@ import type { FastifyInstance } from 'fastify';
  * the event is where the change is recorded too ({@link SECURITY_CHANGE_EVENTS},
  * called by `emitUserEvent`): the account API, the hosted pages, the sign-in
  * flows and the admin API alike, and a later path that makes the change
- * records it by recording its event. The one change whose store keeps its
- * own transaction, a new set of recovery codes, records it before the set
- * is written (`regenerateRecoveryCodes`). The automatic disable of a password or
+ * records it by recording its event. A new set of recovery codes, whose
+ * event follows its transaction, records it in the one that writes the set
+ * (`regenerateRecoveryCodes`). The automatic disable of a password or
  * an authenticator app after too many wrong attempts (ADR-017 Decision 7) is
  * not a change of the account's credentials, and records nothing.
  */
 
 /** What changed: one of the three things rule 3 of the two-admin rule watches. */
-export type SecurityChangeKind = 'credentials' | 'identifier' | 'contact-address';
+export type SecurityChangeKind =
+  | 'credentials'
+  | 'identifier'
+  | 'contact-address';
 
 /**
  * The events that record a security change, by short name, each with what
@@ -35,7 +38,9 @@ export type SecurityChangeKind = 'credentials' | 'identifier' | 'contact-address
  * `admin/approvals/two-admin.test.ts` keeps the two in step: a source added to
  * one of those entries fails the test until it is listed here.
  */
-export const SECURITY_CHANGE_EVENTS: Readonly<Record<string, SecurityChangeKind>> = Object.freeze({
+export const SECURITY_CHANGE_EVENTS: Readonly<
+  Record<string, SecurityChangeKind>
+> = Object.freeze({
   'user.password_changed': 'credentials',
   'user.password_reset': 'credentials',
   'user.credential_added': 'credentials',
@@ -98,7 +103,9 @@ export async function recordAdminSecurityChange(
  * What an event of `type` records of the two-admin rule: the kind of
  * security change it is, or `undefined` for one that is none.
  */
-export function securityChangeOfEvent(type: string): SecurityChangeKind | undefined {
+export function securityChangeOfEvent(
+  type: string
+): SecurityChangeKind | undefined {
   const name = parseEventType(type)?.name;
   return name !== undefined && Object.hasOwn(SECURITY_CHANGE_EVENTS, name)
     ? SECURITY_CHANGE_EVENTS[name]

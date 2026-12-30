@@ -39,7 +39,9 @@ export interface ApplyRealmFileOptions {
    * once. Without it, a plan that creates such a client is refused before
    * anything is applied.
    */
-  readonly keepSecrets?: (secrets: readonly CreatedClientSecret[]) => Promise<void>;
+  readonly keepSecrets?: (
+    secrets: readonly CreatedClientSecret[]
+  ) => Promise<void>;
 }
 
 /** What the job did. */
@@ -69,7 +71,8 @@ export async function applyRealmFile(
   report(
     `plan ${digest}: ${changes.length} change(s)${approvalRequired ? ', a human must approve it' : ''}`
   );
-  if (changes.length === 0) return { applied: false, digest, changes: 0, secrets: 0 };
+  if (changes.length === 0)
+    return { applied: false, digest, changes: 0, secrets: 0 };
   const secretClients = changes.filter((change) => change.needsSecret).length;
   if (secretClients > 0 && options.keepSecrets === undefined) {
     throw new Error(
@@ -90,12 +93,16 @@ export async function applyRealmFile(
   );
   while (outcome.kind === 'pendingApproval') {
     const { approval } = outcome;
-    report(`waiting for an approval until ${approval.expiresAt}: ${approval.approvalUrl}`);
+    report(
+      `waiting for an approval until ${approval.expiresAt}: ${approval.approvalUrl}`
+    );
     // Rejects with an ApprovalError when nobody approves in time, or an
     // approver declines: the job fails, and nothing was applied.
     await client.waitForApproval(approval.id, {
       realmId,
-      ...(options.approvalTimeoutMs === undefined ? {} : { timeoutMs: options.approvalTimeoutMs }),
+      ...(options.approvalTimeoutMs === undefined
+        ? {}
+        : { timeoutMs: options.approvalTimeoutMs }),
       ...(options.approvalIntervalMs === undefined
         ? {}
         : { intervalMs: options.approvalIntervalMs }),
@@ -113,5 +120,10 @@ export async function applyRealmFile(
     await options.keepSecrets(secrets);
   }
   report(`applied plan ${digest} to realm ${outcome.data.realmId}`);
-  return { applied: true, digest, changes: changes.length, secrets: secrets.length };
+  return {
+    applied: true,
+    digest,
+    changes: changes.length,
+    secrets: secrets.length,
+  };
 }

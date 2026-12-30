@@ -21,7 +21,11 @@ describe('exportMlDsaPublicJwk (#246 AKP JWK)', () => {
     expect(jwk.kid).toBe('k1-mldsa');
     // pub is the base64url raw 1952-byte public key.
     expect(Buffer.from(jwk.pub, 'base64url')).toHaveLength(1952);
-    expect(Buffer.from(jwk.pub, 'base64url').equals(Buffer.from(publicKey.material()))).toBe(true);
+    expect(
+      Buffer.from(jwk.pub, 'base64url').equals(
+        Buffer.from(publicKey.material())
+      )
+    ).toBe(true);
 
     // NEVER leaks private key material.
     const seedHex = Buffer.from(privateKey.seed()).toString('hex');
@@ -47,10 +51,17 @@ describe('exportMlDsaPublicJwk (#246 AKP JWK)', () => {
     const publicKey = deriveMlDsaPublicKey(privateKey);
     const jwk = exportMlDsaPublicJwk(publicKey, 'k1-mldsa87');
 
-    expect(jwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87', use: 'sig', kid: 'k1-mldsa87' });
+    expect(jwk).toMatchObject({
+      kty: 'AKP',
+      alg: 'ML-DSA-87',
+      use: 'sig',
+      kid: 'k1-mldsa87',
+    });
     expect(Buffer.from(jwk.pub, 'base64url')).toHaveLength(2592);
     expect(jwk.pub).toHaveLength(3456);
-    expect(Object.keys(jwk).sort()).toEqual([...PQC_AKP_PUBLIC_JWK_MEMBERS].sort());
+    expect(Object.keys(jwk).sort()).toEqual(
+      [...PQC_AKP_PUBLIC_JWK_MEMBERS].sort()
+    );
     expect(() => exportMlDsaPublicJwk(privateKey)).toThrow(/public ML-DSA key/);
   });
 
@@ -61,8 +72,13 @@ describe('exportMlDsaPublicJwk (#246 AKP JWK)', () => {
   describe('RFC 9964 AKP member set', () => {
     it('emits exactly {kty, pub, use, alg, kid} and nothing else', () => {
       const { privateKey } = noble.generateKeyPair({ extractable: true });
-      const jwk = exportMlDsaPublicJwk(deriveMlDsaPublicKey(privateKey), 'k1-mldsa');
-      expect(Object.keys(jwk).sort()).toEqual([...PQC_AKP_PUBLIC_JWK_MEMBERS].sort());
+      const jwk = exportMlDsaPublicJwk(
+        deriveMlDsaPublicKey(privateKey),
+        'k1-mldsa'
+      );
+      expect(Object.keys(jwk).sort()).toEqual(
+        [...PQC_AKP_PUBLIC_JWK_MEMBERS].sort()
+      );
     });
 
     it('emits exactly {kty, pub, use, alg} when no kid is configured', () => {
@@ -74,17 +90,33 @@ describe('exportMlDsaPublicJwk (#246 AKP JWK)', () => {
 
     it('never emits any RFC 9964 or classical private-key member', () => {
       const { privateKey } = noble.generateKeyPair({ extractable: true });
-      const jwk = exportMlDsaPublicJwk(deriveMlDsaPublicKey(privateKey), 'k1-mldsa');
+      const jwk = exportMlDsaPublicJwk(
+        deriveMlDsaPublicKey(privateKey),
+        'k1-mldsa'
+      );
       // `priv` is the RFC 9964 AKP private member (the 32-byte seed); d/k/p/q
       // are the classical JWK private members.
-      for (const forbidden of ['priv', 'd', 'k', 'p', 'q', 'dp', 'dq', 'qi', 'seed']) {
+      for (const forbidden of [
+        'priv',
+        'd',
+        'k',
+        'p',
+        'q',
+        'dp',
+        'dq',
+        'qi',
+        'seed',
+      ]) {
         expect(Object.keys(jwk)).not.toContain(forbidden);
       }
     });
 
     it('matches the RFC 9964 example JWK shape (kty AKP, base64url pub, alg names the parameter set)', () => {
       const { privateKey } = noble.generateKeyPair({ extractable: true });
-      const jwk = exportMlDsaPublicJwk(deriveMlDsaPublicKey(privateKey), 'k1-mldsa');
+      const jwk = exportMlDsaPublicJwk(
+        deriveMlDsaPublicKey(privateKey),
+        'k1-mldsa'
+      );
       expect(jwk.kty).toBe('AKP');
       // RFC 9864 fully-specified: `alg` alone determines the operation, so
       // there is no companion `crv`-style parameter member.

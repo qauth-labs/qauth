@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, index, jsonb, pgTable, smallint, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  smallint,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { realms, users } from './core';
 import { bytea, JSONB_EMPTY_ARRAY } from './sql-helpers';
@@ -11,9 +20,13 @@ import { bytea, JSONB_EMPTY_ARRAY } from './sql-helpers';
  * - `service_account` — an operator-realm service account (#522). It has no
  *   passkey, so a human admin approves in its place.
  */
-export const ADMIN_APPROVAL_REQUESTER_KINDS = ['human', 'service_account'] as const;
+export const ADMIN_APPROVAL_REQUESTER_KINDS = [
+  'human',
+  'service_account',
+] as const;
 
-export type AdminApprovalRequesterKind = (typeof ADMIN_APPROVAL_REQUESTER_KINDS)[number];
+export type AdminApprovalRequesterKind =
+  (typeof ADMIN_APPROVAL_REQUESTER_KINDS)[number];
 
 /**
  * Where an approval stands, as stored. An approval past `expires_at` that
@@ -200,7 +213,9 @@ export const adminApprovals = pgTable(
     /** The requester's reason, shown to an approver as quoted text only. */
     reason: varchar('reason', { length: ADMIN_APPROVAL_REASON_MAX_LENGTH }),
     /** What the operation needs, as the registry declared it when the approval was filed. */
-    classification: jsonb('classification').$type<AdminApprovalClassification>().notNull(),
+    classification: jsonb('classification')
+      .$type<AdminApprovalClassification>()
+      .notNull(),
     /** How many approvals the operation needs: 1, or 2 where a second admin is required. */
     approvalsRequired: smallint('approvals_required').notNull(),
     /** The approvals collected, oldest first. */
@@ -236,11 +251,23 @@ export const adminApprovals = pgTable(
       'admin_approvals_requester_kind',
       sql`${t.requesterKind} in (${sqlList(ADMIN_APPROVAL_REQUESTER_KINDS)})`
     ),
-    check('admin_approvals_status', sql`${t.status} in (${sqlList(ADMIN_APPROVAL_STATUSES)})`),
-    check('admin_approvals_operation_id_not_empty', sql`${t.operationId} <> ''`),
+    check(
+      'admin_approvals_status',
+      sql`${t.status} in (${sqlList(ADMIN_APPROVAL_STATUSES)})`
+    ),
+    check(
+      'admin_approvals_operation_id_not_empty',
+      sql`${t.operationId} <> ''`
+    ),
     check('admin_approvals_method_not_empty', sql`${t.method} <> ''`),
-    check('admin_approvals_params_object', sql`jsonb_typeof(${t.params}) = 'object'`),
-    check('admin_approvals_query_object', sql`jsonb_typeof(${t.query}) = 'object'`),
+    check(
+      'admin_approvals_params_object',
+      sql`jsonb_typeof(${t.params}) = 'object'`
+    ),
+    check(
+      'admin_approvals_query_object',
+      sql`jsonb_typeof(${t.query}) = 'object'`
+    ),
     check(
       'admin_approvals_display_object',
       sql`${t.display} is null or jsonb_typeof(${t.display}) = 'object'`
@@ -250,9 +277,15 @@ export const adminApprovals = pgTable(
       'admin_approvals_open_has_display',
       sql`${t.status} not in (${sqlList(ADMIN_APPROVAL_OPEN_STATUSES)}) or ${t.display} is not null`
     ),
-    check('admin_approvals_op_hash_sha256', sql`octet_length(${t.opHash}) = 32`),
+    check(
+      'admin_approvals_op_hash_sha256',
+      sql`octet_length(${t.opHash}) = 32`
+    ),
     check('admin_approvals_nonce_length', sql`octet_length(${t.nonce}) = 32`),
-    check('admin_approvals_reason_not_empty', sql`${t.reason} is null or ${t.reason} <> ''`),
+    check(
+      'admin_approvals_reason_not_empty',
+      sql`${t.reason} is null or ${t.reason} <> ''`
+    ),
     check(
       'admin_approvals_classification_object',
       sql`jsonb_typeof(${t.classification}) = 'object'`
@@ -271,7 +304,10 @@ export const adminApprovals = pgTable(
       'admin_approvals_status_matches_approvals',
       sql`(${t.status} not in ('approved', 'consumed') or jsonb_array_length(${t.approvals}) = ${t.approvalsRequired}) and (${t.status} <> 'pending' or jsonb_array_length(${t.approvals}) < ${t.approvalsRequired})`
     ),
-    check('admin_approvals_expires_after_created', sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      'admin_approvals_expires_after_created',
+      sql`${t.expiresAt} > ${t.createdAt}`
+    ),
     check(
       'admin_approvals_used_exactly_when_consumed',
       sql`(${t.status} = 'consumed') = (${t.usedAt} is not null)`

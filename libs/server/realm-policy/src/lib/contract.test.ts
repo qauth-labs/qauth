@@ -11,7 +11,11 @@ import {
   SECURITY_WHEN,
 } from './field';
 import { ACCOUNTS_POLICY_GROUP } from './groups/accounts';
-import { defaultsFromEnv, REALM_POLICY_ENV, REALM_POLICY_REGISTRY } from './realm-policies';
+import {
+  defaultsFromEnv,
+  REALM_POLICY_ENV,
+  REALM_POLICY_REGISTRY,
+} from './realm-policies';
 import { PolicySeedError } from './registry';
 
 /**
@@ -41,8 +45,14 @@ const FIELDS = REALM_POLICY_REGISTRY.fields();
  *   ADR-019 Decision 7 lists "the two-admin configuration" among the changes
  *   of who administers, in either direction.
  */
-const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> = {
-  'tokens.accessTokenLifespanSeconds': ['ACCESS_TOKEN_LIFESPAN', 'lower-is-stricter', 'loosening'],
+const TABLE: Readonly<
+  Record<string, readonly [string | null, string, string]>
+> = {
+  'tokens.accessTokenLifespanSeconds': [
+    'ACCESS_TOKEN_LIFESPAN',
+    'lower-is-stricter',
+    'loosening',
+  ],
   'tokens.developmentAccessTokenLifespanSeconds': [
     'DEV_ACCESS_TOKEN_LIFESPAN',
     'lower-is-stricter',
@@ -53,12 +63,20 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
     'lower-is-stricter',
     'loosening',
   ],
-  'tokens.adminAccessTokenLifespanSeconds': [null, 'lower-is-stricter', 'loosening'],
+  'tokens.adminAccessTokenLifespanSeconds': [
+    null,
+    'lower-is-stricter',
+    'loosening',
+  ],
   // #695: the realm row's sso_max_lifespan and sso_idle_timeout. No key seeds
   // them: SESSION_COOKIE_TTL is the deployment's lifetime of a realm with none.
   'sessions.maxLifespanSeconds': [null, 'lower-is-stricter', 'loosening'],
   'sessions.idleTimeoutSeconds': [null, 'lower-is-stricter', 'loosening'],
-  'accounts.requireVerifiedAccount': ['REQUIRE_VERIFIED_ACCOUNT', 'true-is-stricter', 'loosening'],
+  'accounts.requireVerifiedAccount': [
+    'REQUIRE_VERIFIED_ACCOUNT',
+    'true-is-stricter',
+    'loosening',
+  ],
   'accounts.allowSignUp': ['ALLOW_SIGN_UP', 'false-is-stricter', 'loosening'],
   // #690: on lets a person move their account to an address they prove, a
   // `credential-path` loosening; no environment key seeds it.
@@ -69,7 +87,11 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   // #1064: neither way is stricter. A longer window keeps a factor bound
   // after a password-only sign-in removable with the password for longer; a
   // shorter one leaves the owner less time to undo an intruder's.
-  'accounts.newFactorWindowDays': ['NEW_FACTOR_WINDOW_DAYS', 'opaque', 'any-change'],
+  'accounts.newFactorWindowDays': [
+    'NEW_FACTOR_WINDOW_DAYS',
+    'opaque',
+    'any-change',
+  ],
   // #693: where the link of a security mail ends, so any change is security,
   // as the mail's sender is.
   'accounts.consoleUrl': [null, 'opaque', 'any-change'],
@@ -79,35 +101,83 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'signIn.mfa': [null, 'ordered', 'loosening'],
   'signIn.passkeyFirst': [null, 'true-is-stricter', 'loosening'],
   'signIn.stepUp.freshSignInSeconds': [null, 'lower-is-stricter', 'loosening'],
-  'password.minLength': ['PASSWORD_MIN_LENGTH', 'higher-is-stricter', 'loosening'],
-  'password.minScore': ['PASSWORD_MIN_SCORE', 'higher-is-stricter', 'loosening'],
-  'password.breachListSource': ['PASSWORD_BREACH_LIST_SOURCE', 'ordered', 'loosening'],
-  'bruteForce.maxAttempts': ['FAILED_LOGIN_MAX_ATTEMPTS', 'lower-is-stricter', 'loosening'],
-  'bruteForce.lockoutSeconds': ['FAILED_LOGIN_LOCKOUT_DURATION', 'higher-is-stricter', 'loosening'],
+  'password.minLength': [
+    'PASSWORD_MIN_LENGTH',
+    'higher-is-stricter',
+    'loosening',
+  ],
+  'password.minScore': [
+    'PASSWORD_MIN_SCORE',
+    'higher-is-stricter',
+    'loosening',
+  ],
+  'password.breachListSource': [
+    'PASSWORD_BREACH_LIST_SOURCE',
+    'ordered',
+    'loosening',
+  ],
+  'bruteForce.maxAttempts': [
+    'FAILED_LOGIN_MAX_ATTEMPTS',
+    'lower-is-stricter',
+    'loosening',
+  ],
+  'bruteForce.lockoutSeconds': [
+    'FAILED_LOGIN_LOCKOUT_DURATION',
+    'higher-is-stricter',
+    'loosening',
+  ],
   'botChallenge.requiredAtSignUp': [
     'BOT_CHALLENGE_REQUIRED_AT_SIGN_UP',
     'true-is-stricter',
     'loosening',
   ],
-  'botChallenge.difficulty': ['BOT_CHALLENGE_DIFFICULTY', 'higher-is-stricter', 'loosening'],
+  'botChallenge.difficulty': [
+    'BOT_CHALLENGE_DIFFICULTY',
+    'higher-is-stricter',
+    'loosening',
+  ],
   // #1083: the offer moves an account toward a passkey, so on is stricter,
   // but turning it off changes no effect of the closed list.
-  'passkeys.offerAfterSignIn': ['PASSKEY_OFFER_AFTER_SIGN_IN', 'true-is-stricter', 'never'],
+  'passkeys.offerAfterSignIn': [
+    'PASSKEY_OFFER_AFTER_SIGN_IN',
+    'true-is-stricter',
+    'never',
+  ],
   // #1106: which page of the realm's own ceremony app shows an ending with
   // no interaction: no effect of the closed list, and neither way is stricter.
   // Seeded by CEREMONY_APP_ERROR_PAGE since #1118.
   'ceremonyApp.errorPage': ['CEREMONY_APP_ERROR_PAGE', 'opaque', 'never'],
   // #696: the self-registration screen's switch and denylist, seeded by no key.
-  'registration.dynamicRegistrationEnabled': [null, 'false-is-stricter', 'loosening'],
+  'registration.dynamicRegistrationEnabled': [
+    null,
+    'false-is-stricter',
+    'loosening',
+  ],
   'registration.dynamicRegistrationAllowedScopes': [
     'DEFAULT_DYNAMIC_REGISTRATION_SCOPES',
     'subset-is-stricter',
     'loosening',
   ],
-  'registration.cimd.enabled': ['CIMD_ENABLED', 'false-is-stricter', 'loosening'],
-  'registration.cimd.trustPolicy': ['CIMD_TRUST_POLICY', 'ordered', 'loosening'],
-  'registration.cimd.trustedDomains': ['CIMD_TRUSTED_DOMAINS', 'subset-is-stricter', 'loosening'],
-  'registration.cimd.deniedDomains': [null, 'superset-is-stricter', 'loosening'],
+  'registration.cimd.enabled': [
+    'CIMD_ENABLED',
+    'false-is-stricter',
+    'loosening',
+  ],
+  'registration.cimd.trustPolicy': [
+    'CIMD_TRUST_POLICY',
+    'ordered',
+    'loosening',
+  ],
+  'registration.cimd.trustedDomains': [
+    'CIMD_TRUSTED_DOMAINS',
+    'subset-is-stricter',
+    'loosening',
+  ],
+  'registration.cimd.deniedDomains': [
+    null,
+    'superset-is-stricter',
+    'loosening',
+  ],
   // #605: off lets a developer bind scopes and have tokens issued for a
   // resource with no admin looking first, a `token-content` loosening.
   'resourceServers.approvalRequired': [null, 'true-is-stricter', 'loosening'],
@@ -138,8 +208,16 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'posture.maxEnvironmentLaxity': [null, 'ordered', 'loosening'],
   // #695: the realm row's retention columns (#536). Shortening either is
   // posture-loosening; lengthening is a write.
-  'retention.userEventDays': ['EVENT_RETENTION_USER_DAYS', 'higher-is-stricter', 'loosening'],
-  'retention.adminEventDays': ['EVENT_RETENTION_ADMIN_DAYS', 'higher-is-stricter', 'loosening'],
+  'retention.userEventDays': [
+    'EVENT_RETENTION_USER_DAYS',
+    'higher-is-stricter',
+    'loosening',
+  ],
+  'retention.adminEventDays': [
+    'EVENT_RETENTION_ADMIN_DAYS',
+    'higher-is-stricter',
+    'loosening',
+  ],
   // #695: display data under qauth:admin:write (ADR-019 Decision 7).
   'brand.colors.light': [null, 'opaque', 'never'],
   'brand.colors.dark': [null, 'opaque', 'never'],
@@ -154,7 +232,11 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   // token by themselves, but for the display name (#1094), which an admin's
   // write of an account's first and last name sets too: every change is a write.
   'userProfile.fields': [null, 'opaque', 'never'],
-  'admin.twoAdminMandatoryOperations': [null, 'superset-is-stricter', 'any-change'],
+  'admin.twoAdminMandatoryOperations': [
+    null,
+    'superset-is-stricter',
+    'any-change',
+  ],
   'admin.workloadIssuers': [null, 'subset-is-stricter', 'any-change'],
 };
 
@@ -259,18 +341,25 @@ describe('every field in every group', () => {
 describe('every secret field', () => {
   // Acceptance criterion of #514.
   it('is write-only: set in the input, never in the document or the representation', () => {
-    expect(FIELDS.filter(({ field }) => field.secret).map(({ path }) => path)).toEqual(SECRETS);
+    expect(
+      FIELDS.filter(({ field }) => field.secret).map(({ path }) => path)
+    ).toEqual(SECRETS);
     const views = {
       input: REALM_POLICY_REGISTRY.toJsonSchema('input'),
       document: REALM_POLICY_REGISTRY.toJsonSchema('document'),
       representation: REALM_POLICY_REGISTRY.toJsonSchema('representation'),
     };
-    const at = (schema: Record<string, unknown>, segments: readonly string[]) => {
+    const at = (
+      schema: Record<string, unknown>,
+      segments: readonly string[]
+    ) => {
       let node: Record<string, unknown> | undefined = schema;
       for (const segment of segments.slice(0, -1)) {
-        node = (node?.['properties'] as Record<string, Record<string, unknown>> | undefined)?.[
-          segment
-        ];
+        node = (
+          node?.['properties'] as
+            | Record<string, Record<string, unknown>>
+            | undefined
+        )?.[segment];
       }
       return node?.['properties'] as Record<string, Record<string, unknown>>;
     };
@@ -278,10 +367,14 @@ describe('every secret field', () => {
       const name = segments[segments.length - 1];
       assert.isDefined(name);
       if (!field.secret) {
-        expect(at(views.input, segments)[name], path).not.toHaveProperty('writeOnly');
+        expect(at(views.input, segments)[name], path).not.toHaveProperty(
+          'writeOnly'
+        );
         continue;
       }
-      expect(at(views.input, segments)[name], path).toMatchObject({ writeOnly: true });
+      expect(at(views.input, segments)[name], path).toMatchObject({
+        writeOnly: true,
+      });
       // A write may send the representation back, flag included.
       expect(at(views.input, segments)[`${name}Set`], path).toMatchObject({
         type: 'boolean',
@@ -289,11 +382,16 @@ describe('every secret field', () => {
       });
       expect(at(views.document, segments), path).not.toHaveProperty(name);
       expect(at(views.representation, segments), path).not.toHaveProperty(name);
-      expect(at(views.representation, segments)[`${name}Set`], path).toMatchObject({
+      expect(
+        at(views.representation, segments)[`${name}Set`],
+        path
+      ).toMatchObject({
         type: 'boolean',
         readOnly: true,
       });
-      expect(Object.keys(at(views.document, segments)), path).not.toContain(`${name}Set`);
+      expect(Object.keys(at(views.document, segments)), path).not.toContain(
+        `${name}Set`
+      );
     }
   });
 
@@ -311,10 +409,12 @@ describe('every secret field', () => {
     }
     const parsed = REALM_POLICY_REGISTRY.parse(input, 'input');
     expect(() => REALM_POLICY_REGISTRY.parse(input, 'document')).toThrow();
-    expect(JSON.stringify(REALM_POLICY_REGISTRY.toRepresentation(parsed, SECRETS))).not.toContain(
-      value
-    );
-    expect(JSON.stringify(REALM_POLICY_REGISTRY.diffPolicies({}, input))).not.toContain(value);
+    expect(
+      JSON.stringify(REALM_POLICY_REGISTRY.toRepresentation(parsed, SECRETS))
+    ).not.toContain(value);
+    expect(
+      JSON.stringify(REALM_POLICY_REGISTRY.diffPolicies({}, input))
+    ).not.toContain(value);
     const seeded = REALM_POLICY_REGISTRY.defaultsFromEnv({
       SMTP_PASSWORD: value,
       RESEND_API_KEY: value,
@@ -324,13 +424,17 @@ describe('every secret field', () => {
 });
 
 describe('the configuration key registry (#449)', () => {
-  const keys = new Map(config.CONFIG_KEY_REGISTRY.map((key) => [key.name, key]));
+  const keys = new Map(
+    config.CONFIG_KEY_REGISTRY.map((key) => [key.name, key])
+  );
 
   /** Every key the env schemas of server-config read, with its field schema. */
   const envFields = new Map<string, z.ZodType>();
   for (const [name, schema] of Object.entries(config)) {
     if (!name.endsWith('EnvSchema')) continue;
-    for (const [key, field] of Object.entries(config.envSchemaShape(schema as z.ZodType))) {
+    for (const [key, field] of Object.entries(
+      config.envSchemaShape(schema as z.ZodType)
+    )) {
       envFields.set(key, field);
     }
   }
@@ -340,7 +444,10 @@ describe('the configuration key registry (#449)', () => {
       if (field.seedEnv === null) continue;
       const key = keys.get(field.seedEnv);
       expect(key, `${path}: ${field.seedEnv}`).toBeDefined();
-      expect({ role: key?.role, seeds: key?.seeds, secret: key?.secret }, path).toEqual({
+      expect(
+        { role: key?.role, seeds: key?.seeds, secret: key?.secret },
+        path
+      ).toEqual({
         role: 'realm-seed',
         seeds: path,
         secret: field.secret,
@@ -364,10 +471,15 @@ describe('the configuration key registry (#449)', () => {
       if (field.seedEnv === null) continue;
       const { default: keyDefault } = keys.get(field.seedEnv) ?? {};
       if (typeof keyDefault === 'string') {
-        const seeded = REALM_POLICY_REGISTRY.defaultsFromEnv({ [field.seedEnv]: keyDefault });
+        const seeded = REALM_POLICY_REGISTRY.defaultsFromEnv({
+          [field.seedEnv]: keyDefault,
+        });
         let value: unknown = seeded;
-        for (const segment of path.split('.')) value = (value as Record<string, unknown>)[segment];
-        expect(value, `${path}: ${field.seedEnv}=${keyDefault}`).toEqual(field.default);
+        for (const segment of path.split('.'))
+          value = (value as Record<string, unknown>)[segment];
+        expect(value, `${path}: ${field.seedEnv}=${keyDefault}`).toEqual(
+          field.default
+        );
       } else {
         // No default, or required: the field has none either.
         expect(field.default, path).toBeNull();
@@ -378,9 +490,10 @@ describe('the configuration key registry (#449)', () => {
   it("reads every seed key with the server's own parser", () => {
     for (const { path, field } of FIELDS) {
       if (field.seedEnv === null) continue;
-      expect(REALM_POLICY_ENV.parserOf(field.seedEnv), `${path}: ${field.seedEnv}`).toBe(
-        envFields.get(field.seedEnv)
-      );
+      expect(
+        REALM_POLICY_ENV.parserOf(field.seedEnv),
+        `${path}: ${field.seedEnv}`
+      ).toBe(envFields.get(field.seedEnv));
     }
   });
 
@@ -388,10 +501,15 @@ describe('the configuration key registry (#449)', () => {
     for (const { path, field } of FIELDS) {
       if (field.seedEnv === null) continue;
       const envField = envFields.get(field.seedEnv);
-      expect(envField, `${field.seedEnv} is read by a server-config env schema`).toBeDefined();
+      expect(
+        envField,
+        `${field.seedEnv} is read by a server-config env schema`
+      ).toBeDefined();
       if (envField === undefined) continue;
       const unset = envField.safeParse(undefined);
-      expect(unset.success ? (unset.data ?? null) : null, path).toEqual(field.default);
+      expect(unset.success ? (unset.data ?? null) : null, path).toEqual(
+        field.default
+      );
     }
   });
 
@@ -461,7 +579,10 @@ describe('the configuration key registry (#449)', () => {
   const valueAtPath = (document: unknown, path: string) =>
     path
       .split('.')
-      .reduce<unknown>((node, segment) => (node as Record<string, unknown>)[segment], document);
+      .reduce<unknown>(
+        (node, segment) => (node as Record<string, unknown>)[segment],
+        document
+      );
 
   // Every value the env schema accepts seeds the value it parses to (a set
   // without repeats); where seeding refuses one, the policy type refuses the
@@ -499,12 +620,15 @@ describe('the configuration key registry (#449)', () => {
             path
           );
         } catch {
-          expect(field.schema.safeParse(expected).success, `${field.seedEnv}=${sample}`).toBe(
-            false
-          );
+          expect(
+            field.schema.safeParse(expected).success,
+            `${field.seedEnv}=${sample}`
+          ).toBe(false);
           continue;
         }
-        expect(seeded, `${field.seedEnv}=${JSON.stringify(sample)}`).toEqual(expected);
+        expect(seeded, `${field.seedEnv}=${JSON.stringify(sample)}`).toEqual(
+          expected
+        );
         compared++;
       }
     }
@@ -523,16 +647,19 @@ describe('the configuration key registry (#449)', () => {
         const seed = (value: unknown) => {
           try {
             return valueAtPath(
-              REALM_POLICY_REGISTRY.defaultsFromEnv({ [field.seedEnv as string]: value }),
+              REALM_POLICY_REGISTRY.defaultsFromEnv({
+                [field.seedEnv as string]: value,
+              }),
               path
             );
           } catch {
             return 'refused';
           }
         };
-        expect(seed(parsed.data), `${field.seedEnv}=${JSON.stringify(sample)}`).toEqual(
-          seed(sample)
-        );
+        expect(
+          seed(parsed.data),
+          `${field.seedEnv}=${JSON.stringify(sample)}`
+        ).toEqual(seed(sample));
       }
     }
   });
@@ -544,7 +671,9 @@ describe('the configuration key registry (#449)', () => {
       const entry = REALM_POLICY_REGISTRY.field(key.seeds);
       if (entry === undefined) continue;
       for (const alias of key.aliases) {
-        for (const sample of samplesOf(kindOf(entry.field.default, entry.path))) {
+        for (const sample of samplesOf(
+          kindOf(entry.field.default, entry.path)
+        )) {
           const seed = (name: string) => {
             try {
               return entry.field.secret
@@ -557,9 +686,10 @@ describe('the configuration key registry (#449)', () => {
               return error instanceof Error ? error.name : 'refused';
             }
           };
-          expect(seed(alias.name), `${alias.name}=${JSON.stringify(sample)}`).toEqual(
-            seed(key.name)
-          );
+          expect(
+            seed(alias.name),
+            `${alias.name}=${JSON.stringify(sample)}`
+          ).toEqual(seed(key.name));
           compared++;
         }
       }
@@ -571,20 +701,32 @@ describe('the configuration key registry (#449)', () => {
 describe('accounts.newFactorWindowDays (#1143)', () => {
   it('takes 0, no window, up to 30 days, and is a security operation on any change', () => {
     const field = ACCOUNTS_POLICY_GROUP.newFactorWindowDays;
-    for (const days of [0, 1, 7, 30]) expect(field.schema.safeParse(days).success).toBe(true);
-    for (const days of [-1, 31, 1.5]) expect(field.schema.safeParse(days).success).toBe(false);
+    for (const days of [0, 1, 7, 30])
+      expect(field.schema.safeParse(days).success).toBe(true);
+    for (const days of [-1, 31, 1.5])
+      expect(field.schema.safeParse(days).success).toBe(false);
     expect(field.default).toBe(7);
     expect(field.securityWhen).toBe('any-change');
     expect(isOneSentence(field.doc.summary)).toBe(true);
   });
 
   it('seeds 0 from NEW_FACTOR_WINDOW_DAYS', () => {
-    expect(defaultsFromEnv({ NEW_FACTOR_WINDOW_DAYS: '0' }).accounts.newFactorWindowDays).toBe(0);
+    expect(
+      defaultsFromEnv({ NEW_FACTOR_WINDOW_DAYS: '0' }).accounts
+        .newFactorWindowDays
+    ).toBe(0);
   });
 
   it('seeds the default, not 0, from a blank or unset NEW_FACTOR_WINDOW_DAYS', () => {
-    for (const env of [{}, { NEW_FACTOR_WINDOW_DAYS: '' }, { NEW_FACTOR_WINDOW_DAYS: '   ' }]) {
-      expect(defaultsFromEnv(env).accounts.newFactorWindowDays, JSON.stringify(env)).toBe(7);
+    for (const env of [
+      {},
+      { NEW_FACTOR_WINDOW_DAYS: '' },
+      { NEW_FACTOR_WINDOW_DAYS: '   ' },
+    ]) {
+      expect(
+        defaultsFromEnv(env).accounts.newFactorWindowDays,
+        JSON.stringify(env)
+      ).toBe(7);
     }
   });
 });

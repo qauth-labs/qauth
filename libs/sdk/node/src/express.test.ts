@@ -21,7 +21,9 @@ import {
 let server: Server | undefined;
 
 afterEach(async () => {
-  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+  await new Promise<void>((resolve) =>
+    server ? server.close(() => resolve()) : resolve()
+  );
   server = undefined;
 });
 
@@ -35,7 +37,11 @@ async function listen(routes: Record<string, ExpressHandler>): Promise<string> {
       const status = (error as { status?: number } | undefined)?.status ?? 404;
       res.statusCode = status;
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ error: (error as { code?: string } | undefined)?.code ?? 'none' }));
+      res.end(
+        JSON.stringify({
+          error: (error as { code?: string } | undefined)?.code ?? 'none',
+        })
+      );
     };
     if (handler === undefined) next();
     else handler(request, res, next);
@@ -50,7 +56,10 @@ async function setup() {
     issuer: authorizationServer.issuer,
     clientId: CLIENT_ID,
     redirectUri: REDIRECT_URI,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: CLIENT_SECRET },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: CLIENT_SECRET,
+    },
     fetch: authorizationServer.fetch,
   });
   const logins: LoginCallbackResult[] = [];
@@ -59,10 +68,16 @@ async function setup() {
     onLogin: (result, _req, res) => {
       logins.push(result);
       const existing = res.getHeader('set-cookie') as string[];
-      res.setHeader('set-cookie', [...existing, 'app-session=s1; Path=/; HttpOnly']);
+      res.setHeader('set-cookie', [
+        ...existing,
+        'app-session=s1; Path=/; HttpOnly',
+      ]);
     },
   });
-  const base = await listen({ '/login': login.start, '/callback': login.callback });
+  const base = await listen({
+    '/login': login.start,
+    '/callback': login.callback,
+  });
   return { authorizationServer, base, logins };
 }
 
@@ -74,10 +89,14 @@ const pathOf = (url: string) => {
 describe('qauthLogin (Express)', () => {
   it('redirects to the authorization server, then back to returnTo with the session started', async () => {
     const { authorizationServer, base, logins } = await setup();
-    const login = await fetch(`${base}/login?returnTo=%2Fdashboard`, { redirect: 'manual' });
+    const login = await fetch(`${base}/login?returnTo=%2Fdashboard`, {
+      redirect: 'manual',
+    });
     expect(login.status).toBe(302);
     const location = login.headers.get('location') ?? '';
-    expect(location.startsWith(`${authorizationServer.issuer}/oauth/authorize?`)).toBe(true);
+    expect(
+      location.startsWith(`${authorizationServer.issuer}/oauth/authorize?`)
+    ).toBe(true);
     const [loginCookie] = login.headers.getSetCookie();
     expect(loginCookie).toMatch(/^__Host-qauth-login=/);
 
@@ -101,9 +120,12 @@ describe('qauthLogin (Express)', () => {
     const { authorizationServer, base, logins } = await setup();
     const login = await fetch(`${base}/login`, { redirect: 'manual' });
     const [loginCookie] = login.headers.getSetCookie();
-    const forged = await authorizationServer.authorize(login.headers.get('location') ?? '', {
-      iss: 'https://attacker.example.com',
-    });
+    const forged = await authorizationServer.authorize(
+      login.headers.get('location') ?? '',
+      {
+        iss: 'https://attacker.example.com',
+      }
+    );
     const callback = await fetch(`${base}${pathOf(forged)}`, {
       redirect: 'manual',
       headers: { cookie: loginCookie?.split(';')[0] ?? '' },
@@ -116,7 +138,9 @@ describe('qauthLogin (Express)', () => {
 
   it('passes an absolute returnTo to next', async () => {
     const { base } = await setup();
-    const login = await fetch(`${base}/login?returnTo=%2F%2Fevil.example`, { redirect: 'manual' });
+    const login = await fetch(`${base}/login?returnTo=%2F%2Fevil.example`, {
+      redirect: 'manual',
+    });
     expect(login.status).toBe(400);
     expect(await login.json()).toEqual({ error: 'invalid_return_to' });
   });

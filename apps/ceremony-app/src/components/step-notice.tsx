@@ -7,8 +7,15 @@ import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { DEVICE_CODE_STEP, DEVICE_CONFIRM_STEP } from '../screens/device/steps';
 import { pageScripts } from '../screens/page-scripts';
 import { RECOVERY_CODE_STEP } from '../screens/recovery/steps';
-import { IDENTIFIER_STEP, PASSWORD_STEP, UPSTREAM_STEP } from '../screens/sign-in/steps';
-import { WALLET_PRESENTATION_STEP, WALLET_RESULT_STEP } from '../screens/wallet/steps';
+import {
+  IDENTIFIER_STEP,
+  PASSWORD_STEP,
+  UPSTREAM_STEP,
+} from '../screens/sign-in/steps';
+import {
+  WALLET_PRESENTATION_STEP,
+  WALLET_RESULT_STEP,
+} from '../screens/wallet/steps';
 
 /** The notice of a step after an answer that took a recovery code (#650). */
 const RECOVERY_CODE_USED = 'recovery_code_used';
@@ -97,16 +104,23 @@ const BEFORE_A_CODE: ReadonlySet<string> = new Set([
  * notice says why instead (#1369, `refusalAlert`), above whichever step
  * the form answered.
  */
-export function StepNotice({ interaction }: { readonly interaction: Interaction }) {
+export function StepNotice({
+  interaction,
+}: {
+  readonly interaction: Interaction;
+}) {
   const translator = useTranslator();
   const refusal = refusalAlert(interaction, translator);
   if (refusal !== undefined) return refusal;
   const { t } = translator;
   const text = t('ceremony.notice.recovery-code-used');
-  if (interaction.notice === RECOVERY_CODE_USED) return <Alert variant="info">{text}</Alert>;
+  if (interaction.notice === RECOVERY_CODE_USED)
+    return <Alert variant="info">{text}</Alert>;
   const held =
     !BEFORE_A_CODE.has(interaction.step) &&
-    pageScripts(interaction.step).some((script) => script.src === SIGN_IN_SCRIPT_URL);
+    pageScripts(interaction.step).some(
+      (script) => script.src === SIGN_IN_SCRIPT_URL
+    );
   if (!held) return null;
   return (
     <Alert variant="info" data-notice={RECOVERY_CODE_USED} hidden>
@@ -122,11 +136,17 @@ export function StepNotice({ interaction }: { readonly interaction: Interaction 
  * factors here. It names the provider alone, as text. Nothing on any other
  * interaction.
  */
-export function UpstreamLinkNote({ interaction }: { readonly interaction: Interaction }) {
+export function UpstreamLinkNote({
+  interaction,
+}: {
+  readonly interaction: Interaction;
+}) {
   const { t } = useTranslator();
   const { upstreamLink } = interaction;
   if (upstreamLink === undefined) return null;
   return (
-    <Alert variant="info">{t('ceremony.upstream.linking', { provider: upstreamLink.name })}</Alert>
+    <Alert variant="info">
+      {t('ceremony.upstream.linking', { provider: upstreamLink.name })}
+    </Alert>
   );
 }

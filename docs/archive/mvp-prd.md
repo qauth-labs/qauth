@@ -772,7 +772,10 @@ fastify.register(helmet, {
   "subject_types_supported": ["public"],
   "id_token_signing_alg_values_supported": ["EdDSA"],
   "scopes_supported": ["openid", "email", "profile"],
-  "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
+  "token_endpoint_auth_methods_supported": [
+    "client_secret_post",
+    "client_secret_basic"
+  ],
   "claims_supported": ["sub", "email", "email_verified", "name"]
 }
 ```
@@ -939,7 +942,13 @@ services:
       migration-runner:
         condition: service_completed_successfully
     healthcheck:
-      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3000/health')"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://localhost:3000/health')",
+        ]
 
 volumes:
   postgres_data:

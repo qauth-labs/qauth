@@ -5,7 +5,15 @@ import { createServer as createTcpServer, type Socket } from 'node:net';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   answerPasswordSignIn,
@@ -89,7 +97,9 @@ async function startOtlpReceiver(): Promise<{
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
-      paths.push(`${request.method} ${request.url} ${request.headers['content-type']}`);
+      paths.push(
+        `${request.method} ${request.url} ${request.headers['content-type']}`
+      );
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       for (const resourceLogs of payload.resourceLogs ?? []) {
         const resource = plain(resourceLogs.resource?.attributes);
@@ -115,7 +125,8 @@ async function startOtlpReceiver(): Promise<{
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('receiver has no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('receiver has no port');
   return {
     url: `http://127.0.0.1:${address.port}`,
     records,
@@ -125,7 +136,10 @@ async function startOtlpReceiver(): Promise<{
 }
 
 /** A collector that accepts the connection and never answers: every export hangs. */
-async function startBlackHole(): Promise<{ readonly port: number; close(): Promise<void> }> {
+async function startBlackHole(): Promise<{
+  readonly port: number;
+  close(): Promise<void>;
+}> {
   const sockets = new Set<Socket>();
   const server = createTcpServer((socket) => {
     sockets.add(socket);
@@ -134,7 +148,8 @@ async function startBlackHole(): Promise<{ readonly port: number; close(): Promi
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('black hole has no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('black hole has no port');
   return {
     port: address.port,
     close: () =>
@@ -150,7 +165,8 @@ async function closedPort(): Promise<number> {
   const server = createTcpServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   await new Promise<void>((resolve) => server.close(() => resolve()));
   return address.port;
 }
@@ -190,16 +206,21 @@ async function dropped(app: FastifyInstance, reason: string): Promise<number> {
 }
 
 /** Wait until `check` holds, or fail after `timeoutMillis`. */
-async function eventually(check: () => Promise<boolean>, timeoutMillis: number): Promise<void> {
+async function eventually(
+  check: () => Promise<boolean>,
+  timeoutMillis: number
+): Promise<void> {
   const deadline = Date.now() + timeoutMillis;
   while (!(await check())) {
-    if (Date.now() > deadline) throw new Error(`not true within ${timeoutMillis} ms`);
+    if (Date.now() > deadline)
+      throw new Error(`not true within ${timeoutMillis} ms`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 
 function telemetryOf(app: FastifyInstance) {
-  if (app.eventTelemetry === undefined) throw new Error('the event telemetry is off');
+  if (app.eventTelemetry === undefined)
+    throw new Error('the event telemetry is off');
   return app.eventTelemetry;
 }
 
@@ -226,7 +247,11 @@ async function createClient(app: FastifyInstance): Promise<void> {
 }
 
 /** Sign in on the hosted pages for the app, in a new browser: the password step's answer. */
-async function signIn(app: FastifyInstance, email: string, password = E2E_PASSWORD) {
+async function signIn(
+  app: FastifyInstance,
+  email: string,
+  password = E2E_PASSWORD
+) {
   const jar = new CookieJar();
   const authorized = await app.inject({
     method: 'GET',
@@ -241,7 +266,10 @@ async function signIn(app: FastifyInstance, email: string, password = E2E_PASSWO
     }).toString()}`,
   });
   jar.absorb(authorized.headers['set-cookie']);
-  const browser = { jar, interactionId: interactionIdOf(authorized, 'the authorization request') };
+  const browser = {
+    jar,
+    interactionId: interactionIdOf(authorized, 'the authorization request'),
+  };
   return answerPasswordSignIn(app, browser, email, password);
 }
 
@@ -280,7 +308,8 @@ describe('events as OpenTelemetry log records (real containers)', () => {
   });
 
   function environment(extra: Record<string, string>): Record<string, string> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     return { ...baseEnvironment(infra, jwt), ...extra };
   }
 
@@ -305,7 +334,11 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     const userId = await registerPasswordAccount(app, email);
     const login = await signIn(app, email);
     expectSignedIn(login);
-    const refused = await signIn(app, email, 'not-the-password-of-this-account');
+    const refused = await signIn(
+      app,
+      email,
+      'not-the-password-of-this-account'
+    );
     expect(refused.json()).toMatchObject({
       result: 'step',
       interaction: { error: 'invalid_credentials' },
@@ -317,15 +350,22 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     expect(stored.map((event) => event.type)).toEqual(
       expect.arrayContaining([SIGNED_IN, SIGN_IN_FAILED])
     );
-    const exportedIds = receiver.records.map((record) => record.attributes['qauth.event.id']);
+    const exportedIds = receiver.records.map(
+      (record) => record.attributes['qauth.event.id']
+    );
     expect(new Set(exportedIds).size).toBe(exportedIds.length);
-    expect([...exportedIds].sort()).toEqual(stored.map((event) => event.id).sort());
+    expect([...exportedIds].sort()).toEqual(
+      stored.map((event) => event.id).sort()
+    );
     expect(receiver.paths[0]).toBe('POST /v1/logs application/json');
 
     const signedIn = stored.find((event) => event.type === SIGNED_IN);
     if (signedIn === undefined) throw new Error('no sign-in event was stored');
-    const record = receiver.records.find((r) => r.attributes['qauth.event.id'] === signedIn.id);
-    if (record === undefined) throw new Error('the sign-in event was not exported');
+    const record = receiver.records.find(
+      (r) => r.attributes['qauth.event.id'] === signedIn.id
+    );
+    if (record === undefined)
+      throw new Error('the sign-in event was not exported');
     expect(signedIn.subject_id).toBe(userId);
     expect(signedIn.client_id).toBe(CLIENT_ID);
     expect(signedIn.request_id).toBe(login.headers['x-request-id']);
@@ -416,7 +456,10 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     expect(await dropped(app, 'queue_full')).toBeGreaterThanOrEqual(16);
 
     // The hung export reaches the exporter's timeout and its batch is counted.
-    await eventually(async () => (await dropped(app, 'export_failed')) > 0, exporterTimeout * 3);
+    await eventually(
+      async () => (await dropped(app, 'export_failed')) > 0,
+      exporterTimeout * 3
+    );
     expect(telemetry.queueLength).toBeLessThanOrEqual(4);
     // Every event is still in the store: the event API's route never depended on this one.
     expect((await storedEvents(app)).length).toBeGreaterThanOrEqual(23);
@@ -430,7 +473,12 @@ describe('events as OpenTelemetry log records (real containers)', () => {
         OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${port}`,
         OTEL_EXPORTER_OTLP_TIMEOUT: '1000',
       }),
-      { eventTelemetryLimits: { scheduleDelayMillis: 10, shutdownTimeoutMillis: 200 } }
+      {
+        eventTelemetryLimits: {
+          scheduleDelayMillis: 10,
+          shutdownTimeoutMillis: 200,
+        },
+      }
     );
     const { app } = booted;
     await resetE2eState(app);
@@ -440,8 +488,13 @@ describe('events as OpenTelemetry log records (real containers)', () => {
     await registerPasswordAccount(app, email);
     expectSignedIn(await signIn(app, email));
 
-    await eventually(async () => (await dropped(app, 'export_failed')) > 0, 10_000);
-    expect(telemetryOf(app).queueLength).toBeLessThanOrEqual(telemetryOf(app).maxQueueSize);
+    await eventually(
+      async () => (await dropped(app, 'export_failed')) > 0,
+      10_000
+    );
+    expect(telemetryOf(app).queueLength).toBeLessThanOrEqual(
+      telemetryOf(app).maxQueueSize
+    );
   }, 30_000);
 
   it('with the switch off, nothing is wired: no export, no counter, the database untouched', async () => {

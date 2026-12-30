@@ -41,7 +41,9 @@ export interface SessionPurgeJobOptions {
  *
  * Placed on the `web` role, beside the session expiry job.
  */
-export function createSessionPurgeJob(options: SessionPurgeJobOptions): JobDefinition {
+export function createSessionPurgeJob(
+  options: SessionPurgeJobOptions
+): JobDefinition {
   const { sessions, retentionDays } = options;
   if (sessions === undefined || sessions === null) {
     throw new Error(
@@ -49,7 +51,9 @@ export function createSessionPurgeJob(options: SessionPurgeJobOptions): JobDefin
     );
   }
   if (!Number.isInteger(retentionDays) || retentionDays < 1) {
-    throw new RangeError(`SESSION_RETENTION_DAYS must be a positive integer, got ${retentionDays}`);
+    throw new RangeError(
+      `SESSION_RETENTION_DAYS must be a positive integer, got ${retentionDays}`
+    );
   }
 
   return defineJob({

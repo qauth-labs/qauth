@@ -5,6 +5,25 @@
   <head>
     <meta charset="utf-8" />
     <title>Connected app</title>
+    <style>
+      /* The two themes and the one token of the state gallery (#567): the state revoked alone does not use it. */
+      :root {
+        color-scheme: light dark;
+        --danger: light-dark(#b42318, #ffb4ab);
+        /* Said, though it is the browser's own: axe takes a page with no background for white, in the dark too. */
+        background: Canvas;
+        color: CanvasText;
+      }
+      button {
+        border: 1px solid;
+        background: Canvas;
+      }
+      #revoke,
+      #failure,
+      #confirm {
+        color: var(--danger);
+      }
+    </style>
   </head>
   <body>
     <main>
@@ -50,7 +69,9 @@
       confirm.addEventListener('click', async () => {
         failure.hidden = true;
         pending(true);
-        const { ok } = await fetch('/revoke', { method: 'POST' }).catch(() => ({ ok: false }));
+        const { ok } = await fetch('/revoke', { method: 'POST' }).catch(() => ({
+          ok: false,
+        }));
         pending(false);
         if (ok) {
           revoke.hidden = true;

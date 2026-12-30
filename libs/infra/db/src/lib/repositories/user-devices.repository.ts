@@ -35,7 +35,10 @@ export interface UserDevicesRepository {
    *   row's foreign key refuses it. A row of the same user and hash under
    *   another realm is never touched, and reads as `new`.
    */
-  recordSignIn(input: RecordDeviceSignInInput, tx?: DbClient): Promise<'new' | 'known'>;
+  recordSignIn(
+    input: RecordDeviceSignInInput,
+    tx?: DbClient
+  ): Promise<'new' | 'known'>;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -45,11 +48,18 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createUserDevicesRepository(defaultDb: DbClient): UserDevicesRepository {
+export function createUserDevicesRepository(
+  defaultDb: DbClient
+): UserDevicesRepository {
   return {
-    async recordSignIn({ realmId, userId, deviceHash, at }, client = defaultDb) {
+    async recordSignIn(
+      { realmId, userId, deviceHash, at },
+      client = defaultDb
+    ) {
       if (!SHA256_HEX.test(deviceHash)) {
-        throw new TypeError('user devices: the device hash is not a SHA-256 in lowercase hex');
+        throw new TypeError(
+          'user devices: the device hash is not a SHA-256 in lowercase hex'
+        );
       }
       return client.transaction(async (tx) => {
         // One statement for both: `old` (Postgres 18) is NULL on the row

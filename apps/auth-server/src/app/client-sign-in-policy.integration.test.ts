@@ -1,5 +1,8 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -104,7 +107,8 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
     const found = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!found?.issuer) throw new Error('default realm missing');
@@ -125,7 +129,12 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
         // Its redirect URI receives authorization errors.
         provisionedByOperator: true,
       });
-      await app().repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+      await app().repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        SCOPES
+      );
       if (clientId === STRICT) strictId = client.id;
     }
   }, 120_000);
@@ -143,9 +152,15 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -159,7 +174,11 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   const realmPath = () => `/admin/v1-rc.0/realms/${realm.id}`;
@@ -176,7 +195,9 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -187,12 +208,17 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
     params: Record<string, string>,
     body?: unknown
   ): Promise<string> {
-    const filed = await send('POST', `${realmPath()}/approvals`, requester.token, {
-      operation,
-      params,
-      ...(body === undefined ? {} : { body }),
-      reason: 'The operator asked for it in ticket OPS-1511.',
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath()}/approvals`,
+      requester.token,
+      {
+        operation,
+        params,
+        ...(body === undefined ? {} : { body }),
+        reason: 'The operator asked for it in ticket OPS-1511.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
     const engine = await import('./admin/approvals/engine');
@@ -202,7 +228,11 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -228,12 +258,20 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
   }
 
   const clientPath = () => `${realmPath()}/clients/${strictId}`;
-  const patchClient = (by: Admin, signInPolicy: unknown, headers?: Record<string, string>) =>
-    patch(clientPath(), clientPath(), by.token, { signInPolicy }, headers);
+  const patchClient = (
+    by: Admin,
+    signInPolicy: unknown,
+    headers?: Record<string, string>
+  ) => patch(clientPath(), clientPath(), by.token, { signInPolicy }, headers);
 
   /** Tighten the realm's own sign-in policy: a write, saved at once. */
   async function tightenRealm(by: Admin, signIn: unknown): Promise<void> {
-    const saved = await patch(`${realmPath()}/policies`, realmPath(), by.token, { signIn });
+    const saved = await patch(
+      `${realmPath()}/policies`,
+      realmPath(),
+      by.token,
+      { signIn }
+    );
     expect(saved.statusCode, saved.body).toBe(200);
   }
 
@@ -271,9 +309,15 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
   }
 
   /** Where a new sign-in to `clientId` with the right password leads: a step, or the client. */
-  async function afterPassword(clientId: string, jar = new CookieJar()): Promise<string> {
+  async function afterPassword(
+    clientId: string,
+    jar = new CookieJar()
+  ): Promise<string> {
     const opened = await authorize(clientId, jar);
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the authorization request') };
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the authorization request'),
+    };
     const signedIn = await answerPasswordSignIn(app(), browser, EMAIL);
     expect(signedIn.statusCode, signedIn.body).toBe(200);
     const answer = signedIn.json<InteractionAnswerResult>();
@@ -284,7 +328,10 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
   function callbackOf(response: LightMyRequestResponse): string {
     const callback = new URL(String(response.headers['location']));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
-    return callback.searchParams.get('error') ?? (callback.searchParams.has('code') ? 'code' : '');
+    return (
+      callback.searchParams.get('error') ??
+      (callback.searchParams.has('code') ? 'code' : '')
+    );
   }
 
   // Acceptance criterion of #1511: a client that requires MFA in a realm where
@@ -329,9 +376,15 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
 
     const answers = [
       await patchClient(security, looser),
-      await send('POST', `${clientPath()}/preview`, security.token, JSON.stringify(body), {
-        'content-type': MERGE_PATCH,
-      }),
+      await send(
+        'POST',
+        `${clientPath()}/preview`,
+        security.token,
+        JSON.stringify(body),
+        {
+          'content-type': MERGE_PATCH,
+        }
+      ),
       await send('POST', `${realmPath()}/approvals`, security.token, {
         operation: 'clients.update',
         params: { clientId: strictId },
@@ -360,16 +413,25 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
   // qauth:admin:security.
   it('loosens a client’s policy only with qauth:admin:security and an approval', async () => {
     // A security admin's role holds every permission; its token's scopes stop at write.
-    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
+    const writer = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:write'
+    );
     const security = await adminWith('security-admin');
-    expect((await patchClient(writer, { mfa: 'required' })).statusCode).toBe(200);
+    expect((await patchClient(writer, { mfa: 'required' })).statusCode).toBe(
+      200
+    );
     const strict = await storedPolicy();
 
     for (const looser of [null, { mfa: null }, { mfa: 'optional' }]) {
       const refused = await patchClient(writer, looser);
       expect(refused.statusCode, refused.body).toBe(403);
-      expect(refused.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(refused.headers['www-authenticate']).toContain('qauth:admin:security');
+      expect(refused.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(refused.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
     }
     const unapproved = await patchClient(security, { mfa: null });
     expect(unapproved.statusCode, unapproved.body).toBe(403);
@@ -382,7 +444,11 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
       { clientId: strictId },
       { signInPolicy: { mfa: null } }
     );
-    const loosened = await patchClient(security, { mfa: null }, { 'qauth-approval': approvalId });
+    const loosened = await patchClient(
+      security,
+      { mfa: null },
+      { 'qauth-approval': approvalId }
+    );
     expect(loosened.statusCode, loosened.body).toBe(200);
     expect(await storedPolicy()).toBeNull();
     expect(await afterPassword(STRICT)).toBe('signed in');
@@ -390,7 +456,9 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
 
   it('holds a client to a realm that was tightened after it', async () => {
     const editor = await adminWith('editor');
-    expect((await patchClient(editor, { mfa: 'optional' })).statusCode).toBe(200);
+    expect((await patchClient(editor, { mfa: 'optional' })).statusCode).toBe(
+      200
+    );
     expect(await afterPassword(STRICT)).toBe('signed in');
     await tightenRealm(editor, { mfa: 'required' });
     expect(await afterPassword(STRICT)).toBe(TOTP_SETUP);
@@ -398,24 +466,34 @@ describe('the sign-in policy of a client (#1511, real containers)', () => {
 
   it('gives no code on a browser session that does not meet the client’s own policy', async () => {
     const editor = await adminWith('editor');
-    expect((await patchClient(editor, { mfa: 'required' })).statusCode).toBe(200);
+    expect((await patchClient(editor, { mfa: 'required' })).statusCode).toBe(
+      200
+    );
     // Signed in with the password alone, as the realm allows.
     const jar = await signInWithPassword(app(), EMAIL);
 
     expect(callbackOf(await authorize(PLAIN, jar))).toBe('code');
-    expect(callbackOf(await authorize(STRICT, jar, { prompt: 'none' }))).toBe('login_required');
+    expect(callbackOf(await authorize(STRICT, jar, { prompt: 'none' }))).toBe(
+      'login_required'
+    );
     expect(leadsToCeremonyPage(await authorize(STRICT, jar))).toBe(true);
     const { rows } = await app().dbPool.query<{ reason: string }>(
       `SELECT data->>'reason' AS reason FROM events
         WHERE type = 'urn:qauth:event:step_up.required:v1-rc.0' ORDER BY seq`
     );
-    expect(new Set(rows.map(({ reason }) => reason))).toEqual(new Set(['client_mfa_required']));
+    expect(new Set(rows.map(({ reason }) => reason))).toEqual(
+      new Set(['client_mfa_required'])
+    );
     expect(rows.length).toBeGreaterThan(0);
 
     // Allowing a passkey alone refuses the password session the same way.
     const passkeyOnly = await patchClient(editor, { methods: ['passkey'] });
     expect(passkeyOnly.statusCode, passkeyOnly.body).toBe(200);
-    expect(callbackOf(await authorize(STRICT, jar, { prompt: 'none' }))).toBe('login_required');
-    expect(callbackOf(await authorize(PLAIN, jar, { prompt: 'none' }))).toBe('code');
+    expect(callbackOf(await authorize(STRICT, jar, { prompt: 'none' }))).toBe(
+      'login_required'
+    );
+    expect(callbackOf(await authorize(PLAIN, jar, { prompt: 'none' }))).toBe(
+      'code'
+    );
   });
 });

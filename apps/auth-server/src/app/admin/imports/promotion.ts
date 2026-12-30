@@ -9,7 +9,11 @@ import {
 import type { RealmRow } from '../../helpers/request-realm';
 import { exportRealmFile, RealmFileExportError } from '../exports/realm-file';
 import { environmentBoundPaths } from './plan';
-import { type EnvironmentBoundPath, type ImportState, promotionPath } from './section';
+import {
+  type EnvironmentBoundPath,
+  type ImportState,
+  promotionPath,
+} from './section';
 import { type ImportReadTransaction, readImportState } from './state';
 
 /**
@@ -83,10 +87,16 @@ export async function promotionSandbox(
   source: PromotionSourceBody,
   tx: ImportReadTransaction
 ): Promise<RealmRow> {
-  const sandbox = await request.server.repositories.realms.findSandboxOf(live.id, tx);
+  const sandbox = await request.server.repositories.realms.findSandboxOf(
+    live.id,
+    tx
+  );
   // The pairing is the live realm's own, which realms.read shows (`sandbox`):
   // the answer names no other realm, whether or not the named one exists.
-  if (sandbox === undefined || sandbox.id.toLowerCase() !== source.realmId.toLowerCase()) {
+  if (
+    sandbox === undefined ||
+    sandbox.id.toLowerCase() !== source.realmId.toLowerCase()
+  ) {
     throw new UnprocessableContentError(
       [
         {
@@ -100,12 +110,15 @@ export async function promotionSandbox(
   }
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('A promotion reads its sandbox only behind the admin pipeline');
+    throw new Error(
+      'A promotion reads its sandbox only behind the admin pipeline'
+    );
   }
   // Imported here, not with the module: the operation registry imports this
   // module through the apply's definition, and the authority stage imports
   // the registry's catalog.
-  const { callerPermissionsOnRealm } = await import('../../helpers/admin-authority');
+  const { callerPermissionsOnRealm } =
+    await import('../../helpers/admin-authority');
   const permissions = await callerPermissionsOnRealm(
     request.server,
     caller,
@@ -135,8 +148,13 @@ export function sandboxPointer(
   clients: readonly { readonly client_id: unknown }[]
 ): string {
   const client = /^\/clients\/(\d+)(\/.*)?$/u.exec(pointer);
-  const clientId = client === null ? undefined : clients[Number(client[1])]?.client_id;
-  if (client !== null && typeof clientId === 'string' && !hasUrlCredentials(clientId)) {
+  const clientId =
+    client === null ? undefined : clients[Number(client[1])]?.client_id;
+  if (
+    client !== null &&
+    typeof clientId === 'string' &&
+    !hasUrlCredentials(clientId)
+  ) {
     return `/source${promotionPath('clients', clientId)}${client[2] ?? ''}`;
   }
   return `/source${pointer}`;
@@ -214,11 +232,14 @@ export function promotionSelection(
       });
     }
   });
-  if (refused.length > 0) throw new UnprocessableContentError(refused, PROMOTION_REFUSED_MESSAGE);
+  if (refused.length > 0)
+    throw new UnprocessableContentError(refused, PROMOTION_REFUSED_MESSAGE);
   const selected = new Set(select);
   return {
     withheld: bound.filter((entry) => !selected.has(entry.path)),
-    select: bound.filter((entry) => selected.has(entry.path)).map((entry) => entry.path),
+    select: bound
+      .filter((entry) => selected.has(entry.path))
+      .map((entry) => entry.path),
   };
 }
 
@@ -246,7 +267,10 @@ export function promotionPointer(pointer: string, planned: RealmFile): string {
 export function promotionRefusal(error: unknown, planned: RealmFile): unknown {
   if (!(error instanceof UnprocessableContentError)) return error;
   return new UnprocessableContentError(
-    error.fields.map((field) => ({ ...field, pointer: promotionPointer(field.pointer, planned) })),
+    error.fields.map((field) => ({
+      ...field,
+      pointer: promotionPointer(field.pointer, planned),
+    })),
     error.message
   );
 }

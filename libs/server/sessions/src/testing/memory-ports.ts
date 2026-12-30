@@ -91,7 +91,9 @@ function byId(a: { id: string }, b: { id: string }): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-export function createMemorySessionStore(clock: { now(): number }): MemorySessionStore {
+export function createMemorySessionStore(clock: {
+  now(): number;
+}): MemorySessionStore {
   const realms = new Map<string, RealmSessionLifetimes>();
   const rows = new Map<string, SessionRecord>();
   const registry = new Map<string, SessionClientRecord[]>();
@@ -111,7 +113,11 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
       .sort(
         (a, b) =>
           a.firstSeenAt - b.firstSeenAt ||
-          (a.oauthClientId < b.oauthClientId ? -1 : a.oauthClientId > b.oauthClientId ? 1 : 0)
+          (a.oauthClientId < b.oauthClientId
+            ? -1
+            : a.oauthClientId > b.oauthClientId
+              ? 1
+              : 0)
       )
       .map((client) => ({ ...client }));
   }
@@ -122,7 +128,11 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
     reason: SessionRevokedReason,
     at: number = clock.now()
   ): EndedSession {
-    const ended: SessionRecord = { ...row, revokedAt: at, revokedReason: reason };
+    const ended: SessionRecord = {
+      ...row,
+      revokedAt: at,
+      revokedReason: reason,
+    };
     rows.set(row.id, ended);
     const clients = clientsOf(row.id);
     registry.delete(row.id);
@@ -167,8 +177,14 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
       const row = rows.get(sid);
       if (row === undefined || row.revokedAt !== null) return;
       const held = registry.get(sid) ?? [];
-      if (held.some((existing) => existing.oauthClientId === client.oauthClientId)) return;
-      registry.set(sid, [...held, { ...client, firstSeenAt: client.firstSeenAt ?? clock.now() }]);
+      if (
+        held.some((existing) => existing.oauthClientId === client.oauthClientId)
+      )
+        return;
+      registry.set(sid, [
+        ...held,
+        { ...client, firstSeenAt: client.firstSeenAt ?? clock.now() },
+      ]);
     },
 
     clientsOf,
@@ -183,7 +199,8 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
     async insert(session: NewSessionRecord) {
       if (store.down) throw new Error('store down');
       calls.inserts += 1;
-      if (!realms.has(session.realmId)) throw new Error('foreign key: no such realm');
+      if (!realms.has(session.realmId))
+        throw new Error('foreign key: no such realm');
       const row: SessionRecord = {
         ...session,
         amr: [...session.amr],
@@ -200,7 +217,11 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
       calls.reads += 1;
       const row = rows.get(sid);
       const lifetimes = realms.get(realmId);
-      if (row === undefined || row.realmId !== realmId || lifetimes === undefined) {
+      if (
+        row === undefined ||
+        row.realmId !== realmId ||
+        lifetimes === undefined
+      ) {
         return undefined;
       }
       return { session: copyOf(row), lifetimes: { ...lifetimes } };
@@ -249,7 +270,8 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
             row.userId === userId &&
             row.revokedAt === null &&
             row.id !== filter.exceptSid &&
-            (filter.createdBefore === undefined || row.createdAt < filter.createdBefore)
+            (filter.createdBefore === undefined ||
+              row.createdAt < filter.createdBefore)
         )
         .sort(byId);
       return batchOf(selected, (row) => end(row, reason)).ended;
@@ -264,7 +286,8 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
             row.revokedAt === null &&
             (batch.after === null || row.id > batch.after) &&
             row.createdAt <= batch.createdThrough &&
-            (batch.activeSince === undefined || row.lastSeenAt >= batch.activeSince)
+            (batch.activeSince === undefined ||
+              row.lastSeenAt >= batch.activeSince)
         )
         .sort(byId)
         .slice(0, batch.limit);
@@ -273,16 +296,28 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
 
     async revokeLapsedBatch(batch) {
       if (store.down) throw new Error('store down');
-      const lapsed: Array<{ row: SessionRecord; reason: SessionRevokedReason; at: number }> = [];
+      const lapsed: Array<{
+        row: SessionRecord;
+        reason: SessionRevokedReason;
+        at: number;
+      }> = [];
       for (const row of [...rows.values()].sort(byId)) {
         const lifetimes = realms.get(row.realmId);
         if (row.revokedAt !== null || lifetimes === undefined) continue;
         if (batch.after !== null && row.id <= batch.after) continue;
-        const ends = sessionEnds(row, lifetimes, batch.defaultMaxLifespanSeconds);
+        const ends = sessionEnds(
+          row,
+          lifetimes,
+          batch.defaultMaxLifespanSeconds
+        );
         const idle = ends.idle ?? Number.POSITIVE_INFINITY;
         const at = Math.min(ends.absolute, idle);
         if (at > batch.now) continue;
-        lapsed.push({ row, reason: idle < ends.absolute ? 'idle' : 'expired', at: batch.now });
+        lapsed.push({
+          row,
+          reason: idle < ends.absolute ? 'idle' : 'expired',
+          at: batch.now,
+        });
         if (lapsed.length === batch.limit) break;
       }
       const reasons = new Map(lapsed.map((item) => [item.row.id, item]));
@@ -317,12 +352,16 @@ export function createMemorySessionStore(clock: { now(): number }): MemorySessio
           (row) =>
             page.after === undefined ||
             row.lastSeenAt < page.after.lastSeenAt ||
-            (row.lastSeenAt === page.after.lastSeenAt && row.id < page.after.sid)
+            (row.lastSeenAt === page.after.lastSeenAt &&
+              row.id < page.after.sid)
         )
         .slice(0, page.limit);
       return {
         lifetimes: { ...lifetimes },
-        sessions: selected.map((row) => ({ session: copyOf(row), clients: clientsOf(row.id) })),
+        sessions: selected.map((row) => ({
+          session: copyOf(row),
+          clients: clientsOf(row.id),
+        })),
       };
     },
 
@@ -410,7 +449,9 @@ interface Expiring<T> {
   expiresAt: number;
 }
 
-export function createMemorySessionCache(clock: { now(): number }): MemorySessionCache {
+export function createMemorySessionCache(clock: {
+  now(): number;
+}): MemorySessionCache {
   const entries = new Map<string, Expiring<CachedSession>>();
   const tombstones = new Map<string, Expiring<true>>();
   const calls: MemorySessionCacheCalls = { reads: 0, writes: 0, tombstones: 0 };

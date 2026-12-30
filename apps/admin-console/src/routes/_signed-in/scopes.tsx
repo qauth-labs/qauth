@@ -14,7 +14,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   clientsOf,
   FALLBACK_LOCALE,
@@ -46,7 +50,11 @@ export const Route = createFileRoute('/_signed-in/scopes')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.scopes.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.scopes.title')) },
+      ],
+    };
   },
   component: ScopesPage,
 });
@@ -66,7 +74,10 @@ function ScopesPage() {
         {data.kind === 'shown' ? (
           <ScopesScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.scopes.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.scopes.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -77,11 +88,23 @@ type ShownScopes = Extract<ScopesView, { readonly kind: 'shown' }>;
 
 type Editing =
   | { readonly kind: 'create'; readonly draft: ScopeDraft }
-  | { readonly kind: 'review'; readonly draft: ScopeDraft; readonly change: ProposedChange };
+  | {
+      readonly kind: 'review';
+      readonly draft: ScopeDraft;
+      readonly change: ProposedChange;
+    };
 
-function ScopesScreen({ data, view }: { readonly data: ShownScopes; readonly view: ConsoleView }) {
+function ScopesScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownScopes;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
-  const newScopeFields = useNewScopeFields(data.kind === 'shown' ? data.clients : null);
+  const newScopeFields = useNewScopeFields(
+    data.kind === 'shown' ? data.clients : null
+  );
   const [editing, setEditing] = useState<Editing | null>(null);
   // The review takes the focus when it opens.
   const reviewRef = useRef<HTMLDivElement>(null);
@@ -135,7 +158,9 @@ function ScopesScreen({ data, view }: { readonly data: ShownScopes; readonly vie
             heading={t('admin.scopes.create.review')}
             change={editing.change}
             csrf={view.csrf}
-            onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
+            onCancel={() =>
+              setEditing({ kind: 'create', draft: editing.draft })
+            }
             onDone={done}
           >
             <Text>{t('admin.scopes.create.effect')}</Text>
@@ -158,7 +183,9 @@ function ScopesScreen({ data, view }: { readonly data: ShownScopes; readonly vie
         <div>
           <Button
             type="button"
-            onClick={() => setEditing({ kind: 'create', draft: scopeDraftOf(null) })}
+            onClick={() =>
+              setEditing({ kind: 'create', draft: scopeDraftOf(null) })
+            }
           >
             {t('admin.scopes.create.open')}
           </Button>
@@ -170,12 +197,20 @@ function ScopesScreen({ data, view }: { readonly data: ShownScopes; readonly vie
 }
 
 /** The scopes of the page, each a card that links to the scope's page. */
-function ScopeList({ data, view }: { readonly data: ShownScopes; readonly view: ConsoleView }) {
+function ScopeList({
+  data,
+  view,
+}: {
+  readonly data: ShownScopes;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const listId = useId();
   const next =
-    data.nextCursor === null ? null : usersHref(view, '/scopes', { cursor: data.nextCursor });
+    data.nextCursor === null
+      ? null
+      : usersHref(view, '/scopes', { cursor: data.nextCursor });
   return (
     <section aria-labelledby={listId} className="flex flex-col gap-3">
       <Heading level={2} id={listId}>
@@ -190,7 +225,11 @@ function ScopeList({ data, view }: { readonly data: ShownScopes; readonly view: 
             return (
               <li key={scope.id}>
                 <Card className="flex flex-col gap-3 p-4" data-scope={scope.id}>
-                  <Heading level={3} id={headingId} className="font-mono text-base break-all">
+                  <Heading
+                    level={3}
+                    id={headingId}
+                    className="font-mono text-base break-all"
+                  >
                     <a
                       href={usersHref(view, scopePath(scope.id))}
                       className="text-primary-text underline underline-offset-4"
@@ -210,7 +249,9 @@ function ScopeList({ data, view }: { readonly data: ShownScopes; readonly view: 
                       },
                       {
                         key: 'text',
-                        label: t('admin.scopes.field.text-in', { locale: FALLBACK_LOCALE }),
+                        label: t('admin.scopes.field.text-in', {
+                          locale: FALLBACK_LOCALE,
+                        }),
                         value: scope.text[FALLBACK_LOCALE] ?? '',
                       },
                       {
@@ -239,7 +280,10 @@ function ScopeList({ data, view }: { readonly data: ShownScopes; readonly view: 
         </ul>
       )}
       {next === null ? null : (
-        <a href={next} className="text-primary-text underline underline-offset-4">
+        <a
+          href={next}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.administration.next-page')}
         </a>
       )}

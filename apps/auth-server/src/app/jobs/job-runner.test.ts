@@ -1,7 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createManualClock, type ManualClock } from '../../testing/manual-clock';
+import {
+  createManualClock,
+  type ManualClock,
+} from '../../testing/manual-clock';
 import {
   DEFAULT_JOB_TIMEOUT_MS,
   defineJob,
@@ -96,7 +99,9 @@ function deferred<T = void>() {
 }
 
 /** 'pending' until `promise` has settled, once the queue has drained. */
-async function stateOf(promise: Promise<unknown>): Promise<'pending' | 'settled'> {
+async function stateOf(
+  promise: Promise<unknown>
+): Promise<'pending' | 'settled'> {
   let state: 'pending' | 'settled' = 'pending';
   void promise.then(
     () => (state = 'settled'),
@@ -145,32 +150,47 @@ function messages(lines: LogLine[], msg: string): LogLine[] {
 describe('defineJob', () => {
   it('limits a run to its interval, or to the default limit when the interval is longer', () => {
     expect(job({ intervalMs: 60_000 }).timeoutMs).toBe(60_000);
-    expect(job({ intervalMs: 60 * 60_000 }).timeoutMs).toBe(DEFAULT_JOB_TIMEOUT_MS);
-    expect(job({ intervalMs: 60 * 60_000, timeoutMs: 1_000 }).timeoutMs).toBe(1_000);
+    expect(job({ intervalMs: 60 * 60_000 }).timeoutMs).toBe(
+      DEFAULT_JOB_TIMEOUT_MS
+    );
+    expect(job({ intervalMs: 60 * 60_000, timeoutMs: 1_000 }).timeoutMs).toBe(
+      1_000
+    );
   });
 
   it('returns a frozen definition', () => {
     expect(Object.isFrozen(job())).toBe(true);
   });
 
-  it.each(['', 'Purge', 'purge_expired', '-purge', 'purge-', 'purge--expired', 'a'.repeat(65)])(
-    'refuses the name %j',
-    (name) => {
-      expect(() => job({ name })).toThrow(/kebab-case/);
-    }
-  );
+  it.each([
+    '',
+    'Purge',
+    'purge_expired',
+    '-purge',
+    'purge-',
+    'purge--expired',
+    'a'.repeat(65),
+  ])('refuses the name %j', (name) => {
+    expect(() => job({ name })).toThrow(/kebab-case/);
+  });
 
   it('refuses an unknown role', () => {
     expect(() => job({ role: 'worker' as never })).toThrow(/unknown role/);
   });
 
-  it.each([0, 999, 1_500.5, MAX_JOB_INTERVAL_MS + 1])('refuses the interval %d', (intervalMs) => {
-    expect(() => job({ intervalMs })).toThrow(/interval/);
-  });
+  it.each([0, 999, 1_500.5, MAX_JOB_INTERVAL_MS + 1])(
+    'refuses the interval %d',
+    (intervalMs) => {
+      expect(() => job({ intervalMs })).toThrow(/interval/);
+    }
+  );
 
-  it.each([0, -1, 1.5, INTERVAL + 1])('refuses the time limit %d', (timeoutMs) => {
-    expect(() => job({ timeoutMs })).toThrow(/time limit/);
-  });
+  it.each([0, -1, 1.5, INTERVAL + 1])(
+    'refuses the time limit %d',
+    (timeoutMs) => {
+      expect(() => job({ timeoutMs })).toThrow(/time limit/);
+    }
+  );
 });
 
 describe('JobRunner', () => {
@@ -275,7 +295,10 @@ describe('JobRunner', () => {
     expect(finished?.level).toBe('info');
     expect(finished?.bindings).toEqual({ job: 'test-job' });
     expect(finished?.fields).toEqual({ durationMs: 1_500 });
-    expect(runs.inc).toHaveBeenCalledWith({ job: 'test-job', result: 'success' });
+    expect(runs.inc).toHaveBeenCalledWith({
+      job: 'test-job',
+      result: 'success',
+    });
     await instance.stop();
   });
 
@@ -302,8 +325,12 @@ describe('JobRunner', () => {
     expect(run).toHaveBeenCalledTimes(4);
     expect(messages(a.lines, 'job run finished')).toHaveLength(2);
     expect(messages(b.lines, 'job run finished')).toHaveLength(2);
-    expect(messages(a.lines, 'job run skipped: another node holds its lock')).toHaveLength(2);
-    expect(messages(b.lines, 'job run skipped: another node holds its lock')).toHaveLength(2);
+    expect(
+      messages(a.lines, 'job run skipped: another node holds its lock')
+    ).toHaveLength(2);
+    expect(
+      messages(b.lines, 'job run skipped: another node holds its lock')
+    ).toHaveLength(2);
     await a.runner.stop();
     await b.runner.stop();
   });
@@ -341,7 +368,9 @@ describe('JobRunner', () => {
 
     expect(run).not.toHaveBeenCalled();
     expect(runs.inc).not.toHaveBeenCalled();
-    expect(messages(lines, 'job run skipped: another node holds its lock')[0]?.level).toBe('debug');
+    expect(
+      messages(lines, 'job run skipped: another node holds its lock')[0]?.level
+    ).toBe('debug');
 
     await elsewhere?.release();
     await clock.advanceTo(2 * INTERVAL);
@@ -363,7 +392,11 @@ describe('JobRunner', () => {
         .mockImplementation((name: string) => shared.lock.tryAcquire(name)),
     };
     const run = vi.fn(async () => undefined);
-    const { runner: instance, lines, runs } = runner(clock, lock, { jobs: [job({ run })] });
+    const {
+      runner: instance,
+      lines,
+      runs,
+    } = runner(clock, lock, { jobs: [job({ run })] });
 
     instance.start();
     await clock.advanceTo(INTERVAL);
@@ -376,7 +409,10 @@ describe('JobRunner', () => {
     expect(runs.inc).not.toHaveBeenCalled();
     expect(shared.holders.has('test-job')).toBe(false);
     expect(
-      messages(lines, 'job run skipped: the lock was taken after its slot had closed')[0]?.level
+      messages(
+        lines,
+        'job run skipped: the lock was taken after its slot had closed'
+      )[0]?.level
     ).toBe('warn');
 
     await clock.advanceTo(2 * INTERVAL);
@@ -388,7 +424,10 @@ describe('JobRunner', () => {
     const clock = createManualClock();
     const shared = memoryLock();
     const failure = new Error('database unavailable');
-    const run = vi.fn().mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined);
+    const run = vi
+      .fn()
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce(undefined);
     const {
       runner: instance,
       lines,
@@ -403,11 +442,17 @@ describe('JobRunner', () => {
     const [failed] = messages(lines, 'job run failed');
     expect(failed?.level).toBe('error');
     expect(failed?.fields).toEqual({ err: failure, durationMs: 0 });
-    expect(runs.inc).toHaveBeenCalledWith({ job: 'test-job', result: 'failure' });
+    expect(runs.inc).toHaveBeenCalledWith({
+      job: 'test-job',
+      result: 'failure',
+    });
 
     await clock.advanceTo(2 * INTERVAL);
     expect(run).toHaveBeenCalledTimes(2);
-    expect(runs.inc).toHaveBeenLastCalledWith({ job: 'test-job', result: 'success' });
+    expect(runs.inc).toHaveBeenLastCalledWith({
+      job: 'test-job',
+      result: 'success',
+    });
     await instance.stop();
   });
 
@@ -443,8 +488,14 @@ describe('JobRunner', () => {
     expect((reason as JobStoppedError).stopReason).toBe('timeout');
     expect(shared.holders.has('test-job')).toBe(false);
     expect(shared.releases).toEqual(['test-job']);
-    expect(runs.inc).toHaveBeenCalledWith({ job: 'test-job', result: 'timeout' });
-    expect(messages(lines, 'job run exceeded its time limit and was stopped')[0]?.fields).toEqual({
+    expect(runs.inc).toHaveBeenCalledWith({
+      job: 'test-job',
+      result: 'timeout',
+    });
+    expect(
+      messages(lines, 'job run exceeded its time limit and was stopped')[0]
+        ?.fields
+    ).toEqual({
       durationMs: 5_000,
       timeoutMs: 5_000,
     });
@@ -459,7 +510,10 @@ describe('JobRunner', () => {
     const shared = memoryLock();
     const interval = 10_000;
     const stuck = deferred();
-    const run = vi.fn().mockReturnValueOnce(stuck.promise).mockResolvedValue(undefined);
+    const run = vi
+      .fn()
+      .mockReturnValueOnce(stuck.promise)
+      .mockResolvedValue(undefined);
     const { runner: instance, lines } = runner(clock, shared.lock, {
       jobs: [job({ intervalMs: interval, timeoutMs: 5_000, run })],
     });
@@ -472,7 +526,10 @@ describe('JobRunner', () => {
     await clock.advanceTo(2 * interval);
     expect(run).toHaveBeenCalledOnce();
     expect(
-      messages(lines, 'job run skipped: its previous run on this node has not ended')[0]?.level
+      messages(
+        lines,
+        'job run skipped: its previous run on this node has not ended'
+      )[0]?.level
     ).toBe('warn');
 
     stuck.resolve();
@@ -506,10 +563,16 @@ describe('JobRunner', () => {
     await clock.advanceBy(0);
 
     expect((reason as JobStoppedError).stopReason).toBe('lock_lost');
-    expect(runs.inc).toHaveBeenCalledWith({ job: 'test-job', result: 'failure' });
-    expect(messages(lines, 'job lock was lost during the run; the run was stopped')[0]?.level).toBe(
-      'error'
-    );
+    expect(runs.inc).toHaveBeenCalledWith({
+      job: 'test-job',
+      result: 'failure',
+    });
+    expect(
+      messages(
+        lines,
+        'job lock was lost during the run; the run was stopped'
+      )[0]?.level
+    ).toBe('error');
     expect(shared.releases).toEqual(['test-job']);
     await instance.stop();
   });
@@ -525,15 +588,25 @@ describe('JobRunner', () => {
         .mockImplementation((name: string) => shared.lock.tryAcquire(name)),
     };
     const run = vi.fn(async () => undefined);
-    const { runner: instance, lines, runs } = runner(clock, lock, { jobs: [job({ run })] });
+    const {
+      runner: instance,
+      lines,
+      runs,
+    } = runner(clock, lock, { jobs: [job({ run })] });
 
     instance.start();
     await clock.advanceTo(INTERVAL);
     expect(run).not.toHaveBeenCalled();
     expect(
-      messages(lines, 'job lock could not be taken; the run waits for the next interval')[0]?.fields
+      messages(
+        lines,
+        'job lock could not be taken; the run waits for the next interval'
+      )[0]?.fields
     ).toEqual({ err: failure });
-    expect(runs.inc).toHaveBeenCalledWith({ job: 'test-job', result: 'failure' });
+    expect(runs.inc).toHaveBeenCalledWith({
+      job: 'test-job',
+      result: 'failure',
+    });
 
     await clock.advanceTo(2 * INTERVAL);
     expect(run).toHaveBeenCalledOnce();
@@ -565,14 +638,19 @@ describe('JobRunner', () => {
       await clock.advanceTo(INTERVAL);
       const stopping = instance.stop();
 
-      expect((signal?.reason as JobStoppedError | undefined)?.stopReason).toBe('shutdown');
+      expect((signal?.reason as JobStoppedError | undefined)?.stopReason).toBe(
+        'shutdown'
+      );
       expect(await stateOf(stopping)).toBe('pending');
       expect(shared.holders.has('test-job')).toBe(true);
 
       gate.resolve();
       await expect(stopping).resolves.toBeUndefined();
       expect(shared.holders.has('test-job')).toBe(false);
-      expect(runs.inc).toHaveBeenCalledWith({ job: 'test-job', result: 'success' });
+      expect(runs.inc).toHaveBeenCalledWith({
+        job: 'test-job',
+        result: 'success',
+      });
       expect(messages(lines, 'job runner stopped')).toHaveLength(1);
       expect(clock.pending()).toEqual([]);
     });
@@ -596,18 +674,25 @@ describe('JobRunner', () => {
       await expect(stopping).resolves.toBeUndefined();
       expect(shared.holders.has('test-job')).toBe(false);
       expect(
-        messages(lines, 'jobs still running at the shutdown limit; releasing their locks')[0]
-          ?.fields
+        messages(
+          lines,
+          'jobs still running at the shutdown limit; releasing their locks'
+        )[0]?.fields
       ).toEqual({ jobs: ['test-job'], shutdownTimeoutMs: 2_000 });
       expect(
-        messages(lines, 'job run outlasted the shutdown limit and was given up on')
+        messages(
+          lines,
+          'job run outlasted the shutdown limit and was given up on'
+        )
       ).toHaveLength(1);
     });
 
     it('ends the hold of a finished run at once', async () => {
       const clock = createManualClock();
       const shared = memoryLock();
-      const { runner: instance } = runner(clock, shared.lock, { jobs: [job()] });
+      const { runner: instance } = runner(clock, shared.lock, {
+        jobs: [job()],
+      });
 
       instance.start();
       await clock.advanceTo(INTERVAL);
@@ -620,7 +705,9 @@ describe('JobRunner', () => {
     it('runs nothing after it is called', async () => {
       const clock = createManualClock();
       const run = vi.fn(async () => undefined);
-      const { runner: instance } = runner(clock, memoryLock().lock, { jobs: [job({ run })] });
+      const { runner: instance } = runner(clock, memoryLock().lock, {
+        jobs: [job({ run })],
+      });
 
       instance.start();
       await instance.stop();
@@ -632,7 +719,9 @@ describe('JobRunner', () => {
 
     it('can be called before start and more than once', async () => {
       const clock = createManualClock();
-      const { runner: instance, lines } = runner(clock, memoryLock().lock, { jobs: [job()] });
+      const { runner: instance, lines } = runner(clock, memoryLock().lock, {
+        jobs: [job()],
+      });
 
       const first = instance.stop();
       expect(instance.stop()).toBe(first);

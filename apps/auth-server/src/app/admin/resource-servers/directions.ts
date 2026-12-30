@@ -37,10 +37,13 @@ export function clientsDirection(
   before: AdminResourceServer['clients'],
   after: AdminResourceServer['clients']
 ): ChangeDirection {
-  if (before === ANY_CLIENT) return after === ANY_CLIENT ? 'neutral' : 'tightening';
+  if (before === ANY_CLIENT)
+    return after === ANY_CLIENT ? 'neutral' : 'tightening';
   if (after === ANY_CLIENT) return 'loosening';
   if (after.some((clientId) => !before.includes(clientId))) return 'loosening';
-  return before.some((clientId) => !after.includes(clientId)) ? 'tightening' : 'neutral';
+  return before.some((clientId) => !after.includes(clientId))
+    ? 'tightening'
+    : 'neutral';
 }
 
 /**

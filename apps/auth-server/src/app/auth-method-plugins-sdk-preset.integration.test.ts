@@ -6,7 +6,15 @@ import {
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   answerInteractionStep,
@@ -76,7 +84,13 @@ const CLIENT_ID = 'portal';
 const REDIRECT_URI = 'https://portal.example.com/auth/callback';
 /** A public key the client authenticates with; no test here reaches the token endpoint. */
 const CLIENT_JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 const STATE = 'sdk-preset-state';
 
@@ -168,7 +182,8 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
   });
 
   function preset(): WrittenSdkPresetPackage {
-    if (written === undefined) throw new Error('the preset package is not written');
+    if (written === undefined)
+      throw new Error('the preset package is not written');
     return written;
   }
 
@@ -179,21 +194,32 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
     });
 
     it('never imports the package, and the boot says why', async () => {
-      if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+      if (infra === undefined || jwt === undefined)
+        throw new Error('infrastructure not started');
       const log: LogLine[] = [];
       const importPackage = vi.fn(preset().importPackage);
       let booted: BootedAuthServer | undefined;
       try {
         booted = await bootAuthServer(
-          { ...baseEnvironment(infra, jwt), AUTH_METHOD_PLUGINS: SDK_PRESET_PACKAGE },
           {
-            logStream: { write: (line) => log.push(JSON.parse(line) as LogLine) },
-            authMethodPlugins: { importPackage, readManifest: preset().readManifest },
+            ...baseEnvironment(infra, jwt),
+            AUTH_METHOD_PLUGINS: SDK_PRESET_PACKAGE,
+          },
+          {
+            logStream: {
+              write: (line) => log.push(JSON.parse(line) as LogLine),
+            },
+            authMethodPlugins: {
+              importPackage,
+              readManifest: preset().readManifest,
+            },
           }
         );
         const app = booted.app;
         expect(app.authMethodPlugins.installed).toEqual([]);
-        expect(app.providerRegistry.authMethods().map((method) => method.type)).toEqual([]);
+        expect(
+          app.providerRegistry.authMethods().map((method) => method.type)
+        ).toEqual([]);
         const callback = await app.inject({
           method: 'GET',
           url: `/upstream/${SDK_PRESET_TYPE}/callback`,
@@ -204,7 +230,9 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       }
 
       expect(importPackage).not.toHaveBeenCalled();
-      expect(log.filter((line) => line['authMethodPlugin'] !== undefined)).toEqual([
+      expect(
+        log.filter((line) => line['authMethodPlugin'] !== undefined)
+      ).toEqual([
         expect.objectContaining({
           level: PINO_WARN_LEVEL,
           authMethodPlugin: SDK_PRESET_PACKAGE,
@@ -224,7 +252,9 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
 
     /** `body`, with the server's warnings and errors of this test after it. */
     function withServerLog(body: string): string {
-      return serverLog.length === 0 ? body : `${body}\nserver log:\n${serverLog.join('')}`;
+      return serverLog.length === 0
+        ? body
+        : `${body}\nserver log:\n${serverLog.join('')}`;
     }
 
     beforeAll(async () => {
@@ -313,14 +343,23 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
      * sealed under the plugin's context, as `plugins.update` and
      * `plugins.enable` store them.
      */
-    async function enablePreset(config: Record<string, unknown>): Promise<void> {
+    async function enablePreset(
+      config: Record<string, unknown>
+    ): Promise<void> {
       const plugin = app().authMethodPlugins.find(SDK_PRESET_ID);
-      if (plugin === undefined) throw new Error(`the plugin ${SDK_PRESET_ID} is not loaded`);
+      if (plugin === undefined)
+        throw new Error(`the plugin ${SDK_PRESET_ID} is not loaded`);
       // Imported once the boot reset the modules, as the app loaded it.
-      const { authMethodPluginSecretCipher } = await import('./helpers/auth-method-plugins');
+      const { authMethodPluginSecretCipher } =
+        await import('./helpers/auth-method-plugins');
       const cipher = authMethodPluginSecretCipher(app());
       const sealed = {
-        clientSecret: await cipher.seal(realmId, plugin, 'clientSecret', UPSTREAM_CLIENT_SECRET),
+        clientSecret: await cipher.seal(
+          realmId,
+          plugin,
+          'clientSecret',
+          UPSTREAM_CLIENT_SECRET
+        ),
       };
       const repository = app().repositories.realmAuthMethodPlugins;
       const before = await repository.find(realmId, SDK_PRESET_ID);
@@ -335,10 +374,14 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
         },
         before?.version ?? null
       );
-      if (saved === undefined) throw new Error(`the state of ${SDK_PRESET_ID} was not written`);
+      if (saved === undefined)
+        throw new Error(`the state of ${SDK_PRESET_ID} was not written`);
     }
 
-    async function get(jar: CookieJar, url: string): Promise<LightMyRequestResponse> {
+    async function get(
+      jar: CookieJar,
+      url: string
+    ): Promise<LightMyRequestResponse> {
       const cookie = jar.header();
       const response = await app().inject({
         method: 'GET',
@@ -366,21 +409,29 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
      * Route the client's request to the plugin, up to the waiting page, and
      * answer the authorization request it sends the browser to.
      */
-    async function startAt(jar: CookieJar, provider: FakeProvider): Promise<URL> {
+    async function startAt(
+      jar: CookieJar,
+      provider: FakeProvider
+    ): Promise<URL> {
       const routed = await get(jar, authorizeUrl());
       expect(routed.statusCode, withServerLog(routed.body)).toBe(302);
       const start = new URL(String(routed.headers['location']), ORIGIN);
-      expect(start.pathname).toBe(`/interaction/v1-rc.0/upstream/${SDK_PRESET_TYPE}/start`);
+      expect(start.pathname).toBe(
+        `/interaction/v1-rc.0/upstream/${SDK_PRESET_TYPE}/start`
+      );
       const page = await get(jar, `${start.pathname}${start.search}`);
       expect(page.statusCode, withServerLog(page.body)).toBe(200);
       expect(page.body).toContain(WAITING_TITLE);
       const link = /<a class="alt-action" href="([^"]+)"/.exec(page.body)?.[1];
-      if (link === undefined) throw new Error('no provider link on the waiting page');
+      if (link === undefined)
+        throw new Error('no provider link on the waiting page');
       const providerRequest = new URL(decodeHtmlEntities(link));
       expect(`${providerRequest.origin}${providerRequest.pathname}`).toBe(
         provider.authorizationEndpoint
       );
-      expect(providerRequest.searchParams.get('redirect_uri')).toBe(CALLBACK_URL);
+      expect(providerRequest.searchParams.get('redirect_uri')).toBe(
+        CALLBACK_URL
+      );
       return providerRequest;
     }
 
@@ -411,7 +462,9 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       profile: string | null
     ): Promise<{ callback: LightMyRequestResponse; carried: URLSearchParams }> {
       const providerRequest = await startAt(jar, provider);
-      expect(providerRequest.searchParams.get('response_mode')).toBe('form_post');
+      expect(providerRequest.searchParams.get('response_mode')).toBe(
+        'form_post'
+      );
       const answer = provider.authorize(providerRequest, person);
       expect(answer['error']).toBeUndefined();
 
@@ -424,12 +477,17 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
           origin: new URL(provider.issuer).origin,
         },
         payload: new URLSearchParams(
-          profile === null ? answer : { ...answer, [SDK_PRESET_MEMBER]: profile }
+          profile === null
+            ? answer
+            : { ...answer, [SDK_PRESET_MEMBER]: profile }
         ).toString(),
       });
       expect(posted.statusCode, withServerLog(posted.body)).toBe(303);
       const bounced = pathOf(posted.headers['location']);
-      expect(bounced.startsWith(`/upstream/${SDK_PRESET_TYPE}/callback?`), bounced).toBe(true);
+      expect(
+        bounced.startsWith(`/upstream/${SDK_PRESET_TYPE}/callback?`),
+        bounced
+      ).toBe(true);
       return {
         callback: await get(jar, bounced),
         carried: new URL(bounced, ORIGIN).searchParams,
@@ -447,7 +505,10 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
     ): Promise<void> {
       expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
       expect(jar.get(SESSION_COOKIE)).toBeUndefined();
-      const browser = { jar, interactionId: interactionIdOf(callback, 'the callback') };
+      const browser = {
+        jar,
+        interactionId: interactionIdOf(callback, 'the callback'),
+      };
       const choice = await readInteractionStep(app(), browser.interactionId);
       expect(choice.step).toBe(UPSTREAM_LINK);
       expect(choice.params[UPSTREAM_LINK]).toMatchObject({
@@ -477,7 +538,10 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       callback: LightMyRequestResponse
     ): Promise<void> {
       expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
-      const step = await readInteractionStep(app(), interactionIdOf(callback, 'the callback'));
+      const step = await readInteractionStep(
+        app(),
+        interactionIdOf(callback, 'the callback')
+      );
       expect(step).toMatchObject({ step: UPSTREAM, error: 'provider_error' });
       expect(jar.get(SESSION_COOKIE)).toBeUndefined();
     }
@@ -491,10 +555,11 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
 
     /** The reasons of the refused upstream sign-ins, oldest first. */
     async function refusals(): Promise<unknown[]> {
-      const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
-        'SELECT data FROM events WHERE type = $1 ORDER BY seq',
-        [SIGN_IN_FAILED]
-      );
+      const { rows } = await app().dbPool.query<{
+        data: Record<string, unknown>;
+      }>('SELECT data FROM events WHERE type = $1 ORDER BY seq', [
+        SIGN_IN_FAILED,
+      ]);
       return rows
         .filter((row) => row.data['method'] === 'upstream')
         .map((row) => row.data['reason']);
@@ -502,28 +567,38 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
 
     /** The account's credential of the preset for `sub`. */
     async function credentialOf(sub: string) {
-      const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-        realmId,
-        SDK_PRESET_TYPE,
-        sub
-      );
-      if (credential === undefined) throw new Error(`no ${SDK_PRESET_TYPE} credential for ${sub}`);
+      const credential =
+        await app().repositories.userCredentials.findByRealmProviderSub(
+          realmId,
+          SDK_PRESET_TYPE,
+          sub
+        );
+      if (credential === undefined)
+        throw new Error(`no ${SDK_PRESET_TYPE} credential for ${sub}`);
       return credential;
     }
 
     /** The attributes of the account from the preset, by key. */
     async function attributesOf(userId: string) {
-      const rows = await app().repositories.userAttributes.findByUserIdAndSource(
-        userId,
-        SDK_PRESET_TYPE
-      );
+      const rows =
+        await app().repositories.userAttributes.findByUserIdAndSource(
+          userId,
+          SDK_PRESET_TYPE
+        );
       return rows
-        .map((row) => ({ key: row.attrKey, value: row.attrValue, verified: row.verified }))
+        .map((row) => ({
+          key: row.attrKey,
+          value: row.attrValue,
+          verified: row.verified,
+        }))
         .sort((a, b) => a.key.localeCompare(b.key));
     }
 
     const SUB = 'sdk-idp-subject-0001';
-    const person = (tenantId: string, claims: Record<string, unknown> = {}): FakeSignIn => ({
+    const person = (
+      tenantId: string,
+      claims: Record<string, unknown> = {}
+    ): FakeSignIn => ({
       sub: SUB,
       claims: {
         iss: sdkPresetIssuer(tenantId),
@@ -553,7 +628,10 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
 
       expect(await users()).toBe(usersBefore + 1);
       const credential = await credentialOf(SUB);
-      expect(credential).toMatchObject({ providerType: SDK_PRESET_TYPE, isPrimary: true });
+      expect(credential).toMatchObject({
+        providerType: SDK_PRESET_TYPE,
+        isPrimary: true,
+      });
       expect(credential.credentialData).toEqual({
         kind: 'upstream',
         iss: sdkPresetIssuer(TENANT),
@@ -567,7 +645,9 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
         { key: 'tid', value: TENANT, verified: false },
       ]);
       // The client secret went in the token request's body.
-      expect(tenant.tokenRequests.at(-1)?.get('client_secret')).toBe(UPSTREAM_CLIENT_SECRET);
+      expect(tenant.tokenRequests.at(-1)?.get('client_secret')).toBe(
+        UPSTREAM_CLIENT_SECRET
+      );
     });
 
     // Acceptance criterion: a preset-built method's attributes rank with oidc_*.
@@ -587,7 +667,9 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
 
       // Imported once the boot reset the modules, as the app loaded it.
       const { resolveEmailClaims } = await import('./helpers/email-claims');
-      expect(await resolveEmailClaims(app(), { id: credential.userId, realmId })).toEqual({
+      expect(
+        await resolveEmailClaims(app(), { id: credential.userId, realmId })
+      ).toEqual({
         email: 'ada@example.com',
         email_verified: true,
       });
@@ -595,15 +677,23 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       // The sign-in recorded how the method was built on each row it wrote,
       // so a process that loads no plugin, as one of the `api` role, which
       // serves the token endpoint, ranks it the same.
-      const rows = await app().repositories.userAttributes.findByUserIdAndSource(
-        credential.userId,
-        SDK_PRESET_TYPE
-      );
+      const rows =
+        await app().repositories.userAttributes.findByUserIdAndSource(
+          credential.userId,
+          SDK_PRESET_TYPE
+        );
       expect(rows.map((row) => row.provenance)).toEqual(
         rows.map(() => ({ builtFrom: 'upstream-oidc-preset' }))
       );
-      const withoutPlugins = { repositories: app().repositories } as unknown as FastifyInstance;
-      expect(await resolveEmailClaims(withoutPlugins, { id: credential.userId, realmId })).toEqual({
+      const withoutPlugins = {
+        repositories: app().repositories,
+      } as unknown as FastifyInstance;
+      expect(
+        await resolveEmailClaims(withoutPlugins, {
+          id: credential.userId,
+          realmId,
+        })
+      ).toEqual({
         email: 'ada@example.com',
         email_verified: true,
       });
@@ -627,10 +717,15 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       await enablePreset({ tenant: SDK_PRESET_MULTI_TENANT });
       const jar = new CookieJar();
 
-      await codeAfterCreating(jar, await signInAt(jar, multiTenant, person(OTHER_TENANT)));
+      await codeAfterCreating(
+        jar,
+        await signInAt(jar, multiTenant, person(OTHER_TENANT))
+      );
 
       const credential = await credentialOf(SUB);
-      expect(credential.credentialData).toMatchObject({ iss: sdkPresetIssuer(OTHER_TENANT) });
+      expect(credential.credentialData).toMatchObject({
+        iss: sdkPresetIssuer(OTHER_TENANT),
+      });
       expect(await attributesOf(credential.userId)).toContainEqual({
         key: 'tid',
         value: OTHER_TENANT,
@@ -668,7 +763,9 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       );
       // Only what the preset's map keeps rides on in the URL: the name, not
       // the address the member held.
-      expect(JSON.parse(carried.get(SDK_PRESET_MEMBER) ?? 'null')).toEqual({ name: 'Countess' });
+      expect(JSON.parse(carried.get(SDK_PRESET_MEMBER) ?? 'null')).toEqual({
+        name: 'Countess',
+      });
       await codeAfterCreating(jar, callback);
 
       const credential = await credentialOf(SUB);
@@ -698,11 +795,11 @@ describe('a preset package that imports only the plugin SDK (#671, real containe
       await codeAfterCreating(jar, callback);
 
       const credential = await credentialOf(SUB);
-      expect((await attributesOf(credential.userId)).map((attribute) => attribute.key)).toEqual([
-        'email',
-        'name',
-        'tid',
-      ]);
+      expect(
+        (await attributesOf(credential.userId)).map(
+          (attribute) => attribute.key
+        )
+      ).toEqual(['email', 'name', 'tid']);
     });
   });
 });

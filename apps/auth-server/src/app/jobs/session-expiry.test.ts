@@ -14,7 +14,12 @@ function sessions() {
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn() };
-  return { signal, now: () => 0, log: log as unknown as FastifyBaseLogger, info: log.info };
+  return {
+    signal,
+    now: () => 0,
+    log: log as unknown as FastifyBaseLogger,
+    info: log.info,
+  };
 }
 
 // The sweep's SQL is proved against Postgres in the repository's integration
@@ -37,8 +42,13 @@ describe('session-expiry (#550)', () => {
 
     await job.run(ctx);
 
-    expect(service.endLapsed).toHaveBeenCalledExactlyOnceWith({ signal: ctx.signal });
-    expect(ctx.info).toHaveBeenCalledWith({ ended: 4 }, 'lapsed sessions ended');
+    expect(service.endLapsed).toHaveBeenCalledExactlyOnceWith({
+      signal: ctx.signal,
+    });
+    expect(ctx.info).toHaveBeenCalledWith(
+      { ended: 4 },
+      'lapsed sessions ended'
+    );
   });
 
   it('does nothing once its signal is aborted', async () => {
@@ -47,7 +57,9 @@ describe('session-expiry (#550)', () => {
     controller.abort(new Error('shutdown'));
 
     await expect(
-      createSessionExpiryJob({ sessions: service }).run(context(controller.signal))
+      createSessionExpiryJob({ sessions: service }).run(
+        context(controller.signal)
+      )
     ).rejects.toThrow('shutdown');
     expect(service.endLapsed).not.toHaveBeenCalled();
   });

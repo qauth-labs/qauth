@@ -24,7 +24,8 @@ export const SECURITY_OPERATIONS_PAGE_LAST_VERIFIED = '2026-12-10';
 
 /** Where the registry lives, as the page names it. */
 const REGISTRY_PATH = 'apps/auth-server/src/app/helpers/admin-operations.ts';
-const RESERVED_PATH = 'apps/auth-server/src/app/helpers/admin-operations-reserved.ts';
+const RESERVED_PATH =
+  'apps/auth-server/src/app/helpers/admin-operations-reserved.ts';
 
 const code = (value: string) => `\`${value}\``;
 const codeList = (values: readonly string[]) =>
@@ -46,13 +47,15 @@ function effectTable(): string {
     '| Effect | An operation with it |',
     '| --- | --- |',
     ...SECURITY_EFFECTS.map(
-      (effect) => `| ${code(effect)} | ${tableCell(SECURITY_EFFECT_DESCRIPTIONS[effect])} |`
+      (effect) =>
+        `| ${code(effect)} | ${tableCell(SECURITY_EFFECT_DESCRIPTIONS[effect])} |`
     ),
   ].join('\n');
 }
 
 function operationRow(operation: AdminOperation): string {
-  const decided = operation.classify === undefined ? '' : ' Decided per request.';
+  const decided =
+    operation.classify === undefined ? '' : ' Decided per request.';
   const sealed =
     operation.secretMembers === undefined
       ? ''
@@ -77,7 +80,9 @@ function operationSection(operations: readonly AdminOperation[]): string {
 function reservedSection(registry: OperationRegistry): string {
   const sections: string[] = [];
   for (const effect of SECURITY_EFFECTS) {
-    const entries = registry.reserved.filter((entry) => entry.effects.includes(effect));
+    const entries = registry.reserved.filter((entry) =>
+      entry.effects.includes(effect)
+    );
     if (entries.length === 0) continue;
     sections.push(
       [
@@ -104,7 +109,8 @@ function vectorSection(registry: OperationRegistry): string {
         `#### ${code(entry.id)}`,
         '',
         ...(entry.vectors ?? []).map(
-          (vector) => `- ${tableCell(vector.name)}: at least ${codeList(vector.effects)}.`
+          (vector) =>
+            `- ${tableCell(vector.name)}: at least ${codeList(vector.effects)}.`
         ),
       ].join('\n')
     )
@@ -114,7 +120,8 @@ function vectorSection(registry: OperationRegistry): string {
 /** Effects with no reserved operation, named so the page never hides a gap. */
 function unreservedEffects(registry: OperationRegistry): SecurityEffect[] {
   return SECURITY_EFFECTS.filter(
-    (effect) => !registry.reserved.some((entry) => entry.effects.includes(effect))
+    (effect) =>
+      !registry.reserved.some((entry) => entry.effects.includes(effect))
   );
 }
 
@@ -123,7 +130,9 @@ function unreservedEffects(registry: OperationRegistry): SecurityEffect[] {
  * reserved table. The test that generates the page formats it with Oxfmt and
  * compares it with the committed file.
  */
-export function renderSecurityOperationsPage(registry: OperationRegistry): string {
+export function renderSecurityOperationsPage(
+  registry: OperationRegistry
+): string {
   const gaps = unreservedEffects(registry);
   return `---
 title: Security operations
@@ -285,7 +294,8 @@ one \`x-qauth-two-admin: recommended\`. A realm makes the second admin mandatory
   custom role gives, changing an admin's credentials, identifier or contact address, deleting an
   upstream identity provider, whose linked accounts may be admins', and an import that can rewrite
   the list) need a second admin too. So does a change of an upstream identity provider that unlinks
-  accounts (\`unlinkCredentials\`), and so does every change to the list but an
+  accounts (\`unlinkCredentials\`), a change of a client that holds a \`qauth:admin:*\` scope or gets
+  one (\`clients.update\`), and every change to the list but an
   addition: one admin alone can add an operation to it, never remove one, replace the list or
   empty it. On the operator realm, whose admins administer every realm, a self-protecting
   operation needs a second admin while any realm's list is not empty. The operations that change
@@ -304,6 +314,8 @@ one \`x-qauth-two-admin: recommended\`. A realm makes the second admin mandatory
      the same request an earlier approval, and is not registered to an account that did.
 - Filing an approval answers \`twoAdmin\` (\`recommended\` or \`mandatory\`) and
   \`eligibleApprovers\`, the other admins that could give the second approval now.
+- An approval counts only while the passkey it was given with is registered to its account. Once
+  that passkey is removed or disabled, the call answers 403 \`approval_required\`.
 - An approval filed for one approval does not approve a call the realm has since made mandatory:
   the call answers 403 \`approval_required\`, and the client files again.
 - Both approvals land in the admin events, each with the credential that gave it and the account

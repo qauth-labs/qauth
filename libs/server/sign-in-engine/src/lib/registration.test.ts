@@ -102,7 +102,9 @@ function build(
 }
 type Built = ReturnType<typeof build>;
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
   const audit = recordingAudit();
@@ -121,24 +123,33 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
   return { step: STEP_URNS[step], fields };
 }
 
-const addressAnswer = (address = ADDRESS) => answer('identifier', { login_hint: address });
-const codeAnswer = (otp?: string) => answer('email_code', otp === undefined ? {} : { otp });
-const newPasswordAnswer = (password: string) => answer('new_password', { new_password: password });
+const addressAnswer = (address = ADDRESS) =>
+  answer('identifier', { login_hint: address });
+const codeAnswer = (otp?: string) =>
+  answer('email_code', otp === undefined ? {} : { otp });
+const newPasswordAnswer = (password: string) =>
+  answer('new_password', { new_password: password });
 
 /** The transaction a result keeps; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
 /** Round 0, then the address: the code's round. */
-async function toCode(built: Built, ctx: Ctx, address = ADDRESS): Promise<RoundResult> {
+async function toCode(
+  built: Built,
+  ctx: Ctx,
+  address = ADDRESS
+): Promise<RoundResult> {
   const first = await built.engine.advance(null, null, ctx);
   return built.engine.advance(kept(first), addressAnswer(address), ctx);
 }
 
 /** A wrong code of eight digits: never the one mailed. */
-const wrongCode = (right: string) => (right === '00000000' ? '11111111' : '00000000');
+const wrongCode = (right: string) =>
+  right === '00000000' ? '11111111' : '00000000';
 
 describe('a registration round 0', () => {
   it('asks for the address alone', async () => {
@@ -159,7 +170,9 @@ describe('a registration round 0', () => {
     const result = await built.engine.advance(null, null, context(built));
     const stored = JSON.parse(JSON.stringify(kept(result)));
     expect(readSignInTransaction(stored)?.flow).toBe('register');
-    expect(readSignInTransaction({ ...stored, upstream: { provider: 'oidc_corp' } })).toBeNull();
+    expect(
+      readSignInTransaction({ ...stored, upstream: { provider: 'oidc_corp' } })
+    ).toBeNull();
     expect(readSignInTransaction({ ...stored, flow: 'recover' })).toBeNull();
   });
 });
@@ -179,7 +192,9 @@ describe('the registration gate', () => {
       { outcome: 'refused', step: 'identifier', reason: 'registration_closed' },
     ]);
     expect(built.sender.sent).toEqual([]);
-    expect(built.registrations.gates).toEqual([{ realmId: REALM, clientId: CLIENT }]);
+    expect(built.registrations.gates).toEqual([
+      { realmId: REALM, clientId: CLIENT },
+    ]);
   });
 
   it('is read again on every round: closing it mid-flow refuses the next one', async () => {
@@ -188,8 +203,15 @@ describe('the registration gate', () => {
     const code = await toCode(built, ctx);
     expect(code.kind).toBe('step');
     built.registrations.allows = false;
-    const result = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    expect(result).toMatchObject({ kind: 'refused', code: REGISTRATION_NOT_ALLOWED });
+    const result = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    expect(result).toMatchObject({
+      kind: 'refused',
+      code: REGISTRATION_NOT_ALLOWED,
+    });
     expect(built.registrations.gates).toHaveLength(3);
     expect(built.registrations.created).toEqual([]);
   });
@@ -197,7 +219,11 @@ describe('the registration gate', () => {
   it('sends the person elsewhere when the engine cannot register', async () => {
     const built = build([], { registrations: undefined });
     const result = await built.engine.advance(null, null, context(built));
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 
   it('sends the person elsewhere when the transport cannot serve the steps', async () => {
@@ -207,7 +233,11 @@ describe('the registration gate', () => {
       null,
       context(built, { serves: ['identifier', 'password'] })
     );
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 });
 
@@ -216,15 +246,23 @@ describe('a registration keeps its flow', () => {
     const built = build();
     const registration = await built.engine.advance(null, null, context(built));
     const asSignIn = context(built, { flow: undefined });
-    expect(await built.engine.advance(kept(registration), null, asSignIn)).toMatchObject({
+    expect(
+      await built.engine.advance(kept(registration), null, asSignIn)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'transaction_ended',
     });
     expect(asSignIn.records).toEqual([
       { outcome: 'ended', step: 'identifier', reason: 'transaction_invalid' },
     ]);
-    const signIn = await built.engine.advance(null, null, context(built, { flow: undefined }));
-    expect(await built.engine.advance(kept(signIn), null, context(built))).toMatchObject({
+    const signIn = await built.engine.advance(
+      null,
+      null,
+      context(built, { flow: undefined })
+    );
+    expect(
+      await built.engine.advance(kept(signIn), null, context(built))
+    ).toMatchObject({
       kind: 'refused',
       reason: 'transaction_ended',
     });
@@ -241,7 +279,12 @@ describe('the first answer: the mailbox', () => {
       offer: {
         current: {
           step: 'email_code',
-          params: { purpose: 'verify_account', length: 8, expires_in: 600, resend_after: 60 },
+          params: {
+            purpose: 'verify_account',
+            length: 8,
+            expires_in: 600,
+            resend_after: 60,
+          },
         },
         alternatives: [],
       },
@@ -274,7 +317,11 @@ describe('the first answer: the mailbox', () => {
       const ctx = context(built);
       const first = await built.engine.advance(null, null, ctx);
       const before = built.clock.now();
-      const result = await built.engine.advance(kept(first), addressAnswer(), ctx);
+      const result = await built.engine.advance(
+        kept(first),
+        addressAnswer(),
+        ctx
+      );
       if (result.kind !== 'step') throw new Error(result.kind);
       results.push({
         result: { offer: result.offer, personal: result.personal },
@@ -289,7 +336,10 @@ describe('the first answer: the mailbox', () => {
     const built = build([[ADDRESS, passwordAccount(USER, PASSWORD)]]);
     await toCode(built, context(built));
     expect(built.sender.sent).toEqual([
-      expect.objectContaining({ registration: 'account_exists', afterFirstFactor: false }),
+      expect.objectContaining({
+        registration: 'account_exists',
+        afterFirstFactor: false,
+      }),
     ]);
   });
 
@@ -299,12 +349,18 @@ describe('the first answer: the mailbox', () => {
     }));
     const limits: LimitsHook = {
       round: async () => ({ kind: 'continue' }),
-      reserve: async () => ({ kind: 'reserved', settle: async () => undefined }),
+      reserve: async () => ({
+        kind: 'reserved',
+        settle: async () => undefined,
+      }),
       reserveRegistrationStart,
     };
     const ladder = createMemoryLadder(() => T0);
     const built = build([], { hooks: { limits, ladder } });
-    const ctx = context(built, { endUserIp: '192.0.2.10', environment: 'production' });
+    const ctx = context(built, {
+      endUserIp: '192.0.2.10',
+      environment: 'production',
+    });
     const code = await toCode(built, ctx);
     expect(reserveRegistrationStart).toHaveBeenCalledTimes(1);
     expect(reserveRegistrationStart).toHaveBeenCalledWith({
@@ -319,7 +375,10 @@ describe('the first answer: the mailbox', () => {
     expect(built.sender.sent).toHaveLength(2);
     expect(reserveRegistrationStart).toHaveBeenCalledTimes(1);
 
-    reserveRegistrationStart.mockResolvedValueOnce({ kind: 'throttled', retryAfterSeconds: 1200 });
+    reserveRegistrationStart.mockResolvedValueOnce({
+      kind: 'throttled',
+      retryAfterSeconds: 1200,
+    });
     const capped = build([], { hooks: { limits, ladder } });
     const cappedCtx = context(capped);
     const refused = await toCode(capped, cappedCtx);
@@ -348,7 +407,9 @@ describe('the first answer: the mailbox', () => {
       );
       expect(result).toMatchObject({
         kind: 'step',
-        offer: { current: { step: 'email_code', error: 'invalid_credentials' } },
+        offer: {
+          current: { step: 'email_code', error: 'invalid_credentials' },
+        },
       });
     }
     result = await built.engine.advance(
@@ -356,7 +417,10 @@ describe('the first answer: the mailbox', () => {
       codeAnswer(wrongCode(built.sender.last)),
       ctx
     );
-    expect(result).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    expect(result).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
     expect(built.registrations.created).toEqual([]);
   });
 });
@@ -366,7 +430,11 @@ describe('after the code: a new address', () => {
     const built = build();
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(password).toMatchObject({
       kind: 'step',
       offer: {
@@ -383,14 +451,22 @@ describe('after the code: a new address', () => {
     expect(built.directory.accounts.size).toBe(0);
     expect(built.addresses.calls).toEqual([]);
 
-    const weak = await built.engine.advance(kept(password), newPasswordAnswer('short'), ctx);
+    const weak = await built.engine.advance(
+      kept(password),
+      newPasswordAnswer('short'),
+      ctx
+    );
     expect(weak).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'new_password', error: 'password_rejected' } },
     });
     expect(built.registrations.created).toEqual([]);
 
-    const listed = await built.engine.advance(kept(weak), newPasswordAnswer(LISTED), ctx);
+    const listed = await built.engine.advance(
+      kept(weak),
+      newPasswordAnswer(LISTED),
+      ctx
+    );
     expect(listed).toMatchObject({
       kind: 'step',
       offer: {
@@ -402,12 +478,20 @@ describe('after the code: a new address', () => {
       },
     });
 
-    const done = await built.engine.advance(kept(listed), newPasswordAnswer(NEW_PASSWORD), ctx);
+    const done = await built.engine.advance(
+      kept(listed),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     const created = built.registrations.created[0];
     expect(done).toEqual({
       kind: 'complete',
       transaction: null,
-      signIn: { subject: created?.userId, identifier: ADDRESS, registered: true },
+      signIn: {
+        subject: created?.userId,
+        identifier: ADDRESS,
+        registered: true,
+      },
     });
     if (done.kind !== 'complete') return;
     expect(done.signIn).not.toHaveProperty('amr');
@@ -422,7 +506,9 @@ describe('after the code: a new address', () => {
         userId: created?.userId,
       },
     ]);
-    expect(ctx.records.map((record) => [record.outcome, record.step, record.reason])).toEqual([
+    expect(
+      ctx.records.map((record) => [record.outcome, record.step, record.reason])
+    ).toEqual([
       ['passed', 'identifier', undefined],
       ['passed', 'email_code', undefined],
       ['refused', 'new_password', 'password_rejected'],
@@ -436,9 +522,17 @@ describe('after the code: a new address', () => {
     const built = build();
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     built.registrations.conflict = true;
-    const result = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
+    const result = await built.engine.advance(
+      kept(password),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     expect(result).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -458,7 +552,11 @@ describe('after the code: an existing account', () => {
     const built = build([[ADDRESS, passwordAccount(USER, PASSWORD)]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const signIn = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(signIn).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'password' } },
@@ -470,25 +568,42 @@ describe('after the code: an existing account', () => {
     );
     expect(done).toMatchObject({
       kind: 'complete',
-      signIn: { subject: USER, identifier: ADDRESS, amr: ['pwd'], authTime: expect.any(Number) },
+      signIn: {
+        subject: USER,
+        identifier: ADDRESS,
+        amr: ['pwd'],
+        authTime: expect.any(Number),
+      },
     });
-    if (done.kind === 'complete') expect(done.signIn.registered).toBeUndefined();
+    if (done.kind === 'complete')
+      expect(done.signIn.registered).toBeUndefined();
     expect(built.registrations.created).toEqual([]);
     expect(built.addresses.calls).toEqual([]);
   });
 
   it('verifies an unverified account’s address once its password is proved too, when it is not one a mailbox ends', async () => {
-    const built = build([[ADDRESS, passwordAccount(USER, PASSWORD, { verified: false })]]);
+    const built = build([
+      [ADDRESS, passwordAccount(USER, PASSWORD, { verified: false })],
+    ]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const signIn = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     const done = await built.engine.advance(
       kept(signIn),
       answer('password', { password: PASSWORD }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
-    expect(built.addresses.calls).toEqual([{ realmId: REALM, userId: USER, identifier: ADDRESS }]);
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
+    expect(built.addresses.calls).toEqual([
+      { realmId: REALM, userId: USER, identifier: ADDRESS },
+    ]);
     // One code: the registration's proved the mailbox already.
     expect(built.sender.sent).toHaveLength(1);
   });
@@ -497,19 +612,36 @@ describe('after the code: an existing account', () => {
     // The operator's verification is not the address's proof: without this,
     // a reset by mail would stay closed for good.
     const built = build([
-      [ADDRESS, passwordAccount(USER, PASSWORD, { verified: true, addressProved: false })],
+      [
+        ADDRESS,
+        passwordAccount(USER, PASSWORD, {
+          verified: true,
+          addressProved: false,
+        }),
+      ],
     ]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const signIn = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     const done = await built.engine.advance(
       kept(signIn),
       answer('password', { password: PASSWORD }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
-    expect(built.addresses.calls).toEqual([{ realmId: REALM, userId: USER, identifier: ADDRESS }]);
-    expect(built.directory.accounts.get(ADDRESS)).toMatchObject({ addressProved: true });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
+    expect(built.addresses.calls).toEqual([
+      { realmId: REALM, userId: USER, identifier: ADDRESS },
+    ]);
+    expect(built.directory.accounts.get(ADDRESS)).toMatchObject({
+      addressProved: true,
+    });
   });
 });
 
@@ -518,13 +650,24 @@ describe('after the code: an existing account that owes a set-up (#700)', () => 
   async function throughPassword(built: Built): Promise<RoundResult> {
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    return built.engine.advance(kept(signIn), answer('password', { password: PASSWORD }), ctx);
+    const signIn = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    return built.engine.advance(
+      kept(signIn),
+      answer('password', { password: PASSWORD }),
+      ctx
+    );
   }
 
   it('asks for the authenticator app an admin required, as any sign-in does', async () => {
     const accounts: [string, FakeAccount][] = [
-      [ADDRESS, passwordAccount(USER, PASSWORD, { requiredActions: ['setup_mfa'] })],
+      [
+        ADDRESS,
+        passwordAccount(USER, PASSWORD, { requiredActions: ['setup_mfa'] }),
+      ],
     ];
     const clock = manualClock();
     const directory = new FakeDirectory(new Map(accounts));
@@ -546,26 +689,40 @@ describe('after the code: an existing account that owes a set-up (#700)', () => 
 
   it('never completes while a passkey it cannot serve is owed', async () => {
     const built = build([
-      [ADDRESS, passwordAccount(USER, PASSWORD, { requiredActions: ['setup_passkey'] })],
+      [
+        ADDRESS,
+        passwordAccount(USER, PASSWORD, { requiredActions: ['setup_passkey'] }),
+      ],
     ]);
 
     const result = await throughPassword(built);
 
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 });
 
 describe('after the code: an unclaimed account (#641)', () => {
   /** An account a password registration created, whose address no one proved. */
-  const unclaimed = () => passwordAccount(USER, PASSWORD, { verified: false, unclaimed: true });
+  const unclaimed = () =>
+    passwordAccount(USER, PASSWORD, { verified: false, unclaimed: true });
 
   it('mails the address as a new one, ends the account with the new password, and registers the owner a new one', async () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    expect(built.sender.sent).toEqual([expect.objectContaining({ registration: 'new_address' })]);
+    expect(built.sender.sent).toEqual([
+      expect.objectContaining({ registration: 'new_address' }),
+    ]);
 
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(password).toMatchObject({
       kind: 'step',
       offer: {
@@ -580,11 +737,17 @@ describe('after the code: an unclaimed account (#641)', () => {
     const held = kept(password);
     expect(held.unclaimedProved).toEqual({ userId: USER });
     expect(held.subject).toBeUndefined();
-    expect(readSignInTransaction(JSON.parse(JSON.stringify(held)))?.unclaimedProved).toEqual({
+    expect(
+      readSignInTransaction(JSON.parse(JSON.stringify(held)))?.unclaimedProved
+    ).toEqual({
       userId: USER,
     });
 
-    const done = await built.engine.advance(held, newPasswordAnswer(NEW_PASSWORD), ctx);
+    const done = await built.engine.advance(
+      held,
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     const [end] = built.unclaimedAccounts.ends;
     expect(end).toMatchObject({
       realmId: REALM,
@@ -594,7 +757,8 @@ describe('after the code: an unclaimed account (#641)', () => {
       flow: 'register',
       outcome: { kind: 'ended' },
     });
-    const successor = end?.outcome.kind === 'ended' ? end.outcome.successor : '';
+    const successor =
+      end?.outcome.kind === 'ended' ? end.outcome.successor : '';
     expect(successor).not.toBe(USER);
     expect(done).toEqual({
       kind: 'complete',
@@ -613,8 +777,16 @@ describe('after the code: an unclaimed account (#641)', () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    const listed = await built.engine.advance(kept(password), newPasswordAnswer(LISTED), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    const listed = await built.engine.advance(
+      kept(password),
+      newPasswordAnswer(LISTED),
+      ctx
+    );
     expect(listed).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'new_password', error: 'password_rejected' } },
@@ -628,8 +800,16 @@ describe('after the code: an unclaimed account (#641)', () => {
     built.unclaimedAccounts.keeps = true;
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    const result = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    const result = await built.engine.advance(
+      kept(password),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     expect(result).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -647,12 +827,23 @@ describe('after the code: an unclaimed account (#641)', () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     // The end committed, and the write after it failed: the round's
     // transaction was never stored, and the account is gone.
     built.directory.accounts.delete(ADDRESS);
-    const done = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { registered: true } });
+    const done = await built.engine.advance(
+      kept(password),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { registered: true },
+    });
     expect(built.unclaimedAccounts.ends).toEqual([
       expect.objectContaining({ userId: USER, outcome: { kind: 'kept' } }),
     ]);
@@ -661,26 +852,43 @@ describe('after the code: an unclaimed account (#641)', () => {
   });
 
   it('keeps it when the engine cannot end it: the mail says an account holds the address', async () => {
-    const built = build([[ADDRESS, unclaimed()]], { unclaimedAccounts: undefined });
+    const built = build([[ADDRESS, unclaimed()]], {
+      unclaimedAccounts: undefined,
+    });
     const ctx = context(built);
     const code = await toCode(built, ctx);
     expect(built.sender.sent).toEqual([
       expect.objectContaining({ registration: 'account_exists' }),
     ]);
-    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    expect(signIn).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    const signIn = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    expect(signIn).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
   });
 
   it('never ends an account whose address was proved, nor a disabled one', async () => {
     for (const account of [
       passwordAccount(USER, PASSWORD, { unclaimed: true }),
-      passwordAccount(USER, PASSWORD, { verified: false, unclaimed: true, enabled: false }),
+      passwordAccount(USER, PASSWORD, {
+        verified: false,
+        unclaimed: true,
+        enabled: false,
+      }),
     ]) {
       const built = build([[ADDRESS, account]]);
       const ctx = context(built);
       const code = await toCode(built, ctx);
-      await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+      await built.engine.advance(
+        kept(code),
+        codeAnswer(built.sender.last),
+        ctx
+      );
       expect(built.unclaimedAccounts.ends).toEqual([]);
       expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
     }
@@ -690,9 +898,20 @@ describe('after the code: an unclaimed account (#641)', () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    built.directory.accounts.set(ADDRESS, passwordAccount(OTHER, PASSWORD, { verified: false }));
-    const result = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    built.directory.accounts.set(
+      ADDRESS,
+      passwordAccount(OTHER, PASSWORD, { verified: false })
+    );
+    const result = await built.engine.advance(
+      kept(password),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     expect(result).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -707,7 +926,11 @@ describe('after the code: an unclaimed account (#641)', () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const password = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     const stored = JSON.parse(JSON.stringify(kept(password)));
     expect(stored.unclaimedProved).toEqual({ userId: USER });
     expect(readSignInTransaction(stored)).not.toBeNull();
@@ -715,25 +938,39 @@ describe('after the code: an unclaimed account (#641)', () => {
     expect(readSignInTransaction({ ...stored, verified: [] })).toBeNull();
     expect(readSignInTransaction({ ...stored, flow: undefined })).toBeNull();
     expect(
-      readSignInTransaction({ ...stored, unclaimedProved: { userId: USER, successor: OTHER } })
+      readSignInTransaction({
+        ...stored,
+        unclaimedProved: { userId: USER, successor: OTHER },
+      })
     ).toBeNull();
   });
 });
 
 describe('a disabled user', () => {
   it('gets no mail, and every code answered for it is a wrong one, with nothing changed', async () => {
-    const built = build([[ADDRESS, passwordAccount(USER, PASSWORD, { enabled: false })]]);
+    const built = build([
+      [ADDRESS, passwordAccount(USER, PASSWORD, { enabled: false })],
+    ]);
     const ctx = context(built);
     let result = await toCode(built, ctx);
     // The capped sender is told to withhold the mail: counted, never mailed.
     expect(built.sender.sent).toEqual([
-      expect.objectContaining({ registration: 'withheld', afterFirstFactor: false }),
+      expect.objectContaining({
+        registration: 'withheld',
+        afterFirstFactor: false,
+      }),
     ]);
     for (let i = 1; i < EMAIL_CODE_MAX_WRONG_ANSWERS; i += 1) {
-      result = await built.engine.advance(kept(result), codeAnswer(built.sender.last), ctx);
+      result = await built.engine.advance(
+        kept(result),
+        codeAnswer(built.sender.last),
+        ctx
+      );
       expect(result).toMatchObject({
         kind: 'step',
-        offer: { current: { step: 'email_code', error: 'invalid_credentials' } },
+        offer: {
+          current: { step: 'email_code', error: 'invalid_credentials' },
+        },
       });
       expect(ctx.records.at(-1)).toMatchObject({
         outcome: 'refused',
@@ -741,12 +978,22 @@ describe('a disabled user', () => {
         reason: 'account_disabled',
       });
     }
-    result = await built.engine.advance(kept(result), codeAnswer(built.sender.last), ctx);
-    expect(result).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    result = await built.engine.advance(
+      kept(result),
+      codeAnswer(built.sender.last),
+      ctx
+    );
+    expect(result).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
     expect(built.addresses.calls).toEqual([]);
     expect(built.registrations.created).toEqual([]);
     expect(built.updates.replaced).toEqual([]);
-    expect(built.directory.accounts.get(ADDRESS)).toMatchObject({ enabled: false, verified: true });
+    expect(built.directory.accounts.get(ADDRESS)).toMatchObject({
+      enabled: false,
+      verified: true,
+    });
   });
 
   it('answers a code mailed before the user was disabled as a wrong one', async () => {
@@ -756,7 +1003,11 @@ describe('a disabled user', () => {
     const account = built.directory.accounts.get(ADDRESS);
     if (account === undefined) throw new Error('no account');
     built.directory.accounts.set(ADDRESS, { ...account, enabled: false });
-    const result = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const result = await built.engine.advance(
+      kept(code),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(result).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'email_code', error: 'invalid_credentials' } },

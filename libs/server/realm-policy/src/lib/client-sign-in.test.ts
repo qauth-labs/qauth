@@ -27,7 +27,9 @@ const paths = (members: Partial<ClientSignInPolicy>, realm = REALM) =>
 
 describe('clientSignInPolicyIssues (#1511)', () => {
   it('takes a client that sets nothing, or what the realm sets itself', () => {
-    expect(clientSignInPolicyIssues(NO_CLIENT_SIGN_IN_POLICY, REALM)).toEqual([]);
+    expect(clientSignInPolicyIssues(NO_CLIENT_SIGN_IN_POLICY, REALM)).toEqual(
+      []
+    );
     expect(
       paths({
         methods: ['upstream', 'passkey', 'password'],
@@ -47,14 +49,20 @@ describe('clientSignInPolicyIssues (#1511)', () => {
         stepUp: { freshSignInSeconds: 60 },
       })
     ).toEqual([]);
-    expect(paths({ passkeyFirst: true }, { ...REALM, passkeyFirst: false })).toEqual([]);
+    expect(
+      paths({ passkeyFirst: true }, { ...REALM, passkeyFirst: false })
+    ).toEqual([]);
   });
 
   it('names every member looser than the realm’s, and no other', () => {
-    expect(paths({ methods: ['passkey', 'wallet'], mfa: 'required' })).toEqual(['methods']);
+    expect(paths({ methods: ['passkey', 'wallet'], mfa: 'required' })).toEqual([
+      'methods',
+    ]);
     expect(paths({ mfa: 'off', methods: ['passkey'] })).toEqual(['mfa']);
     expect(paths({ passkeyFirst: false })).toEqual(['passkeyFirst']);
-    expect(paths({ stepUp: { freshSignInSeconds: 121 } })).toEqual(['stepUp.freshSignInSeconds']);
+    expect(paths({ stepUp: { freshSignInSeconds: 121 } })).toEqual([
+      'stepUp.freshSignInSeconds',
+    ]);
     expect(
       paths({
         methods: ['wallet'],
@@ -82,8 +90,12 @@ describe('clientSignInPolicyDirection (#1511)', () => {
       { passkeyFirst: true },
       { stepUp: { freshSignInSeconds: 60 } },
     ]) {
-      expect(clientSignInPolicyDirection(null, policy(members))).toBe('tightening');
-      expect(clientSignInPolicyDirection(policy(members), null)).toBe('loosening');
+      expect(clientSignInPolicyDirection(null, policy(members))).toBe(
+        'tightening'
+      );
+      expect(clientSignInPolicyDirection(policy(members), null)).toBe(
+        'loosening'
+      );
     }
   });
 
@@ -103,8 +115,12 @@ describe('clientSignInPolicyDirection (#1511)', () => {
   });
 
   it('finds no change between a member left out and one that asks for nothing', () => {
-    expect(clientSignInPolicyDirection(null, policy({ mfa: 'off' }))).toBe('neutral');
-    expect(clientSignInPolicyDirection(policy({ passkeyFirst: false }), null)).toBe('neutral');
+    expect(clientSignInPolicyDirection(null, policy({ mfa: 'off' }))).toBe(
+      'neutral'
+    );
+    expect(
+      clientSignInPolicyDirection(policy({ passkeyFirst: false }), null)
+    ).toBe('neutral');
     expect(clientSignInPolicyDirection(null, null)).toBe('neutral');
   });
 });
@@ -116,7 +132,8 @@ describe('storedClientSignInPolicy (#1511)', () => {
 
   it('lists the methods once, in one order', () => {
     expect(
-      storedClientSignInPolicy(policy({ methods: ['upstream', 'password'] }))?.methods
+      storedClientSignInPolicy(policy({ methods: ['upstream', 'password'] }))
+        ?.methods
     ).toEqual(['password', 'upstream']);
   });
 
@@ -131,7 +148,9 @@ describe('storedClientSignInPolicy (#1511)', () => {
       { ...stored, stepUp: {} },
       { ...stored, sso: false },
     ]) {
-      expect(CLIENT_SIGN_IN_POLICY_SCHEMA.safeParse(broken).success).toBe(false);
+      expect(CLIENT_SIGN_IN_POLICY_SCHEMA.safeParse(broken).success).toBe(
+        false
+      );
     }
   });
 });

@@ -43,8 +43,9 @@ function noConsolePage(): string {
           <main class="card">
             <h1>${title}</h1>
             <p>
-              This service has no page that shows your security log. If something about your account
-              looks wrong, reset your password from the sign-in page.
+              This service has no page that shows your security log. If
+              something about your account looks wrong, reset your password from
+              the sign-in page.
             </p>
           </main>
         </body>

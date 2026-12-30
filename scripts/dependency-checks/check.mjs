@@ -31,7 +31,7 @@ import { join, posix } from 'node:path';
 import { findNpmDependencies } from '@nx/js/internal';
 import { createProjectGraphAsync, workspaceRoot } from 'nx/src/devkit-exports';
 import { readFileMapCache } from 'nx/src/devkit-internals';
-import ts from 'typescript';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
 
 import { EXEMPT, manifestProblems, NON_SHIPPED_FILES } from './lib.mjs';
 
@@ -48,27 +48,23 @@ const SOURCES_TARGET = 'typecheck';
  * source file names. `findNpmDependencies` looks for the setting only in a
  * `tsc --build <config>` command, which is not how Nx runs `typecheck` here.
  */
-function importsHelpers(projectRoot) {
+function importsHelpers(compiler, projectRoot) {
   const path = join(workspaceRoot, projectRoot, 'tsconfig.json');
   if (!existsSync(path)) return false;
-  const parsed = ts.getParsedCommandLineOfConfigFile(
-    path,
-    {},
-    {
-      ...ts.sys,
-      // Only the options matter, so the files are not listed.
-      readDirectory: () => [],
-      onUnRecoverableConfigFileDiagnostic: ({ messageText }) => {
-        throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(messageText, '\n')}`);
-      },
-    }
-  );
-  return parsed.options.importHelpers === true;
+  const { options, errors } = compiler.parseConfigFile(path);
+  if (errors.length > 0) {
+    throw new Error(
+      `${path}: ${errors.map((error) => flattenDiagnosticMessage(error, '\n')).join('\n')}`
+    );
+  }
+  return options.importHelpers === true;
 }
 
 async function main(args) {
   if (args.length > 0) {
-    console.error('dependency-checks: usage: node scripts/dependency-checks/check.mjs');
+    console.error(
+      'dependency-checks: usage: node scripts/dependency-checks/check.mjs'
+    );
     return EXIT_INPUT;
   }
 
@@ -80,10 +76,14 @@ async function main(args) {
     graph = await createProjectGraphAsync();
     projectFiles = readFileMapCache().fileMap.projectFileMap;
   } catch (error) {
-    console.error(`dependency-checks: Nx cannot build the project graph: ${error.message}`);
+    console.error(
+      `dependency-checks: Nx cannot build the project graph: ${error.message}`
+    );
     return EXIT_INPUT;
   }
 
+  // The TypeScript compiler, a process of its own: it reads the tsconfig files.
+  using compiler = new API();
   let count = 0;
   let refused = 0;
   for (const project of Object.values(graph.nodes)) {
@@ -103,7 +103,7 @@ async function main(args) {
         SOURCES_TARGET,
         {
           ignoredFiles: NON_SHIPPED_FILES,
-          runtimeHelpers: importsHelpers(root) ? ['tslib'] : [],
+          runtimeHelpers: importsHelpers(compiler, root) ? ['tslib'] : [],
         }
       );
       problems = manifestProblems(
@@ -116,15 +116,20 @@ async function main(args) {
         `"${project.name}" has no ${SOURCES_TARGET} target, so its imports cannot be read; add a tsconfig.json`,
       ];
     }
-    for (const problem of problems) console.error(`::error file=${shown}::${problem}`);
+    for (const problem of problems)
+      console.error(`::error file=${shown}::${problem}`);
     if (problems.length > 0) refused += 1;
   }
 
   if (refused > 0) {
-    console.error(`dependency-checks: ${refused} of ${count} package.json files refused`);
+    console.error(
+      `dependency-checks: ${refused} of ${count} package.json files refused`
+    );
     return EXIT_REFUSED;
   }
-  console.log(`dependency-checks: ${count} package.json files declare what their source imports`);
+  console.log(
+    `dependency-checks: ${count} package.json files declare what their source imports`
+  );
   return EXIT_OK;
 }
 

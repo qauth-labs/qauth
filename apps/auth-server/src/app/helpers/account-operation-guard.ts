@@ -14,7 +14,10 @@ import {
 } from './account-operation-errors';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
 import { familyOperation } from './family-token';
-import { FRESH_AUTHENTICATION_MAX_AGE_SECONDS, isFreshSignIn } from './fresh-sign-in';
+import {
+  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+  isFreshSignIn,
+} from './fresh-sign-in';
 import { isNewCredential } from './new-factors';
 import { requestRealm } from './request-realm';
 import {
@@ -88,7 +91,8 @@ export const FRESH_AUTHENTICATION_RULES = [
   'strongest-factor-or-recovery-code',
 ] as const;
 
-export type FreshAuthenticationRule = (typeof FRESH_AUTHENTICATION_RULES)[number];
+export type FreshAuthenticationRule =
+  (typeof FRESH_AUTHENTICATION_RULES)[number];
 
 /** Whether an operation takes an act-chain token: `x-qauth-act-chain`. */
 export const ACT_CHAIN_RULES = ['accepted', 'refused'] as const;
@@ -114,7 +118,8 @@ export const ACCOUNT_LOOKUP_RETRY_SECONDS = 5;
 const OPERATION_ID = /^account(?:\.[a-z][A-Za-z]*)+$/;
 
 /** A session id as a token's `sid` carries it: a UUID. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The refusals the event records, with the code of each. */
 type RefusalReason =
@@ -124,7 +129,8 @@ type RefusalReason =
   | 'strongest_factor_missing'
   | 'lookup_failed';
 
-const REFUSED_EVENT = 'urn:qauth:event:request.account_operation_refused:v1-rc.0';
+const REFUSED_EVENT =
+  'urn:qauth:event:request.account_operation_refused:v1-rc.0';
 
 /** The credential a removal names: one passkey, or the account's authenticator app. */
 export type CredentialTarget =
@@ -149,15 +155,34 @@ export function isTargetCredential(
  * again whether it is, so a window that ends in between changes nothing. A
  * recovery code proves neither, as {@link bindsNewFactor} says.
  */
-export async function provedPasswordOnlyBesideFactor(request: FastifyRequest): Promise<boolean> {
-  const claims = request.jwtPayload;
-  const userId = subjectOf(claims);
-  const amr = claims?.amr ?? [];
-  if (amr.includes('pop') || amr.includes('otp')) return false;
+export async function provedPasswordOnlyBesideFactor(
+  request: FastifyRequest
+): Promise<boolean> {
+  if (provedFactor(request)) return false;
+  const userId = subjectOf(request.jwtPayload);
+  return passwordOnlyBesideFactor(
+    request,
+    await request.server.repositories.userCredentials.findAllByUserId(userId)
+  );
+}
+
+/** Whether the sign-in behind the request's token proved a passkey or an authenticator app. */
+function provedFactor(request: FastifyRequest): boolean {
+  const amr = request.jwtPayload?.amr ?? [];
+  return amr.includes('pop') || amr.includes('otp');
+}
+
+/** {@link provedPasswordOnlyBesideFactor}, on the credentials the caller read. */
+export function passwordOnlyBesideFactor(
+  request: FastifyRequest,
+  held: readonly { readonly realmId: string; readonly providerType: string }[]
+): boolean {
+  if (provedFactor(request)) return false;
   const realmId = requestRealm(request).id;
-  const held = await request.server.repositories.userCredentials.findAllByUserId(userId);
   return held.some(
-    (row) => row.realmId === realmId && factorOfProvider(row.providerType) !== undefined
+    (row) =>
+      row.realmId === realmId &&
+      factorOfProvider(row.providerType) !== undefined
   );
 }
 
@@ -196,22 +221,29 @@ export function bindsNewFactor(
   now: number
 ): boolean {
   const held = credentials.filter((row) => row.realmId === realmId);
-  if (!held.some((row) => row.providerType === PASSWORD_PROVIDER_TYPE)) return false;
+  if (!held.some((row) => row.providerType === PASSWORD_PROVIDER_TYPE))
+    return false;
   const named = signIn.session?.newCredentialIds ?? [];
   const provedSettled = (factor: AccountFactor): boolean => {
     if (!signIn.amr.includes(factor)) return false;
     if (
       !held.some(
-        (row) => factorOfProvider(row.providerType) === factor && !isNewCredential(row, now)
+        (row) =>
+          factorOfProvider(row.providerType) === factor &&
+          !isNewCredential(row, now)
       )
     ) {
       return false;
     }
     if (!holdsNewFactor(factor, held, realmId, now)) return true;
-    return signIn.session !== undefined && !provedOnlyThroughNew(factor, named, held, realmId, now);
+    return (
+      signIn.session !== undefined &&
+      !provedOnlyThroughNew(factor, named, held, realmId, now)
+    );
   };
   const tookCode =
-    signIn.session?.recoveryCodeUsed === true && !held.some((row) => isNewCredential(row, now));
+    signIn.session?.recoveryCodeUsed === true &&
+    !held.some((row) => isNewCredential(row, now));
   return !(provedSettled('pop') || provedSettled('otp') || tookCode);
 }
 
@@ -233,7 +265,11 @@ async function refused<E extends Error>(
   request: FastifyRequest,
   claims: JWTPayload,
   rules: AccountOperationRules,
-  refusal: { reason: RefusalReason; requiredFactor?: AccountFactor; maxAge?: number },
+  refusal: {
+    reason: RefusalReason;
+    requiredFactor?: AccountFactor;
+    maxAge?: number;
+  },
   error: E
 ): Promise<E> {
   await emitUserEvent(
@@ -242,7 +278,9 @@ async function refused<E extends Error>(
     {
       operation: rules.operationId,
       reason: refusal.reason,
-      ...(refusal.requiredFactor === undefined ? {} : { requiredFactor: refusal.requiredFactor }),
+      ...(refusal.requiredFactor === undefined
+        ? {}
+        : { requiredFactor: refusal.requiredFactor }),
       ...(refusal.maxAge === undefined ? {} : { maxAge: refusal.maxAge }),
     },
     {
@@ -257,7 +295,10 @@ async function refused<E extends Error>(
 
 /** The 503 of a read the guard could not make; the cause is logged, never sent. */
 function lookupFailed(request: FastifyRequest, read: string, cause: unknown) {
-  request.log.error({ err: cause, read }, 'the account operation guard could not read its input');
+  request.log.error(
+    { err: cause, read },
+    'the account operation guard could not read its input'
+  );
   return new TemporarilyUnavailableError(ACCOUNT_LOOKUP_RETRY_SECONDS, {
     reason: `account operation guard: ${read} unavailable`,
   });
@@ -277,10 +318,17 @@ export async function tokenSessionOf(
   now: number
 ) {
   const sid = claims.sid;
-  if (typeof sid !== 'string' || sid.length === 0 || claims.authTime === undefined) {
+  if (
+    typeof sid !== 'string' ||
+    sid.length === 0 ||
+    claims.authTime === undefined
+  ) {
     return undefined;
   }
-  const session = await request.server.repositories.sessions.findById(realmId, sid);
+  const session = await request.server.repositories.sessions.findById(
+    realmId,
+    sid
+  );
   if (
     session === undefined ||
     // A logout-only session (#1144) is not the sign-in this reads: a
@@ -315,7 +363,11 @@ export async function tokenSessionStands(
 ): Promise<boolean> {
   if (typeof sid !== 'string' || !SESSION_ID.test(sid)) return false;
   const { realmId, userId } = account;
-  const session = await fastify.repositories.sessions.findById(realmId, sid, tx);
+  const session = await fastify.repositories.sessions.findById(
+    realmId,
+    sid,
+    tx
+  );
   if (
     session === undefined ||
     session.userId !== userId ||
@@ -324,8 +376,15 @@ export async function tokenSessionStands(
   ) {
     return false;
   }
-  const epoch = await fastify.repositories.userSessionEpochs.find(realmId, userId, tx);
-  return epoch === undefined || session.createdAt > epoch.advancedAt + NOT_VALID_BEFORE_MARGIN_MS;
+  const epoch = await fastify.repositories.userSessionEpochs.find(
+    realmId,
+    userId,
+    tx
+  );
+  return (
+    epoch === undefined ||
+    session.createdAt > epoch.advancedAt + NOT_VALID_BEFORE_MARGIN_MS
+  );
 }
 
 /**
@@ -366,15 +425,25 @@ export async function checkAccountOperation(
       request,
       claims,
       rules,
-      { reason: 'authentication_too_old', maxAge: FRESH_AUTHENTICATION_MAX_AGE_SECONDS },
-      new InsufficientUserAuthenticationError(FRESH_AUTHENTICATION_MAX_AGE_SECONDS)
+      {
+        reason: 'authentication_too_old',
+        maxAge: FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+      },
+      new InsufficientUserAuthenticationError(
+        FRESH_AUTHENTICATION_MAX_AGE_SECONDS
+      )
     );
   }
 
   const realmId = requestRealm(request).id;
   let stands: boolean;
   try {
-    stands = await tokenSessionStands(request.server, { realmId, userId }, claims.sid, now);
+    stands = await tokenSessionStands(
+      request.server,
+      { realmId, userId },
+      claims.sid,
+      now
+    );
   } catch (cause) {
     throw await refused(
       request,
@@ -395,7 +464,8 @@ export async function checkAccountOperation(
   }
   let credentials: readonly BoundCredential[];
   try {
-    credentials = await request.server.repositories.userCredentials.findAllByUserId(userId);
+    credentials =
+      await request.server.repositories.userCredentials.findAllByUserId(userId);
   } catch (cause) {
     throw await refused(
       request,
@@ -412,7 +482,9 @@ export async function checkAccountOperation(
     (claims.amr ?? []).includes('pwd') &&
     credentials.some(
       (row) =>
-        row.realmId === realmId && isTargetCredential(row, removing) && isNewCredential(row, now)
+        row.realmId === realmId &&
+        isTargetCredential(row, removing) &&
+        isNewCredential(row, now)
     )
   ) {
     return;
@@ -441,7 +513,13 @@ export async function checkAccountOperation(
     const own = await session();
     if (
       own !== undefined &&
-      !provedOnlyThroughNew(requiredFactor, own.newCredentialIds ?? [], credentials, realmId, now)
+      !provedOnlyThroughNew(
+        requiredFactor,
+        own.newCredentialIds ?? [],
+        credentials,
+        realmId,
+        now
+      )
     ) {
       return;
     }
@@ -463,7 +541,10 @@ export async function checkAccountOperation(
 /** A route of the account API, as its guard and its schema see it. */
 export interface AccountOperationGuard {
   /** The route's `preValidation`: the family's token guard, then the operation's rules. */
-  readonly guard: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  readonly guard: (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => Promise<void>;
   /** The members of the route's schema that state the rules, as the contract does. */
   readonly schema: {
     readonly operationId: string;
@@ -475,7 +556,10 @@ export interface AccountOperationGuard {
 }
 
 /** The fresh-authentication rules a route may require itself: every rule but `none`. */
-export type FreshAuthenticationRequirement = Exclude<FreshAuthenticationRule, 'none'>;
+export type FreshAuthenticationRequirement = Exclude<
+  FreshAuthenticationRule,
+  'none'
+>;
 
 /**
  * Require the person's fresh sign-in for the call, from inside a route of the
@@ -500,13 +584,21 @@ export async function requireFreshAuthentication(
   requirement: FreshAuthenticationRequirement = 'strongest-factor',
   removing?: CredentialTarget
 ): Promise<void> {
-  if (!FRESH_AUTHENTICATION_RULES.includes(requirement) || (requirement as string) === 'none') {
-    throw new Error(`requireFreshAuthentication: ${String(requirement)} requires no sign-in`);
+  if (
+    !FRESH_AUTHENTICATION_RULES.includes(requirement) ||
+    (requirement as string) === 'none'
+  ) {
+    throw new Error(
+      `requireFreshAuthentication: ${String(requirement)} requires no sign-in`
+    );
   }
-  const operationId = (request.routeOptions.schema as { operationId?: unknown } | undefined)
-    ?.operationId;
+  const operationId = (
+    request.routeOptions.schema as { operationId?: unknown } | undefined
+  )?.operationId;
   if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) {
-    throw new Error('requireFreshAuthentication runs on the route of an account operation');
+    throw new Error(
+      'requireFreshAuthentication runs on the route of an account operation'
+    );
   }
   const claims = request.jwtPayload as JWTPayload | undefined;
   subjectOf(claims);
@@ -551,7 +643,9 @@ export function accountOperation(
   options: AccountOperationOptions = {}
 ): AccountOperationGuard {
   if (!OPERATION_ID.test(rules.operationId)) {
-    throw new Error(`accountOperation: ${rules.operationId} is not an account operation id`);
+    throw new Error(
+      `accountOperation: ${rules.operationId} is not an account operation id`
+    );
   }
   if (
     !FRESH_AUTHENTICATION_RULES.includes(rules.freshAuthentication) ||
@@ -567,7 +661,10 @@ export function accountOperation(
   // rule (`checkAccountOperation`), which refuses it where the contract says
   // and records the refusal; an admin's token is held to its record first,
   // and its call audited (`admin-access.ts`, #523).
-  const operation = { operationId: frozen.operationId, operationClass: frozen.operationClass };
+  const operation = {
+    operationId: frozen.operationId,
+    operationClass: frozen.operationClass,
+  };
   const access = familyOperation(
     'account',
     { operationClass: frozen.operationClass, permission: frozen.permission },
@@ -584,7 +681,10 @@ export function accountOperation(
     }
   );
   return Object.freeze({
-    guard: async function accountOperationGuard(request: FastifyRequest, reply: FastifyReply) {
+    guard: async function accountOperationGuard(
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) {
       await access.guard(request, reply);
       await checkAccountOperation(request, frozen, options.removing?.(request));
     },

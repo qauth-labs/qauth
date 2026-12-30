@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_API_URL_VARIABLE,
@@ -31,6 +32,10 @@ import {
  * browser's code, and there must be none.
  */
 
+/** The TypeScript compiler, a process of its own: it parses the sources below. */
+const compiler = new API();
+afterAll(() => compiler.close());
+
 const SOURCE_ROOT = import.meta.dirname;
 
 /** What the server reads, by name: `node-entry.ts` and nothing else. */
@@ -52,7 +57,8 @@ const VITE_FLAGS = new Set(['SSR', 'DEV', 'PROD', 'MODE', 'BASE_URL']);
 const KEY_NAME = /KEY|KEK|JWK|PEM|PRIVATE|SIGN|CERT|DPOP/i;
 
 /** A name that would hold a secret of any kind. */
-const SECRET_NAME = /SECRET|PASSWORD|PASSPHRASE|TOKEN|CREDENTIAL|KEY|KEK|JWK|PEM|PRIVATE/i;
+const SECRET_NAME =
+  /SECRET|PASSWORD|PASSPHRASE|TOKEN|CREDENTIAL|KEY|KEK|JWK|PEM|PRIVATE/i;
 
 interface EnvRead {
   readonly file: string;
@@ -65,8 +71,10 @@ interface EnvRead {
 function sourceFiles(dir = SOURCE_ROOT): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'testing' ? [] : sourceFiles(path);
-    if (!/\.tsx?$/.test(entry.name) || /\.(test|spec)\.tsx?$/.test(entry.name)) return [];
+    if (entry.isDirectory())
+      return entry.name === 'testing' ? [] : sourceFiles(path);
+    if (!/\.tsx?$/.test(entry.name) || /\.(test|spec)\.tsx?$/.test(entry.name))
+      return [];
     return entry.name === 'routeTree.gen.ts' ? [] : [path];
   });
 }
@@ -74,7 +82,8 @@ function sourceFiles(dir = SOURCE_ROOT): string[] {
 /** `process`, or `globalThis.process` and `global.process`, which name the same object. */
 const isProcess = (node: ts.Node): boolean =>
   (ts.isIdentifier(node) && node.text === 'process') ||
-  ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+  ((ts.isPropertyAccessExpression(node) ||
+    ts.isElementAccessExpression(node)) &&
     ts.isIdentifier(node.expression) &&
     ['globalThis', 'global'].includes(node.expression.text) &&
     memberName(node) === 'process');
@@ -82,7 +91,10 @@ const isProcess = (node: ts.Node): boolean =>
 /** The name a member access reads, when the code names it. */
 function memberName(node: ts.Node): string | undefined {
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
-  if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+  if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLikeNode(node.argumentExpression)
+  ) {
     return node.argumentExpression.text;
   }
   return undefined;
@@ -107,33 +119,40 @@ const isImportMetaEnv = (node: ts.Node): boolean =>
  * (`import { env } from 'node:process'`, `process.loadEnvFile()`).
  */
 export function processUses(file: string, text: string): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const uses: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier !== undefined &&
-      ts.isStringLiteralLike(node.moduleSpecifier) &&
+      ts.isStringLiteralLikeNode(node.moduleSpecifier) &&
       /^(node:)?process$/.test(node.moduleSpecifier.text)
     ) {
       uses.push(`import ${node.moduleSpecifier.text}`);
     } else if (
       ts.isCallExpression(node) &&
       node.arguments.some(
-        (argument) => ts.isStringLiteralLike(argument) && /^(node:)?process$/.test(argument.text)
+        (argument) =>
+          ts.isStringLiteralLikeNode(argument) &&
+          /^(node:)?process$/.test(argument.text)
       )
     ) {
       uses.push('a call with "process"');
-    } else if (isProcess(node) && !(ts.isIdentifier(node) && isProcess(node.parent))) {
+    } else if (
+      isProcess(node) &&
+      !(ts.isIdentifier(node) && isProcess(node.parent))
+    ) {
       const parent = node.parent;
       const read =
-        (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) &&
+        (ts.isPropertyAccessExpression(parent) ||
+          ts.isElementAccessExpression(parent)) &&
         parent.expression === node
           ? memberName(parent)
           : undefined;
-      if (read !== 'env') uses.push(read === undefined ? 'process' : `process.${read}`);
+      if (read !== 'env')
+        uses.push(read === undefined ? 'process' : `process.${read}`);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return uses;
@@ -141,7 +160,7 @@ export function processUses(file: string, text: string): string[] {
 
 /** Every read of the environment in `text`, a file named `file`. */
 export function envReads(file: string, text: string): EnvRead[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const source = compiler.createSourceFile(file, text).sourceFile;
   const reads: EnvRead[] = [];
   const visit = (node: ts.Node): void => {
     const via = isProcessEnv(node)
@@ -157,13 +176,13 @@ export function envReads(file: string, text: string): EnvRead[] {
       } else if (
         ts.isElementAccessExpression(parent) &&
         parent.expression === node &&
-        ts.isStringLiteralLike(parent.argumentExpression)
+        ts.isStringLiteralLikeNode(parent.argumentExpression)
       ) {
         name = parent.argumentExpression.text;
       }
       reads.push({ file, name, via });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(source);
   return reads;
@@ -180,14 +199,19 @@ describe('what the admin console reads from its environment', () => {
   it('is its settings, read by name in the server entry alone', () => {
     const processReads = READS.filter((read) => read.via === 'process.env');
     expect(processReads.map((read) => read.name).sort()).toEqual(EXPECTED);
-    expect(new Set(processReads.map((read) => read.file))).toEqual(new Set(['node-entry.ts']));
+    expect(new Set(processReads.map((read) => read.file))).toEqual(
+      new Set(['node-entry.ts'])
+    );
   });
 
   it('reaches the environment no other way: process serves to exit and to write the log', () => {
     const uses = SOURCES.flatMap(({ file, text }) =>
       processUses(file, text).map((use) => `${file}: ${use}`)
     );
-    expect(uses).toEqual(['node-entry.ts: process.exit', 'server/log.ts: process.stderr']);
+    expect(uses).toEqual([
+      'node-entry.ts: process.exit',
+      'server/log.ts: process.stderr',
+    ]);
   });
 
   it('builds no variable of the environment into the browser’s code', () => {
@@ -196,7 +220,9 @@ describe('what the admin console reads from its environment', () => {
   });
 
   it('names one key, its own client key’s file, and its secrets are that file and its session secret', () => {
-    expect(EXPECTED.filter((name) => KEY_NAME.test(name))).toEqual([CLIENT_KEY_FILE_VARIABLE]);
+    expect(EXPECTED.filter((name) => KEY_NAME.test(name))).toEqual([
+      CLIENT_KEY_FILE_VARIABLE,
+    ]);
     expect(EXPECTED.filter((name) => SECRET_NAME.test(name)).sort()).toEqual(
       [CLIENT_KEY_FILE_VARIABLE, SESSION_SECRET_VARIABLE].sort()
     );
@@ -219,7 +245,9 @@ describe('the reader of environment reads', () => {
       'const i = globalThis.process.env.I;',
       "const j = globalThis['process']['env']['J'];",
     ].join('\n');
-    expect(envReads('sample.ts', text).map((read) => `${read.via}:${read.name}`)).toEqual([
+    expect(
+      envReads('sample.ts', text).map((read) => `${read.via}:${read.name}`)
+    ).toEqual([
       'process.env:A_SECRET',
       'process.env:B_VALUE',
       'process.env:C',

@@ -16,11 +16,25 @@ export const SEARCHED_SESSION_ID = 'a7000000-0000-4000-8000-000000000001';
 export const SEARCHED_TOKEN_ID = 'b7000000-0000-4000-8000-000000000001';
 
 /** A token the fake reads as another realm's: it answers that the realm did not issue it. */
-export const FOREIGN_TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUifQ.c2ln';
+export const FOREIGN_TOKEN =
+  'eyJhbGciOiJFUzM4NCJ9.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUifQ.c2ln';
+
+/** A token the fake reads as one nothing has ended. */
+export const LIVE_TOKEN = 'a-live-token-of-the-docs-app';
 
 const USERS = [
-  { id: GRACE_USER_ID, name: 'Grace Hopper', identifier: 'grace@example.com', enabled: true },
-  { id: ALAN_USER_ID, name: 'Alan Turing', identifier: 'alan@example.com', enabled: false },
+  {
+    id: GRACE_USER_ID,
+    name: 'Grace Hopper',
+    identifier: 'grace@example.com',
+    enabled: true,
+  },
+  {
+    id: ALAN_USER_ID,
+    name: 'Alan Turing',
+    identifier: 'alan@example.com',
+    enabled: false,
+  },
 ];
 
 const CLIENTS = [
@@ -37,11 +51,19 @@ export function searchOf(realmId: string, query: URLSearchParams): object {
   const q = (query.get('q') ?? '').trim().toLowerCase();
   const limit = Math.min(Number(query.get('limit') ?? '5') || 5, 20);
   const own = realmId === OPERATOR_REALM_ID && q !== '';
-  const matches = (...values: string[]) => values.some((value) => value.toLowerCase().includes(q));
+  const matches = (...values: string[]) =>
+    values.some((value) => value.toLowerCase().includes(q));
   return {
-    users: own ? USERS.filter((user) => matches(user.name, user.identifier)).slice(0, limit) : [],
+    users: own
+      ? USERS.filter((user) => matches(user.name, user.identifier)).slice(
+          0,
+          limit
+        )
+      : [],
     clients: own
-      ? CLIENTS.filter((client) => matches(client.client_id, client.name)).slice(0, limit)
+      ? CLIENTS.filter((client) =>
+          matches(client.client_id, client.name)
+        ).slice(0, limit)
       : [],
     sessions:
       own && q === SEARCHED_SESSION_ID
@@ -63,7 +85,8 @@ export function searchOf(realmId: string, query: URLSearchParams): object {
 
 /**
  * `tokens.inspect` of the JSON body `text`: another realm's token ({@link FOREIGN_TOKEN}) is not
- * issued by the realm; any other token reads as one of the docs app's access tokens.
+ * issued by the realm; any other token reads as one of the docs app's access tokens, which was
+ * revoked unless it is {@link LIVE_TOKEN}.
  */
 export function inspectionOf(text: string): object | undefined {
   let body: unknown;
@@ -78,7 +101,12 @@ export function inspectionOf(text: string): object | undefined {
   return {
     issuedByRealm: true,
     tokenType: 'access_token',
-    key: { kid: 'operator-2026-12', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+    key: {
+      kid: 'operator-2026-12',
+      algorithm: 'ES384',
+      purpose: 'token_signing',
+      state: 'active',
+    },
     subject: GRACE_USER_ID,
     client_id: 'docs-app',
     audience: ['https://api.example.com'],
@@ -89,6 +117,6 @@ export function inspectionOf(text: string): object | undefined {
     issuedAt: '2026-12-20T10:00:00.000Z',
     expiresAt: '2026-12-20T10:15:00.000Z',
     expired: false,
-    revocation: { token: true, session: false, key: false },
+    revocation: { token: token !== LIVE_TOKEN, session: false, key: false },
   };
 }

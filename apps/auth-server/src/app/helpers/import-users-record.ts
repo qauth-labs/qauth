@@ -69,7 +69,8 @@ const PROVIDER_ALIAS = /^[a-z0-9][a-z0-9_]{0,57}$/;
 /** The most entries of one list of a record, so that no record grows a batch without bound. */
 const LIST_MAX = 1000;
 
-const distinct = (keys: readonly string[]): boolean => new Set(keys).size === keys.length;
+const distinct = (keys: readonly string[]): boolean =>
+  new Set(keys).size === keys.length;
 
 const roleSchema = z.strictObject({
   role: roleNameSchema,
@@ -114,7 +115,9 @@ const importRecordSchema = z
       .max(255)
       .regex(PLAIN_TEXT)
       .refine(
-        (value) => !PASSWORD_HASH_SHAPE.test(value.trimStart()) && scanValues(value).length === 0
+        (value) =>
+          !PASSWORD_HASH_SHAPE.test(value.trimStart()) &&
+          scanValues(value).length === 0
       )
       .optional(),
     /**
@@ -133,12 +136,18 @@ const importRecordSchema = z
       .max(LIST_MAX)
       .refine((links) => distinct(links.map(({ alias }) => alias)))
       .optional(),
-    required_actions: z.array(z.enum(REQUIRED_ACTIONS)).max(LIST_MAX).refine(distinct).optional(),
+    required_actions: z
+      .array(z.enum(REQUIRED_ACTIONS))
+      .max(LIST_MAX)
+      .refine(distinct)
+      .optional(),
     roles: z
       .array(roleSchema)
       .max(LIST_MAX)
       .refine((roles) =>
-        distinct(roles.map(({ role, client_id }) => JSON.stringify([role, client_id])))
+        distinct(
+          roles.map(({ role, client_id }) => JSON.stringify([role, client_id]))
+        )
       )
       .optional(),
     /** Every group the account is in. Without it the account joins the realm's default groups. */
@@ -152,7 +161,8 @@ const importRecordSchema = z
   })
   .refine(
     ({ email, source_subject }) =>
-      source_subject === undefined || normalizeEmail(source_subject) !== normalizeEmail(email),
+      source_subject === undefined ||
+      normalizeEmail(source_subject) !== normalizeEmail(email),
     { path: ['source_subject'] }
   )
   // A way to sign in: a password, or an identity at a provider.
@@ -214,7 +224,9 @@ export interface RefusedRecord {
   readonly sourceSubject?: string;
 }
 
-export type ParsedRecord = { readonly record: ImportRecord } | { readonly refused: RefusedRecord };
+export type ParsedRecord =
+  | { readonly record: ImportRecord }
+  | { readonly refused: RefusedRecord };
 
 /** Read one line. Nothing of a refused line but its address and source subject is kept. */
 export function parseImportRecord(line: string): ParsedRecord {
@@ -230,7 +242,9 @@ export function parseImportRecord(line: string): ParsedRecord {
     const { issues } = parsed.error;
     const members = [
       ...new Set(
-        issues.flatMap((issue) => (issue.path.length === 0 ? [] : [String(issue.path[0])]))
+        issues.flatMap((issue) =>
+          issue.path.length === 0 ? [] : [String(issue.path[0])]
+        )
       ),
     ];
     const reason = issues.some((issue) => issue.code === 'unrecognized_keys')
@@ -239,30 +253,54 @@ export function parseImportRecord(line: string): ParsedRecord {
     return {
       refused: {
         reason,
-        ...(reason === 'invalid_record' && members.length > 0 ? { members } : {}),
+        ...(reason === 'invalid_record' && members.length > 0
+          ? { members }
+          : {}),
         ...identityOf(raw),
       },
     };
   }
 
-  const { email, identity_proved, password_hash, source_subject, id, first_name, last_name } =
-    parsed.data;
-  const { totp_secret, upstream_links, required_actions, roles, groups, attributes } = parsed.data;
-  const refusal = password_hash === undefined ? undefined : importHashRefusal(password_hash);
-  if (refusal !== undefined) return { refused: { reason: refusal, ...identityOf(raw) } };
+  const {
+    email,
+    identity_proved,
+    password_hash,
+    source_subject,
+    id,
+    first_name,
+    last_name,
+  } = parsed.data;
+  const {
+    totp_secret,
+    upstream_links,
+    required_actions,
+    roles,
+    groups,
+    attributes,
+  } = parsed.data;
+  const refusal =
+    password_hash === undefined ? undefined : importHashRefusal(password_hash);
+  if (refusal !== undefined)
+    return { refused: { reason: refusal, ...identityOf(raw) } };
   return {
     record: {
       email: normalizeEmail(email),
       identityProved: identity_proved,
       ...(password_hash === undefined ? {} : { passwordHash: password_hash }),
-      ...(source_subject === undefined ? {} : { sourceSubject: source_subject }),
+      ...(source_subject === undefined
+        ? {}
+        : { sourceSubject: source_subject }),
       ...(id === undefined ? {} : { id }),
       ...(first_name === undefined ? {} : { firstName: first_name }),
       ...(last_name === undefined ? {} : { lastName: last_name }),
       enabled: parsed.data.enabled ?? true,
       ...(totp_secret === undefined ? {} : { totpSecret: totp_secret }),
-      ...(upstream_links === undefined ? {} : { upstreamLinks: upstream_links }),
-      ...(required_actions === undefined ? {} : { requiredActions: required_actions }),
+      ...(upstream_links === undefined
+        ? {}
+        : { upstreamLinks: upstream_links }),
+      ...(required_actions === undefined
+        ? {}
+        : { requiredActions: required_actions }),
       ...(roles === undefined
         ? {}
         : {
@@ -278,13 +316,18 @@ export function parseImportRecord(line: string): ParsedRecord {
 }
 
 /** The address and the source subject of a refused record, each only when it is valid by itself. */
-function identityOf(raw: unknown): Pick<RefusedRecord, 'email' | 'sourceSubject'> {
+function identityOf(
+  raw: unknown
+): Pick<RefusedRecord, 'email' | 'sourceSubject'> {
   if (typeof raw !== 'object' || raw === null) return {};
   const { email, source_subject } = raw as Record<string, unknown>;
   const address = importRecordSchema.shape.email.safeParse(email);
-  const subject = importRecordSchema.shape.source_subject.safeParse(source_subject);
+  const subject =
+    importRecordSchema.shape.source_subject.safeParse(source_subject);
   return {
     ...(address.success ? { email: normalizeEmail(address.data) } : {}),
-    ...(subject.success && subject.data !== undefined ? { sourceSubject: subject.data } : {}),
+    ...(subject.success && subject.data !== undefined
+      ? { sourceSubject: subject.data }
+      : {}),
   };
 }

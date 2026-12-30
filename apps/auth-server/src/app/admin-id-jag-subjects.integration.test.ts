@@ -5,10 +5,21 @@ import {
   type EgressTransport,
   type FixtureNetwork,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -56,23 +67,29 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
  */
 
 /** Which transport the egress client sends through: the fixture network, during each test. */
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const WRITE_SCOPES = 'qauth:admin:read qauth:admin:write';
@@ -107,8 +124,15 @@ interface FakeIdp {
 }
 
 async function fakeIdp(net: FixtureNetwork): Promise<FakeIdp> {
-  const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true });
-  const key = { ...(await exportJWK(publicKey)), kid: 'idp-ed-1', alg: 'EdDSA', use: 'sig' };
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA', {
+    extractable: true,
+  });
+  const key = {
+    ...(await exportJWK(publicKey)),
+    kid: 'idp-ed-1',
+    alg: 'EdDSA',
+    use: 'sig',
+  };
   await net.serve(IDP_ADDRESS, (req, _body, res) => {
     const { pathname } = new URL(req.url ?? '/', IDP);
     const body =
@@ -117,7 +141,9 @@ async function fakeIdp(net: FixtureNetwork): Promise<FakeIdp> {
         : pathname === '/jwks.json'
           ? { keys: [key] }
           : undefined;
-    res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'application/json' });
+    res.writeHead(body === undefined ? 404 : 200, {
+      'content-type': 'application/json',
+    });
     res.end(JSON.stringify(body ?? { title: 'Not Found' }));
   });
   return {
@@ -163,13 +189,21 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     net = await createFixtureNetwork();
     idp = await fakeIdp(net);
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, ...SETTINGS },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        ...SETTINGS,
+      },
       { adminListener: async () => ({}) }
     );
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realmId, to, mail, context) => {
-      mails.push({ to, template: mail.template, change: (mail as { change?: unknown }).change });
+      mails.push({
+        to,
+        template: mail.template,
+        change: (mail as { change?: unknown }).change,
+      });
       return original(realmId, to, mail, context);
     };
   }, 240_000);
@@ -191,7 +225,8 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     net.dns.set('idp.egress.test', [IDP_ADDRESS]);
     network.current = net.transport;
     mails.length = 0;
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -216,7 +251,10 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
   async function adminWith(role: 'editor' | 'security-admin', scope: string) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -230,7 +268,11 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
@@ -253,9 +295,16 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
   }
 
   async function read(realmId: string, userId: string, by: Admin) {
-    const response = await send('GET', `${realmPath(realmId)}/users/${userId}`, by.token);
+    const response = await send(
+      'GET',
+      `${realmPath(realmId)}/users/${userId}`,
+      by.token
+    );
     expect(response.statusCode, response.body).toBe(200);
-    return { account: response.json<AccountView>(), etag: String(response.headers['etag']) };
+    return {
+      account: response.json<AccountView>(),
+      etag: String(response.headers['etag']),
+    };
   }
 
   async function approve(realmId: string, approvalId: string, approver: Admin) {
@@ -266,7 +315,11 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
       approver: approver.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver.approver),
@@ -298,12 +351,19 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     const filed = await file(realmId, requester, operation, params, body);
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
-    expect((await approve(realmId, approvalId, requester)).status).toBe('approved');
+    expect((await approve(realmId, approvalId, requester)).status).toBe(
+      'approved'
+    );
     return approvalId;
   }
 
   /** Link `subject` of the identity provider to `userId`, approved by `by`. */
-  async function link(realmId: string, userId: string, by: Admin, subject: string) {
+  async function link(
+    realmId: string,
+    userId: string,
+    by: Admin,
+    subject: string
+  ) {
     const body = { issuer: IDP, subject };
     const { etag } = await read(realmId, userId, by);
     const approvalId = await fileAndApprove(
@@ -319,16 +379,32 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     });
   }
 
-  async function unlink(realmId: string, userId: string, by: Admin, credentialId: string) {
+  async function unlink(
+    realmId: string,
+    userId: string,
+    by: Admin,
+    credentialId: string
+  ) {
     const { etag } = await read(realmId, userId, by);
-    const approvalId = await fileAndApprove(realmId, by, 'users.idJagSubjects.delete', {
-      userId,
-      credentialId,
-    });
-    return send('DELETE', `${subjectsPath(realmId, userId)}/${credentialId}`, by.token, undefined, {
-      'if-match': etag,
-      'qauth-approval': approvalId,
-    });
+    const approvalId = await fileAndApprove(
+      realmId,
+      by,
+      'users.idJagSubjects.delete',
+      {
+        userId,
+        credentialId,
+      }
+    );
+    return send(
+      'DELETE',
+      `${subjectsPath(realmId, userId)}/${credentialId}`,
+      by.token,
+      undefined,
+      {
+        'if-match': etag,
+        'qauth-approval': approvalId,
+      }
+    );
   }
 
   async function seedClient(realmId: string): Promise<void> {
@@ -371,7 +447,11 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     return rows[0]?.reason;
   }
 
-  async function auditOf(realmId: string, actorId: string, operationId: string) {
+  async function auditOf(
+    realmId: string,
+    actorId: string,
+    operationId: string
+  ) {
     const { rows } = await app().dbPool.query<{ outcome: string; row: string }>(
       `SELECT outcome, row_to_json(a)::text AS row FROM admin_audit_log a
         WHERE realm_id = $1 AND actor_id = $2 AND operation_id = $3 ORDER BY seq`,
@@ -394,7 +474,10 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
   }
 
   async function account(): Promise<string> {
-    return registerPasswordAccount(app(), `person-${randomUUID().slice(0, 8)}@example.com`);
+    return registerPasswordAccount(
+      app(),
+      `person-${randomUUID().slice(0, 8)}@example.com`
+    );
   }
 
   // ── Criteria 1, 2, 3 and 5 ─────────────────────────────────────────────
@@ -423,15 +506,22 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     const assertion = await idp.assertion(realm.issuer, subject);
     const redeemed = await present(assertion);
     expect(redeemed.statusCode, redeemed.body).toBe(200);
-    const claims = decodeJwtClaims(redeemed.json<{ access_token: string }>().access_token);
+    const claims = decodeJwtClaims(
+      redeemed.json<{ access_token: string }>().access_token
+    );
     expect(claims).toMatchObject({ sub: userId, aud: MCP_RESOURCE });
 
     // Unlinked: the next assertion for the subject is refused again.
-    const removed = await unlink(realm.id, userId, securityAdmin, credential.id);
-    expect(removed.statusCode, removed.body).toBe(200);
-    expect(removed.json<AccountView>().credentials.map(({ id }) => id)).not.toContain(
+    const removed = await unlink(
+      realm.id,
+      userId,
+      securityAdmin,
       credential.id
     );
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(
+      removed.json<AccountView>().credentials.map(({ id }) => id)
+    ).not.toContain(credential.id);
     const refused = await present(await idp.assertion(realm.issuer, subject));
     expect(refused.statusCode, refused.body).toBe(400);
     expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
@@ -452,7 +542,10 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     ]);
 
     // The audit log names the account, the issuer and the subject, never the assertion.
-    for (const operation of ['users.idJagSubjects.create', 'users.idJagSubjects.delete']) {
+    for (const operation of [
+      'users.idJagSubjects.create',
+      'users.idJagSubjects.delete',
+    ]) {
       const rows = await auditOf(realm.id, securityAdmin.userId, operation);
       expect(
         rows.map(({ outcome }) => outcome),
@@ -474,7 +567,12 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
       mails
         .filter(({ template }) => template === 'admin_account_change')
         .map(({ change }) => change)
-    ).toEqual(expect.arrayContaining(['id_jag_subject_linked', 'id_jag_subject_unlinked']));
+    ).toEqual(
+      expect.arrayContaining([
+        'id_jag_subject_linked',
+        'id_jag_subject_unlinked',
+      ])
+    );
   }, 120_000);
 
   // ── Criterion 4 ────────────────────────────────────────────────────────
@@ -483,7 +581,12 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     const realm = await defaultRealm();
     const userId = await account();
     const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
-    const linked = await link(realm.id, userId, securityAdmin, `employee-${randomUUID()}`);
+    const linked = await link(
+      realm.id,
+      userId,
+      securityAdmin,
+      `employee-${randomUUID()}`
+    );
     expect(linked.statusCode, linked.body).toBe(200);
     const credentialId = linked
       .json<AccountView>()
@@ -496,8 +599,16 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     const { etag } = await read(realm.id, userId, editor);
     const before = (await read(realm.id, userId, editor)).account.credentials;
     const calls = [
-      ['POST', subjectsPath(realm.id, userId), { issuer: IDP, subject: 'employee-other' }],
-      ['DELETE', `${subjectsPath(realm.id, userId)}/${credentialId}`, undefined],
+      [
+        'POST',
+        subjectsPath(realm.id, userId),
+        { issuer: IDP, subject: 'employee-other' },
+      ],
+      [
+        'DELETE',
+        `${subjectsPath(realm.id, userId)}/${credentialId}`,
+        undefined,
+      ],
       [
         'POST',
         `${realmPath(realm.id)}/id-jag-subjects/imports/apply`,
@@ -509,12 +620,20 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
       ],
     ] as const;
     for (const [method, path, body] of calls) {
-      const refused = await send(method, path, editor.token, body, { 'if-match': etag });
+      const refused = await send(method, path, editor.token, body, {
+        'if-match': etag,
+      });
       expect(refused.statusCode, `${method} ${path}`).toBe(403);
-      const unscoped = await send(method, path, scoped.token, body, { 'if-match': etag });
+      const unscoped = await send(method, path, scoped.token, body, {
+        'if-match': etag,
+      });
       expect(unscoped.statusCode, `${method} ${path}`).toBe(403);
-      expect(unscoped.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(unscoped.headers['www-authenticate']).toContain('qauth:admin:security');
+      expect(unscoped.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(unscoped.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
     }
     // Nor may either file an approval for them.
     const filed = await file(
@@ -526,8 +645,12 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     );
     expect(filed.statusCode).toBe(403);
 
-    expect((await read(realm.id, userId, editor)).account.credentials).toEqual(before);
-    expect((await eventsOf(realm.id, userId)).map(({ type }) => type)).toEqual([LINKED]);
+    expect((await read(realm.id, userId, editor)).account.credentials).toEqual(
+      before
+    );
+    expect((await eventsOf(realm.id, userId)).map(({ type }) => type)).toEqual([
+      LINKED,
+    ]);
   }, 120_000);
 
   // ── The refusals of a link ─────────────────────────────────────────────
@@ -549,7 +672,9 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     expect(unlisted.statusCode, unlisted.body).toBe(422);
 
     const subject = `employee-${randomUUID()}`;
-    expect((await link(realm.id, ada, securityAdmin, subject)).statusCode).toBe(200);
+    expect((await link(realm.id, ada, securityAdmin, subject)).statusCode).toBe(
+      200
+    );
     const taken = await link(realm.id, grace, securityAdmin, subject);
     expect(taken.statusCode, taken.body).toBe(409);
     expect(taken.json()).toMatchObject({
@@ -584,7 +709,11 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
       links,
     });
     expect(planned.statusCode, planned.body).toBe(200);
-    const plan = planned.json<{ digest: string; changes: unknown[]; unchanged: unknown[] }>();
+    const plan = planned.json<{
+      digest: string;
+      changes: unknown[];
+      unchanged: unknown[];
+    }>();
     expect(plan.changes).toHaveLength(2);
     expect(plan.unchanged).toEqual([]);
     // The dry run changed nothing.
@@ -606,29 +735,49 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
       {},
       body
     );
-    const applied = await send('POST', `${importsPath}/apply`, securityAdmin.token, body, {
-      'if-match': `"${plan.digest}"`,
-      'qauth-approval': approvalId,
-    });
+    const applied = await send(
+      'POST',
+      `${importsPath}/apply`,
+      securityAdmin.token,
+      body,
+      {
+        'if-match': `"${plan.digest}"`,
+        'qauth-approval': approvalId,
+      }
+    );
     expect(applied.statusCode, applied.body).toBe(200);
     expect(applied.json()).toMatchObject({ digest: plan.digest });
 
     for (const { userId, subject } of links) {
-      const redeemed = await present(await idp.assertion(realm.issuer, subject));
-      expect(redeemed.statusCode, redeemed.body).toBe(200);
-      expect(decodeJwtClaims(redeemed.json<{ access_token: string }>().access_token)).toMatchObject(
-        { sub: userId }
+      const redeemed = await present(
+        await idp.assertion(realm.issuer, subject)
       );
-      expect((await eventsOf(realm.id, userId)).map(({ type }) => type)).toEqual([LINKED]);
+      expect(redeemed.statusCode, redeemed.body).toBe(200);
+      expect(
+        decodeJwtClaims(redeemed.json<{ access_token: string }>().access_token)
+      ).toMatchObject({ sub: userId });
+      expect(
+        (await eventsOf(realm.id, userId)).map(({ type }) => type)
+      ).toEqual([LINKED]);
     }
-    const audit = await auditOf(realm.id, securityAdmin.userId, 'idJagSubjects.imports.apply');
+    const audit = await auditOf(
+      realm.id,
+      securityAdmin.userId,
+      'idJagSubjects.imports.apply'
+    );
     expect(audit.map(({ outcome }) => outcome)).toContain('succeeded');
 
     // Applied again, the plan no longer holds: the links are in place.
-    const again = await send('POST', `${importsPath}/apply`, securityAdmin.token, body, {
-      'if-match': `"${plan.digest}"`,
-      'qauth-approval': approvalId,
-    });
+    const again = await send(
+      'POST',
+      `${importsPath}/apply`,
+      securityAdmin.token,
+      body,
+      {
+        'if-match': `"${plan.digest}"`,
+        'qauth-approval': approvalId,
+      }
+    );
     expect(again.statusCode, again.body).not.toBe(200);
   }, 120_000);
 });

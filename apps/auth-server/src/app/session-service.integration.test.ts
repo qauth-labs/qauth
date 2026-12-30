@@ -1,7 +1,10 @@
 import type { Counter } from '@prometheus-io/client';
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
-import { sessionCacheKey, sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
+import {
+  sessionCacheKey,
+  sessionServicePlugin,
+} from '@qauth-labs/fastify-plugin-sessions';
 import {
   requireDockerOrSkip,
   type StartedPostgres,
@@ -13,7 +16,10 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { type E2eInfrastructure, startE2eInfrastructure } from '../testing/e2e-harness';
+import {
+  type E2eInfrastructure,
+  startE2eInfrastructure,
+} from '../testing/e2e-harness';
 import { metricsPlugin } from './plugins/metrics';
 
 /**
@@ -95,7 +101,10 @@ async function stopNode(app: FastifyInstance | undefined): Promise<void> {
 }
 
 /** The total of a session counter's `result`, as the node's metrics report it. */
-async function counted(counter: Counter<'result'>, result: string): Promise<number> {
+async function counted(
+  counter: Counter<'result'>,
+  result: string
+): Promise<number> {
   const { values } = await counter.get();
   return values
     .filter((value) => value.labels.result === result)
@@ -118,7 +127,10 @@ async function seedRealm(
   return defined(rows[0]).id;
 }
 
-async function seedUser(app: FastifyInstance, realmId: string): Promise<string> {
+async function seedUser(
+  app: FastifyInstance,
+  realmId: string
+): Promise<string> {
   const { rows } = await app.dbPool.query<{ id: string }>(
     `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
     [realmId]
@@ -142,7 +154,10 @@ async function countLastSeenWrites(app: FastifyInstance): Promise<void> {
   `);
 }
 
-async function lastSeenWrites(app: FastifyInstance, sid: string): Promise<number> {
+async function lastSeenWrites(
+  app: FastifyInstance,
+  sid: string
+): Promise<number> {
   const { rows } = await app.dbPool.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM test_last_seen_writes WHERE session_id = $1`,
     [sid]
@@ -186,7 +201,11 @@ describe('the session service on a real Postgres and Redis', () => {
     await infra?.teardown();
   });
 
-  function nodes(): { a: FastifyInstance; b: FastifyInstance; c: FastifyInstance } {
+  function nodes(): {
+    a: FastifyInstance;
+    b: FastifyInstance;
+    c: FastifyInstance;
+  } {
     if (!nodeA || !nodeB || !nodeC) throw new Error('nodes not started');
     return { a: nodeA, b: nodeB, c: nodeC };
   }
@@ -221,26 +240,38 @@ describe('the session service on a real Postgres and Redis', () => {
 
     await a.redis.del(key);
     const readsBefore = await counted(b.metrics.sessionPostgresReads, 'ok');
-    expect(await b.sessionService.get({ realmId, sid: session.sid })).toMatchObject({
+    expect(
+      await b.sessionService.get({ realmId, sid: session.sid })
+    ).toMatchObject({
       sid: session.sid,
       userId,
     });
-    expect(await counted(b.metrics.sessionPostgresReads, 'ok')).toBe(readsBefore + 1);
+    expect(await counted(b.metrics.sessionPostgresReads, 'ok')).toBe(
+      readsBefore + 1
+    );
     const ttl = await a.redis.pttl(key);
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(MINUTE);
 
     // The next read is a hit, on either node.
     await a.sessionService.get({ realmId, sid: session.sid });
-    expect(await counted(b.metrics.sessionPostgresReads, 'ok')).toBe(readsBefore + 1);
-    expect(await counted(a.metrics.sessionCacheLookups, 'hit')).toBeGreaterThanOrEqual(1);
+    expect(await counted(b.metrics.sessionPostgresReads, 'ok')).toBe(
+      readsBefore + 1
+    );
+    expect(
+      await counted(a.metrics.sessionCacheLookups, 'hit')
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('answers absent for a session of another realm', async (ctx) => {
     if (!dockerUp) return ctx.skip();
     const { a, b } = nodes();
     const otherRealm = await seedRealm(a);
-    const { sid } = await a.sessionService.create({ realmId, userId, authTime: Date.now() });
+    const { sid } = await a.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
 
     expect(await b.sessionService.get({ realmId: otherRealm, sid })).toBeNull();
     await a.redis.del(sessionCacheKey(realmId, sid));
@@ -251,14 +282,21 @@ describe('the session service on a real Postgres and Redis', () => {
   it('two nodes touching one session in the same interval cause one write', async (ctx) => {
     if (!dockerUp) return ctx.skip();
     const { a, b } = nodes();
-    const { sid } = await a.sessionService.create({ realmId, userId, authTime: Date.now() });
+    const { sid } = await a.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
     // Last seen two minutes ago, and not in the cache: both nodes go to
     // Postgres, and both find the write due.
     await a.dbPool.query(
       `UPDATE sessions SET last_seen_at = last_seen_at - $2::bigint WHERE id = $1`,
       [sid, 2 * MINUTE]
     );
-    await a.dbPool.query(`DELETE FROM test_last_seen_writes WHERE session_id = $1`, [sid]);
+    await a.dbPool.query(
+      `DELETE FROM test_last_seen_writes WHERE session_id = $1`,
+      [sid]
+    );
     await a.redis.del(sessionCacheKey(realmId, sid));
     const writtenBefore =
       (await counted(a.metrics.sessionLastSeenWrites, 'written')) +
@@ -287,7 +325,11 @@ describe('the session service on a real Postgres and Redis', () => {
   it('a revoked session is absent on the next read on the same node, and within the cache time on another node', async (ctx) => {
     if (!dockerUp) return ctx.skip();
     const { a, b, c } = nodes();
-    const { sid } = await a.sessionService.create({ realmId, userId, authTime: Date.now() });
+    const { sid } = await a.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
     // Each node has the session cached: A and B in the shared Redis, C in its own.
     expect(await b.sessionService.get({ realmId, sid })).not.toBeNull();
     expect(await c.sessionService.get({ realmId, sid })).not.toBeNull();
@@ -309,7 +351,9 @@ describe('the session service on a real Postgres and Redis', () => {
     // B shares A's Redis: the tombstone is there at once.
     expect(await b.sessionService.get({ realmId, sid })).toBeNull();
     expect(await a.redis.exists(sessionCacheKey(realmId, sid))).toBe(0);
-    const tombstoneTtl = await a.redis.pttl(`${sessionCacheKey(realmId, sid)}:revoked`);
+    const tombstoneTtl = await a.redis.pttl(
+      `${sessionCacheKey(realmId, sid)}:revoked`
+    );
     // Twice the cache time.
     expect(tombstoneTtl).toBeGreaterThan(MINUTE);
     expect(tombstoneTtl).toBeLessThanOrEqual(2 * MINUTE);
@@ -328,7 +372,10 @@ describe('the session service on a real Postgres and Redis', () => {
   it('applies the realm row’s lifetimes', async (ctx) => {
     if (!dockerUp) return ctx.skip();
     const { a, b } = nodes();
-    const shortRealm = await seedRealm(a, { maxLifespan: 3600, idleTimeout: 600 });
+    const shortRealm = await seedRealm(a, {
+      maxLifespan: 3600,
+      idleTimeout: 600,
+    });
     const shortUser = await seedUser(a, shortRealm);
     const before = Date.now();
 
@@ -353,7 +400,9 @@ describe('the session service on a real Postgres and Redis', () => {
       [session.sid, 601 * 1000]
     );
     await a.redis.del(sessionCacheKey(shortRealm, session.sid));
-    expect(await b.sessionService.get({ realmId: shortRealm, sid: session.sid })).toBeNull();
+    expect(
+      await b.sessionService.get({ realmId: shortRealm, sid: session.sid })
+    ).toBeNull();
   });
 });
 
@@ -386,25 +435,42 @@ describe('the session service with Redis stopped', () => {
     if (!dockerUp || !node || !redis) return ctx.skip();
     const realmId = await seedRealm(node);
     const userId = await seedUser(node, realmId);
-    const before = await node.sessionService.create({ realmId, userId, authTime: Date.now() });
+    const before = await node.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
 
     await redis.stop();
     const started = Date.now();
 
     // Sign-in: the row is written, the cache write fails quietly.
-    const after = await node.sessionService.create({ realmId, userId, authTime: Date.now() });
-    const { rows } = await node.dbPool.query(`SELECT id FROM sessions WHERE id = $1`, [after.sid]);
+    const after = await node.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
+    const { rows } = await node.dbPool.query(
+      `SELECT id FROM sessions WHERE id = $1`,
+      [after.sid]
+    );
     expect(rows).toHaveLength(1);
 
     // Reads: both sessions, the one cached before Redis stopped too.
-    expect(await node.sessionService.get({ realmId, sid: after.sid })).toMatchObject({
+    expect(
+      await node.sessionService.get({ realmId, sid: after.sid })
+    ).toMatchObject({
       sid: after.sid,
       userId,
     });
-    expect(await node.sessionService.get({ realmId, sid: before.sid })).toMatchObject({
+    expect(
+      await node.sessionService.get({ realmId, sid: before.sid })
+    ).toMatchObject({
       sid: before.sid,
     });
-    expect(await node.sessionService.get({ realmId, sid: SID_UNKNOWN })).toBeNull();
+    expect(
+      await node.sessionService.get({ realmId, sid: SID_UNKNOWN })
+    ).toBeNull();
     expect(await counted(node.metrics.sessionCacheLookups, 'error')).toBe(3);
     expect(await counted(node.metrics.sessionPostgresReads, 'ok')).toBe(3);
 
@@ -418,7 +484,9 @@ describe('the session service with Redis stopped', () => {
         actor: USER,
       })
     ).toMatchObject({ outcome: 'ended', session: { id: after.sid } });
-    expect(await node.sessionService.get({ realmId, sid: after.sid })).toBeNull();
+    expect(
+      await node.sessionService.get({ realmId, sid: after.sid })
+    ).toBeNull();
 
     // Eight service calls, each giving up on Redis after 250 ms at most.
     expect(Date.now() - started).toBeLessThan(8 * 250 + 2_000);
@@ -455,14 +523,24 @@ describe('the session service with Postgres stopped', () => {
     if (!dockerUp || !node || !postgres) return ctx.skip();
     const realmId = await seedRealm(node);
     const userId = await seedUser(node, realmId);
-    const cached = await node.sessionService.create({ realmId, userId, authTime: Date.now() });
-    const uncached = await node.sessionService.create({ realmId, userId, authTime: Date.now() });
+    const cached = await node.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
+    const uncached = await node.sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now(),
+    });
     await node.redis.del(sessionCacheKey(realmId, uncached.sid));
     const cachedAt = Date.now();
 
     await postgres.stop();
 
-    expect(await node.sessionService.get({ realmId, sid: uncached.sid })).toBeNull();
+    expect(
+      await node.sessionService.get({ realmId, sid: uncached.sid })
+    ).toBeNull();
     expect(await counted(node.metrics.sessionPostgresReads, 'error')).toBe(1);
     await expect(
       node.sessionService.create({ realmId, userId, authTime: Date.now() })
@@ -481,7 +559,11 @@ describe('the session service with Postgres stopped', () => {
     await new Promise((resolve) =>
       setTimeout(resolve, Math.max(0, 1_000 - (Date.now() - cachedAt)))
     );
-    expect(await node.sessionService.get({ realmId, sid: cached.sid })).toBeNull();
-    expect(await node.sessionService.get({ realmId, sid: uncached.sid })).toBeNull();
+    expect(
+      await node.sessionService.get({ realmId, sid: cached.sid })
+    ).toBeNull();
+    expect(
+      await node.sessionService.get({ realmId, sid: uncached.sid })
+    ).toBeNull();
   });
 });

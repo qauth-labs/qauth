@@ -20,9 +20,12 @@ const MIGRATION_TAG = '0101_user_invitations_redeem';
 const MIGRATION_IDX = 101;
 
 const SIGNATURES = {
-  user_invitations_find_redeemable: '"user_invitations_find_redeemable"(uuid, bytea, bigint)',
-  user_invitations_redeem: '"user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid)',
-  user_invitations_redeem_reset: '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)',
+  user_invitations_find_redeemable:
+    '"user_invitations_find_redeemable"(uuid, bytea, bigint)',
+  user_invitations_redeem:
+    '"user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid)',
+  user_invitations_redeem_reset:
+    '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)',
 } as const;
 
 interface JournalEntry {
@@ -52,23 +55,34 @@ function statementsOf(tag: string): string[] {
 describe('migration 0101 (the redemption of a set-up link)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0100', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0100_admin_user_credentials');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0100_admin_user_credentials'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -79,7 +93,9 @@ describe('migration 0101 (the redemption of a set-up link)', () => {
         /^(CREATE FUNCTION|REVOKE ALL ON FUNCTION)/
       );
     }
-    expect(statements.filter((statement) => statement.startsWith('REVOKE'))).toEqual(
+    expect(
+      statements.filter((statement) => statement.startsWith('REVOKE'))
+    ).toEqual(
       Object.values(SIGNATURES).map(
         (signature) => `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
       )
@@ -106,7 +122,9 @@ describe('migration 0101 (the redemption of a set-up link)', () => {
     expect(find).toContain('STABLE');
     // The columns it answers: the select list of its outer query.
     const body = find.slice(find.indexOf('AS $$'));
-    expect(body.slice(body.indexOf('SELECT'), body.indexOf('FROM'))).not.toContain('token_hash');
+    expect(
+      body.slice(body.indexOf('SELECT'), body.indexOf('FROM'))
+    ).not.toContain('token_hash');
     for (const condition of [
       'i."token_hash" = p_token_hash',
       'i."realm_id" = p_realm_id',

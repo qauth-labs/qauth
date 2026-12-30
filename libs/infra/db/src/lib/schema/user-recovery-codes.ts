@@ -1,5 +1,13 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, index, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  pgTable,
+  text,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { realms, users } from './core';
 
@@ -70,14 +78,20 @@ export const userRecoveryCodes = pgTable(
     index('idx_user_recovery_codes_lookup')
       .on(t.realmId, t.lookupDigest)
       .where(sql`${t.lookupDigest} IS NOT NULL AND ${t.usedAt} IS NULL`),
-    check('user_recovery_codes_code_hash_not_empty', sql`length(${t.codeHash}) > 0`),
+    check(
+      'user_recovery_codes_code_hash_not_empty',
+      sql`length(${t.codeHash}) > 0`
+    ),
     check(
       'user_recovery_codes_lookup_digest_not_empty',
       sql`${t.lookupDigest} IS NULL OR length(${t.lookupDigest}) > 0`
     ),
     check('user_recovery_codes_created_at_positive', sql`${t.createdAt} > 0`),
     // Not ordered against `created_at`: two servers' clocks may disagree.
-    check('user_recovery_codes_used_at_positive', sql`${t.usedAt} IS NULL OR ${t.usedAt} > 0`),
+    check(
+      'user_recovery_codes_used_at_positive',
+      sql`${t.usedAt} IS NULL OR ${t.usedAt} > 0`
+    ),
     check(
       'user_recovery_codes_confirmed_at_positive',
       sql`${t.confirmedAt} IS NULL OR ${t.confirmedAt} > 0`
@@ -85,7 +99,16 @@ export const userRecoveryCodes = pgTable(
   ]
 );
 
-export const userRecoveryCodesRelations = relations(userRecoveryCodes, ({ one }) => ({
-  user: one(users, { fields: [userRecoveryCodes.userId], references: [users.id] }),
-  realm: one(realms, { fields: [userRecoveryCodes.realmId], references: [realms.id] }),
-}));
+export const userRecoveryCodesRelations = relations(
+  userRecoveryCodes,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userRecoveryCodes.userId],
+      references: [users.id],
+    }),
+    realm: one(realms, {
+      fields: [userRecoveryCodes.realmId],
+      references: [realms.id],
+    }),
+  })
+);

@@ -42,7 +42,10 @@ vi.mock('node:crypto', async (importOriginal) => ({
       _digest: string,
       done: (error: Error | null, key: Buffer) => void
     ) => {
-      started.push({ finish: (valid) => done(null, valid ? PBKDF2_KEY : Buffer.alloc(keyLength)) });
+      started.push({
+        finish: (valid) =>
+          done(null, valid ? PBKDF2_KEY : Buffer.alloc(keyLength)),
+      });
     }
   ),
 }));
@@ -140,7 +143,9 @@ describe('Argon2 queue limit', () => {
     const queued = await occupy(hasher, 1, 'client_secret');
 
     await expect(
-      hasher.verifyPassword('$argon2id$stored', 'presented', { queue: 'client_secret' })
+      hasher.verifyPassword('$argon2id$stored', 'presented', {
+        queue: 'client_secret',
+      })
     ).rejects.toBeInstanceOf(module.Argon2QueueFullError);
 
     // One slot finishes and the waiting job takes it: the queue is empty.
@@ -157,7 +162,10 @@ describe('Argon2 queue limit', () => {
   });
 
   it('queues a job that names no queue, however many wait', async () => {
-    const hasher = module.createPasswordHasher({ queueLimit: 0, signInQueueLimit: 0 });
+    const hasher = module.createPasswordHasher({
+      queueLimit: 0,
+      signInQueueLimit: 0,
+    });
     const queued = await occupy(hasher, 5);
 
     while (started.length > 0) await finishOldest(true);
@@ -169,7 +177,9 @@ describe('Argon2 queue limit', () => {
     const running = await occupy(hasher, 0);
 
     await expect(
-      hasher.verifyPassword('$argon2id$stored', 'presented', { queue: 'client_secret' })
+      hasher.verifyPassword('$argon2id$stored', 'presented', {
+        queue: 'client_secret',
+      })
     ).rejects.toMatchObject({ queued: 0, queueLimit: 0 });
 
     await finishOldest(true);
@@ -191,7 +201,9 @@ describe('Argon2 queue limit', () => {
     const queued = await occupy(first, 2, 'client_secret');
 
     await expect(
-      second.verifyPassword('$argon2id$stored', 'presented', { queue: 'client_secret' })
+      second.verifyPassword('$argon2id$stored', 'presented', {
+        queue: 'client_secret',
+      })
     ).rejects.toBeInstanceOf(module.Argon2QueueFullError);
 
     while (started.length > 0) await finishOldest(true);
@@ -209,7 +221,9 @@ describe('Argon2 queue limit', () => {
     const hasher = module.createPasswordHasher({ signInQueueLimit: 3 });
     const queued = await occupy(hasher, 3, 'sign_in');
 
-    const refused = hasher.verifyPassword('$argon2id$stored', 'presented', { queue: 'sign_in' });
+    const refused = hasher.verifyPassword('$argon2id$stored', 'presented', {
+      queue: 'sign_in',
+    });
 
     expect(await outcomeOf(refused)).toBe('Argon2QueueFullError');
     await expect(refused).rejects.toMatchObject({ queued: 3, queueLimit: 3 });
@@ -221,11 +235,13 @@ describe('Argon2 queue limit', () => {
     const hasher = module.createPasswordHasher({ queueLimit: 2 });
     const { hash } = await import('@node-rs/argon2');
     const running = await occupy(hasher, 0);
-    const waiting = [1, 2].map(() => hasher.hashPassword('secret', { queue: 'registration' }));
-
-    await expect(hasher.hashPassword('secret', { queue: 'registration' })).rejects.toBeInstanceOf(
-      module.Argon2QueueFullError
+    const waiting = [1, 2].map(() =>
+      hasher.hashPassword('secret', { queue: 'registration' })
     );
+
+    await expect(
+      hasher.hashPassword('secret', { queue: 'registration' })
+    ).rejects.toBeInstanceOf(module.Argon2QueueFullError);
     expect(hash).not.toHaveBeenCalled();
     // A client-secret check still finds its own queue empty.
     const secret = hasher.verifyPassword('$argon2id$secret', 'presented', {
@@ -240,7 +256,10 @@ describe('Argon2 queue limit', () => {
   });
 
   it('gives a client-secret check the next slot while the sign-in queue is full', async () => {
-    const hasher = module.createPasswordHasher({ queueLimit: 1, signInQueueLimit: 3 });
+    const hasher = module.createPasswordHasher({
+      queueLimit: 1,
+      signInQueueLimit: 3,
+    });
     const { verify } = await import('@node-rs/argon2');
     const queued = await occupy(hasher, 3, 'sign_in');
 
@@ -265,7 +284,13 @@ describe('Argon2 queue limit', () => {
     const { verify } = await import('@node-rs/argon2');
     const all = await occupy(hasher, 0);
     const check = (hash: string, queue?: PasswordQueue) =>
-      all.push(hasher.verifyPassword(hash, 'presented', queue === undefined ? {} : { queue }));
+      all.push(
+        hasher.verifyPassword(
+          hash,
+          'presented',
+          queue === undefined ? {} : { queue }
+        )
+      );
     for (const n of [1, 2, 3]) check(`secret-${n}`, 'client_secret');
     for (const n of [1, 2]) check(`other-${n}`);
     check('sign-in-1', 'sign_in');
@@ -278,7 +303,11 @@ describe('Argon2 queue limit', () => {
       .mock.calls.slice(2)
       .map(([hash]) => String(hash));
     // Each queue is served within one turn of the others, in its own order.
-    expect([...order.slice(0, 3)].sort()).toEqual(['other-1', 'secret-1', 'sign-in-1']);
+    expect([...order.slice(0, 3)].sort()).toEqual([
+      'other-1',
+      'secret-1',
+      'sign-in-1',
+    ]);
     expect([...order.slice(3, 5)].sort()).toEqual(['other-2', 'secret-2']);
     expect(order[5]).toBe('secret-3');
   });
@@ -288,7 +317,9 @@ describe('Argon2 queue limit', () => {
     const { pbkdf2 } = await import('node:crypto');
     const queued = await occupy(hasher, 3, 'client_secret');
 
-    const shed = hasher.verifyPassword(PBKDF2_STORED, 'presented', { queue: 'client_secret' });
+    const shed = hasher.verifyPassword(PBKDF2_STORED, 'presented', {
+      queue: 'client_secret',
+    });
 
     await expect(shed).rejects.toBeInstanceOf(module.Argon2QueueFullError);
     await expect(shed).rejects.toMatchObject({ queued: 3, queueLimit: 3 });
@@ -304,14 +335,18 @@ describe('Argon2 queue limit', () => {
     const { pbkdf2 } = await import('node:crypto');
     // Three of them: two take the slots, the third waits.
     const running = Array.from({ length: 3 }, () =>
-      hasher.verifyPassword(PBKDF2_STORED, 'presented', { queue: 'client_secret' })
+      hasher.verifyPassword(PBKDF2_STORED, 'presented', {
+        queue: 'client_secret',
+      })
     );
     await flush();
     expect(pbkdf2).toHaveBeenCalledTimes(2);
 
     // Every slot is busy and one job waits: an Argon2 verification is shed too.
     await expect(
-      hasher.verifyPassword('$argon2id$stored', 'presented', { queue: 'client_secret' })
+      hasher.verifyPassword('$argon2id$stored', 'presented', {
+        queue: 'client_secret',
+      })
     ).rejects.toMatchObject({ queued: 1, queueLimit: 1 });
 
     await finishOldest(true);
@@ -327,7 +362,9 @@ describe('Argon2 queue limit', () => {
     vi.mocked(verify).mockRejectedValueOnce(new Error('invalid hash'));
 
     await expect(
-      hasher.verifyPassword('not-a-hash', 'presented', { queue: 'client_secret' })
+      hasher.verifyPassword('not-a-hash', 'presented', {
+        queue: 'client_secret',
+      })
     ).resolves.toBe(false);
   });
 });

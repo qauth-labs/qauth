@@ -24,7 +24,9 @@ describe('brandContrastRatio (WCAG 2.2)', () => {
 
   it('measures a mid grey on white as WCAG does', () => {
     // #767676 is the lightest grey that keeps 4.5:1 on white; #777777 is not.
-    expect(brandContrastRatio('#767676', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(brandContrastRatio('#767676', '#ffffff')).toBeGreaterThanOrEqual(
+      4.5
+    );
     expect(brandContrastRatio('#777777', '#ffffff')).toBeLessThan(4.5);
   });
 
@@ -36,32 +38,52 @@ describe('brandContrastRatio (WCAG 2.2)', () => {
 
 describe('the brand colours of a scheme (#695)', () => {
   it('refuses a colour pair under 4.5:1 contrast', () => {
-    const result = lightColors.safeParse({ primary: '#777777', background: '#ffffff' });
+    const result = lightColors.safeParse({
+      primary: '#777777',
+      background: '#ffffff',
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toMatch(/4\.5:1 contrast/);
   });
 
   it('takes a pair that reaches 4.5:1, and null for the ceremony app’s own colours', () => {
-    expect(lightColors.safeParse({ primary: '#767676', background: '#ffffff' }).success).toBe(true);
-    expect(lightColors.safeParse({ primary: '#8ab4f8', background: '#111827' }).success).toBe(true);
+    expect(
+      lightColors.safeParse({ primary: '#767676', background: '#ffffff' })
+        .success
+    ).toBe(true);
+    expect(
+      lightColors.safeParse({ primary: '#8ab4f8', background: '#111827' })
+        .success
+    ).toBe(true);
     expect(lightColors.safeParse(null).success).toBe(true);
   });
 
   it('refuses one colour without the other, another member, and a colour in upper case', () => {
     expect(lightColors.safeParse({ primary: '#000000' }).success).toBe(false);
     expect(
-      lightColors.safeParse({ primary: '#000000', background: '#ffffff', text: '#000000' }).success
+      lightColors.safeParse({
+        primary: '#000000',
+        background: '#ffffff',
+        text: '#000000',
+      }).success
     ).toBe(false);
-    expect(lightColors.safeParse({ primary: '#000000', background: '#FFFFFF' }).success).toBe(
-      false
-    );
-    expect(lightColors.safeParse({ primary: 'red', background: '#ffffff' }).success).toBe(false);
+    expect(
+      lightColors.safeParse({ primary: '#000000', background: '#FFFFFF' })
+        .success
+    ).toBe(false);
+    expect(
+      lightColors.safeParse({ primary: 'red', background: '#ffffff' }).success
+    ).toBe(false);
   });
 
   it('refuses a stored document whose pair is under the contrast, as every view reads it', () => {
     expect(() =>
       REALM_POLICY_REGISTRY.parse(
-        { brand: { colors: { dark: { primary: '#222222', background: '#000000' } } } },
+        {
+          brand: {
+            colors: { dark: { primary: '#222222', background: '#000000' } },
+          },
+        },
         'document'
       )
     ).toThrow();
@@ -77,17 +99,27 @@ describe('the brand links and strings', () => {
     expect(terms.safeParse(null).success).toBe(true);
     expect(terms.safeParse('http://example.com/terms').success).toBe(false);
     expect(terms.safeParse('javascript:alert(1)').success).toBe(false);
-    expect(terms.safeParse('https://user:pass@example.com/').success).toBe(false);
+    expect(terms.safeParse('https://user:pass@example.com/').success).toBe(
+      false
+    );
     expect(terms.safeParse('https://example.com/a b').success).toBe(false);
   });
 
   it('takes per-locale strings within the contract’s bounds', () => {
-    expect(strings.safeParse({ en: { name: 'Acme', footer: 'Acme Ltd.' } }).success).toBe(true);
-    expect(strings.safeParse({ en: { name: 'x'.repeat(65) } }).success).toBe(false);
-    expect(strings.safeParse({ en: { name: '<b>Acme</b>' } }).success).toBe(false);
+    expect(
+      strings.safeParse({ en: { name: 'Acme', footer: 'Acme Ltd.' } }).success
+    ).toBe(true);
+    expect(strings.safeParse({ en: { name: 'x'.repeat(65) } }).success).toBe(
+      false
+    );
+    expect(strings.safeParse({ en: { name: '<b>Acme</b>' } }).success).toBe(
+      false
+    );
     expect(strings.safeParse({ en: { name: ' Acme' } }).success).toBe(false);
     expect(strings.safeParse({ en: { slogan: 'Acme' } }).success).toBe(false);
-    expect(strings.safeParse({ 'not a tag': { name: 'Acme' } }).success).toBe(false);
+    expect(strings.safeParse({ 'not a tag': { name: 'Acme' } }).success).toBe(
+      false
+    );
   });
 });
 
@@ -96,15 +128,24 @@ describe('the localization overrides', () => {
 
   it('takes text for messages of the realm’s pages, by locale', () => {
     expect(
-      overrides.safeParse({ en: { 'ceremony.sign-in.heading': 'Sign in to Acme' } }).success
+      overrides.safeParse({
+        en: { 'ceremony.sign-in.heading': 'Sign in to Acme' },
+      }).success
     ).toBe(true);
   });
 
   it('refuses a message of the admin console, a control character and a bidirectional override', () => {
-    expect(overrides.safeParse({ en: { 'admin.nav.users': 'People' } }).success).toBe(false);
-    expect(overrides.safeParse({ en: { 'ceremony.sign-in.heading': 'a\nb' } }).success).toBe(false);
     expect(
-      overrides.safeParse({ en: { 'ceremony.sign-in.heading': 'abc\u202edef' } }).success
+      overrides.safeParse({ en: { 'admin.nav.users': 'People' } }).success
+    ).toBe(false);
+    expect(
+      overrides.safeParse({ en: { 'ceremony.sign-in.heading': 'a\nb' } })
+        .success
+    ).toBe(false);
+    expect(
+      overrides.safeParse({
+        en: { 'ceremony.sign-in.heading': 'abc\u202edef' },
+      }).success
     ).toBe(false);
   });
 
@@ -128,11 +169,18 @@ describe('the localization overrides', () => {
   it('refuses overrides longer than 256 KiB together', () => {
     const locale = (text: string) =>
       Object.fromEntries(
-        Array.from({ length: 300 }, (_, index) => [`account.page-${index}.text`, text])
+        Array.from({ length: 300 }, (_, index) => [
+          `account.page-${index}.text`,
+          text,
+        ])
       );
     // 300 messages of 900 characters in one locale: about 280 000 characters.
-    expect(overrides.safeParse({ en: locale('a'.repeat(900)) }).success).toBe(false);
-    expect(overrides.safeParse({ en: locale('a'.repeat(100)) }).success).toBe(true);
+    expect(overrides.safeParse({ en: locale('a'.repeat(900)) }).success).toBe(
+      false
+    );
+    expect(overrides.safeParse({ en: locale('a'.repeat(100)) }).success).toBe(
+      true
+    );
   });
 
   it('refuses every message a person judges another party by', () => {
@@ -157,7 +205,10 @@ describe('the localization overrides', () => {
       'account.sessions.everywhere.dialog.keep',
       'ui.confirm-dialog.cancel',
     ]) {
-      expect(overrides.safeParse({ en: { [key]: 'Verified app' } }).success, key).toBe(false);
+      expect(
+        overrides.safeParse({ en: { [key]: 'Verified app' } }).success,
+        key
+      ).toBe(false);
     }
     // A key that only begins like one of them is another message's.
     for (const key of [
@@ -167,24 +218,34 @@ describe('the localization overrides', () => {
       'account.connected-apps.list.heading',
       'account.connected-apps.removed',
     ]) {
-      expect(overrides.safeParse({ en: { [key]: 'Your apps' } }).success, key).toBe(true);
+      expect(
+        overrides.safeParse({ en: { [key]: 'Your apps' } }).success,
+        key
+      ).toBe(true);
     }
   });
 
   it('names messages the catalog holds, with the same pattern the console offers', () => {
     const catalog = JSON.parse(
-      readFileSync(join(WORKSPACE_ROOT, 'libs', 'ui', 'locales', 'en.json'), 'utf8')
+      readFileSync(
+        join(WORKSPACE_ROOT, 'libs', 'ui', 'locales', 'en.json'),
+        'utf8'
+      )
     ) as Record<string, unknown>;
     const keys = Object.keys(catalog);
     const isProtected = (key: string) =>
-      PROTECTED_OVERRIDE_MESSAGES.some((name) => key === name || key.startsWith(`${name}.`));
+      PROTECTED_OVERRIDE_MESSAGES.some(
+        (name) => key === name || key.startsWith(`${name}.`)
+      );
     for (const name of PROTECTED_OVERRIDE_MESSAGES) {
       expect(
         keys.some((key) => key === name || key.startsWith(`${name}.`)),
         name
       ).toBe(true);
     }
-    for (const key of keys.filter((name) => /^(?:ceremony|account|ui)\./.test(name))) {
+    for (const key of keys.filter((name) =>
+      /^(?:ceremony|account|ui)\./.test(name)
+    )) {
       expect(OVERRIDE_KEY_PATTERN.test(key), key).toBe(!isProtected(key));
     }
     const console = readFileSync(

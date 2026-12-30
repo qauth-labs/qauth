@@ -21,7 +21,8 @@ export interface VectorCase<I = unknown, E = unknown> {
 export const throwawaySeed = (label: string): Buffer =>
   createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
 
-const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const BASE64URL_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 /**
  * The same bytes in non-canonical unpadded base64url: the lowest unused bit of
@@ -34,19 +35,26 @@ export function nonCanonicalBase64url(encoded: string): string {
     throw new Error('no unused bit to set in this base64url');
   }
   const alias = encoded.slice(0, -1) + BASE64URL_ALPHABET[last | 1];
-  if (!Buffer.from(alias, 'base64url').equals(Buffer.from(encoded, 'base64url'))) {
-    throw new Error('the non-canonical encoding does not decode to the same bytes');
+  if (
+    !Buffer.from(alias, 'base64url').equals(Buffer.from(encoded, 'base64url'))
+  ) {
+    throw new Error(
+      'the non-canonical encoding does not decode to the same bytes'
+    );
   }
   return alias;
 }
 
 /** The repository root, from this script's directory. */
-export const repositoryRoot = (): string => resolve(__dirname, '..', '..', '..', '..', '..');
+export const repositoryRoot = (): string =>
+  resolve(__dirname, '..', '..', '..', '..', '..');
 
 /** The cases already committed in `test-vectors/<id>.json`, or none. */
 export function committedCases<C extends VectorCase>(id: string): C[] {
   const path = join(repositoryRoot(), 'test-vectors', `${id}.json`);
-  return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as { cases: C[] }).cases : [];
+  return existsSync(path)
+    ? (JSON.parse(readFileSync(path, 'utf8')) as { cases: C[] }).cases
+    : [];
 }
 
 /**
@@ -63,7 +71,9 @@ export function writeVectorFile(
   id: string,
   file: { description: string; source: string },
   generated: readonly VectorCase[],
-  options: { readonly schema?: 'qauth-vectors/1-rc.0' | 'qauth-vectors/1-rc.1' } = {}
+  options: {
+    readonly schema?: 'qauth-vectors/1-rc.0' | 'qauth-vectors/1-rc.1';
+  } = {}
 ): void {
   const schema = options.schema ?? 'qauth-vectors/1-rc.0';
   const root = repositoryRoot();
@@ -74,10 +84,17 @@ export function writeVectorFile(
   const cases = [...committed, ...added];
   const ids = cases.map((c) => c.id);
   const duplicate = ids.find((caseId, index) => ids.indexOf(caseId) !== index);
-  if (duplicate !== undefined) throw new Error(`${id}: case id ${duplicate} twice`);
+  if (duplicate !== undefined)
+    throw new Error(`${id}: case id ${duplicate} twice`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify({ schema, id, ...file, cases }, null, 2)}\n`);
-  execFileSync('pnpm', ['exec', 'oxfmt', path], { cwd: root, stdio: 'inherit' });
+  writeFileSync(
+    path,
+    `${JSON.stringify({ schema, id, ...file, cases }, null, 2)}\n`
+  );
+  execFileSync('pnpm', ['exec', 'oxfmt', path], {
+    cwd: root,
+    stdio: 'inherit',
+  });
   console.log(
     `core-crypto: wrote test-vectors/${id}.json (${cases.length} cases, ${added.length} new, ${committed.length} kept)`
   );

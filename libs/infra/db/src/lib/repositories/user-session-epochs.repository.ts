@@ -32,7 +32,11 @@ export interface AdvanceUserSessionEpochInput {
 /** The session-epoch repository (#642). */
 export interface UserSessionEpochsRepository {
   /** The user's epoch; `undefined` when the realm has no such user, or it was never advanced. */
-  find(realmId: string, userId: string, tx?: DbClient): Promise<UserSessionEpoch | undefined>;
+  find(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<UserSessionEpoch | undefined>;
   /**
    * Advance the user's epoch by one, in one statement: the first advance
    * writes epoch 1. `advancedAt` never moves back, so a clock behind the last
@@ -41,7 +45,10 @@ export interface UserSessionEpochsRepository {
    * @throws NotFoundError when the realm has no such user (another realm's
    *   user included), so no caller can advance another realm's user.
    */
-  advance(input: AdvanceUserSessionEpochInput, tx?: DbClient): Promise<UserSessionEpoch>;
+  advance(
+    input: AdvanceUserSessionEpochInput,
+    tx?: DbClient
+  ): Promise<UserSessionEpoch>;
 }
 
 /**
@@ -55,16 +62,26 @@ export function createUserSessionEpochsRepository(
   return {
     async find(realmId, userId, tx) {
       const [row] = await (tx ?? defaultDb)
-        .select({ epoch: userSessionEpochs.epoch, advancedAt: userSessionEpochs.advancedAt })
+        .select({
+          epoch: userSessionEpochs.epoch,
+          advancedAt: userSessionEpochs.advancedAt,
+        })
         .from(userSessionEpochs)
-        .where(and(eq(userSessionEpochs.realmId, realmId), eq(userSessionEpochs.userId, userId)))
+        .where(
+          and(
+            eq(userSessionEpochs.realmId, realmId),
+            eq(userSessionEpochs.userId, userId)
+          )
+        )
         .limit(1);
       return row;
     },
 
     async advance({ realmId, userId, at }, tx) {
       if (!Number.isSafeInteger(at) || at <= 0) {
-        throw new RangeError('a session epoch advances at a positive time in epoch ms');
+        throw new RangeError(
+          'a session epoch advances at a positive time in epoch ms'
+        );
       }
       const invoker = tx ?? defaultDb;
       // The insert's foreign key on (user_id, realm_id) refuses a user of
@@ -89,7 +106,10 @@ export function createUserSessionEpochsRepository(
           // keeps a caller's wrong realm from moving it.
           setWhere: eq(userSessionEpochs.realmId, realmId),
         })
-        .returning({ epoch: userSessionEpochs.epoch, advancedAt: userSessionEpochs.advancedAt });
+        .returning({
+          epoch: userSessionEpochs.epoch,
+          advancedAt: userSessionEpochs.advancedAt,
+        });
       if (row === undefined) throw new NotFoundError('User', userId);
       return row;
     },

@@ -28,11 +28,17 @@ const page = readFileSync(join(REPO_ROOT, REALM_FILE_PAGE_PATH), 'utf8');
 
 /** The ```json blocks of a Markdown text, as written. */
 const jsonBlocks = (markdown: string): string[] =>
-  [...markdown.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map((match) => match[1] ?? '');
+  [...markdown.matchAll(/^```json\n([\s\S]*?)^```$/gm)].map(
+    (match) => match[1] ?? ''
+  );
 
 /** The JSON Schema the docs site publishes, under a strict validator. */
 function jsonSchemaValidator() {
-  const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
+  const ajv = new Ajv2020({
+    strict: true,
+    strictRequired: false,
+    allErrors: true,
+  });
   addFormats(ajv);
   ajv.addKeyword('x-qauth-policy');
   ajv.addKeyword('x-qauth-schema-version');
@@ -57,7 +63,9 @@ describe('the realm file page (#515)', () => {
     const result = safeParseRealmFile(example);
     expect(result.success, JSON.stringify(result, null, 2)).toBe(true);
     const validate = jsonSchemaValidator();
-    expect(validate(example), JSON.stringify(validate.errors, null, 2)).toBe(true);
+    expect(validate(example), JSON.stringify(validate.errors, null, 2)).toBe(
+      true
+    );
     // A full example: every top-level key of the format.
     expect(Object.keys(example)).toEqual([
       'format',
@@ -68,19 +76,26 @@ describe('the realm file page (#515)', () => {
 
   it('names the format and links the published schema', () => {
     expect(page).toContain(REALM_FILE_FORMAT);
-    expect(page).toContain(`(/schemas/realm-file-${REALM_FILE_FORMAT_VERSION}.json)`);
+    expect(page).toContain(
+      `(/schemas/realm-file-${REALM_FILE_FORMAT_VERSION}.json)`
+    );
   });
 
   // The growth rule: a section is added with its schema, its natural key and
   // its diff rules. The page says each section's natural key under its own
   // heading.
-  it.each(REALM_FILE_SECTIONS.map((section) => [section.name, section] as const))(
+  it.each(
+    REALM_FILE_SECTIONS.map((section) => [section.name, section] as const)
+  )(
     'describes the section %s under its own heading, with its natural key',
     (name, section) => {
       const start = page.indexOf(`\n### \`${name}\`\n`);
       expect(start, name).toBeGreaterThan(-1);
       const next = page.slice(start + 1).search(/\n#{2,3} /);
-      const body = page.slice(start, next === -1 ? undefined : start + 1 + next);
+      const body = page.slice(
+        start,
+        next === -1 ? undefined : start + 1 + next
+      );
       expect(body).toContain(
         section.naturalKey === undefined
           ? 'Natural key: none'
@@ -94,21 +109,24 @@ describe('the realm file page (#515)', () => {
 // manifest on the docs site that the seed accepts is a realm file too.
 describe('the seed manifest examples of the docs', () => {
   const examples = docsPages().flatMap((path) =>
-    jsonBlocks(readFileSync(join(REPO_ROOT, path), 'utf8')).flatMap((block, index) => {
-      let value: unknown;
-      try {
-        value = JSON.parse(block);
-      } catch {
-        return [];
+    jsonBlocks(readFileSync(join(REPO_ROOT, path), 'utf8')).flatMap(
+      (block, index) => {
+        let value: unknown;
+        try {
+          value = JSON.parse(block);
+        } catch {
+          return [];
+        }
+        if (typeof value !== 'object' || value === null || !('realm' in value))
+          return [];
+        try {
+          parseManifest(value);
+        } catch {
+          return [];
+        }
+        return [{ name: `${path} #${index + 1}`, value }];
       }
-      if (typeof value !== 'object' || value === null || !('realm' in value)) return [];
-      try {
-        parseManifest(value);
-      } catch {
-        return [];
-      }
-      return [{ name: `${path} #${index + 1}`, value }];
-    })
+    )
   );
 
   it('are found', () => {

@@ -24,25 +24,34 @@ const FIELDS = consoleProfileOf(FAKE_PROFILE, ETAG)?.fields ?? [];
 
 const fieldNamed = (name: string): ConsoleProfileField => {
   const field = FIELDS.find((candidate) => candidate.name === name);
-  if (field === undefined) throw new Error(`the fake profile has no field ${name}`);
+  if (field === undefined)
+    throw new Error(`the fake profile has no field ${name}`);
   return field;
 };
 
 /** The form as it opens, with `typed` over it. */
 const formWith = (typed: Record<string, string> = {}) =>
   new Map([
-    ...FIELDS.filter(isEditedHere).map((field) => [field.name, textOf(field)] as const),
+    ...FIELDS.filter(isEditedHere).map(
+      (field) => [field.name, textOf(field)] as const
+    ),
     ...Object.entries(typed),
   ]);
 
 describe('the profile as the account API answers it', () => {
   it('is read field by field, with the version a change names', () => {
-    expect(consoleProfileOf(FAKE_PROFILE, ETAG)).toEqual({ etag: ETAG, ...FAKE_PROFILE });
+    expect(consoleProfileOf(FAKE_PROFILE, ETAG)).toEqual({
+      etag: ETAG,
+      ...FAKE_PROFILE,
+    });
   });
 
   it('is refused without a strong entity tag, or when a part is not the contract’s', () => {
     for (const etag of [undefined, '', 'W/"a"', '"a', 'a"', '"a"b"']) {
-      expect(consoleProfileOf(FAKE_PROFILE, etag), String(etag)).toBeUndefined();
+      expect(
+        consoleProfileOf(FAKE_PROFILE, etag),
+        String(etag)
+      ).toBeUndefined();
     }
     const field = FAKE_PROFILE.fields[0];
     for (const profile of [
@@ -65,8 +74,14 @@ describe('the profile as the account API answers it', () => {
 
   it('shows a field of a type the console does not know, and edits none of it', () => {
     const odd = { ...FAKE_PROFILE.fields[0], type: 'colour' };
-    const choice = { ...FAKE_PROFILE.fields[0], name: 'office', type: 'choice' };
-    const read = consoleProfileOf({ fields: [odd, choice], groups: [] }, ETAG)?.fields ?? [];
+    const choice = {
+      ...FAKE_PROFILE.fields[0],
+      name: 'office',
+      type: 'choice',
+    };
+    const read =
+      consoleProfileOf({ fields: [odd, choice], groups: [] }, ETAG)?.fields ??
+      [];
     // A choice with no choices is none either.
     expect(read.map(({ type }) => type)).toEqual(['other', 'other']);
     expect(read.filter(isEditedHere)).toEqual([]);
@@ -85,9 +100,15 @@ describe('the profile as the account API answers it', () => {
 
 describe('the check of a form before it is sent', () => {
   it('sends what changed alone, without the spaces around it, and null for an emptied field', () => {
-    expect(detailsChangeOf(FIELDS, formWith())).toEqual({ fields: {}, refusals: new Map() });
+    expect(detailsChangeOf(FIELDS, formWith())).toEqual({
+      fields: {},
+      refusals: new Map(),
+    });
     expect(
-      detailsChangeOf(FIELDS, formWith({ nickname: '  Countess ', website: ' ', office: 'turin' }))
+      detailsChangeOf(
+        FIELDS,
+        formWith({ nickname: '  Countess ', website: ' ', office: 'turin' })
+      )
     ).toEqual({
       fields: { nickname: 'Countess', website: null, office: 'turin' },
       refusals: new Map(),
@@ -96,7 +117,10 @@ describe('the check of a form before it is sent', () => {
   });
 
   it('refuses each value the realm’s rules refuse, by its field', () => {
-    const { refusals } = detailsChangeOf(FIELDS, formWith(DETAILS_PREVIEWS.refused.typed));
+    const { refusals } = detailsChangeOf(
+      FIELDS,
+      formWith(DETAILS_PREVIEWS.refused.typed)
+    );
     expect([...refusals]).toEqual([
       ['nickname', 'required'],
       ['pronunciation', 'too_short'],
@@ -105,7 +129,11 @@ describe('the check of a form before it is sent', () => {
     ]);
     const more = detailsChangeOf(
       FIELDS,
-      formWith({ nickname: 'x'.repeat(41), pronunciation: 'A <b>', office: 'paris' })
+      formWith({
+        nickname: 'x'.repeat(41),
+        pronunciation: 'A <b>',
+        office: 'paris',
+      })
     );
     expect([...more.refusals]).toEqual([
       ['nickname', 'too_long'],
@@ -136,15 +164,22 @@ describe('the check of a form before it is sent', () => {
     // A value that is no day shows as nothing in a date field: that is no change.
     const noDay = { ...fieldNamed('birthdate'), value: 'December' };
     expect(textOf(noDay)).toBe('');
-    expect(detailsChangeOf([noDay], new Map([['birthdate', '']])).fields).toEqual({});
+    expect(
+      detailsChangeOf([noDay], new Map([['birthdate', '']])).fields
+    ).toEqual({});
   });
 });
 
 describe('the action’s input', () => {
   it('takes a version and one to 64 values under names a field may have', () => {
-    const input = { etag: ETAG, fields: { nickname: 'Countess', website: null } };
+    const input = {
+      etag: ETAG,
+      fields: { nickname: 'Countess', website: null },
+    };
     expect(profileUpdateInputOf(input)).toEqual(input);
-    const many = Object.fromEntries(Array.from({ length: 65 }, (_, at) => [`field${at}`, 'a']));
+    const many = Object.fromEntries(
+      Array.from({ length: 65 }, (_, at) => [`field${at}`, 'a'])
+    );
     for (const refused of [
       undefined,
       'a',
@@ -159,7 +194,10 @@ describe('the action’s input', () => {
       { etag: ETAG, fields: { nickname: 'a'.repeat(511) } },
       { etag: ETAG, fields: { nickname: 'a' }, sub: 'another' },
     ]) {
-      expect(profileUpdateInputOf(refused), JSON.stringify(refused)?.slice(0, 60)).toBeUndefined();
+      expect(
+        profileUpdateInputOf(refused),
+        JSON.stringify(refused)?.slice(0, 60)
+      ).toBeUndefined();
     }
   });
 });

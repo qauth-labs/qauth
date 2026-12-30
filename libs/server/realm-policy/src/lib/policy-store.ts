@@ -1,5 +1,9 @@
 import { isSetDirection } from './field';
-import { REALM_POLICY_REGISTRY, REALM_POLICY_RULES, type RealmPolicies } from './realm-policies';
+import {
+  REALM_POLICY_REGISTRY,
+  REALM_POLICY_RULES,
+  type RealmPolicies,
+} from './realm-policies';
 import {
   memberName,
   mergePolicyPatch,
@@ -11,7 +15,11 @@ import {
 } from './registry';
 import type { PolicyRule } from './rules';
 import type { RealmSecretStore } from './secret-store';
-import { type PolicySchemaUpgrade, REALM_POLICY_UPGRADES, upgradePathsTo } from './upgrades';
+import {
+  type PolicySchemaUpgrade,
+  REALM_POLICY_UPGRADES,
+  upgradePathsTo,
+} from './upgrades';
 import { compareSchemaVersions, isPolicySchemaVersion } from './version';
 
 /**
@@ -94,7 +102,11 @@ export interface RealmPolicyStorage<Row, Tx> {
    * @returns the realm's record as written, or `undefined` when the realm is
    *   gone or its counter moved
    */
-  write(realmId: string, write: RealmPolicyWrite, tx?: Tx): Promise<RealmPolicyRecord | undefined>;
+  write(
+    realmId: string,
+    write: RealmPolicyWrite,
+    tx?: Tx
+  ): Promise<RealmPolicyRecord | undefined>;
   /** Run `work` in a transaction: a savepoint of `outer` when one is given. */
   transaction<T>(work: (tx: Tx) => Promise<T>, outer?: Tx): Promise<T>;
 }
@@ -217,9 +229,13 @@ export type PolicySchemaVersionReason = 'newer' | 'no-upgrade';
 /** What {@link RealmPolicyStore.seedRealms} did. */
 export interface RealmPolicySeedReport {
   /** The realms that had no policies and got them, each with the fields its row kept. */
-  readonly filled: readonly (SeededRealm & { readonly keptFromRow: readonly KeptFromRow[] })[];
+  readonly filled: readonly (SeededRealm & {
+    readonly keptFromRow: readonly KeptFromRow[];
+  })[];
   /** The realms that lacked fields of this release, and the fields each got from the seeds. */
-  readonly completed: readonly (SeededRealm & { readonly paths: readonly string[] })[];
+  readonly completed: readonly (SeededRealm & {
+    readonly paths: readonly string[];
+  })[];
   /**
    * The realms whose policies followed an older schema version (#908), now
    * stored upgraded under this release's: each with the version it followed,
@@ -265,7 +281,10 @@ export interface RealmPolicyStore<Row, Tx> {
    * @throws PolicySecretStoreUnavailableError when the store has no secret
    *   store, which alone knows whether a secret is set
    */
-  representation(realmId: string, tx?: Tx): Promise<RealmPolicyRepresentation | undefined>;
+  representation(
+    realmId: string,
+    tx?: Tx
+  ): Promise<RealmPolicyRepresentation | undefined>;
   /**
    * Apply a JSON Merge Patch (RFC 7396) to the realm's policies and store
    * the result, raising the counter, where the realm's counter is still
@@ -320,7 +339,11 @@ export interface RealmPolicyStore<Row, Tx> {
    * @throws PolicySecretStoreUnavailableError as the update throws it
    * @throws PolicySchemaVersionError as the update throws it
    */
-  check(realmId: string, patch: unknown, options?: RealmPolicyCheckOptions<Tx>): Promise<void>;
+  check(
+    realmId: string,
+    patch: unknown,
+    options?: RealmPolicyCheckOptions<Tx>
+  ): Promise<void>;
   /**
    * The boot step (#516): give every realm with no policies its fill (the
    * environment's seeds, with the values of its row the server already
@@ -402,7 +425,11 @@ export class PolicyVersionConflictError extends Error {
   readonly currentVersion: number | undefined;
   override readonly name = 'PolicyVersionConflictError';
 
-  constructor(realmId: string, expectedVersion: number, currentVersion: number | undefined) {
+  constructor(
+    realmId: string,
+    expectedVersion: number,
+    currentVersion: number | undefined
+  ) {
     super(
       currentVersion === undefined
         ? `The policies of realm ${realmId} changed while they were written; read them again`
@@ -479,9 +506,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&
   value !== null &&
   !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
 
-const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
+const hasOwn = (value: object, key: string) =>
+  Object.prototype.hasOwnProperty.call(value, key);
 
 /** Whether `root` has a member at `segments`, every member on the way an object. */
 function hasAt(root: unknown, segments: readonly string[]): boolean {
@@ -502,7 +531,11 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
   return node;
 }
 
-function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
+function setAt(
+  root: Record<string, unknown>,
+  segments: readonly string[],
+  value: unknown
+): void {
   let node = root;
   for (const segment of segments.slice(0, -1)) {
     const next = hasOwn(node, segment) ? node[segment] : undefined;
@@ -558,14 +591,20 @@ function unknownMembersOf(
 ): Record<string, unknown> {
   const unknown: Record<string, unknown> = {};
   const issues: PolicyIssue[] = [];
-  const walk = (node: Readonly<Record<string, unknown>>, prefix: readonly string[]) => {
+  const walk = (
+    node: Readonly<Record<string, unknown>>,
+    prefix: readonly string[]
+  ) => {
     for (const [name, value] of Object.entries(node)) {
       const segments = [...prefix, name];
       const path = segments.join('.');
       if (name === '__proto__') {
         // An own member of parsed JSON, but assigning it would set a
         // prototype: carried over, it would drop the group it sits in.
-        issues.push({ path, message: 'is not a member name the realm policies can hold' });
+        issues.push({
+          path,
+          message: 'is not a member name the realm policies can hold',
+        });
         continue;
       }
       const field = layout.fieldPaths.get(path);
@@ -573,14 +612,19 @@ function unknownMembersOf(
         if (field.field.secret) {
           issues.push({
             path,
-            message: 'holds a value of a secret field, which is never stored in the policies',
+            message:
+              'holds a value of a secret field, which is never stored in the policies',
           });
         }
         continue;
       }
       if (layout.groupPaths.has(path)) {
         if (isPlainObject(value)) walk(value, segments);
-        else issues.push({ path, message: 'is a group of the realm policies, so an object' });
+        else
+          issues.push({
+            path,
+            message: 'is a group of the realm policies, so an object',
+          });
         continue;
       }
       setAt(unknown, segments, structuredClone(value));
@@ -588,7 +632,10 @@ function unknownMembersOf(
   };
   walk(document, []);
   if (issues.length > 0) {
-    throw new PolicyValidationError('The stored realm policies are not valid', issues);
+    throw new PolicyValidationError(
+      'The stored realm policies are not valid',
+      issues
+    );
   }
   return unknown;
 }
@@ -629,10 +676,14 @@ function withMembers(
   extra: Record<string, unknown>
 ): Record<string, unknown> {
   const result = structuredClone(document);
-  const merge = (target: Record<string, unknown>, source: Record<string, unknown>) => {
+  const merge = (
+    target: Record<string, unknown>,
+    source: Record<string, unknown>
+  ) => {
     for (const [name, value] of Object.entries(source)) {
       const existing = hasOwn(target, name) ? target[name] : undefined;
-      if (isPlainObject(existing) && isPlainObject(value)) merge(existing, value);
+      if (isPlainObject(existing) && isPlainObject(value))
+        merge(existing, value);
       else target[name] = structuredClone(value);
     }
   };
@@ -675,9 +726,11 @@ export function createPolicyStore<Row, Tx>(
 ): RealmPolicyStore<Row, Tx> {
   const { storage, secrets } = options;
   const registry = options.registry ?? REALM_POLICY_REGISTRY;
-  const rules = options.rules ?? (options.registry === undefined ? REALM_POLICY_RULES : []);
+  const rules =
+    options.rules ?? (options.registry === undefined ? REALM_POLICY_RULES : []);
   const upgradePaths = upgradePathsTo(
-    options.upgrades ?? (options.registry === undefined ? REALM_POLICY_UPGRADES : []),
+    options.upgrades ??
+      (options.registry === undefined ? REALM_POLICY_UPGRADES : []),
     registry.version
   );
   const layout = layoutOf(registry);
@@ -688,11 +741,15 @@ export function createPolicyStore<Row, Tx>(
 
   function standingOf(record: RealmPolicyRecord): Standing {
     const stored = record.schemaVersion;
-    if (record.version === 0 || stored === registry.version) return { kind: 'current' };
+    if (record.version === 0 || stored === registry.version)
+      return { kind: 'current' };
     if (!isPolicySchemaVersion(stored)) return { kind: 'no-upgrade' };
-    if (compareSchemaVersions(stored, registry.version) > 0) return { kind: 'newer' };
+    if (compareSchemaVersions(stored, registry.version) > 0)
+      return { kind: 'newer' };
     const steps = upgradePaths.get(stored);
-    return steps === undefined ? { kind: 'no-upgrade' } : { kind: 'older', from: stored, steps };
+    return steps === undefined
+      ? { kind: 'no-upgrade' }
+      : { kind: 'older', from: stored, steps };
   }
 
   /**
@@ -704,17 +761,23 @@ export function createPolicyStore<Row, Tx>(
    *   renamed would read as its seed, which may be looser than stored), or an
    *   upgrade fails or gives no document
    */
-  function readable(record: RealmPolicyRecord, standing: Standing): RealmPolicyRecord {
+  function readable(
+    record: RealmPolicyRecord,
+    standing: Standing
+  ): RealmPolicyRecord {
     if (standing.kind === 'no-upgrade') {
       const stored = isPolicySchemaVersion(record.schemaVersion)
         ? `schema version ${record.schemaVersion}`
         : 'no schema version';
-      throw new PolicyValidationError('The stored realm policies cannot be read', [
-        {
-          path: '',
-          message: `follow ${stored}, which no upgrade to ${registry.version} reaches`,
-        },
-      ]);
+      throw new PolicyValidationError(
+        'The stored realm policies cannot be read',
+        [
+          {
+            path: '',
+            message: `follow ${stored}, which no upgrade to ${registry.version} reaches`,
+          },
+        ]
+      );
     }
     if (standing.kind !== 'older') return record;
     let document = structuredClone(record.document) as Record<string, unknown>;
@@ -730,12 +793,15 @@ export function createPolicyStore<Row, Tx>(
         next = undefined;
       }
       if (!isPlainObject(next)) {
-        throw new PolicyValidationError('The stored realm policies cannot be read', [
-          {
-            path: '',
-            message: `the upgrade from schema version ${step.from} to ${step.to} gave no policy document`,
-          },
-        ]);
+        throw new PolicyValidationError(
+          'The stored realm policies cannot be read',
+          [
+            {
+              path: '',
+              message: `the upgrade from schema version ${step.from} to ${step.to} gave no policy document`,
+            },
+          ]
+        );
       }
       document = next;
     }
@@ -752,7 +818,9 @@ export function createPolicyStore<Row, Tx>(
   function effective(record: RealmPolicyRecord): EffectivePolicies {
     const hasPolicies = record.version > 0;
     const source = hasPolicies ? record.document : record.keptOnFill;
-    const unknown = hasPolicies ? unknownMembersOf(layout, record.document) : {};
+    const unknown = hasPolicies
+      ? unknownMembersOf(layout, record.document)
+      : {};
     const document: Record<string, unknown> = {};
     const missing: string[] = [];
     const kept: KeptFromRow[] = [];
@@ -769,14 +837,27 @@ export function createPolicyStore<Row, Tx>(
         setAt(document, entry.segments, keptValue);
         kept.push({
           path: entry.path,
-          differsFromSeed: !sameValue(keptValue, valueAt(seeds, entry.segments), set),
+          differsFromSeed: !sameValue(
+            keptValue,
+            valueAt(seeds, entry.segments),
+            set
+          ),
         });
         continue;
       }
       if (hasPolicies) missing.push(entry.path);
-      setAt(document, entry.segments, structuredClone(valueAt(seeds, entry.segments)));
+      setAt(
+        document,
+        entry.segments,
+        structuredClone(valueAt(seeds, entry.segments))
+      );
     }
-    return { document: registry.parse(document, 'document'), unknown, missing, kept };
+    return {
+      document: registry.parse(document, 'document'),
+      unknown,
+      missing,
+      kept,
+    };
   }
 
   /**
@@ -802,7 +883,8 @@ export function createPolicyStore<Row, Tx>(
     const text = JSON.stringify([version, schemaVersion, document, keptOnFill]);
     const known = latest.get(realmId);
     drop(realmId);
-    const snapshot = known?.text === text ? known.snapshot : madeSnapshotOf(stored);
+    const snapshot =
+      known?.text === text ? known.snapshot : madeSnapshotOf(stored);
     latest.set(realmId, { text, snapshot });
     keptLength += text.length;
     for (const oldest of latest.keys()) {
@@ -819,7 +901,8 @@ export function createPolicyStore<Row, Tx>(
       realmId: record.realmId,
       version: record.version,
       hasPolicies,
-      schemaVersion: (hasPolicies ? record.schemaVersion : null) ?? registry.version,
+      schemaVersion:
+        (hasPolicies ? record.schemaVersion : null) ?? registry.version,
       policies: effective(record).document as RealmPolicies,
     });
   }
@@ -849,7 +932,10 @@ export function createPolicyStore<Row, Tx>(
     values: 'checked' | 'unread' = 'checked'
   ): {
     readonly rest: Record<string, unknown>;
-    readonly writes: readonly { readonly path: string; readonly value: string | null }[];
+    readonly writes: readonly {
+      readonly path: string;
+      readonly value: string | null;
+    }[];
   } {
     const rest = structuredClone(patch);
     const writes: { path: string; value: string | null }[] = [];
@@ -857,14 +943,20 @@ export function createPolicyStore<Row, Tx>(
     for (const entry of secretFields) {
       if (!hasAt(rest, entry.segments)) continue;
       const value = valueAt(rest, entry.segments);
-      const parent = valueAt(rest, entry.segments.slice(0, -1)) as Record<string, unknown>;
+      const parent = valueAt(rest, entry.segments.slice(0, -1)) as Record<
+        string,
+        unknown
+      >;
       delete parent[memberName(entry.segments)];
       if (value === null) {
         writes.push({ path: entry.path, value: null });
       } else if (values === 'unread') {
         // Set, by a value this check never reads.
         writes.push({ path: entry.path, value: '' });
-      } else if (typeof value === 'string' && entry.field.schema.safeParse(value).success) {
+      } else if (
+        typeof value === 'string' &&
+        entry.field.schema.safeParse(value).success
+      ) {
         writes.push({ path: entry.path, value });
       } else {
         issues.push({
@@ -883,7 +975,9 @@ export function createPolicyStore<Row, Tx>(
   function isComplete(record: RealmPolicyRecord): boolean {
     return (
       record.version > 0 &&
-      layout.fields.every((entry) => entry.field.secret || hasAt(record.document, entry.segments))
+      layout.fields.every(
+        (entry) => entry.field.secret || hasAt(record.document, entry.segments)
+      )
     );
   }
 
@@ -926,11 +1020,13 @@ export function createPolicyStore<Row, Tx>(
       }
       const write = writes.find((candidate) => candidate.path === entry.path);
       if (write !== undefined) after.set(entry.path, write.value !== null);
-      else if (before.has(entry.path)) after.set(entry.path, before.get(entry.path) === true);
+      else if (before.has(entry.path))
+        after.set(entry.path, before.get(entry.path) === true);
     }
     const reader = (state: ReadonlyMap<string, boolean>) => (path: string) => {
       const known = state.get(path);
-      if (known === undefined) throw new PolicySecretStoreUnavailableError([path]);
+      if (known === undefined)
+        throw new PolicySecretStoreUnavailableError([path]);
       return known;
     };
     const written = (path: string) => {
@@ -947,7 +1043,10 @@ export function createPolicyStore<Row, Tx>(
     };
     const issues = rules.flatMap((rule) => rule(document, context));
     if (issues.length > 0) {
-      throw new PolicyValidationError('The realm policies are not valid', issues);
+      throw new PolicyValidationError(
+        'The realm policies are not valid',
+        issues
+      );
     }
   }
 
@@ -999,19 +1098,27 @@ export function createPolicyStore<Row, Tx>(
       return snapshotOf(storage.recordOf(row));
     },
 
-    async get(realmId: string, tx?: Tx): Promise<RealmPolicySnapshot | undefined> {
+    async get(
+      realmId: string,
+      tx?: Tx
+    ): Promise<RealmPolicySnapshot | undefined> {
       const record = await storage.read(realmId, tx);
       return record === undefined ? undefined : snapshotOf(record);
     },
 
-    async representation(realmId: string, tx?: Tx): Promise<RealmPolicyRepresentation | undefined> {
+    async representation(
+      realmId: string,
+      tx?: Tx
+    ): Promise<RealmPolicyRepresentation | undefined> {
       const record = await storage.read(realmId, tx);
       if (record === undefined) return undefined;
       const snapshot = snapshotOf(record);
       // Without a secret store, whether a secret is set is unknown: say so
       // rather than show it unset.
       if (secrets === undefined && secretFields.length > 0) {
-        throw new PolicySecretStoreUnavailableError(secretFields.map((entry) => entry.path));
+        throw new PolicySecretStoreUnavailableError(
+          secretFields.map((entry) => entry.path)
+        );
       }
       const set: string[] = [];
       for (const entry of secretFields) {
@@ -1041,7 +1148,9 @@ export function createPolicyStore<Row, Tx>(
       }
       const { rest, writes } = takeSecrets(patch);
       if (writes.length > 0 && secrets === undefined) {
-        throw new PolicySecretStoreUnavailableError(writes.map((write) => write.path));
+        throw new PolicySecretStoreUnavailableError(
+          writes.map((write) => write.path)
+        );
       }
 
       return storage.transaction(async (inner) => {
@@ -1050,15 +1159,22 @@ export function createPolicyStore<Row, Tx>(
         const record = await storage.readLocked(realmId, inner);
         if (record === undefined) throw new RealmPolicyNotFoundError(realmId);
         if (record.version !== expectedVersion) {
-          throw new PolicyVersionConflictError(realmId, expectedVersion, record.version);
+          throw new PolicyVersionConflictError(
+            realmId,
+            expectedVersion,
+            record.version
+          );
         }
         const { current, next } = await checked(record, rest, writes, inner);
         if (guard !== undefined) {
           const setBefore: string[] = [];
           for (const entry of secretFields) {
-            if (await secrets?.isSet(realmId, entry.path, inner)) setBefore.push(entry.path);
+            if (await secrets?.isSet(realmId, entry.path, inner))
+              setBefore.push(entry.path);
           }
-          const diff = registry.diffPatch(current.document, patch, { setSecrets: setBefore });
+          const diff = registry.diffPatch(current.document, patch, {
+            setSecrets: setBefore,
+          });
           await guard(
             deepFreeze({
               realmId,
@@ -1078,7 +1194,8 @@ export function createPolicyStore<Row, Tx>(
           },
           inner
         );
-        if (written === undefined) return conflictOrMissing(realmId, expectedVersion, inner);
+        if (written === undefined)
+          return conflictOrMissing(realmId, expectedVersion, inner);
         for (const write of writes) {
           // Checked above: a write of a secret never gets here without a store.
           await secrets?.put(realmId, write.path, write.value, inner);
@@ -1099,7 +1216,9 @@ export function createPolicyStore<Row, Tx>(
       }
       const { rest, writes } = takeSecrets(patch, 'unread');
       if (writes.length > 0 && secrets === undefined) {
-        throw new PolicySecretStoreUnavailableError(writes.map((write) => write.path));
+        throw new PolicySecretStoreUnavailableError(
+          writes.map((write) => write.path)
+        );
       }
       await storage.transaction(async (inner) => {
         const record = await storage.read(realmId, inner);
@@ -1110,9 +1229,14 @@ export function createPolicyStore<Row, Tx>(
 
     async seedRealms(tx?: Tx): Promise<RealmPolicySeedReport> {
       return storage.transaction(async (inner) => {
-        const filled: (SeededRealm & { keptFromRow: readonly KeptFromRow[] })[] = [];
+        const filled: (SeededRealm & {
+          keptFromRow: readonly KeptFromRow[];
+        })[] = [];
         const completed: (SeededRealm & { paths: readonly string[] })[] = [];
-        const upgraded: (SeededRealm & { from: string; paths: readonly string[] })[] = [];
+        const upgraded: (SeededRealm & {
+          from: string;
+          paths: readonly string[];
+        })[] = [];
         const skipped: (SeededRealm & {
           schemaVersion: string | null;
           reason: PolicySchemaVersionReason;
@@ -1145,7 +1269,10 @@ export function createPolicyStore<Row, Tx>(
             policies = effective(readable(record, standing));
           } catch (error) {
             if (error instanceof PolicyValidationError) {
-              throw new RealmPolicySeedRefusedError(record.realmName, error.issues);
+              throw new RealmPolicySeedRefusedError(
+                record.realmName,
+                error.issues
+              );
             }
             throw error;
           }
@@ -1161,10 +1288,18 @@ export function createPolicyStore<Row, Tx>(
           // Another node, or a policy update, wrote first: its document is
           // the realm's, and a field it lacks is completed at the next boot.
           if (written === undefined) continue;
-          const realm = { realmId: record.realmId, realmName: record.realmName };
-          if (record.version === 0) filled.push({ ...realm, keptFromRow: policies.kept });
+          const realm = {
+            realmId: record.realmId,
+            realmName: record.realmName,
+          };
+          if (record.version === 0)
+            filled.push({ ...realm, keptFromRow: policies.kept });
           else if (standing.kind === 'older') {
-            upgraded.push({ ...realm, from: standing.from, paths: policies.missing });
+            upgraded.push({
+              ...realm,
+              from: standing.from,
+              paths: policies.missing,
+            });
           } else completed.push({ ...realm, paths: policies.missing });
         }
         return { filled, completed, upgraded, skipped };

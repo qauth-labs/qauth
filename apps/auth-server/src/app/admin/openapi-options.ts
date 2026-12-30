@@ -19,7 +19,10 @@ export const adminOpenapiOptions: FastifyDynamicSwaggerOptions = {
   ...openapiOptions,
   openapi: {
     ...openapiOptions.openapi,
-    info: { ...FAMILY_DOCUMENT_INFO.admin, version: familyContractVersion('admin') },
+    info: {
+      ...FAMILY_DOCUMENT_INFO.admin,
+      version: familyContractVersion('admin'),
+    },
     // The DPoP scheme only: no admin operation takes a Bearer token. The
     // public document's components hold its own schemes; the schemas are
     // added when the document is built (`transformObject`).

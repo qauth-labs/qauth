@@ -24,7 +24,8 @@ export default async function run(options, context) {
   const args = [options.script, ...(options.__unparsed__ ?? [])];
 
   if (options.script.endsWith('.ts')) {
-    if (options.tsconfig !== undefined) args.unshift('--tsconfig', options.tsconfig);
+    if (options.tsconfig !== undefined)
+      args.unshift('--tsconfig', options.tsconfig);
     args.unshift(createRequire(join(cwd, 'package.json')).resolve('tsx/cli'));
   }
 

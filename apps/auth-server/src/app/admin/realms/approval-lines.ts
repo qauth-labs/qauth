@@ -26,10 +26,15 @@ import { fitsLine, lineParts, LINES_MAX } from '../clients/approval-lines';
 const json = (value: unknown): string => JSON.stringify(value) ?? 'null';
 
 /** The entries of `from` that `other` does not hold, each as often as it is missing. */
-function missingFrom(other: readonly unknown[], from: readonly unknown[]): unknown[] {
+function missingFrom(
+  other: readonly unknown[],
+  from: readonly unknown[]
+): unknown[] {
   const left = [...other];
   return from.filter((entry) => {
-    const at = left.findIndex((candidate) => isDeepStrictEqual(candidate, entry));
+    const at = left.findIndex((candidate) =>
+      isDeepStrictEqual(candidate, entry)
+    );
     if (at === -1) return true;
     left.splice(at, 1);
     return false;
@@ -62,15 +67,23 @@ function entryLines(entries: readonly unknown[]): string[] {
 function textLines(label: string, text: string): RenderedField[] {
   const parts = lineParts(text);
   return parts.map((value, index) => ({
-    label: parts.length === 1 ? label : `${label} (${index + 1} of ${parts.length})`,
+    label:
+      parts.length === 1 ? label : `${label} (${index + 1} of ${parts.length})`,
     value,
   }));
 }
 
 /** `before` beside `value`, or one after the other where a line holds not both whole. */
-function besideLines(label: string, before: string, value: string): RenderedField[] {
+function besideLines(
+  label: string,
+  before: string,
+  value: string
+): RenderedField[] {
   if (fitsLine(before) && fitsLine(value)) return [{ label, before, value }];
-  return [...textLines(`${label} before`, before), ...textLines(`${label} after`, value)];
+  return [
+    ...textLines(`${label} before`, before),
+    ...textLines(`${label} after`, value),
+  ];
 }
 
 function listLines(
@@ -79,10 +92,16 @@ function listLines(
   after: readonly unknown[]
 ): RenderedField[] {
   const lines = [
-    ...entryLines(missingFrom(after, before)).flatMap((text) => textLines(`${path} removed`, text)),
-    ...entryLines(missingFrom(before, after)).flatMap((text) => textLines(`${path} added`, text)),
+    ...entryLines(missingFrom(after, before)).flatMap((text) =>
+      textLines(`${path} removed`, text)
+    ),
+    ...entryLines(missingFrom(before, after)).flatMap((text) =>
+      textLines(`${path} added`, text)
+    ),
   ];
-  return lines.length > 0 ? lines : besideLines(path, json(before), json(after));
+  return lines.length > 0
+    ? lines
+    : besideLines(path, json(before), json(after));
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -90,14 +109,22 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 /** Every value in `value` that is no object with members, by its JSON Pointer. */
 function leavesOf(value: unknown, pointer = ''): [string, unknown][] {
-  if (!isObject(value) || Object.keys(value).length === 0) return [[pointer, value]];
+  if (!isObject(value) || Object.keys(value).length === 0)
+    return [[pointer, value]];
   return Object.entries(value).flatMap(([key, member]) =>
-    leavesOf(member, `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`)
+    leavesOf(
+      member,
+      `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`
+    )
   );
 }
 
 /** The members that change between two objects, one a line. */
-function memberLines(path: string, before: unknown, after: unknown): RenderedField[] {
+function memberLines(
+  path: string,
+  before: unknown,
+  after: unknown
+): RenderedField[] {
   const old = new Map(leavesOf(before));
   const now = new Map(leavesOf(after));
   const shown = (leaves: ReadonlyMap<string, unknown>, pointer: string) =>
@@ -108,7 +135,9 @@ function memberLines(path: string, before: unknown, after: unknown): RenderedFie
         old.has(pointer) !== now.has(pointer) ||
         !isDeepStrictEqual(old.get(pointer), now.get(pointer))
     )
-    .flatMap((pointer) => besideLines(path, shown(old, pointer), shown(now, pointer)));
+    .flatMap((pointer) =>
+      besideLines(path, shown(old, pointer), shown(now, pointer))
+    );
 }
 
 function changeLines(change: PolicyChange): RenderedField[] {
@@ -118,18 +147,23 @@ function changeLines(change: PolicyChange): RenderedField[] {
       {
         label: path,
         before: before === true ? 'set (not shown)' : 'not set',
-        value: after === true ? 'set to a new sealed value (not shown)' : 'cleared',
+        value:
+          after === true ? 'set to a new sealed value (not shown)' : 'cleared',
       },
     ];
   }
-  if (Array.isArray(before) && Array.isArray(after)) return listLines(path, before, after);
+  if (Array.isArray(before) && Array.isArray(after))
+    return listLines(path, before, after);
   const whole = besideLines(path, json(before), json(after));
-  if (whole.length === 1 || !(isObject(before) || isObject(after))) return whole;
+  if (whole.length === 1 || !(isObject(before) || isObject(after)))
+    return whole;
   return memberLines(path, before, after);
 }
 
 /** The lines of `changes`, every one, however many. */
-export function policyChangeLines(changes: readonly PolicyChange[]): RenderedField[] {
+export function policyChangeLines(
+  changes: readonly PolicyChange[]
+): RenderedField[] {
   return changes.flatMap(changeLines);
 }
 
@@ -137,7 +171,9 @@ export function policyChangeLines(changes: readonly PolicyChange[]): RenderedFie
 const POLICY_HEADER_LINES = 1;
 
 /** Why the approver of `changes` could not be shown all of them, or `undefined`. */
-export function policyLinesProblem(changes: readonly PolicyChange[]): string | undefined {
+export function policyLinesProblem(
+  changes: readonly PolicyChange[]
+): string | undefined {
   const lines = policyChangeLines(changes).length;
   const most = LINES_MAX - POLICY_HEADER_LINES;
   return lines <= most

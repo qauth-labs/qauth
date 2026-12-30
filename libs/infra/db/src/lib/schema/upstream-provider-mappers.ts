@@ -64,8 +64,12 @@ export const upstreamProviderMappers = pgTable(
     definition: jsonb('definition').$type<Record<string, unknown>>().notNull(),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // Attached to a generic provider or to a plugin, never both, never neither.
@@ -77,12 +81,18 @@ export const upstreamProviderMappers = pgTable(
     // `idx_realm_upstream_providers_realm_type_unique` holds.
     foreignKey({
       columns: [t.realmId, t.providerType],
-      foreignColumns: [realmUpstreamProviders.realmId, realmUpstreamProviders.type],
+      foreignColumns: [
+        realmUpstreamProviders.realmId,
+        realmUpstreamProviders.type,
+      ],
       name: 'upstream_provider_mappers_provider_fk',
     }).onDelete('cascade'),
     foreignKey({
       columns: [t.realmId, t.pluginId],
-      foreignColumns: [realmAuthMethodPlugins.realmId, realmAuthMethodPlugins.pluginId],
+      foreignColumns: [
+        realmAuthMethodPlugins.realmId,
+        realmAuthMethodPlugins.pluginId,
+      ],
       name: 'upstream_provider_mappers_plugin_fk',
     }).onDelete('cascade'),
     // A name is unique among the mappers of its provider: two partial

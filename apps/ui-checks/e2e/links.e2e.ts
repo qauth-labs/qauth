@@ -27,7 +27,9 @@ for (const app of APPS) {
   const origin = new URL(app.server.url).origin;
   for (const target of targets) {
     inLocaleOf(target, () => {
-      test(`${target.id} (${target.path}) links only to pages in pages.json`, async ({ page }) => {
+      test(`${target.id} (${target.path}) links only to pages in pages.json`, async ({
+        page,
+      }) => {
         await openPage(page, target.url);
         const hrefs = await page.$$eval('a[href]:not([download])', (links) =>
           links.map((link) => (link as HTMLAnchorElement).href)
@@ -35,12 +37,16 @@ for (const app of APPS) {
         const unregistered = new Set<string>();
         for (const href of hrefs) {
           const url = new URL(href);
-          if (url.origin !== origin || url.pathname.startsWith(INTERACTION_API)) continue;
+          if (url.origin !== origin || url.pathname.startsWith(INTERACTION_API))
+            continue;
           const path = url.pathname + url.search;
           if (registered.has(path) || registered.has(url.pathname)) continue;
           unregistered.add(path);
         }
-        expect([...unregistered], 'linked pages missing from pages.json').toEqual([]);
+        expect(
+          [...unregistered],
+          'linked pages missing from pages.json'
+        ).toEqual([]);
       });
     });
   }

@@ -34,7 +34,11 @@ export type AddonIntegrityResult =
   /** Digest matched the sidecar manifest. Safe to `dlopen`. */
   | { readonly status: 'verified'; readonly digest: string }
   /** No manifest, and policy is `permissive`. Loaded without provenance. */
-  | { readonly status: 'unverified'; readonly digest: string; readonly reason: string }
+  | {
+      readonly status: 'unverified';
+      readonly digest: string;
+      readonly reason: string;
+    }
   /** Refused. MUST NOT be `dlopen`-ed. */
   | { readonly status: 'rejected'; readonly reason: string };
 
@@ -55,7 +59,9 @@ const HEX_SHA256 = /^[0-9a-f]{64}$/;
  * @param env - Environment to read (defaults to `process.env`).
  * @throws If {@link ADDON_INTEGRITY_ENV} is set to an unknown value.
  */
-export function resolveIntegrityMode(env: NodeJS.ProcessEnv = process.env): AddonIntegrityMode {
+export function resolveIntegrityMode(
+  env: NodeJS.ProcessEnv = process.env
+): AddonIntegrityMode {
   const raw = env[ADDON_INTEGRITY_ENV];
   if (raw === undefined || raw === '') {
     return 'enforce';

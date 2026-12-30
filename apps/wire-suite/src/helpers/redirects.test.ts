@@ -26,7 +26,10 @@ beforeAll(async () => {
       contentType: request.headers['content-type'],
     });
     const redirect = (status: number, location: string, cookie?: string) => {
-      response.writeHead(status, { location, ...(cookie ? { 'set-cookie': cookie } : {}) });
+      response.writeHead(status, {
+        location,
+        ...(cookie ? { 'set-cookie': cookie } : {}),
+      });
       response.end();
     };
     switch (url.split('?')[0]) {
@@ -71,7 +74,9 @@ describe('followRedirects', () => {
 
     expect(result.stoppedAt?.searchParams.get('code')).toBe('abc');
     expect(result.hops.map((hop) => hop.status)).toEqual([302, 302]);
-    expect(result.hops[1]?.location).toBe('http://127.0.0.1:9/callback?code=abc&state=xyz');
+    expect(result.hops[1]?.location).toBe(
+      'http://127.0.0.1:9/callback?code=abc&state=xyz'
+    );
     // The cookie set on the first hop went out with the second request.
     expect(requests().map((r) => r.cookie)).toEqual([undefined, 'sid=s1']);
     expect(jar.get(server.url, 'sid')).toBe('s1');
@@ -80,17 +85,25 @@ describe('followRedirects', () => {
   it('turns a POST into a body-less GET on 303, and on 302', async () => {
     for (const path of ['/post-303', '/post-302']) {
       const requests = sinceNow();
-      const result = await followRedirects(new CookieJar(), `${server.url}${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ a: '1' }),
-      });
+      const result = await followRedirects(
+        new CookieJar(),
+        `${server.url}${path}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ a: '1' }),
+        }
+      );
 
       expect(result.response.status).toBe(200);
       const [first, second] = requests();
       assert.isDefined(second);
       expect(first).toMatchObject({ method: 'POST', body: 'a=1' });
-      expect(second).toMatchObject({ method: 'GET', url: '/landing', body: '' });
+      expect(second).toMatchObject({
+        method: 'GET',
+        url: '/landing',
+        body: '',
+      });
       expect(second.contentType).toBeUndefined();
     }
   });
@@ -103,7 +116,11 @@ describe('followRedirects', () => {
       body: 'a=1',
     });
 
-    expect(requests()[1]).toMatchObject({ method: 'POST', url: '/echo', body: 'a=1' });
+    expect(requests()[1]).toMatchObject({
+      method: 'POST',
+      url: '/echo',
+      body: 'a=1',
+    });
   });
 
   it('gives up after maxHops instead of looping', async () => {
@@ -113,8 +130,8 @@ describe('followRedirects', () => {
   });
 
   it('fails on a redirect with no Location', async () => {
-    await expect(followRedirects(new CookieJar(), `${server.url}/no-location`)).rejects.toThrow(
-      /no Location header/
-    );
+    await expect(
+      followRedirects(new CookieJar(), `${server.url}/no-location`)
+    ).rejects.toThrow(/no Location header/);
   });
 });

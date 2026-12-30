@@ -14,6 +14,7 @@ import {
 } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { requestRealm } from './request-realm';
 import { tellAccount } from './security-notice';
 import { secondFactorRequiredOf } from './sign-in-policy';
@@ -98,8 +99,8 @@ export async function removeCredential(
     userId,
     clientId: ACCOUNT_PAGES_ENGINE_CLIENT_ID,
   });
-  const outcome = await fastify.db.transaction((tx) =>
-    removeAccountCredential(
+  const outcome = await fastify.db.transaction(async (tx) => {
+    const removed = await removeAccountCredential(
       fastify,
       request,
       tx,
@@ -112,8 +113,14 @@ export async function removeCredential(
         event: { clientId: owner.clientId ?? null, actor: 'user' },
       },
       now
-    )
-  );
+    );
+    // Under the account's lock: a sign-in that waits for it to bind a factor
+    // finds the cutoff.
+    if (removed.kind === 'removed' && removed.whileNew) {
+      await endSignInsInProgress(fastify, realmId, userId);
+    }
+    return removed;
+  });
   if (outcome.kind !== 'removed') return outcome;
   if (outcome.whileNew) {
     // Each live session's clients are queued a back-channel logout by its
@@ -172,10 +179,18 @@ export async function renamePasskey(
 ): Promise<PasskeyRenameResult> {
   const { realmId, userId } = owner;
   return fastify.db.transaction(async (tx): Promise<PasskeyRenameResult> => {
-    if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx))) {
+    if (
+      !(await fastify.repositories.userCredentials.lockUser(
+        realmId,
+        userId,
+        tx
+      ))
+    ) {
       return { kind: 'not_found' };
     }
-    const row = (await fastify.repositories.userCredentials.findAllByUserId(userId, tx)).find(
+    const row = (
+      await fastify.repositories.userCredentials.findAllByUserId(userId, tx)
+    ).find(
       (candidate) =>
         candidate.id === input.id &&
         candidate.realmId === realmId &&
@@ -183,7 +198,8 @@ export async function renamePasskey(
     );
     if (row === undefined) return { kind: 'not_found' };
     const current = passkeyOf(row, now);
-    if (current === undefined) throw new Error('a passkey whose credential_data is not one');
+    if (current === undefined)
+      throw new Error('a passkey whose credential_data is not one');
     if (input.precondition !== undefined && !input.precondition(current)) {
       return { kind: 'precondition_failed' };
     }
@@ -191,7 +207,11 @@ export async function renamePasskey(
       ...row.credentialData,
       nickname: normalisePasskeyNickname(input.nickname),
     };
-    await fastify.repositories.userCredentials.updateCredentialData(row.id, credentialData, tx);
+    await fastify.repositories.userCredentials.updateCredentialData(
+      row.id,
+      credentialData,
+      tx
+    );
     await emitUserEvent(
       request,
       'urn:qauth:event:user.passkey_renamed:v1-rc.0',
@@ -199,7 +219,8 @@ export async function renamePasskey(
       { tx, realmId, userId, clientId: owner.clientId ?? null, actor: 'user' }
     );
     const renamed = passkeyOf({ ...row, credentialData }, now);
-    if (renamed === undefined) throw new Error('a renamed passkey is no passkey');
+    if (renamed === undefined)
+      throw new Error('a renamed passkey is no passkey');
     return { kind: 'renamed', passkey: renamed };
   });
 }

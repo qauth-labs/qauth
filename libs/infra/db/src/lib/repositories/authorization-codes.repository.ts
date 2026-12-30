@@ -1,5 +1,15 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, eq, getTableColumns, gt, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  lt,
+  ne,
+  sql,
+} from 'drizzle-orm';
 
 import type {
   AuthorizationCode,
@@ -29,9 +39,15 @@ export function createAuthorizationCodesRepository(
      * @param tx - Optional transaction client
      * @returns Created authorization code
      */
-    async create(data: NewAuthorizationCode, tx?: DbClient): Promise<AuthorizationCode> {
+    async create(
+      data: NewAuthorizationCode,
+      tx?: DbClient
+    ): Promise<AuthorizationCode> {
       const invoker = tx ?? defaultDb;
-      const rows = await invoker.insert(authorizationCodes).values(data).returning();
+      const rows = await invoker
+        .insert(authorizationCodes)
+        .values(data)
+        .returning();
       return returnedRow(rows, 'authorizationCodes.create');
     },
 
@@ -61,7 +77,10 @@ export function createAuthorizationCodesRepository(
       const [result] = await invoker
         .select(getTableColumns(authorizationCodes))
         .from(authorizationCodes)
-        .innerJoin(oauthClients, eq(authorizationCodes.oauthClientId, oauthClients.id))
+        .innerJoin(
+          oauthClients,
+          eq(authorizationCodes.oauthClientId, oauthClients.id)
+        )
         .where(
           and(
             eq(oauthClients.realmId, realmId),
@@ -104,7 +123,10 @@ export function createAuthorizationCodesRepository(
       const [result] = await invoker
         .select(getTableColumns(authorizationCodes))
         .from(authorizationCodes)
-        .innerJoin(oauthClients, eq(authorizationCodes.oauthClientId, oauthClients.id))
+        .innerJoin(
+          oauthClients,
+          eq(authorizationCodes.oauthClientId, oauthClients.id)
+        )
         .where(
           and(
             eq(oauthClients.realmId, realmId),
@@ -137,7 +159,9 @@ export function createAuthorizationCodesRepository(
           used: true,
           usedAt: now,
         })
-        .where(and(eq(authorizationCodes.id, id), eq(authorizationCodes.used, false)))
+        .where(
+          and(eq(authorizationCodes.id, id), eq(authorizationCodes.used, false))
+        )
         .returning();
 
       if (!authCode) {
@@ -170,7 +194,12 @@ export function createAuthorizationCodesRepository(
           used: true,
           usedAt: Date.now(),
         })
-        .where(and(eq(authorizationCodes.userId, userId), eq(authorizationCodes.used, false)))
+        .where(
+          and(
+            eq(authorizationCodes.userId, userId),
+            eq(authorizationCodes.used, false)
+          )
+        )
         .returning();
 
       return result.length;
@@ -215,7 +244,10 @@ export function createAuthorizationCodesRepository(
      * @param tx - Optional transaction client
      * @returns Number of invalidated codes
      */
-    async invalidateForClient(oauthClientId: string, tx?: DbClient): Promise<number> {
+    async invalidateForClient(
+      oauthClientId: string,
+      tx?: DbClient
+    ): Promise<number> {
       const result = await withLongStatement(defaultDb, tx, (invoker) =>
         invoker
           .update(authorizationCodes)
@@ -260,7 +292,9 @@ export function createAuthorizationCodesRepository(
                   .where(eq(oauthClients.realmId, realmId))
               ),
               eq(authorizationCodes.used, false),
-              since === null ? undefined : gte(authorizationCodes.createdAt, since)
+              since === null
+                ? undefined
+                : gte(authorizationCodes.createdAt, since)
             )
           )
           .returning({ id: authorizationCodes.id })

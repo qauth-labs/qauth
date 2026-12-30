@@ -13,7 +13,10 @@ import { REALM_FILE_SECTIONS } from './sections';
  * writes may be in any.
  */
 export function canonicalRealmFile(file: RealmFile): RealmFile {
-  const canonical: Record<string, unknown> = { format: file.format, realm: file.realm };
+  const canonical: Record<string, unknown> = {
+    format: file.format,
+    realm: file.realm,
+  };
   for (const section of REALM_FILE_SECTIONS) {
     const value = (file as unknown as Record<string, unknown>)[section.name];
     if (value !== undefined) canonical[section.name] = section.canonical(value);

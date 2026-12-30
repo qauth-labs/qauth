@@ -11,7 +11,8 @@ import { users } from '../schema/core';
 import { userAttributes } from '../schema/identity';
 
 /** The textual form of a PostgreSQL `uuid`: an id of another shape names no account. */
-const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Factory for the `user_attributes` repository (ADR-002, #228).
@@ -20,7 +21,9 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * unique index, per the schema contract in `identity.ts` — one value per
  * attribute per source per user, refreshed in place.
  */
-export function createUserAttributesRepository(defaultDb: DbClient): UserAttributesRepository {
+export function createUserAttributesRepository(
+  defaultDb: DbClient
+): UserAttributesRepository {
   return {
     /**
      * Every attribute of the realm's account, by key and then source (#1322):
@@ -43,7 +46,9 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
         })
         .from(userAttributes)
         .innerJoin(users, eq(users.id, userAttributes.userId))
-        .where(and(eq(userAttributes.userId, userId), eq(users.realmId, realmId)))
+        .where(
+          and(eq(userAttributes.userId, userId), eq(users.realmId, realmId))
+        )
         .orderBy(asc(userAttributes.attrKey), asc(userAttributes.source));
     },
 
@@ -88,7 +93,11 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
         .insert(userAttributes)
         .values(rows)
         .onConflictDoUpdate({
-          target: [userAttributes.userId, userAttributes.source, userAttributes.attrKey],
+          target: [
+            userAttributes.userId,
+            userAttributes.source,
+            userAttributes.attrKey,
+          ],
           set: {
             attrValue: sql`excluded.attr_value`,
             verified: sql`excluded.verified`,
@@ -139,7 +148,12 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
       return invoker
         .select()
         .from(userAttributes)
-        .where(and(eq(userAttributes.userId, userId), eq(userAttributes.source, source)));
+        .where(
+          and(
+            eq(userAttributes.userId, userId),
+            eq(userAttributes.source, source)
+          )
+        );
     },
 
     /**

@@ -18,7 +18,11 @@ const ORIGIN_PATTERN = /^https?:\/\/[a-z0-9.:[\]-]+$/;
  * address of a page is the value followed by the page's path.
  */
 export function isAccountConsoleUrl(value: string): boolean {
-  if (value.length > ACCOUNT_CONSOLE_URL_MAX_LENGTH || !ORIGIN_PATTERN.test(value)) return false;
+  if (
+    value.length > ACCOUNT_CONSOLE_URL_MAX_LENGTH ||
+    !ORIGIN_PATTERN.test(value)
+  )
+    return false;
   let url: URL;
   try {
     url = new URL(value);
@@ -171,7 +175,8 @@ export const ACCOUNTS_POLICY_GROUP = {
       .string()
       .max(ACCOUNT_CONSOLE_URL_MAX_LENGTH)
       .regex(ORIGIN_PATTERN, {
-        message: 'is an origin, such as https://account.example.com, with no path',
+        message:
+          'is an origin, such as https://account.example.com, with no path',
       })
       .refine(isAccountConsoleUrl, {
         message: 'is an https origin, or an http origin on a loopback address',

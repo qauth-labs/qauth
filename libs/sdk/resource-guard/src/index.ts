@@ -33,7 +33,10 @@ export {
 } from './lib/errors.js';
 
 // The JWKS cache rule (ADR-019 Decision 9) and the `kid` deny-list (#668).
-export { JWKS_CACHE_MAX_AGE_MS, JWKS_UNKNOWN_KID_COOLDOWN_MS } from './lib/jwks-cache.js';
+export {
+  JWKS_CACHE_MAX_AGE_MS,
+  JWKS_UNKNOWN_KID_COOLDOWN_MS,
+} from './lib/jwks-cache.js';
 export { KidDenylist } from './lib/kid-denylist.js';
 
 // Security events: QAuth's key-retirement SET, pushed over RFC 8935 (#668).
@@ -78,7 +81,11 @@ export {
 } from './lib/dpop-replay-store.js';
 
 // The delegation chain of a token (RFC 8693 §4.1 `act`, #667).
-export { type ActChain, DEFAULT_MAX_ACT_DEPTH, readActChain } from './lib/act-chain.js';
+export {
+  type ActChain,
+  DEFAULT_MAX_ACT_DEPTH,
+  readActChain,
+} from './lib/act-chain.js';
 
 // Challenge construction (RFC 6750 §3.1, RFC 9449 §7.1).
 export { buildWwwAuthenticate, type ChallengeParams } from './lib/challenge.js';

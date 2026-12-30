@@ -50,7 +50,8 @@ export type UserRequiredAction = (typeof USER_REQUIRED_ACTIONS)[number];
  */
 export const USER_REQUIRED_ACTION_SOURCES = ['admin', 'user_report'] as const;
 
-export type UserRequiredActionSource = (typeof USER_REQUIRED_ACTION_SOURCES)[number];
+export type UserRequiredActionSource =
+  (typeof USER_REQUIRED_ACTION_SOURCES)[number];
 
 /**
  * The kind of actor that asked for a required action
@@ -60,7 +61,8 @@ export type UserRequiredActionSource = (typeof USER_REQUIRED_ACTION_SOURCES)[num
  */
 export const REQUIRED_ACTION_REQUESTER_TYPES = ['user', 'client'] as const;
 
-export type RequiredActionRequesterType = (typeof REQUIRED_ACTION_REQUESTER_TYPES)[number];
+export type RequiredActionRequesterType =
+  (typeof REQUIRED_ACTION_REQUESTER_TYPES)[number];
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((value) => `'${value}'`).join(', '));
@@ -98,9 +100,13 @@ export const userRequiredActions = pgTable(
     /** The user who owes the action. Must belong to `realm_id` (`user_required_actions_user_realm_fk`). */
     userId: uuid('user_id').notNull(),
     /** What the user must do. */
-    action: varchar('action', { length: 32 }).$type<UserRequiredAction>().notNull(),
+    action: varchar('action', { length: 32 })
+      .$type<UserRequiredAction>()
+      .notNull(),
     /** Who asked for it. */
-    source: varchar('source', { length: 16 }).$type<UserRequiredActionSource>().notNull(),
+    source: varchar('source', { length: 16 })
+      .$type<UserRequiredActionSource>()
+      .notNull(),
     /**
      * The kind of the admin who asked for it (#700): `user` or `client`. NULL
      * for an action no admin asked for, and for one a release before #700
@@ -117,7 +123,9 @@ export const userRequiredActions = pgTable(
      */
     requestedById: varchar('requested_by_id', { length: 255 }),
     /** When the action was first asked for, in epoch ms. */
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     foreignKey({
@@ -127,7 +135,10 @@ export const userRequiredActions = pgTable(
     }).onDelete('cascade'),
     // One row per user and action; also serves a user's lookup and the user
     // foreign key's cascade.
-    uniqueIndex('idx_user_required_actions_user_action_unique').on(t.userId, t.action),
+    uniqueIndex('idx_user_required_actions_user_action_unique').on(
+      t.userId,
+      t.action
+    ),
     // Serves the realm foreign key's cascade.
     index('idx_user_required_actions_realm_id').on(t.realmId),
     check(
@@ -147,7 +158,16 @@ export const userRequiredActions = pgTable(
   ]
 );
 
-export const userRequiredActionsRelations = relations(userRequiredActions, ({ one }) => ({
-  user: one(users, { fields: [userRequiredActions.userId], references: [users.id] }),
-  realm: one(realms, { fields: [userRequiredActions.realmId], references: [realms.id] }),
-}));
+export const userRequiredActionsRelations = relations(
+  userRequiredActions,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userRequiredActions.userId],
+      references: [users.id],
+    }),
+    realm: one(realms, {
+      fields: [userRequiredActions.realmId],
+      references: [realms.id],
+    }),
+  })
+);

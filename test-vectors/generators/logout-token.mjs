@@ -9,23 +9,43 @@
 // HMAC signatures carry no randomness, so a re-run writes the same bytes. Only
 // public keys go into the file.
 import { execFileSync } from 'node:child_process';
-import { createHash, createHmac, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  createPrivateKey,
+  createPublicKey,
+  sign,
+} from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const OUT = 'test-vectors/client/logout-token.json';
 
 /** An Ed25519 key whose 32-byte seed is SHA-256 of a label that says it is a test key. */
 function throwawayKey(label) {
-  const seed = createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
-  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]);
-  const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
-  return { privateKey, jwk: createPublicKey(privateKey).export({ format: 'jwk' }) };
+  const seed = createHash('sha256')
+    .update(`qauth test-vectors throwaway ${label}`)
+    .digest();
+  const pkcs8 = Buffer.concat([
+    Buffer.from('302e020100300506032b657004220420', 'hex'),
+    seed,
+  ]);
+  const privateKey = createPrivateKey({
+    key: pkcs8,
+    format: 'der',
+    type: 'pkcs8',
+  });
+  return {
+    privateKey,
+    jwk: createPublicKey(privateKey).export({ format: 'jwk' }),
+  };
 }
 
 const KID = 'throwaway-test-logout-token-ed25519-1';
 const signingKey = throwawayKey('logout-token ed25519 key 1');
 const otherKey = throwawayKey('logout-token ed25519 key 2');
-const JWKS = { keys: [{ ...signingKey.jwk, kid: KID, alg: 'EdDSA', use: 'sig' }] };
+const JWKS = {
+  keys: [{ ...signingKey.jwk, kid: KID, alg: 'EdDSA', use: 'sig' }],
+};
 
 const NOW = 1767225600; // 2026-01-01T00:00:00Z
 const ISSUER = 'https://as.example.com';
@@ -33,7 +53,8 @@ const CLIENT_ID = 's6BhdRkqt3';
 const ALGORITHMS = ['EdDSA'];
 const EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 
-const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const b64url = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** The claims of a good logout token; `claims` overrides or, with `undefined`, removes members. */
 function claimsWith(claims = {}) {
@@ -65,10 +86,16 @@ function logoutToken({ header = {}, claims = {}, key = signingKey } = {}) {
   let signature;
   if (fullHeader.alg === 'none') signature = '';
   else if (fullHeader.alg === 'HS256') {
-    signature = createHmac('sha256', 'qauth throwaway test logout-token hmac secret')
+    signature = createHmac(
+      'sha256',
+      'qauth throwaway test logout-token hmac secret'
+    )
       .update(input)
       .digest('base64url');
-  } else signature = sign(null, Buffer.from(input), key.privateKey).toString('base64url');
+  } else
+    signature = sign(null, Buffer.from(input), key.privateKey).toString(
+      'base64url'
+    );
   return { token: `${input}.${signature}`, payload };
 }
 
@@ -189,15 +216,30 @@ const cases = [
     'aud',
     'An audience the client does not trust, as for an ID token.'
   ),
-  invalid('iat-missing', { claims: { iat: undefined } }, 'iat', '§2.4: iat is required.'),
+  invalid(
+    'iat-missing',
+    { claims: { iat: undefined } },
+    'iat',
+    '§2.4: iat is required.'
+  ),
   invalid(
     'expired',
     { claims: { iat: NOW - 730, exp: NOW - 610 } },
     'exp',
     '§2.4: exp is required, and this one passed ten minutes before now.'
   ),
-  invalid('exp-missing', { claims: { exp: undefined } }, 'exp', '§2.4: exp is required.'),
-  invalid('jti-missing', { claims: { jti: undefined } }, 'jti', '§2.4: jti is required.'),
+  invalid(
+    'exp-missing',
+    { claims: { exp: undefined } },
+    'exp',
+    '§2.4: exp is required.'
+  ),
+  invalid(
+    'jti-missing',
+    { claims: { jti: undefined } },
+    'jti',
+    '§2.4: jti is required.'
+  ),
   invalid(
     'events-missing',
     { claims: { events: undefined } },

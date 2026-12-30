@@ -5,7 +5,11 @@ import {
   FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS,
 } from '@qauth-labs/server-config';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  FastifyRequest,
+} from 'fastify';
 import { z } from 'zod';
 
 import { REDIS_KEYS } from '../constants';
@@ -254,7 +258,8 @@ async function bindHandle(
   now: number,
   minted: string = mintAuthSessionHandle()
 ): Promise<string | null> {
-  if (!isAuthSessionHandle(minted)) throw new Error('an auth_session handle of the wrong shape');
+  if (!isAuthSessionHandle(minted))
+    throw new Error('an auth_session handle of the wrong shape');
   if (state.expiresAt <= now) return null;
   const handle = minted;
   const handleHash = authSessionHandleHash(handle);
@@ -282,17 +287,26 @@ async function bindHandle(
         state.expiresAt,
         'NX'
       )
-      .set(stateKey, JSON.stringify(authSessionStateSchema.parse(state)), 'PXAT', state.expiresAt)
+      .set(
+        stateKey,
+        JSON.stringify(authSessionStateSchema.parse(state)),
+        'PXAT',
+        state.expiresAt
+      )
       .exec()
   );
   // 256 random bits never collide; a binding already there is a fault.
-  if (bound !== 'OK') throw new Error('an auth_session handle was minted twice');
+  if (bound !== 'OK')
+    throw new Error('an auth_session handle was minted twice');
   // The record last, and only while it is there: a transaction that ended
   // before this write (a replay, a reset) keeps no state of the new handle,
   // and one that ends after it finds the new handle's state through the
   // record and deletes it. The binding stays, as the burn marker of a handle
   // that no one was given.
-  const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(state.realmId, state.transactionId);
+  const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(
+    state.realmId,
+    state.transactionId
+  );
   const live =
     mode === 'NX'
       ? await redis.set(transactionKey, record, 'PXAT', state.expiresAt, 'NX')
@@ -363,9 +377,11 @@ export async function startAuthSession(
     input.userId === undefined
       ? state
       : await attachAuthSessionUser(redis, state, input.userId, now);
-  if (started === null) throw new Error('a new auth_session transaction signs in nobody yet');
+  if (started === null)
+    throw new Error('a new auth_session transaction signs in nobody yet');
   const handle = await bindHandle(redis, started, 'NX', now, input.handle);
-  if (handle === null) throw new Error('a new auth_session transaction could not be stored');
+  if (handle === null)
+    throw new Error('a new auth_session transaction could not be stored');
   return { handle, state: started };
 }
 
@@ -411,7 +427,8 @@ export async function takeAuthSession(
   logger: Pick<FastifyBaseLogger, 'warn'>
 ): Promise<TakenAuthSession> {
   const now = input.now ?? Date.now();
-  if (!isAuthSessionHandle(input.handle)) return { taken: false, reason: 'unknown' };
+  if (!isAuthSessionHandle(input.handle))
+    return { taken: false, reason: 'unknown' };
   const handleHash = authSessionHandleHash(input.handle);
   const stateKey = REDIS_KEYS.AUTH_SESSION(input.realmId, handleHash);
 
@@ -435,13 +452,21 @@ export async function takeAuthSession(
   }
 
   /** End the transaction, and answer `reason`, or `ended` when another request ended it first. */
-  const end = async (reason: AuthSessionRejection): Promise<TakenAuthSession> => {
+  const end = async (
+    reason: AuthSessionRejection
+  ): Promise<TakenAuthSession> => {
     const ended = await endAuthSession(redis, input.realmId, transactionId);
-    return { taken: false, reason: ended || reason !== 'replay' ? reason : 'ended', transactionId };
+    return {
+      taken: false,
+      reason: ended || reason !== 'replay' ? reason : 'ended',
+      transactionId,
+    };
   };
 
   const record = parseStored(
-    await redis.get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(input.realmId, transactionId)),
+    await redis.get(
+      REDIS_KEYS.AUTH_SESSION_TRANSACTION(input.realmId, transactionId)
+    ),
     transactionRecordSchema
   );
   if (record === null) {
@@ -461,7 +486,10 @@ export async function takeAuthSession(
     state.clientId !== input.clientId ||
     state.dpopJkt !== binding.dpopJkt
   ) {
-    logger.warn({ transactionId }, 'An auth_session state could not be read; its transaction ends');
+    logger.warn(
+      { transactionId },
+      'An auth_session state could not be read; its transaction ends'
+    );
     return end('ended');
   }
   if (state.expiresAt <= now) return end('ended');
@@ -552,8 +580,16 @@ export async function attachAuthSessionUser(
  * took was the last. `false` when the transaction ended while the round was
  * in flight: the round then issues no code.
  */
-export async function completeAuthSession(redis: Redis, state: AuthSessionState): Promise<boolean> {
-  return endAuthSession(redis, state.realmId, state.transactionId, state.userId);
+export async function completeAuthSession(
+  redis: Redis,
+  state: AuthSessionState
+): Promise<boolean> {
+  return endAuthSession(
+    redis,
+    state.realmId,
+    state.transactionId,
+    state.userId
+  );
 }
 
 /**
@@ -566,14 +602,20 @@ export async function endAuthSession(
   transactionId: string,
   userId?: string
 ): Promise<boolean> {
-  const record = await redis.getdel(REDIS_KEYS.AUTH_SESSION_TRANSACTION(realmId, transactionId));
+  const record = await redis.getdel(
+    REDIS_KEYS.AUTH_SESSION_TRANSACTION(realmId, transactionId)
+  );
   if (record === null) return false;
   const parsed = parseStored(record, transactionRecordSchema);
   const owner = parsed?.userId ?? userId;
   const cleanup = redis.multi();
-  if (parsed !== null) cleanup.del(REDIS_KEYS.AUTH_SESSION(realmId, parsed.handleHash));
+  if (parsed !== null)
+    cleanup.del(REDIS_KEYS.AUTH_SESSION(realmId, parsed.handleHash));
   if (owner !== undefined) {
-    cleanup.zrem(REDIS_KEYS.AUTH_SESSION_USER_INDEX(realmId, owner), transactionId);
+    cleanup.zrem(
+      REDIS_KEYS.AUTH_SESSION_USER_INDEX(realmId, owner),
+      transactionId
+    );
   }
   assertExecuted(await cleanup.exec());
   return true;
@@ -600,7 +642,8 @@ export async function endUserAuthSessions(
   for (const transactionId of listed) {
     if (transactionId === options.except) continue;
     try {
-      if (await endAuthSession(redis, realmId, transactionId, userId)) ended += 1;
+      if (await endAuthSession(redis, realmId, transactionId, userId))
+        ended += 1;
       await redis.zrem(index, transactionId);
     } catch (error) {
       failures.push(error);
@@ -628,11 +671,16 @@ export async function endUserAuthSessions(
 const roundTransactions = new WeakMap<FastifyRequest, string>();
 
 /** Record that `request`'s round works on `transactionId`. */
-export function markAuthSessionRound(request: FastifyRequest, transactionId: string): void {
+export function markAuthSessionRound(
+  request: FastifyRequest,
+  transactionId: string
+): void {
   roundTransactions.set(request, transactionId);
 }
 
 /** The transaction `request`'s round works on, if it took a handle. */
-export function authSessionRoundOf(request: FastifyRequest | undefined): string | undefined {
+export function authSessionRoundOf(
+  request: FastifyRequest | undefined
+): string | undefined {
   return request === undefined ? undefined : roundTransactions.get(request);
 }

@@ -18,12 +18,19 @@ export default async function setup(project: TestProject): Promise<void> {
 
   // A shard that takes no suite needs no Docker and no image.
   if (suitesOfShard(process.env['QAUTH_INTEGRATION_SHARD']).length === 0) {
-    project.provide('distributedE2e', { ...context, skip: 'this shard takes no suite' });
+    project.provide('distributedE2e', {
+      ...context,
+      skip: 'this shard takes no suite',
+    });
     return;
   }
 
   const compose = await runCommand('docker', ['compose', 'version', '--short']);
-  const daemon = await runCommand('docker', ['info', '--format', '{{.ServerVersion}}']);
+  const daemon = await runCommand('docker', [
+    'info',
+    '--format',
+    '{{.ServerVersion}}',
+  ]);
   if (compose.code !== 0 || daemon.code !== 0) {
     const reason = `Docker with Compose is required: ${compose.stderr.trim() || daemon.stderr.trim()}`;
     if (onCi(process.env)) throw new Error(reason);
@@ -39,11 +46,15 @@ export default async function setup(project: TestProject): Promise<void> {
       ['apps/migration-runner/Dockerfile', images.migrationRunner],
     ] as const) {
       console.info(`distributed-e2e: building ${tag} from ${dockerfile}`);
-      const build = await runCommand('docker', ['build', '--file', dockerfile, '--tag', tag, '.'], {
-        cwd: WORKSPACE_ROOT,
-        timeoutMs: 30 * 60_000,
-        env: { DOCKER_BUILDKIT: '1' },
-      });
+      const build = await runCommand(
+        'docker',
+        ['build', '--file', dockerfile, '--tag', tag, '.'],
+        {
+          cwd: WORKSPACE_ROOT,
+          timeoutMs: 30 * 60_000,
+          env: { DOCKER_BUILDKIT: '1' },
+        }
+      );
       if (build.code !== 0) {
         throw new Error(
           `docker build of ${dockerfile} failed (${build.code}):\n${build.stderr.slice(-8_000)}`

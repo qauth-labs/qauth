@@ -1,7 +1,14 @@
-import { getEventType, parseEvent, type RegisteredEventType } from '@qauth-labs/shared-events';
+import {
+  getEventType,
+  parseEvent,
+  type RegisteredEventType,
+} from '@qauth-labs/shared-events';
 import type { FastifyRequest } from 'fastify';
 
-import type { userEventFor, UserEventOptions } from '../app/helpers/user-events';
+import type {
+  userEventFor,
+  UserEventOptions,
+} from '../app/helpers/user-events';
 
 /** The realm a checked event is built in when the test names none that is a UUID. */
 export const CHECKED_EVENT_REALM_ID = '00000000-0000-4000-8000-000000000001';

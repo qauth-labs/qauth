@@ -1,4 +1,11 @@
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,7 +23,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   type RoleDraft,
   RoleForm,
@@ -26,7 +37,11 @@ import {
 } from '../../components/roles-groups';
 import { usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadRole, type RolesDone, type RoleView } from '../../server/roles-groups';
+import {
+  loadRole,
+  type RolesDone,
+  type RoleView,
+} from '../../server/roles-groups';
 import { useConsoleView } from '../_signed-in';
 
 const role = createServerOnlyFn(loadRole);
@@ -46,7 +61,14 @@ export const Route = createFileRoute('/_signed-in/roles_/$roleId')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.realm-roles.role.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.realm-roles.role.title')
+          ),
+        },
+      ],
     };
   },
   component: RolePage,
@@ -60,24 +82,37 @@ function RolePage() {
     <ConsoleShell view={view} current="roles">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/roles')}>{t('admin.realm-roles.back')}</Link>
+          <Link href={usersHref(view, '/roles')}>
+            {t('admin.realm-roles.back')}
+          </Link>
         </p>
         {data.kind === 'shown' ? (
           <RoleScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="role-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="role-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="role-heading"
               heading={t('admin.realm-roles.not-found.heading')}
-              body={t('admin.realm-roles.not-found.body', { realm: view.selected.name })}
+              body={t('admin.realm-roles.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="role-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="role-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="role-heading">
               {t('admin.realm-roles.role.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.realm-roles.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.realm-roles.refused')}
+            />
           </section>
         )}
       </div>
@@ -94,7 +129,13 @@ interface RoleReview {
   readonly note?: string;
 }
 
-function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: ConsoleView }) {
+function RoleScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownRole;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const roleKind = useRoleKind();
@@ -153,7 +194,10 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
     setReview({
       heading: t('admin.realm-roles.update.review'),
       done: 'updated',
-      note: body['name'] === undefined ? undefined : t('admin.realm-roles.update.rename-effect'),
+      note:
+        body['name'] === undefined
+          ? undefined
+          : t('admin.realm-roles.update.rename-effect'),
       change: describedChange(
         'roles.update',
         { path, headers: { 'if-match': etag ?? '' }, body },
@@ -198,7 +242,9 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
       {moved ? (
         <Alert variant="warning">
           {t('admin.realm-roles.moved')}{' '}
-          <a href={usersHref(view, rolePath(held.id))}>{t('admin.users.moved-action')}</a>
+          <a href={usersHref(view, rolePath(held.id))}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.realm-roles.stale')}</Alert>
@@ -217,20 +263,38 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
           </ChangeReview>
         </div>
       )}
-      <section aria-labelledby="role-details-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="role-details-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="role-details-heading">
           {t('admin.realm-roles.details')}
         </Heading>
         <KeyValueList
           aria-labelledby="role-details-heading"
           items={[
-            { key: 'id', label: t('admin.realm-roles.field.id'), value: held.id, mono: true },
-            { key: 'name', label: t('admin.realm-roles.field.name'), value: held.name, mono: true },
-            { key: 'kind', label: t('admin.realm-roles.field.kind'), value: roleKind(held) },
+            {
+              key: 'id',
+              label: t('admin.realm-roles.field.id'),
+              value: held.id,
+              mono: true,
+            },
+            {
+              key: 'name',
+              label: t('admin.realm-roles.field.name'),
+              value: held.name,
+              mono: true,
+            },
+            {
+              key: 'kind',
+              label: t('admin.realm-roles.field.kind'),
+              value: roleKind(held),
+            },
             {
               key: 'description',
               label: t('admin.realm-roles.field.description'),
-              value: held.description ?? t('admin.realm-roles.description.none'),
+              value:
+                held.description ?? t('admin.realm-roles.description.none'),
             },
             {
               key: 'created',
@@ -266,7 +330,10 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
         locked={review !== null || !versioned}
         onReview={reviewUpdate}
       />
-      <section aria-labelledby="role-delete-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="role-delete-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="role-delete-heading">
           {t('admin.realm-roles.delete.heading')}
         </Heading>
@@ -284,7 +351,9 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
       </section>
       {confirming ? (
         <ConfirmDialog
-          title={t('admin.realm-roles.delete.confirm-title', { role: held.name })}
+          title={t('admin.realm-roles.delete.confirm-title', {
+            role: held.name,
+          })}
           phrase={held.name}
           confirmLabel={t('admin.realm-roles.delete.confirm')}
           onConfirm={reviewDelete}
@@ -298,12 +367,20 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function RoleDoneNotice({ done }: { readonly done: Exclude<RolesDone, 'deleted'> }) {
+function RoleDoneNotice({
+  done,
+}: {
+  readonly done: Exclude<RolesDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'created':
-      return <ChangeOutcome>{t('admin.realm-roles.done.created')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.realm-roles.done.created')}</ChangeOutcome>
+      );
     case 'updated':
-      return <ChangeOutcome>{t('admin.realm-roles.done.updated')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.realm-roles.done.updated')}</ChangeOutcome>
+      );
   }
 }

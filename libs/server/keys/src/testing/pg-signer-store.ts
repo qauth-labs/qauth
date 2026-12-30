@@ -34,7 +34,10 @@ export function createPgSignerStore(pool: Pool): PgSignerStore {
   const queries: string[] = [];
   const upstreamClients = new Map<string, UpstreamClientRecord>();
 
-  async function query<R extends object>(text: string, values: unknown[]): Promise<R[]> {
+  async function query<R extends object>(
+    text: string,
+    values: unknown[]
+  ): Promise<R[]> {
     queries.push(text);
     return (await pool.query<R>(text, values)).rows;
   }

@@ -58,7 +58,8 @@ export const AUTH_METHOD_PLUGIN_MANIFEST_FILE = 'qauth-plugin.json';
  *
  * @experimental
  */
-export const AUTH_METHOD_PLUGIN_MANIFEST_FORMAT = 'qauth-plugin-manifest/1-rc.0';
+export const AUTH_METHOD_PLUGIN_MANIFEST_FORMAT =
+  'qauth-plugin-manifest/1-rc.0';
 
 /**
  * How a plugin's method is built (#671):
@@ -157,15 +158,22 @@ export function authMethodPluginManifest(
   const problems = isPreset
     ? upstreamOidcPresetProblems(exportedPreset)
     : authMethodProblems(exportedMethod);
-  if (problems.length > 0) throw new AuthMethodContractError('The plugin', problems);
+  if (problems.length > 0)
+    throw new AuthMethodContractError('The plugin', problems);
 
-  const described = (exportedPreset ?? exportedMethod) as AuthMethod | UpstreamOidcPreset;
-  const { id, type, display, configSchema, secretDestinationMembers } = described;
+  const described = (exportedPreset ?? exportedMethod) as
+    | AuthMethod
+    | UpstreamOidcPreset;
+  const { id, type, display, configSchema, secretDestinationMembers } =
+    described;
   const clientAssertions = isPreset
     ? (exportedPreset as UpstreamOidcPreset).clientAssertions
     : undefined;
   // First: it says which part of the schema has no JSON Schema form.
-  const secretPaths = authMethodSecretPaths({ type, configSchema } as AuthMethod);
+  const secretPaths = authMethodSecretPaths({
+    type,
+    configSchema,
+  } as AuthMethod);
   // Zod writes a pattern's source alone.
   const flagged = new Set<string>();
   // As the file will hold it, whatever the metadata of the schema holds.
@@ -198,19 +206,27 @@ export function authMethodPluginManifest(
     ),
   ];
   if (manifestProblems.length > 0) {
-    throw new AuthMethodContractError(`The manifest of ${type}`, manifestProblems);
+    throw new AuthMethodContractError(
+      `The manifest of ${type}`,
+      manifestProblems
+    );
   }
   return manifest;
 }
 
 /** The regular expressions `schema` itself holds a string to. */
 function patternsOf(schema: unknown): RegExp[] {
-  type Def = { readonly pattern?: unknown; readonly checks?: readonly unknown[] };
-  const def = (value: unknown) => (value as { _zod?: { def?: Def } } | undefined)?._zod?.def;
+  type Def = {
+    readonly pattern?: unknown;
+    readonly checks?: readonly unknown[];
+  };
+  const def = (value: unknown) =>
+    (value as { _zod?: { def?: Def } } | undefined)?._zod?.def;
   const own = def(schema);
-  return [own?.pattern, ...(own?.checks ?? []).map((check) => def(check)?.pattern)].filter(
-    (pattern) => pattern instanceof RegExp
-  );
+  return [
+    own?.pattern,
+    ...(own?.checks ?? []).map((check) => def(check)?.pattern),
+  ].filter((pattern) => pattern instanceof RegExp);
 }
 
 /**
@@ -232,7 +248,8 @@ export function authMethodPluginManifestProblems(value: unknown): string[] {
   const problems = Object.keys(manifest)
     .filter((name) => !MANIFEST_MEMBERS.has(name))
     .map(
-      (name) => `it holds ${JSON.stringify(name.slice(0, 64))}, which is no member of a manifest`
+      (name) =>
+        `it holds ${JSON.stringify(name.slice(0, 64))}, which is no member of a manifest`
     );
   problems.push(...contractProblems(manifest['contract']));
   const kind = manifest['kind'];
@@ -263,11 +280,14 @@ export function authMethodPluginManifestProblems(value: unknown): string[] {
   ];
   problems.push(...memberListProblems);
   if (clientAssertions !== undefined && kind !== 'upstream-oidc-preset') {
-    problems.push('clientAssertions is taken only with kind upstream-oidc-preset');
+    problems.push(
+      'clientAssertions is taken only with kind upstream-oidc-preset'
+    );
   }
   const schemaProblems = configJsonSchemaProblems(manifest['configSchema']);
   problems.push(...schemaProblems);
-  if (!isPathList || memberListProblems.length > 0 || schemaProblems.length > 0) return problems;
+  if (!isPathList || memberListProblems.length > 0 || schemaProblems.length > 0)
+    return problems;
 
   problems.push(
     ...memberProblems(
@@ -295,17 +315,23 @@ function memberProblems(
   for (const path of found.secretMembers) {
     // The one mistake that would store a secret in the clear.
     if (!secrets.has(path)) {
-      problems.push(`configSchema marks ${path} writeOnly, and secretPaths does not list it`);
+      problems.push(
+        `configSchema marks ${path} writeOnly, and secretPaths does not list it`
+      );
     }
   }
   for (const path of secretPaths) {
     if (!strings.has(path)) {
-      problems.push(`secretPaths lists ${path}, which is no string member of configSchema`);
+      problems.push(
+        `secretPaths lists ${path}, which is no string member of configSchema`
+      );
     }
   }
   for (const path of destinationMembers) {
     if (!members.has(path)) {
-      problems.push(`secretDestinationMembers lists ${path}, which is no member of configSchema`);
+      problems.push(
+        `secretDestinationMembers lists ${path}, which is no member of configSchema`
+      );
     }
   }
   clientAssertions.forEach((entry, index) => {
@@ -321,9 +347,13 @@ function memberProblems(
     }
     for (const [path, wanted] of Object.entries(entry.when ?? {})) {
       if (!members.has(path)) {
-        problems.push(`${at}.when names ${path}, which is no member of configSchema`);
+        problems.push(
+          `${at}.when names ${path}, which is no member of configSchema`
+        );
       } else if (secrets.has(path) && wanted !== null) {
-        problems.push(`${at}.when may give the secret member ${path} only null`);
+        problems.push(
+          `${at}.when may give the secret member ${path} only null`
+        );
       }
     }
   });

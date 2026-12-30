@@ -29,7 +29,10 @@ export interface MigrationEntry {
  * program and passes that folder instead. The auth server applies no
  * migration and reads {@link QAUTH_MIGRATIONS}.
  */
-export const QAUTH_MIGRATIONS_FOLDER = path.resolve(__dirname, '../../../drizzle');
+export const QAUTH_MIGRATIONS_FOLDER = path.resolve(
+  __dirname,
+  '../../../drizzle'
+);
 
 /** A migrations folder whose journal cannot be read. */
 export class MigrationJournalError extends Error {
@@ -54,9 +57,12 @@ export function readMigrationJournal(
     read = JSON.parse(readFileSync(journalPath, 'utf8'));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new MigrationJournalError(`Cannot read the migration journal ${journalPath}: ${reason}`, {
-      cause: error,
-    });
+    throw new MigrationJournalError(
+      `Cannot read the migration journal ${journalPath}: ${reason}`,
+      {
+        cause: error,
+      }
+    );
   }
   return journalEntries(read, journalPath);
 }
@@ -65,7 +71,9 @@ export function readMigrationJournal(
 function journalEntries(read: unknown, journalPath: string): MigrationEntry[] {
   const entries = (read as { entries?: unknown } | null)?.entries;
   if (!Array.isArray(entries)) {
-    throw new MigrationJournalError(`The migration journal ${journalPath} has no entries list`);
+    throw new MigrationJournalError(
+      `The migration journal ${journalPath} has no entries list`
+    );
   }
   return entries.map((entry: unknown, index) => {
     const { tag, when } = (entry ?? {}) as { tag?: unknown; when?: unknown };

@@ -1,4 +1,7 @@
-import { SERVICE_ROLE_NAMES, type ServiceRole } from '@qauth-labs/server-config';
+import {
+  SERVICE_ROLE_NAMES,
+  type ServiceRole,
+} from '@qauth-labs/server-config';
 import type { FastifyBaseLogger } from 'fastify';
 
 /**
@@ -131,7 +134,10 @@ export function jitterWindowMs(intervalMs: number): number {
  *   the boot.
  */
 export function defineJob(spec: JobSpec): JobDefinition {
-  if (spec.name.length > JOB_NAME_MAX_LENGTH || !JOB_NAME_PATTERN.test(spec.name)) {
+  if (
+    spec.name.length > JOB_NAME_MAX_LENGTH ||
+    !JOB_NAME_PATTERN.test(spec.name)
+  ) {
     throw new Error(
       `Job name "${spec.name}" must be kebab-case and at most ${JOB_NAME_MAX_LENGTH} characters`
     );
@@ -148,9 +154,16 @@ export function defineJob(spec: JobSpec): JobDefinition {
       `Job "${spec.name}" needs an interval of ${MIN_JOB_INTERVAL_MS} to ${MAX_JOB_INTERVAL_MS} ms`
     );
   }
-  const timeoutMs = spec.timeoutMs ?? Math.min(spec.intervalMs, DEFAULT_JOB_TIMEOUT_MS);
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > spec.intervalMs) {
-    throw new Error(`Job "${spec.name}" needs a time limit above 0 and at most its interval`);
+  const timeoutMs =
+    spec.timeoutMs ?? Math.min(spec.intervalMs, DEFAULT_JOB_TIMEOUT_MS);
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs <= 0 ||
+    timeoutMs > spec.intervalMs
+  ) {
+    throw new Error(
+      `Job "${spec.name}" needs a time limit above 0 and at most its interval`
+    );
   }
   return Object.freeze({
     name: spec.name,
@@ -299,12 +312,16 @@ export class JobRunner {
   constructor(options: JobRunnerOptions) {
     const names = new Set<string>();
     for (const job of options.jobs) {
-      if (names.has(job.name)) throw new Error(`Job "${job.name}" is defined twice`);
+      if (names.has(job.name))
+        throw new Error(`Job "${job.name}" is defined twice`);
       names.add(job.name);
     }
-    const shutdownTimeoutMs = options.shutdownTimeoutMs ?? JOB_SHUTDOWN_TIMEOUT_MS;
+    const shutdownTimeoutMs =
+      options.shutdownTimeoutMs ?? JOB_SHUTDOWN_TIMEOUT_MS;
     if (!Number.isSafeInteger(shutdownTimeoutMs) || shutdownTimeoutMs < 0) {
-      throw new Error('The job shutdown limit must be a whole number of milliseconds');
+      throw new Error(
+        'The job shutdown limit must be a whole number of milliseconds'
+      );
     }
 
     const roles = new Set<ServiceRole>(options.roles);
@@ -324,7 +341,8 @@ export class JobRunner {
    * @throws When called twice, or after {@link stop}.
    */
   start(): void {
-    if (this.state !== 'created') throw new Error('The job runner can be started once');
+    if (this.state !== 'created')
+      throw new Error('The job runner can be started once');
     this.state = 'running';
     for (const job of this.active) this.schedule(job);
     this.log.info({ jobs: this.activeJobNames }, 'job runner started');
@@ -347,9 +365,15 @@ export class JobRunner {
     this.timers.clear();
     this.shutdown.abort();
 
-    if (this.busy.size > 0 && !(await this.allSettledWithin(this.shutdownTimeoutMs))) {
+    if (
+      this.busy.size > 0 &&
+      !(await this.allSettledWithin(this.shutdownTimeoutMs))
+    ) {
       this.log.warn(
-        { jobs: [...this.busy.keys()], shutdownTimeoutMs: this.shutdownTimeoutMs },
+        {
+          jobs: [...this.busy.keys()],
+          shutdownTimeoutMs: this.shutdownTimeoutMs,
+        },
         'jobs still running at the shutdown limit; releasing their locks'
       );
       this.abandon.abort();
@@ -380,8 +404,12 @@ export class JobRunner {
     if (previousSlotStart !== undefined) {
       slotStart = Math.max(slotStart, previousSlotStart + job.intervalMs);
     }
-    const wakeAt = slotStart + Math.floor(this.random() * jitterWindowMs(job.intervalMs));
-    const timer = this.clock.setTimeout(() => this.wake(job, slotStart), wakeAt - now);
+    const wakeAt =
+      slotStart + Math.floor(this.random() * jitterWindowMs(job.intervalMs));
+    const timer = this.clock.setTimeout(
+      () => this.wake(job, slotStart),
+      wakeAt - now
+    );
     this.timers.set(job.name, timer);
   }
 
@@ -399,7 +427,10 @@ export class JobRunner {
     }
     const attempt = this.attempt(job, slotStart)
       .catch((error: unknown) => {
-        this.log.error({ err: error, job: job.name }, 'job attempt failed unexpectedly');
+        this.log.error(
+          { err: error, job: job.name },
+          'job attempt failed unexpectedly'
+        );
       })
       .finally(() => {
         this.busy.delete(job.name);
@@ -415,7 +446,10 @@ export class JobRunner {
     try {
       lease = await this.lock.tryAcquire(job.name);
     } catch (error) {
-      log.error({ err: error }, 'job lock could not be taken; the run waits for the next interval');
+      log.error(
+        { err: error },
+        'job lock could not be taken; the run waits for the next interval'
+      );
       this.count(job, 'failure');
       return;
     }
@@ -434,7 +468,9 @@ export class JobRunner {
         // timer fired late or the lock took long to take, would run the slot
         // a second time. It leaves the slot to the next interval instead.
         if (this.clock.now() >= holdUntil) {
-          log.warn('job run skipped: the lock was taken after its slot had closed');
+          log.warn(
+            'job run skipped: the lock was taken after its slot had closed'
+          );
           return;
         }
         ({ settled } = await this.execute(job, held, log));
@@ -470,7 +506,9 @@ export class JobRunner {
     log.info('job run started');
 
     const settled = Promise.resolve()
-      .then(() => job.run({ signal: controller.signal, now: () => this.clock.now(), log }))
+      .then(() =>
+        job.run({ signal: controller.signal, now: () => this.clock.now(), log })
+      )
       .then(
         (): RunOutcome => ({ kind: 'success' }),
         (error: unknown): RunOutcome => ({ kind: 'failure', error })
@@ -479,11 +517,16 @@ export class JobRunner {
     let limit: unknown;
     const removals: Array<() => void> = [];
     const stopped = new Promise<RunOutcome>((resolve) => {
-      limit = this.clock.setTimeout(() => resolve({ kind: 'timeout' }), job.timeoutMs);
+      limit = this.clock.setTimeout(
+        () => resolve({ kind: 'timeout' }),
+        job.timeoutMs
+      );
       removals.push(
         onAbort(lease.lost, () => resolve({ kind: 'lock_lost' })),
         onAbort(this.abandon.signal, () => resolve({ kind: 'abandoned' })),
-        onAbort(this.shutdown.signal, () => controller.abort(new JobStoppedError('shutdown')))
+        onAbort(this.shutdown.signal, () =>
+          controller.abort(new JobStoppedError('shutdown'))
+        )
       );
     });
 
@@ -499,7 +542,10 @@ export class JobRunner {
         break;
       case 'failure':
         if (this.shutdown.signal.aborted) {
-          log.warn({ err: outcome.error, durationMs }, 'job run ended at shutdown');
+          log.warn(
+            { err: outcome.error, durationMs },
+            'job run ended at shutdown'
+          );
         } else {
           log.error({ err: outcome.error, durationMs }, 'job run failed');
           this.count(job, 'failure');
@@ -515,11 +561,17 @@ export class JobRunner {
         break;
       case 'lock_lost':
         controller.abort(new JobStoppedError('lock_lost'));
-        log.error({ durationMs }, 'job lock was lost during the run; the run was stopped');
+        log.error(
+          { durationMs },
+          'job lock was lost during the run; the run was stopped'
+        );
         this.count(job, 'failure');
         break;
       case 'abandoned':
-        log.warn({ durationMs }, 'job run outlasted the shutdown limit and was given up on');
+        log.warn(
+          { durationMs },
+          'job run outlasted the shutdown limit and was given up on'
+        );
         break;
     }
 
@@ -529,7 +581,8 @@ export class JobRunner {
   /** Keep the lock until `until`, unless it is lost or the server shuts down first. */
   private async hold(lease: JobLease, until: number): Promise<void> {
     const remaining = until - this.clock.now();
-    if (remaining <= 0 || lease.lost.aborted || this.shutdown.signal.aborted) return;
+    if (remaining <= 0 || lease.lost.aborted || this.shutdown.signal.aborted)
+      return;
     await new Promise<void>((resolve) => {
       const removals: Array<() => void> = [];
       const timer = this.clock.setTimeout(done, remaining);

@@ -37,7 +37,10 @@ import { z } from 'zod';
  * warning ({@link signingModeWarnings}): they no longer hold a realm on
  * Ed25519.
  */
-function resolveMlDsaSeed(directValue?: string, filePath?: string): string | undefined {
+function resolveMlDsaSeed(
+  directValue?: string,
+  filePath?: string
+): string | undefined {
   if (filePath) {
     const fromFile = readFileSync(filePath, 'utf-8').trim();
     if (fromFile.length > 0) return fromFile;
@@ -165,10 +168,13 @@ export const LEGACY_SIGNING_ALGORITHM_MODES = {
 } as const satisfies Record<string, SigningAlgorithmMode>;
 
 /** A value of `SIGNING_ALGORITHM_MODE` from before #1195. See {@link LEGACY_SIGNING_ALGORITHM_MODES}. */
-export type LegacySigningAlgorithmMode = keyof typeof LEGACY_SIGNING_ALGORITHM_MODES;
+export type LegacySigningAlgorithmMode =
+  keyof typeof LEGACY_SIGNING_ALGORITHM_MODES;
 
 /** Every value `SIGNING_ALGORITHM_MODE` takes: a mode, or a value from before #1195. */
-export type SigningAlgorithmModeValue = SigningAlgorithmMode | LegacySigningAlgorithmMode;
+export type SigningAlgorithmModeValue =
+  | SigningAlgorithmMode
+  | LegacySigningAlgorithmMode;
 
 /**
  * The default of `SIGNING_ALGORITHM_MODE` while hybrid signing is on, as it is
@@ -211,8 +217,13 @@ export const MAX_PQC_HBS_SIGNING_THREADS = 256;
  * The default of `PQC_HBS_SIGNING_THREADS` (#1248): the host's available
  * parallelism minus one, for the event loop, and at least one.
  */
-export function defaultPqcHbsSigningThreads(parallelism: number = availableParallelism()): number {
-  return Math.min(MAX_PQC_HBS_SIGNING_THREADS, Math.max(1, Math.floor(parallelism) - 1));
+export function defaultPqcHbsSigningThreads(
+  parallelism: number = availableParallelism()
+): number {
+  return Math.min(
+    MAX_PQC_HBS_SIGNING_THREADS,
+    Math.max(1, Math.floor(parallelism) - 1)
+  );
 }
 
 const SIGNING_ALGORITHM_MODE_VALUES = [
@@ -332,7 +343,8 @@ export const cryptoEnvSchema = z
         : modeOf(configuredSigningAlgorithmMode);
     // Ordered: the algorithms the mode names come first among their kind
     // (SIGNING_ALGORITHM_MODES).
-    const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] = SIGNING_ALGORITHM_MODES[mode];
+    const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
+      SIGNING_ALGORITHM_MODES[mode];
     return {
       SIGNING_ALGORITHM_MODE: mode,
       HYBRID_SIGNING_ENABLED: data.HYBRID_SIGNING_ENABLED,
@@ -348,7 +360,8 @@ export const cryptoEnvSchema = z
       ),
       JWT_MLDSA_KID: data.JWT_MLDSA_KID,
       ML_DSA_BACKEND: data.ML_DSA_BACKEND,
-      PQC_HBS_SIGNING_THREADS: data.PQC_HBS_SIGNING_THREADS ?? defaultPqcHbsSigningThreads(),
+      PQC_HBS_SIGNING_THREADS:
+        data.PQC_HBS_SIGNING_THREADS ?? defaultPqcHbsSigningThreads(),
       enabledSignatureAlgorithms,
     };
   });
@@ -363,10 +376,12 @@ export interface SigningModeWarning {
 }
 
 /** Where ADR-005's 2026-12-05 amendment (P-384 and ML-DSA-87) is read. */
-const ADR_005_URL = 'https://docs.qauth.dev/reference/records/adr/005-pqc-hybrid-signing/';
+const ADR_005_URL =
+  'https://docs.qauth.dev/reference/records/adr/005-pqc-hybrid-signing/';
 
 /** Where ADR-022's 2026-12-05 amendment (the hash-based signature) is read. */
-const ADR_022_URL = 'https://docs.qauth.dev/reference/records/adr/022-pqc-signature-delivery/';
+const ADR_022_URL =
+  'https://docs.qauth.dev/reference/records/adr/022-pqc-signature-delivery/';
 
 /**
  * The warnings the boot logs about the signing settings (#1195), one per
@@ -377,19 +392,25 @@ const ADR_022_URL = 'https://docs.qauth.dev/reference/records/adr/022-pqc-signat
  *   2026-12-05 amendment);
  * - with hybrid signing on, a mode without `+slh-dsa-sha2-128f`: the
  *   operator's explicit choice to sign hybrid tokens without the hash-based
- *   signature (ADR-022, the 2026-12-05 amendment).
+ *   signature (ADR-022, the 2026-12-05 amendment). It holds for a realm whose
+ *   set has no SLH-DSA key; a rotation keeps the key of a set that has one.
  *
  * Takes the parsed environment.
  */
 export function signingModeWarnings(
   env: Pick<
     CryptoEnv,
-    'SIGNING_ALGORITHM_MODE' | 'HYBRID_SIGNING_ENABLED' | 'configuredSigningAlgorithmMode'
+    | 'SIGNING_ALGORITHM_MODE'
+    | 'HYBRID_SIGNING_ENABLED'
+    | 'configuredSigningAlgorithmMode'
   >
 ): SigningModeWarning[] {
   const warnings: SigningModeWarning[] = [];
   const configured = env.configuredSigningAlgorithmMode;
-  if (configured !== undefined && Object.hasOwn(LEGACY_SIGNING_ALGORITHM_MODES, configured)) {
+  if (
+    configured !== undefined &&
+    Object.hasOwn(LEGACY_SIGNING_ALGORITHM_MODES, configured)
+  ) {
     warnings.push({
       variable: 'SIGNING_ALGORITHM_MODE',
       message: `SIGNING_ALGORITHM_MODE=${configured} is a value of before 0.2.11, read as '${env.SIGNING_ALGORITHM_MODE}': QAuth no longer keeps a realm on Ed25519, so a realm whose token key is Ed25519 moves to a new ${env.HYBRID_SIGNING_ENABLED ? 'P-384 hybrid key set' : 'P-384 key'}, published ahead for the pre-publication window and then switched to. Set SIGNING_ALGORITHM_MODE to '${env.SIGNING_ALGORITHM_MODE}', or remove it to take the default. See ${ADR_005_URL} (the 2026-12-05 amendment).`,
@@ -398,11 +419,13 @@ export function signingModeWarnings(
   if (
     env.HYBRID_SIGNING_ENABLED &&
     namesMlDsaSet(env.SIGNING_ALGORITHM_MODE) &&
-    !(HASH_BASED_SIGNING_ALGORITHM_MODES as readonly string[]).includes(env.SIGNING_ALGORITHM_MODE)
+    !(HASH_BASED_SIGNING_ALGORITHM_MODES as readonly string[]).includes(
+      env.SIGNING_ALGORITHM_MODE
+    )
   ) {
     warnings.push({
       variable: 'SIGNING_ALGORITHM_MODE',
-      message: `SIGNING_ALGORITHM_MODE=${env.SIGNING_ALGORITHM_MODE} names no hash-based set: a realm's new hybrid key sets get no SLH-DSA-SHA2-128f key, so their tokens carry no hash-based signature beside the ML-DSA one and rest on lattices and a classical curve alone. Use '${env.SIGNING_ALGORITHM_MODE}+slh-dsa-sha2-128f', or remove SIGNING_ALGORITHM_MODE to take the default '${DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE}'. See ${ADR_022_URL} (the 2026-12-05 amendment).`,
+      message: `SIGNING_ALGORITHM_MODE=${env.SIGNING_ALGORITHM_MODE} names no hash-based set: the new hybrid key sets of a realm that has no SLH-DSA-SHA2-128f key get none, so their tokens carry no hash-based signature beside the ML-DSA one and rest on lattices and a classical curve alone. A realm whose set has one keeps it through every rotation the server makes. Use '${env.SIGNING_ALGORITHM_MODE}+slh-dsa-sha2-128f', or remove SIGNING_ALGORITHM_MODE to take the default '${DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE}'. See ${ADR_022_URL} (the 2026-12-05 amendment).`,
     });
   }
   return warnings;

@@ -8,7 +8,10 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import { RESERVED_OPERATIONS } from './admin-operations-reserved';
-import { eventActorOf, recordHostSecurityOperation } from './host-security-record';
+import {
+  eventActorOf,
+  recordHostSecurityOperation,
+} from './host-security-record';
 
 export { eventActorOf };
 
@@ -56,7 +59,9 @@ type DbTransaction = Parameters<AdminAuditLog['appendAdminAudit']>[0];
  * transaction, as the key store runs every one in `db.transaction`.
  */
 type DbClient = NonNullable<
-  Parameters<Repositories['refreshTokens']['revokeFamiliesOfRealmActiveSince']>[3]
+  Parameters<
+    Repositories['refreshTokens']['revokeFamiliesOfRealmActiveSince']
+  >[3]
 >;
 
 type SessionService = FastifyInstance['sessionService'];
@@ -67,12 +72,17 @@ type FamiliesRevocation = Awaited<
 >;
 
 /** What the browser sessions' sweep did. */
-type SessionsRevocation = Awaited<ReturnType<SessionService['revokeAllForRealm']>>;
+type SessionsRevocation = Awaited<
+  ReturnType<SessionService['revokeAllForRealm']>
+>;
 
 /** The effects of `keys.retire`, as the reserved operation ids name them. */
 export const KEY_RETIRE_EFFECTS = (() => {
-  const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === KEY_RETIRE_OPERATION);
-  if (reserved === undefined) throw new Error(`'${KEY_RETIRE_OPERATION}' is not reserved`);
+  const reserved = RESERVED_OPERATIONS.find(
+    (entry) => entry.id === KEY_RETIRE_OPERATION
+  );
+  if (reserved === undefined)
+    throw new Error(`'${KEY_RETIRE_OPERATION}' is not reserved`);
   return reserved.effects;
 })();
 
@@ -80,7 +90,8 @@ export const KEY_RETIRE_EFFECTS = (() => {
 export const KEY_RETIRED_REASON = 'key_retired';
 
 /** The event type an emergency retirement records, once per retired `kid`. */
-export const KEY_EMERGENCY_RETIRED_EVENT = 'urn:qauth:event:key.emergency_retired:v1-rc.0' as const;
+export const KEY_EMERGENCY_RETIRED_EVENT =
+  'urn:qauth:event:key.emergency_retired:v1-rc.0' as const;
 
 /** What a retirement reads and writes. */
 export interface KeyRetirementDependencies {
@@ -89,8 +100,13 @@ export interface KeyRetirementDependencies {
    * signer node, `retireKey` of the signer's wiring for the break-glass
    * command.
    */
-  readonly retire: (input: RetireNowInput<DbClient>) => Promise<KeyRetirementRecord>;
-  readonly refreshTokens: Pick<Repositories['refreshTokens'], 'revokeFamiliesOfRealmActiveSince'>;
+  readonly retire: (
+    input: RetireNowInput<DbClient>
+  ) => Promise<KeyRetirementRecord>;
+  readonly refreshTokens: Pick<
+    Repositories['refreshTokens'],
+    'revokeFamiliesOfRealmActiveSince'
+  >;
   readonly events: Pick<Repositories['events'], 'emit'>;
   readonly adminAuditLog: Pick<AdminAuditLog, 'appendAdminAudit'>;
   readonly sessions: Pick<SessionService, 'revokeAllForRealm'>;
@@ -141,7 +157,9 @@ export function emergencyRetiredEvent(
  * @throws TypeError for a requester that is not the break-glass operator:
  *   the admin API records its own operations
  */
-export function keyRetirementAuditEntry(record: KeyRetirementRecord): AdminAuditEntry {
+export function keyRetirementAuditEntry(
+  record: KeyRetirementRecord
+): AdminAuditEntry {
   const { actor } = record;
   if (actor.kind !== 'break_glass') {
     throw new TypeError('Only a break-glass retirement is recorded here');
@@ -207,8 +225,12 @@ export interface KeyRetirementRepeat {
 }
 
 /** The admin audit row of a run again: the operation, its actor, the key compromised before and after. */
-export function keyRetirementRepeatAuditEntry(repeat: KeyRetirementRepeat): AdminAuditEntry {
-  const keys = [{ kid: repeat.kid, algorithm: repeat.algorithm, status: 'compromised' }];
+export function keyRetirementRepeatAuditEntry(
+  repeat: KeyRetirementRepeat
+): AdminAuditEntry {
+  const keys = [
+    { kid: repeat.kid, algorithm: repeat.algorithm, status: 'compromised' },
+  ];
   return {
     realmId: repeat.realmId,
     actorKind: 'break_glass_operator',
@@ -234,7 +256,9 @@ export function keyRetirementRepeatAuditEntry(repeat: KeyRetirementRepeat): Admi
  */
 export async function recordKeyRetirementRepeat(
   deps: {
-    readonly transaction: <T>(run: (tx: DbTransaction) => Promise<T>) => Promise<T>;
+    readonly transaction: <T>(
+      run: (tx: DbTransaction) => Promise<T>
+    ) => Promise<T>;
     readonly events: Pick<Repositories['events'], 'emit'>;
     readonly adminAuditLog: Pick<AdminAuditLog, 'appendAdminAudit'>;
   },
@@ -286,7 +310,9 @@ export async function retireKeyNow(
       // The announcement and the record, through the path every host run
       // takes (`./host-security-record.ts`).
       await recordHostSecurityOperation(deps, tx, {
-        events: retired.retired.map((key) => emergencyRetiredEvent(retired, key.kid)),
+        events: retired.retired.map((key) =>
+          emergencyRetiredEvent(retired, key.kid)
+        ),
         audit: keyRetirementAuditEntry(retired),
       });
     },

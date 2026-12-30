@@ -20,7 +20,10 @@ const LAST_USED_RESOLUTION_MS = 60_000;
 
 /** The secrets of the client row `clientId` names in `realmId`. */
 function secretsOf(realmId: string, clientId: string) {
-  return and(eq(oauthClientSecrets.realmId, realmId), eq(oauthClientSecrets.clientId, clientId));
+  return and(
+    eq(oauthClientSecrets.realmId, realmId),
+    eq(oauthClientSecrets.clientId, clientId)
+  );
 }
 
 /**
@@ -39,7 +42,9 @@ async function pointColumnAt(
   await tx
     .update(oauthClients)
     .set({ clientSecretHash: secretHash })
-    .where(and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, clientId)));
+    .where(
+      and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, clientId))
+    );
 }
 
 /**
@@ -92,13 +97,18 @@ export function createOAuthClientSecretsRepository(
                 )
           )
         )
-        .orderBy(desc(oauthClientSecrets.createdAt), desc(oauthClientSecrets.id))
+        .orderBy(
+          desc(oauthClientSecrets.createdAt),
+          desc(oauthClientSecrets.id)
+        )
         .limit(page.limit);
     },
 
     async add(data: NewOAuthClientSecret, tx: DbTransaction) {
       const held = await listByClient(data.realmId, data.clientId, tx);
-      const slot = SLOTS.find((candidate) => !held.some((secret) => secret.slot === candidate));
+      const slot = SLOTS.find(
+        (candidate) => !held.some((secret) => secret.slot === candidate)
+      );
       if (slot === undefined) return undefined;
       let secret: OAuthClientSecret | undefined;
       try {
@@ -137,7 +147,8 @@ export function createOAuthClientSecretsRepository(
       tx: DbTransaction
     ): Promise<ClientSecretRetirement> {
       const held = await listByClient(realmId, clientId, tx);
-      if (!held.some((secret) => secret.id === secretId)) return { outcome: 'not_found' };
+      if (!held.some((secret) => secret.id === secretId))
+        return { outcome: 'not_found' };
       const kept = held.find((secret) => secret.id !== secretId);
       if (kept === undefined) return { outcome: 'last' };
       // Point the column at a secret that stays, first: the trigger then finds
@@ -146,7 +157,9 @@ export function createOAuthClientSecretsRepository(
       await pointColumnAt(tx, realmId, clientId, kept.secretHash);
       const [retired] = await tx
         .delete(oauthClientSecrets)
-        .where(and(secretsOf(realmId, clientId), eq(oauthClientSecrets.id, secretId)))
+        .where(
+          and(secretsOf(realmId, clientId), eq(oauthClientSecrets.id, secretId))
+        )
         .returning();
       if (retired === undefined) return { outcome: 'not_found' };
       return { outcome: 'retired', secret: retired };
@@ -162,7 +175,10 @@ export function createOAuthClientSecretsRepository(
             eq(oauthClientSecrets.id, id),
             or(
               isNull(oauthClientSecrets.lastUsedAt),
-              lt(oauthClientSecrets.lastUsedAt, now - LAST_USED_RESOLUTION_MS + 1)
+              lt(
+                oauthClientSecrets.lastUsedAt,
+                now - LAST_USED_RESOLUTION_MS + 1
+              )
             )
           )
         );

@@ -8,7 +8,9 @@
  */
 
 /** True iff the resolved client originated from a CIMD metadata document. */
-export function isCimdClient(client: { metadata: Record<string, unknown> | null }): boolean {
+export function isCimdClient(client: {
+  metadata: Record<string, unknown> | null;
+}): boolean {
   return client.metadata?.['registrationType'] === 'cimd';
 }
 
@@ -26,6 +28,8 @@ export function isCimdClient(client: { metadata: Record<string, unknown> | null 
  * must still verify rather than trust, and the escalation risk is a client
  * *omitting* the flag, which this accessor treats as non-agent.
  */
-export function isAgentClient(client: { isAgent?: boolean } | null | undefined): boolean {
+export function isAgentClient(
+  client: { isAgent?: boolean } | null | undefined
+): boolean {
   return client?.isAgent === true;
 }

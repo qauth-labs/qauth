@@ -55,7 +55,9 @@ export const ACCOUNT_UNAVAILABLE = 'account_unavailable';
  * `identifier` alternative, which the user switch answers. With `error`, the
  * step shown again after a choice that named no usable account.
  */
-export function accountChooserStep(error?: typeof ACCOUNT_UNAVAILABLE): InteractionStep {
+export function accountChooserStep(
+  error?: typeof ACCOUNT_UNAVAILABLE
+): InteractionStep {
   return {
     name: SELECT_ACCOUNT_STEP,
     params: {},
@@ -95,8 +97,13 @@ export function accountReference(key: string, sid: string): string {
  * Whether `presented` is the reference of the session `sid` under `key`,
  * compared timing-safely. Anything that is not a well-formed reference is not.
  */
-export function namesSession(key: string, sid: string, presented: unknown): boolean {
-  if (typeof presented !== 'string' || !REFERENCE_PATTERN.test(presented)) return false;
+export function namesSession(
+  key: string,
+  sid: string,
+  presented: unknown
+): boolean {
+  if (typeof presented !== 'string' || !REFERENCE_PATTERN.test(presented))
+    return false;
   const expected = Buffer.from(accountReference(key, sid), 'base64url');
   const actual = Buffer.from(presented, 'base64url');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
@@ -115,15 +122,19 @@ async function shownLabel(
   fastify: FastifyInstance,
   session: BrowserSession
 ): Promise<string | undefined> {
-  const side = await readSessionSideRecord(fastify, session).catch((error: unknown) => {
-    fastify.log.warn(
-      { err: error, realmId: session.realmId },
-      "a session's side record could not be read; the account chooser shows its sub"
-    );
-    return null;
-  });
+  const side = await readSessionSideRecord(fastify, session).catch(
+    (error: unknown) => {
+      fastify.log.warn(
+        { err: error, realmId: session.realmId },
+        "a session's side record could not be read; the account chooser shows its sub"
+      );
+      return null;
+    }
+  );
   const candidates =
-    side?.identifier === undefined ? [session.userId] : [side.identifier, session.userId];
+    side?.identifier === undefined
+      ? [session.userId]
+      : [side.identifier, session.userId];
   for (const identifier of candidates) {
     try {
       interactionPersonalView(accountChooserStep(), {
@@ -153,7 +164,10 @@ export async function accountChoicesOf(
     ...sessions.filter((session) => session.sid !== activeSid),
   ];
   const labelled = await Promise.all(
-    ordered.map(async (session) => ({ session, identifier: await shownLabel(fastify, session) }))
+    ordered.map(async (session) => ({
+      session,
+      identifier: await shownLabel(fastify, session),
+    }))
   );
   const choices: AccountChoice[] = [];
   for (const { session, identifier } of labelled) {
@@ -164,7 +178,11 @@ export async function accountChoicesOf(
       );
       continue;
     }
-    choices.push({ sid: session.sid, identifier, current: session.sid === activeSid });
+    choices.push({
+      sid: session.sid,
+      identifier,
+      current: session.sid === activeSid,
+    });
   }
   return choices;
 }
