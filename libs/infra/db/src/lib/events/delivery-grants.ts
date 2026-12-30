@@ -29,6 +29,10 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   filters on. Not the
  *   subject as the receiver sent it, which may be an email address or a
  *   phone number.
+ * - `ssf_poll_sets`: `INSERT`, to keep the SET it signed for a poll stream's
+ *   receiver (#1659), and `SELECT` on which SETs wait and until when
+ *   (`EVENT_DELIVERY_COLUMNS`), which tells it a full stream. It reads no SET
+ *   back and deletes none.
  * - `realms` and `oauth_clients`: `SELECT` on the columns that say whether a
  *   stream may receive events (`EVENT_DELIVERY_COLUMNS`): the realm's SSF
  *   switch, and whether its receiver is enabled, not suspended and still
@@ -65,6 +69,7 @@ export const EVENT_DELIVERY_GRANTS: Readonly<
   ] as const),
   event_delivery_attempts: Object.freeze(['INSERT'] as const),
   ssf_streams: Object.freeze(['SELECT'] as const),
+  ssf_poll_sets: Object.freeze(['INSERT'] as const),
 });
 
 /** The columns the delivery role may read of tables it reads only in part, by table. */
@@ -90,6 +95,7 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<
     'event_subject_id',
     'ended_at',
   ]),
+  ssf_poll_sets: Object.freeze(['stream_id', 'jti', 'expires_at']),
   webhook_subscriptions: Object.freeze([
     'id',
     'realm_id',
