@@ -234,12 +234,12 @@ nodes:
         turnedOff,
       ]
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:321
-  # The count of the page loaded again after a change that ended every link.
+  # The count of the page loaded again after a change, once it ended every link or there was none.
   unlinkedValue:
     type: text
     component: Text
     text: { key: Provider.unlinked }
-    when: endsLinks
+    when: endsLinks or not linked
     in: [updated]
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:321
   # The address to register at the provider.

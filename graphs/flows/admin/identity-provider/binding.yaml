@@ -1,6 +1,7 @@
 # An identity provider's page (#714) bound to its graph, for delurio's browser replay (#568). What runs is
 # graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
 #
+# - Acme has a provider that is turned off, with no account linked.
 # - Each change is a real one of the console's server and the fake realm, whose approval is given as soon as it is
 #   filed (`with=approves`).
 # - The form's entry is where the graph starts, so it is typed as the page is first shown.
@@ -38,6 +39,27 @@ scenarios:
       }
     signIn: false
     open: '{adminConsole}/__checks/person?with=approves&to=/identity-providers/oidc_workforce'
+  offProvider:
+    given:
+      {
+        found: true,
+        version: held,
+        kind: oidc,
+        enabled: false,
+        linked: false,
+        entry: valid,
+        edit: trust,
+        secret: typed,
+        provider: sound,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/identity-providers/oidc_contractors%3Frealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+    samples:
+      realm: Acme
+      provider: Acme contractors
+      uri: https://acme.example/upstream/oidc_contractors/callback
+      clientId: qauth-acme-contractors
+      count: '0'
   unknownProvider:
     given:
       {
@@ -89,10 +111,14 @@ nodes:
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
   reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   # Each is said a second time, in the diff of a review or in the deletion's dialog.
-  linkedValue: { text: 2 accounts, within: { role: region, name: Details } }
+  linkedValue:
+    {
+      text: '/^(2 accounts|No account)$/',
+      within: { role: region, name: Details },
+    }
   deleteBody:
     {
-      text: '/^The 2 accounts linked to it are unlinked, not deleted/',
+      text: '/^(The 2 accounts linked to it are unlinked, not deleted|No account is linked to it)/',
       within: { role: region, name: Delete this provider },
     }
   confirmBody:
