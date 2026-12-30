@@ -50,6 +50,17 @@
         "description": "Replay every UI graph that has a binding with delurio's own engine (#566, ADR-021 §3): `delurio replay` on each flow with a ui.yaml whose binding.yaml extends graphs/bindings/apps.binding.yaml, against the effect stub and the fixture page, which it starts; then `delurio coverage`. Writes replay.md, replay.json, coverage.json and coverage.txt to dist/ui-checks/replay. The engine runs at delur.io and walks the pages through a connection this machine opens, so it needs a project there (DELURIO_PROJECT) and a person signed in with `pnpm exec delurio login`; no other target does. CI's `ui-checks-replay` job runs it when this project is affected, and proves itself with the token GitHub gives that job (#568). `-- --copy <name>` serves a broken copy of the fixture page, which it must fail. The script exits 0 when every step matched, 1 when one did not and 2 when it could not run, but Nx reports every failure as 1. Never cached: the engine is a service."
       }
     },
+    "gallery": {
+      "executor": "./tools/operator-tool:run",
+      "cache": false,
+      "options": {
+        "script": "scripts/gallery.mts",
+        "cwd": "apps/ui-checks"
+      },
+      "metadata": {
+        "description": "The state gallery (#567, ADR-021 §3): `delurio replay --gallery` captures every state of every UI graph that has a binding, on the running app, in light and dark at 360 and 1280 pixels, and scans each for WCAG 2.2 AA. A flow whose binding names `gallery.baseline` is held to the pictures in baselines/graph-states/<graph id>; the others are captured and scanned only. Writes a page of the captures for each flow, a11y.json (the findings by graph id and state) and summary.md, the job's summary in CI, to dist/ui-checks/gallery. Fails on a state that is not reached, naming the graph and the state, and on a capture that is not its baseline any more; a finding is reported and fails nothing. Needs what `replay` needs, a project at delur.io (DELURIO_PROJECT) and a sign-in. `-- <flow id>...` takes those flows alone, and `-- --copy <name>` serves a broken copy of the fixture page. The script exits 0 when nothing is wrong, 1 when something is and 2 when it could not run, but Nx reports every failure as 1. Never cached: the engine is a service."
+      }
+    },
     "update-snapshots": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -59,7 +70,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "Rewrite the visual check's baselines (snapshots/ui, the component gallery's; the apps' pages have none) in the container image CI runs the checks in, so the fonts and the browser build match CI's: needs Docker. A baseline made outside that image differs in its pixels and fails CI."
+        "description": "Rewrite the baselines. The visual check's (snapshots/ui, the component gallery's; the apps' pages have none), in the container image CI runs the checks in, so the fonts and the browser build match CI's: needs Docker. A baseline made outside that image differs in its pixels and fails CI. And the state gallery's (baselines/graph-states, #567), which delurio's engine makes: needs a project at delur.io (DELURIO_PROJECT) and a sign-in, and is left out, with a line that says so, without a project. `-- --only components` and `-- --only graph-states` rewrite the one kind."
       }
     }
   }

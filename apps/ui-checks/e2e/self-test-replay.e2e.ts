@@ -1,8 +1,7 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 
 import {
   catalogWords,
@@ -13,17 +12,27 @@ import {
   type UiNode,
 } from '@delurio/cli/graph';
 import { cover, type CoverPath, Model } from '@delurio/cli/model';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from '@playwright/test';
 
 import { readDomain } from '../effect-stub/operations.ts';
 import { type EffectStub, startEffectStub } from '../effect-stub/server.ts';
 import {
   COPIES,
   type CopyName,
+  GALLERY_COPIES,
+  type GalleryCopyName,
   startFixture,
 } from '../fixtures/replay/server.ts';
-import { type Action, readBinding } from '../src/bindings.ts';
-import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
+import { runAxe } from '../src/axe.ts';
+import { readBinding } from '../src/bindings.ts';
+import { COLOR_SCHEMES } from '../src/page.ts';
+import { UI_CHECKS_ROOT } from '../src/registry.ts';
 
 /**
  * outside replay: delurio's engine runs at delur.io, for a project there, and takes no pull request
@@ -31,10 +40,11 @@ import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
  * `ui-checks-replay` job. This walk needs no account, so every pull request has it.
  *
  * The fixture page (fixtures/replay/page.html) walked through its binding, and three broken copies
- * that must fail. delurio says what to walk (`cover`), what each state shows and where the focus
- * goes, all from its published module; this file presses the buttons, runs the binding's own
- * commands on the effect stub, and compares. It reads of a graph and a binding only what this
- * fixture uses.
+ * that must fail; and the three copies the state gallery is for (#567), which hold what the gallery must
+ * find and nothing else. delurio says what to walk (`cover`), what each state shows and where the focus
+ * goes, all from its published module; this file presses the buttons, holds the request the binding
+ * names until the screen that waits for it is checked, as delurio does, and compares. The effect stub
+ * answers it. It reads of a graph and a binding only what this fixture uses.
  */
 const FLOW = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs/revoke-consent');
 const DOMAIN = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs/domain');
@@ -43,7 +53,6 @@ const model = new Model(graph.flow);
 const { binding } = readBinding(join(FLOW, 'binding.yaml'));
 const PATHS = cover(model, 'all').paths;
 const COMPARE = { timeout: 3_000 };
-const run = promisify(execFile);
 
 /** The binding's strings: `{fixture}` and `{stub.examples.<entity>.<field>}`. */
 function filled(
@@ -62,18 +71,32 @@ function filled(
   });
 }
 
-async function runActions(
-  actions: readonly Action[],
-  stub: EffectStub
-): Promise<void> {
-  for (const action of actions) {
-    const [command, ...args] = (action.run ?? []).map(String);
-    if (command === undefined) throw new Error('this walk only runs commands');
-    await run(command, args, {
-      cwd: WORKSPACE_ROOT,
-      env: { ...process.env, EFFECT_STUB_URL: stub.origin },
-    });
-  }
+/** Takes the event that ends the state: the request goes on to the page's server, or fails as the binding says. */
+type EndCall = (event: string) => Promise<void>;
+
+/** Holds the request the state waits for (its `call`), from before it is made; undefined for a state that names none. */
+async function holdCall(
+  page: Page,
+  state: string
+): Promise<EndCall | undefined> {
+  const { call, fail } = binding.states[state] ?? {};
+  if (call === undefined) return undefined;
+  if (typeof call === 'string')
+    throw new Error(`${state}: a call has a method`);
+  let hold: (route: Route) => void = () => undefined;
+  const held = new Promise<Route>((resolve) => {
+    hold = resolve;
+  });
+  await page.route(call.url, (route) => hold(route), { times: 1 });
+  return async (event) => {
+    const route = await held;
+    expect(route.request().method(), `${state}: its call`).toBe(call.method);
+    if (event === 'DONE') return route.continue();
+    const failure = fail?.[event];
+    if (typeof failure !== 'object' || failure.status === undefined)
+      throw new Error(`${state}: the binding gives no status for ${event}`);
+    return route.fulfill({ status: failure.status });
+  };
 }
 
 /** The words of a node: its text, with the values ui.yaml's samples give. */
@@ -179,11 +202,15 @@ async function checkScreen(
   }
 }
 
+/** Called on each screen of a walk, once it is the graph's. */
+type OnScreen = (at: Situation) => Promise<void>;
+
 async function walk(
   page: Page,
   path: CoverPath,
   stub: EffectStub,
-  origin: string
+  origin: string,
+  onScreen?: OnScreen
 ): Promise<void> {
   const values = {
     ...binding.apps,
@@ -198,7 +225,6 @@ async function walk(
   const [context = []] = model.initials(path.start);
   let at: Situation = { state: graph.flow.initial, context, after: [] };
 
-  await runActions(scenario?.setup ?? [], stub);
   await page.goto(filled(scenario?.open ?? '', values));
   await checkScreen(
     page,
@@ -206,7 +232,9 @@ async function walk(
     focusAfter(graph.ui, null, at.state)?.node,
     textOf(at.state)
   );
+  await onScreen?.(at);
 
+  let endCall: EndCall | undefined;
   for (const event of path.events) {
     const from = at;
     const step = model
@@ -217,9 +245,12 @@ async function walk(
     const pressed = Object.keys(graph.ui.nodes).find(
       (id) => graph.ui.nodes[id]?.emits === event && drawn(id, from)
     );
+    const endThis = endCall;
+    endCall = await holdCall(page, step.target);
     if (pressed !== undefined)
       await find(page, pressed)?.locator.click(COMPARE);
-    else await runActions(binding.events[event] ?? [], stub);
+    else if (endThis !== undefined) await endThis(event);
+    else throw new Error(`nothing makes ${event} happen in ${from.state}`);
 
     at = {
       state: step.target,
@@ -229,18 +260,24 @@ async function walk(
     const gone = Object.keys(graph.ui.nodes).filter((id) => !drawn(id, at));
     const focus = focusAfter(graph.ui, from.state, at.state, pressed, gone);
     await checkScreen(page, at, focus?.node, textOf(at.state));
+    await onScreen?.(at);
   }
 }
 
 /** Walks every path on the page or on a copy of it, each on a page of its own. */
-async function replay(page: Page, copy?: CopyName): Promise<void> {
+async function replay(
+  page: Page,
+  copy?: CopyName | GalleryCopyName,
+  onScreen?: OnScreen
+): Promise<void> {
   const stub = await startEffectStub({
     domains: [readDomain(DOMAIN)],
     port: 0,
   });
   const fixture = await startFixture({ api: stub.origin, port: 0, copy });
   try {
-    for (const path of PATHS) await walk(page, path, stub, fixture.origin);
+    for (const path of PATHS)
+      await walk(page, path, stub, fixture.origin, onScreen);
   } finally {
     await Promise.all([fixture.close(), stub.close()]);
   }
@@ -306,3 +343,84 @@ for (const [copy, failure] of Object.entries(FAILURES) as [
     expect(error.message).toContain(failure);
   });
 }
+
+/** The state gallery's matrix (graphs/bindings/apps.binding.yaml). */
+const WIDTHS = [360, 1280];
+
+/** What the gallery would have of the page: each state's picture and axe findings, by theme and width. */
+async function screens(page: Page, copy?: GalleryCopyName) {
+  const pictures = new Map<string, string>();
+  const findings = new Set<string>();
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await replay(page, copy, async ({ state }) => {
+    if (pictures.has(`${state} light-360`)) return;
+    for (const colorScheme of COLOR_SCHEMES) {
+      await page.emulateMedia({ colorScheme });
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: size.height });
+        const picture = await page.screenshot({
+          fullPage: true,
+          animations: 'disabled',
+          caret: 'hide',
+        });
+        pictures.set(
+          `${state} ${colorScheme}-${width}`,
+          picture.toString('base64')
+        );
+        const { violations } = await runAxe(page);
+        for (const { id } of violations)
+          findings.add(`${state} ${colorScheme}: ${id}`);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+    await page.setViewportSize(size);
+  });
+  return { pictures, findings: [...findings] };
+}
+
+const shotsOf = (states: readonly string[]) =>
+  states.flatMap((state) =>
+    COLOR_SCHEMES.flatMap((theme) =>
+      WIDTHS.map((width) => `${state} ${theme}-${width}`)
+    )
+  );
+
+test('fixture.revoke-consent: every state has a picture of its own in each theme and width, and no finding', async ({
+  page,
+}) => {
+  const { pictures, findings } = await screens(page);
+  expect([...pictures.keys()].sort()).toEqual(
+    shotsOf(Object.keys(graph.flow.states)).sort()
+  );
+  expect(new Set(pictures.values()).size).toBe(pictures.size);
+  expect(findings).toEqual([]);
+});
+
+test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['other-danger'].breaks} looks other there alone`, async ({
+  page,
+}) => {
+  // Two walks of every path, and each state captured and scanned eight times.
+  test.slow();
+  const good = await screens(page);
+  const copy = await screens(page, 'other-danger');
+  const changed = [...good.pictures.keys()].filter(
+    (shot) => copy.pictures.get(shot) !== good.pictures.get(shot)
+  );
+  expect(changed.sort()).toEqual(shotsOf(['idle', 'asking', 'pending']).sort());
+  expect(copy.findings).toEqual([]);
+});
+
+test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['low-contrast'].breaks} has the finding there alone`, async ({
+  page,
+}) => {
+  const { findings } = await screens(page, 'low-contrast');
+  expect(findings).toEqual(
+    COLOR_SCHEMES.map((theme) => `revoked ${theme}: color-contrast`)
+  );
+});
+
+test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['no-done'].breaks} does not reach it`, async ({
+  page,
+}) => {
+  await expect(replay(page, 'no-done')).rejects.toThrow('revoked < DONE');
+});

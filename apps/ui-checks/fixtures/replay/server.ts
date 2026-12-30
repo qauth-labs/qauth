@@ -19,7 +19,7 @@ interface Copy {
   readonly to: string;
 }
 
-/** The broken copies of the page: each is the page with one edit, and a replay must fail it. */
+/** The broken copies of the page (each is the page with one edit) that a replay must fail. */
 export const COPIES = {
   unlabelled: {
     breaks: 'the dialog is labelled by nothing',
@@ -42,13 +42,36 @@ export type CopyName = keyof typeof COPIES;
 export const isCopy = (name: string): name is CopyName =>
   Object.hasOwn(COPIES, name);
 
+/** The copies the state gallery (#567) must find something in, each in the states it says and no other. */
+export const GALLERY_COPIES = {
+  'other-danger': {
+    breaks: 'the danger colour has another value, in every state but revoked',
+    from: '--danger: light-dark(#b42318, #ffb4ab);',
+    to: '--danger: light-dark(#7a2e8e, #e5b8f4);',
+  },
+  'low-contrast': {
+    breaks: 'the words of the state revoked are at less than 2:1 on the page',
+    from: '<p role="status" id="done"',
+    to: '<p role="status" id="done" style="color: light-dark(#ccc, #444)"',
+  },
+  'no-done': {
+    breaks: 'the state revoked has no markup',
+    from: '<p role="status" id="done" tabindex="-1" hidden>Access removed</p>',
+    to: '',
+  },
+} as const satisfies Record<string, Copy>;
+
+export type GalleryCopyName = keyof typeof GALLERY_COPIES;
+export const isGalleryCopy = (name: string): name is GalleryCopyName =>
+  Object.hasOwn(GALLERY_COPIES, name);
+
 export interface FixtureOptions {
   /** The API's origin: the effect stub. */
   readonly api: string;
   /** 0 takes a free one. */
   readonly port: number;
   /** A broken copy in the page's place. */
-  readonly copy?: CopyName | undefined;
+  readonly copy?: CopyName | GalleryCopyName | undefined;
 }
 
 export interface Fixture {
@@ -56,10 +79,10 @@ export interface Fixture {
   close(): Promise<void>;
 }
 
-function pageOf(copy: CopyName | undefined): string {
+function pageOf(copy: FixtureOptions['copy']): string {
   const page = readFileSync(PAGE, 'utf8');
   if (copy === undefined) return page;
-  const { from, to } = COPIES[copy];
+  const { from, to } = { ...COPIES, ...GALLERY_COPIES }[copy];
   // An edit that no longer finds its text would serve the good page under a broken name.
   if (page.split(from).length !== 2)
     throw new Error(`${copy}: page.html does not hold "${from}" once`);

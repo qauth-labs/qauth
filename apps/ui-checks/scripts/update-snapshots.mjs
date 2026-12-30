@@ -11,6 +11,11 @@
  * (they may be built for another system), and nothing in the container writes to the host.
  *
  * Needs Docker. The pnpm store is kept in a named volume, so a second run installs from it.
+ *
+ * The baselines of the state gallery (baselines/graph-states, #567) are made by delurio's engine and not
+ * in that image, so `scripts/gallery.mts --update` rewrites them, where DELURIO_PROJECT names a project
+ * at delur.io; without one they stay as they are, and the run says so. `--only components` or
+ * `--only graph-states` rewrites the one kind.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -26,6 +31,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import { BASELINE_APP } from '../src/registry.ts';
 
@@ -48,6 +54,25 @@ const SNAPSHOTS = join(ROOT, 'snapshots');
 function fail(message) {
   console.error(`update-snapshots: ${message}`);
   process.exit(1);
+}
+
+const { only } = parseArgs({ options: { only: { type: 'string' } } }).values;
+if (only !== undefined && only !== 'components' && only !== 'graph-states') {
+  fail(`--only is components or graph-states, not ${only}`);
+}
+if (only === 'graph-states' || (!only && process.env.DELURIO_PROJECT)) {
+  const gallery = spawnSync(
+    process.execPath,
+    [join(ROOT, 'scripts/gallery.mts'), '--update'],
+    { cwd: ROOT, stdio: 'inherit' }
+  );
+  if (gallery.status !== 0)
+    fail('the baselines of the state gallery could not be made');
+  if (only) process.exit();
+} else if (!only) {
+  console.log(
+    'update-snapshots: DELURIO_PROJECT is not set, so the baselines of the state gallery stay as they are'
+  );
 }
 
 if (spawnSync('docker', ['version'], { stdio: 'ignore' }).status !== 0) {

@@ -9,16 +9,21 @@ root: ../../../../../.. # the repository's root, where the commands run
 apps:
   fixture: http://127.0.0.1:4471
 
+gallery:
+  baseline: ../../../../baselines/graph-states/fixture.revoke-consent
+
 scenarios:
   person:
     given: {}
     signIn: false # the page has no sign-in
     open: '{fixture}/'
-    setup:
-      # The removal waits until DONE or FAIL.server releases it, so `pending` stays on the screen to be checked.
-      - run: [node, apps/ui-checks/effect-stub/control.ts, hold, Consent.revoke]
 
 states:
   asking:
     # The page asks with the name the stub answered: the entity's example reached the screen.
     text: "Remove {stub.examples.Consent.appName}'s access?"
+  pending:
+    # The request the state waits for: held until its screen is checked, and captured (#567), then let go to the stub.
+    call: { url: '**/revoke', method: POST }
+    fail:
+      FAIL.server: { status: 502 }

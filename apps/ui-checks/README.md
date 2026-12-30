@@ -56,7 +56,8 @@ or an error's raw message.
 
 The `visual` suite compares libs/ui's component gallery only: ADR-020 §5 criterion 8 asks for visual
 regression tests of the components. The apps' pages have no baselines, since one change to a shared
-part redrew hundreds of full-page images and grew the repository by about 50 MB a day. The suite
+part redrew hundreds of full-page images and grew the repository by about 50 MB a day. The state
+gallery ([below](#the-state-gallery)) captures those pages and keeps no picture of them. The suite
 passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
 the CI artifact.
@@ -101,8 +102,7 @@ the checks expect that status of it, and 2xx of every other page. (A header set 
 the page alone loses to the browser's own locale.) The ceremony
 app's pages are registered in its test locale `en-XA` too (accented and 30% longer, #574), so
 the phone, keyboard, accessibility and link checks show that their text comes from the catalog
-and still fits 320 and 360 px. delurio's state
-gallery (UIP-06, #572) reads the same file.
+and still fits 320 and 360 px.
 
 ## Ceremony pages
 
@@ -251,9 +251,10 @@ answers each action of a domain graph that has a `route`:
 | `fail` | A problem document: a refusal of the action with its status, or a 500 where no code is given | `control.ts fail Consent.revoke not_found` |
 | `hold` | Nothing, until `control.ts release` answers it, or `release --fail <code>` fails it          | `control.ts hold Consent.revoke`           |
 
-A binding runs these commands: `hold` in a scenario's `setup`, so the state that invokes the action
-stays on the screen, and `release` in the events `DONE` and `FAIL.<class>`. `release` waits up to ten
-seconds for a request that is still on its way, and the action stays on hold for the next one.
+A binding can run these commands, in a scenario's `setup` for one. `release` waits up to ten seconds for a
+request that is still on its way, and the action stays on hold for the next one. A request the browser itself
+makes needs no `hold`: the state's `call` names it, and delurio holds it while it checks the screen, then asks
+for the answer before it goes on, so an action on hold as well is never answered.
 
 It is a server and not a route in the browser, since the consoles call their API from their own
 server. Started alone, it runs until it is stopped:
@@ -312,6 +313,72 @@ fixture page and its copies in the pinned Chromium: delurio's published module s
 and what each state shows, and the test presses, runs the binding's commands and compares. It reads
 only what this fixture uses, so it is no replay of another flow.
 
+## The state gallery
+
+A picture of each state of the flows, for a reviewer to look at: the states of a flow as the running
+app shows them, not the components of `libs/ui` (that is the component gallery, `libs/ui/gallery`).
+
+```bash
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery                              # every UI graph with a binding
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent    # the fixture page alone
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent --copy other-danger
+```
+
+delurio's engine takes it (`delurio replay --gallery`), so it needs what a
+[replay](#running-a-replay) needs, and the same is sent. More of the page is seen, too: delur.io's own
+browser opens every state, captures it there and hands the pictures over, and gets each baseline its
+capture differs from. By delurio's README it keeps neither. So this too is for made-up data only. Each state with a screen is reached
+through the flow's binding and captured in light and dark, 360 and 1280 px wide (`gallery` in
+[`apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml)), and scanned with the WCAG 2.2 AA rules.
+`dist/ui-checks/gallery/` gets:
+
+- `<graph id>/index.html`, delurio's page of the flow's captures, with its reports and the pictures in
+  `captures/<state>/<theme>-<width>.png`;
+- `a11y.json`, the accessibility findings by graph id and state;
+- `summary.md`, the job's summary in CI: how many states, how many changed, how many findings.
+
+The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
+baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
+
+**A run of every flow does not pass today.** The fixture page's gallery is whole, and passes. Of the others:
+
+- **delurio's service refuses some flows.** At 0.31.0 it takes no gallery of a flow with a state named
+  `<error>.<cause>`, such as `sign_in_started.account_ended`, says that the report "is not one the panel keeps",
+  and stops there. Name the flows that have none until delurio mends it.
+- **Some states are led to by no scenario.** A state is reached only from a scenario its binding has, and many of
+  the apps' bindings have none that leads to, say, a refused password: a replay walks the main story and the way
+  to each end it can, and needs no more. The exits of a flow count too. A scenario that leads to the state mends it.
+- **Some pages have a check server that answers otherwise than the graph.** The ceremony app's signs in as soon as
+  the password is right, so `offeringPasskey` of `core.passkey`, the passkey asked for after it, shows another page.
+
+The run names each of those states and fails. The ones it reaches are captured and scanned all the same.
+
+A state is captured once, on the shortest way to it: one that can show an error too has no picture of the error.
+A state that waits for the server is captured only where its binding names the request, which delurio holds
+while it looks. Without that the report leaves the state out:
+
+```yaml
+states:
+  pending:
+    call: { url: '**/revoke', method: POST }
+```
+
+**Which flows have baselines.** Those whose own binding names the folder, as the fixture page's does:
+
+```yaml
+gallery:
+  baseline: ../../../../baselines/graph-states/fixture.revoke-consent # from the binding's folder
+```
+
+A baseline is `baselines/graph-states/<graph id>/<state>/<theme>-<width>.png`. The flows of the apps name
+none, for the reason their pages have no baselines in the `visual` suite: 21 flows are about 600 pictures,
+drawn again with each change to a shared part. A binding that gets the key and its pictures is held to them
+from then on.
+
+The fixture page has three more copies for the gallery: one with another danger colour, one whose last state
+is too faint to read, and one without that state's markup. `e2e/self-test-replay.e2e.ts` holds each to the
+states it is meant for, on every pull request and with no account.
+
 ## Known exceptions
 
 [`a11y-allowlist.json`](./a11y-allowlist.json) lists the axe findings a page may keep, each with
@@ -342,12 +409,18 @@ list only holds what still fails.
 pnpm nx run ui-checks:update-snapshots
 ```
 
-It needs Docker. The working tree (tracked files and new ones git does not ignore, but no key or
+This rewrites both kinds. `-- --only components` and `-- --only graph-states` rewrite one.
+
+**The state gallery's**, `baselines/graph-states/`, are what delurio's engine captured, so they need
+`DELURIO_PROJECT` and a sign-in, and no Docker. Without the variable they stay as they are, and the run says so.
+delurio writes them once every flow is walked, and takes away those of a state that is gone.
+
+**The component gallery's**, `snapshots/ui/`, need Docker. The working tree (tracked files and new ones git does not ignore, but no key or
 `.env` file) goes into a fresh container of the image CI's UI checks run in, as x86-64 like
 CI's runners (emulated on another CPU, since another CPU's Chromium draws other pixels). It
 installs the workspace, runs the `visual` suite with `--update-snapshots=all` and sends the new
 PNGs back; then `snapshots/ui/` is replaced with them. Read
-`git diff --stat apps/ui-checks/snapshots` and look at every image that changed before you commit
+`git diff --stat apps/ui-checks` and look at every image that changed before you commit
 it.
 
 Without Docker, take CI's: when the gallery's checks fail, the job `ui-checks (ui)` runs the `visual` suite again

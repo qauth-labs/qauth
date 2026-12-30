@@ -1,6 +1,8 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,8 +14,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   APPS_BINDING,
+  baselineOf,
   boundFlows,
   GRAPHS_FOLDERS,
+  matrixOf,
   MAX_RUN_WALKS,
   onlyUnbound,
   openedApps,
@@ -21,7 +25,7 @@ import {
   runsOf,
   walksOf,
 } from './bindings.ts';
-import { loadPages, WORKSPACE_ROOT } from './registry.ts';
+import { loadPages, UI_CHECKS_ROOT, WORKSPACE_ROOT } from './registry.ts';
 
 /** The bindings of the UI graphs (#566): what a replay walks, and how it may find an element. */
 
@@ -82,7 +86,10 @@ describe('the flows a browser replay walks', () => {
       'graphs/bindings/apps.binding.yaml',
     ]);
     expect(Object.keys(binding.apps)).toContain('accountConsole');
-    expect(Object.keys(binding.events)).toEqual(['DONE', 'FAIL.server']);
+    // delurio holds this request while it looks at the state; a stub told to hold it too would never answer.
+    expect(binding.states['pending']?.call).toBeDefined();
+    expect(binding.events).toEqual({});
+    expect(binding.scenarios['person']?.setup).toEqual([]);
   });
 
   it('open the app each names, which the replay starts', () => {
@@ -106,6 +113,54 @@ describe('the flows a browser replay walks', () => {
     for (const file of files) {
       const found = unexplainedLocators(readFileSync(file, 'utf8'));
       expect(found, relative(WORKSPACE_ROOT, file)).toEqual([]);
+    }
+  });
+
+  it('are captured in light and dark, at 360 and 1280 pixels', () => {
+    for (const { id, folder } of flows) {
+      const { gallery } = readBinding(join(folder, 'binding.yaml')).binding;
+      expect(gallery, id).toMatchObject({
+        themes: ['light', 'dark'],
+        widths: [360, 1280],
+        threshold: 0,
+      });
+    }
+  });
+
+  it('are held to baselines of their own, or to none', () => {
+    const held = flows.filter((flow) => baselineOf(flow) !== undefined);
+    expect(held.map(({ id }) => id)).toContain('fixture.revoke-consent');
+    for (const flow of held)
+      expect(baselineOf(flow)).toBe(
+        join(UI_CHECKS_ROOT, 'baselines/graph-states', flow.id)
+      );
+    // Where delurio puts the pictures of a binding that names no folder: nothing here would compare them.
+    for (const { id, folder } of flows)
+      expect(existsSync(join(folder, 'gallery')), id).toBe(false);
+  });
+
+  it('have one baseline of each state, theme and width they are held to, and no other', () => {
+    // A missing one is made by `ui-checks:update-snapshots` (README.md, "Updating the baselines").
+    for (const flow of flows) {
+      const folder = baselineOf(flow);
+      if (folder === undefined) continue;
+      const { states, themes, widths } = matrixOf(flow);
+      const onDisk = existsSync(folder)
+        ? readdirSync(folder, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map(({ parentPath, name }) =>
+              relative(folder, join(parentPath, name))
+            )
+        : [];
+      expect(onDisk.sort(), flow.id).toEqual(
+        states
+          .flatMap((state) =>
+            themes.flatMap((theme) =>
+              widths.map((width) => `${state}/${theme}-${width}.png`)
+            )
+          )
+          .sort()
+      );
     }
   });
 

@@ -25,6 +25,12 @@
 > its replay engine only as a service, and will not publish a local one. QAuth accepts that for the
 > replay alone. A pull request from a fork cannot use the service, so QAuth keeps a small walk of its
 > own for the page the replay is proven on. Decisions 3 and 6 are restated for the change.
+>
+> **Amended 2026-12-29** (the maintainer's decision of that day, #567): the state gallery captures and
+> scans every state its bindings reach, and holds to baselines only a flow whose binding names them, today
+> the page the replay is proven on. Baselines of the apps' pages had just been removed (#1643): a change to
+> one shared component drew hundreds of them again. It runs on the replay's engine, under the same terms.
+> Decision 3 is restated for the change.
 
 ## Context
 
@@ -224,8 +230,10 @@ CI uses the graphs in four ways.
 
 3. **Drift.** delurio's domain extraction runs over the Drizzle tables and the Zod schemas, and its
    output must equal the committed files.
-4. **State gallery.** Every state of every UI graph is rendered by delurio and captured. The gallery feeds ADR-020's visual-regression criterion (criterion 8) and its
-   accessibility checks (criterion 6). Reviewers look at the states, not only at the code.
+4. **State gallery.** Every state of every UI graph with a binding is reached on the running app by delurio, captured, and
+   scanned for accessibility (ADR-020's criterion 6). A flow whose binding names baselines is held to
+   them (criterion 8); the others are compared with nothing (amendment of 2026-12-29). Reviewers look at
+   the states, not only at the code.
 
 delurio builds this tooling: the checker, the test-path generator, the replay adapters, the state
 pages and the domain extraction. QAuth supplies its graphs and their bindings, and installs
@@ -234,11 +242,12 @@ every pull request, a contributor's included, with no account and no key. Until 
 that tool, the graphs are written and reviewed, and CI does not gate on them. QAuth builds no graph
 tooling and no compiler from graphs to code or UI.
 
-The replay is the exception (amendment of 2026-12-28). Its engine runs at delur.io and walks a QAuth
+The replay is the exception (amendment of 2026-12-28), and the state gallery with it. Its engine runs at delur.io and walks a QAuth
 that runs on the machine that asked, for a project there. A CI job proves itself with the short-lived
 token its CI gives it, so the repository holds no key of delurio's; a person signs in. The graphs and
 the bindings are sent, which are public, and so are a picture of each step that fails and the values a
-step uses, so a replay runs on made-up data only. delurio replays no pull request from a fork. A walk
+step uses, and for the gallery every state's page and the baselines it is compared with, so both run on made-up
+data only. delurio replays no pull request from a fork. A walk
 QAuth keeps in `apps/ui-checks` needs no account and runs on every pull request: it holds the page the
 replay is proven on to its graph, and no other flow, so it is no second engine.
 
@@ -429,8 +438,9 @@ delurio's checker must reject each of these edits:
 - `pending` loses its `FAIL` transition. An asynchronous effect would have no failure path.
 
 delurio's generated paths walk `idle → asking → idle`, `idle → asking → pending → revoked` and
-`idle → asking → pending → asking.error → pending → revoked`. The state gallery shows five screens:
-idle, asking, asking with an error, pending and revoked.
+`idle → asking → pending → asking.error → pending → revoked`. The state gallery shows each of the four
+states once, as the shortest way to it leaves the page: idle, asking, pending and revoked. Asking with an
+error is the same state, so the gallery has no picture of it; the walk QAuth keeps in `apps/ui-checks` checks it.
 
 ## Related
 
