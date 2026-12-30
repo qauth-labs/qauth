@@ -143,15 +143,20 @@ export const closeStepUp = () =>
     page.getByRole('dialog').getByRole('button', { name: /^(Cancel|Close)$/ })
   );
 
-/** Answers that the admin API refused the change, and closes the step-up dialog where one is open over it. */
+/**
+ * Answers that the admin API refused the change, and closes the step-up dialog where one is open over it. A change that
+ * named an old version (412) closes its review, and the dialog with it.
+ */
 export async function refuseChange(
   status: number,
   code: string,
   issues?: readonly { readonly pointer: string; readonly message: string }[]
 ): Promise<void> {
-  const dialog = page.getByRole('dialog').query() !== null;
+  const dialog = page.getByRole('dialog');
+  const open = dialog.query() !== null;
   await answerStepUp({ kind: 'refused', status, code, issues });
-  if (dialog) await closeStepUp();
+  if (status === 412) await expect.element(dialog).not.toBeInTheDocument();
+  else if (open) await closeStepUp();
 }
 
 /** The review called `title` is open over the page, with the diff and both its buttons. */

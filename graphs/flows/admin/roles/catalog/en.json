@@ -7,6 +7,7 @@
   "Roles.open": "New role",
   "Roles.listHeading": "Roles of this realm",
   "Roles.roleName": "{role}",
+  "Roles.newRoleName": "{newRole}",
   "Roles.createHeading": "New role",
   "Roles.name": "Name",
   "Roles.nameHelp": "Letters, digits, dots, underscores, colons and hyphens, up to 100, starting with a letter or a digit. A mapper may carry the name into tokens.",
