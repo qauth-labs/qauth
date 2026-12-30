@@ -157,19 +157,26 @@ describe('compare.mts', () => {
     });
   });
 
-  it('refuses a feed it cannot read, and wrong arguments', () => {
-    const known = file('known.json', feed('0.4.0', passkeys));
-    const unknown = file('unknown.json', {
-      ...feed('0.4.0'),
-      format: 'qauth-status/2-rc.0',
-    });
-    const refused = compare(unknown, known);
+  it('refuses a feed of an unknown format, and names the format', () => {
+    const refused = compare(
+      file('unknown.json', {
+        ...feed('0.4.0'),
+        format: 'qauth-status/2-rc.0',
+      }),
+      file('known.json', feed('0.4.0', passkeys))
+    );
     expect(refused).toMatchObject({ status: 2, stdout: '' });
     expect(refused.stderr).toContain('"qauth-status/2-rc.0"');
-    expect(compare(join(dir, 'missing.json'), known)).toMatchObject({
-      status: 2,
-      stdout: '',
-    });
-    expect(compare(known)).toMatchObject({ status: 2, stdout: '' });
+  });
+
+  it('refuses a file that is not there', () => {
+    const missing = join(dir, 'missing.json');
+    const refused = compare(missing, missing);
+    expect(refused).toMatchObject({ status: 2, stdout: '' });
+    expect(refused.stderr).toContain(missing);
+  });
+
+  it('refuses wrong arguments', () => {
+    expect(compare('only-one.json')).toMatchObject({ status: 2, stdout: '' });
   });
 });

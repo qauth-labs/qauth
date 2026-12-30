@@ -25,7 +25,6 @@ import { fileURLToPath } from 'node:url';
 
 import { VERSION_RE } from './export.mts';
 
-/** The longest one request may take, unless the limit is shorter. */
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 
@@ -44,6 +43,8 @@ export interface WaitOptions {
   address: string;
   limitMs: number;
   pauseMs: number;
+  /** The longest one request may take, 10 seconds unless given. */
+  requestTimeoutMs?: number;
   log?: (line: string) => void;
 }
 
@@ -117,15 +118,13 @@ export async function waitForSite({
   address,
   limitMs,
   pauseMs,
+  requestTimeoutMs = REQUEST_TIMEOUT_MS,
   log = () => undefined,
 }: WaitOptions): Promise<SiteAnswer> {
   const end = performance.now() + limitMs;
   let logged = '';
   for (;;) {
-    const answer = await askSite(
-      address,
-      Math.min(REQUEST_TIMEOUT_MS, limitMs)
-    );
+    const answer = await askSite(address, requestTimeoutMs);
     if ('version' in answer && answer.version === version) return answer;
     const seen =
       'version' in answer ? `names ${answer.version}` : answer.problem;

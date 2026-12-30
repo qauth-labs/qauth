@@ -40,9 +40,22 @@ async function site(answer: RequestListener): Promise<string> {
 const feed = (version: string) =>
   JSON.stringify({ format: 'qauth-status/1-rc.0', version, features: [] });
 
-/** Waits for 0.4.1 with short times, and returns the last answer. */
-const wait = (address: string, limitMs = 200) =>
-  waitForSite({ version: '0.4.1', address, limitMs, pauseMs: 20 });
+/**
+ * Waits for 0.4.1 with short times, and returns the last answer. A request has
+ * its usual time unless the server never answers, so a slow machine changes no
+ * result.
+ */
+const wait = (
+  address: string,
+  times: { limitMs?: number; requestTimeoutMs?: number } = {}
+) =>
+  waitForSite({
+    version: '0.4.1',
+    address,
+    limitMs: 200,
+    pauseMs: 20,
+    ...times,
+  });
 
 const message = (
   answer: Awaited<ReturnType<typeof waitForSite>>,
@@ -57,7 +70,9 @@ describe('waitForSite', () => {
       response.end(feed(requests < 3 ? '0.4.0' : '0.4.1'));
     });
 
-    expect(await wait(address, 30_000)).toEqual({ version: '0.4.1' });
+    expect(await wait(address, { limitMs: 30_000 })).toEqual({
+      version: '0.4.1',
+    });
     expect(requests).toBe(3);
   });
 
@@ -81,7 +96,7 @@ describe('waitForSite', () => {
     expect(await wait(address)).toEqual({ version: '0.4.0' });
   });
 
-  it.each<[string, RequestListener, RegExp]>([
+  it.each<[string, RequestListener, RegExp, number?]>([
     [
       'a 404',
       (_request, response) => {
@@ -114,6 +129,7 @@ describe('waitForSite', () => {
       'a server that does not answer',
       () => undefined,
       /does not answer \(TimeoutError\)/,
+      200,
     ],
     [
       'an answer that never ends',
@@ -121,6 +137,7 @@ describe('waitForSite', () => {
         response.write('{"version":');
       },
       /does not answer \(TimeoutError\)/,
+      200,
     ],
     [
       'a redirect that never ends',
@@ -131,9 +148,9 @@ describe('waitForSite', () => {
     ],
   ])(
     'ends with "does not say which release it shows" for %s',
-    async (_case, answers, problem) => {
+    async (_case, answers, problem, requestTimeoutMs) => {
       const address = await site(answers);
-      const text = message(await wait(address), address);
+      const text = message(await wait(address, { requestTimeoutMs }), address);
       expect(text).toContain('does not say which release it shows');
       expect(text).toMatch(problem);
       expect(text).toContain("Look at the site's latest build");
