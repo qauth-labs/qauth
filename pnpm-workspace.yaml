@@ -54,6 +54,12 @@ minimumReleaseAgeExclude:
   - '@nx/web@24.2.1'
   - '@nx/workspace@24.2.1'
   - 'nx@24.2.1'
+  # Fixes GHSA-p9q2-3w37-w9wr, an open advisory against this tree (see
+  # `minimatch@11` under overrides). Published 2026-12-25T21:29:13Z: remove
+  # after 2027-01-01T21:30Z. It asks for its author's own matcher at 1.1.13 or
+  # later, published 2026-12-25T17:58:56Z, with provenance as well.
+  - 'minimatch@11.0.25'
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
 # Refuse a version published with weaker evidence of its origin than an earlier
 # release of the same package had, such as one with no provenance after releases
 # from a trusted publisher: a release made with a stolen npm token looks like
@@ -159,12 +165,15 @@ overrides:
   # GHSA-3924-r96c-gp9w (low), patched in 11.0.10: a `__proto__` key in the
   # options passed to minimatch() poisons its shared matcher cache, so a
   # later caller matching the same pattern gets another's case-sensitivity.
+  # GHSA-p9q2-3w37-w9wr (medium), patched in 11.0.25: compiling one crafted
+  # pattern of a few KB holds the event loop for seconds.
   # SHIPPED: glob 14, under @fastify/static in the auth-server image, asks
   # for '^11.0.5', though static globs only when registered with
   # `wildcard: false`, which swagger-ui never sets, and glob passes only its
-  # own options. A floor rather than a bump: the lockfile simply held 11.0.9.
+  # own options and patterns written in code. A floor rather than a bump: glob's
+  # own range still allows the older ones.
   # Selected and bounded to the 11.x line, the only one in the tree.
-  'minimatch@11': '>=11.0.10 <12'
+  'minimatch@11': '>=11.0.25 <12'
   # 5.0.12 is the fix for GHSA-q2hr-2g5m-vwhr, the newest advisory, and clears
   # every earlier one on its line (incl. GHSA-6j4f-fj2g-mc7p and
   # GHSA-qhr7-859c-m2p7). Floored to the PATCHED version; see js-yaml below.
