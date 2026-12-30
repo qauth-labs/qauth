@@ -1,0 +1,133 @@
+# The developer portal's flow test console (#715) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/developer-portal.binding.yaml's, whose realm is a live one with no sandbox: a run is a real one, of the
+# portal's server and the fake realm, which asks the person on a page of its own.
+#
+# - What the developer API, the realm or the ten minutes of a run refuse at one moment no browser can cause:
+#   apps/developer-portal/src/flow-test.flow.test.ts walks it.
+schema: delurio-graph/0
+kind: binding
+flow: developer.flow-test
+extends: ../../../bindings/developer-portal.binding.yaml
+root: ../../../..
+
+samples:
+  realm: ui-checks
+  issuer: http://127.0.0.1:4463
+  uri: http://127.0.0.1:4460/flow-test/callback
+  app: Flow test client
+  clientId: flowtest-3f9a1c
+  environment: development
+
+scenarios:
+  runs:
+    given:
+      {
+        setUp: true,
+        session: live,
+        origin: own,
+        clients: some,
+        pick: own,
+        environment: development,
+        pairing: unpaired,
+        twin: unlinked,
+        realm: same,
+        settings: runnable,
+        auth: public,
+        scopes: registered,
+        secret: empty,
+        issSupported: true,
+        answer: code,
+      }
+    vars: { answer: Continue }
+    signIn: false
+    open: '{developerPortal}/checks/person?to=/dashboard'
+  hasNoClient:
+    given:
+      {
+        setUp: true,
+        session: live,
+        origin: own,
+        clients: none,
+        pick: none,
+        environment: development,
+        pairing: unpaired,
+        twin: unlinked,
+        realm: same,
+        settings: runnable,
+        auth: public,
+        scopes: registered,
+        secret: empty,
+        issSupported: true,
+        answer: code,
+      }
+    signIn: false
+    open: '{developerPortal}/checks/person?with=noClients&to=/dashboard'
+  signedOut:
+    given:
+      {
+        setUp: true,
+        session: none,
+        origin: own,
+        clients: some,
+        pick: own,
+        environment: development,
+        pairing: unpaired,
+        twin: unlinked,
+        realm: same,
+        settings: runnable,
+        auth: public,
+        scopes: registered,
+        secret: empty,
+        issSupported: true,
+        answer: code,
+      }
+    signIn: false
+    open: '{developerPortal}/checks/person?signIn=false&to=/login'
+
+events:
+  OPEN:
+    - goto: '{developerPortal}/flow-test?client=flowtest'
+  CALLBACK:
+    - click: { role: link, name: '{answer}' }
+  FOLLOW: [] # the browser follows the redirect itself
+  RELOAD:
+    - reload: true
+  SIGN_OUT:
+    - click: { role: button, name: Log out }
+
+states:
+  atRealm:
+    url: '{fakeRealm}/oauth/authorize?*'
+  sign_in_required.no_session:
+    url: '{developerPortal}/login'
+  signed_out.run_dropped:
+    url: '{developerPortal}/login'
+
+nodes:
+  consolePage: { role: main }
+  activeRealm: { css: main dl dd, nth: 0 } # the value beside its term: neither has a role or a name of its own
+  runsHereLive: { css: main dl dd, nth: 1 } # the value beside its term
+  factClientId: { css: main dl dd, nth: 2 } # the value beside its term
+  factEnvironment: { css: main dl dd, nth: 3 } # the value beside its term
+  factPublic: { css: main dl dd, nth: 4 } # the value beside its term
+  factRedirectRegistered: { css: main dl dd, nth: 5 } # the value beside its term
+  clientSelect:
+    {
+      role: combobox,
+      name: Client,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  clientOption: { skip: 'the options of a closed select are not shown' }
+  # A copy field is a group named by its label: the label is no part of the value's own element.
+  redirectUri: { role: group, name: redirect URI }
+  tokenResponse: { role: group, name: token response }
+  stepsList: { css: main ol } # the checks of step 3 are a list too
+  checksList: { css: main ol ul } # the list inside step 3
+  checkState: { css: main ol ul > li, nth: 0 } # step 3 is an item too, and holds the check
+  checkIssMatched: { css: main ol ul > li, nth: 1 } # step 3 is an item too, and holds the check
+  checkCode: { css: main ol ul > li, nth: 2 } # step 3 is an item too, and holds the check
+  parameterRow: { role: row, hasText: response_type } # one of the table's rows
+  testTokensWarning:
+    { role: alert, hasText: They are real tokens of your client } # the alert's own text, after its title
+  noClientsText: { css: main p, hasText: You have no client yet } # a link stands inside the sentence
+  noClientsRest: { css: main p, hasText: with the authorization code grant } # a link stands inside the sentence

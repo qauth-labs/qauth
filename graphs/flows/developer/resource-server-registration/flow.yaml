@@ -216,13 +216,13 @@ states:
         target: unauthorized.token
         say: 'the request carries no access token'
         source: apps/auth-server/src/app/helpers/family-token.ts:289
+      - guard: notAPerson
+        target: invalid_token.not_a_person
+        say: 'the token names no account, which could own the resource server: a client of its own, say'
+        source: apps/auth-server/src/app/helpers/family-token.ts:221
       - guard: invalidBody
         target: validation_error.body
         say: "the body breaks the schema: one of QAuth's own scopes, a scope twice, a text too long"
-      - guard: notAPerson
-        target: forbidden.not_a_person
-        say: 'the token names no account, which could own the resource server'
-        source: apps/auth-server/src/app/routes/developer/resource-servers.ts:220
       - target: checkingIndicator
         say: "the developer's account owns what it registers"
         source: apps/auth-server/src/app/routes/developer/resource-servers.ts:313
@@ -287,6 +287,10 @@ states:
   created.pending:
     type: final
     title: Register a resource server that waits for an administrator
+    description: >-
+      The portal opens /resource-servers/{id}: Pending approval, its scopes are not granted for it yet, and
+      the developer gets an email once it is reviewed; its scopes, the metadata
+      document and URL it publishes (RFC 9728), and the resource-guard configuration that publishes them.
     source: apps/auth-server/src/app/routes/developer/resource-servers.ts:378
     response:
       status: 201
@@ -298,14 +302,13 @@ states:
         id: the new id
         resource: the URL, as sent
         status: pending
-        page: >-
-          the portal opens /resource-servers/{id}: Pending approval, its scopes are not granted for it yet, and
-          the developer gets an email once it is reviewed; its scopes, the metadata
-          document and URL it publishes (RFC 9728), and the resource-guard configuration that publishes them
 
   created.approved:
     type: final
     title: Register a resource server in force at once
+    description: >-
+      The portal opens /resource-servers/{id}: Approved, clients of the realm can get tokens for it; its scopes,
+      the metadata document and URL it publishes, and the resource-guard configuration that publishes them.
     source: apps/auth-server/src/app/routes/developer/resource-servers.ts:378
     response:
       status: 201
@@ -317,9 +320,6 @@ states:
         id: the new id
         resource: the URL, as sent
         status: approved
-        page: >-
-          the portal opens /resource-servers/{id}: Approved, clients of the realm can get tokens for it; its scopes,
-          the metadata document and URL it publishes, and the resource-guard configuration that publishes them
 
   unauthorized.token:
     type: final
@@ -346,17 +346,19 @@ states:
         code: validation_error
         trace_id: the request id
 
-  forbidden.not_a_person:
+  invalid_token.not_a_person:
     type: final
     title: Refuse a token that names no account
-    source: apps/auth-server/src/app/routes/developer/resource-servers.ts:220
+    source: apps/auth-server/src/app/helpers/family-token.ts:221
     response:
-      status: 403
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="invalid_token"'
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#forbidden
-        status: 403
-        code: forbidden
-        detail: Only a person registers a resource server
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
 
   forbidden.limit:
     type: final

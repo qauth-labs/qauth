@@ -67,10 +67,11 @@ context:
       strongest: "the sign-in's amr holds the account's strongest bound factor: a passkey, else TOTP, else the password"
       weaker: 'it does not'
   session:
-    values: [live, ended]
+    values: [live, endedMeanwhile, ended]
     initial: any
     say:
       live: "the browser session the token names (sid) is a live one of the person's when the account is locked"
+      endedMeanwhile: 'it was live when the guard read it, and has ended when the account is locked'
       ended: 'it has ended since the sign-in, or the token names none, as a refreshed one does'
   confirmation:
     values: [given, missing]
@@ -109,6 +110,7 @@ guards:
   keptForAnAdmin: "selfDeletion == 'off'"
   accountGone: "account == 'gone'"
   sessionEnded: "session == 'ended'"
+  endedMeanwhile: "session == 'endedMeanwhile'"
   onlyAnAdmin: "account == 'administrator' or account == 'serviceAccountOwner'"
   hasAddress: "address == 'set'"
 
@@ -117,6 +119,7 @@ effects:
   removeAccountAndMail: { set: { deleted: true, mailed: true } }
 
 failures:
+  readingSession: { from: sessionStore, unavailable: [5xx] }
   readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
   deleting: { from: accountStore, server: [server_error] }
 
@@ -131,7 +134,7 @@ main:
     selfDeletion: 'on'
     account: plain
     address: set
-  events: [DELETE, DONE, DONE]
+  events: [DELETE, DONE, DONE, DONE]
 
 initial: idle
 states:
@@ -157,8 +160,32 @@ states:
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
         source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
-      - target: readingFactors
+      - target: readingSession
         say: 'a fresh sign-in'
+
+  readingSession:
+    title: Read the browser session behind the token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:441
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: checkingSession
+        say: 'the session the token names, and when the account was last told to sign in again'
+      FAIL.unavailable:
+        target: service_unavailable.factors
+        say: 'the database cannot answer'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
+
+  checkingSession:
+    title: Refuse a token whose session has ended
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    always:
+      - guard: sessionEnded
+        target: insufficient_user_authentication.session_ended
+        say: 'the session ended since the sign-in, or the token names none'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+      - target: readingFactors
+        say: 'the session is live'
 
   readingFactors:
     title: Read the account's bound factors
@@ -229,9 +256,9 @@ states:
         target: unauthorized.account_gone
         say: 'the lock found no account: another deletion committed first'
         source: apps/auth-server/src/app/helpers/account-deletion.ts:216
-      - guard: sessionEnded
+      - guard: endedMeanwhile
         target: insufficient_user_authentication.session_ended
-        say: 'the session behind the token has ended, or the token names none: nothing changed'
+        say: 'the session behind the token ended since the guard read it: nothing changed'
         source: apps/auth-server/src/app/helpers/account-deletion.ts:219
       - guard: onlyAnAdmin
         target: conflict.only_an_admin
@@ -377,7 +404,7 @@ states:
 
   service_unavailable.factors:
     type: final
-    title: Answer a guard that cannot read the account's factors
+    title: Answer a guard that cannot read the session or the account's factors
     source: apps/auth-server/src/app/helpers/account-operation-guard.ts:475
     response:
       status: 503
@@ -406,7 +433,7 @@ assertions:
     say: "Only a sign-in with the account's strongest factor deletes it"
     source: apps/auth-server/src/app/helpers/account-operation-guard.ts:532
   - id: no-deletion-from-an-ended-session
-    never: 'deleted and sessionEnded'
+    never: 'deleted and (sessionEnded or endedMeanwhile)'
     say: 'A token whose browser session has ended never deletes the account'
     source: apps/auth-server/src/app/helpers/account-deletion.ts:219
   - id: no-deletion-by-an-agent

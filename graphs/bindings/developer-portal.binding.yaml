@@ -1,0 +1,12 @@
+# The developer portal's pages for delurio's browser replay (#568): apps.binding.yaml, and what every flow of the portal
+# shares. What runs is the portal's check server (apps/developer-portal/checks/serve.mts): the built portal, a stub
+# developer API and a fake realm. Each walk is a person of its own, whom `/checks/person` signs in.
+schema: delurio-graph/0
+kind: binding
+extends: apps.binding.yaml
+root: ../..
+
+# The replay reaches the addresses named here and no other. The fake realm asks a person on a page of its own, which is
+# the check server's too.
+apps:
+  fakeRealm: http://127.0.0.1:4463

@@ -104,6 +104,12 @@ context:
     say:
       withinLimit: 'the browser address has started fewer than 20 sign-ins this minute'
       overLimit: 'it has started 20 (an IPv6 address counts by its /64)'
+  finishes:
+    values: [withinLimit, overLimit]
+    initial: any
+    say:
+      withinLimit: 'the browser address has finished fewer than 20 sign-ins this minute, whatever came of them'
+      overLimit: 'it has finished 20 (an IPv6 address counts by its /64)'
   returnTo:
     values: [ownPath, foreign]
     initial: any
@@ -164,6 +170,7 @@ guards:
   notSetUp: 'not setUp'
   signUpClosed: "signUp == 'closed'"
   tooManyStarts: "starts == 'overLimit'"
+  tooManyFinishes: "finishes == 'overLimit'"
   foreignReturnTo: "returnTo == 'foreign'"
   noLoginCookie: "callback == 'noLoginCookie'"
   noPendingLogin: "callback == 'noPendingLogin'"
@@ -223,6 +230,7 @@ main:
   given:
     setUp: true
     starts: withinLimit
+    finishes: withinLimit
     returnTo: ownPath
     callback: answered
     session: none
@@ -380,6 +388,10 @@ states:
         target: not_found.sign_in_not_set_up
         say: 'the portal has no sign-in settings'
         source: apps/developer-portal/src/server/sign-in-routes.ts:17
+      - guard: tooManyFinishes
+        target: too_many_requests.sign_in_finishes
+        say: 'the browser finished 20 sign-ins this minute: the realm is not asked'
+        source: apps/developer-portal/src/server/portal-auth.ts:404
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
@@ -502,9 +514,9 @@ states:
         target: signed_in
         say: 'the session is kept'
       FAIL.server:
-        target: server_error.session_store
-        say: 'the session cannot be kept: the route throws, and the request fails'
-        source: apps/developer-portal/src/server/portal-auth.ts:417
+        target: sign_in_failed.session_store
+        say: 'the session cannot be kept: the portal logs it, and the developer starts again'
+        source: apps/developer-portal/src/server/portal-auth.ts:444
 
   # A signed-in page.
 
@@ -871,6 +883,17 @@ states:
         Set-Cookie: the login cookie cleared
         Cache-Control: no-store
 
+  sign_in_failed.session_store:
+    type: final
+    title: Give up a sign-in whose session cannot be kept
+    source: apps/developer-portal/src/server/portal-auth.ts:444
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
   sign_in_required.not_set_up:
     type: final
     title: Send a browser to the sign-in page while the portal cannot sign anyone in
@@ -971,6 +994,18 @@ states:
         Retry-After: "the seconds until the browser's window ends"
       body: 'Too many sign-ins started. Try again in a minute.'
 
+  too_many_requests.sign_in_finishes:
+    type: final
+    title: Refuse a browser that finished too many sign-ins
+    source: apps/developer-portal/src/server/portal-auth.ts:407
+    response:
+      status: 429
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: "the seconds until the browser's window ends"
+      body: 'Too many sign-ins. Try again in a minute.'
+
   not_found.sign_in_not_set_up:
     type: final
     title: Answer the sign-in routes as missing while the portal has no sign-in settings
@@ -982,25 +1017,19 @@ states:
         Cache-Control: no-store
       body: Sign-in is not set up on this portal.
 
-  server_error.session_store:
-    type: final
-    title: Fail a sign-in whose session cannot be kept
-    description: 'The route throws; the server answers 500 Internal Server Error with no body and logs the error.'
-    source: apps/developer-portal/src/server/portal-auth.ts:417
-    response:
-      status: 500
-      headers: {}
-      body: 'no body'
-
   server_error.session_store_sign_out:
     type: final
     title: Fail a sign-out whose session cannot be dropped
-    description: 'The route throws; the server answers 500 Internal Server Error with no body and logs the error.'
+    description: 'The route throws; Start logs the error and answers 500 with an error object that names no cause.'
     source: apps/developer-portal/src/server/portal-auth.ts:470
     response:
       status: 500
-      headers: {}
-      body: 'no body'
+      headers:
+        Content-Type: application/json
+      body:
+        status: 500
+        unhandled: true
+        message: HTTPError
 
   login_page:
     type: final

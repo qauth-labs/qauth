@@ -275,20 +275,21 @@ states:
   too_many_requests.developer_limit:
     type: final
     title: "Refuse a developer's inspection past the per-developer limit"
+    description: 'The inspector says there were too many inspections and to try again later.'
     source: apps/auth-server/src/app/routes/developer/search.ts:153
     response:
       status: 429
       headers:
-        retry-after: the seconds until the window resets
+        Retry-After: the seconds until the window resets
       body:
         type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
         status: 429
         code: too_many_requests
-        page: 'the inspector says there were too many inspections and to try again later'
 
   not_found.not_a_realm_token:
     type: final
     title: Refuse a string that is no token of this realm
+    description: 'The inspector says the realm did not issue the token, in its generic sentence and nothing else.'
     source: apps/auth-server/src/app/routes/developer/search.ts:185
     response:
       status: 404
@@ -297,11 +298,11 @@ states:
         status: 404
         code: not_found
         detail: This realm issued no such token to one of your clients.
-        page: 'the inspector says the realm did not issue the token, in its generic sentence and nothing else'
 
   not_found.other_developers_client:
     type: final
     title: Refuse a token of a client that is not the developer's
+    description: 'The inspector says the realm did not issue the token, in its generic sentence and nothing else.'
     source: apps/auth-server/src/app/routes/developer/search.ts:185
     response:
       status: 404
@@ -310,7 +311,6 @@ states:
         status: 404
         code: not_found
         detail: This realm issued no such token to one of your clients.
-        page: 'the inspector says the realm did not issue the token, in its generic sentence and nothing else'
 
 assertions:
   - id: an-anonymous-caller-reads-no-token

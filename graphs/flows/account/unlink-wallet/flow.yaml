@@ -55,6 +55,12 @@ context:
     say:
       strongest: "the sign-in's amr holds the account's strongest bound factor: a passkey, else TOTP, else the password"
       weaker: 'it does not'
+  session:
+    values: [live, ended]
+    initial: any
+    say:
+      live: "the browser session the token names (sid) is a live one of the person's"
+      ended: 'it has ended since the sign-in, or the token names none, as a refreshed one does'
   target:
     values: [own, missing]
     initial: any
@@ -72,6 +78,7 @@ context:
 guards:
   delegated: "token == 'delegated'"
   stale: "signIn == 'stale'"
+  sessionEnded: "session == 'ended'"
   weakerFactor: "factor == 'weaker'"
   missingTarget: "target == 'missing'"
   lastWayIn: "otherWayIn == 'none'"
@@ -80,6 +87,7 @@ effects:
   unlink: { set: { unlinked: true } }
 
 failures:
+  readingSession: { from: sessionStore, unavailable: [5xx] }
   readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
   unlinking: { from: walletLinkStore, server: [server_error] }
 
@@ -88,9 +96,10 @@ main:
     token: own
     signIn: fresh
     factor: strongest
+    session: live
     target: own
     otherWayIn: remains
-  events: [UNLINK, DONE, DONE]
+  events: [UNLINK, DONE, DONE, DONE]
 
 initial: idle
 states:
@@ -115,8 +124,32 @@ states:
         target: insufficient_user_authentication.too_old
         say: 'a sign-in older than five minutes'
         source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
-      - target: readingFactors
+      - target: readingSession
         say: 'a fresh sign-in'
+
+  readingSession:
+    title: Read the browser session behind the token
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:441
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: checkingSession
+        say: 'the session the token names, and when the account was last told to sign in again'
+      FAIL.unavailable:
+        target: service_unavailable.factors
+        say: 'the database cannot answer'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:453
+
+  checkingSession:
+    title: Refuse a token whose session has ended
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+    always:
+      - guard: sessionEnded
+        target: insufficient_user_authentication.session_ended
+        say: 'the session ended since the sign-in, or the token names none'
+        source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
+      - target: readingFactors
+        say: 'the session is live'
 
   readingFactors:
     title: Read the account's bound factors
@@ -127,7 +160,7 @@ states:
         target: checkingFactor
         say: "the account's credentials"
       FAIL.unavailable:
-        target: temporarily_unavailable.factors
+        target: service_unavailable.factors
         say: 'the database cannot answer'
 
   checkingFactor:
@@ -229,6 +262,21 @@ states:
         max_age: 0
         trace_id: the request id
 
+  insufficient_user_authentication.session_ended:
+    type: final
+    title: Ask for a sign-in once the session behind the token ended
+    description: request.account_operation_refused is recorded with the reason session_ended.
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer error="insufficient_user_authentication", max_age="0"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#insufficient-user-authentication
+        status: 401
+        code: insufficient_user_authentication
+        max_age: 0
+        trace_id: the request id
+
   not_found.wallet:
     type: final
     title: Answer an id that names no wallet of the account
@@ -251,16 +299,16 @@ states:
         code: last_credential
         trace_id: the request id
 
-  temporarily_unavailable.factors:
+  service_unavailable.factors:
     type: final
-    title: Answer a guard that cannot read the account's factors
+    title: Answer a guard that cannot read the session or the account's factors
     response:
       status: 503
       headers:
         Retry-After: the seconds to wait
       body:
         status: 503
-        code: temporarily_unavailable
+        code: service_unavailable
         trace_id: the request id
 
   server_error.store:
@@ -275,6 +323,10 @@ assertions:
     never: 'unlinked and stale'
     say: 'A sign-in older than five minutes never unlinks'
     source: apps/auth-server/src/app/helpers/account-operation-guard.ts:423
+  - id: no-unlink-from-an-ended-session
+    never: 'unlinked and sessionEnded'
+    say: 'A token whose browser session has ended never unlinks a sign-in'
+    source: apps/auth-server/src/app/helpers/account-operation-guard.ts:456
   - id: no-unlink-by-an-agent
     never: 'unlinked and delegated'
     say: 'An act-chain token never unlinks'

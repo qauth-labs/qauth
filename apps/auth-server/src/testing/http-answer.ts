@@ -11,6 +11,7 @@ export function httpAnswer(response: LightMyRequestResponse) {
       name
         .replace(/(^|-)[a-z]/g, (start) => start.toUpperCase())
         .replace(/^Dpop-/, 'DPoP-')
+        .replace(/^Etag$/, 'ETag')
         .replace(/^Www-/, 'WWW-'),
       value,
     ])

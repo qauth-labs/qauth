@@ -57,7 +57,6 @@ nodes:
     type: list
     component: List
     role: navigation
-    name: { key: PortalSignIn.portal }
     in: [page_shown]
     source: apps/developer-portal/src/routes/_authed.tsx:35
   navClients:

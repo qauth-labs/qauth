@@ -964,6 +964,9 @@ importers:
       '@nx/vite':
         specifier: 'catalog:'
         version: 24.2.1(@babel/traverse@7.29.7(supports-color@7.2.0))(@swc/core@1.16.30(@swc/helpers@0.5.24))(nx@24.2.1(@swc/core@1.16.30(@swc/helpers@0.5.24))(typescript@7.1.2))(supports-color@7.2.0)(typescript@7.1.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))(vitest@5.1.2)
+      '@qauth-labs/shared-testing':
+        specifier: workspace:*
+        version: link:../../libs/shared/testing
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))

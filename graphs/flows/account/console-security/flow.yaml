@@ -113,6 +113,10 @@ failures:
 main:
   given:
     password: set
+    passkeys: offered
+    totp: 'off'
+    codesLeft: none
+    linkedSignIns: offered
   events: [CHANGE_PASSWORD, DONE]
 
 initial: idle

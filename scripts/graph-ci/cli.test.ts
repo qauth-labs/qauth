@@ -254,6 +254,11 @@ describe('flow-tests.mjs', () => {
     expect(tests['vitest.integration.config.mts']).toContain(
       'apps/auth-server/src/app/token.flow.integration.test.ts'
     );
+    expect(tests['vitest.unit.config.mts']).toEqual(
+      expect.arrayContaining([
+        'apps/developer-portal/src/routes/_authed/clients.new.flow.browser.test.tsx',
+      ])
+    );
   });
 
   it('is what the target runs', () => {

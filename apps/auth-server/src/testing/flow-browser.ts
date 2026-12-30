@@ -33,6 +33,9 @@ export interface ShownStep {
   readonly params?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
+/** What an answer holds. A form says a yes as the word `true`, JSON as the value. */
+type AnswerFields = Readonly<Record<string, string | true>>;
+
 interface AnswerOptions {
   /** Happens once the page has read the step, and before the server reads the answer. */
   readonly meanwhile?: () => unknown;
@@ -79,7 +82,7 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
   async function post(
     { jar, id }: AtPage,
     to: 'answer' | 'cancel',
-    fields: Readonly<Record<string, string>>,
+    fields: AnswerFields,
     json = false
   ): Promise<LightMyRequestResponse> {
     const response = await app.inject({
@@ -95,7 +98,9 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
       },
       payload: json
         ? JSON.stringify(fields)
-        : new URLSearchParams({ ...fields }).toString(),
+        : new URLSearchParams(
+            Object.entries(fields).map(([name, value]) => [name, String(value)])
+          ).toString(),
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -137,7 +142,7 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
 
     async answer(
       at: AtPage,
-      fields: Readonly<Record<string, string>>,
+      fields: AnswerFields,
       { meanwhile, json }: AnswerOptions = {}
     ): Promise<LightMyRequestResponse> {
       const { step, csrf } = await stepOf(at);
@@ -149,7 +154,7 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
     async answerAs(
       at: AtPage,
       type: string,
-      fields: Readonly<Record<string, string>>,
+      fields: AnswerFields,
       { meanwhile, json }: AnswerOptions = {}
     ): Promise<LightMyRequestResponse> {
       const { csrf } = await stepOf(at);

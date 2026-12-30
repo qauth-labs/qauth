@@ -258,6 +258,9 @@ effects:
   dropRun: { set: { run: none } }
   showNoRun: { set: { returnedNoRun: true } }
   forgetNoRun: { set: { returnedNoRun: false } }
+  # The callback's redirect names no client, and the page then opens the run's own.
+  nameNoClient: { set: { pick: none } }
+  nameRunsClient: { set: { pick: own } }
 
 failures:
   readingPage:
@@ -736,7 +739,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [showNoRun]
+        effect: [showNoRun, nameNoClient]
         say: 'the browser asks for /flow-test?returned=no_run'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:88
 
@@ -752,7 +755,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameNoClient]
         say: 'the browser asks for /flow-test, with nothing of the answer in its address'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:51
 
@@ -768,7 +771,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameNoClient]
         say: 'the browser asks for /flow-test'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:51
 
@@ -784,7 +787,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameNoClient]
         say: 'the browser asks for /flow-test'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:51
 
@@ -800,7 +803,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameNoClient]
         say: 'the browser asks for /flow-test'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:51
 
@@ -816,7 +819,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameNoClient]
         say: 'the browser asks for /flow-test'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:51
 
@@ -832,7 +835,7 @@ states:
     on:
       FOLLOW:
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameNoClient]
         say: 'the browser asks for /flow-test, with neither the code nor the state in its address'
         source: apps/developer-portal/src/routes/_authed/flow-test.tsx:51
 
@@ -900,7 +903,7 @@ states:
         source: apps/developer-portal/src/server/flow-test.ts:556
       - guard: noCodeWaiting
         target: opening
-        effect: [showNoRun]
+        effect: [showNoRun, nameRunsClient]
         say: 'no run holds a code: it expired, so the exchange answers no-code, and the page goes to /flow-test?returned=no_run'
         source: apps/developer-portal/src/server/flow-test.ts:561
       - guard: noSecret
@@ -1055,11 +1058,11 @@ states:
     always:
       - guard: foreignOrigin
         target: opening
-        effect: [forgetNoRun]
+        effect: [forgetNoRun, nameRunsClient]
         say: "the post is not from the portal's pages: the run stays, and the page shows it again"
         source: apps/developer-portal/src/server/flow-test.ts:675
       - target: opening
-        effect: [dropRun, forgetNoRun]
+        effect: [dropRun, forgetNoRun, nameRunsClient]
         say: 'the run is dropped: its state, its verifier and any code go with it'
         source: apps/developer-portal/src/server/flow-test.ts:678
 
@@ -1103,7 +1106,6 @@ states:
         Cache-Control: no-store
       body:
         kind: unauthenticated
-        page: 'the page goes to /login'
 
   sign_in_required.start_token_refused:
     type: final
@@ -1116,7 +1118,6 @@ states:
         Cache-Control: no-store
       body:
         kind: unauthenticated
-        page: 'the page goes to /login'
 
   sign_in_required.exchange:
     type: final
@@ -1129,7 +1130,6 @@ states:
         Cache-Control: no-store
       body:
         kind: unauthenticated
-        page: 'the page goes to /login'
 
   sign_in_required.exchange_token_refused:
     type: final
@@ -1142,7 +1142,6 @@ states:
         Cache-Control: no-store
       body:
         kind: unauthenticated
-        page: 'the page goes to /login'
 
   signed_out.run_dropped:
     type: final

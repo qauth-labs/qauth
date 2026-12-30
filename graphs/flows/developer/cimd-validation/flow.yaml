@@ -205,9 +205,11 @@ states:
     always:
       - guard: notPublic
         target: showingFindings
-        effect: [refuse]
-        say: 'a fetch_address_not_public finding, which says why: the egress client dials no such address'
-        source: libs/shared/validation/src/lib/cimd-findings.ts:348
+        effect: [unavailable]
+        say: >-
+          a fetch_address_not_public finding, which says why: the egress client dials no such address. Authorization
+          answers it as a host that does not resolve
+        source: libs/shared/validation/src/lib/cimd-findings.ts:160
       - guard: fetchMayPass
         target: showingFindings
         effect: [fetch, unavailable]
@@ -275,7 +277,7 @@ states:
     response:
       status: 429
       headers:
-        retry-after: the seconds until the window resets
+        Retry-After: the seconds until the window resets
       body:
         type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
         status: 429

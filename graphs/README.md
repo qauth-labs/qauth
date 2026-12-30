@@ -1014,6 +1014,8 @@ The sign-in and sign-up flows under `flows/core/`, `core.select-account`, `core.
 `core.account-end` among them, are bound to the pages of the ceremony app on its check server. The
 flows under `flows/account/` that change something on a page of the account console are bound to the
 console on its own check server, signed in to a fake realm (`bindings/account-console.binding.yaml`),
+the flows under `flows/developer/` with screens to the developer portal in the same way
+(`bindings/developer-portal.binding.yaml`),
 and the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
 `bindings/effects.binding.yaml`. A flow with screens is bound to a browser alone: delurio refuses to
 replay it over HTTP.
@@ -1069,8 +1071,13 @@ asserts what was written. So a test never lists what it reached, and cannot clai
 to. Break the real thing, not the code under test: a row another request changes, a write the database
 refuses, a signer that is down.
 
-`pnpm nx run graphs:flow-tests` runs every test that imports it (the integration suites among them need
-Docker) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.
+What a person does on a page alone, such as going back in a wizard or cancelling a dialog, is walked in a
+`*.browser.test.tsx` with `flowWalks` of `@qauth-labs/shared-testing/flow-walk-browser`, given `commands` of `vitest/browser`: the same `walk`, on
+the real page in Chromium. The server functions the page calls are stubs there; what the real server answers
+is walked by a test of its own.
+
+`pnpm nx run graphs:flow-tests` runs every test that imports either (the integration suites among them need
+Docker, and the browser tests the pinned Playwright's Chromium) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.
 
 ## Navigation graphs
 

@@ -30,6 +30,10 @@ interface Opening {
   readonly before?: (realm: FakeAccountRealm) => void;
   /** What only the page of this walk holds; none for a redirect. */
   readonly shows?: string;
+  /** What the page of this walk leaves out. */
+  readonly lacks?: string;
+  /** Where a redirect goes, when the graph only describes it. */
+  readonly leadsTo?: string;
   readonly plan: Omit<WalkPlan, 'events'> & {
     readonly events?: WalkPlan['events'];
   };
@@ -43,7 +47,8 @@ const ended = (realm: FakeAccountRealm) =>
 /** The walks every page has: an account API that fails, and one that no longer takes the session's token. */
 const troubles = (
   page: string,
-  given: WalkPlan['given'] = {}
+  given: WalkPlan['given'] = {},
+  open = 'OPEN_PAGE'
 ): readonly Opening[] => [
   {
     what: 'the account API fails',
@@ -51,7 +56,7 @@ const troubles = (
     shows: ERROR,
     plan: {
       given,
-      events: ['OPEN_PAGE', 'FAIL.failed'],
+      events: [open, 'FAIL.failed'],
       ends: `${page}.failed`,
     },
   },
@@ -60,7 +65,7 @@ const troubles = (
     before: ended,
     plan: {
       given,
-      events: ['OPEN_PAGE', 'FAIL.signedOut'],
+      events: [open, 'FAIL.signedOut'],
       ends: 'sign_in_required.session_ended',
     },
   },
@@ -85,6 +90,14 @@ const LINKS = {
   ownFactor: true,
   target: 'account',
   result: 'linked',
+};
+
+/** What {@link DEFAULT_SIGN_IN_METHODS} is in the graph's words. */
+const METHODS = {
+  passkeys: 'offered',
+  totp: 'off',
+  codesLeft: 'none',
+  linkedSignIns: 'notOffered',
 };
 
 const PAGES: Readonly<
@@ -209,6 +222,125 @@ const PAGES: Readonly<
       ...troubles('passkeys_page', { name: 'valid' }),
     ],
   },
+  'console-profile': {
+    path: '/profile',
+    walks: [
+      {
+        what: "the realm's schema has fields",
+        shows: 'data-profile-details=""',
+        plan: { events: ['OPEN'], ends: 'profile_page.shown' },
+      },
+      {
+        what: 'the realm has no field and the person no group',
+        before: (realm) =>
+          realm.setProfile(PERSON_SUBJECT, { fields: [], groups: [] }),
+        shows: 'data-profile-email="sign-in"',
+        plan: {
+          given: { schema: 'none' },
+          events: ['OPEN'],
+          ends: 'profile_page.no_details',
+        },
+      },
+      ...troubles('profile_page', {}, 'OPEN'),
+    ],
+  },
+  'console-recovery-codes': {
+    path: '/security/recovery-codes',
+    walks: [
+      {
+        what: 'the account has a second factor and few codes left',
+        before: (realm) =>
+          realm.setSignInMethods(PERSON_SUBJECT, {
+            ...DEFAULT_SIGN_IN_METHODS,
+            totp: { enabled: true },
+            recoveryCodes: { remaining: 2 },
+          }),
+        shows: 'data-regenerate=""',
+        plan: { ends: 'recovery_codes_page.shown' },
+      },
+      {
+        what: 'the account has no second factor',
+        shows: 'data-recovery-codes="none"',
+        plan: {
+          given: { secondFactor: false, left: 'none' },
+          ends: 'recovery_codes_page.shown',
+        },
+      },
+      ...troubles('recovery_codes_page'),
+    ],
+  },
+  'console-security': {
+    path: '/security',
+    walks: [
+      {
+        what: 'the account has a password',
+        shows: 'data-password-change=""',
+        plan: { given: METHODS, ends: 'security_section.shown' },
+      },
+      {
+        what: 'the account signs in with passkeys alone',
+        before: (realm) =>
+          realm.setSignInMethods(PERSON_SUBJECT, {
+            ...DEFAULT_SIGN_IN_METHODS,
+            password: {
+              ...DEFAULT_SIGN_IN_METHODS.password,
+              set: false,
+              changedAt: null,
+            },
+            passkeys: { count: 1, available: true },
+          }),
+        shows: 'data-delete-account=""',
+        lacks: 'data-password-change',
+        plan: {
+          given: { ...METHODS, password: 'none', passkeys: 'some' },
+          ends: 'security_section.no_password',
+        },
+      },
+      ...troubles('security_section', METHODS),
+    ],
+  },
+  'console-security-log': {
+    path: '/security-log',
+    walks: [
+      {
+        what: 'the account has a history',
+        shows: 'data-security-log-entry=',
+        plan: { ends: 'security_log_section.shown' },
+      },
+      {
+        what: 'the address names a kind',
+        path: '/security-log?kind=password_changed',
+        shows: 'data-kind="password_changed"',
+        lacks: 'data-kind="signed_in"',
+        plan: {
+          given: { filtered: true },
+          ends: 'security_log_section.shown',
+        },
+      },
+      {
+        what: 'the realm refuses the cursor',
+        path: '/security-log?kind=signed_in&cursor=bm9wZQ',
+        leadsTo: '/security-log?kind=signed_in',
+        plan: {
+          given: { filtered: true },
+          events: ['OPEN_PAGE', 'FAIL.staleCursor'],
+          ends: 'security_log_section.restarted',
+        },
+      },
+      ...troubles('security_log_section'),
+    ],
+  },
+  'console-sessions': {
+    path: '/sessions',
+    walks: [
+      {
+        what: 'the person is signed in on several devices',
+        shows: 'Safari on iPhone',
+        plan: { ends: 'sessions_section.shown' },
+      },
+      ...troubles('sessions_section'),
+    ],
+  },
 };
 
 for (const [folder, { path, walks }] of Object.entries(PAGES)) {
@@ -227,6 +359,10 @@ for (const [folder, { path, walks }] of Object.entries(PAGES)) {
           );
           if (opening.shows !== undefined)
             expect(answer.body).toContain(opening.shows);
+          if (opening.lacks !== undefined)
+            expect(answer.body).not.toContain(opening.lacks);
+          if (opening.leadsTo !== undefined)
+            expect(answer.headers['Location']).toBe(opening.leadsTo);
           return answer;
         })
     );

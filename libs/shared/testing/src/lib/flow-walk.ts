@@ -19,7 +19,7 @@ import { readYaml } from '@delurio/cli/yaml';
  * which CI's `graphs-coverage` job reads beside the replays' own. `nx run graphs:flow-tests` sets it.
  */
 
-const FLOWS = resolve(__dirname, '../../../../../graphs/flows');
+const FLOWS = resolve(import.meta.dirname, '../../../../../graphs/flows');
 /** A walk of more steps goes round. */
 const MOST_STEPS = 200;
 /** A plan that leaves more starts than this open says too little, and takes long to hold. */
@@ -240,6 +240,8 @@ function record(id: string, path: Omit<WalkPath, 'given'>): void {
 
 export interface FlowWalks {
   readonly id: string;
+  /** The way a plan takes through the graph, for a test that cannot read it (`flow-walk-browser.ts`). */
+  path(plan: WalkPlan): WalkPath;
   /**
    * Makes the walk happen and holds what the code answered to the last state's `response`. `run`
    * asserts what the answer alone does not show, such as the state before it or what was written, and
@@ -259,6 +261,7 @@ export function flowWalks(folder: string): FlowWalks {
   ) as Flow;
   return {
     id: flow.id,
+    path: (plan) => pathOf(flow, plan),
     async walk(plan, run) {
       const path = pathOf(flow, plan);
       const answered = await run(path);

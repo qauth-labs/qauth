@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { sessionCacheKey } from '@qauth-labs/fastify-plugin-sessions';
+import { ACCOUNT_API_AUDIENCE } from '@qauth-labs/shared-account-contract';
 import type * as SharedErrors from '@qauth-labs/shared-errors';
 import {
   ACCOUNT_STATUS_PATH,
@@ -31,11 +32,13 @@ import {
   type BootedAuthServer,
   CookieJar,
   decodeHtmlEntities,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   linkWalletToNewAccount,
   type PemKeyPair,
+  pkcePair,
   registerPasswordAccount,
   signInWithPassword,
   startE2eInfrastructure,
@@ -48,7 +51,7 @@ import {
   type FlowBrowser,
   flowBrowser,
 } from '../testing/flow-browser';
-import { failOnce } from '../testing/flow-faults';
+import { failOnce, failTransactionWith } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { leavePageTarget } from '../testing/leave-page';
 import {
@@ -69,14 +72,15 @@ import {
 import { WALLET_RETURN_CODE_TTL_MS } from './constants';
 
 /**
- * The walks of `federation.wallet-sign-in` and `federation.wallet-link` (#620) on the real server, with
- * Postgres and Redis, and a mock wallet that speaks OpenID4VP. What no request brings about, such as a
+ * The walks of `federation.wallet-sign-in` and `federation.wallet-link` (#620), and of the link an app asks
+ * for, `account.wallet-set-up` (#1507), on the real server, with Postgres and Redis, and a mock wallet that speaks OpenID4VP. What no request brings about, such as a
  * request that ran out or a store that fails, is done where it would happen. The pages are replayed in a
  * browser (each flow's binding.yaml). wallet-federation.integration.test.ts checks what is stored.
  */
 
 const signIn = flowWalks('federation/wallet-sign-in');
 const link = flowWalks('federation/wallet-link');
+const setUp = flowWalks('account/wallet-set-up');
 
 const ORIGIN = 'https://auth.example.com';
 const TRUSTED_ISSUER = 'https://issuer.example.com';
@@ -85,6 +89,7 @@ const REFUSAL_TITLE = 'Finish signing in where you started';
 const SIGN_IN = stepUrn('sign_in');
 const WALLET = stepUrn('wallet');
 const WALLET_LINK = stepUrn('wallet_link');
+const INTERACTION_INDEX = 'interaction-expiry';
 
 type Given = Readonly<Record<string, string>>;
 type Walks = typeof signIn;
@@ -152,6 +157,41 @@ describe('the wallet, on the real server', () => {
       await from.issue({ claims: { given_name: name, family_name: 'Doe' } }),
     ]);
 
+  /** An app of the realm that needs no consent. */
+  async function newClient(
+    app: FastifyInstance,
+    realmId: string
+  ): Promise<string> {
+    const clientId = `wallet-walk-${randomUUID()}`;
+    await app.repositories.oauthClients.create({
+      realmId,
+      clientId,
+      clientSecretHash: 'unused',
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwks: {
+        keys: [
+          {
+            kty: 'OKP',
+            crv: 'Ed25519',
+            x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+          },
+        ],
+      },
+      name: 'Wallet walks app',
+      redirectUris: [REDIRECT_URI],
+      scopes: ['openid', 'email'],
+      enabled: true,
+      requirePkce: true,
+      provisionedByOperator: true,
+    });
+    await app.dbPool.query(
+      `UPDATE oauth_clients SET first_party_profile = 'web_redirect', first_party_reason = 'The portal.'
+        WHERE client_id = $1`,
+      [clientId]
+    );
+    return clientId;
+  }
+
   /** A server for the walks of one `describe`. */
   function deployed(overrides: Readonly<Record<string, string>> = {}) {
     const on = {} as {
@@ -185,33 +225,7 @@ describe('the wallet, on the real server', () => {
       const realmId = defined(
         await app.repositories.realms.findByName(E2E_REALM_NAME)
       ).id;
-      const clientId = `wallet-walk-${randomUUID()}`;
-      await app.repositories.oauthClients.create({
-        realmId,
-        clientId,
-        clientSecretHash: 'unused',
-        tokenEndpointAuthMethod: 'private_key_jwt',
-        jwks: {
-          keys: [
-            {
-              kty: 'OKP',
-              crv: 'Ed25519',
-              x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
-            },
-          ],
-        },
-        name: 'Wallet walks app',
-        redirectUris: [REDIRECT_URI],
-        scopes: ['openid', 'email'],
-        enabled: true,
-        requirePkce: true,
-        provisionedByOperator: true,
-      });
-      await app.dbPool.query(
-        `UPDATE oauth_clients SET first_party_profile = 'web_redirect', first_party_reason = 'The portal.'
-          WHERE client_id = $1`,
-        [clientId]
-      );
+      const clientId = await newClient(app, realmId);
       const browser = flowBrowser(app, ORIGIN);
       Object.assign(on, {
         app,
@@ -1732,6 +1746,216 @@ describe('the wallet, on the real server', () => {
         },
         async () => on.wallets.expires(await conflict())
       );
+    });
+
+    describe(setUp.id, () => {
+      const realm = realmOf(on);
+      const { open } = linker(on);
+      const reachesSetUp = ends(setUp);
+      const ASKED: WalkEvent[] = ['AUTHORIZE', ...done(1)];
+      const SIGNED_IN: WalkEvent[] = [...ASKED, ...done(1)];
+      let consoleApp: string;
+
+      beforeAll(async () => {
+        if (infra === undefined) return;
+        consoleApp = await newClient(on.app, on.realmId);
+        await on.app.dbPool.query(
+          'UPDATE oauth_clients SET audience = $2::jsonb WHERE client_id = $1',
+          [consoleApp, JSON.stringify([ACCOUNT_API_AUDIENCE])]
+        );
+      });
+
+      const authorize = (
+        jar: CookieJar,
+        query: Readonly<Record<string, string>> = {}
+      ) =>
+        on.browser.get(
+          jar,
+          `/oauth/authorize?${new URLSearchParams({
+            response_type: 'code',
+            client_id: consoleApp,
+            redirect_uri: REDIRECT_URI,
+            scope: 'openid email',
+            state: STATE,
+            code_challenge: pkcePair().challenge,
+            code_challenge_method: 'S256',
+            qauth_action: 'link_wallet',
+            ...query,
+          })}`
+        );
+      const start = async () => {
+        const jar = new CookieJar();
+        return on.browser.expectAt(jar, await authorize(jar), 'identifier');
+      };
+      /** Signs somebody new in at the request's page: what the last answer leads to. */
+      async function signsIn(at: AtPage, meanwhile?: () => unknown) {
+        const { email, userId } = await person();
+        const named = await on.browser.answer(at, { login_hint: email });
+        expect(named.statusCode, named.body).toBe(303);
+        const response = await on.browser.answer(
+          at,
+          { password: E2E_PASSWORD },
+          meanwhile === undefined ? {} : { meanwhile }
+        );
+        return { response, userId };
+      }
+      /** The link page the sign-in goes on to. */
+      async function atLinkPage() {
+        const at = await start();
+        const { response, userId } = await signsIn(at);
+        return {
+          at: await on.browser.expectAt(at.jar, response, 'wallet_link'),
+          userId,
+        };
+      }
+      /** The person links what `wallet` presents, back on the page that says how it ended. */
+      async function links(wallet: MockWallet, outcome: string) {
+        const { at, userId } = await atLinkPage();
+        await open(at);
+        const waiting = await on.wallets.waitingAt(at);
+        const page = await on.wallets.comesBack(
+          at.jar,
+          await on.wallets.presents(waiting, wallet)
+        );
+        await on.wallets.answersPage(at.jar, page, 'link');
+        await on.wallets.expectResult(at, outcome);
+        return { at, userId };
+      }
+      /** "Continue": the client gets its code. */
+      async function goesOn(at: AtPage) {
+        const response = await check(at);
+        expectAtClient(response.json<{ location: string }>().location, {
+          code: expect.stringMatching(/.+/),
+        });
+        return response;
+      }
+      function expectAtClient(
+        target: unknown,
+        holds: Readonly<Record<string, unknown>>
+      ): void {
+        const url = new URL(String(target));
+        expect(`${url.origin}${url.pathname}`).toBe(REDIRECT_URI);
+        expect(Object.fromEntries(url.searchParams)).toMatchObject({
+          state: STATE,
+          iss: ORIGIN,
+          ...holds,
+        });
+      }
+
+      it('links a wallet after a fresh sign-in, and goes on with the request', async () => {
+        const wallet = await walletOf();
+        await reachesSetUp(
+          {},
+          'code_issued.linked',
+          ['AUTHORIZE'],
+          async () => {
+            const { at, userId } = await links(wallet, 'linked');
+            expect(await credentials(userId)).toBe(1);
+            return goesOn(at);
+          }
+        );
+        await reachesSetUp(
+          { presented: 'heldElsewhere' },
+          'code_issued.held_elsewhere',
+          ['AUTHORIZE'],
+          async () => {
+            const { at, userId } = await links(wallet, 'conflict');
+            expect(await credentials(userId)).toBe(0);
+            return goesOn(at);
+          }
+        );
+        await reachesSetUp(
+          { offeredAfterSignIn: 'gone' },
+          'code_issued.unavailable',
+          ['AUTHORIZE'],
+          () =>
+            realm.withWalletOff(async (turnOff) => {
+              const at = await start();
+              const { response } = await signsIn(at, turnOff);
+              const next = on.browser.pageOf(at.jar, response);
+              await on.wallets.expectResult(next, 'unavailable');
+              return goesOn(next);
+            })
+        );
+      });
+
+      it('refuses a link the request cannot ask for, before any page', async () => {
+        const refuses = (
+          given: Given,
+          state: string,
+          query: Readonly<Record<string, string>> = {}
+        ) =>
+          reachesSetUp(given, state, ['AUTHORIZE'], async () => {
+            const response = await authorize(new CookieJar(), query);
+            expectAtClient(response.headers['location'], {
+              error: state.split('.')[0],
+            });
+            return response;
+          });
+        await refuses(
+          { prompt: 'create' },
+          'invalid_request.action_with_prompt_create',
+          { prompt: 'create' }
+        );
+        await refuses({ link: 'present' }, 'invalid_request.action_with_link', {
+          qauth_link: 'oidc_acme',
+        });
+        await refuses(
+          { audience: 'other' },
+          'unauthorized_client.action_not_allowed_for_client',
+          { client_id: on.clientId }
+        );
+        await refuses({ prompt: 'none' }, 'login_required.set_up', {
+          prompt: 'none',
+        });
+        await realm.withWalletOff(async (turnOff) => {
+          await turnOff();
+          await refuses(
+            { offered: 'no' },
+            'invalid_request.action_not_offered'
+          );
+        });
+      });
+
+      it('tells the client that the person cancelled the sign-in, or the link', async () => {
+        await reachesSetUp(
+          {},
+          'access_denied.cancelled',
+          [...ASKED, 'FAIL.cancelled'],
+          async () => on.browser.cancel(await start())
+        );
+        await reachesSetUp(
+          {},
+          'access_denied.cancelled',
+          [...SIGNED_IN, 'DONE', 'FAIL.cancelled'],
+          async () => on.browser.cancel((await atLinkPage()).at)
+        );
+      });
+
+      it('fails while an interaction cannot be kept', async () => {
+        const fails = () =>
+          failTransactionWith(on.app.redis, 'zadd', INTERACTION_INDEX);
+        await reachesSetUp(
+          {},
+          'server_error.interaction_store',
+          ['AUTHORIZE', 'FAIL.server'],
+          () => under(fails(), () => authorize(new CookieJar()))
+        );
+        await reachesSetUp(
+          {},
+          'server_error.interaction_store',
+          [...SIGNED_IN, 'FAIL.server'],
+          async () => {
+            const at = await start();
+            let fault: Fault | undefined;
+            const { response } = await signsIn(at, () => {
+              fault = fails();
+            });
+            expect(fault?.failed()).toBe(true);
+            return response;
+          }
+        );
+      });
     });
   });
 

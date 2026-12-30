@@ -489,7 +489,8 @@ nodes:
     role: textbox
     name: { key: AddApp.details.scopes }
     text: { key: AddApp.details.scopes }
-    value: { literal: '' }
+    # The answer's own scopes, until someone changes them (libs/ui/src/client-wizard/app-types.ts:80).
+    value: { key: AddApp.details.scopesValue, params: { scopes: scopes } }
     in: [askingDetails, detailsRefused]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:633
   scopesHelp:
@@ -509,7 +510,7 @@ nodes:
   methodGroup:
     type: list
     component: List
-    role: radiogroup
+    role: group
     name: { key: AddApp.details.method }
     when: choosesMethod
     in: [askingDetails, detailsRefused]
@@ -621,7 +622,13 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: AddApp.review.failed, params: { message: message } }
+    text: { key: AddApp.review.failed, params: { message: message } }
+    tone: danger
+    in: [createRefused]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:796
+  refusedMessage:
+    type: text
+    component: Text
     text:
       {
         oneOf:
@@ -637,7 +644,6 @@ nodes:
           ],
         params: { message: message },
       }
-    tone: danger
     in: [createRefused]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:796
   # A description list: each row is a label and its value.

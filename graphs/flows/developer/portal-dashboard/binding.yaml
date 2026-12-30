@@ -1,0 +1,37 @@
+# The developer portal's dashboard (#1512) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/developer-portal.binding.yaml's. A realm whose userinfo refuses the person's token no browser can
+# cause: apps/developer-portal/src/sign-in.flow.test.ts walks it.
+schema: delurio-graph/0
+kind: binding
+flow: developer.portal-dashboard
+extends: ../../../bindings/developer-portal.binding.yaml
+root: ../../../..
+
+samples:
+  person: developer@example.com
+
+scenarios:
+  signedIn:
+    given: { session: live }
+    signIn: false
+    open: '{developerPortal}/checks/person?to=/clients'
+  signedOut:
+    given: { session: none }
+    signIn: false
+    open: '{developerPortal}/checks/person?signIn=false&to=/login'
+
+events:
+  OPEN_ROOT:
+    - goto: '{developerPortal}/'
+  OPEN_DASHBOARD:
+    - goto: '{developerPortal}/dashboard'
+  FOLLOW: [] # the browser follows the redirect itself
+
+states:
+  dashboard_shown:
+    url: '{developerPortal}/dashboard'
+  sign_in_required.no_session:
+    url: '{developerPortal}/login'
+
+nodes:
+  dashboardPage: { role: main }
