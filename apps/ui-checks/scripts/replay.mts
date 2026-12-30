@@ -19,7 +19,7 @@
  * the binding leads to a failure. Here it is one no walk reached, like any other state.
  *
  * Exit: 0 every step matched, 1 one did not, 2 it could not run (Nx makes every failure 1). A state no walk reached is
- * printed, and fails nothing here: CI's `graphs-coverage` job fails on it (scripts/graph-ci).
+ * printed, and fails nothing here: CI's `graphs-coverage` job names it (scripts/graph-ci).
  */
 import { spawnSync } from 'node:child_process';
 import {
