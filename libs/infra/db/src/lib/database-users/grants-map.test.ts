@@ -338,9 +338,14 @@ describe('the grants map (#498)', () => {
   });
 
   it('lets delivery keep a SET and never read one, and api hand it out and end it (#1659)', () => {
-    expect(privilegesOf('delivery', 'ssf_poll_sets')).toEqual(['INSERT']);
+    expect(privilegesOf('delivery', 'ssf_poll_sets')).toEqual([]);
+    expect(
+      FUNCTION_GRANTS[
+        '"ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint)'
+      ]
+    ).toEqual(['delivery']);
     expect(COLUMN_GRANTS['ssf_poll_sets']).toEqual({
-      delivery: ['stream_id', 'jti', 'expires_at'],
+      delivery: ['stream_id', 'expires_at'],
     });
     expect(privilegesOf('api', 'ssf_poll_sets')).toEqual(['SELECT', 'DELETE']);
     for (const role of ['web', 'admin', 'signer'] as const) {

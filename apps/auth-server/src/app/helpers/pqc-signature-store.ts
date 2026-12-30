@@ -127,6 +127,16 @@ export async function keepPqcSignature(
   );
 }
 
+/** The seconds the store still keeps the signatures of `token`; below 0 when it holds none. */
+export function pqcSignatureTtl(
+  fastify: FastifyInstance,
+  token: string
+): Promise<number> {
+  return fastify.redis.ttl(
+    REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token))
+  );
+}
+
 /**
  * The signature kept for a token the caller holds: under its digest, else,
  * for a token issued before #1232, under its `jti`. `undefined` when neither

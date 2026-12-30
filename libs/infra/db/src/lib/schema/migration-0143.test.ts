@@ -1,8 +1,9 @@
 /**
  * Migration 0143 brings poll delivery to the SSF transmitter (#1659): the
  * delivery method check takes poll, a poll stream has no endpoint, its signed
- * SETs have a table, and two `SECURITY DEFINER` functions change a delivery
- * whose SET waits. What they do is held by the repository's container suite.
+ * SETs have a table, and `SECURITY DEFINER` functions keep a SET and change a
+ * delivery whose SET waits. What they do is held by the repository's container
+ * suite.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -62,24 +63,27 @@ describe('migration 0143 (SSF poll delivery)', () => {
 
   it('runs each function as the owner, with a pinned search path and every table by its schema, and takes it from PUBLIC', () => {
     const functions = statements.filter((statement) =>
-      statement.startsWith('CREATE FUNCTION')
+      /^CREATE (OR REPLACE )?FUNCTION/.test(statement)
     );
-    expect(functions).toHaveLength(2);
+    expect(functions).toHaveLength(4);
     for (const statement of functions) {
-      expect(statement).toContain(
-        ' VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp '
+      expect(statement).toMatch(
+        / (VOLATILE|STABLE) SECURITY DEFINER SET search_path = pg_catalog, pg_temp /
       );
       const tables = [
-        ...statement.matchAll(/(?:FROM|JOIN|UPDATE|USING) (\w+\.)?"(\w+)"/g),
+        ...statement.matchAll(
+          /(?:FROM|JOIN|UPDATE|USING|INTO) (\w+\.)?"(\w+)"/g
+        ),
       ];
       for (const [, schema, table] of tables) {
-        if (['ssf_poll_sets', 'event_deliveries'].includes(table ?? ''))
+        if (/^(ssf_|event)/.test(table ?? ''))
           expect(schema, table).toBe('public.');
       }
     }
     expect(
       statements.filter((statement) => statement.startsWith('REVOKE'))
     ).toEqual([
+      'REVOKE ALL ON FUNCTION "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) FROM PUBLIC;',
       'REVOKE ALL ON FUNCTION "ssf_poll_sets_fail"(uuid, uuid[], text[], bigint) FROM PUBLIC;',
       'REVOKE ALL ON FUNCTION "ssf_poll_sets_requeue"(uuid, bigint) FROM PUBLIC;',
     ]);

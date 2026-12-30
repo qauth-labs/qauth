@@ -6,8 +6,8 @@
  * poll stream; a receiver reads its own stream's SETs, oldest event first, and
  * none while the stream may give none; an acknowledgement and an error reach
  * the named stream alone; an error and an expiry show on the delivery; a pause
- * and a change to push give the SETs back to the queue; and each role's
- * database user can do exactly its part.
+ * and a change to push give the SETs back to the queue, whatever the delivery
+ * role is at; and each role's database user can do exactly its part.
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
@@ -17,7 +17,15 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type { Database, SsfPollSetsRepository } from '../../types';
 import { applyDatabaseUserGrants } from '../database-users/apply';
@@ -160,13 +168,22 @@ describe('SSF poll SETs integration (real Postgres)', () => {
       expiresAt: LATER,
     });
 
-  /** An event whose delivery the role made and whose SET it kept, each on its own user. */
-  async function delivered(stream: Awaited<ReturnType<typeof receiver>>) {
+  /**
+   * An event whose SET the delivery role kept and whose delivery it has not
+   * recorded yet, each on its own user. `record` stores the outcome.
+   */
+  async function kept(
+    stream: Awaited<ReturnType<typeof receiver>>,
+    subject: { type: 'ssf_stream' | 'user'; id: string } = {
+      type: 'ssf_stream',
+      id: stream.streamId,
+    }
+  ) {
     const eventId = await defined(ctx).database.db.transaction(async (tx) => {
       const id = await owner.store.emit(tx, {
         type: VERIFICATION,
         realm: stream.realmId,
-        subject: { type: 'ssf_stream', id: stream.streamId },
+        subject,
         data: {},
       });
       await owner.streams.enqueueForEvent(tx, {
@@ -183,9 +200,15 @@ describe('SSF poll SETs integration (real Postgres)', () => {
       maxAttempts: 12,
     });
     expect(await keep(stream.streamId, eventId, delivery.pollSets)).toBe(true);
-    expect(
-      await delivery.queue.record(defined(claim), { result: 'delivered' }, NOW)
-    ).toBe(true);
+    const record = () =>
+      delivery.queue.record(defined(claim), { result: 'delivered' }, NOW);
+    return { eventId, record };
+  }
+
+  /** An event whose delivery the role made, its SET kept and its outcome recorded. */
+  async function delivered(...of: Parameters<typeof kept>) {
+    const { eventId, record } = await kept(...of);
+    expect(await record()).toBe(true);
     return eventId;
   }
 
@@ -197,7 +220,7 @@ describe('SSF poll SETs integration (real Postgres)', () => {
 
   it('keeps a SET once, and only for an enabled poll stream', async () => {
     const { streamId, key } = await receiver();
-    const jti = uuidv7();
+    const jti = uuidv7(NOW);
     const first = {
       streamId,
       jti,
@@ -211,9 +234,18 @@ describe('SSF poll SETs integration (real Postgres)', () => {
     expect(await owner.pollSets.store({ ...first, compactSet: 'second' })).toBe(
       true
     );
+    const classical = uuidv7(NOW + 1);
+    await keep(streamId, classical);
     expect((await owner.pollSets.read(key, 100, NOW)).sets).toEqual([
-      { jti, compactSet: 'first', pqcSignatures: SIGNATURES },
+      { jti, compactSet: 'first', hybrid: true },
+      { jti: classical, compactSet: `h.${classical}.s`, hybrid: false },
     ]);
+    expect(
+      await owner.pollSets.signatures(streamId, [jti, classical, 'no-uuid'])
+    ).toEqual(new Map([[jti, SIGNATURES]]));
+    expect(await owner.pollSets.signatures(randomUUID(), [jti])).toEqual(
+      new Map()
+    );
 
     const push = await receiver(PUSH);
     expect(await keep(push.streamId)).toBe(false);
@@ -379,19 +411,19 @@ describe('SSF poll SETs integration (real Postgres)', () => {
   it('gives what waits back to the queue when the stream is paused, or changes to push', async () => {
     const changes = {
       paused: (key: Awaited<ReturnType<typeof receiver>>['key']) =>
-        api.streams.setStatus(key, 'paused', null, LATER),
+        api.streams.setStatus(key, 'paused', null, NOW + 5),
       push: (key: Awaited<ReturnType<typeof receiver>>['key']) =>
         api.streams.update(
           key,
           { deliveryMethod: PUSH, endpointUrl: 'https://receiver.example/' },
-          LATER
+          NOW + 5
         ),
     };
     for (const [name, change] of Object.entries(changes)) {
       const stream = await receiver();
       const other = await receiver();
       const eventId = await delivered(stream);
-      const kept = await delivered(other);
+      const elsewhere = await delivered(other);
       // Its event is gone, so nothing could send it again: it stays.
       const orphan = uuidv7();
       await keep(stream.streamId, orphan);
@@ -401,7 +433,7 @@ describe('SSF poll SETs integration (real Postgres)', () => {
       expect(await rowOf(eventId), name).toMatchObject({
         status: 'pending',
         attemptCount: 0,
-        nextAttemptAt: LATER,
+        nextAttemptAt: NOW + 5,
         lockedUntil: null,
         finishedAt: null,
         lastErrorClass: null,
@@ -411,8 +443,115 @@ describe('SSF poll SETs integration (real Postgres)', () => {
         [stream.streamId]
       );
       expect(rows, name).toEqual([{ jti: orphan }]);
-      expect(await waiting(other.key), name).toEqual([kept]);
+      expect(await waiting(other.key), name).toEqual([elsewhere]);
     }
+  });
+
+  it('leaves a SET whose time ran out to the expiry job when the stream is paused', async () => {
+    const stream = await receiver();
+    const eventId = await delivered(stream);
+
+    await api.streams.setStatus(stream.key, 'paused', null, LATER);
+
+    // Given back, it would be signed again and wait another seven days.
+    expect(await rowOf(eventId)).toMatchObject({ status: 'delivered' });
+    expect(await api.pollSets.expire('not_acknowledged', 10, LATER)).toEqual([
+      { streamId: stream.streamId, count: 1 },
+    ]);
+    expect(await rowOf(eventId)).toMatchObject({
+      status: 'failed',
+      lastErrorClass: 'not_acknowledged',
+    });
+  });
+
+  it('ends or gives back a SET whose delivery is not recorded yet, and the late record counts for nothing', async () => {
+    const paused = await receiver();
+    const held = await kept(paused);
+    await api.streams.setStatus(paused.key, 'paused', null, NOW + 5);
+    expect(await waiting(paused.key)).toEqual([]);
+    expect(await held.record()).toBe(false);
+    expect(await rowOf(held.eventId)).toMatchObject({
+      status: 'pending',
+      attemptCount: 0,
+      nextAttemptAt: NOW + 5,
+      lockedUntil: null,
+    });
+
+    const refusing = await receiver();
+    const refused = await kept(refusing);
+    expect(
+      await api.pollSets.fail(
+        refusing.streamId,
+        [{ jti: refused.eventId, errorClass: 'set_invalid_key' }],
+        NOW + 5
+      )
+    ).toBe(1);
+    expect(await refused.record()).toBe(false);
+    expect(await rowOf(refused.eventId)).toMatchObject({
+      status: 'failed',
+      lastErrorClass: 'set_invalid_key',
+      lockedUntil: null,
+    });
+  });
+
+  it('keeps no SET on a stream whose pause commits while it waits, and strands none', async () => {
+    const stream = await receiver();
+    const pausing = await pool().connect();
+    try {
+      await pausing.query('BEGIN');
+      await pausing.query(
+        `UPDATE ssf_streams SET status = 'paused' WHERE id = $1`,
+        [stream.streamId]
+      );
+      const keeping = keep(stream.streamId, uuidv7(), delivery.pollSets);
+      await vi.waitFor(
+        async () => {
+          const { rows } = await pool().query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE usename = $1 AND wait_event_type = 'Lock'`,
+            [USERS.delivery]
+          );
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 10_000, interval: 50 }
+      );
+      await pausing.query('COMMIT');
+      expect(await keeping).toBe(false);
+    } finally {
+      pausing.release(true);
+    }
+    const { rows } = await pool().query('SELECT 1 FROM ssf_poll_sets');
+    expect(rows).toEqual([]);
+  });
+
+  it('keeps a subject the sweep would end while a SET about it waits, so a requeued SET can be sent again', async () => {
+    const stream = await receiver();
+    // No such user, so the receiver is not related to it.
+    const user = { type: 'user' as const, id: randomUUID() };
+    await owner.streams.addSubject(
+      stream.streamId,
+      {
+        subjectKey: 'user',
+        subject: { format: 'opaque', id: user.id },
+        eventSubject: user,
+        verified: true,
+      },
+      10
+    );
+    const eventId = await delivered(stream, user);
+
+    expect(await api.streams.sweepUserSubjects(NOW)).toBe(0);
+    await api.streams.setStatus(stream.key, 'paused', null, NOW + 5);
+    expect(await rowOf(eventId)).toMatchObject({ status: 'pending' });
+    expect(await api.streams.sweepUserSubjects(NOW)).toBe(0);
+    expect(await delivery.streams.hasSubject(stream.streamId, user)).toBe(true);
+
+    await api.streams.setStatus(stream.key, 'disabled', null, NOW + 6);
+    await pool().query(
+      `UPDATE event_deliveries SET status = 'failed', finished_at = $1`,
+      [NOW]
+    );
+    expect(await api.streams.sweepUserSubjects(NOW)).toBe(1);
   });
 
   it('keeps what waits through any other change, and deletes it with a disabled or deleted stream', async () => {
@@ -452,7 +591,7 @@ describe('SSF poll SETs integration (real Postgres)', () => {
     });
   });
 
-  it('lets delivery keep and count SETs and read none, and api end them through its own grants alone', async () => {
+  it('lets delivery keep SETs through its function and count them, but read none, and api end them through its own grants alone', async () => {
     const { streamId, key } = await receiver();
     const jti = uuidv7();
     expect(await keep(streamId, jti, delivery.pollSets)).toBe(true);
@@ -462,7 +601,9 @@ describe('SSF poll SETs integration (real Postgres)', () => {
     for (const statement of [
       'SELECT compact_set FROM ssf_poll_sets',
       'SELECT pqc_signatures FROM ssf_poll_sets',
+      'SELECT jti FROM ssf_poll_sets',
       'DELETE FROM ssf_poll_sets',
+      `INSERT INTO ssf_poll_sets (stream_id, jti, compact_set, expires_at) VALUES ('${streamId}', uuidv7(), 'x', 1)`,
       `UPDATE ssf_poll_sets SET compact_set = 'x'`,
     ]) {
       await expect(
@@ -494,6 +635,14 @@ describe('SSF poll SETs integration (real Postgres)', () => {
           `${call} as ${user}`
         ).rejects.toMatchObject(denied);
       }
+    }
+    for (const user of [USERS.web, USERS.api, USERS.admin, USERS.signer]) {
+      await expect(
+        rolePool(user).query(
+          `SELECT ssf_poll_sets_store('${streamId}', uuidv7(), 'x', NULL, 1, 2)`
+        ),
+        user
+      ).rejects.toMatchObject(denied);
     }
     expect(await api.pollSets.acknowledge(streamId, [jti])).toBe(1);
   });

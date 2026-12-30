@@ -20,7 +20,8 @@ export interface NewSsfPollSet {
 export interface SsfPollSet {
   readonly jti: string;
   readonly compactSet: string;
-  readonly pqcSignatures: SsfPollSetSignatures | null;
+  /** Whether the row holds detached signatures of it: {@link SsfPollSetsRepository.signatures}. */
+  readonly hybrid: boolean;
 }
 
 /** What one poll reads. */
@@ -60,7 +61,8 @@ export interface SsfPollSetsRepository {
   /**
    * Keep a SET while its stream is an enabled poll stream. `true` when it is
    * kept, or was already; `false` when the stream was paused, changed or
-   * deleted meanwhile.
+   * deleted meanwhile. A change of the stream that runs at the same time waits
+   * for it, or it for the change.
    */
   store(set: NewSsfPollSet): Promise<boolean>;
   /** Those of the streams that have a SET to hand out at `now`. */
@@ -74,6 +76,14 @@ export interface SsfPollSetsRepository {
    * events. A `limit` of 0 tells only whether any wait.
    */
   read(key: SsfStreamKey, limit: number, now: number): Promise<SsfPollRead>;
+  /**
+   * The detached signatures of the stream's hybrid SETs named, by `jti`: some
+   * 30 KB each, so `read` leaves them out.
+   */
+  signatures(
+    streamId: string,
+    jtis: readonly string[]
+  ): Promise<ReadonlyMap<string, SsfPollSetSignatures>>;
   /** Delete the stream's SETs the receiver acknowledged; an unknown `jti` is ignored. */
   acknowledge(streamId: string, jtis: readonly string[]): Promise<number>;
   /**

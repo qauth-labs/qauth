@@ -20,7 +20,6 @@ describe('eventDeliveryGrantStatements', () => {
       event_delivery_positions: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
       event_delivery_attempts: ['INSERT'],
       ssf_streams: ['SELECT'],
-      ssf_poll_sets: ['INSERT'],
     });
     expect(EVENT_DELIVERY_COLUMNS).toEqual({
       realms: ['id', 'ssf_transmitter_enabled', 'issuer', 'name'],
@@ -42,7 +41,7 @@ describe('eventDeliveryGrantStatements', () => {
         'event_subject_id',
         'ended_at',
       ],
-      ssf_poll_sets: ['stream_id', 'jti', 'expires_at'],
+      ssf_poll_sets: ['stream_id', 'expires_at'],
       webhook_subscriptions: [
         'id',
         'realm_id',
@@ -66,7 +65,6 @@ describe('eventDeliveryGrantStatements', () => {
       'REVOKE ALL ON TABLE "event_delivery_positions" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "event_delivery_attempts" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "ssf_streams" FROM "qauth_delivery"',
-      'REVOKE ALL ON TABLE "ssf_poll_sets" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "realms" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "oauth_clients" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "ssf_stream_subjects" FROM "qauth_delivery"',
@@ -77,13 +75,12 @@ describe('eventDeliveryGrantStatements', () => {
       'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "event_delivery_positions" TO "qauth_delivery"',
       'GRANT INSERT ON TABLE "event_delivery_attempts" TO "qauth_delivery"',
       'GRANT SELECT ON TABLE "ssf_streams" TO "qauth_delivery"',
-      'GRANT INSERT ON TABLE "ssf_poll_sets" TO "qauth_delivery"',
       'GRANT SELECT ("id", "ssf_transmitter_enabled", "issuer", "name") ON TABLE "realms" TO "qauth_delivery"',
       'GRANT SELECT ("id", "enabled", "suspended", "scopes", "realm_id", "client_id", "backchannel_logout_uri", "backchannel_logout_uri_source", "backchannel_logout_session_required", "id_token_signed_response_alg") ON TABLE "oauth_clients" TO "qauth_delivery"',
       'GRANT SELECT ("stream_id", "event_subject_type", "event_subject_id", "ended_at") ON TABLE "ssf_stream_subjects" TO "qauth_delivery"',
-      'GRANT SELECT ("stream_id", "jti", "expires_at") ON TABLE "ssf_poll_sets" TO "qauth_delivery"',
+      'GRANT SELECT ("stream_id", "expires_at") ON TABLE "ssf_poll_sets" TO "qauth_delivery"',
       'GRANT SELECT ("id", "realm_id", "url", "event_types", "categories", "enabled") ON TABLE "webhook_subscriptions" TO "qauth_delivery"',
-      'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer), "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) TO "qauth_delivery"',
+      'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer), "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea), "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) TO "qauth_delivery"',
     ]);
   });
 

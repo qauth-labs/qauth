@@ -12,16 +12,14 @@ const UUID_PATTERN =
 /** Refuse an id that is not a UUID before it reaches Postgres (22P02 → 500). */
 const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
 
-/** The delivery method of a poll stream (`SSF_DELIVERY_METHODS`). */
-const POLL_METHOD = 'urn:ietf:rfc:8936';
-
 /**
  * Factory for the SETs that wait on poll streams (#1659). See
  * {@link SsfPollSetsRepository} for the guarantees.
  *
  * @param db - The server's database. `isFull` and `store` also run as the
- *   delivery role's user, which may insert a SET and read which ones wait, but
- *   never a SET itself (`EVENT_DELIVERY_COLUMNS`).
+ *   delivery role's user, which may read how many SETs wait
+ *   (`EVENT_DELIVERY_COLUMNS`) and keep one through a function, and never
+ *   reads a SET.
  */
 export function createSsfPollSetsRepository(
   db: Database
@@ -30,7 +28,7 @@ export function createSsfPollSetsRepository(
     async isFull(streamId, limit, now) {
       if (!isUuid(streamId)) return false;
       const rows = await db
-        .select({ jti: ssfPollSets.jti })
+        .select({ streamId: ssfPollSets.streamId })
         .from(ssfPollSets)
         .where(
           and(
@@ -51,28 +49,12 @@ export function createSsfPollSetsRepository(
       }
       const signatures =
         set.pqcSignatures === null ? null : JSON.stringify(set.pqcSignatures);
-      // The conflict names no target: that would need SELECT on it.
-      const inserted = await db.execute(sql`
-        insert into ${ssfPollSets} (stream_id, jti, compact_set, pqc_signatures, created_at, expires_at)
-        select ${ssfStreams.id}, ${set.jti}::uuid, ${set.compactSet}::text, ${signatures}::jsonb,
-          ${set.now}::bigint, ${set.expiresAt}::bigint
-        from ${ssfStreams}
-        where ${ssfStreams.id} = ${set.streamId}
-          and ${ssfStreams.deliveryMethod} = ${POLL_METHOD}
-          and ${ssfStreams.status} = 'enabled'
-        on conflict do nothing
+      const { rows } = await db.execute<{ kept: boolean }>(sql`
+        select ssf_poll_sets_store(${set.streamId}::uuid, ${set.jti}::uuid,
+          ${set.compactSet}::text, ${signatures}::jsonb, ${set.now}::bigint,
+          ${set.expiresAt}::bigint) as "kept"
       `);
-      if ((inserted.rowCount ?? 0) > 0) return true;
-      const kept = await db
-        .select({ jti: ssfPollSets.jti })
-        .from(ssfPollSets)
-        .where(
-          and(
-            eq(ssfPollSets.streamId, set.streamId),
-            eq(ssfPollSets.jti, set.jti)
-          )
-        );
-      return kept.length > 0;
+      return returnedRow(rows, 'ssfPollSets: keeping a SET').kept;
     },
 
     async streamsWithSets(streamIds, now) {
@@ -103,7 +85,7 @@ export function createSsfPollSetsRepository(
         .select({
           jti: ssfPollSets.jti,
           compactSet: ssfPollSets.compactSet,
-          pqcSignatures: ssfPollSets.pqcSignatures,
+          hybrid: sql<boolean>`${ssfPollSets.pqcSignatures} is not null`,
         })
         .from(ssfPollSets)
         .innerJoin(ssfStreams, eq(ssfStreams.id, ssfPollSets.streamId))
@@ -131,6 +113,28 @@ export function createSsfPollSetsRepository(
         sets: rows.slice(0, limit),
         moreAvailable: rows.length > limit,
       };
+    },
+
+    async signatures(streamId, jtis) {
+      const known = jtis.filter(isUuid);
+      if (!isUuid(streamId) || known.length === 0) return new Map();
+      const rows = await db
+        .select({
+          jti: ssfPollSets.jti,
+          pqcSignatures: ssfPollSets.pqcSignatures,
+        })
+        .from(ssfPollSets)
+        .where(
+          and(
+            eq(ssfPollSets.streamId, streamId),
+            inArray(ssfPollSets.jti, known)
+          )
+        );
+      return new Map(
+        rows.flatMap(({ jti, pqcSignatures }) =>
+          pqcSignatures === null ? [] : [[jti, pqcSignatures] as const]
+        )
+      );
     },
 
     async acknowledge(streamId, jtis) {

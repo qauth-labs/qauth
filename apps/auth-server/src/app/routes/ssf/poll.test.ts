@@ -87,9 +87,23 @@ async function buildApp(
   };
   const pollSets = {
     read: vi.fn(async (_key: unknown, limit: number) => ({
-      sets: waiting.slice(0, limit),
+      sets: waiting
+        .slice(0, limit)
+        .map(({ jti, compactSet, pqcSignatures }) => ({
+          jti,
+          compactSet,
+          hybrid: pqcSignatures !== null,
+        })),
       moreAvailable: waiting.length > limit,
     })),
+    signatures: vi.fn(
+      async (_streamId: string, jtis: readonly string[]) =>
+        new Map(
+          waiting
+            .filter(({ jti }) => jtis.includes(jti))
+            .map(({ jti, pqcSignatures }) => [jti, pqcSignatures])
+        )
+    ),
     acknowledge: vi.fn(async (_streamId: string, jtis: readonly string[]) =>
       end(jtis)
     ),
@@ -107,7 +121,9 @@ async function buildApp(
   });
   app.addHook('preClose', async () => polls.close());
   const setex = vi.fn(async () => 'OK');
-  app.decorate('redis', { setex } as never);
+  // Redis answers -2 for a key it does not hold.
+  const ttl = vi.fn(async (_key: string) => -2);
+  app.decorate('redis', { setex, ttl } as never);
   app.decorate('ssf', { eventsSupported: [], polls } as never);
   app.decorate('repositories', {
     ssfPollSets: pollSets,
@@ -152,7 +168,7 @@ async function buildApp(
   /** Resolves once `count` polls wait. */
   const waitingPolls = (count: number) =>
     vi.waitFor(() => expect(pollSets.read).toHaveBeenCalledTimes(count));
-  return { app, poll, polls, pollSets, waiting, setex, waitingPolls };
+  return { app, poll, polls, pollSets, waiting, setex, ttl, waitingPolls };
 }
 
 /** The `jti`s of an answer, in its order. */
@@ -224,13 +240,16 @@ describe('POST /ssf/poll/:stream_id', () => {
   });
 
   it('writes a hybrid SET’s signatures to the signature store again before it hands the SET out', async () => {
-    const { poll, setex } = await buildApp({
+    const { poll, pollSets, setex } = await buildApp({
       sets: [set('a', { pqcSignature: 'ml', pqcAlg: 'ML-DSA-87' }), set('b')],
     });
 
     const before = Math.floor(Date.now() / 1000);
     expect(jtisOf(await poll())).toEqual(['a', 'b']);
 
+    expect(pollSets.signatures).toHaveBeenCalledExactlyOnceWith(STREAM_ID, [
+      'a',
+    ]);
     expect(setex).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(/^pqc-signature:/),
       86_400,
@@ -254,6 +273,31 @@ describe('POST /ssf/poll/:stream_id', () => {
     setex.mockRejectedValueOnce(new Error('no cache'));
     expect((await poll()).statusCode).toBe(500);
     expect(jtisOf(await poll())).toEqual(['a', 'b']);
+  });
+
+  it('leaves the signatures the store keeps for twelve hours more as they are', async () => {
+    const { poll, pollSets, setex, ttl } = await buildApp({
+      sets: [
+        set('a', { pqcSignature: 'ml-a', pqcAlg: 'ML-DSA-87' }),
+        set('b', { pqcSignature: 'ml-b', pqcAlg: 'ML-DSA-87' }),
+      ],
+    });
+
+    ttl.mockResolvedValue(43_200);
+    expect(jtisOf(await poll())).toEqual(['a', 'b']);
+    expect(pollSets.signatures).not.toHaveBeenCalled();
+    expect(setex).not.toHaveBeenCalled();
+
+    ttl.mockResolvedValueOnce(43_200).mockResolvedValueOnce(43_199);
+    expect(jtisOf(await poll())).toEqual(['a', 'b']);
+    expect(pollSets.signatures).toHaveBeenCalledExactlyOnceWith(STREAM_ID, [
+      'b',
+    ]);
+    expect(setex).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^pqc-signature:/),
+      86_400,
+      expect.stringContaining('ml-b')
+    );
   });
 
   it('waits for a SET, and answers when one comes', async () => {

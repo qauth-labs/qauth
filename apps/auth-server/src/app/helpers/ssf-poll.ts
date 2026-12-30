@@ -9,7 +9,7 @@ import {
 import { TooManyRequestsError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { keepPqcSignature } from './pqc-signature-store';
+import { keepPqcSignature, pqcSignatureTtl } from './pqc-signature-store';
 import { realmRateLimitKey } from './realm-rate-limit';
 import { type SsfReceiver, ssfReceiverOf } from './ssf-receiver';
 
@@ -29,6 +29,19 @@ export const SSF_POLL_ADDRESS_RATE_LIMIT = {
 /** The polls one receiver may make in a minute, from whatever address. */
 export const SSF_POLL_RECEIVER_LIMIT = 300;
 
+/**
+ * A hybrid SET handed out has its detached signatures served for at least this
+ * long, in seconds: half of what the store keeps them. While they have longer
+ * to go, a poll that gives the SET again writes nothing.
+ */
+const SIGNATURES_SERVED_SECONDS = SET_SIGNATURE_RETENTION_SECONDS / 2;
+
+/** A receiver's own count of polls, whatever address it asks from. */
+const ssfPollReceiverKey = (request: FastifyRequest): string => {
+  const { realm, client } = ssfReceiverOf(request);
+  return `ssf-poll:receiver:${realm.id}:${client.id}`;
+};
+
 /** Count a receiver's polls; past {@link SSF_POLL_RECEIVER_LIMIT} each is a 429. */
 export function createSsfPollReceiverLimit(
   fastify: FastifyInstance
@@ -39,10 +52,7 @@ export function createSsfPollReceiverLimit(
   const polls = fastify.createRateLimit({
     max: SSF_POLL_RECEIVER_LIMIT,
     timeWindow: POLL_WINDOW_MS,
-    keyGenerator: (request) => {
-      const { realm, client } = ssfReceiverOf(request);
-      return `ssf-poll:receiver:${realm.id}:${client.id}`;
-    },
+    keyGenerator: ssfPollReceiverKey,
   });
   return async (request, reply) => {
     const count = await polls(request);
@@ -67,9 +77,7 @@ export interface SsfPoll {
  * What it reports counts even when it is then refused a place to wait: the
  * receiver repeats it with its next poll, where an unknown `jti` is ignored.
  *
- * Nothing here signs: the delivery role signed each SET when it stored it. The
- * signature store keeps a hybrid SET's detached signatures for a day, so they
- * go there again with every answer that holds the SET, before it is sent.
+ * Nothing here signs: the delivery role signed each SET when it stored it.
  *
  * @throws TooManyRequestsError, with `Retry-After`, when it would wait and as
  *   many as may already do on the stream
@@ -118,26 +126,60 @@ export async function answerSsfPoll(
     }
   }
 
-  const servedUntil =
-    Math.floor(Date.now() / 1000) + SET_SIGNATURE_RETENTION_SECONDS;
-  await Promise.all(
-    found.sets.map(async ({ compactSet, pqcSignatures }) => {
-      if (pqcSignatures === null) return;
-      await keepPqcSignature(
-        fastify,
-        receiver.realm,
-        { token: compactSet, ...pqcSignatures },
-        servedUntil,
-        SET_SIGNATURE_RETENTION_SECONDS
-      );
-    })
-  );
+  await serveSignatures(fastify, receiver.realm, streamId, found.sets);
   return {
     sets: Object.fromEntries(
       found.sets.map((set) => [set.jti, set.compactSet])
     ),
     moreAvailable: found.moreAvailable,
   };
+}
+
+/**
+ * Have the reference endpoint serve the detached signatures of the SETs about
+ * to be handed out. The store keeps a hybrid SET's for a day from its signing,
+ * and the SET may have waited longer: its row holds them too. Those that run
+ * out within {@link SIGNATURES_SERVED_SECONDS} go to the store again.
+ */
+async function serveSignatures(
+  fastify: FastifyInstance,
+  realm: { readonly id: string },
+  streamId: string,
+  sets: readonly {
+    readonly jti: string;
+    readonly compactSet: string;
+    readonly hybrid: boolean;
+  }[]
+): Promise<void> {
+  const remaining = await Promise.all(
+    sets.map(async ({ compactSet, hybrid }) =>
+      hybrid ? pqcSignatureTtl(fastify, compactSet) : Infinity
+    )
+  );
+  const due = sets.filter(
+    (_set, at) => (remaining[at] ?? 0) < SIGNATURES_SERVED_SECONDS
+  );
+  if (due.length === 0) return;
+  const signatures = await fastify.repositories.ssfPollSets.signatures(
+    streamId,
+    due.map((set) => set.jti)
+  );
+  const servedUntil =
+    Math.floor(Date.now() / 1000) + SET_SIGNATURE_RETENTION_SECONDS;
+  await Promise.all(
+    due.map(async ({ jti, compactSet }) => {
+      const kept = signatures.get(jti);
+      // Acknowledged, or given back to the queue, meanwhile.
+      if (kept === undefined) return;
+      await keepPqcSignature(
+        fastify,
+        realm,
+        { token: compactSet, ...kept },
+        servedUntil,
+        SET_SIGNATURE_RETENTION_SECONDS
+      );
+    })
+  );
 }
 
 /** A signal that aborts when the client of `reply` disconnects, or once it is answered. */
