@@ -21,7 +21,7 @@
 # - The admin API and the console's client logo route are `external` effects: clients.logo.* and their checks are the
 #   API's.
 # - Exits: the page's loader answers and the pictures' answers are HTTP answers, named `client_logo_section.<what it
-#   shows>`, `logo_picture.<what the console answers>`, `served_logo.<what the realm answers>`, `forbidden.<cause>` and
+#   shows>`, `client_page.<what it shows>`, `logo_picture.<what the console answers>`, `served_logo.<what the realm answers>`, `forbidden.<cause>` and
 #   `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
 schema: delurio-graph/0
 kind: flow
@@ -179,7 +179,7 @@ states:
         say: 'the admin API answers the logo, or that the client has none'
         source: apps/admin-console/src/server/client-logo.ts:55
       FAIL.signedOut:
-        target: sign_in_required.session_ended
+        target: client_page.failed
         say: 'the session ended, or the admin API refused its token with 401'
         source: apps/admin-console/src/server/administration.ts:166
       FAIL.refused:
@@ -374,15 +374,19 @@ states:
         "the client's page with an error alert in the logo section, and the admin API's trace id to quote when it gave
         one"
 
-  sign_in_required.session_ended:
+  client_page.failed:
     type: final
-    title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:166
+    title: Say the client could not be read, where the session ended as its logo was read
+    description: >-
+      The read of the logo sends the browser to the signed-out page, as every read of the console does, but the page's
+      own read of the client catches that answer and takes it for a failure.
+    source: apps/admin-console/src/server/clients.ts:693
     response:
-      status: 307
+      status: 200
       headers:
-        Location: /signed-out
+        Content-Type: text/html
         Cache-Control: no-store
+      body: "the client's page with an error alert alone: no tab, no form and no logo section"
 
   # The picture of a stored logo on the console's origin, GET /clients/<id>/logo.
 
