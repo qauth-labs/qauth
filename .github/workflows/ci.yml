@@ -2756,8 +2756,7 @@ jobs:
 
   # The other workflows of a pull request (#1543): release-npm and
   # dependency-audit run on each one, and crypto-native, pqc-interop,
-  # upgrade-test, security-review-image and release-images on the ones their
-  # path filters match. This job passes when every one that ran on the head
+  # upgrade-test and release-images on the ones their path filters match. This job passes when every one that ran on the head
   # commit did, so the gate below covers them. `needs` does not reach another
   # workflow, and a path-filtered one cannot be a required check of its own: a
   # pull request its filter leaves out would wait for it forever.

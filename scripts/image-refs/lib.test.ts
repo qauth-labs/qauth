@@ -163,8 +163,8 @@ describe('the repository', () => {
   );
 
   it('names no image without a digest', () => {
-    // The six app images, the three dev images and the security-review image.
-    expect(dockerfiles.length).toBeGreaterThanOrEqual(10);
+    // The six app images and the three dev images.
+    expect(dockerfiles.length).toBeGreaterThanOrEqual(9);
     expect(composeFiles.length).toBeGreaterThanOrEqual(4);
     expect(workflows.length).toBeGreaterThanOrEqual(2);
 

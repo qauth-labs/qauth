@@ -386,8 +386,8 @@ when one did not.
 delurio's open command-line tool, `@delurio/cli`, checks the graphs. It is a development dependency
 of the root and of `apps/ui-checks`, the browser checks, pinned to an exact version in the catalog of
 `pnpm-workspace.yaml`. No app or lib that ships depends on it, and no shipped image carries it: the auth-server image deploys with `--prod`, and the
-portal and migration-runner images copy only build output. The development and security-review
-images install every development dependency, this one included.
+portal and migration-runner images copy only build output. The development images install every
+development dependency, this one included.
 
 ```sh
 pnpm nx run graphs:check

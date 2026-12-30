@@ -42,7 +42,6 @@ updates:
       - /apps/ceremony-app
       - /apps/developer-portal
       - /apps/migration-runner
-      - /tools/security-review
     schedule:
       interval: daily
     cooldown:
