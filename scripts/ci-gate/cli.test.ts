@@ -92,14 +92,13 @@ describe('jobs.mjs', () => {
     expect(output).toContain('every job passed');
   });
 
-  it('says that a job it only reports failed, and passes', async () => {
+  it('refuses a flow graph that is not walked whole', async () => {
     const { status, output } = await check(
       '{"lint":{"result":"success"},"gitleaks":{"result":"success"},"graphs-coverage":{"result":"failure"}}'
     );
 
-    expect(status, output).toBe(EXIT_OK);
-    expect(output).toContain('::warning::`graphs-coverage` failed');
-    expect(output).toContain('every other job passed');
+    expect(status).toBe(EXIT_REFUSED);
+    expect(output).toContain('::error::`graphs-coverage` ended as failure');
   });
 
   it('takes a job that runs on pull requests only as skipped on a push alone', async () => {

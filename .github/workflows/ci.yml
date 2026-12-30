@@ -1920,17 +1920,9 @@ jobs:
   # nothing to check, and the summary says that the push to main does. A pull
   # request that no replay is due for skips the job, which `ci-ok` accepts only
   # when the plan said so.
-  #
-  # Most flows have no binding yet, so until they have one `--report-only` makes
-  # what nothing reached a warning, and the check is not red on every change. It
-  # is red only when a report is missing or malformed. `continue-on-error` keeps
-  # that from failing the run, as the job that left no report fails it already,
-  # and `ci-ok` lets it through (`REPORTED_ONLY` in scripts/ci-gate/lib.mjs).
-  # The change that reaches the last flow takes out all three.
   graphs-coverage:
     needs: [changes, wire-suite, flow-tests, ui-checks-plan, ui-checks-replay]
     if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false' }}
-    continue-on-error: true
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
@@ -1997,7 +1989,7 @@ jobs:
             browser=(--browser dist/graph-reports/browser)
           fi
           node scripts/graph-ci/coverage.mjs --http dist/graph-reports/http "${browser[@]}" \
-            --tests dist/graph-reports/tests --report-only
+            --tests dist/graph-reports/tests
         env:
           # `false` only when the plan ran and the project is not affected.
           BROWSER_REPLAY: ${{ needs.ui-checks-plan.outputs.replay }}

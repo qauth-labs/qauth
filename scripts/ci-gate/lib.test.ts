@@ -21,7 +21,6 @@ import {
   PROTOCOL_REPLAY_OUTPUT,
   PULL_REQUEST_ONLY,
   REPLAY_PLAN_JOB,
-  REPORTED_ONLY,
   runsToCancel,
   SKIPPED_FOR_DOCS,
   SKIPPED_WITHOUT_REPLAY,
@@ -59,7 +58,6 @@ describe('ci.yml', () => {
       expect.arrayContaining([
         ...MAY_SKIP,
         ...PULL_REQUEST_ONLY,
-        ...REPORTED_ONLY,
         ...SKIPPED_FOR_DOCS,
         CHANGES_JOB,
       ])
@@ -99,16 +97,12 @@ describe('ci.yml', () => {
     ).toEqual([...SKIPPED_FOR_DOCS].sort());
   });
 
-  it('lets the run pass over the failure of the jobs the gate only reports, and no other', () => {
+  it('lets the run pass over the failure of no job', () => {
     const passedOver = jobsOf(CI).filter((job) =>
       /^ {4}continue-on-error:/m.test(jobText(CI, job))
     );
 
-    expect(passedOver).toEqual([...REPORTED_ONLY]);
-    // Counted by the gate, a check that only warns would pass whatever it finds.
-    expect(jobText(CI, 'graphs-coverage').includes(' --report-only\n')).toBe(
-      REPORTED_ONLY.includes('graphs-coverage')
-    );
+    expect(passedOver).toEqual([]);
   });
 
   it('repeats every checkout once, with the same inputs, when the first did not succeed', () => {
@@ -321,7 +315,7 @@ describe('jobProblems', () => {
     ).toHaveLength(1);
   });
 
-  it('takes a failed graphs-coverage, and no cancelled or skipped one', () => {
+  it('takes a graphs-coverage that passed, and no other', () => {
     const problems = (result: string) =>
       jobProblems(
         { ...passed, 'graphs-coverage': { result } },
@@ -331,7 +325,7 @@ describe('jobProblems', () => {
       );
 
     expect(problems('success')).toEqual([]);
-    expect(problems('failure')).toEqual([]);
+    expect(problems('failure')).toEqual(['`graphs-coverage` ended as failure']);
     expect(problems('cancelled')).toEqual([
       '`graphs-coverage` ended as cancelled',
     ]);

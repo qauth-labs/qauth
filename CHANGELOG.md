@@ -1377,8 +1377,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with one, each with the job's short-lived token, so the repository stores no
   key. `graphs-coverage` fails on every state and transition no replay reached,
   with no list of exceptions, and its summary has one row per flow and the
-  difference of each changed graph. Until every flow has a binding it warns of
-  them and does not fail, and `ci-ok` does not count it. A pull request that
+  difference of each changed graph. A pull request that
   changes neither a graph nor the server replays nothing. delurio replays no
   pull request from a fork; the push to `main` replays then. What no replay can bring about, such as
   a store or a signer that fails, a lost race or a background delivery, is walked
