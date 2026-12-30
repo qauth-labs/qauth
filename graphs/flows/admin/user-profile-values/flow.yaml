@@ -139,13 +139,13 @@ states:
         guard: changeable
         effect: [typeValue]
         say: 'the admin types a name, or a value of a field an admin edits'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:910
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:909
       REVIEW:
         target: reviewing
         guard: reviewable
         effect: [openReview]
         say: 'the admin presses Review the change: nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:870
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:869
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview tab, by another tab, All users or the navigation'
@@ -230,7 +230,7 @@ states:
   profileSaved:
     type: final
     title: Say the profile was saved, on the account's page loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:620
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:619
     response:
       body:
         outcome: >-
@@ -249,7 +249,7 @@ assertions:
     say: >-
       A change is reviewed, and saved, only when something changed and the server's check of a profile value takes
       every changed value
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:869
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:868
   - id: no-profile-change-of-a-service-accounts-account
     never: "state in ['reviewing', 'saving', 'notMade', 'profileSaved'] and kind == 'serviceAccount'"
     say: "The page offers no profile change of a service account's account"

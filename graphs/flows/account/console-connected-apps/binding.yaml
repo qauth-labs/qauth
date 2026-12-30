@@ -1,0 +1,105 @@
+# The connected apps page (apps/account-console/src/components/connected-apps.tsx, #688) bound to its graph, for delurio's
+# browser replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built
+# console, signed in to a fake realm. Each walk signs in a person of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm. One that does not is answered
+#   by the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved
+#   by apps/account-console/src/connected-apps.test.ts.
+# - What the console's server answers for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-connected-apps
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  host: quick-tasks.pages.example
+  name: Photo Printer
+  clientId: dcr-1a2b3c4d5e6f
+  scope: photos:read
+  app: notes.example.com
+
+scenarios:
+  person:
+    given: {}
+    signIn: false
+    open: '{accountConsole}/checks/person?with=apps&to=/connected-apps'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  OPEN_REMOVE:
+    - click: { role: button, name: Remove access, nth: 1 }
+
+states:
+  removing:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.alreadyGone:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found","name":"connectedApps.remove"}'
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"connectedApps.remove"}'
+      FAIL.unanswered:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":502,"code":"unknown","name":"connectedApps.remove"}'
+
+nodes:
+  appsPage: { role: main }
+  heading: { role: heading, name: Connected apps, within: { role: main } }
+  # The list holds several apps. What says who an app is, is read of two that stay: one on shared hosting, and one that
+  # nobody verified.
+  sharedHostingNote: { css: '[data-shared-hosting]' } # a note, whose role the page gives no name
+  howVerified:
+    {
+      text: This service could not verify who runs this app.,
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  declaredName:
+    {
+      text: 'Name given by the app: Photo Printer',
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  clientId:
+    {
+      text: 'App ID: dcr-1a2b3c4d5e6f',
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  scopesLabel:
+    {
+      text: What it may do,
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  scopeValue:
+    {
+      text: Verify your identity,
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  grantedLabel:
+    {
+      text: Allowed on,
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  # The second app of the list is the one a walk removes: verified at its own host.
+  appList: { css: '[data-connected-apps] > ul' } # each app of the list holds a list of its own
+  unverifiedLead:
+    {
+      role: heading,
+      name: Unverified app,
+      within: { role: listitem, hasText: 'App ID: dcr-1a2b3c4d5e6f' },
+    }
+  removeOpen: { role: button, name: Remove access, nth: 1 }
+  cancelButton: { role: button, name: Cancel, within: { role: alertdialog } }
+  confirmButton:
+    { role: button, name: Remove access, within: { role: alertdialog } }
+  removedStatus: { css: '[data-removal-outcome]' } # the block that takes the focus holds the message
+  alreadyRemovedStatus: { css: '[data-removal-outcome]' } # the block that takes the focus holds the message

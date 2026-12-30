@@ -1,0 +1,131 @@
+# The address page (apps/account-console/src/components/address-change.tsx, #690) bound to its graph, for delurio's browser
+# replay (#568). What runs is the console's check server (apps/account-console/checks/serve.mts): the built console,
+# signed in to a fake realm. Each walk signs in a person of its own, whose address it may change.
+#
+# - A change that goes through is a real one: the code is the one the fake realm mailed. One that does not is answered by
+#   the replay, in the words of the console's action route (`fail`): what the server answers in each case is proved by
+#   apps/account-console/src/addresses.test.ts.
+# - A new sign-in would take the browser off the page as it says so. Its address here is `#`, which keeps the page.
+# - What the console's server answers for the profile and for a page it cannot read is walked by
+#   apps/account-console/src/pages.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: account.console-address
+extends: ../../../bindings/account-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: unknown # the one code that says both that nothing changed (a 4xx) and that it may have (a 5xx)
+  currentAddress: person@example.com
+  digits: '8'
+  minutes: '10'
+
+# Each walk changes to an address of its own: one that an earlier walk took would be refused.
+scenarios:
+  signInAddress:
+    given: { use: sign_in, blocked: false, address: valid, code: digits }
+    vars: { address: 'new-{walk}@example.com', typing: mailed }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/profile/address'
+  contactAddress:
+    given: { use: contact, blocked: false, address: valid, code: digits }
+    vars: { address: 'new-{walk}@example.com', typing: mailed }
+    signIn: false
+    open: '{accountConsole}/checks/person?with=contact&to=/profile/address'
+    samples: { currentAddress: notices@example.com }
+  noAddress:
+    given: { use: sign_in, blocked: false, address: malformed, code: digits }
+    vars: { address: new-address, typing: mailed }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/profile/address'
+  noCode:
+    given: { use: sign_in, blocked: false, address: valid, code: malformed }
+    vars: { address: 'new-{walk}@example.com', typing: '1234' }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/profile/address'
+  # The checks' build shows the page of a realm that blocks the change.
+  adminOnly:
+    given: { use: sign_in, blocked: true, address: valid, code: digits }
+    vars: { address: 'new-{walk}@example.com', typing: mailed }
+    signIn: false
+    open: '{accountConsole}/checks/person?to=/profile/address?state=blocked'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  SEND:
+    # An account whose realm blocks the change has no form to send.
+    - fill: { role: textbox, name: New email address, value: '{address}' }
+      optional: true
+    - click: { role: button, name: Send code }
+      optional: true
+
+states:
+  startingChange:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.sameAddress:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"conflict","name":"addressChange.start"}'
+      FAIL.refused:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":422,"code":"validation_error","name":"addressChange.start"}'
+      FAIL.blocked:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"disabled_by_realm","name":"addressChange.start"}'
+      FAIL.throttled:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":429,"code":"too_many_requests","name":"addressChange.start"}'
+      FAIL.notMade:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"addressChange.start"}'
+  confirmingCode:
+    call: { url: '**/actions/account', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"#"}'
+      FAIL.wrongCode:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":422,"code":"invalid_code","name":"addressChange.confirm"}'
+      FAIL.lapsed:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found","name":"addressChange.confirm"}'
+      FAIL.taken:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":409,"code":"conflict","name":"addressChange.confirm"}'
+      FAIL.blocked:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"disabled_by_realm","name":"addressChange.confirm"}'
+      FAIL.throttled:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":429,"code":"too_many_requests","name":"addressChange.confirm"}'
+      FAIL.notMade:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":403,"code":"unknown","name":"addressChange.confirm"}'
+
+nodes:
+  addressPage: { role: main }
+  currentAddress: { css: '[data-current-address]' } # the new address, once the change is made
+  signInChangedStatus: { css: '[data-address-outcome]' } # the block that takes the focus holds the message
+  contactSavedStatus: { css: '[data-address-outcome]' } # the block that takes the focus holds the message
+  confirmButton:
+    before:
+      - run: [node, apps/account-console/checks/typed-code.mts, '{typing}']
+      - fill:
+          { role: textbox, name: Code from the email, value: '{code.typed}' }

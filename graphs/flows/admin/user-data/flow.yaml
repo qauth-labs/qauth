@@ -260,19 +260,19 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the link to the Credentials tab, another tab, All users or the navigation'
-        source: apps/admin-console/src/components/user-data.tsx:502
+        source: apps/admin-console/src/components/user-data.tsx:503
 
   overviewShown:
     title: Show the account's Overview, with its export
     description: >-
       The account's details and attributes, then Export the account's data: what the file holds and what it never
       holds (a password hash, a one-time password secret, a key or a recovery code), and Download the data (JSON).
-    source: apps/admin-console/src/components/user-data.tsx:576
+    source: apps/admin-console/src/components/user-data.tsx:579
     on:
       EXPORT:
         target: exporting
         say: 'the admin follows Download the data (JSON)'
-        source: apps/admin-console/src/components/user-data.tsx:585
+        source: apps/admin-console/src/components/user-data.tsx:588
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview, by a tab, All users or the navigation'
@@ -462,7 +462,7 @@ states:
   sessionEnded:
     type: final
     title: Say the session was ended, on the Sessions tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:661
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:660
     response:
       body:
         outcome: >-
@@ -473,7 +473,7 @@ states:
   signedOut:
     type: final
     title: Say the account was signed out everywhere, on the Sessions tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:665
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:664
     response:
       body:
         outcome: >-
@@ -483,7 +483,7 @@ states:
   consentRevoked:
     type: final
     title: Say the consent was revoked, on the Consents tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:667
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:666
     response:
       body:
         outcome: >-

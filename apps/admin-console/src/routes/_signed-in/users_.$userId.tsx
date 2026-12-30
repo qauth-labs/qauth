@@ -9,7 +9,7 @@ import {
   Link,
   Text,
 } from '@qauth-labs/ui';
-import { useTranslator } from '@qauth-labs/ui/i18n';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -106,18 +106,18 @@ const MAX_NAME_LENGTH = 255;
 export const Route = createFileRoute('/_signed-in/users_/$userId')({
   loader: ({ params }) => user(params.userId),
   shouldReload: false,
-  head: ({ matches }) => {
+  head: ({ matches, loaderData }) => {
     const translator = headTranslator(matches);
-    return {
-      meta: [
-        {
-          title: pageTitle(
-            translator,
-            translator.t('admin.users.account.title')
-          ),
-        },
-      ],
-    };
+    const tab =
+      loaderData?.kind === 'shown'
+        ? tabName(translator.t, loaderData.tab)
+        : undefined;
+    const title = pageTitle(
+      translator,
+      translator.t('admin.users.account.title'),
+      tab
+    );
+    return { meta: [{ title }] };
   },
   component: UserPage,
 });
@@ -394,7 +394,7 @@ function UserScreen({
                     : 'text-primary-text inline-block pb-2 underline underline-offset-4'
                 }
               >
-                <TabName tab={entry} />
+                {tabName(t, entry)}
               </a>
             </li>
           ))}
@@ -587,8 +587,7 @@ function UserScreen({
 }
 
 /** A tab's name. Each key is written out, so the catalog check reads it. */
-function TabName({ tab }: { readonly tab: UserTab }) {
-  const { t } = useTranslator();
+function tabName(t: Translator['t'], tab: UserTab): string {
   switch (tab) {
     case 'overview':
       return t('admin.users.tab.overview');

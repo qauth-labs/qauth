@@ -341,7 +341,7 @@ describe('an account’s page', () => {
   it('shows what the account holds: its attributes on the overview, its sign-in methods and recovery codes on the credentials tab, never a secret', async () => {
     const { page } = await signedIn();
     const html = await page(`/users/${GRACE_USER_ID}`);
-    expect(html).toContain('<title>Account · Admin console</title>');
+    expect(html).toContain('<title>Overview · Account · Admin console</title>');
     expect(html).toMatch(/<a href="\/users" aria-current="page">Users<\/a>/);
     expect(html).toMatch(/<h1[^>]*id="user-heading"/);
     expect(html).toContain('Grace Hopper');

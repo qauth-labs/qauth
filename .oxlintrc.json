@@ -466,12 +466,15 @@
               // user profile schema (#697, @qauth-labs/shared-user-profile),
               // the one check of a profile value the server, the ceremony
               // app and both consoles call.
+              // Their tests alone reach the testing library, whose
+              // `flow-walk` holds their answers to the flow graphs (#568).
               {
                 "sourceTag": "type:console",
                 "onlyDependOnLibsWithTags": [
                   "scope:ui",
                   "scope:sdk",
-                  "type:console-metadata"
+                  "type:console-metadata",
+                  "type:testing"
                 ]
               },
               // The delivery role (ADR-019 Decisions 8 and 9, #460) holds no

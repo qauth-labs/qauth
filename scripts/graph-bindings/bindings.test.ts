@@ -77,7 +77,7 @@ describe('the shared binding', () => {
     }
   });
 
-  it('is what the binding of every flow extends, or the one of the apps', () => {
+  it('is what the binding of every flow extends, or one of the apps', () => {
     const bindings = readdirSync(join(ROOT, 'graphs'), {
       recursive: true,
       withFileTypes: true,
@@ -89,8 +89,8 @@ describe('the shared binding', () => {
       const { extends: base } = readYaml(readFileSync(file, 'utf8')) as {
         extends?: string;
       };
-      const shared = ['server', 'apps', 'effects'].map((name) =>
-        join(ROOT, `graphs/bindings/${name}.binding.yaml`)
+      const shared = ['server', 'apps', 'effects', 'account-console'].map(
+        (name) => join(ROOT, `graphs/bindings/${name}.binding.yaml`)
       );
       expect(shared, file).toContain(resolve(file, '..', base ?? ''));
     }

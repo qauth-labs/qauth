@@ -5355,6 +5355,10 @@
     "message": "{page} · {console}",
     "description": "The title of an admin console page in the browser tab. {page} is the page's own title, {console} the console's name (\"Admin console\")."
   },
+  "admin.tab-title": {
+    "message": "{tab} · {page}",
+    "description": "The part of a title before the console's name, on a page with tabs that each load the page again, such as \"Credentials · Account\". {tab} is the tab's name, {page} the page's own title. Keep the tab first: a narrow browser tab shows the start alone."
+  },
   "admin.overview.title": {
     "message": "Overview",
     "description": "The title of the admin console's start page."
@@ -6996,8 +7000,8 @@
     "description": "Shown on the page of a disabled realm."
   },
   "admin.realms.realm.open": {
-    "message": "Open its users, clients and settings",
-    "description": "The link from a realm's page to the console's other pages with that realm picked."
+    "message": "Open its overview to manage it",
+    "description": "The link from a realm's page to the console's Overview page with that realm picked, which lists its sections: users, clients, settings and the rest."
   },
   "admin.realms.not-found.heading": {
     "message": "No such realm",
@@ -9676,12 +9680,8 @@
     "description": "The heading of an account's Linked accounts tab (#699)."
   },
   "admin.users.linked.body": {
-    "message": "The upstream identity providers and wallets the person linked to the account. Read only here: unlink one on the",
-    "description": "What the Linked accounts tab shows. A link to the Credentials tab follows it (#699)."
-  },
-  "admin.users.linked.credentials": {
-    "message": "Credentials tab.",
-    "description": "The link from the Linked accounts tab to the Credentials tab, where a linked account is unlinked (#699)."
+    "message": "The upstream identity providers and wallets the person linked to the account. Read only here: unlink one on the <link>Credentials</link> tab.",
+    "description": "What the Linked accounts tab shows. <link> holds the link to the Credentials tab, named as that tab is (#699)."
   },
   "admin.users.linked.none": {
     "message": "The account has no linked account.",
@@ -9900,8 +9900,8 @@
     "description": "The heading of a role's facts."
   },
   "admin.realm-roles.holders": {
-    "message": "Accounts that hold this role directly",
-    "description": "The link from a realm role's page to the accounts that hold it directly."
+    "message": "Users that hold this role directly",
+    "description": "The link from a realm role's page to the Users page, filtered by the role: the accounts that hold it directly."
   },
   "admin.realm-roles.stale": {
     "message": "The page holds no version of this role, so it changes nothing. Load the page again.",
@@ -12564,8 +12564,8 @@
     "description": "Shown when a change ran but its answer could not be read."
   },
   "admin.clients.new.title": {
-    "message": "New client",
-    "description": "The title of the new-client page."
+    "message": "Add a client",
+    "description": "The title of the page that creates a client, in the browser tab."
   },
   "admin.clients.new.heading": {
     "message": "Add a client",
@@ -13224,8 +13224,8 @@
     "description": "On the resource server list when the realm's approval setting could not be read."
   },
   "admin.resource-servers.approval.change": {
-    "message": "Change the approval setting",
-    "description": "The link from the resource server list to the approval setting's page."
+    "message": "Change resource server approval",
+    "description": "The link from the resource server list to the approval setting's page. It names that page, \"Resource server approval\"."
   },
   "admin.resource-servers.queue.heading": {
     "message": "Waiting for approval",
@@ -16244,8 +16244,8 @@
     "description": "A string of the admin console's keys pages (#1510): shown after an emergency retirement."
   },
   "admin.realm-keys.done.sign-out": {
-    "message": "See how far the sign-out of its sessions is",
-    "description": "A string of the admin console's keys pages (#1510): the link from a retired key to the progress of the sign-out it started."
+    "message": "Follow the sign-out of its sessions under Realm sessions",
+    "description": "A string of the admin console's keys pages (#1510): the link from a retired key to the progress of the sign-out it started, on the Realm sessions page."
   },
   "admin.realm-keys.moved": {
     "message": "The key changed since this page loaded, so nothing was done. Load the page again to see it as it is now.",

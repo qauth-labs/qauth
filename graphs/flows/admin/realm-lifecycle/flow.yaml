@@ -352,7 +352,7 @@ states:
         source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:534
       OPEN_CONSOLE:
         target: consoleOpened
-        say: 'the admin follows Open its users, clients and settings'
+        say: 'the admin follows Open its overview to manage it'
         source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:407
       NAVIGATE:
         target: left
@@ -414,7 +414,7 @@ states:
         source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:534
       OPEN_CONSOLE:
         target: consoleOpened
-        say: 'the admin follows Open its users, clients and settings: the change is not made'
+        say: 'the admin follows Open its overview to manage it: the change is not made'
         source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:407
       NAVIGATE:
         target: left
@@ -541,7 +541,7 @@ states:
         source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:534
       OPEN_CONSOLE:
         target: consoleOpened
-        say: 'the admin follows Open its users, clients and settings: the change is not made'
+        say: 'the admin follows Open its overview to manage it: the change is not made'
         source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:407
       NAVIGATE:
         target: left

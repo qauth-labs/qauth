@@ -127,6 +127,9 @@ export async function startFixture({
       response.writeHead(502).end()
     );
   });
+  // Longer than a walk takes: a replay's engine is far away, and a request it sends on an idle
+  // connection before it hears that Node closed it is lost.
+  server.keepAliveTimeout = 10 * 60_000;
   server.listen(port, HOST);
   await once(server, 'listening');
   return {

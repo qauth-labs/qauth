@@ -260,9 +260,9 @@ nodes:
       - contactAddressSaved
     source: apps/account-console/src/components/address-change.tsx:131
   blockedAlert:
-    type: alert
-    component: Alert
-    role: alert
+    type: status
+    component: Status
+    role: status
     tone: info
     text: { key: Address.blocked }
     in: [address_page.blocked, changeRefusedHere, changeBlockedMeanwhile]
@@ -348,6 +348,7 @@ nodes:
       - startThrottled
       - startNotMade
       - otherAddress
+    disabledIn: [startSignsInAgain]
     source: apps/account-console/src/components/address-change.tsx:284
   throttledAlert:
     type: alert
@@ -366,10 +367,10 @@ nodes:
     in: [startNotMade, confirmNotMade]
     source: apps/account-console/src/components/address-change.tsx:280
   signingInStatus:
-    type: status
-    component: Status
-    role: status
-    tone: info
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
     text: { key: Address.signingIn }
     in: [startSignsInAgain, confirmSignsInAgain]
     source: apps/account-console/src/components/address-change.tsx:280
@@ -485,6 +486,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
+    disabledIn: [confirmSignsInAgain]
     source: apps/account-console/src/components/address-change.tsx:461
   otherButton:
     type: action
@@ -504,6 +506,7 @@ nodes:
       - confirmThrottled
       - confirmNotMade
       - confirmSignsInAgain
+    disabledIn: [confirmSignsInAgain]
     source: apps/account-console/src/components/address-change.tsx:464
   lapsedAlert:
     type: alert

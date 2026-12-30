@@ -280,7 +280,7 @@ states:
   subjectLinked:
     type: final
     title: Say the subject was linked, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:653
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:652
     response:
       body:
         outcome: >-

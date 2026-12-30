@@ -62,6 +62,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -96,6 +97,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -129,6 +131,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -154,6 +157,7 @@ nodes:
     type: text
     component: Text
     text: { key: Passkeys.recoveryCodes }
+    when: firstFactor
     in: [passkeyAdded]
     source: apps/account-console/src/components/passkeys.tsx:153
   noneAddedStatus:
@@ -217,6 +221,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -250,6 +255,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -284,6 +290,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -317,6 +324,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -350,6 +358,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -383,6 +392,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -416,6 +426,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -449,6 +460,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -482,6 +494,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -515,6 +528,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -552,6 +566,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -589,6 +604,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -623,6 +639,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -656,6 +673,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -693,6 +711,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -732,6 +751,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -747,6 +767,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -758,12 +779,13 @@ nodes:
     role: textbox
     name: { key: Passkeys.renameDialog.label }
     text: { key: Passkeys.renameDialog.label }
-    value: { literal: Phone }
+    value: { key: Passkeys.name, params: { passkey: passkey } }
     in:
       - renaming
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -779,6 +801,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -803,6 +826,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -822,6 +846,7 @@ nodes:
       - renamingPasskey
       - nameRefused
       - renameChanged
+      - renameGone
       - renameSignedOut
       - renameRefused
       - renameUndecided
@@ -836,6 +861,14 @@ nodes:
     text: { key: Passkeys.changed }
     in: [renameChanged]
     source: apps/account-console/src/components/passkeys.tsx:127
+  renameGoneStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Passkeys.alreadyRemoved }
+    in: [renameGone]
+    source: apps/account-console/src/components/passkeys.tsx:122
   renameSignedOutAlert:
     type: alert
     component: Alert
@@ -861,10 +894,10 @@ nodes:
     in: [renameUndecided, removalUndecided]
     source: apps/account-console/src/components/passkeys.tsx:136
   signingInStatus:
-    type: status
-    component: Status
-    role: status
-    tone: info
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
     text: { key: Passkeys.signingIn }
     in: [renameSignsInAgain, removalSignsInAgain]
     source: apps/account-console/src/components/passkeys.tsx:136
@@ -972,8 +1005,7 @@ edges:
   - { labelledBy: [renameDialog, renameTitle] }
   - { labelledBy: [removeDialog, removeTitle] }
   - { returnsFocus: [renameDialog, renameButton] }
-  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [removeDialog, removeButton] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-removing

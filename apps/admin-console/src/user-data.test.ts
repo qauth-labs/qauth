@@ -334,9 +334,18 @@ describe('the Linked accounts tab', () => {
         type: 'oidc_acme-sso',
       })
     );
-    expect(html).toContain(
-      `href="/users/${ANNIE_USER_ID}?realm=${TENANT_REALM_ID}&amp;tab=credentials"`
+    // The tab, and the link in the text: the same account in the same realm, and the same words.
+    const toCredentials = html.matchAll(
+      /<a href="([^"]*tab=credentials)"[^>]*>([^<]*)<\/a>/g
     );
+    const credentials = [
+      `/users/${ANNIE_USER_ID}?realm=${TENANT_REALM_ID}&amp;tab=credentials`,
+      en.t('admin.users.tab.credentials'),
+    ];
+    expect([...toCredentials].map(([, href, name]) => [href, name])).toEqual([
+      credentials,
+      credentials,
+    ]);
     // Read only: nothing here unlinks one.
     expect(html).not.toMatch(/data-linked-account="(?:(?!<\/li>).)*<button/s);
   });

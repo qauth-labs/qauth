@@ -1,0 +1,19 @@
+# The account console's pages for delurio's browser replay (#568): apps.binding.yaml, and what every flow of the console
+# shares. A page changes something by one post to the console's action route, `POST /actions/account`; the state that
+# invokes `actionRoute` names it as its `call`, so the replay holds the post until it has read the page that waits.
+schema: delurio-graph/0
+kind: binding
+extends: apps.binding.yaml
+root: ../..
+
+# The replay reaches the addresses named here and no other. A person signs in, sets up a passkey and links an account on
+# the fake realm's pages, which are the check server's too (apps/account-console/checks/serve.mts).
+apps:
+  fakeRealm: http://127.0.0.1:4442
+
+# The code a walk types, which `checks/typed-code.mts` writes just before: one the fake realm mailed or an app shows.
+data:
+  code: { json: dist/ui-checks/replay/account-console.json }
+
+events:
+  DONE: [] # the server's own answer, which the replay lets through

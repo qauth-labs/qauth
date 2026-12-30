@@ -48,13 +48,17 @@
 #   Mappers tab (?tab=mappers), and so has an identity provider's (/identity-providers/{provider}). A webhook's page has
 #   the Settings tab (/webhooks/{subscriptionId}) and the Deliveries tab (?tab=deliveries).
 # - The Sandbox/Live switch (ADM-06, ADR-019 Decision 11) sits in the shell of every signed-in page but a realm's, for an
-#   operator-realm admin on a live realm with a paired sandbox, or on the sandbox: Live and Sandbox open the current
-#   page for each realm of the pair (?realm=<id>), and Promote to live opens the import page on the live realm with
-#   ?source=sandbox, which plans the sandbox's promotion (#707). Whether a realm has a pair is data, not a fact of the
+#   operator-realm admin on a live realm with a paired sandbox, or on the sandbox: Live and Sandbox open the page of the
+#   current section for each realm of the pair (?realm=<id>), so they are drawn as the picker of a realm, and Promote to
+#   live opens the import page on the live realm with ?source=sandbox, which plans the sandbox's promotion (#707) under
+#   a title of its own, so it is drawn as a page of its own. Whether a realm has a pair is data, not a fact of the
 #   persona, so each is offered when the admin can pick a realm and the realm has one (`data`); the Live and Sandbox
 #   links are drawn on the realm file's pages (see notModeled).
 # - The realm sessions page has two tabs, links that load the page again: Live (/sessions) and Ended (?state=ended), and
 #   shows how far a sign-out of the realm is on the same page (?revocation=<id>); it is drawn as one page.
+# - A page's title is the one its document has, without the console's name after it. A tab is titled by its name, then
+#   its page's: Credentials · Account. A link named by data, such as an account's name, has no words to give: its label
+#   says what it is and, in brackets, the title of the page it opens (graphs/README.md, "Navigation graphs").
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -136,53 +140,51 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:106
-  # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes. Its title
-  # is the overview's, Account.
+  # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes.
   userCredentials:
     route: /users/{userId}?tab=credentials
-    title: Nav.user
+    title: Nav.userCredentials
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:513
   # The Required actions tab of an account's page (#700): what its next sign-in asks of the person, and their changes.
-  # Its title is the overview's, Account.
   userRequiredActions:
     route: /users/{userId}?tab=required-actions
-    title: Nav.user
+    title: Nav.userRequiredActions
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:464
   # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
-  # changes. Their title is the overview's, Account.
+  # changes.
   userRoles:
     route: /users/{userId}?tab=roles
-    title: Nav.user
+    title: Nav.userRoles
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:444
   userGroups:
     route: /users/{userId}?tab=groups
-    title: Nav.user
+    title: Nav.userGroups
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:454
   # The Sessions, Consents and Linked accounts tabs of an account's page (#699): its live sessions, the apps it
-  # consented to and its upstream and wallet accounts, and their changes. Their title is the overview's, Account.
+  # consented to and its upstream and wallet accounts, and their changes.
   userSessions:
     route: /users/{userId}?tab=sessions
-    title: Nav.user
+    title: Nav.userSessions
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:478
   userConsents:
     route: /users/{userId}?tab=consents
-    title: Nav.user
+    title: Nav.userConsents
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:493
   userLinkedAccounts:
     route: /users/{userId}?tab=linked-accounts
-    title: Nav.user
+    title: Nav.userLinkedAccounts
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:505
@@ -218,8 +220,7 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/sessions.tsx:17
-  # The realm's clients (#701), the page that adds one, and the page of each, with its six other tabs. A tab's title
-  # is the page's, Client.
+  # The realm's clients (#701), the page that adds one, and the page of each, with its six other tabs.
   clients:
     route: /clients
     title: Nav.clients
@@ -240,43 +241,42 @@ pages:
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:109
   clientAccess:
     route: /clients/{clientId}?tab=access
-    title: Nav.client
+    title: Nav.clientAccess
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:496
   clientCredentials:
     route: /clients/{clientId}?tab=credentials
-    title: Nav.client
+    title: Nav.clientCredentials
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:504
   clientSessions:
     route: /clients/{clientId}?tab=sessions
-    title: Nav.client
+    title: Nav.clientSessions
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:515
   clientRoles:
     route: /clients/{clientId}?tab=roles
-    title: Nav.client
+    title: Nav.clientRoles
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:527
   # The Mappers tab (#704).
   clientMappers:
     route: /clients/{clientId}?tab=mappers
-    title: Nav.client
+    title: Nav.clientMappers
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:539
   clientDanger:
     route: /clients/{clientId}?tab=danger
-    title: Nav.client
+    title: Nav.clientDanger
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:552
-  # The realm's scope catalog (#702), and the page of each scope, with its Mappers tab (#704). A tab's title is the
-  # page's, Scope.
+  # The realm's scope catalog (#702), and the page of each scope, with its Mappers tab (#704).
   scopes:
     route: /scopes
     title: Nav.scopes
@@ -291,7 +291,7 @@ pages:
     source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:71
   scopeMappers:
     route: /scopes/{scopeId}?tab=mappers
-    title: Nav.scope
+    title: Nav.scopeMappers
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:458
@@ -308,8 +308,7 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:73
-  # The realm's identity providers (#714), a new one, and the page of each, with its Mappers tab. A tab's title is the
-  # page's, Identity provider.
+  # The realm's identity providers (#714), a new one, and the page of each, with its Mappers tab.
   identityProviders:
     route: /identity-providers
     title: Nav.identityProviders
@@ -330,7 +329,7 @@ pages:
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:84
   identityProviderMappers:
     route: /identity-providers/{provider}?tab=mappers
-    title: Nav.identityProvider
+    title: Nav.identityProviderMappers
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:218
@@ -347,8 +346,7 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/admin-events.tsx:20
-  # The realm's webhooks (#1509), a new one, and the page of each, with its Deliveries tab. A tab's title is the page's,
-  # Webhook.
+  # The realm's webhooks (#1509), a new one, and the page of each, with its Deliveries tab.
   webhooks:
     route: /webhooks
     title: Nav.webhooks
@@ -369,7 +367,7 @@ pages:
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:80
   webhookDeliveries:
     route: /webhooks/{subscriptionId}?tab=deliveries
-    title: Nav.webhook
+    title: Nav.webhookDeliveries
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:205
@@ -436,10 +434,16 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:71
+  realmFilePromote:
+    route: /realm-file/import?source=sandbox
+    title: Nav.realmFilePromote
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:82
   # The realm's settings (#695): its policies by area, then the security headers, read-only.
   settingsLogin:
     route: /settings/login
-    title: Nav.settingsLogin
+    title: Nav.settingsLoginTitle
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:24
@@ -457,13 +461,13 @@ pages:
     source: apps/admin-console/src/routes/_signed-in/settings/password.tsx:24
   settingsBruteForce:
     route: /settings/brute-force
-    title: Nav.settingsBruteForce
+    title: Nav.settingsBruteForceTitle
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/settings/brute-force.tsx:24
   settingsEnvironment:
     route: /settings/environment
-    title: Nav.settingsEnvironment
+    title: Nav.settingsEnvironmentTitle
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/settings/environment.tsx:24
@@ -830,7 +834,7 @@ entries:
     source: apps/admin-console/src/components/console-shell.tsx:281
   # The Sandbox/Live switch's Promote to live: the import page on the live realm of the pair, promoting its sandbox.
   - from: frame:shell
-    to: realmFileImport
+    to: realmFilePromote
     how: link
     label: Nav.promoteToLive
     when: canPickRealm
@@ -1019,24 +1023,18 @@ entries:
     when: canPickRealm
     data: true
     source: apps/admin-console/src/components/console-shell.tsx:298
-  - from: realmFileImport
+  # The selector's form keeps no other query, so a promotion's page becomes the import page.
+  - from: [realmFileImport, realmFilePromote]
     to: realmFileImport
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
     source: apps/admin-console/src/components/console-shell.tsx:298
-  # The Sandbox/Live switch's Live and Sandbox: the same page for the other realm of the pair (?realm=<id>).
-  - from: realmFile
+  # The Sandbox/Live switch's Live and Sandbox: the section's page for a realm of the pair (?realm=<id>).
+  - from: [realmFile, realmFileImport, realmFilePromote]
     to: realmFile
-    how: link
-    label: Nav.environmentSwitch
-    when: canPickRealm
-    data: true
-    source: apps/admin-console/src/components/console-shell.tsx:370
-  - from: realmFileImport
-    to: realmFileImport
-    how: link
+    how: picker
     label: Nav.environmentSwitch
     when: canPickRealm
     data: true
@@ -1180,7 +1178,7 @@ entries:
     to: userCredentials
     how: link
     label: Nav.linkedCredentials
-    source: apps/admin-console/src/components/user-data.tsx:502
+    source: apps/admin-console/src/components/user-data.tsx:503
   # A role's page: each role of the list, each role a group carries and each role an account holds open it.
   - from: roles
     to: role
@@ -1699,28 +1697,29 @@ entries:
     label: Nav.reviewAndImport
     source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:109
   - from: realmFile
-    to: realmFileImport
+    to: realmFilePromote
     how: link
     label: Nav.promoteSandbox
     when: canPickRealm
     data: true
     source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:115
-  - from: realmFileImport
+  - from: [realmFileImport, realmFilePromote]
     to: realmFile
     how: link
     label: Nav.backToRealmFile
     source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:122
-  # A secret the plan needs and cannot carry links to the screen where it is set: the mail's password, on Email.
-  - from: realmFileImport
+  # A secret the plan needs and cannot carry links to the screen where it is set, by the secret's path (Set <path>): the
+  # mail's password, on Email, and a provider's client secret, on the provider's page.
+  - from: [realmFileImport, realmFilePromote]
     to: settingsEmail
     how: link
-    label: Nav.setSecret
+    label: Nav.setMailSecret
     data: true
     source: apps/admin-console/src/components/realm-file.tsx:580
-  - from: realmFileImport
+  - from: [realmFileImport, realmFilePromote]
     to: identityProvider
     how: link
-    label: Nav.setSecret
+    label: Nav.setProviderSecret
     data: true
     source: apps/admin-console/src/components/realm-file.tsx:580
   # Approve, on a request the admin may approve: its approval page, in a new tab.
@@ -2082,9 +2081,9 @@ notModeled:
     operator realm, as the realm-local admin does'
   - "the break-glass runbook is linked only where fewer than two of the realm's admins may approve now, and Approve
     only on a request the admin may approve whose approval page the console may link"
-  - "the Live and Sandbox links of the Sandbox/Live switch open the current page for the other realm of the pair
-    (?realm=<id>) on every page that has a section in the menu, as the realm selector does; they are drawn on the realm
-    file's two pages, and the same links on the other pages are not drawn"
+  - "the Live and Sandbox links of the Sandbox/Live switch open the page of the current section for each realm of the
+    pair (?realm=<id>), on every page that has a section in the menu; they are drawn on the realm file's pages, and the
+    same links on the other pages are not drawn"
   - 'the Sandbox/Live switch shows for an operator-realm admin on a live realm with a paired sandbox the admin may pick,
     or on the sandbox, and for no other: a realm-local admin sees their own realm alone and promotes nothing'
   - "a realm's page changes the realm its address names, so its shell has neither the realm selector nor the Sandbox/Live

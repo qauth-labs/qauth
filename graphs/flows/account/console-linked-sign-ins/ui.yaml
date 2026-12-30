@@ -1049,6 +1049,16 @@ nodes:
       }
     in: [lastCredentialRefused]
     source: apps/account-console/src/components/linked-sign-ins.tsx:164
+  # Beside it only while the realm offers passkeys, as in these screens.
+  addPasskeyInstead:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: LinkedSignIns.addPasskey }
+    text: { key: LinkedSignIns.addPasskey }
+    emits: NAVIGATE
+    in: [lastCredentialRefused]
+    source: apps/account-console/src/components/linked-sign-ins.tsx:165
   dialogSignedOutAlert:
     type: alert
     component: Alert
@@ -1074,18 +1084,17 @@ nodes:
     in: [removalUndecided]
     source: apps/account-console/src/components/account-action.tsx:372
   signingInStatus:
-    type: status
-    component: Status
-    role: status
-    tone: info
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
     text: { key: LinkedSignIns.signingIn }
     in: [removalSignsInAgain]
     source: apps/account-console/src/components/account-action.tsx:364
 
 edges:
   - { labelledBy: [removeDialog, removeTitle] }
-  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [removeDialog, removeButton] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-removing

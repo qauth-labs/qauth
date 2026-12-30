@@ -8,7 +8,7 @@ import {
   Link,
   Text,
 } from '@qauth-labs/ui';
-import { useTranslator } from '@qauth-labs/ui/i18n';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -86,18 +86,18 @@ export const Route = createFileRoute(
 )({
   loader: ({ params }) => identityProvider(params.provider),
   shouldReload: false,
-  head: ({ matches }) => {
+  head: ({ matches, loaderData }) => {
     const translator = headTranslator(matches);
-    return {
-      meta: [
-        {
-          title: pageTitle(
-            translator,
-            translator.t('admin.providers.provider.title')
-          ),
-        },
-      ],
-    };
+    const tab =
+      loaderData?.kind === 'shown'
+        ? tabName(translator.t, loaderData.tab)
+        : undefined;
+    const title = pageTitle(
+      translator,
+      translator.t('admin.providers.provider.title'),
+      tab
+    );
+    return { meta: [{ title }] };
   },
   component: IdentityProviderPage,
 });
@@ -146,17 +146,18 @@ function IdentityProviderPage() {
 
 type ShownProvider = Extract<IdentityProviderView, { readonly kind: 'shown' }>;
 
-/** A tab's name. Each key is written out, so the catalog check reads it. */
-function useTabName(): (tab: ProviderTab) => string {
-  const { t } = useTranslator();
-  return (tab) => {
-    switch (tab) {
-      case 'settings':
-        return t('admin.providers.tab.settings');
-      case 'mappers':
-        return t('admin.providers.tab.mappers');
-    }
-  };
+/**
+ * A tab's name, on the tab and in the page's title. It takes `t` and is no
+ * hook, since a route's `head` runs outside the page's components. Each key is
+ * written out, so the catalog check reads it.
+ */
+function tabName(t: Translator['t'], tab: ProviderTab): string {
+  switch (tab) {
+    case 'settings':
+      return t('admin.providers.tab.settings');
+    case 'mappers':
+      return t('admin.providers.tab.mappers');
+  }
 }
 
 function IdentityProviderScreen({
@@ -167,7 +168,6 @@ function IdentityProviderScreen({
   readonly view: ConsoleView;
 }) {
   const { t } = useTranslator();
-  const tabName = useTabName();
   const { provider: held, realm } = data;
   return (
     <section aria-labelledby="provider-heading" className="flex flex-col gap-6">
@@ -202,12 +202,12 @@ function IdentityProviderScreen({
                 : 'text-primary-text underline-offset-4 hover:underline'
             }
           >
-            {tabName(tab)}
+            {tabName(t, tab)}
           </a>
         ))}
       </nav>
       <section
-        aria-label={tabName(data.tab)}
+        aria-label={tabName(t, data.tab)}
         data-tab={data.tab}
         className="flex flex-col gap-6"
       >

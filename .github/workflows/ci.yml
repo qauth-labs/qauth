@@ -703,7 +703,8 @@ jobs:
       # replay that is stopped at its limit leaves its servers running, and no
       # gallery could start after it. The engine takes about half a minute; the
       # rest of the limit is for the wait, ten minutes for a place at delur.io and
-      # then for a free engine, which took 19 on 2026-12-29.
+      # then for a free engine, which took 19 on 2026-12-29. A failed gallery does not
+      # skip the replay, so one run reports both.
       - name: Take the state gallery
         if: env.FROM_FORK != 'true'
         timeout-minutes: 30
@@ -721,12 +722,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # The walks take about 7 minutes. There are five runs, four of QAuth's flows
-      # (delur.io makes 200 walks in one) and one of the fixture page, and each may
-      # wait for a place at delur.io (scripts/graph-bindings/delurio.mts) and then
-      # for a free engine. On 2026-12-29, with three branches replaying at once, 40
-      # minutes were too few and 52 were enough. A failed gallery does not skip the
-      # step, so one run reports both.
+      # The step took 39 minutes on 2026-12-29. There are five runs, four of QAuth's
+      # flows (delur.io makes 200 walks in one) and one of the fixture page, and each
+      # may wait ten for a place at delur.io (scripts/graph-bindings/delurio.mts).
       - name: Replay the UI graphs
         if: ${{ !cancelled() && steps.install.outcome == 'success' && env.FROM_FORK != 'true' }}
         timeout-minutes: 60
