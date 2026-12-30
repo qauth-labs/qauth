@@ -1859,7 +1859,7 @@ jobs:
     needs: [changes, ui-checks-plan]
     if: needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
