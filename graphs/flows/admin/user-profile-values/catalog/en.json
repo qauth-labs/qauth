@@ -6,6 +6,8 @@
   "UserProfileValues.bodySchema": "The account's first and last name, and the fields of the realm's profile. An empty field clears its value.",
   "UserProfileValues.firstName": "First name",
   "UserProfileValues.lastName": "Last name",
+  "UserProfileValues.firstNameNow": "{firstName}",
+  "UserProfileValues.lastNameNow": "{lastName}",
   "UserProfileValues.label": "{label}",
   "UserProfileValues.requiredLabel": "{label} (required)",
   "UserProfileValues.help": "{help}",

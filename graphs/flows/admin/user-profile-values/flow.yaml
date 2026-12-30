@@ -121,6 +121,7 @@ main:
     kind: person
     version: held
     adminFields: true
+    personFields: true
   events: [TYPE, REVIEW, SAVE, DONE]
 
 initial: accountShown

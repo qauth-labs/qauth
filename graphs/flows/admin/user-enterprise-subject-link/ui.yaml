@@ -238,7 +238,8 @@ nodes:
         accountMoved,
         subjectLinked,
       ]
-    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    # The page loaded again has an empty form.
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved, subjectLinked]
     disabledWhen: "version == 'none'"
     source: apps/admin-console/src/components/user-credentials.tsx:957
 

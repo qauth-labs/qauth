@@ -28,6 +28,11 @@ samples:
   reason: denied
   errorCode: conflict
 
+# Cancel and Escape give the focus back to the button; a confirm gives it to the review.
+focus:
+  accountShown: deleteButton
+  reviewing: reviewHeading
+
 nodes:
   accountPage:
     type: page
@@ -223,8 +228,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: typed-before-reviewed
