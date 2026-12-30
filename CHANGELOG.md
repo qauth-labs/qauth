@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
+- **A release says what qauth.dev has to add, and its site job is green only
+  once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
+  summary the features that are new, gone or changed since the latest release,
+  and `RELEASING.md` gives the command for the same list before the tag.
+  `site-rebuild` waits up to 20 minutes for the site to name the new release,
+  and otherwise fails and says which one the site still shows.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11532,6 +11538,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1837]: https://github.com/qauth-labs/qauth/issues/1837
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
