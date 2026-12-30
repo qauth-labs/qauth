@@ -277,7 +277,7 @@ states:
     response:
       status: 429
       headers:
-        retry-after: the seconds until the window resets
+        Retry-After: the seconds until the window resets
       body:
         type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
         status: 429
