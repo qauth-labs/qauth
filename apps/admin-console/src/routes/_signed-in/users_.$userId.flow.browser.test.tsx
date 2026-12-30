@@ -965,7 +965,6 @@ describe("an account's name and profile values", () => {
           'SAVE',
           'FAIL.refused',
           'SAVE',
-          // The review comes back without a word on it.
           'FAIL.unanswered',
           'SAVE',
           'FAIL.refused',

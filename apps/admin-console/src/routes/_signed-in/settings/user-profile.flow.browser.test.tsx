@@ -322,7 +322,6 @@ describe("a realm's profile fields", () => {
           'SAVE',
           'FAIL.refused',
           'SAVE',
-          // The review comes back without a word on it.
           'FAIL.unanswered',
           'SAVE',
           'FAIL.refused',

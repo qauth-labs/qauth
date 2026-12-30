@@ -150,9 +150,16 @@ const stepUp = () =>
 const isSecurity = () =>
   document.querySelector('[data-save-class="security"]') !== null;
 
+const REFUSED = 'The admin API refused the operation (conflict).';
+const LOST =
+  'The console stopped answering, so the operation may have run or not. Reload the page to see where it stands.';
+/** What the review says of the last save that did not run, or may have. */
+let said = REFUSED;
+
 /** What each event of a review is on the page. */
 export const REVIEW_EVENTS: Steps = {
   SAVE: async () => {
+    said = REFUSED;
     await userEvent.click(button('Save changes'));
     if (isSecurity()) await userEvent.click(button('Continue to approval'));
   },
@@ -177,7 +184,10 @@ export const REVIEW_EVENTS: Steps = {
     at.answer({ kind: 'refused', status: 409, code: 'conflict' }),
   'FAIL.moved': (at) =>
     at.answer({ kind: 'refused', status: 412, code: 'precondition_failed' }),
-  'FAIL.unanswered': (at) => at.drop(),
+  'FAIL.unanswered': (at) => {
+    said = LOST;
+    at.drop();
+  },
   RELOAD: async (at) => {
     await userEvent.click(link('Load the page again'));
     // The page's own address: nothing of the change is in it.
@@ -221,18 +231,16 @@ export const REVIEW_STATES: Steps = {
   steppingUp: () => running(),
   saving: () => running(),
   sending: () => running(),
-  /** A refused step-up says so in its dialog; once that is closed, the review says it too. */
+  /** A save that did not run, or may have, says so in its step-up's dialog; once that is closed, the review says it too. */
   notMade: async () => {
     if (isSecurity()) {
       await expect
-        .element(stepUp().getByRole('alert').getByText(REFUSED))
+        .element(stepUp().getByRole('alert').getByText(said))
         .toBeVisible();
       await userEvent.click(stepUp().getByRole('button', { name: 'Cancel' }));
       await expect.element(button('Save changes')).toHaveFocus();
     }
-    await expect
-      .element(page.getByRole('alert').getByText(REFUSED))
-      .toBeVisible();
+    await expect.element(page.getByRole('alert').getByText(said)).toBeVisible();
     await expect.element(button('Save changes')).toBeEnabled();
     await expect.element(button('Back to editing')).toBeEnabled();
   },
@@ -241,8 +249,6 @@ export const REVIEW_STATES: Steps = {
     await noReview();
   },
 };
-
-const REFUSED = 'The admin API refused the operation (conflict).';
 
 /** The states that wait for the console's answer. */
 const CALLING = new Set([
