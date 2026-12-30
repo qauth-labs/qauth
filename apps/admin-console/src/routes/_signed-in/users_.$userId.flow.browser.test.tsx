@@ -511,11 +511,11 @@ describe('a set-up or reset link', () => {
           )
           .toBeVisible(),
       reviewingSend: async (at, given) => {
-        await REVIEW_STATES['reviewing']?.(at, given);
+        await REVIEW_STATES['reviewing']?.(at, given, {});
         await expect.element(heading('Mail a link')).toBeVisible();
       },
       reviewingCopy: async (at, given) => {
-        await REVIEW_STATES['reviewing']?.(at, given);
+        await REVIEW_STATES['reviewing']?.(at, given, {});
         await expect.element(heading('Copy a one-time link')).toBeVisible();
       },
       sendNotMade: REVIEW_STATES['notMade'] ?? (() => undefined),
@@ -914,12 +914,10 @@ describe("the actions an account's next sign-in asks for", () => {
 describe("an account's name and profile values", () => {
   const REFUSE: WalkEvent = { event: 'TYPE', then: { change: 'refused' } };
   const TAKE: WalkEvent = { event: 'TYPE', then: { change: 'taken' } };
-  let typed = 0;
   walks(
     'user-profile-values',
-    () => {
-      typed = 0;
-      return graceOn(
+    () =>
+      graceOn(
         'overview',
         {},
         {
@@ -933,12 +931,10 @@ describe("an account's name and profile values", () => {
             }),
           ],
         }
-      );
-    },
+      ),
     {
-      // One letter first, which is shorter than the field takes.
-      TYPE: () =>
-        fillIn('Department', ['R', 'Research'][typed++] ?? 'Research'),
+      TYPE: (_at, _given, { change }) =>
+        fillIn('Department', change === 'refused' ? 'R' : 'Research'),
       REVIEW: () => userEvent.click(button('Review the change')),
     },
     {

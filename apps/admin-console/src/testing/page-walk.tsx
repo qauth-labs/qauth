@@ -10,7 +10,7 @@ import { commands, type Locator, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import type { ConsoleView } from '../server/console-data';
-import type { StepUpResult } from '../server/step-up';
+import type { PreviewResult, StepUpResult } from '../server/step-up';
 
 /**
  * WHAT THE WALKS OF THE CONSOLE'S PAGES SHARE (`*.flow.browser.test.tsx`): the signed-in admin, the
@@ -55,15 +55,21 @@ export const leavesBy = (name: string, to: string) => ({
   },
 });
 
+/** A call of the step-up function, as far as a test reads it. */
+interface Post {
+  readonly action: string;
+  readonly request: { readonly body?: unknown };
+}
+
 /** What the test asks of the page between two events. */
 export interface OpenPage {
   /** Where the page went last, by a link or by itself. The page of a test stays where it is. */
   wentTo(): string | null;
   /** Loads the page again, as a link to its own address does. */
   reload(): Promise<void>;
-  /** How many times the page called the step-up function. */
-  sent(): number;
-  answer(result: StepUpResult): void;
+  /** What the page posted to the step-up function, in order. */
+  readonly posts: readonly Post[];
+  answer(result: StepUpResult | PreviewResult): void;
   /** The console stops answering. */
   drop(): void;
 }
@@ -81,13 +87,13 @@ async function open(content: () => ReactElement): Promise<OpenPage> {
   onTestFinished(() =>
     window.navigation.removeEventListener('navigate', leave)
   );
-  let sent = 0;
+  const posts: Post[] = [];
   let resolve: ((answer: Response) => void) | undefined;
   let reject: ((error: Error) => void) | undefined;
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => {
-      sent += 1;
+    vi.fn((_url: string, init?: RequestInit) => {
+      posts.push(JSON.parse(String(init?.body)) as Post);
       return new Promise<Response>((answered, failed) => {
         resolve = answered;
         reject = failed;
@@ -104,13 +110,18 @@ async function open(content: () => ReactElement): Promise<OpenPage> {
       href = null;
       shown = await show();
     },
-    sent: () => sent,
+    posts,
     answer: (result) => resolve?.(Response.json(result)),
     drop: () => reject?.(new Error('Failed to fetch')),
   };
 }
 
-type Step = (at: OpenPage, given: WalkPath['given']) => unknown;
+/** `then` is how the walk says that what the event leaves to chance comes out. */
+type Step = (
+  at: OpenPage,
+  given: WalkPath['given'],
+  then: WalkPath['given']
+) => unknown;
 export type Steps = Readonly<Record<string, Step>>;
 
 const alertdialog = () => page.getByRole('alertdialog');
@@ -226,40 +237,48 @@ export const REVIEW_STATES: Steps = {
 
 const REFUSED = 'The admin API refused the operation (conflict).';
 
+/** The states that wait for the step-up function's answer. */
+const CALLING = new Set(['previewing', 'saving', 'sending', 'steppingUp']);
+
 /** Takes the walk's events one by one, and holds the page to each state the graph passes. */
 async function take(
   path: WalkPath,
+  taken: readonly WalkEvent[],
   content: () => ReactElement,
   events: Steps,
   states: Steps
 ): Promise<void> {
   opener = undefined;
   const at = await open(content);
+  const asked = taken.map((event) =>
+    typeof event === 'string' ? { event, then: {} } : event
+  );
   for (const [i, state] of path.states.entries()) {
     if (i > 0) {
       const [, event = ''] = path.transitions[i - 1]?.split('|') ?? [];
+      const then = asked[0]?.event === event ? asked.shift()?.then : undefined;
       if (event !== 'always') {
         const does = events[event];
         if (does === undefined) throw new Error(`no step for ${event}`);
-        await does(at, path.given);
+        await does(at, path.given, then ?? {});
       }
     }
     // A state with `always` alone is passed at once: the page never stands in it.
     if (path.transitions[i]?.split('|')[1] === 'always') continue;
     const shows = states[state];
     if (shows === undefined) throw new Error(`no check for ${state}`);
-    await shows(at, path.given);
+    await shows(at, path.given, {});
   }
-  // Save alone sends a change: a dialog, a review and a way back send nothing.
-  const saves = path.transitions.filter(
-    (name) => name.split('|')[1] === 'SAVE'
-  );
-  expect(at.sent()).toBe(saves.length);
+  // The page calls the console where the graph does, and nowhere else.
+  const calls = path.states.filter((state) => CALLING.has(state));
+  expect(at.posts).toHaveLength(calls.length);
 }
 
 /** One way through a flow: what the test's title says of it, where it starts, and where it ends. */
 export interface Way {
   readonly what: string;
+  /** The state it starts from, where another walk covers the way to it. */
+  readonly from?: string;
   readonly given?: WalkPath['given'];
   readonly events: readonly WalkEvent[];
   readonly ends?: string;
@@ -283,10 +302,13 @@ export function walkWays({
   readonly ways: readonly Way[];
 }): void {
   const { walk } = flowWalks(`admin/${flow}`, commands);
-  it.each(ways)('$what', ({ given, events: taken, ends = 'left' }) =>
-    walk({ given, events: taken, ends }, async (path) => {
+  it.each(ways)('$what', ({ from, given, events: taken, ends = 'left' }) =>
+    walk({ from, given, events: taken, ends }, async (path) => {
       const drawn = content(path.given);
-      await take(path, () => drawn, events, { ...REVIEW_STATES, ...states });
+      await take(path, taken, () => drawn, events, {
+        ...REVIEW_STATES,
+        ...states,
+      });
       return { body: { outcome: ends } };
     })
   );
