@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-28
+## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
 sessions, connected apps and security log. The admin console manages a realm's
@@ -17,7 +17,7 @@ server registration and a flow test console. QAuth serves the device
 authorization grant, imports users and realms from Keycloak, and mails
 security notices. First-party login on a native app's own screens is
 experimental and off by default. Every image a deployment runs, and the
-`qauth` command, now come with the release. It has migrations 0106 to 0140,
+`qauth` command, now come with the release. It has migrations 0106 to 0142,
 and security fixes, listed under Security and Fixed. Read the
 [upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
 
@@ -56,6 +56,9 @@ and security fixes, listed under Security and Fixed. Read the
 - **Breaking** for custom admin roles: changing a client that holds an admin
   scope needs `admins.security` too, and adding a workload issuer needs the
   permissions of the service account it names ([#526]).
+- Tokens leave `auth_time` out when QAuth does not know when the person signed
+  in, which can be so after a sign-in with only an upstream provider. An app
+  that requires a recent sign-in asks for one then.
 - The migrations can meet running nodes in a deadlock, and several hold writes
   for a moment. Where the roles have database users of their own, apply the new
   grants before the new version starts.
@@ -1441,10 +1444,11 @@ and security fixes, listed under Security and Fixed. Read the
   asked for a scope the client's sign-in could not withhold; both are fixed. The
   bindings sign in and spend a rate limit with a command of their own
   (`scripts/graph-bindings/`), since a replay through delur.io cannot hand a
-  command a value it kept from an answer. Both replays wait up to ten minutes
-  for a place at delur.io.
+  command a value it kept from an answer. The replay of the protocol flows waits
+  up to ten minutes for a place at delur.io; that of the UI flows runs delurio's
+  engine on the job's own machine.
 - **A gallery of every state of the UI flows** ([#567], ADR-021 §3).
-  `nx run ui-checks:gallery` has delurio 0.31.0, which `@delurio/cli` moves to,
+  `nx run ui-checks:gallery` has delurio, whose `@delurio/cli` moves to 0.32.0,
   capture each state of every bound UI graph on the running app, in light and dark
   at 360 and 1280 pixels, and scan it for WCAG 2.2 AA. It fails on a state that is
   not reached, and names the graph and the state; the findings go to `a11y.json`
@@ -1907,6 +1911,10 @@ and security fixes, listed under Security and Fixed. Read the
   `db:*`, `events:verify-chain`, `keys:*`, `service-accounts` and
   `migration-runner:migrate` start their script directly, with the arguments of
   the command line unchanged. The commands and their options stay the same.
+- **minimatch 11 raised to 11.0.25.** It fixes GHSA-p9q2-3w37-w9wr, a denial of
+  service: compiling one crafted glob pattern of a few KB holds the event loop
+  for seconds. The auth server's image ships minimatch under `@fastify/static`,
+  which matches no pattern a caller sends.
 - **testcontainers and postcss-selector-parser raised, and the glob and
   minimatch acceptances gone**. testcontainers 12.2.3 replaces archiver with
   tar-fs, which takes glob 10 and the older minimatch copies out of the tree.

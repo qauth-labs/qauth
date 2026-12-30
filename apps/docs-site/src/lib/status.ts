@@ -97,7 +97,7 @@ export interface ReleaseInfo {
 export const CURRENT_RELEASE: ReleaseInfo = {
   version: 'v0.4.0',
   stage: 'pre-1.0',
-  date: '2026-12-28',
+  date: '2026-12-30',
 };
 
 /**
