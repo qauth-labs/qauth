@@ -210,9 +210,9 @@ states:
         say: 'the delivery as it stands: answered, still waiting, or not among the newest'
         source: apps/admin-console/src/server/webhooks.ts:289
       FAIL.signedOut:
-        target: signedOut
-        say: 'the session ended, or the admin API refused its token with 401: the page sends the admin to sign in'
-        source: apps/admin-console/src/server/administration.ts:166
+        target: pageFailed
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/webhooks.ts:366
       FAIL.unread:
         target: readingHistory
         effect: [testUnread]
@@ -232,9 +232,9 @@ states:
         say: 'the admin API answers the pages read'
         source: apps/admin-console/src/server/webhooks.ts:311
       FAIL.signedOut:
-        target: signedOut
-        say: 'the session ended, or the admin API refused its token with 401: the page sends the admin to sign in'
-        source: apps/admin-console/src/server/administration.ts:166
+        target: pageFailed
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/webhooks.ts:366
       FAIL.refused:
         target: historyRefused
         say: "the admin's role does not let them read the history"
@@ -377,15 +377,16 @@ states:
       body:
         outcome: "failed: under the tabs, an error with the admin API's trace id to quote when it gave one; no delivery"
 
-  signedOut:
+  pageFailed:
     type: final
-    title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:166
+    title: Say the webhook could not be read
+    description: >-
+      The read of the deliveries asks for the way to the signed-out page, and the loader that called it takes that for a
+      failure of its own: the admin whose session ended is told that the admin API could not answer, and no way to sign in.
+    source: apps/admin-console/src/server/webhooks.ts:366
     response:
       body:
-        {
-          outcome: 'signed out: the browser is sent to /signed-out (flows/admin/console-sign-in)',
-        }
+        outcome: 'page failed: under the heading Webhook, the error that the admin API could not answer; no tabs, no delivery'
 
   left:
     type: final

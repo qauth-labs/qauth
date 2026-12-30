@@ -1,0 +1,81 @@
+# The Deliveries tab of a webhook (#1509) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The webhook is the fake realm's first one, which has three finished deliveries. The newest is sent again, for real,
+#   and its approval is given as soon as it is filed (`with=approves`).
+# - The admin API's failures are the fake realm's: the page is opened again with the read of the deliveries failing.
+# - The filters, the pages, a lost cursor and the answer to a test event are the console's server's, walked by
+#   apps/admin-console/src/webhook-deliveries.flow.test.ts, and a redelivery that is left or does not run by
+#   apps/admin-console/src/routes/_signed-in/webhook-deliveries.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.webhook-deliveries
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  destination: https://siem.example.com/hooks/qauth
+  event: Signed in
+  time: Dec 5, 2026, 9:15:00 AM
+  count: '1'
+
+scenarios:
+  finishedDeliveries:
+    given:
+      webhook: 'on'
+      test: none
+      answer: missing
+      filters: none
+      place: newest
+      found: some
+      more: false
+      delivery: finished
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries'
+
+events:
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20webhooks/f8000000-0000-4000-8000-000000000001/deliveries&status=401&code=unauthorized&to=/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20webhooks/f8000000-0000-4000-8000-000000000001/deliveries&status=403&code=forbidden&to=/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20webhooks/f8000000-0000-4000-8000-000000000001/deliveries&status=503&to=/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries'
+
+states:
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  sentAgain:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries&done=redelivered'
+  left:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001'
+
+nodes:
+  tabPage: { role: main }
+  historyBody: { text: '/^Every event QAuth sent here or is about to send\./' } # a link follows it in the same paragraph
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  resultSelect:
+    {
+      role: combobox,
+      name: Result,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  typeSelect:
+    {
+      role: combobox,
+      name: Event type,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  nextAttempt: { text: '/^Next attempt due .+ UTC$/' } # due at once, whenever the walk runs
+  # The newest delivery, the one that is sent again: the others say the same of themselves.
+  deliveryEvent:
+    { css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3' } # one heading of three
+  deliveryResult:
+    { css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3 + span' } # has no role
+  deliveryTime:
+    {
+      css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3 + span + span',
+    } # has no role
+  attemptsToggle:
+    { css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] summary' } # has no role

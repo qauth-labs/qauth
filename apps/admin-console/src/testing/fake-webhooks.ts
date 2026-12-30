@@ -21,8 +21,9 @@
  * keeps none. The sender is played by the reads: a queued delivery is tried
  * once it was read once, so a page that waits for an answer finds it at its
  * second read. A host under `.invalid` does not answer, one that starts with
- * `failing.` answers 500, and every other one 200. Erasable TypeScript only,
- * for Node's type stripping. Never shipped.
+ * `failing.` answers 500, one that starts with `slow.` is tried only once its
+ * delivery was read {@link SLOW_READS} times, and every other one answers 200.
+ * Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
 import { createHash } from 'node:crypto';
@@ -76,6 +77,8 @@ interface FakeDelivery {
   attempts: FakeAttempt[];
   /** Queued by this run and not tried yet: the sender tries it once it was read once. */
   due: boolean;
+  /** How often it was read since it was queued. */
+  reads?: number;
 }
 
 /** An event type of the catalog, as far as a webhook needs it. */
@@ -125,6 +128,8 @@ const DESCRIPTION_MAX = 500;
 const OVERLAP_DEFAULT = 86_400;
 const OVERLAP_MAX = 604_800;
 const RESULTS = ['pending', 'delivered', 'failed'];
+/** How often a delivery to a `slow.` host is read before the sender tries it: more than one page load does. */
+const SLOW_READS = 8;
 /** How long a failed delivery waits before its second attempt. */
 const RETRY_MS = 30_000;
 
@@ -490,9 +495,11 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
   function send(held: FakeSubscription): void {
     for (const delivery of deliveries) {
       if (delivery.subscriptionId !== held.id || !delivery.due) continue;
+      const { hostname } = new URL(held.url);
+      delivery.reads = (delivery.reads ?? 0) + 1;
+      if (hostname.startsWith('slow.') && delivery.reads < SLOW_READS) continue;
       delivery.due = false;
       const now = new Date().toISOString();
-      const { hostname } = new URL(held.url);
       const tried = hostname.endsWith('.invalid')
         ? attempt(1, now, { result: 'retry', errorClass: 'network' })
         : hostname.startsWith('failing.')
@@ -581,7 +588,12 @@ export function createFakeWebhooks(options: FakeWebhooksOptions): FakeWebhooks {
       items: matching
         .slice(start, start + limit)
         .map(
-          ({ subscriptionId: _subscriptionId, due: _due, ...shown }) => shown
+          ({
+            subscriptionId: _subscriptionId,
+            due: _due,
+            reads: _reads,
+            ...shown
+          }) => shown
         ),
       nextCursor:
         start + limit < matching.length ? `d${String(start + limit)}` : null,

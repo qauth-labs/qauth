@@ -143,8 +143,37 @@ export const closeStepUp = () =>
     page.getByRole('dialog').getByRole('button', { name: /^(Cancel|Close)$/ })
   );
 
+/** Answers that the admin API refused the change, and closes the step-up dialog where one is open over it. */
+export async function refuseChange(
+  status: number,
+  code: string,
+  issues?: readonly { readonly pointer: string; readonly message: string }[]
+): Promise<void> {
+  const dialog = page.getByRole('dialog').query() !== null;
+  await answerStepUp({ kind: 'refused', status, code, issues });
+  if (dialog) await closeStepUp();
+}
+
+/** The review called `title` is open over the page, with the diff and both its buttons. */
+export async function expectReview(title: string): Promise<void> {
+  await expect.element(heading(title)).toBeVisible();
+  await expect
+    .element(page.getByRole('table', { name: 'The changes this save makes' }))
+    .toBeVisible();
+  await expect.element(button('Save changes')).toBeEnabled();
+  await expect.element(button('Back to editing')).toBeEnabled();
+}
+
+/** The page says why the change was not made, and its review stays. */
+export async function expectNotMade(why: string): Promise<void> {
+  await expect.poll(main).toContain(why);
+  await expect.element(button('Save changes')).toBeEnabled();
+}
+
 export interface Way {
   readonly what: string;
+  /** The state the way starts from, where another walk covers how to get there. */
+  readonly from?: string;
   readonly given?: Now;
   readonly events: readonly WalkEvent[];
   readonly ends: string;
@@ -178,8 +207,8 @@ export function walkPages(
     return found;
   };
 
-  it.each(ways)('$what', ({ given, events: sends, ends }) =>
-    walk({ given, events: sends, ends }, async (path) => {
+  it.each(ways)('$what', ({ from, given, events: sends, ends }) =>
+    walk({ from, given, events: sends, ends }, async (path) => {
       let now = path.given;
       const left = [...sends];
       await open(now);
