@@ -652,8 +652,10 @@ It answers the verification, with you as `verifiedBy`.
 `If-Match` is required: a call without it is refused with `428`. `*` acts on
 the account as it stands. The account's `ETag`, as `users.get` answers it,
 acts on it only as you read it: once the account changed, its name included,
-the call is refused with `412` and changes nothing. A deletion takes the same
-two values, and [its example](#deleting-through-the-admin-api) sends the
+the call is refused with `412` and changes nothing. Only a caller that may
+read the account may name its `ETag`: it holds `users.read`, and its token
+`qauth:admin:read`. Any other is answered `412` too. A deletion takes the
+same two values, and [its example](#deleting-through-the-admin-api) sends the
 `ETag`.
 
 Whichever you send, the approval holds
@@ -860,6 +862,11 @@ you read it, its name included, the call is refused with `412`
 its new `ETag`; the approval still holds while the account's credentials, and
 whether it is enabled, are as its approver was shown them. The `ETag` does not
 replace the approval.
+
+The call that names the `ETag` needs what reading it needs: `users.read`, and a
+token with `qauth:admin:read` beside `qauth:admin:security`. Any other caller,
+such as a service account with `account-closer` alone, is answered `412` to
+every `ETag`, and sends `*`.
 
 **It is idempotent by id.** An id the realm does not hold answers `204` too,
 whether the account is unknown, was deleted already, or belongs to another

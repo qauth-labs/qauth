@@ -22,10 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
-  `ETag` now to act on the account only as you read it. Once the account changed
-  or is gone, the call answers `412` and changes nothing. `If-Match: *` works as
-  before, and an approval still holds only for the account as it stood when the
-  approval was filed.
+  `ETag` now to act on the account only as you read it. Once the account
+  changed, the call answers `412` and changes nothing; so does a deletion once
+  the account is gone. The caller needs `users.read` with `qauth:admin:read`, as
+  for reading the account, and is answered `412` without it. `If-Match: *` works
+  as before, and an approval still holds only for the account as it stood when
+  the approval was filed.
 
 ## [0.4.0] - 2026-12-30
 

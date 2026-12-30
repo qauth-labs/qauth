@@ -81,7 +81,8 @@ in `apps/auth-server/src/app/helpers/admin-operations.ts`. A definition says:
   resource. `users.delete` binds its approval to a masked part of the account and takes the
   `ETag` of the whole one. The pipeline puts it on the classification as `entityVersion` when the
   request named it, and the handler compares it again under its lock. Return the version alone: what
-  it is taken of never enters the state, which the approval keeps and its approver is shown.
+  it is taken of never enters the state, which the approval keeps and its approver is shown. Return
+  `null` for a caller that may not read the resource, or the answer would confirm its guesses.
 - `secretMembers`: the JSON Pointers of the body members that carry a secret. The body schema
   holds each to a sealed value, and the handler opens it with `openRequestSealedValue`
   (`apps/auth-server/src/app/admin/secrets/sealed-values.ts`), for its own operation only.
