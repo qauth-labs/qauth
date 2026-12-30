@@ -13,7 +13,7 @@ root: ../../../..
 samples:
   errorCode: conflict
   reason: denied
-  row.label: Production
+  label: Production
 
 scenarios:
   oneSecret:
@@ -38,6 +38,7 @@ scenarios:
       }
     signIn: false
     open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000002?tab=credentials'
+    samples: { label: Old }
   noSecret:
     given:
       {
@@ -58,6 +59,8 @@ states:
 
 nodes:
   tabSection: { role: main }
+  # The client of one secret holds Production. Of the client of two, the walk retires Old.
+  secretLabel: { text: '/^(Production|New)$/' }
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
   # Its words are the catalog's with one in bold, which is an element of its own.
   revealWarning:
