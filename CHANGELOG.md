@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
 
+### Fixed
+
+- **An admin whose session ended while a page of the admin console loaded is
+  sent to sign in, on every page** ([#1834]). The webhook, client, scope,
+  identity provider, user, group and realm sessions pages could say that the
+  admin API could not answer, with no way to sign in.
+
 ## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
@@ -11532,6 +11539,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1834]: https://github.com/qauth-labs/qauth/issues/1834
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
