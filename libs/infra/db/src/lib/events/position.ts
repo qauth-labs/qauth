@@ -14,7 +14,8 @@
  * tell how busy every realm is. It never leaves the server as it is: the
  * event API (#539) seals it into the cursor it answers (#1868). A release
  * before 0.4.2 answered it as the cursor, so a reader may still send one, and
- * this layout stays readable.
+ * this layout stays readable, up to the transaction of the migration that came
+ * with the sealed form (`acceptsPlainPosition`).
  */
 
 declare const EVENT_POSITION: unique symbol;

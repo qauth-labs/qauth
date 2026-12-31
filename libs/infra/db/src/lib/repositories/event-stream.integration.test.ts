@@ -636,6 +636,49 @@ describe('the event stream read (#539, real Postgres)', () => {
     ).rejects.toThrow(TypeError);
   });
 
+  // The plain form of a cursor that releases before 0.4.2 answered (#1868).
+  it('accepts a plain position up to the transaction of migration 0146, and none after it', async () => {
+    const realm = randomUUID();
+    await store.emitInOwnTransaction(signedIn(realm));
+    const { rows } = await pool().query<{ xid: string }>(
+      'SELECT xid::text FROM event_plain_cursor_limits'
+    );
+    expect(rows).toHaveLength(1);
+    const limit = BigInt(rows[0]?.xid ?? 0);
+    const at = (xid: bigint, seq: bigint) =>
+      encodeEventPosition({ realmId: realm, xid, seq });
+
+    for (const position of [
+      eventStreamStart(realm),
+      at(limit, 0n),
+      at(limit, 2n ** 63n - 1n),
+    ])
+      expect(await store.acceptsPlainPosition(position)).toBe(true);
+    const horizon = await store.readStream(realm, 'latest', 1);
+    for (const position of [
+      at(limit + 1n, 0n),
+      await positionAt(realm, 0),
+      horizon.expired === false ? horizon.next : '',
+      at(2n ** 64n - 1n, 0n),
+      'not-a-position',
+      '',
+    ])
+      expect(await store.acceptsPlainPosition(position), position).toBe(false);
+
+    // Without the row nothing says how far one may lie: none is accepted.
+    await db()
+      .transaction(async (tx) => {
+        await tx.execute('DELETE FROM event_plain_cursor_limits');
+        expect(
+          await store.acceptsPlainPosition(eventStreamStart(realm), tx)
+        ).toBe(false);
+        throw new Rollback();
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof Rollback)) throw error;
+      });
+  });
+
   it('reads in the caller’s transaction when it is handed one', async () => {
     const realm = randomUUID();
     const committed = await store.emitInOwnTransaction(signedIn(realm));
@@ -677,6 +720,12 @@ describe('the event stream read (#539, real Postgres)', () => {
       expect(TABLE_GRANTS['event_retention_marks']?.admin).toEqual(['SELECT']);
       await pool().query(
         `GRANT SELECT ON TABLE event_retention_marks TO ${role}`
+      );
+      expect(TABLE_GRANTS['event_plain_cursor_limits']?.admin).toEqual([
+        'SELECT',
+      ]);
+      await pool().query(
+        `GRANT SELECT ON TABLE event_plain_cursor_limits TO ${role}`
       );
       const url = new URL(ctx.connectionString);
       url.username = role;
@@ -720,6 +769,10 @@ describe('the event stream read (#539, real Postgres)', () => {
         user: NOW,
         admin: NOW,
       });
+      // How far a plain cursor may lie (0146), which it cannot move.
+      expect(await asAdmin.acceptsPlainPosition(eventStreamStart(realm))).toBe(
+        true
+      );
 
       await expect(reader.query('SELECT id FROM events')).rejects.toMatchObject(
         { code: '42501' }
@@ -728,6 +781,7 @@ describe('the event stream read (#539, real Postgres)', () => {
         'UPDATE event_retention_marks SET seq = 1',
         `INSERT INTO event_retention_marks (realm_id, category, xid, seq) VALUES ('${realm}', 'user', '1', 1)`,
         'SELECT events_move_retention_marks()',
+        `UPDATE event_plain_cursor_limits SET xid = '99999999'::xid8`,
       ]) {
         await expect(reader.query(write), write).rejects.toMatchObject({
           code: '42501',
