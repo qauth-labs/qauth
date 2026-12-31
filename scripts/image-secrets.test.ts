@@ -33,6 +33,12 @@ const SECRETS = [
   'deploy/reference/distributed/certs',
 ];
 
+/**
+ * The other lines that bring a file back. The last line that matches a file
+ * counts, so one more, such as `!apps/**`, could bring a secret back with it.
+ */
+const READMES = ['!apps/**/README.md', '!libs/**/README.md'];
+
 const IGNORE_FILES = execFileSync('git', ['ls-files', '*.dockerignore'], {
   cwd: ROOT,
   encoding: 'utf8',
@@ -42,12 +48,18 @@ const IGNORE_FILES = execFileSync('git', ['ls-files', '*.dockerignore'], {
 
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
-/** The patterns of the list that an ignore file lacks, each with the file's name. */
-function lacking(path: string, text: string): string[] {
-  const lines = new Set(text.split(/\r?\n/).map((line) => line.trim()));
-  return SECRETS.filter((pattern) => !lines.has(pattern)).map(
-    (pattern) => `${path} lacks ${pattern}`
-  );
+/** What lets a secret into the builds of an ignore file, each with the file's name. */
+function gaps(path: string, text: string): string[] {
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  const known = [...SECRETS, ...READMES];
+  return [
+    ...SECRETS.filter((pattern) => !lines.includes(pattern)).map(
+      (pattern) => `${path} lacks ${pattern}`
+    ),
+    ...lines
+      .filter((line) => line.startsWith('!') && !known.includes(line))
+      .map((line) => `${path} brings files back with ${line}`),
+  ];
 }
 
 describe('the ignore files of the images', () => {
@@ -64,18 +76,25 @@ describe('the ignore files of the images', () => {
   });
 
   it.each(IGNORE_FILES)('%s leaves out every secret', (path) => {
-    expect(lacking(path, read(path))).toEqual([]);
+    expect(gaps(path, read(path))).toEqual([]);
   });
+
+  const PORTAL = 'apps/developer-portal/Dockerfile.dockerignore';
 
   it.each(SECRETS)(
     'are found without %s, by the name of the file',
     (pattern) => {
-      const path = 'apps/developer-portal/Dockerfile.dockerignore';
-      const text = read(path)
+      const text = read(PORTAL)
         .split('\n')
         .filter((line) => line !== pattern)
         .join('\n');
-      expect(lacking(path, text)).toEqual([`${path} lacks ${pattern}`]);
+      expect(gaps(PORTAL, text)).toEqual([`${PORTAL} lacks ${pattern}`]);
     }
   );
+
+  it('are found with a line that brings other files back', () => {
+    expect(gaps(PORTAL, `${read(PORTAL)}\n!apps/**\n`)).toEqual([
+      `${PORTAL} brings files back with !apps/**`,
+    ]);
+  });
 });

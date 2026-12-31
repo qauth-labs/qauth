@@ -205,7 +205,7 @@ branch first, or run the same command afterwards.
   digest, `node:26-trixie-slim@sha256:…` (`docker buildx imagetools inspect <image>` prints the
   digest). Dependabot opens a pull request when a tag's digest moves; `.github/dependabot.yml` lists
   what it does not read. The test in `scripts/image-refs` fails on a `FROM` or an `image:` without a
-  digest, and CI's `actionlint` job on a `uses: docker://…` without one.
+  digest, and CI's `actionlint` job on a workflow's `uses: docker://…` without one.
 - After you change a `uses:` in a workflow, or add a workflow, run `gh actions-lock` (once per
   machine: `gh extension install github/gh-actions-lock`) and commit `actions.lock`, beside the
   workflows, with it. The file pins every action to the commit of the release the workflow names,
@@ -213,11 +213,12 @@ branch first, or run the same command afterwards.
   new `commit` under an unchanged `ref` is a release its publisher moved: find out why before you
   accept it.
 - CI's `gitleaks` job (`scripts/secret-scan.sh`) fails on a secret in any commit the PR adds, a
-  merge commit and a test key included, so generate test keys at run time. Removing the secret in a later commit does
-  not turn the job green: revoke it if it is real, rewrite the commit that added it and
-  force-push. For a false positive, or a published test vector, put a `gitleaks:allow` comment on
-  the line in the commit that adds it, or list it in `.gitleaksignore` as `<file>:<rule>:<line>`
-  (without the commit, whose hash changes with every push), and say why in the PR.
+  merge commit and a test key included, so generate test keys at run time. Removing the secret in a
+  later commit does not turn the job green: revoke it if it is real, rewrite the commit that added
+  it and force-push. For a false positive, or a published test vector, put a `gitleaks:allow`
+  comment on the line in the commit that adds it, or list it in `.gitleaksignore` as
+  `<file>:<rule>:<line>` (without the commit, whose hash changes with every push), and say why in
+  the PR.
 - All code, comments, docs, commits, and PRs are in **English**; only user-facing
   content may be localized.
 - The pull request template lists four checks. Tick each one that applies: a stable route
