@@ -132,6 +132,26 @@ describe('defineOperation: the static rule (#508)', () => {
     ).toThrow(/only a security operation is self-protecting/);
   });
 
+  // #1836: the lock comes before an approval, which only such an operation has.
+  it('takes lockFirst only as a function, and only on a security operation', () => {
+    const lockFirst = async () => undefined;
+    const security = readOperation({
+      id: 'widgets.grant',
+      class: 'security',
+      effects: ['administration'],
+      permissions: ['realms.policies.security'],
+    });
+    expect(defineOperation({ ...security, lockFirst }).lockFirst).toBe(
+      lockFirst
+    );
+    expect(() =>
+      defineOperation({ ...security, lockFirst: true as never })
+    ).toThrow(/lockFirst is a function/);
+    expect(() => defineOperation(readOperation({ lockFirst }))).toThrow(
+      /only a security operation has lockFirst/
+    );
+  });
+
   it('accepts a read, a write and a security operation', () => {
     expect(defineOperation(readOperation()).class).toBe('read');
     expect(

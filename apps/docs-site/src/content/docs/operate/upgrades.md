@@ -4812,6 +4812,35 @@ value.
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
 
+### The default realm is not deleted
+
+From 0.4.2 on, `realms.delete` answers `409` for the realm that
+`DEFAULT_REALM_NAME` names, and so does filing an approval for it
+([#1836](https://github.com/qauth-labs/qauth/issues/1836)). Before, it could be
+deleted once the operator realm was split from it, and the next start created it
+again, empty and with new keys, or did not start when another realm had taken
+its host.
+
+The only realm beside the operator realm is not deleted either, whatever the
+settings name. So where the deployment has no third realm, first create one with
+`realms.create`. Then, to delete the former default realm:
+
+1. Set `DEFAULT_REALM_NAME` to the name of another realm and `JWT_ISSUER` to that
+   realm's issuer, on every node. The other settings of the default realm go with
+   it, or the server does not start: take each host of
+   `DEFAULT_REALM_ENDPOINT_HOSTS` (`auth-server` in the Compose file) off the
+   former default realm with `realms.hosts.remove`, or out of the setting, and
+   set or unset `WEBAUTHN_RP_ID` for the new realm's host. Unset the
+   [key variables](#remove-the-key-variables) too, `SESSION_COOKIE_SECRET` among
+   them: the start would import the former default realm's keys into the other
+   realm, or refuse to.
+2. Restart every node. While you do, the nodes' settings differ, so a node starts
+   beside a running one only with `CONFIG_DIGEST_ROLLOUT=true`.
+3. Once no node runs with the old settings, delete the former default realm.
+
+An approval of its deletion that was filed before the upgrade no longer runs. A
+deployment that keeps its default realm has nothing to do. There is no migration.
+
 ### The realm drift check counts what only the realm has
 
 From 0.4.2 on, `qauth realm diff --exit-code` also exits 4 when the realm has an

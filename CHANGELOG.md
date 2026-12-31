@@ -162,6 +162,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **The second of two deletions of a realm is refused** ([#1836], ADR-019
+  Decision 7). When two approved `realms.delete` calls of one realm ran at the
+  same time, each could wait for the other in the database, and one answered
+  `500`. Now one deletes the realm and the other answers `403`
+  `approval_required`. A deletion also waits for an approved operation of the
+  realm that is running, its sandbox's creation among them, where the two could
+  end the same way. A deletion or a sandbox's creation that waits longer than
+  `DB_LOCK_TIMEOUT` for another change of a realm answers `503` with
+  `Retry-After`, not `500`, and its approval can still be used.
+- **The realm the server creates at start is not deleted** ([#1836], ADR-019
+  Decision 1). `realms.delete` of the realm that `DEFAULT_REALM_NAME` names now
+  answers `409`, before an approval can be filed. Once the operator realm was
+  split from it, it could be deleted, and the next start created it again, empty
+  and with new keys, or did not start when another realm had taken its host. To
+  delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
+  and restart the server
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -11064,6 +11081,7 @@ It adds migrations 0068 and 0069.
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1402]: https://github.com/qauth-labs/qauth/issues/1402
+[#1836]: https://github.com/qauth-labs/qauth/issues/1836
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated

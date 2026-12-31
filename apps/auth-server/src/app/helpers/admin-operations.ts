@@ -80,7 +80,7 @@ import {
   SECURITY_EFFECTS,
   type SecurityEffect,
 } from '@qauth-labs/shared-validation';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { ADMINISTRATION_OPERATION_DEFINITIONS } from '../admin/administration/operations';
 import { approvalOperationDefinitions } from '../admin/approvals/operations';
@@ -215,6 +215,11 @@ export interface RenderedOperation {
   readonly fields?: readonly RenderedField[];
 }
 
+/** The transaction of an admin call, as the pipeline opens it. */
+export type OperationTransaction = Parameters<
+  Parameters<FastifyInstance['db']['transaction']>[0]
+>[0];
+
 /** A definition, as {@link defineOperation} takes it. */
 export interface AdminOperationDefinition<State = unknown> {
   /** The published operation id, also the route's `operationId`. */
@@ -348,6 +353,19 @@ export interface AdminOperationDefinition<State = unknown> {
    * the reserved table names the ids that must be.
    */
   readonly selfProtecting?: true;
+  /**
+   * Takes a lock of the operation in its transaction, before the pipeline
+   * consumes its approval there (#1836). An approval's row is itself a lock:
+   * an operation that waits for another lock while it holds that row deadlocks
+   * with one that holds the other lock and needs the row, as the deletion of
+   * the approval's realm does. It only takes the lock: it reads nothing and
+   * refuses nothing, as the approval is not used yet. Only a security
+   * operation has one; every other takes its locks in its handler.
+   */
+  readonly lockFirst?: (
+    request: FastifyRequest,
+    transaction: OperationTransaction
+  ) => Promise<void>;
 }
 
 /** A registered operation: a definition that {@link defineOperation} accepted, frozen. */
@@ -369,6 +387,7 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set([
   'render',
   'secretMembers',
   'selfProtecting',
+  'lockFirst',
 ]);
 
 /** A definition refused by {@link defineOperation} or {@link createOperationRegistry}. */
@@ -453,6 +472,7 @@ function assertOperation(operation: AdminOperationDefinition): void {
     render,
     secretMembers,
     selfProtecting,
+    lockFirst,
   } = operation;
   if (typeof id !== 'string' || !OPERATION_ID_PATTERN.test(id)) {
     throw new OperationDefinitionError(
@@ -613,6 +633,15 @@ function assertOperation(operation: AdminOperationDefinition): void {
   if (selfProtecting === true && operation.class !== 'security') {
     throw new OperationDefinitionError(
       `${where}: only a security operation is self-protecting; it is the two-admin rule's own guard`
+    );
+  }
+  if (lockFirst !== undefined && typeof lockFirst !== 'function') {
+    throw new OperationDefinitionError(`${where}: lockFirst is a function`);
+  }
+  // Only a security operation consumes an approval, which the lock precedes.
+  if (lockFirst !== undefined && operation.class !== 'security') {
+    throw new OperationDefinitionError(
+      `${where}: only a security operation has lockFirst; every other takes its locks in its handler`
     );
   }
   // A request whose classification fails closed gets the declaration, which
