@@ -49,6 +49,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * - a call that is refused, or that changes nothing, writes none;
  * - a transaction that fails after the event stores neither;
  * - an import of more changes than one diff holds succeeds and writes one;
+ * - each records the address of the client behind the proxy that
+ *   `ADMIN_API_TRUST_PROXY` names, and any other caller's own (#1931);
  * - the realm's event chain verifies after each.
  *
  * That every other route writes one is held by the unit test over the
@@ -63,6 +65,9 @@ const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const MERGE_PATCH = 'application/merge-patch+json';
 const CHANGE_APPLIED = 'urn:qauth:event:admin.change_applied:v1-rc.0';
 
+/** The proxy in front of the admin listener; the other tests connect from loopback. */
+const PROXY = '192.0.2.10';
+
 interface DiffEntry {
   path: string;
   before?: unknown;
@@ -74,6 +79,7 @@ interface AdminEventRow {
   type: string;
   actor_type: string;
   actor_id: string;
+  request_ip: string | null;
   data: {
     operation: string;
     target: { type: string; id: string };
@@ -107,7 +113,11 @@ describe('the admin event of a change (#1841, real containers)', () => {
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        ADMIN_API_TRUST_PROXY: PROXY,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -185,11 +195,13 @@ describe('the admin event of a change (#1841, real containers)', () => {
     url: string,
     by: Admin,
     payload?: unknown,
-    headers: Record<string, string> = {}
+    headers: Record<string, string> = {},
+    remoteAddress = '127.0.0.1'
   ): Promise<LightMyRequestResponse> {
     return admin().inject({
       method,
       url,
+      remoteAddress,
       headers: {
         ...(await adminCallHeaders(by.token, method, url)),
         ...(payload === undefined
@@ -239,7 +251,7 @@ describe('the admin event of a change (#1841, real containers)', () => {
   /** The realm's events of the category `admin`, oldest first. */
   async function adminEvents(): Promise<AdminEventRow[]> {
     const { rows } = await app().dbPool.query<AdminEventRow>(
-      `SELECT type, actor_type, actor_id, data FROM events
+      `SELECT type, actor_type, actor_id, request_ip, data FROM events
         WHERE realm_id = $1 AND category = 'admin' ORDER BY seq`,
       [realm.id]
     );
@@ -268,6 +280,7 @@ describe('the admin event of a change (#1841, real containers)', () => {
     type: CHANGE_APPLIED,
     actor_type: 'user',
     actor_id: securityAdmin.userId,
+    request_ip: '127.0.0.1',
     data: expect.objectContaining({
       operation,
       target,
@@ -494,6 +507,28 @@ describe('the admin event of a change (#1841, real containers)', () => {
       [realm.id]
     );
     expect(rows).toEqual([]);
+  });
+
+  it('records the address of the client behind the proxy, and the own address of a caller that is not listed (#1931)', async () => {
+    const addressOf = async (name: string, connects: string) => {
+      const written = await eventsOf(
+        () =>
+          send(
+            'POST',
+            path('/roles'),
+            securityAdmin,
+            { name },
+            // The first entry is one the client sent itself.
+            { 'x-forwarded-for': '198.51.100.1, 203.0.113.7' },
+            connects
+          ),
+        201
+      );
+      expect(written).toHaveLength(1);
+      return defined(written[0]).request_ip;
+    };
+    expect(await addressOf('proxied', PROXY)).toBe('203.0.113.7');
+    expect(await addressOf('direct', '198.51.100.7')).toBe('198.51.100.7');
   });
 
   it('writes one for an import of more changes than one diff holds, and says how many it leaves out', async () => {
