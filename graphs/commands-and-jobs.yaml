@@ -1,0 +1,99 @@
+# What QAuth does that no HTTP request of claims.yaml starts: the commands an operator runs, the background jobs, and
+# the events the server sends to others on its own (README.md, "Commands and jobs"). Each has the flow graphs that draw
+# it, or why none does. delurio has no source for these, so scripts/graph-ci/commands-and-jobs.test.ts reads them from
+# the code, and fails when one has no entry and when an entry is for something that is gone.
+#
+# - `flows`: the graphs that draw it. Each cites its code (`source:`).
+# - `noGraph`: why there are no steps to draw.
+# - `pending`: a debt, a flow with no graph yet, and what the graph has to draw. It may only shrink: a pull request that
+#   adds one fails `graphs:claims`.
+
+jobs: # SERVER_JOBS, apps/auth-server/src/app/jobs
+  approval-expiry:
+    noGraph: 'one write that closes the approvals past their time, which are refused from that moment without it'
+  approval-purge:
+    noGraph: 'deletes approvals closed long ago, which nothing reads any more'
+  event-retention:
+    pending: "a realm's old events go or stay: a delivery still holds them back, or the admin chain is broken"
+  interaction-expiry:
+    pending: 'an expired interaction is claimed once and audited, put back when the event cannot be written, or dropped'
+  key-rotation:
+    pending: "a realm's next key is created and later signs, or the step fails and is planned again"
+  purge-expired:
+    noGraph: 'deletes rows whose lifetime has ended, which no read accepts any more'
+  realm-sign-out: { flows: [admin.realm-sign-out-run] }
+  session-expiry:
+    pending: 'a session past its end is marked expired or idle, and the apps it served hear of it'
+  session-purge:
+    noGraph: 'deletes the rows of sessions that ended long ago'
+  ssf-subject-sweep:
+    pending: "a stream's user whose relation ended is only marked while a delivery is pending, then deleted"
+  webhook-secret-overlap:
+    pending: "a rotated webhook secret's overlap ends, or is left to a rotation that committed meanwhile"
+
+deliveries: # the destination kinds of the delivery role, libs/server/event-delivery
+  backchannel_logout: { flows: [core.backchannel-logout] }
+  ssf:
+    pending: 'a Security Event Token goes from the event to its receiver, through retries and a paused stream'
+  webhook:
+    pending: 'an event goes to a webhook, through retries, to delivered, failed, or the webhook switched off'
+
+commands:
+  # The operator CLI, apps/cli.
+  qauth cimd validate:
+    noGraph: 'reads one document and prints what to fix; developer.cimd-validation draws the same check'
+  # One converter per platform it reads an export of, all of the same shape.
+  qauth migrate <platform>:
+    noGraph: 'turns an export file into other files, with no server and no database'
+  qauth realm diff:
+    noGraph: 'one dry run of the import, printed'
+  qauth realm export:
+    noGraph: 'one read of the admin API, written to a file'
+  qauth realm import:
+    pending: 'the dry run, the plan, the approval it files and waits for, and the apply'
+  qauth realm split:
+    pending: "the approval it files and waits for, and the split; admin.realm-split draws the server's side"
+
+  # The programs beside the server in its image, apps/auth-server.
+  break-glass enrol-admin:
+    pending: 'an admin account, its grant and its one-time URL are made; core.admin-enrolment starts at that URL'
+  break-glass retire-key:
+    pending: 'a compromised key is retired and its sessions end, or some are left and it runs again'
+  import-users:
+    pending: "each account of the file is created, skipped or refused, and the imported hashes' retirement"
+  keys-create:
+    pending: 'a key is created and recorded in one transaction, or not stored at all'
+  keys-retire:
+    pending: 'the same retirement as break-glass retire-key'
+  keys-rewrap:
+    pending: 'the stored keys move from the old KEK to the new one, and when the old one can go'
+  seed-oauth-clients:
+    pending: 'each client of the file is created, skipped, converged or given a new secret, or the file is refused'
+  service-accounts create:
+    noGraph: 'one transaction that writes a service account and its grants'
+  service-accounts disable:
+    noGraph: 'one switch of a service account'
+  service-accounts enable:
+    noGraph: 'one switch of a service account'
+  service-accounts list:
+    noGraph: 'reads the service accounts and prints them'
+
+  # The database commands, libs/infra/db.
+  db:disable-user:
+    noGraph: 'one transaction that switches an account and ends what it holds'
+  db:grants:
+    noGraph: "gives each role's database user its grants, the same on every run"
+  db:list-unshowable-redirect-uris:
+    noGraph: 'reads the clients and prints a list'
+  db:set-client-verified-domain:
+    noGraph: 'writes one column of a client'
+  db:suspend-oauth-client:
+    noGraph: 'one transaction that switches a client and ends what it holds'
+  events:verify-chain:
+    noGraph: "reads a realm's admin events and says whether the chain holds"
+
+  # The migration runner, apps/migration-runner.
+  migration-runner:
+    pending: 'the pending migrations are applied or rolled back, then the grants and the configured clients'
+  migration-runner verify-account:
+    noGraph: "one write that records an operator's verification of an account"

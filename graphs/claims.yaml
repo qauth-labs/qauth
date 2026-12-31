@@ -5,6 +5,7 @@
 #
 # - `pending` is a debt, a flow with no graph yet, and may only shrink: a pull request that adds one fails.
 # - An operation is written METHOD /path, as the OpenAPI documents list it; a page is the path of its route tree.
+# - The commands, the background jobs and what the server sends on its own are in commands-and-jobs.yaml.
 # - What no source lists has no entry, though a graph may cite its code: the auth server's routes that are hidden
 #   from the documents, an upstream provider's callback (/upstream/{type}/callback) among them, and what the admin
 #   and account consoles answer from their own servers, outside the route trees: /auth/*, /actions/* and a few

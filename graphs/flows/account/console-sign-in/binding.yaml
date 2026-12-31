@@ -19,6 +19,7 @@ scenarios:
       {
         setUp: true,
         starts: withinLimit,
+        finishes: withinLimit,
         returnTo: ownPath,
         maxAge: ignored,
         callback: answered,
@@ -39,6 +40,7 @@ scenarios:
       {
         setUp: true,
         starts: withinLimit,
+        finishes: withinLimit,
         returnTo: ownPath,
         maxAge: ignored,
         callback: realmError,
@@ -63,6 +65,7 @@ scenarios:
       {
         setUp: true,
         starts: withinLimit,
+        finishes: withinLimit,
         returnTo: ownPath,
         maxAge: ignored,
         callback: answered,
@@ -87,6 +90,7 @@ scenarios:
       {
         setUp: true,
         starts: withinLimit,
+        finishes: withinLimit,
         returnTo: ownPath,
         maxAge: ignored,
         callback: answered,
@@ -106,6 +110,7 @@ scenarios:
       {
         setUp: true,
         starts: withinLimit,
+        finishes: withinLimit,
         returnTo: ownPath,
         maxAge: ignored,
         callback: answered,
@@ -125,6 +130,7 @@ scenarios:
       {
         setUp: true,
         starts: withinLimit,
+        finishes: withinLimit,
         returnTo: ownPath,
         maxAge: ignored,
         callback: answered,

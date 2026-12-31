@@ -493,6 +493,19 @@ What no source lists has no entry, so a new one is the reviewer's to see. Two ki
 - what the admin and account consoles answer from their own servers, outside the route trees:
   `/auth/*`, `/actions/*` and a few downloads.
 
+### Commands and jobs
+
+Not every flow starts with a request. `commands-and-jobs.yaml` lists the rest: the commands an operator
+runs, the background jobs, and the events the server sends to others on its own. delurio has no
+source for them, so `scripts/graph-ci/commands-and-jobs.test.ts` reads them from the code. It fails
+when one has no entry, and when an entry is for something that is gone. Each entry has one class:
+
+| Class                   | For                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `flows: [<flow id>, …]` | what a flow graph draws. The flow cites its code with `source:`                                 |
+| `noGraph: <why>`        | one read or one write, with no steps to draw                                                    |
+| `pending: <what>`       | a flow that still has no graph, and what the graph has to draw. **It may only shrink** here too |
+
 ### Code and graph change together
 
 `graphs:claims` then reads the change itself. It fails on a `pending` entry the base branch does not
