@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **New recovery codes are shown after a new sign-in, whatever the page's
+  address was** ([#1838], ADR-020 §1). When the account console asked for a new
+  sign-in first and the page's address was long or had an unusual character, the
+  person came back to the overview page: the new codes were made, the old ones
+  stopped working, and nobody saw the new ones. The sign-in now comes back to
+  the page that shows the codes, and no other page makes them. The key of an
+  authenticator app's set-up is kept to its page in the same way.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -50,13 +57,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
-- **New recovery codes are shown after a new sign-in, whatever the page's
-  address was** ([#1838], ADR-020 §1). When the account console asked for a new
-  sign-in first and the page's address was long or had an unusual character, the
-  person came back to the overview page: the new codes were made, the old ones
-  stopped working, and nobody saw the new ones. The sign-in now comes back to
-  the page that shows the codes, and no other page makes them. The key of an
-  authenticator app's set-up is kept to its page in the same way.
 
 ## [0.4.0] - 2026-12-30
 
@@ -10722,6 +10722,7 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
@@ -11575,7 +11576,6 @@ token carries; see Changed.
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
-[#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
 
 - **Schema**: migration 0012 drops the vestigial
