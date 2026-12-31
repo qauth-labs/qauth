@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -137,6 +137,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, a look at an image of your own and at your Compose override
+  files, where one of them writes into a QAuth container
+  ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -4785,6 +4788,37 @@ roles have database users of their own, the signer's user may not write the audi
 log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
 owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
 deployment with one database user changes nothing.
+
+### The images' files belong to root, and Compose starts them read-only
+
+From 0.4.2, the program below `/app` belongs to root in all six images, and the
+user that runs it, uid 1001, can only read it. The repository's Compose files
+also start every QAuth service with a read-only file system, `/tmp` in memory, no
+Linux capability and no way to gain one
+([#1844](https://github.com/qauth-labs/qauth/issues/1844),
+[What a QAuth container can do](/operate/docker/#what-a-qauth-container-can-do)).
+A deployment that starts the published images with a configuration of its own
+changes nothing. **Before the upgrade,** check these:
+
+- **You build an image on top of one of ours.** What it writes below `/app` as
+  the image's user now fails, whether a `RUN` step does it or the running
+  container. Put `USER root` before such a step and `USER nodejs` after it. Have
+  a running container write to `/tmp` or to a volume. A plugin or a KEK adapter
+  copied with `--chown=nodejs:nodejs` still loads; leave the flag out, so that
+  the server cannot change that code either.
+- **You copied `docker-compose.yml`.** Your copy works as before. To get the four
+  settings, take over the `x-qauth-least-privilege` block and the
+  `<<: *qauth-least-privilege` line of each QAuth service, and read the next
+  point.
+- **You run the repository's file with an override file, or a script of yours
+  uses its containers.** Look for three things. A secret or a config that a QAuth
+  service gets from `environment:` or `content:` stops `docker compose up`: give
+  it as a `file:`. A path other than `/tmp` that something writes to needs a
+  volume. `docker compose cp` into a QAuth container fails: send the file through
+  `docker compose exec -T` instead.
+
+To give one service its writable file system back, set `read_only: false` for it
+in an override file. There is no migration.
 
 ## Upgrading within 1.x
 

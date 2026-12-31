@@ -3,7 +3,7 @@ title: Published images
 description: The container images each QAuth release publishes, how to run them by digest, how to verify their signature, provenance and SBOM before you do, and how to build your own image with an AuthMethod plugin added.
 sidebar:
   order: 9
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 Each QAuth release from 0.4.0 on publishes six container images, built once
@@ -66,6 +66,12 @@ Both are Debian 13 with glibc, and every image runs as uid 1001 and gid 1001,
 named `nodejs`. The auth server keeps a shell because operators run its commands
 in the container, and an image of your own on top of it can `RUN` what it needs.
 
+The program below `/app` belongs to root in every image. The user that runs it
+can read it and change nothing, so a fault in the process cannot change the code
+it runs. The program needs no other privilege either: start it as
+[the Compose files do](/operate/docker/#what-a-qauth-container-can-do), with a
+read-only file system and no Linux capability.
+
 The others hold Node, the program and the C library, with no shell and no
 package manager. In one of them:
 
@@ -77,6 +83,7 @@ package manager. In one of them:
   the image's entrypoint. The migration runner's is its arguments, such as
   `--check`.
 - An image built on top of one can `COPY` files in, and cannot `RUN` anything.
+  Leave out `--chown`, so that the files belong to root like the rest.
 
 Releases up to 0.3.1 are built on Alpine:
 [what changes for a deployment](/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
@@ -265,10 +272,13 @@ COPY plugins/package.json plugins/package-lock.json ./
 RUN npm ci --omit=dev --omit=peer --install-strategy=nested --ignore-scripts
 
 FROM ${QAUTH_IMAGE}
-COPY --from=plugin --chown=nodejs:nodejs \
+COPY --from=plugin \
   /plugin/node_modules/@example/qauth-plugin-corp-sso \
   /app/node_modules/@example/qauth-plugin-corp-sso
 ```
+
+The plugin's files belong to root, as the server's own do: the server reads them
+and cannot change them.
 
 The build stage is Debian 13 with glibc, as the server's image is. Keep it so: a dependency with a
 native addon installed on Alpine does not load in the server.
