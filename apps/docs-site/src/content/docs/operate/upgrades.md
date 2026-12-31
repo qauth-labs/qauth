@@ -4765,16 +4765,17 @@ such a plugin must not count:
   tables:
 
   ```sql
-  SELECT r.name AS realm, p.plugin_id, p.plugin_package, p.plugin_type
+  SELECT p.realm_id, r.name AS realm, p.plugin_id, p.plugin_package, p.plugin_type
     FROM realm_auth_method_plugins p JOIN realms r ON r.id = p.realm_id
    WHERE p.enabled AND p.marks_verified AND p.plugin_type IS NOT NULL;
   ```
 
-  Then turn off each one you no longer trust:
+  Then turn off each one you no longer trust, in its realm. Another realm may
+  hold settings of the same `plugin_id`:
 
   ```sql
   UPDATE realm_auth_method_plugins SET enabled = false, version = version + 1
-   WHERE plugin_id = '<plugin_id>';
+   WHERE realm_id = '<realm_id>' AND plugin_id = '<plugin_id>';
   ```
 
 **When a plugin with another `id` takes over a `type`,** leave the old plugin on
