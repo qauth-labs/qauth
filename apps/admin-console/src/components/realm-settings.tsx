@@ -14,6 +14,7 @@ import {
   POLICY_UPDATE,
   type PolicyCheck,
   PolicyForm,
+  type PreparePatch,
   SelectControl,
   SettingsSection,
   TextControl,
@@ -510,10 +511,10 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
       ? t('admin.realm-settings.line', { max: 1024 })
       : undefined;
 
-  const review = async () => {
-    if (password.kind === 'keep') return editor.startReview();
+  const passwordPatch: PreparePatch = async () => {
+    if (password.kind === 'keep') return {};
     if (password.kind === 'clear') {
-      return editor.startReview({ mail: { smtp: { password: null } } });
+      return { mail: { smtp: { password: null } } };
     }
     // The password is sealed for this member of this operation in this realm: the policy update,
     // its approval and its log carry the sealed value, never the password.
@@ -538,7 +539,7 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
       );
     } catch {
       editor.fail(t('admin.step-up.lost'));
-      return;
+      return null;
     }
     const sealed = (result.kind === 'done' ? result.data : null) as {
       readonly sealed?: unknown;
@@ -551,11 +552,22 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
             ? t('admin.step-up.signed-out')
             : t('admin.email.seal-failed')
       );
-      return;
+      return null;
     }
-    return editor.startReview({
-      mail: { smtp: { password: { sealed: sealed.sealed } } },
-    });
+    // With it goes the server the page shows, for which it was typed. Where another admin changed
+    // that server since the page loaded, the preview names the change, and nothing is reviewed:
+    // the password would go to a server the review does not show.
+    return {
+      mail: {
+        smtp: {
+          host: editor.value('mail.smtp.host'),
+          port: editor.value('mail.smtp.port'),
+          secure: editor.value('mail.smtp.secure'),
+          user: editor.value('mail.smtp.user'),
+          password: { sealed: sealed.sealed },
+        },
+      },
+    };
   };
 
   return (
@@ -565,7 +577,7 @@ export function EmailScreen({ data, view }: PolicyScreenProps) {
       reviewHeading={t('admin.realm-settings.review-heading')}
       savedText={t('admin.realm-settings.saved')}
       pending={password.kind !== 'keep' && passwordError === undefined}
-      onReview={review}
+      prepare={passwordPatch}
       onReset={() => setPassword({ kind: 'keep' })}
     >
       <Text data-security="every-change">{t('admin.email.security')}</Text>
