@@ -138,7 +138,7 @@ nodes:
     tone: success
     text: { key: UserProfile.saved }
     in: [saved]
-    source: apps/admin-console/src/components/realm-policy.tsx:437
+    source: apps/admin-console/src/components/realm-policy.tsx:458
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -156,7 +156,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/components/realm-policy.tsx:444
+    source: apps/admin-console/src/components/realm-policy.tsx:465
 
   # The section of the profile fields.
   section:
@@ -681,7 +681,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, notMade, saved]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/components/realm-policy.tsx:448
+    source: apps/admin-console/src/components/realm-policy.tsx:469
   resetButton:
     type: action
     component: Button
@@ -703,7 +703,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, saving, notMade, saved]
     disabledWhen: 'not resettable'
-    source: apps/admin-console/src/components/realm-policy.tsx:456
+    source: apps/admin-console/src/components/realm-policy.tsx:477
 
   # The review: the admin API's preview, then the save (flows/admin/settings-change/ui.yaml).
   reviewHeading:

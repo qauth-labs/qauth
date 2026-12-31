@@ -53,6 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **The admin console never reviews an SMTP password the admin discarded**
+  ([#1845], ADR-020 §5). On a realm's email settings, "Review the change" first
+  has a new password encrypted. The page could still be edited meanwhile: after
+  "Undo my edits" the review opened all the same, with the discarded password, and
+  a save stored it. Now the fields, Review and Undo are locked from the press of
+  Review on, on every settings screen. When the password cannot be encrypted, the
+  page says so and can be edited again, with what was typed still there.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -10732,6 +10739,7 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549

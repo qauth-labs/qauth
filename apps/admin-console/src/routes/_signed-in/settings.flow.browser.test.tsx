@@ -136,6 +136,16 @@ describe('admin.realm-settings, on the page', () => {
         .element(field('Password'))
         .toHaveValue(edited && now['password'] === 'new' ? PASSWORD : '');
   };
+  /** A review is on its way: nothing can be edited, undone or reviewed again under it. */
+  const locked = async (now: Now) => {
+    await expect.element(button(REVIEW)).toBeDisabled();
+    await expect.element(button(REVIEW)).toHaveAttribute('aria-busy', 'true');
+    await expect.element(button(RESET)).toBeDisabled();
+    await expect.element(screenOf(now).control()).toBeDisabled();
+    if (now['screen'] === 'email')
+      await expect.element(field('Password')).toBeDisabled();
+    await expect.element(alert).not.toBeInTheDocument();
+  };
   /** After Undo my edits, on either state it is pressed in. */
   const undone = async (now: Now) => {
     await settingShown(now, false);
@@ -232,7 +242,7 @@ describe('admin.realm-settings, on the page', () => {
         await expect.element(screenOf(now).control()).toBeEnabled();
         expect(main()).not.toContain('Not the default');
       },
-      sealingPassword: async () => {
+      sealingPassword: async (now) => {
         await expectRunning('secrets.seal');
         expect(posts().at(-1)).toMatchObject({
           request: {
@@ -244,6 +254,13 @@ describe('admin.realm-settings, on the page', () => {
             },
           },
         });
+        await locked(now);
+        // A press all the same: nothing is sealed twice, and no edit goes.
+        const sent = posts().length;
+        for (const name of [REVIEW, RESET])
+          (button(name).element() as HTMLButtonElement).click();
+        await settingShown(now, true);
+        expect(posts()).toHaveLength(sent);
       },
       previewing: async (now) => {
         await expectRunning(UPDATE, 'preview');
@@ -251,14 +268,18 @@ describe('admin.realm-settings, on the page', () => {
         // The patch has the sealed value, never the password.
         expect(body).not.toContain(PASSWORD);
         expect(body.includes('"sealed"')).toBe(now['password'] === 'new');
-        await expect.element(button(REVIEW)).toBeDisabled();
-        await expect.element(button(RESET)).toBeDisabled();
-        await expect.element(screenOf(now).control()).toBeDisabled();
+        // And the edits the page shows, no more and no less.
+        expect(body.includes(String(screenOf(now).next))).toBe(
+          now['edit'] === 'valid'
+        );
+        await locked(now);
       },
       previewFailed: async (now) => {
         await expect.poll(() => alert.query()?.textContent).toContain(problem);
         await expect.element(changes).not.toBeInTheDocument();
         await expect.element(button(REVIEW)).toBeEnabled();
+        await expect.element(button(RESET)).toBeEnabled();
+        await expect.element(screenOf(now).control()).toBeEnabled();
         await settingShown(now, true);
       },
       reviewing: async (now) => {
@@ -267,6 +288,9 @@ describe('admin.realm-settings, on the page', () => {
         const text = changes.element().textContent;
         if (now['edit'] === 'valid')
           expect(text).toContain(String(screenOf(now).next));
+        expect(
+          document.querySelector('tr[data-path="mail.smtp.password"]') !== null
+        ).toBe(now['password'] === 'new');
         expect(main()).not.toContain(PASSWORD);
         await expect.element(button('Save changes')).toBeEnabled();
         await expect.element(button(REVIEW)).toBeDisabled();
@@ -398,6 +422,18 @@ describe('admin.realm-settings, on the page', () => {
           'DONE',
         ],
         ends: 'saved',
+      },
+      {
+        what: 'a new password and a new sender, sealed, reviewed and saved together',
+        given: { screen: 'email', password: 'new', saveClass: 'security' },
+        events: ['OPEN_PAGE', 'DONE', 'REVIEW', 'DONE', 'DONE', 'SAVE', 'DONE'],
+        ends: 'saved',
+      },
+      {
+        what: 'a new password and a new sender undone after the password was not sealed',
+        given: { screen: 'email', password: 'new', saveClass: 'security' },
+        events: ['OPEN_PAGE', 'DONE', 'REVIEW', 'FAIL.unanswered', 'RESET'],
+        ends: 'editing',
       },
       {
         what: 'the edits undone',

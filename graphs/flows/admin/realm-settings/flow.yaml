@@ -23,6 +23,9 @@
 # - The SMTP password is write-only: a new one is sealed for this member of realms.policies.update first
 #   (secrets.seal, a write of the step-up function), so the patch, the approval and the log carry only the sealed
 #   value.
+# - From the press of Review the change until the review is closed or could not be had, the form is locked: the
+#   settings, Review and Undo wait. The drafts a review holds, and the password it seals, are those the page shows
+#   (#1845).
 # - The admin API and the step-up function are `external` effects: realms.get, secrets.seal and the policies'
 #   operations (#589) and their checks are the API's; the step-up dialog, its approval and the wait are
 #   flows/admin/settings-change and flows/admin/console-step-up.
@@ -298,111 +301,117 @@ states:
       Each setting in its row, with its control, its explanation, its docs link and its mark when it is not the
       default; a draft the screen refuses says why under its control. Review the change waits until something changed
       and every draft is taken; Undo my edits waits until something changed.
-    source: apps/admin-console/src/components/realm-policy.tsx:436
+    source: apps/admin-console/src/components/realm-policy.tsx:457
     on:
       REVIEW:
         target: startingReview
         guard: reviewable
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/realm-policy.tsx:452
+        source: apps/admin-console/src/components/realm-policy.tsx:473
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: every setting shows its saved value again'
-        source: apps/admin-console/src/components/realm-policy.tsx:461
+        source: apps/admin-console/src/components/realm-policy.tsx:482
 
   startingReview:
     title: Seal a new SMTP password first, or ask for the preview at once
-    source: apps/admin-console/src/components/realm-settings.tsx:513
+    description: >-
+      The press of Review the change locks the form before anything is sent: the settings, Review and Undo wait, and
+      Review shows it is busy.
+    source: apps/admin-console/src/components/realm-policy.tsx:364
     always:
       - guard: sealsPassword
         target: sealingPassword
         say: 'a new SMTP password is typed: the screen seals it before the preview'
-        source: apps/admin-console/src/components/realm-settings.tsx:520
+        source: apps/admin-console/src/components/realm-settings.tsx:521
       - target: previewing
         say: "the drafts' patch goes to the preview as it is"
-        source: apps/admin-console/src/components/realm-settings.tsx:514
+        source: apps/admin-console/src/components/realm-settings.tsx:515
 
   sealingPassword:
     title: Seal the new SMTP password for this change
     description: >-
       secrets.seal, a write the step-up function runs at once, encrypts the password for the member
       /mail/smtp/password of realms.policies.update in this realm. The preview's patch then carries the sealed value,
-      never the password.
-    source: apps/admin-console/src/components/realm-settings.tsx:522
+      never the password. While it is on its way the form is locked: the settings, Review and Undo wait, and Review
+      shows it is busy, as while the preview is. So no edit is undone or made under a review on its way, and nothing is
+      sealed twice.
+    source: apps/admin-console/src/components/realm-settings.tsx:523
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: previewing
         say: 'the function answers the sealed value'
-        source: apps/admin-console/src/components/realm-settings.tsx:556
+        source: apps/admin-console/src/components/realm-settings.tsx:557
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the seal, or answers no sealed value'
-        source: apps/admin-console/src/components/realm-settings.tsx:547
+        source: apps/admin-console/src/components/realm-settings.tsx:548
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/realm-settings.tsx:551
+        source: apps/admin-console/src/components/realm-settings.tsx:552
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/realm-settings.tsx:540
+        source: apps/admin-console/src/components/realm-settings.tsx:541
 
   previewing:
     title: Ask the step-up function for the change's preview
     description: >-
       The merge patch of the settings that changed, as a change of the realm's policies: the function asks the admin
       API's realms.policies.preview, which changes nothing and answers the diff, each change's class and the policies'
-      ETag. While it is on its way, Review shows it is busy and the settings wait.
-    source: apps/admin-console/src/components/realm-policy.tsx:314
+      ETag. While it is on its way the form stays locked: Review shows it is busy, and the settings and Undo wait.
+    source: apps/admin-console/src/components/realm-policy.tsx:322
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: reviewing
         say: "the function answers the admin API's preview"
-        source: apps/admin-console/src/components/realm-policy.tsx:347
+        source: apps/admin-console/src/components/realm-policy.tsx:355
       FAIL.refused:
         target: previewFailed
         say: 'the function or the admin API refuses the preview, with its code'
-        source: apps/admin-console/src/components/realm-policy.tsx:330
+        source: apps/admin-console/src/components/realm-policy.tsx:338
       FAIL.session:
         target: previewFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/realm-policy.tsx:322
+        source: apps/admin-console/src/components/realm-policy.tsx:330
       FAIL.unanswered:
         target: previewFailed
         say: 'the console stops answering'
-        source: apps/admin-console/src/components/realm-policy.tsx:318
+        source: apps/admin-console/src/components/realm-policy.tsx:326
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/components/realm-policy.tsx:326
+        source: apps/admin-console/src/components/realm-policy.tsx:334
       FAIL.moved:
         target: previewFailed
         say: 'the preview read a setting another admin changed after the page loaded'
-        source: apps/admin-console/src/components/realm-policy.tsx:338
+        source: apps/admin-console/src/components/realm-policy.tsx:346
 
   previewFailed:
     title: Say the preview could not be had
     description: >-
       An error alert under the settings: the refusal with its code, the session that ended, the console that stopped
       answering, a password that could not be sealed, or a setting another admin changed since the page loaded, which
-      the page does not review against the value it shows. Nothing changed, and the drafts stay.
-    source: apps/admin-console/src/components/realm-policy.tsx:444
+      the page does not review against the value it shows. Nothing changed, the form is unlocked, and the drafts and
+      the password typed stay.
+    source: apps/admin-console/src/components/realm-policy.tsx:465
     on:
       REVIEW:
         target: startingReview
         guard: reviewable
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/components/realm-policy.tsx:452
+        source: apps/admin-console/src/components/realm-policy.tsx:473
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: the drafts and the alert go'
-        source: apps/admin-console/src/components/realm-policy.tsx:396
+        source: apps/admin-console/src/components/realm-policy.tsx:417
 
   reviewing:
     title: Review the change before saving it
@@ -410,7 +419,7 @@ states:
       The admin API's own preview under the settings: each changed setting by its label, its saved and its new value,
       marked as tightening or loosening and as a security change or a write, a secret only as set or not set. The save
       names the ETag the preview read. The settings, Review and Undo wait while the review is open.
-    source: apps/admin-console/src/components/realm-policy.tsx:468
+    source: apps/admin-console/src/components/realm-policy.tsx:489
     on:
       SAVE:
         target: choosingSave
@@ -419,7 +428,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the drafts stay'
-        source: apps/admin-console/src/components/realm-policy.tsx:473
+        source: apps/admin-console/src/components/realm-policy.tsx:494
 
   choosingSave:
     title: Decide whether the save needs the step-up
@@ -493,7 +502,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'
-        source: apps/admin-console/src/components/realm-policy.tsx:473
+        source: apps/admin-console/src/components/realm-policy.tsx:494
 
   # The outcome of a change, which takes the focus.
 
@@ -503,7 +512,7 @@ states:
     description: >-
       The editor takes the policies the save answered and forgets the drafts; each row shows its new saved value, and
       its mark when that is not the default.
-    source: apps/admin-console/src/components/realm-policy.tsx:437
+    source: apps/admin-console/src/components/realm-policy.tsx:458
     response:
       body:
         outcome: 'saved: the rows show the settings as saved, and a changed setting off its default is marked'
@@ -512,7 +521,7 @@ states:
     type: final
     title: Go to a fresh sign-in
     description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/components/realm-policy.tsx:327
+    source: apps/admin-console/src/components/realm-policy.tsx:335
     response:
       body:
         {
@@ -557,11 +566,11 @@ assertions:
   - id: nothing-previewed-unchanged
     never: "state in ['previewing', 'reviewing', 'saving', 'steppingUp'] and edit == 'none' and password == 'keep'"
     say: 'Settings the admin did not change are never previewed nor saved'
-    source: apps/admin-console/src/components/realm-policy.tsx:311
+    source: apps/admin-console/src/components/realm-policy.tsx:320
   - id: refused-draft-never-previewed
     never: "state in ['sealingPassword', 'previewing', 'reviewing', 'saving', 'steppingUp'] and edit == 'invalid'"
     say: 'A draft the screen refuses is never sent: Review the change waits until every draft is taken'
-    source: apps/admin-console/src/components/realm-policy.tsx:450
+    source: apps/admin-console/src/components/realm-policy.tsx:471
   - id: email-never-saved-without-passkey
     never: "state == 'saving' and screen == 'email'"
     say: "A change of the realm's mail is never saved without the admin's passkey"

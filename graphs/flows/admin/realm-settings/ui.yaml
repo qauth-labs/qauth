@@ -164,7 +164,7 @@ nodes:
     tone: success
     text: { key: RealmSettings.saved }
     in: [saved]
-    source: apps/admin-console/src/components/realm-policy.tsx:437
+    source: apps/admin-console/src/components/realm-policy.tsx:458
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -183,7 +183,7 @@ nodes:
           ],
       }
     in: [previewFailed]
-    source: apps/admin-console/src/components/realm-policy.tsx:444
+    source: apps/admin-console/src/components/realm-policy.tsx:465
 
   # Every setting's row: the mark when it is not the default, and its docs.
   notDefaultMark:
@@ -243,7 +243,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:81
+    source: apps/admin-console/src/components/realm-settings.tsx:82
   loginSectionBody:
     type: text
     component: Text
@@ -261,7 +261,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:81
+    source: apps/admin-console/src/components/realm-settings.tsx:82
   allowSignUpBox:
     type: field
     component: Checkbox
@@ -281,8 +281,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:90
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:91
   requireVerifiedBox:
     type: field
     component: Checkbox
@@ -302,8 +303,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:103
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:104
   deletionSection:
     type: text
     component: Heading
@@ -322,7 +324,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:115
+    source: apps/admin-console/src/components/realm-settings.tsx:116
   deletionSectionBody:
     type: text
     component: Text
@@ -340,7 +342,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:116
+    source: apps/admin-console/src/components/realm-settings.tsx:117
   allowSelfDeletionBox:
     type: field
     component: Checkbox
@@ -360,8 +362,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:123
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:124
   noticesSection:
     type: text
     component: Heading
@@ -380,7 +383,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:135
+    source: apps/admin-console/src/components/realm-settings.tsx:136
   noticesSectionBody:
     type: text
     component: Text
@@ -398,7 +401,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:136
+    source: apps/admin-console/src/components/realm-settings.tsx:137
   noticeNewDeviceBox:
     type: field
     component: Checkbox
@@ -418,8 +421,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:143
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:144
   noticeRecoveryCodesFailedBox:
     type: field
     component: Checkbox
@@ -439,8 +443,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:156
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:157
   consoleUrlField:
     type: field
     component: TextField
@@ -460,8 +465,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:172
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:173
   # Under a console address that is no https origin.
   consoleOriginError:
     type: text
@@ -490,7 +496,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:241
+    source: apps/admin-console/src/components/realm-settings.tsx:242
   # Each lifetime of a session is "No limit" until the admin unticks that, and its field waits.
   maxLifespanField:
     type: field
@@ -523,7 +529,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:250
+    source: apps/admin-console/src/components/realm-settings.tsx:251
   idleTimeoutField:
     type: field
     component: TextField
@@ -555,7 +561,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:269
+    source: apps/admin-console/src/components/realm-settings.tsx:270
   tokensSection:
     type: text
     component: Heading
@@ -574,7 +580,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:284
+    source: apps/admin-console/src/components/realm-settings.tsx:285
   # Refresh-token rotation is no setting: the screen says it is always on.
   rotationNote:
     type: text
@@ -593,7 +599,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:285
+    source: apps/admin-console/src/components/realm-settings.tsx:286
   accessTokenField:
     type: field
     component: TextField
@@ -613,8 +619,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:293
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:294
   developmentAccessTokenField:
     type: field
     component: TextField
@@ -634,8 +641,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:310
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:311
   refreshTokenField:
     type: field
     component: TextField
@@ -655,8 +663,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:332
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:333
   adminAccessTokenField:
     type: field
     component: TextField
@@ -676,8 +685,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:349
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:350
   # Under a number the screen refuses, on the sessions, email, retention, sign-in, password and brute-force screens.
   integerError:
     type: text
@@ -705,7 +715,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:571
+    source: apps/admin-console/src/components/realm-settings.tsx:570
   senderSection:
     type: text
     component: Heading
@@ -724,7 +734,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:572
+    source: apps/admin-console/src/components/realm-settings.tsx:571
   providerSelect:
     type: field
     component: Select
@@ -744,8 +754,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:578
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:577
   fromAddressField:
     type: field
     component: TextField
@@ -765,8 +776,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:596
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:595
   fromNameField:
     type: field
     component: TextField
@@ -786,8 +798,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:611
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:610
   smtpSection:
     type: text
     component: Heading
@@ -806,7 +819,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:619
+    source: apps/admin-console/src/components/realm-settings.tsx:618
   smtpHostField:
     type: field
     component: TextField
@@ -826,8 +839,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:629
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:628
   # "No port" is ticked until the admin unticks it, and the field waits.
   smtpPortField:
     type: field
@@ -860,7 +874,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:643
+    source: apps/admin-console/src/components/realm-settings.tsx:642
   smtpSecureBox:
     type: field
     component: Checkbox
@@ -880,8 +894,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:659
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:658
   smtpUserField:
     type: field
     component: TextField
@@ -901,8 +916,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:673
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:672
   # Write-only: always empty, and the row's mark says whether a password is set.
   smtpPasswordField:
     type: field
@@ -923,8 +939,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:689
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:688
   smtpPasswordKept:
     type: text
     component: Text
@@ -942,7 +959,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:693
+    source: apps/admin-console/src/components/realm-settings.tsx:692
   smtpPasswordClearBox:
     type: field
     component: Checkbox
@@ -962,8 +979,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:709
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:708
 
   # The event retention screen.
   retentionSection:
@@ -984,7 +1002,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:390
+    source: apps/admin-console/src/components/realm-settings.tsx:391
   retentionSectionBody:
     type: text
     component: Text
@@ -1002,7 +1020,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/realm-settings.tsx:391
+    source: apps/admin-console/src/components/realm-settings.tsx:392
   userEventsField:
     type: field
     component: TextField
@@ -1022,8 +1040,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:399
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:400
   adminEventsField:
     type: field
     component: TextField
@@ -1043,8 +1062,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-settings.tsx:414
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-settings.tsx:415
 
   # The brand screen: every change is a write.
   colorsSection:
@@ -1104,7 +1124,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:348
   contrastLine:
     type: status
@@ -1140,7 +1161,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:222
   darkModeBox:
     type: field
@@ -1161,7 +1183,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:241
   termsField:
     type: field
@@ -1182,7 +1205,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:257
   privacyField:
     type: field
@@ -1203,7 +1227,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:272
   helpField:
     type: field
@@ -1224,7 +1249,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:287
   stringsSection:
     type: text
@@ -1265,8 +1291,9 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-policy.tsx:736
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/realm-policy.tsx:757
   serviceNameField:
     type: field
     component: TextField
@@ -1286,7 +1313,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:470
   signInHeadingField:
     type: field
@@ -1307,7 +1335,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:470
   footerField:
     type: field
@@ -1328,7 +1357,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/brand-settings.tsx:470
 
   # The localization screen: every change is a write.
@@ -1385,7 +1415,7 @@ nodes:
     value: { literal: 'Sign in to {realm}' }
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
-    disabledIn: [previewing, reviewing, saving, notMade]
+    disabledIn: [sealingPassword, previewing, reviewing, saving, notMade]
     source: apps/admin-console/src/components/localization-settings.tsx:328
   overrideProblem:
     type: text
@@ -1412,7 +1442,7 @@ nodes:
     text: { key: Localization.remove }
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
-    disabledIn: [previewing, reviewing, saving, notMade]
+    disabledIn: [sealingPassword, previewing, reviewing, saving, notMade]
     source: apps/admin-console/src/components/localization-settings.tsx:355
   addOverrideField:
     type: field
@@ -1433,7 +1463,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/localization-settings.tsx:382
   addOverrideButton:
     type: action
@@ -1510,7 +1541,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:238
   methodPasskeyBox:
     type: field
@@ -1531,7 +1563,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:242
   methodWalletBox:
     type: field
@@ -1552,7 +1585,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:243
   methodUpstreamBox:
     type: field
@@ -1573,7 +1607,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:244
   # What turning a method off does to the accounts that sign in with it (#1504): one line for each method turned off.
   methodsTurnedOffAlert:
@@ -1652,7 +1687,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:257
   mfaSection:
     type: text
@@ -1710,7 +1746,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:275
   # What a policy that requires a second factor asks of an account with only an upstream identity (#1466).
   upstreamOnlyMfaNote:
@@ -1791,7 +1828,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:305
   passkeysSection:
     type: text
@@ -2105,7 +2143,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:434
   minScoreField:
     type: field
@@ -2126,7 +2165,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:449
   breachListSelect:
     type: field
@@ -2147,7 +2187,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:464
 
   # The brute-force screen (#696): when the realm's failure ladder starts to wait and its longest wait, within the floor
@@ -2208,7 +2249,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:538
   lockoutField:
     type: field
@@ -2229,7 +2271,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:553
   challengeSection:
     type: text
@@ -2269,7 +2312,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:575
   difficultyField:
     type: field
@@ -2290,7 +2334,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:590
   providerFact:
     type: text
@@ -2485,7 +2530,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:679
 
   # The self-registration screen (#696): one scope or domain on each line of its lists.
@@ -2545,7 +2591,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:760
   scopesField:
     type: field
@@ -2566,7 +2613,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:775
   cimdSection:
     type: text
@@ -2624,7 +2672,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:802
   trustPolicySelect:
     type: field
@@ -2645,7 +2694,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:817
   trustedDomainsField:
     type: field
@@ -2666,7 +2716,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:841
   deniedDomainsField:
     type: field
@@ -2687,7 +2738,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:857
 
   # The resource server approval screen (#705): one setting, whether a developer's new resource server waits for an
@@ -2748,7 +2800,8 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade]
+    disabledIn:
+      [sealingPassword, previewing, reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/components/sign-in-settings.tsx:912
 
   # Under a list the screen refuses (#696).
@@ -2767,7 +2820,7 @@ nodes:
     in: [editing, previewFailed]
     source: apps/admin-console/src/components/list-controls.tsx:148
 
-  # The form's buttons.
+  # The form's buttons. They and the settings wait from the press of Review on: while a new password is sealed, too.
   reviewButton:
     type: action
     component: Button
@@ -2779,6 +2832,7 @@ nodes:
     in:
       [
         editing,
+        sealingPassword,
         previewing,
         previewFailed,
         reviewing,
@@ -2787,20 +2841,18 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, saved]
+    disabledIn:
+      [
+        sealingPassword,
+        previewing,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/components/realm-policy.tsx:448
-  # While the password is sealed, the page leaves both buttons enabled (busy is set by the preview alone). A press then
-  # starts a second review or undoes the edits under the first: a defect of the page, and no way of this flow.
-  reviewButtonSealing:
-    type: action
-    component: Button
-    role: button
-    intent: secondary
-    name: { key: RealmSettings.review }
-    text: { key: RealmSettings.review }
-    in: [sealingPassword]
-    source: apps/admin-console/src/components/realm-policy.tsx:448
+    source: apps/admin-console/src/components/realm-policy.tsx:469
   resetButton:
     type: action
     component: Button
@@ -2812,6 +2864,7 @@ nodes:
     in:
       [
         editing,
+        sealingPassword,
         previewing,
         previewFailed,
         reviewing,
@@ -2820,18 +2873,18 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, saved]
+    disabledIn:
+      [
+        sealingPassword,
+        previewing,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
     disabledWhen: 'not resettable'
-    source: apps/admin-console/src/components/realm-policy.tsx:456
-  resetButtonSealing:
-    type: action
-    component: Button
-    role: button
-    intent: secondary
-    name: { key: RealmSettings.reset }
-    text: { key: RealmSettings.reset }
-    in: [sealingPassword]
-    source: apps/admin-console/src/components/realm-policy.tsx:456
+    source: apps/admin-console/src/components/realm-policy.tsx:477
 
   # The review: the admin API's preview, then the save or the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -2909,3 +2962,7 @@ rules:
   - id: secret-write-only
     rule: >-
       The SMTP password is never shown, only whether one is set; a new one is sealed for this change before it is sent.
+  - id: locked-until-reviewed
+    rule: >-
+      From the press of Review the change until its review is closed or could not be had, no setting, Review or Undo can
+      be used: a review holds the edits the page shows, and never a password the admin discarded.
