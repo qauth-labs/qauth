@@ -15,7 +15,8 @@
  * challenge host the realm's interaction page frames, the provider's script
  * hosts on that host alone, and values that try to add a directive. A third
  * one's `realms.conf` sets a limit of its own on the requests a client may
- * have open (#1861). `site-0.4.0/` is `site/` as 0.4.0 shipped it.
+ * have open, and restores the client's address from `X-Forwarded-For`, so a
+ * test can be any client (#1861). `site-0.4.0/` is `site/` as 0.4.0 shipped it.
  *
  * Needs Docker and `openssl`. Locally the suite skips without them; on CI it
  * fails instead, as the other container suites do.
@@ -592,7 +593,8 @@ beforeAll(async () => {
     HOSTED_CHALLENGE_SITE
   );
 
-  // The third proxy's site: the shipped one, with a limit of its own.
+  // The third proxy's site: the shipped one, with a limit of its own, behind
+  // a hop that names each client.
   const limitedSite = join(workDir, 'site-limited');
   await cp(join(PROXY_ROOT, 'site'), limitedSite, { recursive: true });
   const realms = await readFile(join(limitedSite, 'realms.conf'), 'utf8');
@@ -601,10 +603,10 @@ beforeAll(async () => {
     throw new Error('site/realms.conf no longer includes qauth/realm.conf');
   await writeFile(
     join(limitedSite, 'realms.conf'),
-    realms.replace(
+    `set_real_ip_from 0.0.0.0/0;\nreal_ip_header X-Forwarded-For;\n${realms.replace(
       include,
       `    limit_conn qauth_client_requests ${SITE_LIMIT};\n${include}`
-    )
+    )}`
   );
 
   const [proxy, hostedProxy, limitedProxy] = await Promise.all([
@@ -1408,6 +1410,7 @@ describe('the reference proxy (#482)', () => {
       // Every realm host shares the count.
       const refused = await send('/oauth/token', { host: REALM_HOSTS[1] });
       const refusedPage = await send('/ui/login');
+      const health = await send('/health', { host: UNKNOWN_HOST });
       // Sent while the first client is at its limit, this one also has the
       // stub answer the requests it holds.
       const other = await statusFromAnotherAddress(proxy, '/oauth/token', {
@@ -1424,6 +1427,8 @@ describe('the reference proxy (#482)', () => {
         REFERENCE_CSP,
       ]);
       expect(headerValues(refusedPage, 'cache-control')).toEqual(['no-store']);
+      // A health check at the same address counts apart.
+      expect(health.status).toBe(200);
       expect(other).toBe(200);
       expect(new Set(answered.map(({ status }) => status))).toEqual(
         new Set([200])
@@ -1460,6 +1465,45 @@ describe('the reference proxy (#482)', () => {
       expect(other).toBe(200);
       for (const { status } of answered) expect(status).toBe(200);
     }, 90_000);
+
+    it.each([
+      ['2001:db8:1:2::1', '2001:db8:1:2:ffff::9', 'the same client', 429],
+      ['2001:db8:1:2::1', '2001:db8:1:3::1', 'another client', 200],
+      ['::ffff:192.0.2.1', '192.0.2.1', 'the same client', 429],
+      ['::ffff:192.0.2.1', '::ffff:192.0.2.2', 'another client', 200],
+      ['64:ff9b::c000:201', '64:ff9b::c000:202', 'another client', 200],
+    ])(
+      'counts %s and %s as %s: %i',
+      async (address, second, _client, status) => {
+        if (!prerequisites || stack === undefined) return;
+        const port = stack.siteLimitPort;
+        const hold = randomUUID();
+        const open = Array.from({ length: SITE_LIMIT }, () =>
+          send('/oauth/token', {
+            port,
+            headers: { 'x-forwarded-for': address, 'x-stub-hold': hold },
+          })
+        );
+        await untilHeld(hold, SITE_LIMIT);
+        // The hop appends the address it saw; what the client wrote is first.
+        const response = await send('/oauth/token', {
+          port,
+          headers: { 'x-forwarded-for': `198.51.100.1, ${second}` },
+        });
+        const released = await send('/oauth/token', {
+          port,
+          headers: {
+            'x-forwarded-for': '198.51.100.2',
+            'x-stub-release': hold,
+          },
+        });
+        await Promise.all(open);
+
+        expect(response.status).toBe(status);
+        expect(released.status).toBe(200);
+      },
+      90_000
+    );
 
     it('closes a connection whose header or body does not arrive in time, before the auth server sees the request', async () => {
       if (!prerequisites || stack === undefined) return;

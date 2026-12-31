@@ -897,10 +897,11 @@ services:
       - ${QAUTH_PROXY_SITE_DIR:-./proxy/site}:/etc/nginx/site:ro
       - ${QAUTH_PROXY_CERTS_DIR:-./proxy/certs}:/etc/nginx/certs:ro
     # Bounded memory, and back up after a crash or an out-of-memory kill. nginx
-    # holds about 35 kB for an open TLS connection, and nginx.conf allows 4096
-    # connections for each CPU core. A worker that is killed leaves its open
-    # requests in the count of each client, until the proxy starts again.
-    mem_limit: 512m
+    # holds up to about 75 kB for a connection, and nginx.conf allows 4096 of
+    # them for each CPU core: 1 GB is enough for three cores, so raise it for
+    # more. A worker process that is killed leaves its open requests in the
+    # count of each client, until the proxy is restarted.
+    mem_limit: 1g
     restart: unless-stopped
     # IPv4 alone, as the reference configuration listens: a client that Docker
     # relays from IPv6 would reach nginx from the network's gateway, and every
