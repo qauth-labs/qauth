@@ -24,6 +24,8 @@
 # - what fails once the checks have passed: the signer (FAIL.busy, FAIL.unreachable, FAIL.server of signingTokens), the
 #   stores (server_error.store), and the two lost races (FAIL.lostRace), which end as the scenarios usedCode and
 #   rotatedToken do;
+# - a refresh that has no audience left (invalid_grant.audience_not_granted): only a family of an Authority Tree is held
+#   to what its grant issued, and AUTHORITY_TREE_ENABLED is off on this server;
 # - those whose scenario says why it is skipped.
 schema: delurio-graph/0
 kind: binding
@@ -80,6 +82,7 @@ vars:
   refreshSessionEnd: 'NULL'
   refreshMillisLeft: 604800000
   refreshSignIn: 'NULL, NULL' # auth_time, amr
+  refreshTree: 'NULL, NULL' # tree_id, granted_aud
 
   # what a setup and a teardown write, in the realm master, the fixtures' own
   sql:
@@ -95,10 +98,10 @@ vars:
     refreshToken: >-
       DELETE FROM refresh_tokens WHERE token_hash = encode(sha256('{refreshToken}'), 'hex');
       INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_created_at, family_session_expires_at,
-      consent_basis, scopes, resource, expires_at, auth_time, amr, cnf_jkt, created_at)
+      consent_basis, scopes, resource, expires_at, auth_time, amr, tree_id, granted_aud, cnf_jkt, created_at)
       SELECT encode(sha256('{refreshToken}'), 'hex'), '{refreshUser}', c.id, t.now - 60000, {refreshSessionEnd},
       '{refreshBasis}', '{refreshScopes}', '{refreshResources}', t.now + {refreshMillisLeft}, {refreshSignIn},
-      {refreshKey},
+      {refreshTree}, {refreshKey},
       t.now - 60000
       FROM oauth_clients c JOIN realms r ON r.id = c.realm_id AND r.name = 'master'
       CROSS JOIN (SELECT (extract(epoch FROM now()) * 1000)::bigint AS now) t WHERE c.client_id = '{refreshClient}'
@@ -3142,6 +3145,38 @@ scenarios:
     vars:
       refreshBasis: administrative
       refreshSessionEnd: t.now - 1000
+    setup:
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.refreshToken}',
+          ]
+    walks: [[REFRESH_TOKEN]]
+
+  treeTurnedOff:
+    # a refresh token of an Authority Tree, on this server that has them off; sent again, it is a revoked one
+    given:
+      gate: open
+      method: none
+      mechanisms: single
+      secret: matches
+      assertion: good
+      publicClient: known
+      proof: passes
+      environment: strict
+      code: redeemable
+      openid: true
+      family: started
+      credentials: issuable
+      refresh: treeOff
+      issuance: issuable
+    vars:
+      refreshTree: >-
+        '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01', '["token-web"]'
     setup:
       - run:
           [

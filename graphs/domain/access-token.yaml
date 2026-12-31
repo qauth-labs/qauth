@@ -27,6 +27,9 @@ entities:
         required: [jkt]
         properties:
           jkt: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      # ADR-014 §1: the Authority Tree the token belongs to, the same on every token that comes of one approval of a
+      # person for an agent. Public, and it grants nothing; left out of every token in no tree
+      tree_id: { type: string, format: uuid }
       iat: { type: integer } # in seconds, as every time of a JWT
       exp: { type: integer }
       jti: { type: string } # what the denylist holds of a revoked token
@@ -65,11 +68,23 @@ entities:
         exp: 1792919760
         jti: 1a2b3c4d-5e6f-4708-91a2-b3c4d5e6f708
         token_use: access
+      # a token of an agent the person allowed, with the Authority Tree on; every token it is refreshed or exchanged for
+      # has the same tree_id
+      - iss: https://auth.example.com
+        sub: 0199f9a0-11aa-7b22-8c33-4d44e55f6601
+        client_id: notes-agent
+        aud: [notes-agent, 'https://api.notes.example/']
+        scope: read:notes
+        tree_id: 3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01
+        iat: 1792918860
+        exp: 1792919760
+        jti: 2b3c4d5e-6f70-4819-a2b3-c4d5e6f70819
+        token_use: access
 
 actions:
   AccessToken.delegate:
     # internal: invoked by core.token-exchange, with no route and no actor policy
-    source: apps/auth-server/src/app/routes/oauth/token.ts:4611
+    source: apps/auth-server/src/app/routes/oauth/token.ts:4691
     body:
       type: object
       required: [sub, client_id, aud, act, exp]
@@ -88,6 +103,8 @@ actions:
           type: object
           properties:
             jkt: { type: string }
+        # while AUTHORITY_TREE_ENABLED is on: the subject token's, or a new one where it has none
+        tree_id: { type: string, format: uuid }
         exp: { type: integer } # never after the subject token's
     result: { returns: AccessToken }
     refusals:

@@ -150,10 +150,10 @@ states:
         - guard: asItself
           target: readingClientRoles
           say: 'the client credentials grant decided its own claims'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:3069
+          source: apps/auth-server/src/app/routes/oauth/token.ts:3080
         - target: listingMappers
           say: 'a grant decided its own claims, or userinfo verified its token'
-          source: apps/auth-server/src/app/routes/oauth/token.ts:2074
+          source: apps/auth-server/src/app/routes/oauth/token.ts:2083
 
   readingClientRoles:
     title: Read the roles the client holds as itself
@@ -257,7 +257,7 @@ states:
     description: >-
       The token builders and the userinfo response add each mapped claim last, only where they set nothing, and
       never one the server sets itself.
-    source: libs/server/jwt/src/lib/jwt-service.ts:171
+    source: libs/server/jwt/src/lib/jwt-service.ts:175
     always:
       - target: claims_added
         effect: [addClaim]
@@ -277,7 +277,7 @@ states:
       - guard: "grant in ['exchange', 'jwtBearer', 'userinfo']"
         target: nothing_added
         say: 'this grant adds no audience'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:4507
+        source: apps/auth-server/src/app/routes/oauth/token.ts:4587
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
@@ -299,7 +299,7 @@ states:
   claims_added:
     type: final
     title: Issue the token with the mapped claim
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2114
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2123
 
   server_error.store:
     type: final
@@ -312,7 +312,7 @@ states:
   audience_added:
     type: final
     title: Issue the access token with the resource in its audience
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2081
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2090
 
 assertions:
   - id: a-failing-mapper-adds-nothing

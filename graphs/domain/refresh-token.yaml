@@ -154,8 +154,8 @@ actions:
         scopes: { type: array, items: { type: string } }
         # set by the code exchange on the first token of the family a code starts
         authorizationCodeId: { type: [string, 'null'], format: uuid }
-        # #1672: the family's Authority Tree and the audience its code grant issued, both or neither. No family starts
-        # in a tree yet
+        # ADR-014 §1: the family's Authority Tree and the audience its code grant issued, both or neither. The code
+        # exchange passes them for a code a person approved for an agent, while AUTHORITY_TREE_ENABLED is on
         treeId: { type: [string, 'null'], format: uuid }
         grantedAud: { type: [array, 'null'], items: { type: string } }
     result: { returns: RefreshToken }
@@ -167,7 +167,7 @@ actions:
   RefreshToken.rotate:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the presented token is revoked and its successor stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:3879
+    source: apps/auth-server/src/app/routes/oauth/token.ts:3945
     body:
       type: object
       required: [id, tokenHash, expiresAt, scopes, resource]
@@ -208,7 +208,8 @@ actions:
       required: [familyId]
       properties:
         familyId: { type: string, format: uuid }
-        # core.token passes replay_detected for a token used twice, and why the family ended for one that outlived it
+        # core.token passes replay_detected for a token used twice, authority_tree_off for one of an Authority Tree while
+        # those are off, and why the family ended for one that outlived it
         reason: { type: [string, 'null'], maxLength: 255 }
     result: { type: integer, minimum: 0 } # the number of tokens it revoked
     sideEffects:
