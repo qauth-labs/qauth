@@ -1127,10 +1127,11 @@ jobs:
       # the repositories reaches infra-db and its dependents. A pull request
       # that changes only docs (the docs site's pages under src/content/docs,
       # docs/ or CHANGELOG.md) runs no suite: no `test-integration` input names
-      # a docs file, but for operate/consoles.md, whose commands the consoles-e2e
-      # suite runs (#1601). The OpenAPI documents auth-server generates
-      # (stable-surface/openapi.json, apps/docs-site/public/openapi.json) are
-      # not docs pages: auth-server's suites read them, so they are its inputs.
+      # a docs file, but for operate/consoles.md and two SDK pages, whose
+      # commands the consoles-e2e suite runs (#1601, #1844). The OpenAPI
+      # documents auth-server generates (stable-surface/openapi.json,
+      # apps/docs-site/public/openapi.json) are not docs pages: auth-server's
+      # suites read them, so they are its inputs.
       # The inputs are the `integration` named input in nx.json, plus what a
       # project's suite reads beyond it, named in its project.json
       # (auth-server, migration-runner); a file a suite reads that its inputs
@@ -1153,7 +1154,8 @@ jobs:
 
       # Nx prints nothing of a task that passed. This is what the consoles-e2e
       # suite did (#1601): the commands of the docs page operate/consoles on an
-      # empty checkout, up to the admin console signed in with a passkey.
+      # empty checkout, up to the admin console signed in with a passkey, and the
+      # output of the SDK pages' commands on the same stack (#1844).
       - name: The run of the consoles page
         if: ${{ !cancelled() && hashFiles('dist/consoles-e2e/run.log') != '' }}
         run: cat dist/consoles-e2e/run.log

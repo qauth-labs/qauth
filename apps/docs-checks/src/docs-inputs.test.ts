@@ -44,8 +44,9 @@ const DOCS_OWNERS = new Set(['docs-site', 'docs-checks']);
  *   files under the docs site's `public/` and the stable-surface registry,
  *   all written by the library's export target and compared as one set.
  * - The consoles' end-to-end suite runs the commands of operate/consoles as
- *   the page shows them (#1601), so an edit of the page is an edit of the
- *   suite. Nothing depends on that project.
+ *   the page shows them (#1601), and those of two SDK pages on the same stack
+ *   (#1844), so an edit of a page is an edit of the suite. Nothing depends on
+ *   that project.
  *
  * Every other page and file here is generated or checked against the code, so
  * an edit that is not a code change fails that project's tests anyway.
@@ -60,7 +61,11 @@ const SOURCE_PAGES: Readonly<Record<string, readonly string[]>> = {
     'docs/api-baseline/openapi-developer.json',
   ],
   cli: ['apps/docs-site/src/content/docs/operate/keycloak-migration.md'],
-  'consoles-e2e': ['apps/docs-site/src/content/docs/operate/consoles.md'],
+  'consoles-e2e': [
+    'apps/docs-site/src/content/docs/operate/consoles.md',
+    'apps/docs-site/src/content/docs/sdks/admin.md',
+    'apps/docs-site/src/content/docs/sdks/resource-guard.md',
+  ],
   'shared-account-contract': [
     'apps/docs-site/src/content/docs/reference/account-api.md',
   ],

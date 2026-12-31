@@ -3,8 +3,14 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { CONSOLES_PAGE, WALKTHROUGH, WORKSPACE_ROOT } from './config';
-import { stepsOf } from './page-commands';
+import {
+  ADMIN_SDK_PAGE,
+  CONSOLES_PAGE,
+  RESOURCE_GUARD_PAGE,
+  WALKTHROUGH,
+  WORKSPACE_ROOT,
+} from './config';
+import { blocksOf, stackCommandsOf, stepsOf } from './page-commands';
 
 const page = (...lines: string[]): string => lines.join('\n');
 
@@ -87,5 +93,49 @@ describe('stepsOf', () => {
       ['5. Enrol the first admin', 1],
       ['6. Sign in', 0],
     ]);
+  });
+});
+
+describe('blocksOf', () => {
+  it('reads each code block with its language, its title and its text', () => {
+    expect(
+      blocksOf(
+        page(
+          'Text.',
+          '```json title="a.json"',
+          '{',
+          '',
+          '}',
+          '```',
+          '```sh',
+          'docker compose up -d',
+          '```'
+        )
+      )
+    ).toEqual([
+      { language: 'json', title: 'a.json', text: '{\n\n}' },
+      { language: 'sh', title: undefined, text: 'docker compose up -d' },
+    ]);
+  });
+});
+
+describe('stackCommandsOf', () => {
+  it.each([
+    [RESOURCE_GUARD_PAGE, 'api-caller.json'],
+    [ADMIN_SDK_PAGE, 'svc-drift-check.jwks.json'],
+  ])('finds the one block of %s, which sends %s in', (path, file) => {
+    const commands = stackCommandsOf(
+      readFileSync(join(WORKSPACE_ROOT, path), 'utf8')
+    );
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toContain(
+      `docker compose exec -T auth-server sh -c 'cat > /tmp/${file}' < ${file}`
+    );
+  });
+
+  it('takes no block that runs elsewhere', () => {
+    expect(
+      stackCommandsOf(page('```sh', 'npm install', '```', '```ts', 'x', '```'))
+    ).toEqual([]);
   });
 });

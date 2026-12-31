@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -12,21 +12,25 @@ import {
 
 import { Checkout, dockerProblem, run } from '../checkout';
 import {
+  ADMIN_SDK_PAGE,
   CONSOLES_PAGE,
   onCi,
   record,
+  RESOURCE_GUARD_PAGE,
   RUN_RECORD,
   WALKTHROUGH,
   WORKSPACE_ROOT,
 } from '../config';
-import { stepsOf } from '../page-commands';
+import { blocksOf, stackCommandsOf, stepsOf } from '../page-commands';
 import { Person } from '../person';
 
 /**
  * The docs page operate/consoles, step by step (#1601): each command of its
  * walkthrough as the page shows it, on an empty checkout, then the sign-in to
- * both consoles in a browser that holds a passkey. The tests run in order,
- * each on what the one before it left, and the first failure ends the run.
+ * both consoles in a browser that holds a passkey. Last, on the same stack, the
+ * commands of the SDK pages that send a file into it (#1844). The tests run in
+ * order, each on what the one before it left, and the first failure ends the
+ * run.
  */
 
 const ADMIN_CONSOLE = 'http://localhost:3004';
@@ -279,6 +283,60 @@ describe.skipIf(problem !== undefined)(
       // The consoles are on two host names, so neither signed the other out.
       await page.goto(ADMIN_CONSOLE);
       expect(page.url()).toBe(`${ADMIN_CONSOLE}/`);
+    });
+
+    /** Run what an SDK page has an operator run in the stack, and return and record what it printed. */
+    async function runSdkPage(path: string): Promise<string> {
+      const commands = stackCommandsOf(
+        readFileSync(join(WORKSPACE_ROOT, path), 'utf8')
+      );
+      expect(commands, path).not.toEqual([]);
+      let output = '';
+      for (const command of commands) {
+        const result = await stack().shell(command);
+        const printed = `${result.stdout}${result.stderr}`
+          // The seed prints a new client's secret, which no log needs.
+          .replace(/^(\s+secret:\s+)\S+$/gm, '$1(left out)')
+          .trim();
+        if (result.code !== 0) {
+          throw new Error(
+            `a command of ${path} failed (${result.code}):\n${command}\n${printed}`
+          );
+        }
+        record(`the commands of ${path}:\n${command}\n\n${printed}\n`);
+        output += printed;
+      }
+      return output;
+    }
+
+    it('registers the client of the resource guard page with its commands', async () => {
+      const manifest = blocksOf(
+        readFileSync(join(WORKSPACE_ROOT, RESOURCE_GUARD_PAGE), 'utf8')
+      ).find(({ title }) => title === 'api-caller.json');
+      if (manifest === undefined)
+        throw new Error('the page shows no api-caller.json');
+      writeFileSync(
+        join(stack().directory, 'api-caller.json'),
+        `${manifest.text}\n`
+      );
+      expect(await runSdkPage(RESOURCE_GUARD_PAGE)).toMatch(
+        /1 created[^]*^ {2}api-caller$/m
+      );
+    });
+
+    it('creates the service account of the admin SDK page with its commands', async () => {
+      // The page's own program makes the key pair and writes both halves.
+      const program = blocksOf(
+        readFileSync(join(WORKSPACE_ROOT, ADMIN_SDK_PAGE), 'utf8')
+      ).find(({ text }) => text.includes("'svc-drift-check.jwks.json'"));
+      if (program === undefined)
+        throw new Error('the page shows no program that makes the key pair');
+      writeFileSync(join(stack().directory, 'make-key.mjs'), program.text);
+      const made = await stack().shell('node make-key.mjs');
+      expect(made.code, made.stderr).toBe(0);
+      expect(await runSdkPage(ADMIN_SDK_PAGE)).toContain(
+        'Created the service account "svc-drift-check"'
+      );
     });
   }
 );
