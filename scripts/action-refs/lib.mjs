@@ -1,6 +1,7 @@
 /**
- * Pinned action references (#796, #1553): every `uses:` in a workflow names an
- * exact release or a full commit SHA. `check.mjs` is the CLI that reads the
+ * Pinned action references (#796, #1553, #1862): every `uses:` in a workflow
+ * names an exact release or a full commit SHA, or a Docker image by its digest.
+ * `check.mjs` is the CLI that reads the
  * workflow directory and reports; this module holds the rules, so the tests
  * drive them on strings.
  *
@@ -15,12 +16,14 @@
  * lockfile holds. A publisher without version tags is named by the full commit
  * SHA, with a comment that says what it is.
  *
- * A Docker image (`docker://image:tag`) has no major tags of its own, so it
- * must name a tag that is a version number and nothing else (`:1.2.3`, not a
- * rolling `:1-nightly`), or a sha256 digest. An action or workflow of this
- * repository names no ref: `$/path` is read at the commit the calling workflow
- * runs from, `./path` from the job's checkout. The workflows use `$/path`;
- * zizmor refuses the other (.github/workflows/ci.yml, `actionlint`).
+ * A Docker image is not in the lockfile, and every tag of one can be pushed
+ * again, an exact version too, so it must name its sha256 digest
+ * (`docker://image@sha256:…`), like every other image of the repository
+ * (`scripts/image-refs`). A tag before the digest is allowed. An action or
+ * workflow of this repository names no ref: `$/path` is read at the commit the
+ * calling workflow runs from, `./path` from the job's checkout. The workflows
+ * use `$/path`; zizmor refuses the other (.github/workflows/ci.yml,
+ * `actionlint`).
  *
  * The workflow is read line by line, not parsed as YAML: a line whose key is
  * `uses` must carry one reference, plain or quoted, with at most a comment
@@ -40,7 +43,6 @@ const HEX = /^[0-9a-f]{7,40}$/i;
 const DOCKER_PREFIX = 'docker://';
 const SAME_REPOSITORY = /^[.$]\//;
 const DOCKER_DIGEST = /@sha256:[0-9a-f]{64}$/;
-const DOCKER_VERSION = /^v?\d+(\.\d+)*$/;
 
 /** A `uses` key, alone or as the first key of a list item; group 1 is the rest of the line. */
 const USES_KEY = /^\s*(?:-\s+)?uses\s*:(\s.*)?$/;
@@ -48,7 +50,7 @@ const USES_KEY = /^\s*(?:-\s+)?uses\s*:(\s.*)?$/;
 const USES_ELSEWHERE = /(?:^|[\s{,?])["']?uses["']?\s*:(?:\s|$)/;
 
 const PIN = 'name an exact release (@v1.2.3) or a full commit SHA';
-const PIN_IMAGE = 'pin a version tag (:1.2.3) or a sha256 digest';
+const PIN_IMAGE = 'pin the image by its digest (image@sha256:<64 hex digits>)';
 const UNREADABLE =
   'cannot be read as one plain or quoted reference on this line';
 
@@ -82,15 +84,17 @@ export function referenceProblem(reference) {
 /** What is wrong with a `docker://` image, or `null` when it is pinned. */
 function imageProblem(image) {
   if (DOCKER_DIGEST.test(image)) return null;
+  if (image.includes('@')) {
+    return `names a digest that is not sha256 and 64 lower-case hex digits; ${PIN_IMAGE}`;
+  }
   // The tag follows the last colon of the last path segment; a colon before
   // that belongs to a registry's port.
   const name = image.slice(image.lastIndexOf('/') + 1);
   const colon = name.lastIndexOf(':');
   const tag = colon === -1 ? '' : name.slice(colon + 1);
-  if (DOCKER_VERSION.test(tag)) return null;
   if (tag === '')
     return `names no image tag, which means "latest"; ${PIN_IMAGE}`;
-  return `names the image tag "${tag}", which is not a version; ${PIN_IMAGE}`;
+  return `names the image tag "${tag}", which can be pushed again; ${PIN_IMAGE}`;
 }
 
 /**

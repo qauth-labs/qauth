@@ -1,7 +1,7 @@
 /**
- * Guard for the pinned-reference rule (#796, #1553): every `uses:` in a
- * workflow names an exact release or a full commit SHA, never a major tag, a
- * branch or `latest`. The rule is driven on strings here; the `actionlint` CI
+ * Guard for the pinned-reference rule (#796, #1553, #1862): every `uses:` in a
+ * workflow names an exact release or a full commit SHA, or a Docker image by
+ * its digest, never a major tag, a branch or `latest`. The rule is driven on strings here; the `actionlint` CI
  * job runs it on the committed workflows through `check.mjs`.
  */
 import { describe, expect, it } from 'vitest';
@@ -24,16 +24,12 @@ describe('referenceProblem', () => {
     ['a local action', './tools/local-action'],
     ['an action of this repository', '$/tools/local-action'],
     ['a workflow of this repository', '$/.github/workflows/shared.yml'],
-    ['an image at a version tag', 'docker://rhysd/actionlint:1.7.7'],
-    [
-      'an image at a v-prefixed version tag',
-      'docker://koalaman/shellcheck:v0.10.0',
-    ],
-    [
-      'an image from a registry with a port',
-      'docker://registry.example:5000/team/tool:2.1',
-    ],
     ['an image at a digest', `docker://alpine@${DIGEST}`],
+    ['an image at a tag and a digest', `docker://alpine:3.20.1@${DIGEST}`],
+    [
+      'an image at a digest, from a registry with a port',
+      `docker://registry.example:5000/team/tool@${DIGEST}`,
+    ],
   ])('accepts %s', (_label, reference) => {
     expect(referenceProblem(reference)).toBeNull();
   });
@@ -82,7 +78,36 @@ describe('referenceProblem', () => {
       '$owner/action',
       /names no ref/,
     ],
-    ['an image with no tag', 'docker://rhysd/actionlint', /no image tag/],
+    [
+      'an image at a major version tag',
+      'docker://node:26',
+      /image tag "26", which can be pushed again; .*digest/,
+    ],
+    [
+      'an image at an exact version tag',
+      'docker://alpine:3.20.1',
+      /image tag "3\.20\.1", which can be pushed again; .*digest/,
+    ],
+    [
+      'an image at a v-prefixed version tag',
+      'docker://koalaman/shellcheck:v0.10.0',
+      /image tag "v0\.10\.0"/,
+    ],
+    [
+      'an image at a version tag, from a registry with a port',
+      'docker://registry.example:5000/team/tool:2.1',
+      /image tag "2\.1"/,
+    ],
+    [
+      'an image at a shortened digest',
+      'docker://alpine:3.20.1@sha256:0123456789ab',
+      /names a digest that is not sha256 and 64/,
+    ],
+    [
+      'an image with no tag',
+      'docker://rhysd/actionlint',
+      /no image tag, .*digest/,
+    ],
     [
       'an image at latest',
       'docker://rhysd/actionlint:latest',

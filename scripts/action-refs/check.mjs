@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * action-refs — every `uses:` in the workflows names an exact release or a
- * full commit SHA, never a branch or `latest` (#796). The rules live in `lib.mjs`
- * and are unit-tested there; this file reads the workflow directory and
- * reports.
+ * full commit SHA, or a Docker image by its digest, never a branch or `latest`
+ * (#796). The rules live in `lib.mjs` and are unit-tested there; this file reads
+ * the workflow directory and reports.
  *
  * It reads every `.yml` and `.yaml` file of the directory it is given (not
  * its subdirectories, which hold no workflow) and prints one error
