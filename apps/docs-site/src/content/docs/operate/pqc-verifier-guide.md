@@ -3,7 +3,7 @@ title: PQC Verifier Guide
 description: How token verifiers behave with hybrid post-quantum signing (ADR-005), on by default since 0.2.11 — what changes, what doesn't, and what to do if you validate the PQC signatures.
 sidebar:
   order: 6
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-31'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
@@ -341,10 +341,16 @@ session.
 
 **QAuth as a verifier.** QAuth follows the same rule for the tokens it
 consumes: an ID-JAG from a trusted issuer (ADR-011), and an upstream
-provider's ID token (#601). Once the issuer's JWKS publishes an ML-DSA key,
-the token is accepted only with valid post-quantum signatures, those the
-`pqc_algs` of its key names or, for a key without that member, every
-post-quantum algorithm the JWKS publishes. QAuth takes an upstream ID token's
+provider's ID token (#601). The `pqc_algs` of the token's key decides, as it
+does for the guard ([section 5](#5-verifying-with-resource-guard)): a list that
+names any algorithm requires the ML-DSA signature, and the hash-based one too
+when it names an SLH-DSA algorithm, whether or not QAuth knows the name
+([#1852](https://github.com/qauth-labs/qauth/issues/1852)); `[]` requires none.
+For a key without the member, or with a malformed one, QAuth requires the
+signature of every post-quantum algorithm it knows that the JWKS publishes a
+key of. QAuth checks ML-DSA-65, ML-DSA-87 and SLH-DSA-SHA2-128f. A token
+whose required signature is of another algorithm is refused, and the log line
+of the refusal says that the issuer names an algorithm that QAuth cannot check. QAuth takes an upstream ID token's
 signatures from `id_token_pqc_signature` in the token response, and fetches
 what it lacks from the issuer's `pqc_signature_endpoint`, else
 `<issuer>/pqc/signature`. An ID-JAG missing a valid signature is refused
@@ -534,8 +540,9 @@ is a checklist for building it yourself:
       hash-based signature** too: refuse a token whose signed header carries no
       `pqc_hbs_alg`. Where the classical key that verified the token carries
       `pqc_algs`, you may require exactly what it lists instead: the ML-DSA
-      signature when it names an ML-DSA algorithm, the hash-based one when it
-      names SLH-DSA, and neither for `[]`. Otherwise an attacker who can forge the classical and the
+      signature when it names any algorithm, one you do not know included, the
+      hash-based one too when it names an SLH-DSA algorithm, and neither for
+      `[]`. Otherwise an attacker who can forge the classical and the
       ML-DSA signatures simply leaves the hash-based members out. The version
       does not decide this: a `v1-rc.1` header without the members passes
       where your policy allows it. In `@qauth-labs/core-crypto`, `verifyHybrid`

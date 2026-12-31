@@ -21,6 +21,7 @@ import {
   JWTKeyUncheckedError,
   MissingAccessTokenError,
   PqcSignatureUnavailableError,
+  ResourceRegistrationsUnavailableError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -3702,6 +3703,7 @@ describe('plain ML-DSA tokens (#1241)', () => {
       hybridSigningEnabled: true,
       enabledSignatureAlgorithms: ML_DSA_ENABLED,
       pqcSignatureLookup: lookup,
+      audiencesTakeAlgorithm: async () => true,
     });
     try {
       const token = await app.jwtUtils.signAccessToken(
@@ -3740,6 +3742,7 @@ describe('plain ML-DSA tokens (#1241)', () => {
       await createRealms({ mlDsaTokenKeys: ['ML-DSA-87'] }),
       {
         enabledSignatureAlgorithms: ['EdDSA'],
+        audiencesTakeAlgorithm: async () => true,
       }
     );
     try {
@@ -3759,6 +3762,242 @@ describe('plain ML-DSA tokens (#1241)', () => {
     } finally {
       await classicalOnly.close();
     }
+  });
+
+  /**
+   * A plain ML-DSA access token rests on one key, so the plugin takes it only
+   * where the host app says that its audiences asked for one (#1850).
+   */
+  describe('an access token, only for audiences that asked for it (#1850)', () => {
+    const RESOURCE = 'https://rs.example';
+    type AudienceCheck = NonNullable<
+      JwtPluginOptions['audiencesTakeAlgorithm']
+    >;
+
+    /** Realm A with an ML-DSA-65 key, hybrid signing on unless told otherwise. */
+    async function appWith(
+      check: AudienceCheck | undefined,
+      options: { readonly hybridSigning?: boolean } = {}
+    ) {
+      const hybridSigning = options.hybridSigning ?? true;
+      const realms = await createRealms({
+        hybridSigning,
+        mlDsaTokenKeys: ['ML-DSA-65'],
+      });
+      const app = await buildTestApp(realms, {
+        hybridSigningEnabled: hybridSigning,
+        enabledSignatureAlgorithms: ML_DSA_ENABLED,
+        ...(check === undefined ? {} : { audiencesTakeAlgorithm: check }),
+      });
+      const sign = (
+        claims: { aud?: string | string[]; expiresInOverride?: number } = {
+          aud: RESOURCE,
+        }
+      ) =>
+        app.jwtUtils.signAccessToken(
+          realms.a,
+          { sub: 'user-1', clientId: 'client-1', ...claims },
+          { algorithm: 'ML-DSA-65' }
+        );
+      const protectedStatus = async (token: string) =>
+        (
+          await app.inject({
+            method: 'GET',
+            url: '/protected',
+            headers: { authorization: `Bearer ${token}` },
+          })
+        ).statusCode;
+      return { app, realms, sign, protectedStatus };
+    }
+
+    it.each([true, false])(
+      'verifies none with no check given to the plugin (hybrid signing %s)',
+      async (hybridSigning) => {
+        const { app, realms, sign, protectedStatus } = await appWith(
+          undefined,
+          { hybridSigning }
+        );
+        try {
+          const token = await sign();
+          await expect(
+            app.jwtUtils.verifyAccessToken(realms.a, token)
+          ).rejects.toThrow(JWTInvalidError);
+          await expect(
+            app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+          ).rejects.toThrow(JWTInvalidError);
+          expect(await protectedStatus(token)).toBe(401);
+        } finally {
+          await app.close();
+        }
+      }
+    );
+
+    it('asks with the realm, every audience and the algorithm, and takes the token on true alone', async () => {
+      const check = vi.fn<AudienceCheck>(async () => true);
+      const { app, realms, sign, protectedStatus } = await appWith(check);
+      try {
+        const audiences = [RESOURCE, 'https://other.example'];
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(
+            realms.a,
+            await sign({ aud: audiences })
+          )
+        ).resolves.toMatchObject({ sub: 'user-1', aud: audiences });
+        expect(check).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ id: realms.a.id }),
+          audiences,
+          'ML-DSA-65'
+        );
+        // One audience reaches it as a list too.
+        const token = await sign();
+        expect(await protectedStatus(token)).toBe(200);
+        expect(check).toHaveBeenLastCalledWith(
+          expect.objectContaining({ id: realms.a.id }),
+          [RESOURCE],
+          'ML-DSA-65'
+        );
+
+        for (const answer of [false, undefined, 'yes']) {
+          check.mockResolvedValue(answer as boolean);
+          await expect(
+            app.jwtUtils.verifyAccessToken(realms.a, token)
+          ).rejects.toThrow(JWTInvalidError);
+          await expect(
+            app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+          ).rejects.toThrow(JWTInvalidError);
+          expect(await protectedStatus(token)).toBe(401);
+        }
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('asks nothing for a token whose signature, expiry, issuer or realm does not hold', async () => {
+      const check = vi.fn<AudienceCheck>(async () => true);
+      const { app, realms, sign } = await appWith(check);
+      try {
+        const token = await sign();
+        const [head, body, signature] = token.split('.') as [
+          string,
+          string,
+          string,
+        ];
+        const forged = `${head}.${Buffer.from(
+          JSON.stringify({ ...decodeJwt(token), sub: 'someone-else' })
+        ).toString('base64url')}.${signature}`;
+        const altered = `${head}.${body}.${
+          signature.startsWith('A') ? 'B' : 'A'
+        }${signature.slice(1)}`;
+        for (const refused of [forged, altered]) {
+          await expect(
+            app.jwtUtils.verifyOwnAccessToken(realms.a, refused)
+          ).rejects.toThrow(JWTInvalidError);
+        }
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(realms.b, token)
+        ).rejects.toThrow(JWTInvalidError);
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(
+            { ...realms.a, issuer: ISSUER_B },
+            token
+          )
+        ).rejects.toThrow(JWTInvalidError);
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(
+            realms.a,
+            await sign({ aud: RESOURCE, expiresInOverride: -60 })
+          )
+        ).rejects.toThrow(JWTExpiredError);
+        expect(check).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('asks nothing for a hybrid or a classical token', async () => {
+      const check = vi.fn<AudienceCheck>(async () => false);
+      const classical = await appWith(check, { hybridSigning: false });
+      const entries = new Map<string, StoredPqcSignature>();
+      const realms = await createRealms({ hybridSigning: true });
+      const hybrid = await buildTestApp(realms, {
+        hybridSigningEnabled: true,
+        enabledSignatureAlgorithms: ML_DSA_ENABLED,
+        pqcSignatureLookup: async ({ digest }) => entries.get(digest),
+        audiencesTakeAlgorithm: check,
+      });
+      try {
+        const claims = { sub: 'user-1', clientId: 'client-1', aud: RESOURCE };
+        const token = await classical.app.jwtUtils.signAccessToken(
+          classical.realms.a,
+          claims
+        );
+        await expect(
+          classical.app.jwtUtils.verifyOwnAccessToken(classical.realms.a, token)
+        ).resolves.toMatchObject({ sub: 'user-1' });
+        const signed = await hybrid.jwtUtils.signHybridAccessToken(
+          realms.a,
+          claims
+        );
+        entries.set(jwsSigningInputDigest(signed.token), {
+          pqcSignature: signed.pqcSignature,
+          pqcAlg: signed.pqcAlg,
+        });
+        await expect(
+          hybrid.jwtUtils.verifyOwnAccessToken(realms.a, signed.token)
+        ).resolves.toMatchObject({ sub: 'user-1' });
+        expect(check).not.toHaveBeenCalled();
+      } finally {
+        await classical.app.close();
+        await hybrid.close();
+      }
+    });
+
+    it('fails closed when the check cannot answer: a 503, never the token', async () => {
+      const outage = new Error('connection refused');
+      const check = vi.fn<AudienceCheck>(async () => {
+        throw outage;
+      });
+      const { app, realms, sign, protectedStatus } = await appWith(check);
+      try {
+        const token = await sign();
+        const failure = await app.jwtUtils
+          .verifyOwnAccessToken(realms.a, token)
+          .then(
+            () => undefined,
+            (error: unknown) => error
+          );
+        expect(failure).toBeInstanceOf(ResourceRegistrationsUnavailableError);
+        expect((failure as Error).cause).toBe(outage);
+        expect(await protectedStatus(token)).toBe(503);
+
+        // One the host app raised as this error passes as it is.
+        const tagged = new ResourceRegistrationsUnavailableError();
+        check.mockRejectedValue(tagged);
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+        ).rejects.toBe(tagged);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('leaves the ID token of a client that registered ML-DSA to its own check', async () => {
+      const { app, realms } = await appWith(undefined, {
+        hybridSigning: false,
+      });
+      try {
+        const idToken = await app.jwtUtils.signIdToken(
+          realms.a,
+          { sub: 'user-1', audience: 'client-1' },
+          { algorithm: 'ML-DSA-65' }
+        );
+        await expect(
+          app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+        ).resolves.toMatchObject({ sub: 'user-1', fullyVerified: true });
+      } finally {
+        await app.close();
+      }
+    });
   });
 });
 

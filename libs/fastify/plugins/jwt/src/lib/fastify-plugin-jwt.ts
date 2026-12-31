@@ -50,6 +50,7 @@ import {
   JWTKeyUncheckedError,
   MissingAccessTokenError,
   PqcSignatureUnavailableError,
+  ResourceRegistrationsUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
@@ -350,7 +351,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * registered resource that asked for it, verifies with the realm's
      * `ml_dsa_token_signing` key its `(kid, alg)` names, under a parameter
      * set the operator enabled, when `plainMlDsa` lets it: never as the
-     * classical half of a hybrid token.
+     * classical half of a hybrid token, and never without the check of its
+     * audiences ({@link refuseUnaskedMlDsa}, #1850), which the caller makes
+     * once the signature verified.
      *
      * @throws JWTInvalidError when the token is malformed, is neither EdDSA
      *   nor ES384 (nor a plain ML-DSA token where one is let in), or names a
@@ -488,7 +491,53 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       throw failure;
     }
 
-    /** Verify an access token of `realm`: its keys, its issuer unless `pinIssuer` is false. */
+    const { audiencesTakeAlgorithm } = options;
+
+    /**
+     * Refuse a plain ML-DSA access token (#1241) unless every audience of it
+     * is a registered resource that asked for its algorithm (#1850, ADR-022 as
+     * amended 2026-12-06), as {@link JwtPluginOptions.audiencesTakeAlgorithm}
+     * answers. It is the one access token that rests on a single key: whoever
+     * holds that key could otherwise make a token for every API of the server.
+     * Any other token passes with nothing asked. `claims` are the verified
+     * ones, so an unsigned token never reaches the registrations.
+     *
+     * @throws JWTInvalidError when an audience did not ask for it, or the
+     *   token names none
+     * @throws ResourceRegistrationsUnavailableError when that cannot be read
+     */
+    async function refuseUnaskedMlDsa(
+      realm: Pick<TokenRealm, 'id'>,
+      token: string,
+      claims: JWTPayload
+    ): Promise<void> {
+      const alg = decodeProtectedHeaderUnsafe(token)['alg'];
+      if (!isMlDsaAlgorithm(alg)) return;
+      const audiences = claims.aud === undefined ? [] : [claims.aud].flat();
+      let asked = false;
+      if (audiences.length > 0 && audiencesTakeAlgorithm !== undefined) {
+        try {
+          asked = await audiencesTakeAlgorithm(realm, audiences, alg);
+        } catch (error) {
+          throw error instanceof ResourceRegistrationsUnavailableError
+            ? error
+            : new ResourceRegistrationsUnavailableError({ cause: error });
+        }
+      }
+      if (asked !== true) {
+        throw new JWTInvalidError(
+          'Invalid token: an audience of it did not ask for a token signed with ML-DSA alone'
+        );
+      }
+    }
+
+    /**
+     * Verify an access token of `realm`: its keys, its issuer unless
+     * `pinIssuer` is false, and for a plain ML-DSA token, that its audiences
+     * asked for one ({@link refuseUnaskedMlDsa}). With no
+     * {@link JwtPluginOptions.audiencesTakeAlgorithm}, no such token gets as
+     * far as a key.
+     */
     async function verifyRealmAccessToken(
       realm: TokenRealm,
       token: string,
@@ -498,8 +547,12 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         requireTyp: boolean;
       }
     ): Promise<JWTPayload> {
-      const { keys } = await accessTokenKeys(realm, token, true);
-      return withEachKey(realm, keys, (key) =>
+      const { keys } = await accessTokenKeys(
+        realm,
+        token,
+        audiencesTakeAlgorithm !== undefined
+      );
+      const claims = await withEachKey(realm, keys, (key) =>
         verifyAccessToken(token, key, {
           ...(verifyOptions.pinIssuer ? { issuer: realm.issuer } : {}),
           ...(verifyOptions.audience !== undefined
@@ -509,6 +562,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           enabledSignatureAlgorithms: plainMlDsaAlgorithms,
         })
       );
+      await refuseUnaskedMlDsa(realm, token, claims);
+      return claims;
     }
 
     /**
@@ -662,9 +717,12 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * ML-DSA half as well, with the signature stored under the token's
      * digest (ADR-022 §2) and `requirePqc`. Never an Ed25519-only answer while hybrid
      * signing is on: a token with nothing stored is refused, and a store that
-     * cannot be read fails the check closed.
+     * cannot be read fails the check closed. A plain ML-DSA token has no such
+     * half: {@link verifyRealmAccessToken} takes it only for resources that
+     * asked for it (#1850).
      *
-     * @throws JWTExpiredError, JWTInvalidError or PqcSignatureUnavailableError
+     * @throws JWTExpiredError, JWTInvalidError, PqcSignatureUnavailableError or
+     *   ResourceRegistrationsUnavailableError
      */
     async function verifyOwnRealmAccessToken(
       realm: TokenRealm,
@@ -683,7 +741,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         return claims;
       // A plain ML-DSA token (#1241) is post-quantum-signed itself, by its
       // ML-DSA key, which just verified it under the alg its signed header
-      // names: no detached signature applies to it.
+      // names: no detached signature applies to it. Each audience of it is a
+      // resource that asked for a token on that one key (#1850), checked with
+      // the signature above; for any other audience it was refused there.
       if (isMlDsaAlgorithm(decodeProtectedHeaderUnsafe(token)['alg']))
         return claims;
       // Every signature the key set that signed the token makes is required

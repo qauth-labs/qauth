@@ -13,14 +13,15 @@
 # - Every answer carries Cache-Control: no-store, an error by the error handler (#1847). Pragma: no-cache is set once the
 #   agent is authenticated (routes/oauth/token.ts:518), so the two exits before that do not carry it.
 # - A refusal past the schema is sent no sooner than 300 ms after the handler started (MIN_RESPONSE_TIME_MS.TOKEN). The
-#   503s, of the signer and of the signature store, are not recorded as an event.
+#   503s, of the signer and of what the verifier reads, are not recorded as an event.
 # - A refused exchange leaves the subject token as it was, and so does one that succeeds: an exchange spends nothing.
 # - Only an access token of the realm is taken as a subject token or as an actor token. An ID token is refused: by its
 #   type, or, sent under the type of an access token, by its signed typ.
 # - A named guard of delurio-graph/0 is a bare expression and cannot carry `source:`, so each guard's anchor is the
 #   `source:` of the transition it decides: the line of the check.
 # - `invoke: { external }` names what the domain graph holds no entity for: the verifier of access tokens, which reads
-#   the realm's keys and the stored ML-DSA signature; the denylist of revoked tokens, in Redis; the event store.
+#   the realm's keys and the stored ML-DSA signature, or for a token signed with ML-DSA alone the registrations of its
+#   audience; the denylist of revoked tokens, in Redis; the event store.
 schema: delurio-graph/0
 kind: flow
 id: core.token-exchange
@@ -56,8 +57,8 @@ scope:
     - 'with HYBRID_SIGNING_ENABLED=false, in a realm whose key has no hybrid set yet (#1195), or for a resource whose
       tokens are signed with ML-DSA itself, a token has no detached signature beside it, so the answer has no
       access_token_pqc_signature'
-    - 'a failure of the database in a read (the user, the clients, the resources, the scope catalog), or while the
-      event of a refusal is recorded, answers 500 with the body of server_error.store'
+    - 'a failure of the database in a read (the user, the clients, the resources of the new token, the scope catalog),
+      or while the event of a refusal is recorded, answers 500 with the body of server_error.store'
     - "the other claims of the token: the email claims, under the email scope alone, the name of the agent, and the
       claims of the realm's token mappers, which never widen its audience"
     - "how long the agent's own tokens live: the realm's setting or the agent's (#527, #632), the longer one of a
@@ -126,8 +127,9 @@ context:
         it does not verify as an access token of the realm: it is expired, malformed, altered, or signed by another
         server or realm; its key is past its retention, was retired in an emergency (#551), or cannot be checked for
         that now; it is an ID token, whose typ is not at+jwt; it is signed with RS256, for a resource that asked for it
-        (#1177); or no ML-DSA signature is stored for it, though its key makes one. A key that was rotated out verifies
-        until its retention ends
+        (#1177); it is signed with ML-DSA alone (#1241), and an audience of it is no approved resource that asks for
+        that algorithm now, as an API of QAuth never is (#1850); or no ML-DSA signature is stored for it, though its key
+        makes one. A key that was rotated out verifies until its retention ends
       noSubject: >-
         its sub is empty. No request gets this far today: QAuth signs no such token. The check stands behind the
         signature
@@ -435,7 +437,9 @@ states:
     description: >-
       verifyOwnAccessToken: the signature with the keys of the realm of the request, the issuer and the end of the
       token, to the second; a typ other than at+jwt is refused, and a token with none passes. With hybrid signing on,
-      its stored ML-DSA signature too. A store that cannot be read fails the exchange, and never passes the token.
+      its stored ML-DSA signature too. A token signed with ML-DSA alone has no second signature: every audience of it
+      must be a resource that asks for its algorithm, by the rule it was issued by (#1850). A store that cannot be read
+      fails the exchange, and never passes the token.
     source: apps/auth-server/src/app/routes/oauth/token.ts:4139
     invoke: { external: accessTokenVerifier }
     on:
@@ -461,8 +465,8 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:4189
       FAIL.unavailable:
         target: temporarily_unavailable.signature_store
-        say: 'the store of the ML-DSA signatures cannot be read'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:712
+        say: 'the store of the ML-DSA signatures cannot be read, or for a token signed with ML-DSA alone the resources'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:772
       FAIL.server:
         target: server_error.store
         say: 'the keys of the realm cannot be read'
@@ -487,8 +491,8 @@ states:
           source: apps/auth-server/src/app/routes/oauth/token.ts:4209
       FAIL.unavailable:
         target: temporarily_unavailable.signature_store
-        say: 'the store of the ML-DSA signatures cannot be read'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:712
+        say: 'the store of the ML-DSA signatures cannot be read, or for a token signed with ML-DSA alone the resources'
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:772
       FAIL.server:
         target: server_error.store
         say: 'the keys of the realm cannot be read'
@@ -1474,7 +1478,7 @@ states:
 
   temporarily_unavailable.signature_store:
     type: final
-    title: Ask to try again when the signature of a token cannot be read
+    title: Ask to try again when what a token is checked against cannot be read
     code: temporarily_unavailable
     source: libs/shared/errors/src/lib/common/pqc-signature-unavailable.error.ts:19
     response:
