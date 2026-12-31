@@ -1,7 +1,5 @@
 /**
- * What QAuth's images are built on (#1550), and the mode they run in (#1843).
- *
- * No image is built from Alpine:
+ * What QAuth's images are built on (#1550). No image is built from Alpine:
  * native addons are built and tested mostly for glibc, so every Dockerfile
  * starts from Debian. An image whose program needs no shell runs on
  * distroless, which has none.

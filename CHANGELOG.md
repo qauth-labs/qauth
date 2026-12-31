@@ -19,6 +19,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the keys. It stores no key it cannot record, so where the roles have database
   users of their own, run it as the tables' owner, not as the signer
   ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
+- **Breaking: the auth-server image runs in production mode by default**
+  ([#1843], ADR-019 Decision 9). It set no `NODE_ENV`, so a container started
+  without the variable ran in development mode: without a KEK the server started
+  all the same, and wrapped its keys with the development KEK that this
+  repository publishes. The image now sets `NODE_ENV=production`, as the other
+  server images did already. QAuth's Compose files set the variable themselves,
+  so nothing changes there, nor for a run from source.
+  **Upgrading:** a container that sets neither `NODE_ENV` nor a KEK does not start
+  any more, and its error names `KEK`. For a trial, set `NODE_ENV=development`.
+  Otherwise make a KEK and move the stored keys to it once. One that sets a KEK
+  and no `NODE_ENV` starts, but allows no browser origin unless `CORS_ORIGIN`
+  lists it, among other changes. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-in-production-mode)
+  has the steps and the whole list.
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
@@ -36,20 +50,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Breaking: the auth-server image runs in production mode by default**
-  ([#1843], ADR-019 Decision 9). It set no `NODE_ENV`, so a container started
-  without the variable ran in development mode: without a KEK the server started
-  all the same, and wrapped its keys with the development KEK that this
-  repository publishes. The image now sets `NODE_ENV=production`, as the other
-  server images did already. QAuth's Compose files set the variable themselves,
-  so nothing changes there, nor for a run from source.
-  **Upgrading:** a container that sets neither `NODE_ENV` nor a KEK does not start
-  any more, and its error names `KEK`. For a trial, set `NODE_ENV=development`.
-  Otherwise make a KEK and move the stored keys to it once. One that sets a KEK
-  and no `NODE_ENV` starts, but allows no browser origin unless `CORS_ORIGIN`
-  lists it, among other changes. The
-  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-in-production-mode)
-  has the steps and the whole list.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -10746,7 +10746,6 @@ It adds migrations 0068 and 0069.
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
-[#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
@@ -10757,6 +10756,7 @@ It adds migrations 0068 and 0069.
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
+[#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

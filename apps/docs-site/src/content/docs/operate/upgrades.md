@@ -131,12 +131,12 @@ more:
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
-- to the release that makes the ceremony app the only sign-in: without one,
-  nobody can sign in with a browser
-  ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
 - to 0.4.2, a KEK for an `auth-server` container that sets neither `NODE_ENV` nor
   a KEK, which does not start any more
   ([The auth-server image runs in production mode](#the-auth-server-image-runs-in-production-mode));
+- to the release that makes the ceremony app the only sign-in: without one,
+  nobody can sign in with a browser
+  ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
@@ -4779,16 +4779,6 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
 
-### `auth-server:keys:create` records each key and needs the owner's database user
-
-From 0.4.2, the command records each key it creates in the realm's events and in
-its admin audit log, and stores no key when it cannot
-([Adding a key](/operate/keys/#adding-a-key-auth-serverkeyscreate)). Where the
-roles have database users of their own, the signer's user may not write the audit
-log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
-owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
-deployment with one database user changes nothing.
-
 ### The auth-server image runs in production mode
 
 From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
@@ -4932,6 +4922,16 @@ the move: rotate the purpose once more when it signs.
 In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
 Where there was one, rotate the purpose once more when it signs, and count from
 the key that was made after the move.
+
+### `auth-server:keys:create` records each key and needs the owner's database user
+
+From 0.4.2, the command records each key it creates in the realm's events and in
+its admin audit log, and stores no key when it cannot
+([Adding a key](/operate/keys/#adding-a-key-auth-serverkeyscreate)). Where the
+roles have database users of their own, the signer's user may not write the audit
+log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
+owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
+deployment with one database user changes nothing.
 
 ## Upgrading within 1.x
 
