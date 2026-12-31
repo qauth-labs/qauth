@@ -3,7 +3,7 @@ title: Browser Security Model
 description: The cookies, CSRF protection, and response security headers behind QAuth's browser sign-in.
 sidebar:
   order: 4
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 A person signs in and consents on the ceremony app's pages under `/ui/*`, whose
@@ -121,6 +121,30 @@ realm's own origin only. Chromium and WebKit apply `form-action` to the redirect
 after a form post too, so a form post that ends at a client gets a page of the
 auth server that leads on, not a redirect.
 
+### The consoles and the developer portal
+
+The account console, the admin console and the developer portal each have a host
+of their own, and each sets its own headers on every answer, a redirect, a refusal
+and a static file included:
+
+- **Strict-Transport-Security**: `max-age=31536000`, one year. A browser that
+  opened the app over `https` keeps to `https` on that host for as long, on every
+  port. An app sends the header once its public URL (`ACCOUNT_CONSOLE_URL`,
+  `ADMIN_CONSOLE_URL`, `PORTAL_URL`) is `https` and names no loopback host, such
+  as `localhost`: a rule for `localhost` would stop every other program on that
+  machine that answers plain `http`. There is no `includeSubDomains` and no
+  `preload`, because an app speaks for its own host alone.
+- **X-Frame-Options**: `DENY`, beside `frame-ancestors 'none'` in the
+  Content-Security-Policy.
+
+`SECURITY_HSTS_ENABLED` and `SECURITY_HSTS_MAX_AGE` are the auth server's
+settings, and each app reads them from its own environment with the same defaults
+and checks. With `docker-compose.yml`, a value in `.env` reaches all four: to
+change one app alone, set it on that app's service, so that the sign-in host keeps
+its own. The [upgrade guide](/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
+says what to look for before the first answer with the header, and how to take the
+rule back.
+
 ### Swagger UI exception
 
 The strict CSP would break Swagger UI (it bundles inline scripts/styles), so the
@@ -135,7 +159,7 @@ No other page has a relaxed policy, whatever the environment of the client.
 | ----------------------- | ---------- | -------------------------------------------------------------------------- |
 | `SESSION_COOKIE_SECURE` | `true`     | `Secure` flag on the session cookie.                                       |
 | `SESSION_COOKIE_TTL`    | `86400`    | Session lifetime (seconds), absolute from sign-in. Use does not extend it. |
-| `SECURITY_HSTS_ENABLED` | `true`     | Emit the HSTS header.                                                      |
+| `SECURITY_HSTS_ENABLED` | `true`     | Emit the HSTS header, in the auth server, both consoles and the portal.    |
 | `SECURITY_HSTS_MAX_AGE` | `31536000` | HSTS `max-age` (seconds).                                                  |
 
 ## See also

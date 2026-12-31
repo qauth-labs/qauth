@@ -8,6 +8,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   CLIENT_ID_VARIABLE,
   CLIENT_KEY_FILE_VARIABLE,
+  HSTS_ENABLED_VARIABLE,
+  HSTS_MAX_AGE_VARIABLE,
   ISSUER_VARIABLE,
   PUBLIC_URL_VARIABLE,
   SESSION_SECRET_VARIABLE,
@@ -44,6 +46,8 @@ const EXPECTED = [
   CLIENT_ID_VARIABLE,
   CLIENT_KEY_FILE_VARIABLE,
   PUBLIC_URL_VARIABLE,
+  HSTS_ENABLED_VARIABLE,
+  HSTS_MAX_AGE_VARIABLE,
 ].sort();
 
 /** Vite's own flags, set at build time from nothing of the environment. */

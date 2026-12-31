@@ -54,6 +54,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists it, among other changes. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-in-production-mode)
   has the steps and the whole list.
+- **The consoles and the developer portal tell browsers to use `https`**
+  ([#1855], ADR-019 Decision 5, ADR-020 §5). Each has a host of its own, and the
+  auth server's header covers only its own host and the hosts below it. They now
+  send
+  `Strict-Transport-Security: max-age=31536000` on every answer when their public
+  URL is `https` and names no loopback host, without `includeSubDomains` and
+  `preload`. `SECURITY_HSTS_ENABLED` and `SECURITY_HSTS_MAX_AGE`, the auth
+  server's settings, hold for them too, and `docker-compose.yml` passes both on.
+  The two consoles also send `X-Frame-Options: DENY`. **Upgrading:** browsers
+  remember the header. One that opened a console over `https` does not open that
+  host over plain `http`, on any port, for a year or for the time you set. Before
+  you upgrade, look for plain `http` on the same host name, and for a proxy that
+  adds the header itself. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
+  says how to start with a short time and how to take the rule back.
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
@@ -10890,6 +10905,7 @@ It adds migrations 0068 and 0069.
 [#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
+[#1855]: https://github.com/qauth-labs/qauth/issues/1855
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560

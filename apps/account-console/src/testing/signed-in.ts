@@ -69,6 +69,8 @@ export async function createSignedInApp(
       clientId: undefined,
       clientKeyFile: '/run/secrets/account-console-client-key.json',
       publicUrl: CONSOLE_ORIGIN,
+      hstsEnabled: undefined,
+      hstsMaxAge: undefined,
     },
     () => JSON.stringify(privateJwk)
   );
