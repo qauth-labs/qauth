@@ -103,7 +103,7 @@ nodes:
       - saved
       - realm_settings_page.refused
       - realm_settings_page.failed
-    source: apps/admin-console/src/components/administration.tsx:511
+    source: apps/admin-console/src/components/administration.tsx:565
   body:
     type: text
     component: Text
@@ -145,7 +145,7 @@ nodes:
     tone: info
     text: { key: RealmSettings.refused }
     in: [realm_settings_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:204
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -154,7 +154,7 @@ nodes:
     tone: danger
     text: { oneOf: [RealmSettings.failedWithTrace, RealmSettings.failed] }
     in: [realm_settings_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:207
 
   # A change's outcome.
   outcome:
@@ -2840,7 +2840,7 @@ nodes:
     role: heading
     text: { key: RealmSettings.reviewHeading }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   changesTable:
     type: list
     component: List
@@ -2887,7 +2887,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
 rules:
   - id: diff-before-every-save

@@ -75,7 +75,7 @@ nodes:
       - consentRevoked
       - exported
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
   # The way back to the list.
   backLink:
     type: action
@@ -100,7 +100,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
   # The tabs: links that load the page again, the current one marked aria-current="page".
   tabOverview:
     type: action
@@ -125,7 +125,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
   tabSessions:
     type: action
     component: LinkButton
@@ -149,7 +149,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
   tabConsents:
     type: action
     component: LinkButton
@@ -173,7 +173,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
   tabLinked:
     type: action
     component: LinkButton
@@ -197,7 +197,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -214,7 +214,7 @@ nodes:
           ],
       }
     in: [sessionEnded, signedOut, consentRevoked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -223,7 +223,7 @@ nodes:
     tone: warning
     text: { key: UserData.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:404
   reloadLink:
     type: action
     component: LinkButton
@@ -232,7 +232,7 @@ nodes:
     text: { key: UserData.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
 
   # The Sessions tab. Its changes are disabled while a review is open.
   sessionsHeading:
@@ -605,7 +605,7 @@ nodes:
           [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke],
       }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewNote:
     type: text
     component: Text
@@ -615,7 +615,7 @@ nodes:
           [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke],
       }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
   changesTable:
     type: list
     component: List
@@ -653,7 +653,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserData.refusedChange, UserData.signedOut] }
     in: [sendNotMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
   # Why the sign-out did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -671,7 +671,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

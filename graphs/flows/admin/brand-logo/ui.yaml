@@ -88,7 +88,7 @@ nodes:
     tone: info
     text: { key: BrandLogo.refused }
     in: [brand_logo_section.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:204
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -97,7 +97,7 @@ nodes:
     tone: danger
     text: { oneOf: [BrandLogo.failedWithTrace, BrandLogo.failed] }
     in: [brand_logo_section.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:207
 
   # The light mode logo's row: a group its name labels.
   rowLabel:
@@ -115,7 +115,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:197
+    source: apps/admin-console/src/components/logo-field.tsx:204
   picture:
     type: text
     component: Text
@@ -133,7 +133,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:206
+    source: apps/admin-console/src/components/logo-field.tsx:213
   details:
     type: text
     component: Text
@@ -154,7 +154,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:217
+    source: apps/admin-console/src/components/logo-field.tsx:224
   noneText:
     type: text
     component: Text
@@ -171,7 +171,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:201
+    source: apps/admin-console/src/components/logo-field.tsx:208
   # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
   fileField:
     type: field
@@ -192,7 +192,7 @@ nodes:
         removed,
       ]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:234
+    source: apps/admin-console/src/components/logo-field.tsx:241
   removeButton:
     type: action
     component: Button
@@ -214,7 +214,7 @@ nodes:
         removed,
       ]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:246
+    source: apps/admin-console/src/components/logo-field.tsx:254
   savingStatus:
     type: status
     component: Status
@@ -222,7 +222,7 @@ nodes:
     tone: info
     text: { key: BrandLogo.saving }
     in: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:256
+    source: apps/admin-console/src/components/logo-field.tsx:264
   savedStatus:
     type: status
     component: Status
@@ -230,7 +230,7 @@ nodes:
     tone: success
     text: { key: BrandLogo.saved }
     in: [saved]
-    source: apps/admin-console/src/components/logo-field.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:268
   removedStatus:
     type: status
     component: Status
@@ -238,7 +238,7 @@ nodes:
     tone: success
     text: { key: BrandLogo.removed }
     in: [removed]
-    source: apps/admin-console/src/components/logo-field.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:268
   # Why the browser refused the file: nothing was sent. It stays behind the confirmation of a removal, as the next does.
   fileAlert:
     type: alert
@@ -249,7 +249,7 @@ nodes:
       { oneOf: [BrandLogo.notPng, BrandLogo.tooLarge, BrandLogo.unreadable] }
     when: "said == 'fileRefused'"
     in: [fileRefused, confirmingRemoval]
-    source: apps/admin-console/src/components/logo-field.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:275
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
   # refusal with its code, a console that stopped answering, or a session that ended.
   notMadeAlert:
@@ -271,7 +271,7 @@ nodes:
       }
     when: "said == 'notMade'"
     in: [notMade, confirmingRemoval]
-    source: apps/admin-console/src/components/logo-field.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:275
   summary:
     type: text
     component: Text
@@ -287,7 +287,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:271
+    source: apps/admin-console/src/components/logo-field.tsx:279
   docsLink:
     type: action
     component: LinkButton
@@ -306,7 +306,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:274
+    source: apps/admin-console/src/components/logo-field.tsx:282
 
   # The confirmation.
   confirmDialog:

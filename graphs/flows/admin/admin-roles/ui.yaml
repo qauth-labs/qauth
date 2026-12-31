@@ -91,7 +91,7 @@ nodes:
       - deleted
       - admin_roles_page.refused
       - admin_roles_page.failed
-    source: apps/admin-console/src/components/administration.tsx:511
+    source: apps/admin-console/src/components/administration.tsx:565
   body:
     type: text
     component: Text
@@ -117,7 +117,7 @@ nodes:
     tone: info
     text: { key: AdminRoles.refused }
     in: [admin_roles_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:204
   failedAlert:
     type: alert
     component: Alert
@@ -125,7 +125,7 @@ nodes:
     tone: danger
     text: { oneOf: [AdminRoles.failedWithTrace, AdminRoles.failed] }
     in: [admin_roles_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:207
 
   # A change's outcome.
   outcome:
@@ -143,7 +143,7 @@ nodes:
           AdminRoles.deleted,
         ]
     in: [created, updated, toggled, deleted]
-    source: apps/admin-console/src/components/administration.tsx:491
+    source: apps/admin-console/src/components/administration.tsx:515
 
   # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -160,7 +160,7 @@ nodes:
           AdminRoles.deleteReview,
         ]
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   changesTable:
     type: list
     component: List
@@ -204,7 +204,7 @@ nodes:
           AdminRoles.signedOut,
         ]
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
   # The role editor.
   editorHeading:

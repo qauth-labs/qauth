@@ -211,7 +211,7 @@ states:
           source: apps/admin-console/src/components/realms.tsx:370
         - target: reviewing
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:176
+          source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:171
       NAVIGATE:
         target: left
         say: 'the admin goes back to the realms: nothing is sent'
@@ -244,16 +244,16 @@ states:
       The new realm's diff: its name, its issuer and its issuer host, marked permanent, each from none, the last two
       marked loosening. Above it, that the host is permanent once the realm is created and that its DNS and TLS are the
       admin's. realms.create is a security operation, so the page says it needs the step-up.
-    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:203
+    source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:197
     on:
       SAVE:
         target: creatingRealm
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:180
       CANCEL:
         target: creating
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:206
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:200
 
   creatingRealm:
     title: Create the realm through the step-up
@@ -261,13 +261,13 @@ states:
       The page posts realms.create, on the operator realm's path, with the name and the issuer, to the console's step-up
       function, which files its approval; the admin approves it with a passkey on the approval page, and the realm is
       created once.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:160
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: created
         say: 'the realm was created: the console loads its page with ?done=created'
-        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:158
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:153
       FAIL.onField:
         target: refusedOnField
         say: >-
@@ -283,7 +283,7 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin's role does not allow it, the sign-in is older
           than five minutes, the session ended, or the process that answered holds no signer (503)
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:186
 
   refusedOnField:
     title: Say the admin API's reason on the field
@@ -300,7 +300,7 @@ states:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change again, with the same entry'
-        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:176
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:171
       NAVIGATE:
         target: left
         say: 'the admin leaves the page: no realm was created'
@@ -315,7 +315,7 @@ states:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change again, once the split ran'
-        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:176
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:171
       NAVIGATE:
         target: left
         say: 'the admin leaves the page: no realm was created'
@@ -325,21 +325,21 @@ states:
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link to
       sign in again, or that the session ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
     on:
       SAVE:
         target: creatingRealm
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:180
       CANCEL:
         target: creating
         say: 'the admin goes back to the form'
-        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:206
+        source: apps/admin-console/src/routes/_signed-in/realms_.new.tsx:200
 
   created:
     type: final
     title: Say the realm was created, on its page
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:640
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:635
     response:
       body:
         outcome: >-
@@ -350,7 +350,7 @@ states:
   realmOpened:
     type: final
     title: Open a realm's page
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:156
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:157
     response:
       body:
         {

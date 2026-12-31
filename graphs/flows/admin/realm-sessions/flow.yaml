@@ -176,72 +176,72 @@ states:
       two tabs and a page of the realm's sessions. A live session shows its apps; an ended one why it ended and where
       each app's back-channel logout stands, with the app's last answer. No IP address and no browser is shown. The
       Live tab ends with the realm's sign-out: a time field in UTC, empty for every session, and its button.
-    source: apps/admin-console/src/components/realm-sessions.tsx:110
+    source: apps/admin-console/src/components/realm-sessions.tsx:103
     on:
       SHOW_LIVE:
         target: sessionsShown
         effect: [openLive]
         say: 'the admin follows the Live tab'
-        source: apps/admin-console/src/components/realm-sessions.tsx:128
+        source: apps/admin-console/src/components/realm-sessions.tsx:121
       SHOW_ENDED:
         target: sessionsShown
         effect: [openEnded]
         say: 'the admin follows the Ended tab, or See the ended sessions once a sign-out is completed'
-        source: apps/admin-console/src/components/realm-sessions.tsx:128
+        source: apps/admin-console/src/components/realm-sessions.tsx:121
       NEXT_PAGE:
         target: sessionsShown
         guard: morePages
         effect: [openNextPage]
         say: 'the admin follows Next page'
-        source: apps/admin-console/src/components/realm-sessions.tsx:194
+        source: apps/admin-console/src/components/realm-sessions.tsx:187
       READ_AGAIN:
         - target: sessionsShown
           guard: signOutRunning
           effect: [readAgain]
           say: 'the admin follows Read the sign-out again, and sessions are still being ended'
-          source: apps/admin-console/src/components/realm-sessions.tsx:726
+          source: apps/admin-console/src/components/realm-sessions.tsx:712
       SIGN_OUT_FINISHED:
         target: sessionsShown
         guard: signOutRunning
         effect: [readAgain, finish]
         say: 'the admin follows Read the sign-out again, and it is completed'
-        source: apps/admin-console/src/components/realm-sessions.tsx:726
+        source: apps/admin-console/src/components/realm-sessions.tsx:712
       OPEN_USER:
         target: left
         guard: listed
         say: "the admin follows a session's person to the Sessions tab of their account"
-        source: apps/admin-console/src/components/realm-sessions.tsx:223
+        source: apps/admin-console/src/components/realm-sessions.tsx:216
       OPEN_KEY:
         target: left
         guard: retiredKeyNamed
         say: 'the admin follows the key whose retirement started the sign-out'
-        source: apps/admin-console/src/components/realm-sessions.tsx:680
+        source: apps/admin-console/src/components/realm-sessions.tsx:666
       SET_SINCE:
         target: sessionsShown
         guard: onLive
         effect: [setSince]
         say: 'the admin fills or empties the time field'
-        source: apps/admin-console/src/components/realm-sessions.tsx:542
+        source: apps/admin-console/src/components/realm-sessions.tsx:530
       SUBMIT:
         - target: sessionsShown
           guard: "tab == 'live' and since == 'halfTyped'"
           effect: [sayInvalid]
           say: 'the time is not whole: the form says so and the field takes the focus'
-          source: apps/admin-console/src/components/realm-sessions.tsx:462
+          source: apps/admin-console/src/components/realm-sessions.tsx:450
         - target: sessionsShown
           guard: "tab == 'live' and since == 'future'"
           effect: [sayFuture]
           say: 'the time is in the future: the form says so and the field takes the focus'
-          source: apps/admin-console/src/components/realm-sessions.tsx:471
+          source: apps/admin-console/src/components/realm-sessions.tsx:459
         - target: confirming
           guard: onLive
           effect: [askSignOut]
           say: 'the admin presses Sign the realm out, with a time in the past or none'
-          source: apps/admin-console/src/components/realm-sessions.tsx:460
+          source: apps/admin-console/src/components/realm-sessions.tsx:448
       NAVIGATE:
         target: left
         say: 'the admin leaves the page by the navigation'
-        source: apps/admin-console/src/components/realm-sessions.tsx:75
+        source: apps/admin-console/src/components/realm-sessions.tsx:68
 
   confirming:
     title: Ask for the realm's name, typed
@@ -250,7 +250,7 @@ states:
       session ends or those used since the time, that refresh tokens and unused codes go at once, that access tokens
       stay valid until they expire, and that it cannot be undone, with a field for the realm's name. Its button stays
       disabled until the field holds it.
-    source: apps/admin-console/src/components/realm-sessions.tsx:579
+    source: apps/admin-console/src/components/realm-sessions.tsx:565
     on:
       TYPE:
         target: confirming
@@ -261,27 +261,27 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Sign the realm out with the name typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/realm-sessions.tsx:585
+        source: apps/admin-console/src/components/realm-sessions.tsx:571
       CANCEL:
         target: sessionsShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/components/realm-sessions.tsx:586
+        source: apps/admin-console/src/components/realm-sessions.tsx:572
 
   reviewing:
     title: Review the sign-out before saving it
     description: >-
       The sign-out's diff, as the console describes it: the live sessions, every one or those used since the time, to
       ended, and their refresh tokens to revoked. The time field and its button are disabled while the review is open.
-    source: apps/admin-console/src/components/administration.tsx:106
+    source: apps/admin-console/src/components/administration.tsx:121
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:180
       CANCEL:
         target: sessionsShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/realm-sessions.tsx:571
+        source: apps/admin-console/src/components/realm-sessions.tsx:558
 
   steppingUp:
     title: Run the sign-out through the step-up
@@ -289,42 +289,42 @@ states:
       The page posts realms.sessions.revokeAll, with the time in UTC when the admin gave one, to the console's step-up
       function, which files its approval; the admin approves it with a passkey on the approval page, and the sign-out
       starts once.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:160
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: signingOut
         say: 'the admin API answers 202 with the sign-out: the console loads the page again with ?revocation='
-        source: apps/admin-console/src/components/realm-sessions.tsx:443
+        source: apps/admin-console/src/components/realm-sessions.tsx:431
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the sign-out, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:186
 
   notMade:
     title: Say the realm was not signed out
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:180
       CANCEL:
         target: sessionsShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/realm-sessions.tsx:571
+        source: apps/admin-console/src/components/realm-sessions.tsx:558
 
   # The outcomes.
 
   signingOut:
     type: final
     title: Show the sign-out running, on the page loaded again
-    source: apps/admin-console/src/components/realm-sessions.tsx:607
+    source: apps/admin-console/src/components/realm-sessions.tsx:593
     response:
       body:
         outcome: >-
@@ -344,12 +344,12 @@ assertions:
   - id: never-signs-out-untyped
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'signingOut'] and not typed"
     say: "A realm's sign-out is reviewed, and run, only once the realm's name is typed"
-    source: apps/admin-console/src/components/realm-sessions.tsx:583
+    source: apps/admin-console/src/components/realm-sessions.tsx:569
   - id: a-wrong-time-is-never-every-session
     never: "state in ['confirming', 'reviewing', 'steppingUp', 'signingOut'] and since in ['halfTyped', 'future']"
     say: 'A time that is half typed or in the future never starts a sign-out'
-    source: apps/admin-console/src/components/realm-sessions.tsx:460
+    source: apps/admin-console/src/components/realm-sessions.tsx:448
   - id: only-the-live-tab-signs-out
     never: "state in ['confirming', 'reviewing', 'steppingUp', 'signingOut'] and tab == 'ended'"
     say: 'The ended sessions offer no sign-out of the realm'
-    source: apps/admin-console/src/components/realm-sessions.tsx:145
+    source: apps/admin-console/src/components/realm-sessions.tsx:138

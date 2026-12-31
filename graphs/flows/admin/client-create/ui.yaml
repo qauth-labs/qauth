@@ -47,7 +47,7 @@ nodes:
         wizardCreated,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:92
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:93
   backLink:
     type: action
     component: LinkButton
@@ -56,7 +56,7 @@ nodes:
     text: { key: ClientCreate.back }
     emits: NAVIGATE
     in: [wizardShown, advancedShown, advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:94
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:95
   heading:
     type: text
     component: Heading
@@ -75,7 +75,7 @@ nodes:
         wizardCreated,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:105
   body:
     type: text
     component: Text
@@ -93,7 +93,7 @@ nodes:
         wizardCreated,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:105
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:106
 
   # The wizard (flows/developer/add-app/ui.yaml).
   advancedLink:
@@ -177,7 +177,7 @@ nodes:
         revealing,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:322
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:323
   advancedBody:
     type: text
     component: Text
@@ -193,7 +193,7 @@ nodes:
         revealing,
         createUnread,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:324
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:325
   missingAlert:
     type: alert
     component: Alert
@@ -201,7 +201,7 @@ nodes:
     tone: danger
     text: { key: ClientCreate.missing }
     in: [advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:326
   failedAlert:
     type: alert
     component: Alert
@@ -210,7 +210,7 @@ nodes:
     text: { key: ClientCreate.unread }
     when: advancedForm
     in: [createUnread]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:328
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:330
   nameField:
     type: field
     component: TextField
@@ -369,7 +369,7 @@ nodes:
         createUnread,
       ]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:338
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:341
   wizardLink:
     type: action
     component: LinkButton
@@ -379,7 +379,7 @@ nodes:
     emits: WIZARD
     when: advancedForm
     in: [advancedShown, advancedRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:341
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:344
 
   # The review of the new client, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -388,13 +388,13 @@ nodes:
     role: heading
     text: { key: ClientCreate.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewNote:
     type: text
     component: Text
     text: { key: ClientCreate.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:72
   changesTable:
     type: list
     component: List
@@ -440,7 +440,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
   # The new client's secret, once.
   revealDialog:
@@ -449,14 +449,14 @@ nodes:
     role: dialog
     name: { labelledBy: revealTitle }
     in: [revealing]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:348
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:351
   revealTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ClientCreate.created }
     in: [revealing]
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:349
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:352
   revealWarning:
     type: alert
     component: Alert

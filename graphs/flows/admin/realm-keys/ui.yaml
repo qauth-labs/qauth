@@ -46,20 +46,20 @@ nodes:
     component: Page
     in: [keysShown]
     frame: never
-    source: apps/admin-console/src/components/realm-keys.tsx:119
+    source: apps/admin-console/src/components/realm-keys.tsx:120
   listHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmKeys.heading }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:132
+    source: apps/admin-console/src/components/realm-keys.tsx:133
   listBody:
     type: text
     component: Text
     text: { key: RealmKeys.body, params: { realm: realm } }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:133
+    source: apps/admin-console/src/components/realm-keys.tsx:134
   # One section per purpose; here the token-signing keys' stands for them.
   purposeHeading:
     type: text
@@ -67,13 +67,13 @@ nodes:
     role: heading
     text: { key: RealmKeys.purpose, params: { purpose: purpose } }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:285
+    source: apps/admin-console/src/components/realm-keys.tsx:286
   purposePublished:
     type: text
     component: Text
     text: { oneOf: [RealmKeys.published, RealmKeys.unpublished] }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:290
+    source: apps/admin-console/src/components/realm-keys.tsx:291
   purposeRotation:
     type: text
     component: Text
@@ -88,14 +88,14 @@ nodes:
           ],
       }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:309
+    source: apps/admin-console/src/components/realm-keys.tsx:310
   keyList:
     type: list
     component: List
     role: list
     name: { labelledBy: purposeHeading }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:313
+    source: apps/admin-console/src/components/realm-keys.tsx:314
   # A key's kid is the link to its page; under it its algorithm and state, and its dates.
   keyLink:
     type: action
@@ -105,14 +105,14 @@ nodes:
     text: { key: RealmKeys.kid, params: { kid: kid } }
     emits: OPEN_KEY
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:340
+    source: apps/admin-console/src/components/realm-keys.tsx:341
   keySummary:
     type: text
     component: Text
     text:
       { key: RealmKeys.summary, params: { algorithm: algorithm, state: state } }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:346
+    source: apps/admin-console/src/components/realm-keys.tsx:347
   # The JWKS preview: a native disclosure, which opens without the page's script.
   jwksHeading:
     type: text
@@ -120,13 +120,13 @@ nodes:
     role: heading
     text: { key: RealmKeys.jwksHeading }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:173
+    source: apps/admin-console/src/components/realm-keys.tsx:174
   jwksBody:
     type: text
     component: Text
     text: { key: RealmKeys.jwksBody, params: { count: count } }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:175
+    source: apps/admin-console/src/components/realm-keys.tsx:176
   jwksSummary:
     type: action
     component: Button
@@ -134,7 +134,7 @@ nodes:
     name: { key: RealmKeys.jwksShow }
     text: { key: RealmKeys.jwksShow }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:182
+    source: apps/admin-console/src/components/realm-keys.tsx:183
   # The hybrid-signing state and the rotation windows, read only.
   signingHeading:
     type: text
@@ -142,19 +142,19 @@ nodes:
     role: heading
     text: { key: RealmKeys.signingHeading }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:195
+    source: apps/admin-console/src/components/realm-keys.tsx:196
   signingBody:
     type: text
     component: Text
     text: { key: RealmKeys.signingBody }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:197
+    source: apps/admin-console/src/components/realm-keys.tsx:198
   signingList:
     type: list
     component: List
     name: { labelledBy: signingHeading }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:199
+    source: apps/admin-console/src/components/realm-keys.tsx:200
   # The KEK, rotated by a command on the host alone.
   kekHeading:
     type: text
@@ -162,19 +162,19 @@ nodes:
     role: heading
     text: { key: RealmKeys.kekHeading }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:253
+    source: apps/admin-console/src/components/realm-keys.tsx:254
   kekBody:
     type: text
     component: Text
     text: { key: RealmKeys.kekBody }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:255
+    source: apps/admin-console/src/components/realm-keys.tsx:256
   kekCommand:
     type: text
     component: Text
     text: { literal: 'auth-server:keys:rewrap' }
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:257
+    source: apps/admin-console/src/components/realm-keys.tsx:258
   kekGuide:
     type: action
     component: LinkButton
@@ -183,7 +183,7 @@ nodes:
     text: { key: RealmKeys.kekGuide }
     emits: NAVIGATE
     in: [keysShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:260
+    source: apps/admin-console/src/components/realm-keys.tsx:261
   # One link of the console's navigation, the other way out of the list.
   usersLink:
     type: action
@@ -210,7 +210,7 @@ nodes:
         keyNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/components/realm-keys.tsx:393
+    source: apps/admin-console/src/components/realm-keys.tsx:394
   backToKeys:
     type: action
     component: LinkButton
@@ -229,20 +229,20 @@ nodes:
         keyMoved,
         keyNotFound,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:405
+    source: apps/admin-console/src/components/realm-keys.tsx:406
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmKeys.notFoundHeading }
     in: [keyNotFound]
-    source: apps/admin-console/src/components/realm-keys.tsx:418
+    source: apps/admin-console/src/components/realm-keys.tsx:419
   notFoundBody:
     type: text
     component: Text
     text: { key: RealmKeys.notFoundBody, params: { realm: realm } }
     in: [keyNotFound]
-    source: apps/admin-console/src/components/realm-keys.tsx:419
+    source: apps/admin-console/src/components/realm-keys.tsx:420
   keyHeading:
     type: text
     component: Heading
@@ -258,7 +258,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:605
+    source: apps/admin-console/src/components/realm-keys.tsx:601
   # What the page says above the review: the key changed (412), the server holds no keys (503), or no version was given.
   movedAlert:
     type: alert
@@ -267,7 +267,7 @@ nodes:
     tone: warning
     text: { key: RealmKeys.moved }
     in: [keyMoved]
-    source: apps/admin-console/src/components/realm-keys.tsx:618
+    source: apps/admin-console/src/components/realm-keys.tsx:614
   reloadLink:
     type: action
     component: LinkButton
@@ -276,7 +276,7 @@ nodes:
     text: { key: RealmKeys.reload }
     emits: RELOAD
     in: [keyMoved]
-    source: apps/admin-console/src/components/realm-keys.tsx:619
+    source: apps/admin-console/src/components/realm-keys.tsx:615
   noSignerAlert:
     type: alert
     component: Alert
@@ -285,7 +285,7 @@ nodes:
     text: { key: RealmKeys.noSigner }
     when: 'noSignerSaid'
     in: [keyShown, confirming, steppingUp, notMade, signerMissing]
-    source: apps/admin-console/src/components/realm-keys.tsx:625
+    source: apps/admin-console/src/components/realm-keys.tsx:621
   staleAlert:
     type: alert
     component: Alert
@@ -294,7 +294,7 @@ nodes:
     text: { key: RealmKeys.stale }
     when: "version == 'none'"
     in: [keyShown]
-    source: apps/admin-console/src/components/realm-keys.tsx:629
+    source: apps/admin-console/src/components/realm-keys.tsx:625
   # The key's facts.
   detailsHeading:
     type: text
@@ -311,7 +311,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:693
+    source: apps/admin-console/src/components/realm-keys.tsx:687
   detailsList:
     type: list
     component: List
@@ -326,7 +326,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:697
+    source: apps/admin-console/src/components/realm-keys.tsx:691
   # The rotation before it is due, or why there is none.
   rotationHeading:
     type: text
@@ -343,7 +343,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:797
+    source: apps/admin-console/src/components/realm-keys.tsx:791
   rotationNotOffered:
     type: text
     component: Text
@@ -359,7 +359,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:805
+    source: apps/admin-console/src/components/realm-keys.tsx:799
   rotationWaits:
     type: text
     component: Text
@@ -375,7 +375,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:809
+    source: apps/admin-console/src/components/realm-keys.tsx:803
   rotationEffect:
     type: text
     component: Text
@@ -391,7 +391,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:812
+    source: apps/admin-console/src/components/realm-keys.tsx:806
   rotateButton:
     type: action
     component: Button
@@ -413,7 +413,7 @@ nodes:
       ]
     disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/realm-keys.tsx:820
+    source: apps/admin-console/src/components/realm-keys.tsx:814
   # The emergency retirement: what it ends now, then its button; or why the key has none.
   retireHeading:
     type: text
@@ -430,7 +430,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:849
+    source: apps/admin-console/src/components/realm-keys.tsx:843
   retireNotOffered:
     type: text
     component: Text
@@ -446,7 +446,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:854
+    source: apps/admin-console/src/components/realm-keys.tsx:848
   retireEffect:
     type: text
     component: Text
@@ -462,7 +462,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:859
+    source: apps/admin-console/src/components/realm-keys.tsx:853
   impactList:
     type: list
     component: List
@@ -478,7 +478,7 @@ nodes:
         signerMissing,
         keyMoved,
       ]
-    source: apps/admin-console/src/components/realm-keys.tsx:861
+    source: apps/admin-console/src/components/realm-keys.tsx:855
   retireButton:
     type: action
     component: Button
@@ -491,7 +491,7 @@ nodes:
     when: "key in ['activeToken', 'otherToken']"
     in: [keyShown, confirming]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/realm-keys.tsx:903
+    source: apps/admin-console/src/components/realm-keys.tsx:897
   # The same button while a review is open, or once the key moved: apart from it, as the dialog gives the focus back to
   # the button after Cancel and Escape, and to the review after a confirm.
   retireButtonOff:
@@ -506,7 +506,7 @@ nodes:
     when: "key in ['activeToken', 'otherToken']"
     in: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
     disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
-    source: apps/admin-console/src/components/realm-keys.tsx:903
+    source: apps/admin-console/src/components/realm-keys.tsx:897
   # The typed confirmation.
   confirmDialog:
     type: page
@@ -522,19 +522,19 @@ nodes:
     role: heading
     text: { key: RealmKeys.confirmTitle, params: { realm: realm } }
     in: [confirming]
-    source: apps/admin-console/src/components/realm-keys.tsx:654
+    source: apps/admin-console/src/components/realm-keys.tsx:648
   confirmKey:
     type: text
     component: Text
     text: { key: RealmKeys.confirmKey, params: { kid: kid } }
     in: [confirming]
-    source: apps/admin-console/src/components/realm-keys.tsx:663
+    source: apps/admin-console/src/components/realm-keys.tsx:657
   confirmEffect:
     type: text
     component: Text
     text: { key: RealmKeys.retireEffect }
     in: [confirming]
-    source: apps/admin-console/src/components/realm-keys.tsx:665
+    source: apps/admin-console/src/components/realm-keys.tsx:659
   phraseField:
     type: field
     component: TextField
@@ -573,13 +573,13 @@ nodes:
     role: heading
     text: { oneOf: [RealmKeys.reviewRotation, RealmKeys.reviewRetirement] }
     in: [reviewing, steppingUp, notMade, signerMissing]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewNote:
     type: text
     component: Text
     text: { oneOf: [RealmKeys.rotateEffect, RealmKeys.retireEffect] }
     in: [reviewing, steppingUp, notMade, signerMissing]
-    source: apps/admin-console/src/components/realm-keys.tsx:641
+    source: apps/admin-console/src/components/realm-keys.tsx:636
   changesTable:
     type: list
     component: List
@@ -626,7 +626,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

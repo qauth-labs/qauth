@@ -81,7 +81,7 @@ nodes:
       - withdrawn
       - approvals_page.refused
       - approvals_page.failed
-    source: apps/admin-console/src/components/administration.tsx:511
+    source: apps/admin-console/src/components/administration.tsx:565
   body:
     type: text
     component: Text
@@ -102,7 +102,7 @@ nodes:
     tone: info
     text: { key: Approvals.refused }
     in: [approvals_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:204
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -111,7 +111,7 @@ nodes:
     tone: danger
     text: { oneOf: [Approvals.failedWithTrace, Approvals.failed] }
     in: [approvals_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:207
 
   # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
   approversWarning:
@@ -201,7 +201,7 @@ nodes:
     role: heading
     text: { key: Approvals.cancelReview }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewBody:
     type: text
     component: Text
@@ -249,7 +249,7 @@ nodes:
           [Approvals.refusedChange, Approvals.signInAgain, Approvals.signedOut],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
   # The list of the tab.
   listHeading:

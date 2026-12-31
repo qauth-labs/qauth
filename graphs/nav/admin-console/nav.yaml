@@ -139,21 +139,21 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:106
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
   # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes.
   userCredentials:
     route: /users/{userId}?tab=credentials
     title: Nav.userCredentials
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:513
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:507
   # The Required actions tab of an account's page (#700): what its next sign-in asks of the person, and their changes.
   userRequiredActions:
     route: /users/{userId}?tab=required-actions
     title: Nav.userRequiredActions
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:464
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:458
   # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
   # changes.
   userRoles:
@@ -161,13 +161,13 @@ pages:
     title: Nav.userRoles
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:438
   userGroups:
     route: /users/{userId}?tab=groups
     title: Nav.userGroups
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:454
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:448
   # The Sessions, Consents and Linked accounts tabs of an account's page (#699): its live sessions, the apps it
   # consented to and its upstream and wallet accounts, and their changes.
   userSessions:
@@ -175,19 +175,19 @@ pages:
     title: Nav.userSessions
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:478
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:472
   userConsents:
     route: /users/{userId}?tab=consents
     title: Nav.userConsents
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:493
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:487
   userLinkedAccounts:
     route: /users/{userId}?tab=linked-accounts
     title: Nav.userLinkedAccounts
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:505
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:499
   # The realm's roles and flat groups (#683), and the page of each.
   roles:
     route: /roles
@@ -200,7 +200,7 @@ pages:
     title: Nav.role
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:58
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:59
   groups:
     route: /groups
     title: Nav.groups
@@ -212,7 +212,7 @@ pages:
     title: Nav.group
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:90
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:91
   # The realm's sessions, live and ended, and the sign-out of the whole realm (#1510).
   realmSessions:
     route: /sessions
@@ -232,50 +232,50 @@ pages:
     title: Nav.clientNew
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:69
   client:
     route: /clients/{clientId}
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:109
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:110
   clientAccess:
     route: /clients/{clientId}?tab=access
     title: Nav.clientAccess
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:496
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:497
   clientCredentials:
     route: /clients/{clientId}?tab=credentials
     title: Nav.clientCredentials
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:504
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:505
   clientSessions:
     route: /clients/{clientId}?tab=sessions
     title: Nav.clientSessions
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:515
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:516
   clientRoles:
     route: /clients/{clientId}?tab=roles
     title: Nav.clientRoles
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:527
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:528
   # The Mappers tab (#704).
   clientMappers:
     route: /clients/{clientId}?tab=mappers
     title: Nav.clientMappers
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:539
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:540
   clientDanger:
     route: /clients/{clientId}?tab=danger
     title: Nav.clientDanger
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:552
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:553
   # The realm's scope catalog (#702), and the page of each scope, with its Mappers tab (#704).
   scopes:
     route: /scopes
@@ -288,13 +288,13 @@ pages:
     title: Nav.scope
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:71
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:72
   scopeMappers:
     route: /scopes/{scopeId}?tab=mappers
     title: Nav.scopeMappers
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:458
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:453
   # The realm's resource servers, with the queue of the ones waiting for an admin (#705), and the page of each.
   resourceServers:
     route: /resource-servers
@@ -307,14 +307,14 @@ pages:
     title: Nav.resourceServer
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:74
   # The realm's identity providers (#714), a new one, and the page of each, with its Mappers tab.
   identityProviders:
     route: /identity-providers
     title: Nav.identityProviders
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:57
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:58
   identityProviderNew:
     route: /identity-providers/new
     title: Nav.identityProviderNew
@@ -326,13 +326,13 @@ pages:
     title: Nav.identityProvider
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:84
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:85
   identityProviderMappers:
     route: /identity-providers/{provider}?tab=mappers
     title: Nav.identityProviderMappers
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:218
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:219
   # The realm's user events and admin events (#706).
   userEvents:
     route: /user-events
@@ -364,13 +364,13 @@ pages:
     title: Nav.webhook
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:80
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:81
   webhookDeliveries:
     route: /webhooks/{subscriptionId}?tab=deliveries
     title: Nav.webhookDeliveries
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:205
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:206
   # The realm search and the token inspector (#607).
   search:
     route: /search
@@ -551,7 +551,7 @@ pages:
     frame: shell
     opensFor: operatorAdmin
     refusal: the page says that only an admin of the operator realm manages realms, and shows nothing of the realm
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:75
   serviceAccounts:
     route: /service-accounts
     title: Nav.serviceAccounts
@@ -1060,7 +1060,7 @@ entries:
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
   # The tabs of an account's page.
   - from:
       [
@@ -1075,7 +1075,7 @@ entries:
     to: userCredentials
     how: link
     label: Nav.credentialsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         userCredentials,
@@ -1089,7 +1089,7 @@ entries:
     to: user
     how: link
     label: Nav.overviewTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         user,
@@ -1103,7 +1103,7 @@ entries:
     to: userRoles
     how: link
     label: Nav.rolesTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         user,
@@ -1117,7 +1117,7 @@ entries:
     to: userGroups
     how: link
     label: Nav.groupsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         user,
@@ -1130,7 +1130,7 @@ entries:
     to: userSessions
     how: link
     label: Nav.sessionsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         user,
@@ -1144,7 +1144,7 @@ entries:
     to: userConsents
     how: link
     label: Nav.consentsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         user,
@@ -1158,7 +1158,7 @@ entries:
     to: userLinkedAccounts
     how: link
     label: Nav.linkedAccountsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   - from:
       [
         user,
@@ -1172,7 +1172,7 @@ entries:
     to: userRequiredActions
     how: link
     label: Nav.requiredActionsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
   # The Linked accounts tab sends the admin to the Credentials tab to unlink one.
   - from: userLinkedAccounts
     to: userCredentials
@@ -1185,13 +1185,13 @@ entries:
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:350
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:341
   - from: group
     to: role
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:469
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:464
   - from: userRoles
     to: role
     how: link
@@ -1202,20 +1202,20 @@ entries:
     to: roles
     how: link
     label: Nav.backToRoles
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:86
   # A realm role's holders: the users list, filtered by the role (?role=<id>).
   - from: role
     to: users
     how: link
     label: Nav.roleHolders
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:309
   # A group's page: each group of the list and each group an account belongs to open it.
   - from: groups
     to: group
     how: link
     label: Nav.openGroup
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups.tsx:246
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:238
   - from: userGroups
     to: group
     how: link
@@ -1226,7 +1226,7 @@ entries:
     to: groups
     how: link
     label: Nav.backToGroups
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:118
   # The realm sessions page (#1510): a session's person opens their account on its Sessions tab, and a sign-out that a
   # key's retirement started links the key.
   - from: realmSessions
@@ -1234,13 +1234,13 @@ entries:
     how: link
     label: Nav.openSessionAccount
     data: true
-    source: apps/admin-console/src/components/realm-sessions.tsx:223
+    source: apps/admin-console/src/components/realm-sessions.tsx:216
   - from: realmSessions
     to: key
     how: link
     label: Nav.openKey
     data: true
-    source: apps/admin-console/src/components/realm-sessions.tsx:680
+    source: apps/admin-console/src/components/realm-sessions.tsx:666
   # A key's page (#1510): each key of the keys page opens it. After an emergency retirement it links to the sign-out of
   # the sessions the key served, on the realm sessions page.
   - from: keys
@@ -1248,23 +1248,23 @@ entries:
     how: link
     label: Nav.openKey
     data: true
-    source: apps/admin-console/src/components/realm-keys.tsx:340
+    source: apps/admin-console/src/components/realm-keys.tsx:341
   - from: key
     to: keys
     how: link
     label: Nav.backToKeys
-    source: apps/admin-console/src/components/realm-keys.tsx:405
+    source: apps/admin-console/src/components/realm-keys.tsx:406
   - from: key
     to: realmSessions
     how: link
     label: Nav.keySignOut
     data: true
-    source: apps/admin-console/src/components/realm-keys.tsx:935
+    source: apps/admin-console/src/components/realm-keys.tsx:929
   - from: keys
     to: keysGuide
     how: link
     label: Nav.keysGuide
-    source: apps/admin-console/src/components/realm-keys.tsx:260
+    source: apps/admin-console/src/components/realm-keys.tsx:261
   # A client's page: each client of the list opens it, and the new-client page adds one.
   - from: clients
     to: client
@@ -1281,7 +1281,7 @@ entries:
     to: clients
     how: link
     label: Nav.backToClients
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:94
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:95
   # The wizard's last step opens the new client's page (?done=created).
   - from: clientNew
     to: client
@@ -1302,7 +1302,7 @@ entries:
     to: clients
     how: link
     label: Nav.backToClients
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:136
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:137
   # The tabs of a client's page.
   - from:
       [
@@ -1316,7 +1316,7 @@ entries:
     to: client
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   - from:
       [
         client,
@@ -1329,7 +1329,7 @@ entries:
     to: clientAccess
     how: link
     label: Nav.accessTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   - from:
       [
         client,
@@ -1342,7 +1342,7 @@ entries:
     to: clientCredentials
     how: link
     label: Nav.clientCredentialsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   - from:
       [
         client,
@@ -1355,7 +1355,7 @@ entries:
     to: clientSessions
     how: link
     label: Nav.clientSessionsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   - from:
       [
         client,
@@ -1368,7 +1368,7 @@ entries:
     to: clientRoles
     how: link
     label: Nav.clientRolesTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   - from:
       [
         client,
@@ -1381,7 +1381,7 @@ entries:
     to: clientMappers
     how: link
     label: Nav.mappersTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   - from:
       [
         client,
@@ -1394,37 +1394,37 @@ entries:
     to: clientDanger
     how: link
     label: Nav.dangerTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:444
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:445
   # A client role's page: each role of a client's Roles tab opens it.
   - from: clientRoles
     to: role
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:972
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:973
   # A scope's page: each scope of the catalog opens it.
   - from: scopes
     to: scope
     how: link
     label: Nav.openScope
     data: true
-    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:234
+    source: apps/admin-console/src/routes/_signed-in/scopes.tsx:225
   - from: [scope, scopeMappers]
     to: scopes
     how: link
     label: Nav.backToScopes
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:98
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:99
   # The tabs of a scope's page (#704).
   - from: scopeMappers
     to: scope
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:397
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:392
   - from: scope
     to: scopeMappers
     how: link
     label: Nav.mappersTab
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:397
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:392
   # A realm's page: each realm of the list opens it, and so does each realm of a pair (#1505). Creating a realm ends on
   # the new realm's page.
   - from: realms
@@ -1447,18 +1447,18 @@ entries:
     to: realms
     how: link
     label: Nav.backToRealms
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:101
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:102
   - from: realm
     to: realm
     how: link
     label: Nav.otherRealmOfPair
     data: true
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:527
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:522
   - from: realm
     to: start
     how: link
     label: Nav.manageRealm
-    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:407
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:402
   # In simple mode, the guide of the operator-realm split, which comes before a second realm.
   - from: [realms, realmNew]
     to: splitGuide
@@ -1477,7 +1477,7 @@ entries:
     to: resourceServers
     how: link
     label: Nav.backToResourceServers
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:102
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:103
   # The list says whether the realm asks an admin to approve a developer's new resource server, and links the setting.
   - from: resourceServers
     to: settingsResourceServers
@@ -1496,13 +1496,13 @@ entries:
     to: identityProviderNew
     how: link
     label: Nav.addIdentityProvider
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:121
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:122
   - from: identityProviders
     to: identityProvider
     how: link
     label: Nav.openIdentityProvider
     data: true
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:265
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:266
   - from: [identityProviderNew, identityProvider, identityProviderMappers]
     to: identityProviders
     how: link
@@ -1512,7 +1512,7 @@ entries:
     to: identityProvidersReference
     how: link
     label: Nav.identityProvidersReference
-    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:126
+    source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:127
   - from: [identityProviderNew, identityProvider, identityProviderMappers]
     to: identityProvidersReference
     how: link
@@ -1523,12 +1523,12 @@ entries:
     to: identityProvider
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:190
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:191
   - from: identityProvider
     to: identityProviderMappers
     how: link
     label: Nav.mappersTab
-    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:190
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:191
   # The webhook list (#1509): a new webhook, and each webhook's page, from its destination.
   - from: webhooks
     to: webhookNew
@@ -1545,7 +1545,7 @@ entries:
     to: webhooks
     how: link
     label: Nav.backToWebhooks
-    source: apps/admin-console/src/components/webhooks.tsx:81
+    source: apps/admin-console/src/components/webhooks.tsx:82
   - from: webhooks
     to: webhooksReference
     how: link
@@ -1555,23 +1555,23 @@ entries:
     to: webhooksReference
     how: link
     label: Nav.webhooksReference
-    source: apps/admin-console/src/components/webhooks.tsx:84
+    source: apps/admin-console/src/components/webhooks.tsx:85
   # The tabs of a webhook's page, and the link to its deliveries under its settings.
   - from: webhookDeliveries
     to: webhook
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:185
   - from: webhook
     to: webhookDeliveries
     how: link
     label: Nav.deliveriesTab
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:185
   - from: webhook
     to: webhookDeliveries
     how: link
     label: Nav.openDeliveries
-    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:592
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:593
   # In the empty state of an event viewer whose realm holds no event of its category yet: every event type QAuth records.
   - from: [userEvents, adminEvents]
     to: eventsReference
@@ -1584,7 +1584,7 @@ entries:
     how: link
     label: Nav.openMember
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:614
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:609
   - from: twoAdmin
     to: twoAdmin
     how: picker

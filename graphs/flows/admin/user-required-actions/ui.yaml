@@ -64,14 +64,14 @@ nodes:
         actionCleared,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:131
   groupPage:
     type: page
     component: Page
     when: onGroup
     in: [groupShown, confirming, reviewing, sending, notMade, jobStarted]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:114
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:115
   # The ways back.
   backLink:
     type: action
@@ -91,7 +91,7 @@ nodes:
         actionOwed,
         actionCleared,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:134
   groupBackLink:
     type: action
     component: LinkButton
@@ -101,7 +101,7 @@ nodes:
     emits: NAVIGATE
     when: onGroup
     in: [groupShown, reviewing, sending, notMade, jobStarted]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:117
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:118
   # The tab: a link that loads the page again, marked aria-current="page".
   tabRequiredActions:
     type: action
@@ -121,7 +121,7 @@ nodes:
         actionOwed,
         actionCleared,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -138,7 +138,7 @@ nodes:
           ],
       }
     in: [actionRequired, actionOwed, actionCleared]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
   groupDoneNotice:
     type: status
     component: Status
@@ -146,7 +146,7 @@ nodes:
     tone: success
     text: { key: RequiredActions.doneJobStarted }
     in: [jobStarted]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:358
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:355
 
   # The account's tab. Its changes are disabled while a review is open.
   tabHeading:
@@ -481,7 +481,7 @@ nodes:
           ],
       }
     in: [reviewing, sending, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewNote:
     type: text
     component: Text
@@ -498,7 +498,7 @@ nodes:
           ],
       }
     in: [reviewing, sending, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:424
   changesTable:
     type: list
     component: List
@@ -536,7 +536,7 @@ nodes:
     tone: warning
     text: { oneOf: [RequiredActions.refusedChange, RequiredActions.signedOut] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

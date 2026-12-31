@@ -59,7 +59,7 @@ nodes:
         noSecret,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:463
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -68,7 +68,7 @@ nodes:
     tone: success
     text: { oneOf: [ClientSecrets.doneAdded, ClientSecrets.doneRetired] }
     in: [secretAdded, secretRetired]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1232
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1233
   # The client changed since the page loaded: a change was refused (412).
   movedNotice:
     type: alert
@@ -78,7 +78,7 @@ nodes:
     text: { key: ClientSecrets.moved }
     when: wasMoved
     in: [steppingUp, notMade, secretsMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:344
   reloadLink:
     type: action
     component: LinkButton
@@ -88,7 +88,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [notMade, secretsMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
   secretsHeading:
     type: text
     component: Heading
@@ -108,13 +108,13 @@ nodes:
         addUnread,
         noSecret,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:623
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:624
   noSecretText:
     type: text
     component: Text
     text: { key: ClientSecrets.none }
     in: [noSecret]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:627
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:628
   intro:
     type: text
     component: Text
@@ -278,13 +278,13 @@ nodes:
     role: heading
     text: { oneOf: [ClientSecrets.addReview, ClientSecrets.retireReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewNote:
     type: text
     component: Text
     text: { oneOf: [ClientSecrets.addEffect, ClientSecrets.retireEffect] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:72
   changesTable:
     type: list
     component: List
@@ -330,7 +330,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
   # The new secret, once (libs/ui/src/interactive/secret-reveal.tsx).
   revealDialog:

@@ -176,7 +176,7 @@ states:
       - guard: onAccount
         target: tabShown
         say: 'the account page is opened with ?tab=required-actions'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:464
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:458
       - target: groupShown
         say: "the group's page is opened, with ?job= or without"
         source: apps/admin-console/src/server/roles-groups.ts:560
@@ -206,7 +206,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:385
 
   groupShown:
     title: Show the group's page, with its job
@@ -230,7 +230,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the page, by Back to the groups or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:117
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:118
 
   confirming:
     title: Ask the admin to confirm the change
@@ -264,22 +264,22 @@ states:
       tightening for an action required and loosening for one cleared; or the action required of every member, with
       how many members the group has when the page read them all. Each is a write, so no step-up is asked for. The
       page's other changes are disabled while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:421
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:416
     on:
       SAVE:
         target: sending
         say: 'the admin presses Save changes: no step-up dialog opens, and the change runs at once'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:180
       CANCEL:
         - guard: onAccount
           target: tabShown
           effect: [drop]
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
         - target: groupShown
           effect: [drop]
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:373
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:369
 
   sending:
     title: Run the write through the step-up function
@@ -287,61 +287,61 @@ states:
       The page posts the operation to the console's step-up function, which sends it to the admin API as the admin. A
       write files no approval: the action is required or cleared, or the job is started (or the one that runs for the
       same group and action is answered), in the call.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:160
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: "adding and answer == 'changed'"
           target: actionRequired
           say: 'the action was required: the console loads the tab again with ?done=required-action-added'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
         - guard: adding
           target: actionOwed
           say: >-
             the admin API answered changed false: the console loads the tab again with ?done=required-action-owed
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:251
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:247
         - guard: clearing
           target: actionCleared
           say: 'the action was cleared: the console loads the tab again with ?done=required-action-cleared'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:250
         - target: jobStarted
           say: "the job was started: the console loads the group's page on it with ?job= and ?done=job-started"
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:196
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:193
       FAIL.notRun:
         target: notMade
         say: >-
           the admin API refuses it, such as for an admin's account (409), an action the person reported (409), or
           one no longer owed (404); it fails, or its answer cannot be read; or the session ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:186
 
   notMade:
     title: Say the write was not made
     description: >-
       Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
       ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
     on:
       SAVE:
         target: sending
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:180
       CANCEL:
         - guard: onAccount
           target: tabShown
           effect: [drop]
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:420
         - target: groupShown
           effect: [drop]
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:373
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:369
 
   # The outcomes.
 
   actionRequired:
     type: final
     title: Say the action was required, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:670
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:664
     response:
       body:
         outcome: >-
@@ -351,7 +351,7 @@ states:
   actionOwed:
     type: final
     title: Say the account owed the action already, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:676
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:670
     response:
       body:
         outcome: >-
@@ -361,7 +361,7 @@ states:
   actionCleared:
     type: final
     title: Say the action was cleared, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:682
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:676
     response:
       body:
         outcome: >-
@@ -371,7 +371,7 @@ states:
   jobStarted:
     type: final
     title: Show the job that was started, on the group's page loaded again
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:793
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:788
     response:
       body:
         outcome: >-

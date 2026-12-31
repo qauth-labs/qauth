@@ -44,20 +44,20 @@ nodes:
     component: Page
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
     frame: never
-    source: apps/admin-console/src/components/realm-sessions.tsx:66
+    source: apps/admin-console/src/components/realm-sessions.tsx:59
   heading:
     type: text
     component: Heading
     role: heading
     text: { key: RealmSessions.heading }
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:82
+    source: apps/admin-console/src/components/realm-sessions.tsx:75
   body:
     type: text
     component: Text
     text: { key: RealmSessions.body, params: { realm: realm } }
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:83
+    source: apps/admin-console/src/components/realm-sessions.tsx:76
   # How far the sign-out the address names is, as the page read it once.
   progressHeading:
     type: text
@@ -66,14 +66,14 @@ nodes:
     text: { key: RealmSessions.progressHeading }
     when: "signOut != 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:627
+    source: apps/admin-console/src/components/realm-sessions.tsx:613
   progressUnknown:
     type: text
     component: Text
     text: { key: RealmSessions.progressNotFound }
     when: "signOut == 'unknown'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:630
+    source: apps/admin-console/src/components/realm-sessions.tsx:616
   progressBody:
     type: text
     component: Text
@@ -83,7 +83,7 @@ nodes:
       }
     when: "signOut in ['running', 'completed']"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:640
+    source: apps/admin-console/src/components/realm-sessions.tsx:626
   progressBar:
     type: status
     component: Status
@@ -91,7 +91,7 @@ nodes:
     name: { key: RealmSessions.progressBar }
     when: "signOut == 'running'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:644
+    source: apps/admin-console/src/components/realm-sessions.tsx:630
   # Its state, what it covers, the sessions it covered and ended, the refresh tokens, who asked for it, and its times.
   progressList:
     type: list
@@ -99,7 +99,7 @@ nodes:
     name: { labelledBy: progressHeading }
     when: "signOut in ['running', 'completed']"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:651
+    source: apps/admin-console/src/components/realm-sessions.tsx:637
   retiredKeyLink:
     type: action
     component: LinkButton
@@ -109,7 +109,7 @@ nodes:
     emits: OPEN_KEY
     when: "signOut in ['running', 'completed'] and startedBy == 'keyRetirement'"
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:680
+    source: apps/admin-console/src/components/realm-sessions.tsx:666
   readAgainLink:
     type: action
     component: LinkButton
@@ -119,7 +119,7 @@ nodes:
     emits: READ_AGAIN
     when: "signOut == 'running'"
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:729
+    source: apps/admin-console/src/components/realm-sessions.tsx:715
   seeEndedLink:
     type: action
     component: LinkButton
@@ -129,7 +129,7 @@ nodes:
     emits: SHOW_ENDED
     when: "signOut == 'completed'"
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:738
+    source: apps/admin-console/src/components/realm-sessions.tsx:724
   # The tabs: links that load the page again, the one shown marked aria-current="page".
   tabLive:
     type: action
@@ -139,7 +139,7 @@ nodes:
     text: { key: RealmSessions.tabLive }
     emits: SHOW_LIVE
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:137
+    source: apps/admin-console/src/components/realm-sessions.tsx:130
   tabEnded:
     type: action
     component: LinkButton
@@ -148,7 +148,7 @@ nodes:
     text: { key: RealmSessions.tabEnded }
     emits: SHOW_ENDED
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:138
+    source: apps/admin-console/src/components/realm-sessions.tsx:131
   # The tab's sessions.
   listHeading:
     type: text
@@ -156,13 +156,13 @@ nodes:
     role: heading
     text: { oneOf: [RealmSessions.liveHeading, RealmSessions.endedHeading] }
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:164
+    source: apps/admin-console/src/components/realm-sessions.tsx:157
   listBody:
     type: text
     component: Text
     text: { oneOf: [RealmSessions.liveBody, RealmSessions.endedBody] }
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:169
+    source: apps/admin-console/src/components/realm-sessions.tsx:162
   listEmpty:
     type: text
     component: Text
@@ -177,7 +177,7 @@ nodes:
       }
     when: "sessions == 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:175
+    source: apps/admin-console/src/components/realm-sessions.tsx:168
   sessionList:
     type: list
     component: List
@@ -185,7 +185,7 @@ nodes:
     name: { labelledBy: listHeading }
     when: "sessions != 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:181
+    source: apps/admin-console/src/components/realm-sessions.tsx:174
   # A session is drawn once per row; here one row stands for them.
   userLink:
     type: action
@@ -196,7 +196,7 @@ nodes:
     emits: OPEN_USER
     when: "sessions != 'none'"
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:223
+    source: apps/admin-console/src/components/realm-sessions.tsx:216
   endedAt:
     type: text
     component: Text
@@ -204,7 +204,7 @@ nodes:
       { key: RealmSessions.endedAt, params: { time: time, reason: endReason } }
     when: "tab == 'ended' and sessions != 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:306
+    source: apps/admin-console/src/components/realm-sessions.tsx:299
   # Either no app of the session has a back-channel logout address, or each one's delivery is listed.
   noDelivery:
     type: text
@@ -212,7 +212,7 @@ nodes:
     text: { key: RealmSessions.deliveryNone }
     when: "tab == 'ended' and sessions != 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:313
+    source: apps/admin-console/src/components/realm-sessions.tsx:306
   delivery:
     type: text
     component: Text
@@ -228,7 +228,7 @@ nodes:
       }
     when: "tab == 'ended' and sessions != 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:396
+    source: apps/admin-console/src/components/realm-sessions.tsx:389
   nextPageLink:
     type: action
     component: LinkButton
@@ -238,7 +238,7 @@ nodes:
     emits: NEXT_PAGE
     when: "sessions == 'more'"
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:197
+    source: apps/admin-console/src/components/realm-sessions.tsx:190
   # The realm's sign-out, on the Live tab alone.
   signOutHeading:
     type: text
@@ -247,21 +247,21 @@ nodes:
     text: { key: RealmSessions.signOutHeading }
     when: "tab == 'live'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:522
+    source: apps/admin-console/src/components/realm-sessions.tsx:510
   signOutBody:
     type: text
     component: Text
     text: { key: RealmSessions.signOutBody }
     when: "tab == 'live'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:524
+    source: apps/admin-console/src/components/realm-sessions.tsx:512
   ownRealmNote:
     type: text
     component: Text
     text: { key: RealmSessions.ownRealm }
     when: "tab == 'live' and realm == 'own'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:525
+    source: apps/admin-console/src/components/realm-sessions.tsx:513
   # A datetime-local input, to which WAI-ARIA gives no role.
   sinceField:
     type: field
@@ -273,14 +273,14 @@ nodes:
     when: "tab == 'live'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:535
+    source: apps/admin-console/src/components/realm-sessions.tsx:523
   sinceHelp:
     type: text
     component: Text
     text: { key: RealmSessions.sinceHelp }
     when: "tab == 'live' and problem == 'none'"
     in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:553
+    source: apps/admin-console/src/components/realm-sessions.tsx:541
   # The refusal takes the place of the help the field is described by, and the field takes the focus.
   sinceProblem:
     type: text
@@ -288,7 +288,7 @@ nodes:
     text: { oneOf: [RealmSessions.sinceInvalid, RealmSessions.sinceFuture] }
     when: "tab == 'live' and problem != 'none'"
     in: [sessionsShown]
-    source: apps/admin-console/src/components/realm-sessions.tsx:555
+    source: apps/admin-console/src/components/realm-sessions.tsx:543
   signOutButton:
     type: action
     component: Button
@@ -300,7 +300,7 @@ nodes:
     emits: SUBMIT
     when: "tab == 'live'"
     in: [sessionsShown, confirming]
-    source: apps/admin-console/src/components/realm-sessions.tsx:561
+    source: apps/admin-console/src/components/realm-sessions.tsx:549
   # The same button while a review is open: apart from it, as the dialog gives the focus back to the button after Cancel
   # and Escape, and to the review after a confirm.
   signOutButtonOff:
@@ -315,7 +315,7 @@ nodes:
     when: "tab == 'live'"
     in: [reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:561
+    source: apps/admin-console/src/components/realm-sessions.tsx:549
   # The typed confirmation.
   confirmDialog:
     type: page
@@ -331,19 +331,19 @@ nodes:
     role: heading
     text: { key: RealmSessions.confirmTitle, params: { realm: realm } }
     in: [confirming]
-    source: apps/admin-console/src/components/realm-sessions.tsx:580
+    source: apps/admin-console/src/components/realm-sessions.tsx:566
   confirmScope:
     type: text
     component: Text
     text: { oneOf: [RealmSessions.confirmEvery, RealmSessions.confirmSince] }
     in: [confirming]
-    source: apps/admin-console/src/components/realm-sessions.tsx:590
+    source: apps/admin-console/src/components/realm-sessions.tsx:576
   confirmEffect:
     type: text
     component: Text
     text: { key: RealmSessions.effect }
     in: [confirming]
-    source: apps/admin-console/src/components/realm-sessions.tsx:595
+    source: apps/admin-console/src/components/realm-sessions.tsx:581
   phraseField:
     type: field
     component: TextField
@@ -382,13 +382,13 @@ nodes:
     role: heading
     text: { key: RealmSessions.review }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:173
   reviewNote:
     type: text
     component: Text
     text: { key: RealmSessions.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/realm-sessions.tsx:574
+    source: apps/admin-console/src/components/realm-sessions.tsx:561
   changesTable:
     type: list
     component: List
@@ -435,7 +435,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:186
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
