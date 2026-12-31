@@ -1328,8 +1328,8 @@ jobs:
       - name: The images' user cannot change their programs
         run: |
           set -euo pipefail
-          for image in "$IMAGE" "$MIGRATION_IMAGE"; do
-            docker run --rm -i --entrypoint node "$image" --input-type=module - < scripts/image-app-files.mjs
+          for built in "$IMAGE" "$MIGRATION_IMAGE"; do
+            docker run --rm -i --entrypoint node "$built" --input-type=module - < scripts/image-app-files.mjs
           done
 
       # Each way the docs start docker-compose.yml, and the services that then
