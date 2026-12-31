@@ -71,12 +71,23 @@ It reads `clients.list` and changes nothing
 - the **agent clients without a mode**, those that registered themselves among
   them;
 - under each client, on a line marked `!`, what turning the switch on would
-  stop. No such rule is in this release yet: each part of the tree that needs
-  one brings it.
+  stop. Each part of the tree that needs such a rule brings it. This release has
+  one:
+
+| Line                      | What it means                                                                                                           | What to do                                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | Add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them. |
+
+It does not see an agent that is registered for some scopes and exchanges tokens
+with others: before you turn the switch on, compare each agent's `scopes` with
+what it delegates.
 
 **Leave the switch off until a release says that the tree is built.** Turned on
-now, it protects nothing, and a later release's rules would stop a client
-without the warning that a boot gives while the switch is off.
+now, it does one thing: a token exchange gives an agent only scopes it is
+registered for
+([Agent Authorization](/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)).
+A later release's rules would then stop a client without the warning that a boot
+gives while the switch is off.
 
 With `--exit-code` it exits 4 while a client has a line marked `!`. While the
 switch is off and there is such a client, each boot of a server that serves the

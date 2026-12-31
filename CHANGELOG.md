@@ -10,17 +10,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`AUTHORITY_TREE_ENABLED`, the switch of the Authority Tree** ([#1660],
-  ADR-014). It is off by default, and nothing is behind it yet: a test holds the
+  ADR-014). It is off by default, and then nothing changes: a test holds the
   answers of the token and introspection endpoints to a recording made before
   any of the tree was built. It needs `DPOP_ENABLED=true`; without it the server
   refuses to start. Every node of a deployment sets the same value.
 - **`qauth realm check-authority-tree` lists the agent clients of a realm**
   ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
-  agent clients without one. The parts of the tree still to come add what
-  turning the switch on would stop. Then `--exit-code` exits 4 while there is
-  such a client, and a boot with the switch off logs how many there are.
+  agent clients without one. It marks what turning the switch on would stop: so
+  far, an agent that may exchange tokens and is registered for no scope
+  ([#753]). `--exit-code` exits 4 while there is such a client, and a boot with
+  the switch off logs how many there are.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   shows it.
+- **With the Authority Tree on, an agent delegates only scopes it is registered
+  for** ([#753], ADR-014 §4(d)). A token exchange takes the scopes of the subject
+  token, also those that the agent is not registered for. With the switch on, one
+  such scope refuses the exchange with `invalid_scope`, and none is dropped: the
+  agent sends `scope` when it wants less than the subject token holds. A scope
+  that a registered resource defines counts by that resource's rule. With the
+  switch off, its default, an exchange answers as before.
+  [Agent Authorization](https://docs.qauth.dev/integrate/agent-authorization/#ask-for-less-than-the-subject-token-holds)
+  has the rule.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
@@ -11127,6 +11137,7 @@ It adds migrations 0068 and 0069.
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
+[#753]: https://github.com/qauth-labs/qauth/issues/753
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
