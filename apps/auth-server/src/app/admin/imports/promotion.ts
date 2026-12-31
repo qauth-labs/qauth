@@ -246,9 +246,10 @@ export function promotionSelection(
 /**
  * A pointer of a refusal of the file a promotion planned, as the promotion's
  * request reads it: under `/source` (the sandbox's realm file stands where an
- * import's `/file` would), a client named by its `client_id`, as a promotion
- * path names it, since the plan's file holds the clients in another order
- * than the sandbox's export. Any other pointer is kept.
+ * import's `/file` would), a client named by its `client_id` and a resource
+ * by its indicator, as a promotion path names them, since the plan's file
+ * leaves out what is withheld and may hold the rest in another order than the
+ * sandbox's export. Any other pointer is kept.
  */
 export function promotionPointer(pointer: string, planned: RealmFile): string {
   if (pointer !== '/file' && !pointer.startsWith('/file/')) return pointer;
@@ -258,6 +259,13 @@ export function promotionPointer(pointer: string, planned: RealmFile): string {
     const entry = planned.clients?.[Number(client[1])];
     if (entry !== undefined) {
       return `/source${promotionPath('clients', entry.client_id)}${client[2] ?? ''}`;
+    }
+  }
+  const resource = /^\/resources\/(\d+)(\/.*)?$/u.exec(rest);
+  if (resource !== null) {
+    const entry = planned.resources?.[Number(resource[1])];
+    if (entry !== undefined) {
+      return `/source${promotionPath('resources', entry.resource)}${resource[2] ?? ''}`;
     }
   }
   return `/source${rest}`;

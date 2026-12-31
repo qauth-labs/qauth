@@ -176,6 +176,14 @@ async function newRealmOf(
 const elsewhere = (change: () => Promise<unknown>) =>
   AsyncResource.bind(change);
 
+/** What Postgres answers once a lock was held for longer than the limit. */
+const lockTimeout = () =>
+  Promise.reject(
+    Object.assign(new Error('canceling statement due to lock timeout'), {
+      code: '55P03',
+    })
+  );
+
 /** What the discovery document of a host answers, as any client asks it. */
 const discovery = (host: string) =>
   app.inject({
@@ -193,6 +201,25 @@ async function servedKeys(host: string): Promise<number> {
   });
   expect(response.statusCode, response.body).toBe(200);
   return response.json<{ keys: unknown[] }>().keys.length;
+}
+
+/** The operator-realm split of another admin, from its approval to its commit. */
+async function splitNow(realmId: string): Promise<void> {
+  const by = await admins.person();
+  const name = `ops-${randomUUID().slice(0, 8)}`;
+  const body = { name, issuer: `https://${name}.example.com` };
+  const headers = await admins.approved(by, realmId, {
+    operation: 'realms.operator.split',
+    body,
+  });
+  const response = await admins.call(by, {
+    method: 'POST',
+    path: `${realmId}/split`,
+    body,
+    headers,
+  });
+  expect(response.statusCode, response.body).toBe(201);
+  expect(await operatorId()).not.toBe(realmId);
 }
 
 const SANDBOX: Given = { kind: 'sandbox', live: 'liveRealm' };
@@ -235,6 +262,15 @@ describe(`${create.id}, on the real server`, () => {
         elsewhere(() => splitNow(target.id))
       );
     }
+    // The only realm beside the operator realm is never deleted.
+    if (given['turn'] === 'gone') await admins.realm();
+    const turns: Record<string, () => Promise<unknown>> = {
+      busy: lockTimeout,
+      gone: async () => expect(await realms().delete(target.id)).toBe(true),
+    };
+    const turn = turns[String(given['turn'])];
+    if (turn !== undefined)
+      before(realms(), 'lockProvisioning', elsewhere(turn));
 
     const response = await admins.call(by, {
       method: 'POST',
@@ -258,28 +294,11 @@ describe(`${create.id}, on the real server`, () => {
       expect(await exists(body.name)).toBe(given['taken'] === 'nameOrIssuer');
       // A refusal takes the whole call back, the approval's use with it.
       if (approval !== undefined)
-        expect(await admins.approvalStatus(approval)).toBe('approved');
+        expect(await admins.approvalStatus(approval)).toBe(
+          given['turn'] === 'gone' ? undefined : 'approved'
+        );
     }
     return httpAnswer(response);
-  }
-
-  /** The operator-realm split of another admin, from its approval to its commit. */
-  async function splitNow(realmId: string): Promise<void> {
-    const by = await admins.person();
-    const name = `ops-${randomUUID().slice(0, 8)}`;
-    const body = { name, issuer: `https://${name}.example.com` };
-    const headers = await admins.approved(by, realmId, {
-      operation: 'realms.operator.split',
-      body,
-    });
-    const response = await admins.call(by, {
-      method: 'POST',
-      path: `${realmId}/split`,
-      body,
-      headers,
-    });
-    expect(response.statusCode, response.body).toBe(201);
-    expect(await operatorId()).not.toBe(realmId);
   }
 
   const asked = (title: string, given: Given, ends: string): Walk => [
@@ -307,6 +326,16 @@ describe(`${create.id}, on the real server`, () => {
     asked(
       'refuses a call without an approval',
       NO_APPROVAL,
+      'approval_required.no_approval'
+    ),
+    asked(
+      'asks for another try at a sandbox when another change of a realm holds the lock too long',
+      { ...SANDBOX, turn: 'busy' },
+      'service_unavailable.realm_busy'
+    ),
+    asked(
+      'has no approval left for a sandbox when a deletion took the live realm meanwhile',
+      { ...SANDBOX, turn: 'gone' },
       'approval_required.no_approval'
     ),
     asked(
@@ -372,7 +401,13 @@ describe(`${remove.id}, on the real server`, () => {
   async function run(path: WalkPath) {
     const { given } = path;
     const kind = given['realm'];
-    const realm = await admins.realm({ keys: true });
+    // The realm this server started with, once the operator realm is split from it.
+    const started = await admins.operator();
+    if (kind === 'defaultRealm') await splitNow(started.id);
+    const realm =
+      kind === 'defaultRealm'
+        ? { ...started, host: new URL(started.issuer).host }
+        : await admins.realm({ keys: true });
     const others = kind === 'lastBesideOperator' ? [] : [await admins.realm()];
     if (kind === 'liveWithSandbox') await admins.realm({ sandboxOf: realm });
     const target = kind === 'operatorRealm' ? await admins.operator() : realm;
@@ -388,6 +423,8 @@ describe(`${remove.id}, on the real server`, () => {
         ? await admins.approved(by, target.id, { operation: 'realms.delete' })
         : undefined;
     const changes: Record<string, () => Promise<unknown>> = {
+      gone: () => realms().delete(target.id),
+      busy: lockTimeout,
       sandboxAdded: () => admins.realm({ sandboxOf: realm }),
       moved: () => move(target.id),
       othersDeleted: () =>
@@ -396,11 +433,6 @@ describe(`${remove.id}, on the real server`, () => {
     const change = changes[String(given['underLock'])];
     if (change !== undefined)
       before(realms(), 'lockProvisioning', elsewhere(change));
-    if (given['underLock'] === 'gone') {
-      before(app.repositories.adminApprovals, 'consume', () =>
-        realms().delete(target.id)
-      );
-    }
 
     const response = await admins.call(by, {
       method: 'DELETE',
@@ -470,6 +502,11 @@ describe(`${remove.id}, on the real server`, () => {
       'conflict.operator_realm'
     ),
     asked(
+      'keeps the default realm',
+      { realm: 'defaultRealm', ...NO_APPROVAL },
+      'conflict.default_realm'
+    ),
+    asked(
       'keeps a live realm whose sandbox exists',
       { realm: 'liveWithSandbox', ...NO_APPROVAL },
       'conflict.live_realm_has_sandbox'
@@ -493,6 +530,11 @@ describe(`${remove.id}, on the real server`, () => {
       'has no approval left when another call deleted the realm meanwhile',
       { underLock: 'gone' },
       'approval_required.no_approval'
+    ),
+    asked(
+      'asks for another try when another change of a realm holds the lock too long',
+      { underLock: 'busy' },
+      'service_unavailable.realm_busy'
     ),
     asked(
       'keeps a realm that got a sandbox meanwhile',

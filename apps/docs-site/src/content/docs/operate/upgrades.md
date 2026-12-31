@@ -149,6 +149,10 @@ more:
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
+- to 0.4.2 too, a look at the realm files that you import through the admin API,
+  where one lists a client with very many scopes or redirect URIs, or a resource
+  with an `access_token_signing_alg`
+  ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -4777,6 +4781,16 @@ after each configure. The log now gives the reason of a preset's checks, such as
 `(root): custom`. For a rule of the plugin's own it still says `custom`, since that text may hold a
 value.
 
+### Every answer carries the security headers
+
+From 0.4.2, the auth server also sets its
+[security headers](/operate/browser-security/#response-security-headers-issue-113)
+on the answers that had none, such as the `404` of an unknown path and the `421`
+of an unknown host ([#1854](https://github.com/qauth-labs/qauth/issues/1854)). A
+proxy that adds these headers to error answers itself now sends them twice,
+unless it replaces them, as nginx does with `proxy_hide_header` beside its
+`add_header`.
+
 ### Sign-in requests, first-party apps and wallets
 
 - A person who links an upstream account sees which account at the provider it is,
@@ -4811,6 +4825,35 @@ value.
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### The default realm is not deleted
+
+From 0.4.2 on, `realms.delete` answers `409` for the realm that
+`DEFAULT_REALM_NAME` names, and so does filing an approval for it
+([#1836](https://github.com/qauth-labs/qauth/issues/1836)). Before, it could be
+deleted once the operator realm was split from it, and the next start created it
+again, empty and with new keys, or did not start when another realm had taken
+its host.
+
+The only realm beside the operator realm is not deleted either, whatever the
+settings name. So where the deployment has no third realm, first create one with
+`realms.create`. Then, to delete the former default realm:
+
+1. Set `DEFAULT_REALM_NAME` to the name of another realm and `JWT_ISSUER` to that
+   realm's issuer, on every node. The other settings of the default realm go with
+   it, or the server does not start: take each host of
+   `DEFAULT_REALM_ENDPOINT_HOSTS` (`auth-server` in the Compose file) off the
+   former default realm with `realms.hosts.remove`, or out of the setting, and
+   set or unset `WEBAUTHN_RP_ID` for the new realm's host. Unset the
+   [key variables](#remove-the-key-variables) too, `SESSION_COOKIE_SECRET` among
+   them: the start would import the former default realm's keys into the other
+   realm, or refuse to.
+2. Restart every node. While you do, the nodes' settings differ, so a node starts
+   beside a running one only with `CONFIG_DIGEST_ROLLOUT=true`.
+3. Once no node runs with the old settings, delete the former default realm.
+
+An approval of its deletion that was filed before the upgrade no longer runs. A
+deployment that keeps its default realm has nothing to do. There is no migration.
 
 ### The realm drift check counts what only the realm has
 
@@ -5151,6 +5194,29 @@ roles have database users of their own, the signer's user may not write the audi
 log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
 owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
 deployment with one database user changes nothing.
+
+### A realm-file import is held to the limits of the single operations
+
+From 0.4.2, an import through the admin API, by the `qauth` command line, the
+admin console or a promotion from a sandbox, answers `422` to two things that it
+applied before ([#1851](https://github.com/qauth-labs/qauth/issues/1851)). The
+dry run refuses them too, so `qauth realm diff` exits 1:
+
+- **a value that `clients.create` refuses**, on a client the import creates or in
+  a member it changes: more than 50 scopes or redirect URIs, or a scope with a
+  space in it, which no request could ever name. Shorten the list, or correct the
+  scope;
+- **a resource whose `access_token_signing_alg` the realm holds no active key
+  of**, when the import registers it or changes its algorithm. The token endpoint
+  answered `server_error` for each of its tokens. Create the key first; the
+  refusal names the command.
+
+What a realm holds already stays, and a file that leaves it as it is is applied
+as before. To see what a file asks for **before the upgrade,** look for these two
+in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
+the host does not change
+([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
+There is no migration.
 
 ## Upgrading within 1.x
 

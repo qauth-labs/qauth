@@ -10,6 +10,26 @@ import {
 export interface DefaultRealmPluginOptions
   extends FastifyPluginOptions, DefaultRealmBootSettings {}
 
+/** The default realm, as a request may ask for it ({@link defaultRealmPlugin}). */
+export interface ServerDefaultRealm {
+  /**
+   * The id of the realm the boot step found or created. `null` until the step
+   * ran, and on a process that does not run it.
+   */
+  id: string | null;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /**
+     * The realm this process creates at start when it is missing, which
+     * `realms.delete` refuses to delete (#1836). By its id: a request never
+     * finds a realm by `DEFAULT_REALM_NAME`.
+     */
+    defaultRealm: ServerDefaultRealm;
+  }
+}
+
 export const DEFAULT_REALM_PLUGIN_NAME = '@qauth-labs/default-realm';
 
 /**
@@ -19,6 +39,8 @@ export const DEFAULT_REALM_PLUGIN_NAME = '@qauth-labs/default-realm';
  * before it accepts a connection, so the step runs after the migrations, which
  * the migration runner applies before the server starts, and before the server
  * listens. A refusal rejects `ready()`, and `main.ts` exits.
+ *
+ * It keeps the realm's id on the instance, as `fastify.defaultRealm`.
  */
 export const defaultRealmPlugin = fp<DefaultRealmPluginOptions>(
   async (fastify: FastifyInstance, options: DefaultRealmPluginOptions) => {
@@ -46,8 +68,10 @@ export const defaultRealmPlugin = fp<DefaultRealmPluginOptions>(
         ? {}
         : { environmentSeeds: options.environmentSeeds }),
     };
+    const defaultRealm: ServerDefaultRealm = { id: null };
+    fastify.decorate('defaultRealm', defaultRealm);
     fastify.addHook('onReady', async () => {
-      await bootDefaultRealm(
+      const { realm } = await bootDefaultRealm(
         {
           db: fastify.db,
           realms: fastify.repositories.realms,
@@ -56,6 +80,7 @@ export const defaultRealmPlugin = fp<DefaultRealmPluginOptions>(
         },
         settings
       );
+      defaultRealm.id = realm.id;
     });
   },
   { name: DEFAULT_REALM_PLUGIN_NAME }

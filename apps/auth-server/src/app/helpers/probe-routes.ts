@@ -13,6 +13,9 @@ import { createProcessRateLimit } from './process-rate-limit';
  * Both answer on any host (`config.surface: 'none'`, ADR-019 Decision 1) and
  * carry no realm data: no realm is resolved for them, and what they say is
  * about the process, never about a realm.
+ *
+ * The Swagger UI under `/docs` has the same rate limit, with a count of its
+ * own (`swagger-ui-options.ts`, #1854).
  */
 
 /** The service roles a process runs, as `/health` and `/ready` list them. */
@@ -20,7 +23,7 @@ export const serviceRolesSchema = z
   .array(z.enum(SERVICE_ROLE_NAMES))
   .describe('The service roles this process runs (`SERVICE_ROLES`).');
 
-/** The rate limit of one probe route: HEALTH_RATE_LIMIT_MAX per HEALTH_RATE_LIMIT_WINDOW seconds. */
+/** The rate limit of one probe route, or of the Swagger UI: HEALTH_RATE_LIMIT_MAX per HEALTH_RATE_LIMIT_WINDOW seconds. */
 export interface ProbeRateLimitSettings {
   readonly max: number;
   readonly windowSeconds: number;

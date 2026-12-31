@@ -54,6 +54,7 @@ import {
   DEFAULT_SPLIT_ENROLMENT_MINUTES,
   issuerHostOf,
   MAX_SPLIT_ENROLMENT_MINUTES,
+  orRealmBusy,
   readDeletionState,
   REALM_LIFECYCLE_OPERATION_IDS,
   type RealmDeletionState,
@@ -809,8 +810,8 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Delete a realm',
         description:
-          "Deletes the realm with everything in it, in one transaction: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets; its hosts are freed. Its audit log and events stay, and the deletion's event joins the operator realm's. The operator realm is never deleted, nor a live realm whose sandbox exists, which goes first, nor the only realm beside the operator realm, which would undo the operator-realm split (409, before any approval is filed). A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed against the realm as it stands; If-Match names the realm's ETag (428 without it, 412 when it moved).",
-        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
+          "Deletes the realm with everything in it, in one transaction: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets; its hosts are freed. Its audit log and events stay, and the deletion's event joins the operator realm's. The operator realm is never deleted, nor the default realm, which the server creates at start when it is missing (first set DEFAULT_REALM_NAME and JWT_ISSUER to another realm and restart it), nor a live realm whose sandbox exists, which goes first, nor the only realm beside the operator realm, which would undo the operator-realm split (409, before any approval is filed). A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed against the realm as it stands; If-Match names the realm's ETag (428 without it, 412 when it moved). It waits for the approved operations of the realm that are running, and for another realm's creation or deletion: 503 with Retry-After when one runs longer than the server waits, and the approval stays usable.",
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428, 503],
         params: realmParams,
         headers: ifMatchHeadersSchema,
         body: emptyBody('AdminRealmDeleteRequest'),
@@ -823,24 +824,26 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       const caller = requestAdminCaller(request);
       const realmId = caller.targetRealm.id;
       const tx = adminTransaction(request);
-      // No sandbox is created for it meanwhile: a sandbox's creation takes
-      // the same lock.
-      await request.server.repositories.realms.lockProvisioning(
-        tx as SandboxRealmTransaction
-      );
+      const locked = await orRealmBusy(operations.delete.id, async () => {
+        // No sandbox is created for it meanwhile: a sandbox's creation takes
+        // the same lock. The transaction holds it since before its approval
+        // was consumed (`lockFirst`), so one deletion runs at a time.
+        await request.server.repositories.realms.lockProvisioning(
+          tx as SandboxRealmTransaction
+        );
+        // The realm's other approvals before the realm's row: an operation
+        // that consumed one may still wait for that row, and the deletion
+        // deletes the approval, so each such operation ends first (#1836).
+        await request.server.repositories.adminApprovals.lockOpen(realmId, tx);
+        return request.server.repositories.realms.lockPolicyRecord(realmId, tx);
+      });
       // The realm again, in the call's transaction and under its row lock:
       // it is deleted only as it was classified and approved.
-      if (
-        (await request.server.repositories.realms.lockPolicyRecord(
-          realmId,
-          tx
-        )) === undefined
-      ) {
-        throw new NotFoundError('Realm', realmId);
-      }
+      if (locked === undefined) throw new NotFoundError('Realm', realmId);
       const state = await readDeletionState(
         request.server.repositories.realms,
         realmId,
+        request.server.defaultRealm.id,
         tx
       );
       if (
@@ -1006,7 +1009,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "Create a live realm's sandbox realm",
         description:
-          "Creates the paired sandbox realm of the live realm the path names (ADR-019 Decision 11): a realm in its own right, with its own name, issuer, issuer host and keys, the staging environment ceiling and the test mail transport, sharing no account, client, policy, secret or key with the live realm. The pairing never changes. Its issuer host is permanent and unique across every realm, the live realm's included (409 when taken; a wildcard or a value that is no host is 422). A live realm has one sandbox; the operator realm and a sandbox have none (409). The answer's notices say that the issuer host is permanent and that the operator sets up its DNS and TLS. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+          "Creates the paired sandbox realm of the live realm the path names (ADR-019 Decision 11): a realm in its own right, with its own name, issuer, issuer host and keys, the staging environment ceiling and the test mail transport, sharing no account, client, policy, secret or key with the live realm. The pairing never changes. Its issuer host is permanent and unique across every realm, the live realm's included (409 when taken; a wildcard or a value that is no host is 422). A live realm has one sandbox; the operator realm and a sandbox have none (409). The answer's notices say that the issuer host is permanent and that the operator sets up its DNS and TLS. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer, and, with the approval still usable, when another change of a realm runs longer than the server waits.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 422, 503],
         params: realmParams,
         body: sandboxCreateBodySchema,

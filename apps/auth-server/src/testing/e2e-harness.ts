@@ -692,8 +692,10 @@ export async function bootAuthServer(
   const { bootDefaultRealm } =
     await import('../app/helpers/default-realm-boot');
   const { keyVariableSettings } = await import('../app/helpers/key-variables');
-  // The same module instance the app just loaded, since the registry was reset.
+  // The same module instances the app just loaded, since the registry was reset.
   const { env } = await import('../config/env');
+  const { securityHeadersPlugin } =
+    await import('../app/plugins/security-headers');
 
   // Silent by default: these suites drive dozens of requests and every refusal
   // logs its reason. `E2E_DEBUG_LOG=1` turns the server's own log back on, which
@@ -718,6 +720,9 @@ export async function bootAuthServer(
   });
   server.setValidatorCompiler(validatorCompiler);
   server.setSerializerCompiler(serializerCompiler);
+  // As in `main.ts`: the root's own answers carry the security headers, so
+  // their hook runs before any that may answer (#1854).
+  await server.register(securityHeadersPlugin);
   // As in `main.ts`: a path no route serves is answered before its body is
   // read, with the `not_found` problem document (#513).
   server.addHook('onRequest', answerUnknownRouteBeforeBody);
@@ -900,7 +905,7 @@ export async function bootAuthServer(
     // Read now: a later boot of another server rewrites `process.env`.
     const secretSeedSettings = realmSecretSeedSettings();
     defaultRealmReboots.set(server, async () => {
-      await bootDefaultRealm(
+      const { realm } = await bootDefaultRealm(
         {
           db: server.db,
           realms: server.repositories.realms,
@@ -909,6 +914,7 @@ export async function bootAuthServer(
         },
         defaultRealmBootSettings()
       );
+      server.defaultRealm.id = realm.id;
       await bootRealmKeys(defaultRealmBootSettings().realmName, true);
       // The realms' secrets (#529), as the boot seeds them once the default
       // realm's keys exist.
