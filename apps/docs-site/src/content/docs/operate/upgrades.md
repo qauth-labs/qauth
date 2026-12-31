@@ -128,12 +128,12 @@ Read the release's `CHANGELOG.md` entry before you upgrade. These upgrades need
 more:
 
 - the upgrade from 0.1 to 0.2, in the next section;
-- to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
-  hand
-  ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
 - to 0.4.2, a KEK for an `auth-server` container that sets neither `NODE_ENV` nor
   a KEK, which does not start any more
   ([The auth-server image runs in production mode](#the-auth-server-image-runs-in-production-mode));
+- to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
+  hand
+  ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
