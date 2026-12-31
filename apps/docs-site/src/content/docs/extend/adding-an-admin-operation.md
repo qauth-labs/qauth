@@ -181,7 +181,10 @@ with no diff and no event, and its transaction is rolled back.
   shows in the first test of the route, and never as a missing event.
 - **A handler that writes an admin event of its own** for the change, such as `user.disabled`, gets
   no second one. When its event tells only a part or an effect of the change, it passes
-  `ownEventsArePartial: true`.
+  `ownEventsArePartial: true`. Write it with `emitUserEvent`
+  (`apps/auth-server/src/app/helpers/user-events.ts`), which adds the approvals the call ran on to
+  a type that has the `approvals` member. A new type of a security operation declares it with
+  `operationApprovals` (`libs/shared/events/src/lib/types/admin.ts`).
 - **What the sides do not show** goes in the last argument: `hidden` names a member that changed
   behind an equal mask, such as an address, and `fields` gives the event a path of its own for each
   change of a list.

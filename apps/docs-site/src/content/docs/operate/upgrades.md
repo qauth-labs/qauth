@@ -5234,6 +5234,30 @@ turns it off.
   It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
   set), so the event store grows with your admin activity.
 
+### More admin events name their approvals
+
+From 0.4.2, an admin event that an operation writes itself, in place of
+`admin.change_applied`, says who approved the operation
+([#1890](https://github.com/qauth-labs/qauth/issues/1890)). There is no
+migration and no setting.
+
+- **`data.approvals` is new** in `user.deleted`, `user.session_revoked`,
+  `user.enabled`, `user.verified`, `key.next_created`, `key.emergency_retired`,
+  `client.suspended`, `client.suspension_lifted`, `client.first_party_changed`
+  and `client.verified_domain_changed`. It has the form it has in
+  `admin.change_applied`: for each approval the approver, the passkey credential,
+  who created the approver's account, and the time.
+- **It is absent when the change ran on no approval:** a change by the person, by
+  a job or by a command on the server host, and an operation that needs none.
+  Events stored before the upgrade do not have it either; the admin audit log
+  holds their approvals.
+- **Before the upgrade,** check a receiver that refuses members it does not know,
+  such as one that expects `data` of `user.deleted` to be empty. The published
+  JSON Schemas allow new members, so a copy you saved still accepts the events.
+- **Who sees it.** The approvals go where the event goes: the admin API, webhooks
+  and the telemetry export. A webhook's receiver then learns the account id and
+  the passkey credential id of each approver. A Shared Signals receiver does not.
+
 ### The admin and developer APIs count before they read
 
 From 0.4.2, two answers of these APIs change
