@@ -43,7 +43,7 @@ entities:
         isAgent: false
         maxAgentMode: null
         environment: production # an operator's to change, never the request's
-        dynamicRegisteredAt: 1792918800000 # the consent page shows the client as newly registered for a while
+        dynamicRegisteredAt: 1792918800000 # the consent page marks the client as new for a while
         provisionedByOperator: false
         dpopBoundAccessTokens: false
         verifiedDomain: null

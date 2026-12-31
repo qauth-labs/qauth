@@ -7,8 +7,8 @@
 # - Each app is an item of the list, named by its first line as a heading, what the server verified about it or
 #   "Unverified app", by the name it gave itself, and by its App ID where it shows one. The rest follows in the order
 #   of the consent screen (flows/core/consent): how it was verified, a warning on a shared hosting address, the name
-#   it gave itself, marked as such, and a notice on a newly registered app; then what it may do and when the person
-#   last allowed it.
+#   it gave itself, marked as such, and a notice on an app that is new to the realm, one that registered itself or one
+#   known by its URL (#1870); then what it may do and when the person last allowed it.
 #   Three kinds of app also show their App ID, which tells two that look the same apart: an unverified app, one on a
 #   shared hosting address, and one that publishes its details, whose App ID is the whole address of those details.
 #   That one shows it on a host of the realm's allowlist too, where the consent screen shows the host alone, because

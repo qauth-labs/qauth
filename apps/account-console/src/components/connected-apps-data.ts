@@ -36,7 +36,7 @@ export interface ConnectedApp {
   readonly verified?: VerifiedApp;
   /** The name the app declared about itself, which nobody checked. */
   readonly declaredName?: string;
-  /** Whether the app registered itself recently. */
+  /** Whether the app is new to the realm, as the auth server's display rules say. */
   readonly newClient: boolean;
   /** The scopes the person granted, as the app asked for them. */
   readonly scopes: readonly string[];

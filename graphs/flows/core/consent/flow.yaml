@@ -67,7 +67,8 @@ scope:
       the cap and an unlisted QAuth API audience before any consent interaction starts'
     - 'a later request that fits a remembered grant: core.authorization skips the step through canSkipConsent, except
       for an agent client, a dynamically registered client inside its badge window, prompt=consent, a dangerous scope
-      of a first-party client, and a scope or resource outside the grant'
+      of a first-party client, and a scope or resource outside the grant. A CIMD client that is new to the realm is
+      marked here too, but the mark alone does not show it the step again (#1870)'
     - "the outcomes of the request decided again, when the client changed whether it is an agent since the step was
       shown, other than the usual new consent interaction drawn here: a code under a stored consent for a client that
       is no longer an agent, a refusal, or a sign-in are core.authorization's finish path"
@@ -137,7 +138,7 @@ context:
       'true': 'the client is an AI agent when the step is built (isAgentClient, fail-closed)'
       'false': 'the client is not an agent when the step is built'
   # the client display the start computed (clientDisplay, #593), as far as the screen draws it differently (ui.yaml):
-  # who the client is, whether the code goes to this device, and the newly registered badge. A federation client is
+  # who the client is, whether the code goes to this device, and the badge of a new app. A federation client is
   # not drawn: no server builds its display yet
   clientKind:
     values: [verified, sharedHosting, unverified]
@@ -158,8 +159,10 @@ context:
     values: [false, true]
     initial: any
     say:
-      'true': 'the client registered itself and is inside its badge window (isDynamicClientWithinBadgeWindow)'
-      'false': 'the client is outside its badge window, or no client registered itself'
+      'true': >-
+        the client is new to the realm (isNewClient, #1870): less than DYNAMIC_CLIENT_BADGE_DAYS days ago it registered
+        itself or, for a CIMD client, its row was first stored, which reading its document again does not change
+      'false': 'the client is outside its badge window, or is neither kind: the operator or a developer registered it'
   # the answer: its grammar and what it carries
   answer:
     values: [allow, allowRemember, deny, malformed]
@@ -383,22 +386,22 @@ states:
       starts, and kept in the interaction record (its optional member client; the record version stays): kind (cimd,
       admin_registered or unverified), the verified domain, a CIMD client's whole client id URL unless the realm's
       allowlist policy accepts its host (#917), where the code goes (a host, this_device for a loopback address, or an
-      app's scheme), the declared name, sanitised and marked declared, and the newly registered badge
-      (isDynamicClientWithinBadgeWindow). Never a logo, never another URL the client supplied. A redirect URI the
-      display cannot describe refuses the start (InvalidRequestError), as the page does, and is never redirected to.
+      app's scheme), the declared name, sanitised and marked declared, and the badge of a new app (isNewClient).
+      Never a logo, never another URL the client supplied. A redirect URI the display cannot describe refuses the
+      start (InvalidRequestError), as the page does, and is never redirected to.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:557
     always:
       - guard: redirectUndescribable and atFinish
         target: invalid_request.redirect_uri_not_shown_at_finish
         say: 'the display cannot describe where the redirect URI goes, at the finish of an interaction'
-        source: apps/auth-server/src/app/helpers/client-display.ts:312
+        source: apps/auth-server/src/app/helpers/client-display.ts:309
       - guard: redirectUndescribable
         target: invalid_request.redirect_uri_not_shown
         say: 'the display cannot describe where the redirect URI goes, at /oauth/authorize'
-        source: apps/auth-server/src/app/helpers/client-display.ts:312
+        source: apps/auth-server/src/app/helpers/client-display.ts:309
       - target: buildingStep
         say: 'the client is described'
-        source: apps/auth-server/src/app/helpers/client-display.ts:371
+        source: apps/auth-server/src/app/helpers/client-display.ts:368
 
   buildingStep:
     title: Build the consent step from the request
@@ -675,11 +678,11 @@ states:
       - guard: documentRefused
         target: invalid_request.client_document_refused
         say: "the client's CIMD document is refused by now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:320
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:325
       - guard: documentUnavailable
         target: service_unavailable.client_document
         say: "the client's CIMD document cannot be fetched now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:321
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:326
       - guard: clientUnusable
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
@@ -1530,7 +1533,7 @@ states:
     description: The interaction is over all the same, so the person starts again from the app.
     redirect: never
     code: service_unavailable
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:321
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:326
     response:
       status: 503
       headers:

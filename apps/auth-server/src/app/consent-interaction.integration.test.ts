@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { getCACertificates, setDefaultCACertificates } from 'node:tls';
+
+import { createTestEgressClient } from '@qauth-labs/fastify-plugin-egress';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -17,6 +21,12 @@ import {
   vi,
 } from 'vitest';
 
+import {
+  CIMD_DOCUMENT_WEB_REDIRECT_URI,
+  type CimdDocumentServer,
+  createCimdDocumentCertificates,
+  startCimdDocumentServer,
+} from '../testing/cimd-document-server';
 import type { CookieJar } from '../testing/e2e-harness';
 import {
   baseEnvironment,
@@ -59,10 +69,10 @@ import { REDIS_KEYS } from './constants';
  * - a refused loopback variant and the self-registered client's
  *   `invalid_scope` shown on the issuer: both are decided by
  *   `/oauth/authorize` before any step;
- * - REDIRECT_URI_CUSTOM_SCHEMES, a malformed `dpop_jkt` with DPoP on, a CIMD
- *   client and a wallet session's assurance level: each needs a deployment
- *   setting or a fixture (an egress server, a wallet) this suite does not
- *   boot; the code paths are the endpoint's, shared with the step;
+ * - REDIRECT_URI_CUSTOM_SCHEMES, a malformed `dpop_jkt` with DPoP on and a
+ *   wallet session's assurance level: each needs a deployment setting or a
+ *   fixture (a wallet) this suite does not boot; the code paths are the
+ *   endpoint's, shared with the step;
  * - a session that ends inside the code's transaction (#549): no request can
  *   be timed to land there; a session ended before the answer is covered.
  *
@@ -71,6 +81,7 @@ import { REDIS_KEYS } from './constants';
  */
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 /** Past the default window (two minutes) of the fresh sign-in a dangerous scope, `prompt=login` and a native profile need. */
 const STALE_MS = 3 * MINUTE;
 const EMAIL = 'consent-interaction@example.test';
@@ -162,6 +173,9 @@ function callbackOf(
 describe('the consent step of the Interaction API (#629, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
+  /** Serves the metadata documents of the clients known by their URL. */
+  let documents: CimdDocumentServer | undefined;
+  const trusted = getCACertificates('default');
   let dockerUp = false;
   let userId = '';
   let realmId = '';
@@ -170,18 +184,32 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
-    infra = await startE2eInfrastructure();
-    booted = await bootAuthServer({
-      ...baseEnvironment(infra, await generateJwtPem()),
-      // Some tests run several authorization requests and steps from one address.
-      AUTHORIZE_RATE_LIMIT: '10000',
+    const certificates = createCimdDocumentCertificates('localhost');
+    setDefaultCACertificates([...trusted, certificates.ca]);
+    documents = await startCimdDocumentServer({
+      address: '127.0.0.1',
+      port: 0,
+      certificates,
     });
+    infra = await startE2eInfrastructure();
+    booted = await bootAuthServer(
+      {
+        ...baseEnvironment(infra, await generateJwtPem()),
+        // Some tests run several authorization requests and steps from one address.
+        AUTHORIZE_RATE_LIMIT: '10000',
+        CIMD_ENABLED: 'true',
+      },
+      { egressClientFactory: createTestEgressClient }
+    );
   }, 240_000);
 
   afterAll(async () => {
+    setDefaultCACertificates(trusted);
     await booted?.close();
     await infra?.teardown();
+    await documents?.close();
     delete process.env['AUTHORIZE_RATE_LIMIT'];
+    delete process.env['CIMD_ENABLED'];
   });
 
   beforeEach(async (ctx) => {
@@ -1008,6 +1036,74 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     expect(callback.get('error')).toBe('invalid_scope');
     expect(callback.get('iss')).toBe(ORIGIN);
     expect(await events(CREATED)).toBe(createdBefore);
+  });
+
+  describe('a client known by its URL that is new to the realm (#1870)', () => {
+    /** The request of a client of its own, whose document is read again at every request. */
+    const requestOfNewClient = () => ({
+      client_id: `https://localhost:${defined(documents).port}/web/${randomUUID()}.json`,
+      redirect_uri: CIMD_DOCUMENT_WEB_REDIRECT_URI,
+      scope: 'openid',
+    });
+
+    it('counts from when the realm first stored it: reading its document again does not mark a year-old client', async () => {
+      const jar = await signInWithPassword(server(), EMAIL);
+      const request = requestOfNewClient();
+      const first = await consentStep(jar, request);
+      expect(first.step.client).toMatchObject({
+        kind: 'cimd',
+        newClient: true,
+      });
+
+      // Stored a year ago, from a document that gave it another name.
+      await operatorUpdate(
+        'UPDATE oauth_clients SET created_at = $2, name = $3 WHERE client_id = $1',
+        [request.client_id, Date.now() - 365 * DAY, 'Name of last year']
+      );
+      const again = await consentStep(jar, request);
+      // The document's name again: the row was written from it a second time.
+      expect(again.step.client).toMatchObject({
+        kind: 'cimd',
+        declaredName: defined(first.step.client)['declaredName'],
+        newClient: false,
+      });
+    });
+
+    it('does not ask a person again who allowed it yesterday, while it is still marked', async () => {
+      const jar = await signInWithPassword(server(), EMAIL);
+      const request = requestOfNewClient();
+      const { id, step } = await consentStep(jar, request);
+      expect(step.client).toMatchObject({ kind: 'cimd', newClient: true });
+      const allowed = await decide(jar, id, 'allow', { remember: true });
+      expect(callbackOf(allowed, request.redirect_uri).get('code')).toMatch(
+        /.+/
+      );
+      await operatorUpdate(
+        'UPDATE oauth_clients SET created_at = $2 WHERE client_id = $1',
+        [request.client_id, Date.now() - DAY]
+      );
+      await operatorUpdate(
+        'UPDATE oauth_consents SET granted_at = $2 WHERE user_id = $1',
+        [userId, Date.now() - DAY]
+      );
+
+      const createdBefore = await events(CREATED);
+      const silent: Record<string, string> = { ...request, prompt: 'none' };
+      for (const asked of [request, silent]) {
+        const response = await authorize(jar, asked);
+        expect(response.statusCode, response.body).toBe(302);
+        const callback = callbackOf(
+          String(response.headers['location']),
+          request.redirect_uri
+        );
+        expect(callback.get('code')).toMatch(/.+/);
+      }
+      expect(await events(CREATED)).toBe(createdBefore);
+
+      // The mark is still there for a request that asks for the screen.
+      const shown = await consentStep(jar, { ...request, prompt: 'consent' });
+      expect(shown.step.client).toMatchObject({ newClient: true });
+    });
   });
 
   it('allows an agent an in-cap agent scope', async () => {

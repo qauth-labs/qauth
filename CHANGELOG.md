@@ -85,6 +85,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adds the header itself. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
   says how to start with a short time and how to take the rule back.
+- **The consent screen also marks a new app that is known by its URL** ([#1870],
+  ADR-019 Decision 6). Only an app that registered itself was marked as new. A
+  client of a Client ID Metadata Document now is too, on the consent screen and in
+  the account and admin consoles, for `DYNAMIC_CLIENT_BADGE_DAYS` days (30 by
+  default) after the realm first stored it. Reading its document again does not
+  start the count again, and nobody is asked for consent again because of the
+  mark. An app that registered itself is still asked about again while it is
+  marked. The notice now says that the service first saw the app a short while
+  ago, which is true of both, and `newClient` in the Interaction API and the
+  account API means the same. **Upgrading:** more consent screens have the notice;
+  `0` turns it off, and with it the repeated questions about an app that
+  registered itself. Pages of your own that show `newClient` should not say that
+  the app registered itself. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consent-screen-also-marks-new-apps-known-by-their-url).
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
@@ -11122,6 +11136,7 @@ It adds migrations 0068 and 0069.
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

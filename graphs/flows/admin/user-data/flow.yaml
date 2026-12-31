@@ -233,9 +233,10 @@ states:
     title: Show the account's Consents tab
     description: >-
       The apps the person consented to, newest first: each by what the server verified (the verified host, or
-      Unverified app), how it was verified, a warning for a shared hosting service or a newly registered app, the name
-      it declared, labelled as declared, and its client ID; the scopes it may ask for, per resource where it named
-      one, and when the consent was given; and Revoke.
+      Unverified app), how it was verified, a warning for a shared hosting service or an app that is new to the
+      realm (one that registered itself, or one known by its URL, #1870), the name it declared, labelled as declared,
+      and its client ID; the scopes it may ask for, per resource where it named one, and when the consent was given;
+      and Revoke.
     source: apps/admin-console/src/components/user-data.tsx:395
     on:
       REVOKE_CONSENT:
