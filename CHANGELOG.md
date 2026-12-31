@@ -24,15 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **The admin console says that an empty agent mode permits no agent scope**
-  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
-  sets no ceiling beyond the client's scopes, and called the empty choice "No
-  ceiling". The server does the opposite, and always did: it refuses such a
-  client every `agent:*` scope. The page now says so, and that the client's other
-  scopes are not limited. The empty choice reads "No agent mode", also as the
-  field's default, in the review of a change before the save, and in the plan of
-  a realm file's import. Only the text changed. An agent that needs an `agent:*`
-  scope needs a mode that covers it.
+- **Breaking: the realm drift check also counts what only the realm has**
+  ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
+  file matches the realm, and exited 0, while the realm held a client that
+  somebody had added by hand. It now exits 4 for every item that the realm has
+  and the file leaves out, in the sections the file has. The plan of an import
+  names these items in the new member `onlyInRealm` of `AdminImportPlan`, by
+  section and key, and its text lists them under a heading of their own, in
+  `qauth realm import` too. They are what the same import would delete with
+  `prune: true`; without it they stay, and the plan's digest does not cover them.
+  The new flag `--partial` prints them and does not count them, for a file that
+  describes only a part of the realm. Against a server that does not send the
+  member, `--exit-code` says so on standard error and counts the changes alone.
+  **Upgrading:** a scheduled check that is green today turns red when the realm
+  holds an item its file lacks. Delete an item that does not belong in the realm.
+  For one that does, put it in the file, leave its whole section out, or pass
+  `--partial`. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -42,6 +50,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **The admin console says that an empty agent mode permits no agent scope**
+  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
+  sets no ceiling beyond the client's scopes, and called the empty choice "No
+  ceiling". The server does the opposite, and always did: it refuses such a
+  client every `agent:*` scope. The page now says so, and that the client's other
+  scopes are not limited. The empty choice reads "No agent mode", also as the
+  field's default, in the review of a change before the save, and in the plan of
+  a realm file's import. Only the text changed. An agent that needs an `agent:*`
+  scope needs a mode that covers it.
 
 ## [0.4.0] - 2026-12-30
 
@@ -10714,6 +10731,7 @@ It adds migrations 0068 and 0069.
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
@@ -11560,7 +11578,7 @@ token carries; see Changed.
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
-[#1835]: https://github.com/qauth-labs/qauth/issues/1835
+[#1839]: https://github.com/qauth-labs/qauth/issues/1839
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

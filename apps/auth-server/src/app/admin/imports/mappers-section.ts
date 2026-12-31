@@ -22,6 +22,8 @@ import {
   type ImportSectionContext,
   type ImportSectionDiff,
   type ImportState,
+  type RealmOnlyItem,
+  realmOnlyItems,
 } from './section';
 
 /**
@@ -305,23 +307,37 @@ const securityChange = (
   needsSecret: false,
 });
 
-function diffMapperSection({
+/**
+ * The mappers of the realm that the file's `mappers` leaves out, but none of
+ * a client or a scope its own section leaves out: such a one takes its
+ * mappers with it.
+ */
+function mappersOnlyInRealm({
   state,
   file,
-  prune,
-}: ImportSectionContext): ImportSectionDiff {
+}: Pick<ImportSectionContext, 'state' | 'file'>): RealmOnlyItem[] {
+  if (file.mappers === undefined) return [];
+  const clients = clientsDeletedBy(state, file, true);
+  const scopes = scopesDeletedBy(state, file, true);
+  return realmOnlyItems(
+    state.mappers.filter(
+      ({ client_id: clientId, scope }) =>
+        (clientId === undefined || !clients.has(clientId)) &&
+        (scope === undefined || !scopes.has(scope))
+    ),
+    file.mappers,
+    mapperKeyOf
+  );
+}
+
+function diffMapperSection(context: ImportSectionContext): ImportSectionDiff {
+  const { state, file, prune } = context;
   if (file.mappers === undefined) return { changes: [] };
-  const deletedClients = clientsDeletedBy(state, file, prune);
-  const deletedScopes = scopesDeletedBy(state, file, prune);
-  // A client or a scope the import deletes takes its mappers: no change of
-  // their own.
-  const current = new Map<string, RealmFileMapper>();
-  for (const entry of state.mappers) {
-    if (entry.client_id !== undefined && deletedClients.has(entry.client_id))
-      continue;
-    if (entry.scope !== undefined && deletedScopes.has(entry.scope)) continue;
-    current.set(mapperKeyOf(entry), storedMapperOf(entry));
-  }
+  const current = new Map(
+    state.mappers.map(
+      (entry) => [mapperKeyOf(entry), storedMapperOf(entry)] as const
+    )
+  );
   const wanted = new Map(
     file.mappers.map(
       (entry) => [mapperKeyOf(entry), storedMapperOf(entry)] as const
@@ -336,7 +352,10 @@ function diffMapperSection({
   if (issues.length > 0) throw new ImportPlanError(issues);
 
   const keys = [
-    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+    ...wanted.keys(),
+    // A client or a scope the import deletes takes its mappers: no change of
+    // their own.
+    ...(prune ? mappersOnlyInRealm(context).map(({ key }) => key) : []),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
@@ -375,6 +394,7 @@ export const MAPPERS_SECTION = defineSection({
   schema: () => realmFileMapperSchema,
   naturalKey: 'name',
   diff: diffMapperSection,
+  onlyInRealm: mappersOnlyInRealm,
   export: (state) => state.mappers.map((entry) => structuredClone(entry)),
   // As the mapper operations need them: every change of a mapper is a
   // security operation.

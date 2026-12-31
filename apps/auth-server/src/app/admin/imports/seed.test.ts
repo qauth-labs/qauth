@@ -25,6 +25,7 @@ import {
   seedAuditEntry,
   seedClassification,
   seedFailureAuditEntry,
+  seedPlan,
   seedPlanFile,
   type SeedResult,
   type SeedRun,
@@ -288,6 +289,17 @@ describe('seedPlanFile', () => {
     expect(
       planImport(STATE, planned).changes.map((change) => change.path)
     ).toEqual(['tokens.accessTokenLifespanSeconds']);
+  });
+});
+
+describe('seedPlan', () => {
+  it('names no client it skips as one only the realm has (#1839)', () => {
+    const file = parseRealmFile({ realm: 'master', clients: [KEPT] });
+    const selection = selectSeedClients(STATE, file.clients ?? [], 'create');
+    expect(selection.skipped).toEqual(['kept']);
+    const plan = seedPlan(STATE, file, selection);
+    expect(plan.changes).toEqual([]);
+    expect(plan.onlyInRealm).toEqual([]);
   });
 });
 
