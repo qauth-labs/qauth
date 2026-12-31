@@ -75,8 +75,29 @@ It reads `clients.list` and changes nothing
   one brings it.
 
 **Leave the switch off until a release says that the tree is built.** Turned on
-now, it protects nothing, and a later release's rules would stop a client
-without the warning that a boot gives while the switch is off.
+now, it names each tree and nothing can end one by that name yet, and a later
+release's rules would stop a client without the warning that a boot gives while
+the switch is off.
+
+Turned on, it does this so far:
+
+- Each time a person approves an agent, a tree starts. The access token carries
+  its `tree_id`, and so does every token a refresh or an exchange makes of it
+  ([what an integrator sees](/integrate/agent-authorization/#the-tree_id-claim)).
+- A refresh of such a grant issues no audience that the approval did not. One
+  you add to the client's `audience`, or with a token mapper, waits for the next
+  approval, and one you remove is gone at the next refresh. When none is left,
+  the refresh is refused with `invalid_grant`, and the same refresh token works
+  again once the client has one back. That happens too to a client that had no
+  `audience` when it was approved, whose tokens name the client itself, once you
+  give it one.
+- Grants from before the switch, and those of a client that says it is an agent
+  only since the approval, stay as they are: no `tree_id`, and an audience that
+  follows the client's.
+
+Turned off again, every tree ends at its next refresh, with `invalid_grant`. It
+stays ended when you turn the switch on again: the person approves the agent
+anew.
 
 With `--exit-code` it exits 4 while a client has a line marked `!`. While the
 switch is off and there is such a client, each boot of a server that serves the

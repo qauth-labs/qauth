@@ -4,7 +4,8 @@
 **Date:** 2026-09-21
 **Authors:** QAuth Team
 
-> **Proposed 2026-09-21, accepted 2026-10-11.** Nothing below is implemented. Every fork takes the
+> **Proposed 2026-09-21, accepted 2026-10-11.** Nothing below was implemented then; the
+> amendments say what has been since. Every fork takes the
 > fail-closed option, every new surface is inert until an operator provisions
 > it, and the whole record sits behind `AUTHORITY_TREE_ENABLED` (default `false`,
 > [Decision](#decision)), so a default deployment's behaviour is byte-for-byte
@@ -174,6 +175,15 @@
 > claim (§2) did not fire. draft-ietf-oauth-rfc7523bis left the list as RFC 10070.
 > The sections still cite the revisions they were written against. No rule
 > changed.
+>
+> **Amended 2027-01-01 (#1679):** `tree_id` (§1) is built, behind the switch:
+> on the access tokens of the code, refresh and exchange grants and on the
+> `refresh_tokens` row (#1672). The ledger (§2) has its table, and nothing
+> writes it yet. Two points §1 left open: a code starts a tree only for a
+> client that was an agent at the approval and is one at the redemption. With
+> the switch turned off again, no tree goes on: a refresh token of one ends its
+> family (`invalid_grant`), and a subject token of one is refused
+> (`invalid_request`). No rule changed.
 
 ## Context
 

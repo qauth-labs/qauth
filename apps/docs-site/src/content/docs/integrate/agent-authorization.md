@@ -217,6 +217,25 @@ The `act.sub` is always the **authenticated agent's** `client_id` — never a
 value self-declared in an `actor_token`. Access tokens also carry a
 `token_use: "access"` marker.
 
+### The `tree_id` claim
+
+A server with the Authority Tree on
+([ADR-014](/reference/records/adr/014-agent-authority-tree/),
+`AUTHORITY_TREE_ENABLED`, off by default) adds `tree_id` to an agent's access
+tokens: a UUID that names one approval of the agent by a person. The access
+token of the authorization code carries it, and so does every token that a
+refresh or an exchange makes of it, whichever agent holds that one. Two
+approvals have two values.
+
+An exchanged token has a `tree_id` even when its subject token has none, such as
+the token of an ordinary app: each such exchange starts a tree of its own. No
+other token carries the claim: not the ID token, an ID-JAG, or a token of the
+`client_credentials`, JWT-bearer or device grant.
+
+Use it to tell which tokens come of one approval, in a log for example. It is
+public and proves nothing: decide access by `sub`, `scope` and `aud`. It is not
+`sid`, which names a browser session.
+
 ### Security model (default-deny)
 
 These guarantees hold even against an attacker who has captured a user's token
