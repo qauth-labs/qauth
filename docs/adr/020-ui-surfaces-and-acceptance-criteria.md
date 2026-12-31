@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B). Amended 2026-12-24: a client has no web origins; its own sign-in policy, its logo and its service-account roles (§2 B and D, Appendix). Amended 2026-12-31: agent transfer and the live tree stream come with the federation beta (§7, Appendix).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B). Amended 2026-12-24: a client has no web origins; its own sign-in policy, its logo and its service-account roles (§2 B and D, Appendix). Amended 2026-12-31: agent transfer and the live tree stream come with the federation beta (§7, Appendix); the real input of a checkbox and a switch lies over its label (§6).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -88,6 +88,10 @@
 > - "What exists today" and the Appendix's "QAuth today" column are of 2026-10-10. The PQC row says
 >   that hybrid signing is on by default.
 > - No other screen moved, and no rule of this record changed.
+>
+> **Amended 2026-12-31** (#1849): the real input of a checkbox and a switch is no longer one hidden
+> pixel beside the drawn box. It lies over its whole label, unseen (§6), so a tool that clicks the
+> input itself turns it on or off, as a person who presses the label always could.
 
 ## Context
 
@@ -521,10 +525,12 @@ a regression fails the build.
 - The ceremony app imports the static entry only, and an Nx tag rule enforces it. Its forms must
   work without JavaScript (criterion 5), and native elements meet that with nothing to hide.
 - React Aria Components render the hidden form input of a checkbox, switch or select with an
-  inline `style` attribute, which the proxy's policy blocks. `libs/ui` hides those inputs with a
-  stylesheet rule that keeps them focusable (`sr-only`), never with `display: none`, which would
-  take the real input out of the focus order and the accessibility tree. The visual regression
-  checks catch a library update that breaks the rule's selector.
+  inline `style` attribute, which the proxy's policy blocks. `libs/ui` hides those inputs with
+  stylesheet rules that keep them focusable, never with `display: none`, which would take the real
+  input out of the focus order and the accessibility tree. A checkbox's and a switch's input lies
+  over its whole label at `opacity: 0`, so a click aimed at the input itself reaches it; a
+  select's is hidden as `sr-only` hides (amended 2026-12-31, #1849). The component tests and the
+  visual regression checks catch a library update that breaks a rule's selector.
 - A checkbox shows its checked state from the real input's `:checked` state, not from a data
   attribute that JavaScript sets, so it renders correctly with JavaScript off.
 - React Aria's toast is not stable yet. Until it is, `libs/ui` uses its own `Alert` region.
