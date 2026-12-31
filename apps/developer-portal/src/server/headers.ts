@@ -43,10 +43,16 @@ export function contentSecurityPolicy(
   ].join('; ');
 }
 
-/** What each answer carries, by header. */
+/**
+ * What each answer carries, by header. With `hstsMaxAge`, in seconds, a browser
+ * keeps to https on the portal's host for that long after each answer it got
+ * over https (#1855). The rule names no subdomain and asks for no preload
+ * list: the portal speaks for its own host alone.
+ */
 export function securityHeaders(
   nonce: string,
-  formTargets: readonly string[] = []
+  formTargets: readonly string[] = [],
+  hstsMaxAge?: number
 ): Readonly<Record<string, string>> {
   return {
     'content-security-policy': contentSecurityPolicy(nonce, formTargets),
@@ -59,6 +65,9 @@ export function securityHeaders(
     // `Origin: null`, which the sign-out's origin check could not read.
     'referrer-policy': 'same-origin',
     'x-content-type-options': 'nosniff',
+    ...(hstsMaxAge === undefined
+      ? {}
+      : { 'strict-transport-security': `max-age=${hstsMaxAge}` }),
   };
 }
 
@@ -72,9 +81,12 @@ export function securityHeaders(
 export function withSecurityHeaders(
   response: Response,
   nonce: string,
-  formTargets: readonly string[] = []
+  formTargets: readonly string[] = [],
+  hstsMaxAge?: number
 ): Response {
-  const headers = Object.entries(securityHeaders(nonce, formTargets));
+  const headers = Object.entries(
+    securityHeaders(nonce, formTargets, hstsMaxAge)
+  );
   try {
     for (const [name, value] of headers) response.headers.set(name, value);
     return response;

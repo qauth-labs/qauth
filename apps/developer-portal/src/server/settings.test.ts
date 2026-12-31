@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_KEY_ALGORITHMS,
   parseClientKey,
+  parseHstsMaxAge,
   type RawPortalSettings,
   rawPortalSettings,
   readPortalSettings,
@@ -23,6 +24,8 @@ const SIGN_IN: RawPortalSettings = {
   clientId: undefined,
   clientKeyFile: '/run/secrets/portal-client-key.json',
   publicUrl: 'https://portal.example.com',
+  hstsEnabled: undefined,
+  hstsMaxAge: undefined,
 };
 const readKey = () => KEY_TEXT;
 
@@ -40,12 +43,19 @@ function problemOf(
 }
 
 describe('readPortalSettings (#710)', () => {
+  const read = (changes: Partial<RawPortalSettings> = {}) => {
+    const settings = readPortalSettings({ ...SIGN_IN, ...changes }, readKey);
+    if (settings === undefined) throw new Error('sign-in is not set up');
+    return settings;
+  };
+
   it('reads the sign-in settings, with the system client id by default', () => {
     expect(readPortalSettings(SIGN_IN, readKey)).toEqual({
       issuer: 'https://auth.example.com',
       clientId: 'system',
       clientKey: PRIVATE_KEY,
       publicOrigin: 'https://portal.example.com',
+      hstsMaxAge: 31_536_000,
     });
     expect(
       readPortalSettings({ ...SIGN_IN, clientId: 'portal' }, readKey)?.clientId
@@ -57,12 +67,16 @@ describe('readPortalSettings (#710)', () => {
     vi.stubEnv('PORTAL_CLIENT_KEY_FILE', '/key.json');
     vi.stubEnv('PORTAL_URL', 'https://portal.example.com');
     vi.stubEnv('PORTAL_CLIENT_ID', 'portal');
+    vi.stubEnv('SECURITY_HSTS_ENABLED', 'true');
+    vi.stubEnv('SECURITY_HSTS_MAX_AGE', '300');
     try {
       expect(rawPortalSettings()).toEqual({
         issuer: 'https://auth.example.com',
         clientKeyFile: '/key.json',
         publicUrl: 'https://portal.example.com',
         clientId: 'portal',
+        hstsEnabled: 'true',
+        hstsMaxAge: '300',
       });
     } finally {
       vi.unstubAllEnvs();
@@ -77,6 +91,8 @@ describe('readPortalSettings (#710)', () => {
           clientId: 'system',
           clientKeyFile: ' ',
           publicUrl: '',
+          hstsEnabled: undefined,
+          hstsMaxAge: undefined,
         },
         readKey
       )
@@ -89,6 +105,48 @@ describe('readPortalSettings (#710)', () => {
     expect(problemOf({ clientKeyFile: undefined })).toContain(
       'PORTAL_CLIENT_KEY_FILE is not set'
     );
+  });
+
+  it('refuses an HSTS setting it cannot use, with or without sign-in (#1855)', () => {
+    expect(problemOf({ hstsMaxAge: 'a year' })).toContain(
+      'SECURITY_HSTS_MAX_AGE must be a whole number of seconds'
+    );
+    expect(
+      problemOf({
+        issuer: undefined,
+        clientKeyFile: undefined,
+        publicUrl: undefined,
+        hstsEnabled: 'on',
+      })
+    ).toBe('SECURITY_HSTS_ENABLED must be true or false.');
+  });
+
+  it('sends the HSTS rule for an https public URL, of no name of this machine', () => {
+    expect(read().hstsMaxAge).toBe(31_536_000);
+    expect(read({ hstsMaxAge: '300' }).hstsMaxAge).toBe(300);
+    expect(read({ hstsMaxAge: '0' }).hstsMaxAge).toBe(0);
+    // A name that only looks like one of this machine's.
+    for (const publicUrl of [
+      'https://portal.example:8443',
+      'https://localhost.example',
+      'https://127.0.0.1.example',
+    ]) {
+      expect(read({ publicUrl }).hstsMaxAge, publicUrl).toBe(31_536_000);
+    }
+    for (const publicUrl of [
+      'http://localhost',
+      'http://127.0.0.1',
+      'https://localhost',
+      'https://localhost:8443',
+      'https://localhost.',
+      'https://portal.localhost',
+      'https://127.0.0.1',
+      'https://127.0.0.2',
+      'https://[::1]',
+    ]) {
+      expect(read({ publicUrl }).hstsMaxAge, publicUrl).toBeUndefined();
+    }
+    expect(read({ hstsEnabled: 'false' }).hstsMaxAge).toBeUndefined();
   });
 
   it('takes https, or plain http on a loopback host only', () => {
@@ -209,5 +267,48 @@ describe('parseClientKey (#710)', () => {
     expect(() =>
       parseClientKey(JSON.stringify({ ...PRIVATE_KEY, alg: 'none' }))
     ).toThrow('no alg');
+  });
+});
+
+/**
+ * SECURITY_HSTS_ENABLED and SECURITY_HSTS_MAX_AGE are the auth server's own
+ * settings (#1855): what its schema takes and refuses
+ * (`libs/server/config/src/lib/schemas/auth.ts`), these take and refuse too.
+ */
+describe('parseHstsMaxAge', () => {
+  it('is a year when neither setting is given', () => {
+    expect(parseHstsMaxAge(undefined, undefined)).toBe(31_536_000);
+    expect(parseHstsMaxAge('true', undefined)).toBe(31_536_000);
+  });
+
+  it.each([
+    ['300', 300],
+    ['0', 0],
+    [' 60 ', 60],
+    // The auth server reads a blank as 0 too, and one .env gives it to both.
+    ['', 0],
+  ])('takes %j seconds', (raw, seconds) => {
+    expect(parseHstsMaxAge(undefined, raw)).toBe(seconds);
+  });
+
+  it.each(['1.5', '-1', '1y', 'one year', 'Infinity', '9007199254740992'])(
+    'refuses %j, naming the setting, with the header on or off',
+    (raw) => {
+      for (const enabled of [undefined, 'true', 'false']) {
+        expect(() => parseHstsMaxAge(enabled, raw)).toThrow(
+          /^SECURITY_HSTS_MAX_AGE must be a whole number of seconds/
+        );
+      }
+    }
+  );
+
+  it('is none when the header is turned off, with true and false alone', () => {
+    expect(parseHstsMaxAge('false', undefined)).toBeUndefined();
+    expect(parseHstsMaxAge('false', '300')).toBeUndefined();
+    for (const raw of ['', 'FALSE', '0', 'no']) {
+      expect(() => parseHstsMaxAge(raw, undefined)).toThrow(
+        /^SECURITY_HSTS_ENABLED must be true or false/
+      );
+    }
   });
 });
