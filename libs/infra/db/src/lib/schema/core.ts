@@ -845,7 +845,7 @@ export const oauthClients = pgTable(
     dynamicRegisteredAt: bigint('dynamic_registered_at', { mode: 'number' }),
     /**
      * True only for a client an OPERATOR provisioned: the system client and
-     * the clients of the `db:seed-oauth-clients` manifest / `db:seed` fixture.
+     * the clients of the `db:seed-oauth-clients` manifest.
      * RFC 9700 §4.11.2 lets the AS redirect automatically only to a redirect
      * URI it trusts, and this is that trust: only such a client receives
      * authorization error responses (`login_required` for `prompt=none`, …) by
@@ -1170,6 +1170,24 @@ export const oauthClients = pgTable(
       .where(
         sql`${t.backchannelLogoutUri} is not null and ${t.enabled} and not ${t.suspended}`
       ),
+    // The readers search these four with `.includes()`, which on a string would
+    // match a part of its text.
+    check(
+      'oauth_clients_redirect_uris_is_array',
+      sql`jsonb_typeof(${t.redirectUris}) = 'array'`
+    ),
+    check(
+      'oauth_clients_scopes_is_array',
+      sql`jsonb_typeof(${t.scopes}) = 'array'`
+    ),
+    check(
+      'oauth_clients_grant_types_is_array',
+      sql`jsonb_typeof(${t.grantTypes}) = 'array'`
+    ),
+    check(
+      'oauth_clients_response_types_is_array',
+      sql`jsonb_typeof(${t.responseTypes}) = 'array'`
+    ),
     check(
       'oauth_clients_audience_is_array',
       sql`${t.audience} IS NULL OR jsonb_typeof(${t.audience}) = 'array'`

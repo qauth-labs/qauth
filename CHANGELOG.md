@@ -159,6 +159,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-reference-proxy-limits-the-requests-of-one-client)
   says what to look at.
 
+### Removed
+
+- **The development seed, `pnpm nx run infra-db:db:seed`** ([#1865]). It emptied
+  the realms, the clients and every table that refers to them, users included, in
+  whatever database `DATABASE_URL` named, and asked nothing. It then failed: the
+  library that made up the rest of its rows, `drizzle-seed`, gave them values the
+  database refuses. The server creates the default realm at its first start, and
+  `db:seed-oauth-clients` adds clients and deletes nothing. The
+  [database library's README](https://github.com/qauth-labs/qauth/blob/main/libs/infra/db/README.md#a-client-for-local-work)
+  has a small file for a client on `localhost`.
+
 ### Security
 
 - **QAuth accepts a plain ML-DSA access token only for a resource that asked for
@@ -446,6 +457,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The accounts of a plugin removed from the deployment, which every process
   refused before, count while the realm's settings of it are on: the guide says
   how to turn off one you no longer trust.
+- **The database takes only a JSON list in a client's four older list columns**
+  ([#1865], ADR-018 §5): `redirect_uris`, `scopes`, `grant_types` and
+  `response_types`. The newer list columns had this check already. In a string,
+  the server found every part of the text and not the entries of a list, and an
+  object or a JSON `null` made it fail. QAuth writes only lists there, so only a
+  row written by hand can hold another value. **Upgrading:** migration 0145 stops
+  at such a row, names the client and the column, and changes nothing; the new
+  version does not start until the row is corrected. Correct a `redirect_uris`
+  that holds a string at once: a part of its text passed for a registered address.
+  The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-clients-list-columns-hold-only-lists)
+  has the query that finds such rows, and the correction.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11111,6 +11134,7 @@ It adds migrations 0068 and 0069.
 [#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1865]: https://github.com/qauth-labs/qauth/issues/1865
 [#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842

@@ -165,6 +165,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.2 too, a look at the table `oauth_clients`, where somebody has changed a
+  client in the database by hand
+  ([A client's list columns hold only lists](#a-clients-list-columns-hold-only-lists));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5554,6 +5557,72 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### A client's list columns hold only lists
+
+From 0.4.2, the database refuses any value but a JSON list in four columns of
+`oauth_clients`: `redirect_uris`, `scopes`, `grant_types` and `response_types`
+([#1865](https://github.com/qauth-labs/qauth/issues/1865)). QAuth itself writes
+only lists there. This concerns you if somebody has changed a client in the
+database by hand.
+
+**A database with another value in one of them does not take the upgrade.**
+Migration 0145 stops and names each client and column. The run changes nothing,
+and the new version does not start until the rows are corrected:
+
+```text
+Migration 0145_client_list_columns_are_lists failed: migration 0145: these columns of oauth_clients hold no JSON list: scopes of client "notes" in realm "master". Set each to a list, then run the migrations again (P0001)
+The run rolled back: no migration of this run was applied.
+```
+
+**Before the upgrade,** look for such rows. When this query finds none, you have
+nothing to do:
+
+```sql
+SELECT r.name AS realm, c.client_id, list.column_name, list.value
+FROM oauth_clients c
+JOIN realms r ON r.id = c.realm_id
+CROSS JOIN LATERAL (VALUES
+  ('redirect_uris', c.redirect_uris),
+  ('scopes', c.scopes),
+  ('grant_types', c.grant_types),
+  ('response_types', c.response_types)
+) AS list (column_name, value)
+WHERE jsonb_typeof(list.value) <> 'array'
+ORDER BY realm, client_id, column_name;
+```
+
+`value` is what the column holds. Write what it was meant to allow as a list, with
+one text for each entry. For a client whose `scopes` is `"openid email"`:
+
+```sql
+UPDATE oauth_clients
+SET scopes = '["openid", "email"]'::jsonb
+WHERE client_id = '<client_id>'
+  AND realm_id = (SELECT id FROM realms WHERE name = '<realm>');
+```
+
+List only what the client needs. In a string, the server found every part of the
+text, so the client may have been allowed more than was meant. With `[]` in
+`scopes`, a client still gets the scopes that a
+[registered resource](/operate/docker/#registering-a-protected-resources-scopes)
+opens to it.
+
+**Correct a `redirect_uris` that holds a string at once,** and do not wait for
+the upgrade. The server took a part of that text for a registered address: for
+`"https://app.example.com/cb"` also `https://app.example.co`, a host that
+somebody else can own. A sign-in may have sent its code there. After the
+correction, end everything the client holds: suspend it, then lift the
+suspension. Its users sign in again.
+
+```bash
+pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm>' '--client-id=<client_id>'
+pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm>' '--client-id=<client_id>' --lift
+```
+
+The migration locks `oauth_clients` while it checks every row, so a request that
+reads a client waits until the run commits. If the run fails with
+`deadlock detected`, a node of the previous release held the table: run it again.
 
 ## Upgrading within 1.x
 
