@@ -39,7 +39,11 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 # Build the app. Output (server/ with its dependencies bundled, public/)
 # lands in dist/apps/ceremony-app.
-RUN pnpm nx build ceremony-app
+#
+# Every user may read it and none but root may change it, whatever the umask of
+# the checkout was: some of its files are copies of the sources.
+RUN pnpm nx build ceremony-app && \
+    chmod -R u=rwX,go=rX dist/apps/ceremony-app
 
 # Stage 2: Runner. Node on Debian 13, the builder's Debian, and nothing else
 # (#1550): no shell, no package manager and no npm.
@@ -52,13 +56,14 @@ WORKDIR /app
 ENV PATH=/nodejs/bin:${PATH}
 ENV NODE_ENV=production
 
-# Non-root user, copied before COPY --chown so layers land owned correctly.
+# The user the program runs as.
 COPY --from=builder /etc/passwd /etc/group /etc/
 
 # Self-contained build output: the Node server (with its bundled
 # dependencies) and the client build it serves under /ui/assets/.
-COPY --from=builder --chown=nodejs:nodejs /app/dist/apps/ceremony-app/server ./server
-COPY --from=builder --chown=nodejs:nodejs /app/dist/apps/ceremony-app/public ./public
+# It belongs to root, so the program cannot change itself (#1844).
+COPY --from=builder /app/dist/apps/ceremony-app/server ./server
+COPY --from=builder /app/dist/apps/ceremony-app/public ./public
 
 USER nodejs
 

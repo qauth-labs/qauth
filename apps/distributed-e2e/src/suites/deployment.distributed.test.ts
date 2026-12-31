@@ -255,6 +255,40 @@ describe.skipIf(context.skip !== null)(
       });
     });
 
+    describe('what a container may do', () => {
+      it('each QAuth process writes to /tmp alone, and has no capability and no way to gain one', async () => {
+        const script = `
+          const { readFileSync, writeFileSync } = require('node:fs');
+          const attempt = (path) => {
+            try { writeFileSync(path, ''); return 'written'; } catch (error) { return error.code; }
+          };
+          // The service's own process.
+          const status = Object.fromEntries(
+            readFileSync('/proc/1/status', 'utf8').split('\\n').map((line) => line.split(':\\t'))
+          );
+          console.log(JSON.stringify({
+            app: attempt('/app/written-by-the-suite'),
+            tmp: attempt('/tmp/written-by-the-suite'),
+            capabilities: [status.CapEff, status.CapPrm, status.CapBnd].map((set) => parseInt(set, 16)),
+            noNewPrivileges: status.NoNewPrivs,
+          }));`;
+        for (const service of [...Object.keys(NODES), 'ceremony-app']) {
+          const result = await deployment().exec(service, [
+            'node',
+            '-e',
+            script,
+          ]);
+          expect(result.code, `${service}: ${excerpt(result.stderr)}`).toBe(0);
+          expect(JSON.parse(result.stdout), service).toEqual({
+            app: 'EROFS',
+            tmp: 'written',
+            capabilities: [0, 0, 0],
+            noNewPrivileges: '1',
+          });
+        }
+      });
+    });
+
     describe('keys and secrets', () => {
       it("only the signer's database user reads realm_keys", async () => {
         for (const user of ['qauth_web', 'qauth_api']) {

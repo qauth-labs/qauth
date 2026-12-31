@@ -1,3 +1,18 @@
+# What every service that runs a QAuth image is started with (ADR-019 Decision
+# 8, #1844): nothing the programs do not need. The container's file system is
+# read-only but for /tmp, which is in memory and gone at a restart, the process
+# has no Linux capability, and no program it starts can gain one. PostgreSQL,
+# Redis and nginx are not QAuth's images and keep their own settings.
+#
+# A read-only service takes a secret from a file (`file:`) and not from a
+# variable (`environment:`), and `docker compose cp` cannot write into it:
+# https://docs.qauth.dev/operate/docker/#what-a-qauth-container-can-do
+x-qauth-least-privilege: &qauth-least-privilege
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
 services:
   postgres:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
@@ -51,6 +66,7 @@ services:
       - qauth-network
 
   migration-runner:
+    <<: *qauth-least-privilege
     build:
       context: .
       dockerfile: apps/migration-runner/Dockerfile
@@ -99,6 +115,7 @@ services:
     restart: 'no'
 
   auth-server:
+    <<: *qauth-least-privilege
     build:
       context: .
       dockerfile: apps/auth-server/Dockerfile
@@ -673,6 +690,7 @@ services:
       - qauth-network
 
   developer-portal:
+    <<: *qauth-least-privilege
     build:
       context: .
       dockerfile: apps/developer-portal/Dockerfile
@@ -746,6 +764,7 @@ services:
   # without the proxy's headers: its forms post to the auth server on the
   # page's own origin, so a page opened there cannot sign anyone in.
   ceremony-app:
+    <<: *qauth-least-privilege
     build:
       context: .
       dockerfile: apps/ceremony-app/Dockerfile
@@ -904,6 +923,7 @@ services:
   # It refuses to start without its session secret (32 characters or more,
   # e.g. `openssl rand -base64 48` in `.env`).
   account-console:
+    <<: *qauth-least-privilege
     # Started only with `docker compose --profile consoles up -d`: the
     # console needs its session secret first, and signs people in once its
     # sign-in settings are given too (apps/account-console/README.md).
@@ -961,6 +981,7 @@ services:
   # which answers plain http on loopback alone: docker-compose.consoles.yml
   # puts both consoles where they reach it (/operate/consoles/ in the docs).
   admin-console:
+    <<: *qauth-least-privilege
     # Started only with `docker compose --profile consoles up -d`: the
     # console needs its session secret first, and signs admins in once its
     # sign-in settings are given too (apps/admin-console/README.md).

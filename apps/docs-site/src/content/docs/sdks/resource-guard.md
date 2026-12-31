@@ -61,7 +61,7 @@ grant. Its `audience` is your API's URL, which becomes the token's `aud`:
 ```
 
 ```sh
-docker compose cp api-caller.json auth-server:/tmp/api-caller.json
+docker compose exec -T auth-server sh -c 'cat > /tmp/api-caller.json' < api-caller.json
 docker compose exec auth-server node seed-oauth-clients.js --manifest=/tmp/api-caller.json
 ```
 
