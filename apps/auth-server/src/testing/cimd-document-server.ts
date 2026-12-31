@@ -27,16 +27,8 @@ import { createTestCertificate, toPkcs8Pem } from './x509-der';
  * binding of the graph says how.
  */
 
-/** The redirect URI every valid document but a `web` one registers. */
+/** The redirect URI every valid document registers. */
 export const CIMD_DOCUMENT_REDIRECT_URI = 'http://127.0.0.1/callback';
-
-/**
- * The redirect URI of a `web` document. A code for a loopback address always
- * needs the consent screen (draft-ietf-oauth-v2-1@17 §7.3.1), so only a client
- * with one like this can be let through by a stored consent.
- */
-export const CIMD_DOCUMENT_WEB_REDIRECT_URI =
-  'https://cimd-client.example.com/callback';
 
 /** Bytes of the document that is too large: twice the default `CIMD_MAX_DOCUMENT_BYTES`. */
 const TOO_LARGE_BYTES = 2 * 65_536;
@@ -57,15 +49,11 @@ function documentOf(clientId: string): Record<string, unknown> {
   };
 }
 
-function validDocument(
-  cacheControl: string,
-  redirectUri = CIMD_DOCUMENT_REDIRECT_URI
-): DocumentAnswer {
+function validDocument(cacheControl: string): DocumentAnswer {
   return {
     status: 200,
     headers: { 'cache-control': cacheControl },
-    body: (clientId) =>
-      JSON.stringify({ ...documentOf(clientId), redirect_uris: [redirectUri] }),
+    body: (clientId) => JSON.stringify(documentOf(clientId)),
   };
 }
 
@@ -78,8 +66,6 @@ const ANSWERS = {
   valid: validDocument('max-age=300'),
   /** A valid document that is never kept, so every request for it is a fetch. */
   uncached: validDocument('no-store'),
-  /** The same, of a client whose code goes to a web host. */
-  web: validDocument('no-store', CIMD_DOCUMENT_WEB_REDIRECT_URI),
   /** No document: a refusal that lasts. */
   'not-found': { status: 404 },
   /** A failure that may pass. */

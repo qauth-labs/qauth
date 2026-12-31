@@ -35,7 +35,7 @@ import { useHydrated } from './sign-in-methods';
  *   "Unverified app". How it was verified, or that nothing was, comes next;
  *   then a warning on a shared hosting address, the name the app gave
  *   itself, marked as its own words, its id where its first line does not
- *   tell it from another app, and a notice on an app new to the realm. The
+ *   tell it from another app, and a notice on a newly registered app. The
  *   page computes nothing about an app: the auth server's display rules
  *   decide it. Under it, what the app may do and when the person allowed it.
  * - "Remove access" opens an alert dialog that asks first. It keeps the

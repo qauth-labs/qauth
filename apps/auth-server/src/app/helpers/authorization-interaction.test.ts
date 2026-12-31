@@ -116,7 +116,6 @@ const CLIENT = {
   audience: null as string[] | null,
   metadata: null as Record<string, unknown> | null,
   dynamicRegisteredAt: null as number | null,
-  createdAt: 1_700_000_000_000,
   provisionedByOperator: true,
   verifiedDomain: null as string | null,
   isAgent: false,
@@ -1272,18 +1271,6 @@ describe('the consent step’s data, for a hostile client (#629)', () => {
       { target: 'this_device' },
       { target: 'app', scheme: 'com.example.notes' },
     ]);
-  });
-
-  it('marks a CIMD client the realm stored a short while ago as new, and an older one not (#1870)', async () => {
-    const cimd = defined(HOSTILE_CLIENTS[1])[1];
-    const fresh = await startOf(
-      { ...cimd, createdAt: Date.now() - 60_000 },
-      {},
-      []
-    );
-    expect(fresh.read.client).toMatchObject({ kind: 'cimd', newClient: true });
-    const old = await startOf(cimd, {}, []);
-    expect(old.read.client).toMatchObject({ kind: 'cimd', newClient: false });
   });
 
   it('marks a dynamically registered client in its badge window as new', async () => {

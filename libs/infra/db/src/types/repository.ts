@@ -1743,8 +1743,6 @@ export interface ConsentClientColumns {
   clientName: string;
   clientMetadata: Record<string, unknown> | null;
   clientDynamicRegisteredAt: number | null;
-  /** When the realm first stored the client. */
-  clientCreatedAt: number;
   clientProvisionedByOperator: boolean;
   clientVerifiedDomain: string | null;
 }

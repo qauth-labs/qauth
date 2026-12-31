@@ -27,10 +27,10 @@ summary: >-
   fifty at a time with a link to more. Each app leads with what the server verified about it, its host with the
   registrable domain in bold, or "Unverified app"; then how it was verified or that nothing was, a warning on a shared
   hosting address, the name the app gave itself, marked as such, its App ID where the first line does not tell it from
-  another app, a notice on an app that is new to the realm, what it may do and when the person last allowed it. "Remove
-  access" opens an alert dialog that shows the app again, says what the removal does and asks first; it keeps the
-  focus while it is open and gives it back to its button when it closes. Once the access is removed, the dialog
-  closes, the app leaves the list, and the page says so.
+  another app, a notice on a newly registered app, what it may do and when the person last allowed it. "Remove access"
+  opens an alert dialog that shows the app again, says what the removal does and asks first; it keeps the focus while
+  it is open and gives it back to its button when it closes. Once the access is removed, the dialog closes, the app
+  leaves the list, and the page says so.
 
 scope:
   shows: 'one opening of the connected apps page, the first or a later one, or the removal of one app from it'

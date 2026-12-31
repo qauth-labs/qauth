@@ -262,7 +262,7 @@ describe('the device confirmation (#661)', () => {
       'Continue only if you started this yourself, on a device you trust.'
     );
     expect(html).toContain(
-      'This service first saw it a short while ago. Continue only if you know this app.'
+      'It registered itself recently. Continue only if you know this app.'
     );
     expect(html).not.toContain('where it sends you');
     expect(html).not.toContain('the address above');

@@ -332,8 +332,8 @@ export default async function (fastify: FastifyInstance) {
         firstPartyPolicy: null,
         firstPartyReason: null,
         // Stamp the dyn-reg timestamp so the consent screen (issue #150)
-        // can surface the "New app" phishing-defense badge within
-        // DYNAMIC_CLIENT_BADGE_DAYS of registration.
+        // can surface the "Newly registered" phishing-defense badge
+        // within DYNAMIC_CLIENT_BADGE_DAYS of registration.
         dynamicRegisteredAt: Date.now(),
         metadata: {
           registrationType: 'dynamic',

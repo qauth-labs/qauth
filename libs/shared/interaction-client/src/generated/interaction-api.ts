@@ -298,7 +298,7 @@ export interface ClientDisplay {
   /** The name the client declared about itself: length-capped and stripped. The screen marks it as declared and never shows it above or instead of the verified data. */
   declaredName?: string;
   logo?: Asset;
-  /** Whether the client is new to the realm: it registered itself, or, for a client known by its client id URL, the realm first stored it, within the last days the server is set to (30 by default). Reading that client’s metadata document again does not make it new again. The screen shows a badge, in words that are true of both: a client known by its URL did not register itself. */
+  /** Whether the client registered itself recently: the screen shows a badge. */
   newClient: boolean;
 }
 

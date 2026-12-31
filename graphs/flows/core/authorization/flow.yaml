@@ -316,8 +316,7 @@ context:
         no stored consent covers the request, prompt=consent asks for the screen, or the request widens a prior grant.
         Whatever is stored, the screen is also shown for an AI agent (ADR-015 Decision 11), for a client the operator
         listed for the management API (#656), for a dangerous scope of a first-party client (ADR-017 Decision 9), and
-        for a client registered dynamically in the last DYNAMIC_CLIENT_BADGE_DAYS days (#150), but not for a CIMD client
-        that is new to the realm: the server verified the address it comes from (#1870)
+        for a client registered dynamically in the last DYNAMIC_CLIENT_BADGE_DAYS days (#150)
   since:
     values:
       - unchanged
@@ -630,11 +629,11 @@ states:
       - guard: documentRefused
         target: invalid_client.document_refused
         say: 'the realm refuses the CIMD document the client_id names'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:325
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:320
       - guard: documentUnavailable
         target: temporarily_unavailable.client_document
         say: 'the CIMD document cannot be fetched now, in a realm with an error page too: the person can try again'
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:326
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:321
       - target: checkingRedirectUri
         say: 'the client is found'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:220
@@ -1295,7 +1294,7 @@ states:
       - guard: "since == 'documentRefused'"
         target: invalid_request.client_document_refused
         say: "the client's CIMD document is refused now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:325
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:320
       - guard: "since == 'clientUnusable'"
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
@@ -1303,7 +1302,7 @@ states:
       - guard: "since == 'documentUnavailable'"
         target: service_unavailable.client_document_after_sign_in
         say: "the client's CIMD document cannot be fetched now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:326
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:321
       - target: access_denied.cancelled
         say: 'the request still passes, or only its dpop_jkt or a resource is refused: the cancel stands'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1403
@@ -1358,7 +1357,7 @@ states:
       - guard: "since == 'documentRefused'"
         target: invalid_request.client_document_refused
         say: "the client's CIMD document is refused now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:325
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:320
       - guard: "since == 'clientUnusable'"
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
@@ -1366,7 +1365,7 @@ states:
       - guard: "since == 'documentUnavailable'"
         target: service_unavailable.client_document_after_sign_in
         say: "the client's CIMD document cannot be fetched now"
-        source: apps/auth-server/src/app/helpers/client-resolution.ts:326
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:321
       - guard: "since == 'dpopRefused' and operatorClient"
         target: invalid_request.malformed_dpop_jkt_after_sign_in
         say: 'DPoP is on by now, and dpop_jkt is not one thumbprint, for a client an operator provisioned'
@@ -1629,7 +1628,7 @@ states:
     description: >-
       The interaction is over all the same, so the person starts again from the app.
     redirect: never
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:326
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:321
     response:
       status: 503
       headers:
@@ -2624,7 +2623,7 @@ states:
       authorization.failed event alone.
     redirect: never
     code: invalid_client
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:325
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:320
     response:
       status: 400
       headers:
@@ -2642,7 +2641,7 @@ states:
       loading the same URL again is the way on.
     redirect: never
     code: temporarily_unavailable
-    source: apps/auth-server/src/app/helpers/client-resolution.ts:326
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:321
     response:
       status: 503
       headers:

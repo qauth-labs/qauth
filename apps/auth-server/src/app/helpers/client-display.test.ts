@@ -46,9 +46,6 @@ const contractClientDisplay = defined(
   ).schemas['ClientDisplay']
 );
 
-/** When a client of the tests was stored, unless a test says otherwise: long past the badge's days. */
-const STORED_AT = Date.now() - 400 * 24 * 60 * 60 * 1000;
-
 /** A logo URL a client supplied: no result may ever carry it. */
 const CLIENT_LOGO = 'https://cdn.example.net/logo.png';
 
@@ -64,7 +61,6 @@ const cimdClient = (
     logo_uri: CLIENT_LOGO,
   },
   dynamicRegisteredAt: null,
-  createdAt: STORED_AT,
   provisionedByOperator: false,
   verifiedDomain: null,
   ...extra,
@@ -81,7 +77,6 @@ const dynamicClient = (
     clientUri: 'https://x.example',
   },
   dynamicRegisteredAt: Date.now() - 60_000,
-  createdAt: Date.now() - 60_000,
   provisionedByOperator: false,
   verifiedDomain: null,
   ...extra,
@@ -94,7 +89,6 @@ const developerClient = (
   name: 'My App',
   metadata: null,
   dynamicRegisteredAt: null,
-  createdAt: STORED_AT,
   provisionedByOperator: false,
   verifiedDomain: null,
   ...extra,
@@ -107,7 +101,6 @@ const adminClient = (
   name: 'Notes',
   metadata: { logo_uri: CLIENT_LOGO },
   dynamicRegisteredAt: null,
-  createdAt: STORED_AT,
   provisionedByOperator: true,
   verifiedDomain: 'notes.example.com',
   ...extra,
@@ -363,16 +356,6 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
         );
       }
     });
-  });
-
-  it('marks a client as new when the realm has known it for a short time, except one it registered (#1870)', () => {
-    const now = Date.now();
-    const url = 'https://app.example.com/client.json';
-    expect(display(cimdClient(url, { createdAt: now })).newClient).toBe(true);
-    expect(display(cimdClient(url)).newClient).toBe(false);
-    expect(display(dynamicClient()).newClient).toBe(true);
-    expect(display(adminClient({ createdAt: now })).newClient).toBe(false);
-    expect(display(developerClient({ createdAt: now })).newClient).toBe(false);
   });
 
   describe('a client an admin registered: the domain the admin set', () => {

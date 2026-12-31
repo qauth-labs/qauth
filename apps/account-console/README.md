@@ -234,7 +234,7 @@ Each app is named as the consent screen names it (ADR-019 Decision 6), from the 
 the auth server's display rules build, never from the raw `client_name`: its verified host first,
 the registrable domain in bold, or "Unverified app"; how the host was verified, or that nothing
 was; a warning on a shared hosting address; the name the app gave itself, marked as such; and a
-notice on an app that is new to the realm. Three kinds of app also show their client ID, as text and never as
+notice on a newly registered app. Three kinds of app also show their client ID, as text and never as
 a link, so two that look the same can be told apart: an unverified app, which may give any name; one
 on a shared hosting address, which has many tenants; and one that publishes its details, whose client
 ID is the whole address of those details. The list shows that address on a host of the realm's

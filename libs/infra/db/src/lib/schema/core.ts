@@ -837,10 +837,9 @@ export const oauthClients = pgTable(
     environment: environmentEnum('environment').notNull().default('production'),
     /**
      * Set when the client was created via dynamic client registration (RFC 7591).
-     * Null for hand-provisioned / first-party clients, and for a CIMD client,
-     * whose time in the realm is `created_at`. Consumed by the consent screen to
-     * show a "new app" phishing-defense badge — callers MUST treat null as "not
-     * dynamic".
+     * Null for hand-provisioned / first-party clients. Consumed by the consent
+     * screen to show a "newly registered" phishing-defense badge — callers
+     * MUST treat null as "not dynamic" and therefore not new.
      */
     dynamicRegisteredAt: bigint('dynamic_registered_at', { mode: 'number' }),
     /**

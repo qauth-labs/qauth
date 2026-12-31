@@ -493,10 +493,9 @@ export const authEnvSchema = z.object({
     .default(365 * 24 * 60 * 60),
 
   /**
-   * Window (in days) during which the consent screen shows the "New app"
-   * phishing-defense badge: from the registration of a client that registered
-   * itself, and from when the realm first stored one known by the URL of its
-   * metadata document. Zero disables the badge.
+   * Window (in days) after dynamic registration during which the consent
+   * screen shows the "Newly registered" phishing-defense badge. Zero
+   * disables the badge.
    */
   DYNAMIC_CLIENT_BADGE_DAYS: z.coerce.number().int().min(0).default(30),
 

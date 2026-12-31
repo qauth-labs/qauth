@@ -230,7 +230,6 @@ const consentRow = (extra: Record<string, unknown> = {}) => ({
   clientName: 'Notes\u202e',
   clientMetadata: { registrationType: 'cimd' },
   clientDynamicRegisteredAt: null,
-  clientCreatedAt: Date.UTC(2020, 0, 1),
   clientProvisionedByOperator: false,
   clientVerifiedDomain: null,
   ...extra,
@@ -256,13 +255,6 @@ describe('a consent as the admin API shows it (#699)', () => {
       resourceScopes: { 'https://api.example.com': ['profile'] },
       grantedAt: '2026-02-01T00:00:00.000Z',
     });
-  });
-
-  it('marks a CIMD client the realm stored a short while ago as new (#1870)', () => {
-    const consent = adminConsentOf(
-      consentRow({ clientCreatedAt: Date.now() - 60_000 }) as never
-    );
-    expect(consent.client.newClient).toBe(true);
   });
 
   it('shows a client nothing verified as unverified, with no verified domain', () => {

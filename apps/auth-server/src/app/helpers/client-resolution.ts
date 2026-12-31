@@ -99,11 +99,6 @@ export interface ResolvedClient {
   name: string;
   dynamicRegisteredAt: number | null;
   /**
-   * When the realm first stored the client. Resolving a CIMD client's document
-   * again keeps it, so its "new" mark (`isNewClient`, #1870) ends by it.
-   */
-  createdAt: number;
-  /**
    * ADR-007 §2 first-class agent classification. Surfaced here so the
    * authorize / token / consent handlers that already consume the resolved
    * client can gate agent-native behaviour (delegation, scope modes,

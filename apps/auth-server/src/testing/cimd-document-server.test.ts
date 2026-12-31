@@ -36,7 +36,6 @@ import type { CimdPolicy } from '../app/helpers/cimd-policy';
 import {
   CIMD_DOCUMENT_KINDS,
   CIMD_DOCUMENT_REDIRECT_URI,
-  CIMD_DOCUMENT_WEB_REDIRECT_URI,
   type CimdDocumentKind,
   type CimdDocumentServer,
   createCimdDocumentCertificates,
@@ -134,23 +133,19 @@ describe('the CIMD document server', () => {
   }
 
   it('names each refused kind in the table below', () => {
-    expect(
-      [...Object.keys(REFUSALS), 'valid', 'uncached', 'web'].sort()
-    ).toEqual([...CIMD_DOCUMENT_KINDS].sort());
+    expect([...Object.keys(REFUSALS), 'valid', 'uncached'].sort()).toEqual(
+      [...CIMD_DOCUMENT_KINDS].sort()
+    );
   });
 
-  it.each(['valid', 'uncached', 'web'] as const)(
+  it.each(['valid', 'uncached'] as const)(
     'serves a document that passes: %s',
     async (kind) => {
       const { clientId, document } = read(`/${kind}/a.json`);
 
       await expect(document).resolves.toMatchObject({
         client_id: clientId,
-        redirect_uris: [
-          kind === 'web'
-            ? CIMD_DOCUMENT_WEB_REDIRECT_URI
-            : CIMD_DOCUMENT_REDIRECT_URI,
-        ],
+        redirect_uris: [CIMD_DOCUMENT_REDIRECT_URI],
       });
       // The fresh copy and the last valid one, or neither.
       expect(store.size).toBe(kind === 'valid' ? 2 : 0);

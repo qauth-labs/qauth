@@ -29,7 +29,7 @@
  * - The consent step (#630), each with "Not you?" and "Use another account"
  *   beside it: `CONSENT_ID`, a client of a Client ID Metadata Document with a
  *   sensitive and a dangerous scope and a resource the request named;
- *   `CONSENT_UNVERIFIED_ID`, an unverified client new to the realm, whose
+ *   `CONSENT_UNVERIFIED_ID`, an unverified, newly registered client whose
  *   code goes to the host it names, asking for no scope, whose declared name
  *   holds markup and a bidirectional override (which the auth server strips:
  *   the screen must show it as plain text all the same); `CONSENT_SHARED_ID`,

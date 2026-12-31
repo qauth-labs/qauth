@@ -12,7 +12,7 @@
   "ConnectedApps.sharedHosting": "This address is on a shared hosting service, where anyone can publish an app. Check that the whole address is the one you expect.",
   "ConnectedApps.declaredName": "Name given by the app: {name}",
   "ConnectedApps.clientId": "App ID: {clientId}",
-  "ConnectedApps.newClient": "This service first saw this app a short while ago.",
+  "ConnectedApps.newClient": "This app registered itself recently.",
   "ConnectedApps.scopes": "What it may do",
   "ConnectedApps.scopesNone": "Nothing beyond signing you in.",
   "ConnectedApps.scopeOpenid": "Verify your identity",

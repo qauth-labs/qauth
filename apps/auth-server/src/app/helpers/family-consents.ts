@@ -20,7 +20,6 @@ export function toFamilyConsent(row: ConsentSummary): FamilyConsent {
     name: row.clientName,
     metadata: row.clientMetadata,
     dynamicRegisteredAt: row.clientDynamicRegisteredAt,
-    createdAt: row.clientCreatedAt,
     provisionedByOperator: row.clientProvisionedByOperator,
     verifiedDomain: row.clientVerifiedDomain,
   });

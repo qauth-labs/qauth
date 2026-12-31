@@ -2662,28 +2662,6 @@ describe('repository integration (real Postgres)', () => {
 
       expect(refreshed.enabled).toBe(false);
     });
-
-    // #1870: a client's "new" mark ends by the time its row was first stored.
-    it('keeps created_at when the document is resolved again', async () => {
-      const realm = await seedRealm('cimd-created-realm');
-      const clients = createOAuthClientsRepository(db().database.db);
-      const created = await clients.upsertCimdClient(
-        cimdInsert(realm.id, 'Before', true)
-      );
-      const yearAgo = created.createdAt - 365 * 24 * 60 * 60 * 1000;
-      await db().database.pool.query(
-        'UPDATE oauth_clients SET created_at = $2 WHERE id = $1',
-        [created.id, yearAgo]
-      );
-
-      const refreshed = await clients.upsertCimdClient(
-        cimdInsert(realm.id, 'After', true)
-      );
-
-      expect(refreshed.name).toBe('After');
-      expect(refreshed.createdAt).toBe(yearAgo);
-    });
-
     // ANT-2026-O8U3P920: the document's host chooses the redirect URIs, so a
     // CIMD row never carries the operator's trust marker — not on insert, and
     // a re-resolution clears one set by hand.

@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-const { ENV } = vi.hoisted(() => ({ ENV: { DYNAMIC_CLIENT_BADGE_DAYS: 30 } }));
-vi.mock('../../config/env', () => ({ env: ENV }));
+vi.mock('../../config/env', () => ({
+  env: {
+    DYNAMIC_CLIENT_BADGE_DAYS: 30,
+  },
+}));
 
 import {
   administrativeConsentFor,
@@ -12,9 +15,7 @@ import {
   filterRequestedScopes,
   forcesLoginPrompt,
   isDynamicClientWithinBadgeWindow,
-  isNewClient,
   isScopeSubset,
-  type NewClientSource,
   type OAuthClientLike,
   type OAuthConsentLike,
 } from './consent';
@@ -148,67 +149,6 @@ describe('isDynamicClientWithinBadgeWindow', () => {
   });
 });
 
-describe('isNewClient (#150, #1870)', () => {
-  const DAY = 24 * 60 * 60 * 1000;
-  const YESTERDAY = () => Date.now() - DAY;
-  const A_YEAR_AGO = () => Date.now() - 365 * DAY;
-
-  /** A client known by the URL of its metadata document, stored at `createdAt`. */
-  const cimd = (createdAt: number | null): NewClientSource => ({
-    metadata: { registrationType: 'cimd' },
-    dynamicRegisteredAt: null,
-    createdAt,
-  });
-  /** A client that registered itself at `at`. */
-  const dynamic = (at: number): NewClientSource => ({
-    metadata: { registrationType: 'dynamic' },
-    dynamicRegisteredAt: at,
-    createdAt: at,
-  });
-
-  afterEach(() => {
-    ENV.DYNAMIC_CLIENT_BADGE_DAYS = 30;
-  });
-
-  it('marks a client known by its URL that the realm stored yesterday, and not one stored a year ago', () => {
-    expect(isNewClient(cimd(YESTERDAY()))).toBe(true);
-    expect(isNewClient(cimd(A_YEAR_AGO()))).toBe(false);
-  });
-
-  it('ends the mark when the days are over', () => {
-    expect(isNewClient(cimd(Date.now() - 30 * DAY + 60_000))).toBe(true);
-    expect(isNewClient(cimd(Date.now() - 30 * DAY))).toBe(false);
-  });
-
-  it('marks a client that registered itself by its registration', () => {
-    expect(isNewClient(dynamic(YESTERDAY()))).toBe(true);
-    expect(isNewClient(dynamic(A_YEAR_AGO()))).toBe(false);
-  });
-
-  it('marks none with DYNAMIC_CLIENT_BADGE_DAYS=0', () => {
-    ENV.DYNAMIC_CLIENT_BADGE_DAYS = 0;
-    expect(isNewClient(cimd(YESTERDAY()))).toBe(false);
-    expect(isNewClient(cimd(Date.now()))).toBe(false);
-    expect(isNewClient(dynamic(YESTERDAY()))).toBe(false);
-  });
-
-  it('never marks a client that the operator or a developer registered', () => {
-    for (const metadata of [null, {}, { logo_uri: 'https://x.example/l.png' }])
-      expect(
-        isNewClient({
-          metadata,
-          dynamicRegisteredAt: null,
-          createdAt: Date.now(),
-        })
-      ).toBe(false);
-  });
-
-  it('marks no client whose row is gone', () => {
-    expect(isNewClient({ ...cimd(null), metadata: null })).toBe(false);
-    expect(isNewClient(cimd(null))).toBe(false);
-  });
-});
-
 describe('canSkipConsent', () => {
   it('missing consent always requires prompt', () => {
     expect(canSkipConsent(undefined, client(), ['read:foo'], [])).toBe(false);
@@ -254,22 +194,6 @@ describe('canSkipConsent', () => {
     expect(
       canSkipConsent(consent({ scopes: ['email'] }), c, ['email'], [])
     ).toBe(false);
-  });
-
-  // The server verified the address such a client comes from, so what the
-  // person allowed is still what asks (#1870).
-  it('a new client known by its URL is marked, and still skips the prompt', () => {
-    const c = {
-      ...client({
-        metadata: { registrationType: 'cimd' },
-        tokenEndpointAuthMethod: 'none',
-      }),
-      createdAt: Date.now() - 1 * 24 * 60 * 60 * 1000,
-    };
-    expect(isNewClient(c)).toBe(true);
-    expect(
-      canSkipConsent(consent({ scopes: ['email'] }), c, ['email'], [])
-    ).toBe(true);
   });
 
   // RFC 8707: a `resource` becomes the token's `aud`. A remembered grant
