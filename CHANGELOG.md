@@ -403,6 +403,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sub`. Nothing changes for an address that a token could carry before. The
   [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
   has the rule.
+- **The start log is right about four settings that a realm keeps for itself, and
+  warns about two weak ones** ([#1864], ADR-019 §10). `ALLOW_SIGN_UP`,
+  `PASSWORD_BREACH_LIST_SOURCE`, `EVENT_RETENTION_USER_DAYS` and
+  `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm. The log said of a set one
+  that the server still applies it: an operator who set `ALLOW_SIGN_UP=false` on a
+  running deployment read that, while sign-up stayed open. It now warns that the
+  key is ignored, and also when its value is stricter than the realm's. Do not
+  remove the two retention keys for that: they still set how long the events of a
+  deleted realm are kept, and the log says so. For
+  `REDIRECT_URI_CUSTOM_SCHEMES`, which the server does still apply, the log had no
+  line, and now says so. Two warnings are new. One is for a `PASSWORD_MEMORY_COST`
+  and `PASSWORD_TIME_COST` below OWASP's minimum for Argon2id. The other, in
+  production, is for a `DATABASE_URL` with a password that QAuth's example files
+  published; the
+  [Docker guide](https://docs.qauth.dev/operate/docker/#postgresql) has the steps
+  to change it. The server starts with both.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -423,22 +439,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The accounts of a plugin removed from the deployment, which every process
   refused before, count while the realm's settings of it are on: the guide says
   how to turn off one you no longer trust.
-- **The start log is right about four settings that a realm keeps for itself, and
-  warns about two weak ones** ([#1864], ADR-019 §10). `ALLOW_SIGN_UP`,
-  `PASSWORD_BREACH_LIST_SOURCE`, `EVENT_RETENTION_USER_DAYS` and
-  `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm. The log said of a set one
-  that the server still applies it: an operator who set `ALLOW_SIGN_UP=false` on a
-  running deployment read that, while sign-up stayed open. It now warns that the
-  key is ignored, and also when its value is stricter than the realm's. Do not
-  remove the two retention keys for that: they still set how long the events of a
-  deleted realm are kept, and the log says so. For
-  `REDIRECT_URI_CUSTOM_SCHEMES`, which the server does still apply, the log had no
-  line, and now says so. Two warnings are new. One is for a `PASSWORD_MEMORY_COST`
-  and `PASSWORD_TIME_COST` below OWASP's minimum for Argon2id. The other, in
-  production, is for a `DATABASE_URL` with a password that QAuth's example files
-  published; the
-  [Docker guide](https://docs.qauth.dev/operate/docker/#postgresql) has the steps
-  to change it. The server starts with both.
 
 ## [0.4.0] - 2026-12-30
 
