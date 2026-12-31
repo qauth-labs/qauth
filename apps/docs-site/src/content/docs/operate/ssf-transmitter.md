@@ -351,7 +351,9 @@ connection: a process asks the database once a second for all of them.
 
 A receiver may poll 300 times a minute, and one address 600 times for each realm. A receiver whose
 polls wait asks about three times a minute while nothing happens, so about 200 of them can share
-one address. A receiver that uses `returnImmediately` should pause between two polls.
+one address. The [reference proxy](/operate/reverse-proxy/#the-limits-of-one-client) refuses more
+than 256 open requests of one address, waiting polls included: raise its limit where more receivers
+share one. A receiver that uses `returnImmediately` should pause between two polls.
 
 ### Timeouts in front of QAuth
 

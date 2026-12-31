@@ -153,6 +153,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.2 too, a look at the client addresses in the log of the reference proxy,
+  where you run it: clients that share an address now share a limit
+  ([The reference proxy limits the requests of one client](#the-reference-proxy-limits-the-requests-of-one-client));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5217,6 +5220,37 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### The reference proxy limits the requests of one client
+
+From 0.4.2, `deploy/reference/proxy/nginx.conf` answers `429` to a client that has
+256 requests open already
+([#1861](https://github.com/qauth-labs/qauth/issues/1861)). A client is an IPv4
+address or the `/64` of an IPv6 address. **People behind one address share the
+limit, so a request that is served today can be refused.** nginx also closes a
+connection when a header takes more than 20 seconds, or when the client pauses for
+20 seconds in a body or while it reads an answer. It waited 60 seconds before.
+
+It matters where you run that file: the `proxy` service of `docker-compose.yml`,
+the distributed reference deployment, or a proxy that you built from it. A proxy
+of your own does not change, but should have
+[such a limit](/operate/reverse-proxy/#the-rules) (rule 15). **Before the upgrade:**
+
+- **Look at the first field of the proxy's access log.** One address for people in
+  different places means that all of them would share the 256 requests. Restore
+  the client's address, or lift the limit
+  ([When the address is not the client's](/operate/reverse-proxy/#when-the-address-is-not-the-clients)).
+- **Think of who shares an address.** Raise the limit for a large office, or for a
+  server that has many requests open at once, such as a host with many SSF
+  receivers ([The limits of one client](/operate/reverse-proxy/#the-limits-of-one-client)).
+- **Give the container more memory** if you start it with a Compose file of your
+  own: a worker process may now have 4096 connections open instead of 1024. The
+  repository's file gives the proxy 512 MB instead of 128 MB.
+
+Your `site/` directory works as it is. After the upgrade, look for `429` in the
+access log with `"-" "-"` where the upstream's address and status stand: the limit
+refused these. `http://localhost:3000`, the local stack, runs the same file, and
+sees every browser of the machine as one client. There is no migration.
 
 ## Upgrading within 1.x
 

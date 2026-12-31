@@ -291,7 +291,7 @@ operator who grants by hand; the map gives each role these and more:
 ## The reverse proxy
 
 QAuth runs behind a reverse proxy, which terminates TLS and enforces the host
-and path rules. [Reverse proxy](/operate/reverse-proxy/) states the ten rules
+and path rules. [Reverse proxy](/operate/reverse-proxy/) states the rules
 and ships a reference nginx configuration. In short:
 
 - Send each realm's primary host to the auth server, with the realm host as
@@ -305,6 +305,8 @@ and ships a reference nginx configuration. In short:
   `X-Forwarded-Proto`, and set `TRUST_PROXY` on the auth server to the proxy's
   address.
 - Answer `404` on the public side for `/metrics` and `/internal/*`.
+- Limit how many requests one client can have open, and how long it may take to
+  send one.
 - Make the auth server reachable only through the proxy.
 - List the ceremony app server's egress addresses in `CEREMONY_APP_PEERS`,
   with `CEREMONY_APP_PEER_RATE_LIMIT`, when that server reads the current step
