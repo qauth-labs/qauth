@@ -29,6 +29,13 @@ declare module 'fastify' {
   }
 }
 
+/**
+ * The `Cache-Control` of every answer of this file (#1847): an error, which no
+ * cache may keep. The error handler sets the same on every error it answers;
+ * these run outside the hooks and the handler of the app.
+ */
+const ERROR_CACHE_CONTROL = 'no-store';
+
 /** Node's default `headersTimeout`: the deadline for a request's headers. */
 const NODE_HEADERS_TIMEOUT_MS = 60_000;
 
@@ -121,7 +128,11 @@ export function answerRouteNotFound(
         code,
         trace_id: request.id,
       };
-  return reply.code(404).type(PROBLEM_MEDIA_TYPE).send(document);
+  return reply
+    .code(404)
+    .header('Cache-Control', ERROR_CACHE_CONTROL)
+    .type(PROBLEM_MEDIA_TYPE)
+    .send(document);
 }
 
 /**
@@ -202,7 +213,11 @@ export function answerFrameworkError(
     code,
     trace_id: request.id,
   };
-  void reply.code(status).type(PROBLEM_MEDIA_TYPE).send(document);
+  void reply
+    .code(status)
+    .header('Cache-Control', ERROR_CACHE_CONTROL)
+    .type(PROBLEM_MEDIA_TYPE)
+    .send(document);
 }
 
 /** The status Node's HTTP parser error stands for, as Fastify's own handler reads it. */
@@ -246,7 +261,7 @@ export function answerClientError(
     requestIdHeader === undefined ? '' : `${requestIdHeader}: ${traceId}\r\n`;
   if (socket.writable) {
     socket.write(
-      `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: ${PROBLEM_MEDIA_TYPE}\r\n${echoed}Connection: close\r\n\r\n${body}`
+      `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nContent-Type: ${PROBLEM_MEDIA_TYPE}\r\nCache-Control: ${ERROR_CACHE_CONTROL}\r\n${echoed}Connection: close\r\n\r\n${body}`
     );
   }
   socket.destroy(error);
