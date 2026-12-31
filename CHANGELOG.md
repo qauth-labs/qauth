@@ -332,6 +332,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **The report of `qauth migrate keycloak` names a sign-in flow of your own and apps
+  that registered themselves, and says less in an app's part** ([#1872]). A flow of
+  your own counted as Keycloak's when it had the built-in name, such as `browser`, so
+  no line said to check `signIn.mfa` when its second factor was a step the converter
+  does not know. The export's own mark now decides, for each flow the realm uses. A
+  client that looks as if it registered itself has a new `needs-operator` line, since
+  an import stores it as one you set up: check its redirect URIs, or leave it out of
+  `realm.json`. An address of an app that holds a password or a secret of the export
+  now has the same words in the app's part, and the reason is in the realm's part
+  alone. With `--strict`, the new lines count. The
+  [migration guide](https://docs.qauth.dev/operate/keycloak-migration/#3-read-the-report-and-set-the-secrets)
+  says how to find an app that no line names.
 - **A click on the real input of a checkbox or a switch turns it on or off**
   ([#1849], ADR-020 §6). In `libs/ui` the input was one hidden pixel beside the
   box it draws, so a browser test or another tool that clicked the input hit
@@ -11104,6 +11116,7 @@ It adds migrations 0068 and 0069.
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1872]: https://github.com/qauth-labs/qauth/issues/1872
 [#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1859]: https://github.com/qauth-labs/qauth/issues/1859
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
