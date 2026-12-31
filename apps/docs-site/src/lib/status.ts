@@ -595,6 +595,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "Sign-in with Japan's My Number Card through the Digital Agency's authentication app, as a first-party provider plugin. Open: the plugin (#673) and the API access it needs (#594).",
   },
   {
+    id: 'authority-tree',
+    feature: 'Authority Tree',
+    state: 'planned',
+    summary:
+      'Delegation between agents as a tree that starts at a person’s consent (ADR-014): every token of the tree names its root, a child never holds more than its parent, and ending a node ends everything under it. The switch and the report of the clients it is about (`qauth realm check-authority-tree`) are in place; nothing is behind the switch yet. Open: the tree itself (#718).',
+    flag: { name: 'AUTHORITY_TREE_ENABLED', default: 'off' },
+  },
+  {
     id: 'openid-certification',
     feature: 'OpenID Foundation certification',
     state: 'planned',

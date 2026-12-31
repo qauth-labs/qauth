@@ -644,14 +644,14 @@ with a token of Keycloak.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Done: the export written, the plan shown, the import or the split applied.                                                                                       |
-| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error.                                     |
-| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                                                         |
-| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                                                              |
-| 4    | `diff --exit-code`: the realm differs from the file. The plan has a change, or the realm has an item that the file leaves out, which `--partial` does not count. |
-| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                                                     |
+| Code | Meaning                                                                                                                                                                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Done: the export written, the plan shown, the import or the split applied.                                                                                                                                                                                                                                       |
+| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error.                                                                                                                                                                                     |
+| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                                                                                                                                                                                                         |
+| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                                                                                                                                                                                                              |
+| 4    | `diff --exit-code`: the realm differs from the file. The plan has a change, or the realm has an item that the file leaves out, which `--partial` does not count. `check-authority-tree --exit-code`: a client has a setting to change first ([Clients](/operate/clients/#agent-clients-and-the-authority-tree)). |
+| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                                                                                                                                                                                                     |
 
 ## In a CI job
 

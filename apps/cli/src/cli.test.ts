@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CLI_VERSION, cliUsage, runCli } from './cli';
+import { checkAuthorityTreeCommand } from './commands/realm/check-authority-tree';
 import { diffCommand } from './commands/realm/diff';
 import { exportCommand } from './commands/realm/export';
 import { importCommand } from './commands/realm/import';
@@ -53,7 +54,7 @@ describe('qauth usage', () => {
     expect(group.code).toBe(EXIT.ok);
     expect(group.stdout()).toContain('Usage: qauth realm <command> [flags]');
     expect(group.stdout()).toMatch(
-      /export .*\n.*diff .*\n.*import .*\n.*split /
+      /export .*\n.*diff .*\n.*import .*\n.*split .*\n.*check-authority-tree /
     );
 
     for (const command of [
@@ -61,6 +62,7 @@ describe('qauth usage', () => {
       diffCommand,
       importCommand,
       splitCommand,
+      checkAuthorityTreeCommand,
     ]) {
       const help = await run(['realm', command.name, '-h']);
       expect(help.code).toBe(EXIT.ok);

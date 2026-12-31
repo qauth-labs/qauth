@@ -47,6 +47,8 @@ commands:
   # One converter per platform it reads an export of, all of the same shape.
   qauth migrate <platform>:
     noGraph: 'turns an export file into other files, with no server and no database'
+  qauth realm check-authority-tree:
+    noGraph: 'one read of the client list, printed'
   qauth realm diff:
     noGraph: 'one dry run of the import, printed'
   qauth realm export:
