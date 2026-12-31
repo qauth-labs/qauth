@@ -11,6 +11,7 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
+  decodeJwtClaims,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
@@ -21,6 +22,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { REDIS_KEYS } from './constants/redis-keys';
 
 /**
  * A SECOND REDEMPTION OF AN AUTHORIZATION CODE REVOKES THE REFRESH FAMILY THE
@@ -494,44 +496,55 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     });
   }, 60_000);
 
+  /**
+   * An agent that may exchange the client's access tokens (RFC 8693).
+   *
+   * @returns the exchange: a subject token in, the delegated token out
+   */
+  async function delegatingAgent(
+    app: FastifyInstance
+  ): Promise<(subjectToken: string) => Promise<string>> {
+    const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+    if (!realm) throw new Error('default realm missing');
+    await app.repositories.oauthClients.create({
+      realmId: realm.id,
+      clientId: AGENT_ID,
+      clientSecretHash: await app.passwordHasher.hashPassword(AGENT_SECRET),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: 'Replay agent',
+      redirectUris: [],
+      scopes: SCOPES,
+      grantTypes: [TOKEN_EXCHANGE],
+      isAgent: true,
+      enabled: true,
+    });
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET audience = $1::jsonb WHERE client_id = ANY($2)',
+      [JSON.stringify([CLIENT_ID, AGENT_ID]), [CLIENT_ID, RESOURCE_SERVER_ID]]
+    );
+    return async (subjectToken) => {
+      const response = await tokenRequest(app, {
+        grant_type: TOKEN_EXCHANGE,
+        client_id: AGENT_ID,
+        client_secret: AGENT_SECRET,
+        subject_token: subjectToken,
+        subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return (response.json() as { access_token: string }).access_token;
+    };
+  }
+
   it.each(['the code', 'the refresh token'])(
     'a replay of %s revokes the access tokens an agent exchanged for, however often',
     async (replayed) => {
       const app = server();
       const cookie = await signedInUser(app, 'consent skip');
-      const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
-      if (!realm) throw new Error('default realm missing');
-      await app.repositories.oauthClients.create({
-        realmId: realm.id,
-        clientId: AGENT_ID,
-        clientSecretHash: await app.passwordHasher.hashPassword(AGENT_SECRET),
-        tokenEndpointAuthMethod: 'client_secret_post',
-        name: 'Replay agent',
-        redirectUris: [],
-        scopes: SCOPES,
-        grantTypes: [TOKEN_EXCHANGE],
-        isAgent: true,
-        enabled: true,
-      });
-      await app.dbPool.query(
-        'UPDATE oauth_clients SET audience = $1::jsonb WHERE client_id = ANY($2)',
-        [JSON.stringify([CLIENT_ID, AGENT_ID]), [CLIENT_ID, RESOURCE_SERVER_ID]]
-      );
+      const delegate = await delegatingAgent(app);
       const { code, verifier } = await authorize(app, cookie, 'consent skip');
       const issued = (await exchange(app, code, verifier)).json() as {
         access_token: string;
         refresh_token: string;
-      };
-      const delegate = async (subjectToken: string): Promise<string> => {
-        const response = await tokenRequest(app, {
-          grant_type: TOKEN_EXCHANGE,
-          client_id: AGENT_ID,
-          client_secret: AGENT_SECRET,
-          subject_token: subjectToken,
-          subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
-        });
-        expect(response.statusCode, response.body).toBe(200);
-        return (response.json() as { access_token: string }).access_token;
       };
       const delegated = await delegate(issued.access_token);
       const chained = await delegate(delegated);
@@ -560,6 +573,67 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     },
     60_000
   );
+
+  it('recording an access token removes the expired ones of its code and its family, and a replay still revokes every live one (#1869)', async () => {
+    const app = server();
+    const cookie = await signedInUser(app, 'consent skip');
+    const delegate = await delegatingAgent(app);
+    const { code, verifier } = await authorize(app, cookie, 'consent skip');
+    const { rows } = await app.dbPool.query<{ id: string }>(
+      'SELECT id FROM authorization_codes WHERE code = $1',
+      [code]
+    );
+    const codeKey = REDIS_KEYS.CODE_ACCESS_TOKENS(defined(rows[0]).id);
+    const now = Math.floor(Date.now() / 1000);
+    // What tokens recorded earlier left: one that has expired, one that has not.
+    const earlier = { expired: String(now - 120), live: String(now + 600) };
+    const jtiOf = (token: string) => String(decodeJwtClaims(token)['jti']);
+    const recorded = async (key: string) =>
+      Object.keys(await app.redis.hgetall(key)).sort();
+
+    await app.redis.hset(codeKey, earlier);
+    const first = (await exchange(app, code, verifier)).json() as {
+      access_token: string;
+      refresh_token: string;
+    };
+    expect(await recorded(codeKey)).toEqual(
+      ['live', jtiOf(first.access_token)].sort()
+    );
+
+    const familyKey = REDIS_KEYS.REFRESH_FAMILY_ACCESS_TOKENS(
+      await familyIdOf(app, code)
+    );
+    const delegated = await delegate(first.access_token);
+    await app.redis.hset(familyKey, earlier);
+    const rotated = await refresh(app, first.refresh_token);
+    expect(rotated.statusCode, rotated.body).toBe(200);
+    const { access_token: rotatedAccessToken } = rotated.json() as {
+      access_token: string;
+    };
+    const issued = [first.access_token, delegated, rotatedAccessToken];
+    expect(await recorded(familyKey)).toEqual(
+      ['live', ...issued.map(jtiOf)].sort()
+    );
+    for (const token of issued) {
+      expect(await accessTokenWorks(app, token)).toEqual({
+        userinfo: 200,
+        active: true,
+      });
+    }
+
+    const replay = await refresh(app, first.refresh_token);
+
+    expect(replay.json()).toMatchObject({ error: 'invalid_grant' });
+    for (const token of issued) {
+      expect(await accessTokenWorks(app, token)).toEqual({
+        userinfo: 401,
+        active: false,
+      });
+    }
+    expect(
+      await app.redis.exists(REDIS_KEYS.REVOKED_ACCESS_TOKEN('live'))
+    ).toBe(1);
+  }, 60_000);
 
   it('a consent answer that names a challenge of its own is refused with 400 and writes no code', async () => {
     // The code is bound to the challenge `/oauth/authorize` accepted, which

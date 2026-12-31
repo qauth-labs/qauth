@@ -24,6 +24,7 @@ import {
   bootAuthServer,
   type BootedAuthServer,
   CookieJar,
+  decodeJwtClaims,
   E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
@@ -617,6 +618,41 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       active: false,
     });
     expectError(await refresh(app, tokens.refresh_token), 'invalid_grant');
+  }, 60_000);
+
+  it('recording the access token of a device code removes the expired ones and keeps the live ones (#1869)', async () => {
+    const app = server();
+    const { userId } = await world(app);
+    const started = await start(app);
+    await decide(app, started.device_code, {
+      kind: 'approved',
+      approval: approvalOf(userId),
+    });
+    const stored = await app.redis.get(
+      REDIS_KEYS.DEVICE_AUTHORIZATION(
+        await realmId(app),
+        sha256(started.device_code)
+      )
+    );
+    if (stored === null) throw new Error('no record');
+    const key = REDIS_KEYS.DEVICE_ACCESS_TOKENS(
+      (JSON.parse(stored) as { id: string }).id
+    );
+    const now = Math.floor(Date.now() / 1000);
+    await app.redis.hset(key, {
+      expired: String(now - 120),
+      live: String(now + 600),
+    });
+
+    const issued = await poll(app, started.device_code);
+
+    expect(issued.statusCode, issued.body).toBe(200);
+    const { access_token: accessToken } = issued.json() as {
+      access_token: string;
+    };
+    expect(Object.keys(await app.redis.hgetall(key)).sort()).toEqual(
+      ['live', String(decodeJwtClaims(accessToken)['jti'])].sort()
+    );
   }, 60_000);
 
   it('of two concurrent redemptions issues nothing that stays usable to both', async () => {

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { boundedRecord } from './bounded';
+
 /**
  * REALM ROLES, CLIENT ROLES AND FLAT GROUPS (ADR-020 §2 D, issue #1324): the
  * rules on their names and values, shared by the admin API and the realm
@@ -93,20 +95,17 @@ const attributeValueSchema = z
  * A group's attributes: each a name and one string, at most
  * {@link GROUP_ATTRIBUTES_MAX}. A mapper (#703) may carry one into a token.
  */
-export const groupAttributesSchema = z
-  .record(
+export const groupAttributesSchema = boundedRecord(
+  z.record(
     z.string().regex(GROUP_ATTRIBUTE_NAME_PATTERN, {
       message:
         'an attribute name is a letter, then up to 63 ASCII letters, digits, ".", "_", ":" or "-"',
     }),
     attributeValueSchema
-  )
-  .refine(
-    (attributes) => Object.keys(attributes).length <= GROUP_ATTRIBUTES_MAX,
-    {
-      message: `a group holds at most ${GROUP_ATTRIBUTES_MAX} attributes`,
-    }
-  );
+  ),
+  GROUP_ATTRIBUTES_MAX,
+  `a group holds at most ${GROUP_ATTRIBUTES_MAX} attributes`
+);
 
 /** A group's attributes, as stored and shown. */
 export type GroupAttributes = Readonly<Record<string, string>>;

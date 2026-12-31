@@ -13,7 +13,7 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { SecretReveal } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import {
   describedChange,
@@ -217,11 +217,19 @@ function Wizard({
         fields(body)
       ),
     });
-    if (result === null)
-      return { ok: false, message: t('admin.clients.create.left') };
+    if (result.kind === 'left') {
+      return result.mayHaveRun
+        ? { ok: false, mayExist: true }
+        : { ok: false, message: t('admin.clients.create.left') };
+    }
     const client = createdOf(result.data);
-    if (client === undefined)
-      return { ok: false, message: t('admin.clients.create.unread') };
+    if (client === undefined) {
+      return {
+        ok: false,
+        mayExist: true,
+        message: t('admin.clients.create.unread'),
+      };
+    }
     return { ok: true, client };
   }
 
@@ -244,8 +252,41 @@ function Wizard({
 }
 
 /**
+ * That a client created from the full form may exist, in the wizard's words, with the way to the
+ * client list. It takes the focus: the review that had it is gone.
+ */
+function ClientMayExist({
+  message,
+  clients,
+}: {
+  readonly message: string;
+  /** The client list. */
+  readonly clients: string;
+}) {
+  const { t } = useTranslator();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <Alert
+      ref={ref}
+      tabIndex={-1}
+      variant="warning"
+      title={t('ui.client-wizard.review.may-exist')}
+    >
+      <p>{message}</p>
+      <p>
+        <Link href={clients}>{t('ui.client-wizard.review.clients')}</Link>
+      </p>
+    </Alert>
+  );
+}
+
+/**
  * The full form, for an admin who knows what they want: the name, the authentication method, the
- * grants, the redirect URIs, the scopes and the environment. The client's page sets the rest.
+ * grants, the redirect URIs, the scopes and the environment. The client's page sets the rest. Once
+ * the client may exist, the form is kept to compare with the client list and sends nothing more.
  */
 function AdvancedForm({
   data,
@@ -272,7 +313,7 @@ function AdvancedForm({
   });
   const [problems, setProblems] = useState<NewClientProblems>({});
   const [created, setCreated] = useState<CreatedClient | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [mayExist, setMayExist] = useState<string | null>(null);
   const set = <K extends keyof NewClientDraft>(
     key: K,
     value: NewClientDraft[K]
@@ -280,7 +321,6 @@ function AdvancedForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setFailed(null);
     const found = newClientProblemsOf(draft);
     setProblems(found);
     if (Object.keys(found).length > 0) return;
@@ -295,10 +335,14 @@ function AdvancedForm({
         fields(body)
       ),
     });
-    if (result === null) return;
+    if (result.kind === 'left') {
+      if (result.mayHaveRun)
+        setMayExist(t('ui.client-wizard.review.unanswered'));
+      return;
+    }
     const client = createdOf(result.data);
     if (client === undefined) {
-      setFailed(t('admin.clients.create.unread'));
+      setMayExist(t('admin.clients.create.unread'));
       return;
     }
     if (client.clientSecret === undefined) {
@@ -325,23 +369,30 @@ function AdvancedForm({
         {Object.keys(problems).length > 0 ? (
           <Alert variant="error">{t('admin.clients.problem.summary')}</Alert>
         ) : null}
-        {failed === null ? null : <Alert variant="error">{failed}</Alert>}
+        {mayExist === null ? null : (
+          <ClientMayExist
+            message={mayExist}
+            clients={usersHref(view, '/clients')}
+          />
+        )}
         <NewClientFields
           draft={draft}
           set={set}
           problems={problems}
-          disabled={review.open}
+          disabled={review.open || mayExist !== null}
           environments={host.environments}
           grants={data.grants}
         />
-        <div className="flex flex-wrap gap-4">
-          <Button type="submit" disabled={review.open}>
-            {t('admin.clients.review')}
-          </Button>
-          <Link href={usersHref(view, '/clients/new')}>
-            {t('admin.clients.advanced.wizard')}
-          </Link>
-        </div>
+        {mayExist === null ? (
+          <div className="flex flex-wrap gap-4">
+            <Button type="submit" disabled={review.open}>
+              {t('admin.clients.review')}
+            </Button>
+            <Link href={usersHref(view, '/clients/new')}>
+              {t('admin.clients.advanced.wizard')}
+            </Link>
+          </div>
+        ) : null}
       </form>
       {review.element}
       {created === null ? null : (

@@ -4717,7 +4717,8 @@
                     "minLength": 1,
                     "maxLength": 280,
                     "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-                  }
+                  },
+                  "maxProperties": 16
                 },
                 "sensitive": {
                   "type": "boolean"
@@ -4773,7 +4774,8 @@
                     "minLength": 1,
                     "maxLength": 280,
                     "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$"
-                  }
+                  },
+                  "maxProperties": 16
                 },
                 "sensitive": {
                   "type": "boolean"

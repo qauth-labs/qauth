@@ -1,5 +1,22 @@
 import { z } from 'zod';
 
+import type { BaseEnv } from './base';
+
+/**
+ * The database passwords QAuth's example files published (#1864): the default
+ * of `docker-compose.yml` up to 0.3, which `.env.docker.example` had too, and
+ * the one in `.env.example`. A deployment that kept its old `.env` may still
+ * run with one.
+ */
+export const PUBLISHED_DATABASE_PASSWORDS: readonly string[] = Object.freeze([
+  'qauth_dev_password',
+  'password',
+]);
+
+/** Where the steps to change the database password are read. */
+const DATABASE_PASSWORD_URL =
+  'https://docs.qauth.dev/operate/docker/#postgresql';
+
 /** The largest time limit Postgres takes, in milliseconds: a 32-bit integer. */
 const POSTGRES_MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -106,3 +123,53 @@ export const databaseEnvSchema = z.object({
  * Database environment configuration type
  */
 export type DatabaseEnv = z.infer<typeof databaseEnvSchema>;
+
+/** A warning the boot logs about the database settings, naming its variable. */
+export interface DatabaseWarning {
+  readonly variable: 'DATABASE_URL';
+  readonly message: string;
+}
+
+/**
+ * The password `pg` signs in with for `databaseUrl`: a `password` parameter
+ * wins over the one before the host, and both are percent-decoded. `undefined`
+ * for a URL that does not decode. No error leaves this function, since the
+ * runtime's own would hold the URL.
+ */
+function databasePasswordOf(databaseUrl: string): string | undefined {
+  try {
+    const url = new URL(databaseUrl);
+    return (
+      url.searchParams.getAll('password').at(-1) ||
+      decodeURIComponent(url.password)
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What the boot warns about in the database settings (#1864): in production, a
+ * password in `DATABASE_URL` that QAuth's example files published
+ * ({@link PUBLISHED_DATABASE_PASSWORDS}). A warning and not a refusal, unlike
+ * the published session cookie secrets, since a deployment that runs with one
+ * must still start. The message never holds the password or the URL.
+ */
+export function databasePasswordWarnings(
+  env: Pick<DatabaseEnv, 'DATABASE_URL'> & Pick<BaseEnv, 'NODE_ENV'>
+): DatabaseWarning[] {
+  if (env.NODE_ENV !== 'production') return [];
+  const password = databasePasswordOf(env.DATABASE_URL);
+  if (
+    password === undefined ||
+    !PUBLISHED_DATABASE_PASSWORDS.includes(password)
+  ) {
+    return [];
+  }
+  return [
+    {
+      variable: 'DATABASE_URL',
+      message: `DATABASE_URL holds a database password that QAuth's example files published: anyone who reaches the database can sign in to it. Change the password in PostgreSQL and in the setting; the steps are at ${DATABASE_PASSWORD_URL}`,
+    },
+  ];
+}

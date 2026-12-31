@@ -110,10 +110,9 @@ effects:
 failures:
   saving:
     from: stepUpFunction
-    refused:
-      [forbidden, not_found, bad_request, conflict, server_error, bad_response]
+    refused: [forbidden, not_found, bad_request, conflict, server_error]
     moved: [precondition_failed]
-    unanswered: [network, timeout]
+    unanswered: [network, timeout, admin_api_unavailable, bad_response]
 
 # The main story: an admin sets a value of a field an admin edits, reviews the change, and saves it at once.
 main:
@@ -158,7 +157,7 @@ states:
       The change's diff, as the console describes it: each changed name, and each profile field whose value changed by
       its label, from the account's value or none to the new one or none, marked as a write; the page says it saves
       at once. The form's controls and the page's other changes wait while the review is open.
-    source: apps/admin-console/src/components/administration.tsx:114
+    source: apps/admin-console/src/components/administration.tsx:117
     on:
       SAVE:
         target: saving
@@ -174,7 +173,7 @@ states:
     description: >-
       users.update with the changed names and the `profile` member of the changed values, and If-Match with the
       account's version, a write the function runs at once. Save shows it is busy, and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:153
+    source: apps/admin-console/src/components/administration.tsx:163
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -184,12 +183,11 @@ states:
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, a value its check refuses among them, with its code'
-        source: apps/admin-console/src/components/administration.tsx:179
+        source: apps/admin-console/src/components/administration.tsx:193
       FAIL.unanswered:
-        # The dialog of a security operation has words for this; a write has no dialog, so the page says nothing.
-        target: reviewing
-        say: 'the console stops answering: the change may have run or not, and the review stands as before it was saved'
-        source: apps/admin-console/src/components/administration.tsx:138
+        target: notMade
+        say: 'the console stops answering: the change may have run or not, and the review says so'
+        source: apps/admin-console/src/components/administration.tsx:196
       FAIL.moved:
         target: accountMoved
         effect: [markMoved]
@@ -197,9 +195,11 @@ states:
         source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:261
 
   notMade:
-    title: Say the profile was not saved
-    description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:179
+    title: Say the profile was not saved, or may not have been
+    description: >-
+      Under the diff, what the step-up function answered: nothing changed. Where the console stopped answering, that
+      the change may have run or not, and to reload the page. The diff stays.
+    source: apps/admin-console/src/components/administration.tsx:193
     on:
       SAVE:
         target: saving

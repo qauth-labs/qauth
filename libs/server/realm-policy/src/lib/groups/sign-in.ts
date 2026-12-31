@@ -1,3 +1,4 @@
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -105,11 +106,10 @@ export const operatorRealmPasskeyIssues: PolicyRule = (
  */
 export const SIGN_IN_POLICY_GROUP = {
   methods: policyField(
-    z
-      .array(z.enum(SIGN_IN_METHODS))
-      .min(1)
-      .max(SIGN_IN_METHODS.length)
-      .refine(distinct, { message: 'names each method once' }),
+    boundedArray(
+      z.array(z.enum(SIGN_IN_METHODS)).min(1),
+      SIGN_IN_METHODS.length
+    ).refine(distinct, { message: 'names each method once' }),
     {
       seedEnv: null,
       default: [...SIGN_IN_METHODS],

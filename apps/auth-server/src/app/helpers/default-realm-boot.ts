@@ -66,9 +66,9 @@ import {
  *    its policies, one line for each seed key the environment still sets: a
  *    warning that the key only seeds new realms and is ignored when the server
  *    reads its policy from the realm row, and otherwise a line that the
- *    stored policy ignores it but the server still applies it to every realm
- *    until that policy moves to the row (`realm-policy-readers.ts`), and that
- *    the stored value applies from then on, whatever the key says. For a key
+ *    server still applies it to every realm until that policy moves to the row
+ *    (`realm-policy-readers.ts`), and that the stored value applies from then
+ *    on, whatever the key says. For a key
  *    of a policy read from the row, a second warning when the key is
  *    stricter than the stored value, or differs from it where the policy has
  *    no order (#529); nothing more when they agree. A key of a policy
@@ -187,31 +187,37 @@ export function defaultRealmIssuerFrom(jwtIssuer: string): DefaultRealmIssuer {
  * while the default realm already has its policies and the server reads the
  * key's policy from the realm row (#516): the row owns the value, and the key
  * only seeds a realm created from then on.
+ *
+ * @param stillSets - what else the key sets (`SeedKeyInEnvironment.stillSets`):
+ *   an operator must not remove such a key because the realm ignores it
  */
 export function seedKeyIgnoredWarning(
   key: string,
   realmName: string,
-  path: string
+  path: string,
+  stillSets?: string
 ): string {
-  return `${key} only seeds new realms and is ignored: the realm "${realmName}" already has its policies, and its ${path} stays as stored`;
+  const ignored = `${key} only seeds new realms and is ignored: the realm "${realmName}" already has its policies, and its ${path} stays as stored`;
+  return stillSets === undefined
+    ? ignored
+    : `${ignored}. ${key} still sets ${stillSets}`;
 }
 
 /**
  * Logged once per boot for each seed key the environment sets while the
  * default realm already has its policies, but whose policy the server does
- * not read from the realm row yet (#516): the stored policy ignores the key,
- * and the server still applies it to every realm, so it must stay set. A
- * change of the key never reaches the stored value, which applies once the
- * policy's area moves to the row (#527, #528, #529, #534): a key tightened in
- * the meantime would loosen again then, so the line says to change the
- * stored policy along with it.
+ * not read from the realm row yet (#516): the server still applies the key to
+ * every realm, so it must stay set. The realm may not even store such a policy
+ * yet (`REDIRECT_URI_CUSTOM_SCHEMES`, #1864), so the line speaks of no stored
+ * value but the one that applies once the policy has moved to the row: a
+ * change of the key does not reach that one.
  */
 export function seedKeyStillAppliedNote(
   key: string,
   realmName: string,
   path: string
 ): string {
-  return `${key} only seeds new realms and is ignored by the stored policies of the realm "${realmName}", whose ${path} stays as stored: a change of ${key} never reaches it. The server still applies ${key} to every realm until it reads that policy from the realm row, so keep it set; once it does, the stored ${path} applies and ${key} is ignored, so change the stored policy along with ${key}`;
+  return `the server still applies ${key} to every realm, so keep it set: it does not read ${path} from the policies of the realm "${realmName}" yet. Once a release does, the value the realm stores applies and ${key} is ignored`;
 }
 
 /**
@@ -276,6 +282,8 @@ export interface SeedKeyInEnvironment extends SetSeedKey {
   readonly readFromRealmRow: boolean;
   /** Whether nothing reads the policy at all (`POLICIES_WITHOUT_EFFECT`, #711). */
   readonly withoutEffect?: boolean;
+  /** What else the server reads the key for, beside a realm that exists, in words (#1864). */
+  readonly stillSets?: string;
 }
 
 /** The configuration the boot step reads. */
@@ -459,10 +467,13 @@ export async function bootDefaultRealm(
         : 'realm policies of an earlier schema version that no upgrade of this release reaches left as they are: every read of them through the policy store is refused'
     );
   }
-  for (const { key, path, readFromRealmRow, withoutEffect } of ignoredSeedKeys(
-    result,
-    settings.seedKeysSet ?? []
-  )) {
+  for (const {
+    key,
+    path,
+    readFromRealmRow,
+    withoutEffect,
+    stillSets,
+  } of ignoredSeedKeys(result, settings.seedKeysSet ?? [])) {
     const fields = { variable: key, realm: result.realm.name, policy: path };
     if (withoutEffect) {
       deps.log.warn(
@@ -472,7 +483,7 @@ export async function bootDefaultRealm(
     } else if (readFromRealmRow) {
       deps.log.warn(
         fields,
-        seedKeyIgnoredWarning(key, result.realm.name, path)
+        seedKeyIgnoredWarning(key, result.realm.name, path, stillSets)
       );
       const comparison = storedComparison(deps, settings, result.realm, path);
       if (comparison === 'stricter') {

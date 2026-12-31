@@ -152,6 +152,7 @@ describe('the plugin key routes in the admin OpenAPI document (#1073)', () => {
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
+        tokenRefusalsByAddress: uncounted,
         callsBySubject: uncounted,
         routes: async (scope) => {
           await scope.register(pluginKeyRoutes);

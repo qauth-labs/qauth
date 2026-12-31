@@ -1,3 +1,114 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /developer/v1-rc.1/resource-servers",
+        "fingerprint": "2627bec3b9d5",
+        "text": "the `scopes/items/text` request property's maxProperties was set to `16`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "PATCH /developer/v1-rc.1/resource-servers/{resourceServerId}",
+        "fingerprint": "09fd0ba3dc2a",
+        "text": "the `scopes/items/text` request property's maxProperties was set to `16`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /developer/v1-rc.1/resource-servers",
+        "fingerprint": "2627bec3b9d5",
+        "text": "the `scopes/items/text` request property's maxProperties was set to `16`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "openapi-developer",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "PATCH /developer/v1-rc.1/resource-servers/{resourceServerId}",
+        "fingerprint": "09fd0ba3dc2a",
+        "text": "the `scopes/items/text` request property's maxProperties was set to `16`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "realm-file-v1",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /realm-file-v1",
+        "fingerprint": "f1d5cb5f34f6",
+        "text": "the `groups/items/attributes` request property's maxProperties was set to `20`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "realm-file-v1",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /realm-file-v1",
+        "fingerprint": "c5a98985c30a",
+        "text": "the `policies/brand/strings` request property's maxProperties was set to `32`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "realm-file-v1",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /realm-file-v1",
+        "fingerprint": "e010ccc61bf6",
+        "text": "the `policies/localization/overrides` request property's maxProperties was set to `32`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "realm-file-v1",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /realm-file-v1",
+        "fingerprint": "b59b86f9a12e",
+        "text": "the `policies/localization/overrides/additionalProperties/` request property's maxProperties was set to `1000`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "realm-file-v1",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /realm-file-v1",
+        "fingerprint": "7fe977fe27ab",
+        "text": "the `resources/items/scopes/items/text` request property's maxProperties was set to `16`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    },
+    {
+      "surface": "realm-file-v1",
+      "change": {
+        "rule": "request-property-max-properties-set",
+        "operation": "POST /realm-file-v1",
+        "fingerprint": "02fadcb46e39",
+        "text": "the `scopes/items/text` request property's maxProperties was set to `16`"
+      },
+      "ref": "#1867",
+      "release": "v0.4.2"
+    }
+  ]
 }

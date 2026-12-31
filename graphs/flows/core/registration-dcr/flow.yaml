@@ -299,7 +299,7 @@ states:
       JSON, or a form, of 1 MiB at most, Fastify's own limit. text/plain is read too, by the parser Fastify brings, and
       the schema refuses the string it gives, as it refuses a request with no body. These refusals come before RFC
       7591's own, so they are the invalid_request of any OAuth endpoint.
-    source: apps/auth-server/src/app/app.ts:1726
+    source: apps/auth-server/src/app/app.ts:1729
     always:
       - guard: "gate == 'unsupportedMedia'"
         target: invalid_request.unsupported_media_type
@@ -324,7 +324,7 @@ states:
       four grant types and the three client authentication methods a client may register for itself. It drops a field
       it does not know, such as jwks or environment, as RFC 7591 §2 asks. It runs before the token of the request is
       read.
-    source: apps/auth-server/src/app/schemas/oauth.ts:1018
+    source: apps/auth-server/src/app/schemas/oauth.ts:1020
     always:
       - guard: "gate == 'redirectUrisSchemaRefused'"
         target: invalid_redirect_uri.schema

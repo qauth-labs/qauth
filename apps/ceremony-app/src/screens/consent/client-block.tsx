@@ -37,10 +37,11 @@ const NOTE = 'note';
  *   check; a device's request (#661) has none, and the notices then ask
  *   whether the person started it.
  *
- * A loopback redirect is "this device", with a warning. A recently
- * registered client gets the "Newly registered app" notice. No logo is
- * drawn: none comes from a URL a client supplied, and no admin can upload
- * one yet.
+ * A loopback redirect is "this device", with a warning. A client that is new
+ * to the realm gets the "New app" notice, in words that are true of both
+ * kinds: one that registered itself, and one known by its URL, which did not
+ * (#1870). No logo is drawn: none comes from a URL a client supplied, and no
+ * admin can upload one yet.
  *
  * Every screen that names a client draws this block: the consent, and the
  * device grant's screens that lead to it (#661).

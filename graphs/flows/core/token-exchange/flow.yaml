@@ -369,7 +369,7 @@ states:
     description: >-
       tokenExchangeTokenExchangeBodySchema: subject_token and subject_token_type are required, the rest is optional.
       The schema takes any token type, so that one the grant does not support is refused later, by name.
-    source: apps/auth-server/src/app/schemas/oauth.ts:594
+    source: apps/auth-server/src/app/schemas/oauth.ts:596
     always:
       - guard: parametersInvalid
         target: invalid_request.schema

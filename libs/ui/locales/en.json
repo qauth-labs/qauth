@@ -319,9 +319,17 @@
     "message": "The client was not created",
     "description": "The title of the error when the server refused to create the client."
   },
-  "ui.client-wizard.review.unreachable": {
-    "message": "The server could not be reached. Your details are kept: try again.",
-    "description": "The error shown in the add-app wizard's review when creating the client failed before the server answered, such as a lost connection."
+  "ui.client-wizard.review.may-exist": {
+    "message": "The client may already exist",
+    "description": "The title of the warning shown after a new client was sent when nobody can tell whether it was created, or its answer could not be read. A message under it says which, and a link leads to the client list."
+  },
+  "ui.client-wizard.review.unanswered": {
+    "message": "No answer came back, so the client may have been created or not. Look for it in the client list before you create it again.",
+    "description": "Under the same title, when creating the client got no answer, such as after a lost connection."
+  },
+  "ui.client-wizard.review.clients": {
+    "message": "Go to the client list",
+    "description": "The link under the same warning. It is the only way on: the page does not offer to create the client again."
   },
   "ui.client-wizard.review.type": {
     "message": "Kind of app",
@@ -974,6 +982,10 @@
   "ui.step-up-dialog.failed": {
     "message": "The change was not made.",
     "description": "The first line of an error in the dialog when the change failed or its approval was refused. The reason follows it."
+  },
+  "ui.step-up-dialog.may-have-run": {
+    "message": "The change may have been made.",
+    "description": "The first line of the same error when no answer came back, so nobody can tell whether the change was made. The reason follows it."
   },
   "ui.step-up-dialog.retry": {
     "message": "Try again",
@@ -2776,15 +2788,15 @@
     "description": "The name the app gave itself, which nobody checked, so it is marked as the app's own words and shown under the verified address. The page puts the name between the <name> tags; keep the tags, with nothing between them."
   },
   "ceremony.consent.new-client": {
-    "message": "Newly registered app",
-    "description": "The title of a notice on an app that registered itself with this service recently."
+    "message": "New app",
+    "description": "The title of a notice on an app this service has known for a short time: one that registered itself, or one known by its web address, which did not."
   },
   "ceremony.consent.new-client.description": {
-    "message": "It registered itself recently. Check the address above before you allow it.",
+    "message": "This service first saw it a short while ago. Check the address above before you allow it.",
     "description": "Under that title: why the person should look again."
   },
   "ceremony.consent.new-client.no-redirect": {
-    "message": "It registered itself recently. Continue only if you know this app.",
+    "message": "This service first saw it a short while ago. Continue only if you know this app.",
     "description": "The same notice for an app on another device, whose request names no address to check."
   },
   "ceremony.consent.account": {
@@ -5240,8 +5252,8 @@
     "description": "An app the service verified, in one line, in what the page says after its access is removed, when its web address alone does not tell it from another app: one that publishes its details at that address, or one on a shared hosting address. {host} is the web address, such as notes.example.com. {id} is the identifier the service knows the app by, such as https://notes.example.com/client.json."
   },
   "account.connected-apps.new-client": {
-    "message": "This app registered itself recently.",
-    "description": "A warning on an app that registered itself with the service recently."
+    "message": "This service first saw this app a short while ago.",
+    "description": "A warning on an app the service has known for a short time: one that registered itself, or one known by its web address, which did not."
   },
   "account.connected-apps.scopes": {
     "message": "What it may do",
@@ -9680,8 +9692,8 @@
     "description": "Introduces the name an app declared about itself, which nothing verified (#699)."
   },
   "admin.users.client.new": {
-    "message": "Newly registered app.",
-    "description": "A warning on an app that registered itself recently (#699)."
+    "message": "New app: this realm first saw it a short while ago.",
+    "description": "A warning on an app the realm has known for a short time (#699): one that registered itself, or one known by its web address, which did not (#1870)."
   },
   "admin.users.client.id": {
     "message": "Client ID: {clientId}",

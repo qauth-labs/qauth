@@ -300,8 +300,9 @@ jobs:
   # action a workflow uses, of the ones those use too: the runner runs that
   # commit, wherever the tag points by then. `gh actions-lock` writes it.
   # Last, the rule that every `uses:` can be read and names an exact release or
-  # a full commit SHA, never a branch or `latest` (scripts/action-refs). Not
-  # affected-scoped: Nx sees no workflow file, and the checks take seconds.
+  # a full commit SHA, or a Docker image by its digest, never a branch or
+  # `latest` (scripts/action-refs). Not affected-scoped: Nx sees no workflow
+  # file, and the checks take seconds.
   #
   # The images are pinned by digest (their version in the comment), not by tag:
   # a tag can be pushed again, and the runner hands the container the cache

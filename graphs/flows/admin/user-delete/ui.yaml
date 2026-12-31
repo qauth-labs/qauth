@@ -57,7 +57,7 @@ nodes:
     role: heading
     text: { key: UserDelete.heading, params: { person: person } }
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/administration.tsx:551
+    source: apps/admin-console/src/components/administration.tsx:566
   serviceAccountNotice:
     type: status
     component: Status
@@ -160,7 +160,7 @@ nodes:
     role: heading
     text: { key: UserDelete.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   changesTable:
     type: list
     component: List
@@ -207,7 +207,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert

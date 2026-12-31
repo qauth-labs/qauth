@@ -62,6 +62,7 @@ const CONSENT_CLIENT_COLUMNS = {
   clientName: oauthClients.name,
   clientMetadata: oauthClients.metadata,
   clientDynamicRegisteredAt: oauthClients.dynamicRegisteredAt,
+  clientCreatedAt: oauthClients.createdAt,
   clientProvisionedByOperator: oauthClients.provisionedByOperator,
   clientVerifiedDomain: oauthClients.verifiedDomain,
 };

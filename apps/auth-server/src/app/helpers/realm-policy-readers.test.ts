@@ -13,6 +13,7 @@ import {
   dynamicRegistrationScopesOf,
   POLICIES_READ_FROM_REALM_ROW,
   POLICIES_WITHOUT_EFFECT,
+  seedKeysInEnvironment,
   tokenLifetimesOf,
   withClientTokenLifetimes,
 } from './realm-policy-readers';
@@ -39,10 +40,11 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
     }
   });
 
-  it('holds the two policies the server read from the row before #516, the token lifetimes (#527), the account policies (#528), the mail transport and sender (#529), CIMD (#534), the minimum password length (#634), the bot challenge (#643), the passkey offer (#1083), the new-factor window (#1064), the ceremony app’s error page (#1106), the two-admin set (#521), the trusted workload issuers (#526), the resource server approval (#605), and the MFA policy, the dynamic registration switch and the CIMD denylist (#696), the sign-in address change switch (#690), the self-deletion switch (#692), the rest of the sign-in policy (#1504), the console address, the mail’s brand and the notices (#693), the sign-in pages’ brand and the text overrides (#1599), and the password failure ladder (#1603)', () => {
+  it('holds the two policies the server read from the row before #516, the token lifetimes (#527), the account policies (#528), the mail transport and sender (#529), CIMD (#534), the minimum password length (#634), the bot challenge (#643), the passkey offer (#1083), the new-factor window (#1064), the ceremony app’s error page (#1106), the two-admin set (#521), the trusted workload issuers (#526), the resource server approval (#605), and the MFA policy, the dynamic registration switch and the CIMD denylist (#696), the sign-in address change switch (#690), the self-deletion switch (#692), the rest of the sign-in policy (#1504), the console address, the mail’s brand and the notices (#693), the sign-in pages’ brand and the text overrides (#1599), the password failure ladder (#1603), and the sign-up switch, the breach list and the event retention (#1864)', () => {
     expect([...POLICIES_READ_FROM_REALM_ROW].sort()).toEqual([
       'accounts.allowIdentifierChange',
       'accounts.allowSelfDeletion',
+      'accounts.allowSignUp',
       'accounts.consoleUrl',
       'accounts.newFactorWindowDays',
       'accounts.requireVerifiedAccount',
@@ -72,6 +74,7 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'notices.newDevice',
       'notices.recoveryCodesFailed',
       'passkeys.offerAfterSignIn',
+      'password.breachListSource',
       'password.minLength',
       'password.minScore',
       'posture.maxEnvironmentLaxity',
@@ -82,6 +85,8 @@ describe('POLICIES_READ_FROM_REALM_ROW (#516)', () => {
       'registration.dynamicRegistrationAllowedScopes',
       'registration.dynamicRegistrationEnabled',
       'resourceServers.approvalRequired',
+      'retention.adminEventDays',
+      'retention.userEventDays',
       'signIn.methods',
       'signIn.mfa',
       'signIn.passkeyFirst',
@@ -104,6 +109,41 @@ describe('POLICIES_WITHOUT_EFFECT (#711)', () => {
     expect([...POLICIES_WITHOUT_EFFECT].sort()).toEqual([
       'mail.invalidateExistingTokensOnResend',
       'mail.verificationTokenExpirySeconds',
+    ]);
+  });
+});
+
+describe('seedKeysInEnvironment (#516, #711)', () => {
+  it('says for each key the environment sets who reads its policy, and names no other key', () => {
+    expect(
+      seedKeysInEnvironment({
+        ALLOW_SIGN_UP: 'false',
+        EMAIL_VERIFICATION_TOKEN_EXPIRY: '3600',
+        REDIRECT_URI_CUSTOM_SCHEMES: 'cursor',
+        // Blank is unset, a secret feeds the secret store, and the last is no seed.
+        PASSWORD_MIN_SCORE: ' ',
+        SMTP_PASSWORD: 'a-secret',
+        PASSWORD_MEMORY_COST: '65536',
+      }).sort((a, b) => a.key.localeCompare(b.key))
+    ).toEqual([
+      {
+        key: 'ALLOW_SIGN_UP',
+        path: 'accounts.allowSignUp',
+        readFromRealmRow: true,
+        withoutEffect: false,
+      },
+      {
+        key: 'EMAIL_VERIFICATION_TOKEN_EXPIRY',
+        path: 'mail.verificationTokenExpirySeconds',
+        readFromRealmRow: false,
+        withoutEffect: true,
+      },
+      {
+        key: 'REDIRECT_URI_CUSTOM_SCHEMES',
+        path: 'registration.redirectUriCustomSchemes',
+        readFromRealmRow: false,
+        withoutEffect: false,
+      },
     ]);
   });
 });
