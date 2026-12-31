@@ -632,7 +632,7 @@ states:
         target: atConfirmCeremony
         effect: [openInteraction]
         say: 'the interaction is stored: the ceremony app draws the step'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1163
+        source: apps/auth-server/src/app/helpers/interaction.ts:1164
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -680,7 +680,7 @@ states:
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of this view; the answer takes the turn'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1970
+        source: apps/auth-server/src/app/helpers/interaction.ts:1976
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
@@ -706,7 +706,7 @@ states:
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1970
+        source: apps/auth-server/src/app/helpers/interaction.ts:1976
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of the step view'
@@ -732,22 +732,22 @@ states:
     description: >-
       As every finish (#616): the record is deleted unless the expiry sweep claimed it first, the interaction's secret
       leaves the flow cookie, and interaction.answered (outcome finished) is recorded. Only now is the decision read.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2318
+    source: apps/auth-server/src/app/helpers/interaction.ts:2324
     invoke: { external: interactionStore }
     on:
       DONE:
         target: readingDecision
         effect: [finishInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2324
+        source: apps/auth-server/src/app/helpers/interaction.ts:2330
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2321
+        source: apps/auth-server/src/app/helpers/interaction.ts:2327
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1986
+        source: apps/auth-server/src/app/helpers/interaction.ts:1992
 
   readingDecision:
     title: Read the decision
@@ -878,22 +878,22 @@ states:
     description: >-
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted unless the expiry sweep claimed it first, its secret
       leaves the flow cookie, and interaction.cancelled (reason user) is recorded. A cancel is a decision to stay.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2783
+    source: apps/auth-server/src/app/helpers/interaction.ts:2799
     invoke: { external: interactionStore }
     on:
       DONE:
         target: recordingDecline
         effect: [finishInteraction]
         say: 'the interaction is cancelled'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2824
+        source: apps/auth-server/src/app/helpers/interaction.ts:2840
       FAIL.expired:
         target: interaction_expired.cancelled_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2817
+        source: apps/auth-server/src/app/helpers/interaction.ts:2833
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2785
+        source: apps/auth-server/src/app/helpers/interaction.ts:2801
 
   recordingDecline:
     title: Record that the person stayed signed in
@@ -1482,7 +1482,7 @@ states:
     description: The sweep reports the interaction expired; nothing ends.
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2321
+    source: apps/auth-server/src/app/helpers/interaction.ts:2327
     response:
       status: 410
       headers:
@@ -1499,7 +1499,7 @@ states:
     title: Refuse a cancel the expiry sweep beat
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2817
+    source: apps/auth-server/src/app/helpers/interaction.ts:2833
     response:
       status: 410
       headers:
