@@ -1308,6 +1308,23 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
     options: { readonly dpopEnabled: boolean; readonly limit: number },
     tx?: DbClient
   ): Promise<NativeBackendClient[]>;
+
+  /**
+   * The agent clients (`is_agent`), for the boot warning that counts those
+   * the Authority Tree would stop (ADR-014; #1660): every realm's, in id
+   * order, at most `limit` of them, with the settings
+   * `authorityTreeReadiness` reads. Never called with a value from a request.
+   */
+  findAgentClients(
+    limit: number,
+    tx?: DbClient
+  ): Promise<AgentClientSettings[]>;
+}
+
+/** The settings of an agent client {@link OAuthClientsRepository.findAgentClients} found. */
+export interface AgentClientSettings {
+  isAgent: boolean;
+  maxAgentMode: OAuthClient['maxAgentMode'];
 }
 
 /**

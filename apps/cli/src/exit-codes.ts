@@ -18,7 +18,8 @@ export const EXIT = Object.freeze({
   /**
    * `realm diff --exit-code`: the realm differs from the file. The plan has a
    * change, or the realm has an item the file leaves out, which `--partial`
-   * does not count.
+   * does not count. `realm check-authority-tree --exit-code`: a client has a
+   * setting to change before the Authority Tree is turned on.
    */
   changesPending: 4,
   /**

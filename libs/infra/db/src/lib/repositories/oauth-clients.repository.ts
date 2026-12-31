@@ -25,6 +25,7 @@ import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 
 import type {
   AdminUpdateOAuthClient,
+  AgentClientSettings,
   ImportUpdateOAuthClient,
   KeysetPage,
   NativeBackendClient,
@@ -1076,6 +1077,25 @@ export function createOAuthClientsRepository(
         dpopEnabled ? eq(oauthClients.dpopBoundAccessTokens, false) : undefined,
         limit
       );
+    },
+
+    /**
+     * The settings of the agent clients that the Authority Tree's rules read
+     * (ADR-014; #1660), every realm's, at most `limit` clients.
+     */
+    async findAgentClients(
+      limit: number,
+      tx?: DbClient
+    ): Promise<AgentClientSettings[]> {
+      return (tx ?? defaultDb)
+        .select({
+          isAgent: oauthClients.isAgent,
+          maxAgentMode: oauthClients.maxAgentMode,
+        })
+        .from(oauthClients)
+        .where(eq(oauthClients.isAgent, true))
+        .orderBy(asc(oauthClients.id))
+        .limit(limit);
     },
   };
 }
