@@ -121,7 +121,7 @@ function NewWebhook({
         fieldsOf(null, body, data.types)
       ),
     });
-    if (result !== null) takeSecret(result.data);
+    if (result.kind === 'done') takeSecret(result.data);
   };
 
   return (

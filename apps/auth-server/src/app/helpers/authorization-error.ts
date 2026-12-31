@@ -31,8 +31,8 @@ export type AuthorizationErrorParams = Extract<
 
 /**
  * True only for a client an operator provisioned (the system client, the
- * `db:seed-oauth-clients` manifest, the `db:seed` fixture), whose redirect
- * URIs the operator therefore vouches for.
+ * `db:seed-oauth-clients` manifest), whose redirect URIs the operator
+ * therefore vouches for.
  *
  * A POSITIVE marker (ANT-2026-O8U3P920). The earlier rule keyed on the markers
  * of the self-service paths that were known to be anonymous (open DCR and

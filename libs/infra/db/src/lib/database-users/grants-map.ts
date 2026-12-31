@@ -40,7 +40,7 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   the event store, its queue and the columns that say where an event goes
  *   (`eventDeliveryGrantStatements`), and, since the retention job runs on
  *   it, what that job reads (`eventRetentionGrantStatements`). It deletes
- *   events through `events_delete_expired` (0145, #1866) alone, which applies
+ *   events through `events_delete_expired` (0146, #1866) alone, which applies
  *   the realm's retention and the chain's rules itself. It runs no
  *   default realm boot step, so it never writes `realms`. Like every role,
  *   it registers in the node list (#499), through its functions alone.
@@ -177,7 +177,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // write here during a rolling upgrade. Narrow it to `{ api: SD }` in the next.
   email_verification_tokens: { web: SIU, api: SIUD },
   // The retention job's anchor of each realm's admin chain (#536).
-  // Moved by migration 0145's function alone (FUNCTION_GRANTS below).
+  // Moved by migration 0146's function alone (FUNCTION_GRANTS below).
   event_chain_anchors: { delivery: S },
   // The delivery queue (#460). `api` enqueues the SSF verification event for
   // a stream and reads a stream's delivery status; `admin` enqueues a
@@ -200,7 +200,7 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // `delivery` alone, which writes only the event of a webhook subscription
   // it disabled (`webhook.subscription_disabled`, #538), and deletes only
   // events whose retention has ended (#1866), each through a function of its
-  // own (0094 and 0145, FUNCTION_GRANTS below).
+  // own (0094 and 0146, FUNCTION_GRANTS below).
   events: { web: I, api: I, admin: I, signer: I, delivery: S },
   // A realm's flat groups, their accounts and the roles they carry (#1324):
   // the admin API writes and reads them. An account created on any path joins
@@ -816,7 +816,7 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // on `events` (ADR-019 Decision 8).
   '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)':
     ['delivery'],
-  // The retention job's delete (migration 0145, #1866): a batch of one realm's
+  // The retention job's delete (migration 0146, #1866): a batch of one realm's
   // events whose retention has ended, admin events never before 90 days and
   // only from the start of the chain, whose anchor it moves. `delivery` holds
   // no DELETE on `events` and no write on `event_chain_anchors`.

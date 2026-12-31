@@ -148,9 +148,11 @@ describe('rate-limit key functions in the app', () => {
   // withFirstPartyBackendPeerCap; every other request there keeps the
   // route's own key, realmRateLimitKey at each call site.
   const PUBLIC_KEY_FUNCTIONS = new Set(['realmRateLimitKey']);
-  // The admin token inspector (#607) counts each admin in a bucket of its own.
+  // The refused calls that present a DPoP token (#1867) have a bucket of their
+  // own per address, and so has each admin of the token inspector (#607).
   const ADMIN_KEY_FUNCTIONS = new Set([
     'adminAddressRateLimitKey',
+    'adminAddressTokenRefusalRateLimitKey',
     'adminSubjectRateLimitKey',
     'adminTokenInspectRateLimitKey',
   ]);

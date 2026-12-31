@@ -6,7 +6,7 @@ import { z } from 'zod';
  *
  * `DPOP_ENABLED` is the one switch for DPoP-bound tokens, shared by the token
  * endpoint, the first-party endpoint and the Authority Tree;
- * `AUTHORITY_TREE_ENABLED` will require it. With it on, the token endpoint
+ * `AUTHORITY_TREE_ENABLED` requires it. With it on, the token endpoint
  * binds a token to the key of the request's `DPoP` proof and the protected
  * resources of the auth server accept the `DPoP` scheme; the authorization
  * challenge endpoint binds the `auth_session` and the code as well. With it

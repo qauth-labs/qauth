@@ -1,5 +1,6 @@
 import { Writable } from 'node:stream';
 
+import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import {
   InvalidRequestError,
   TemporarilyUnavailableError,
@@ -23,6 +24,7 @@ import {
 import {
   afterEach,
   assert,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -62,6 +64,7 @@ import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import { testSignInPolicy } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import {
+  INTERACTION_MAX_RECORD_BYTES,
   INTERACTION_SWEEP_GRACE_MS,
   INTERACTION_UNANSWERED_TTL_MS,
   REDIS_KEYS,
@@ -795,6 +798,35 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     { length: 10 },
     (_, index) => `abc${index}-defg-hijk-mnop`
   );
+  /** The real signer, so the role each call names is held to its grant (#1869). */
+  const keys = createTestSigner();
+  beforeAll(async () => {
+    await keys.addRealm({ issuer: REALM.issuer ?? '', id: REALM.id });
+  });
+  const encrypt = vi.fn<typeof keys.signer.encrypt>();
+  const decrypt = vi.fn<typeof keys.signer.decrypt>();
+  beforeEach(() => {
+    encrypt.mockReset().mockImplementation(keys.signer.encrypt);
+    decrypt.mockReset().mockImplementation(keys.signer.decrypt);
+    Object.assign(harness.sessions.signer, { encrypt, decrypt });
+  });
+  const recordKey = (id: string) =>
+    REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id));
+  /** The record as Redis holds it. */
+  const raw = (id: string) =>
+    defined(harness.redis.strings.get(recordKey(id))).value;
+  /** Give the record the form a release before 0.4.2 wrote: its codes in clear. */
+  const asEarlierRelease = (id: string) => {
+    const { sealedCodes, ...rest } = JSON.parse(raw(id)) as Record<
+      string,
+      unknown
+    >;
+    expect(sealedCodes).toEqual(expect.any(String));
+    defined(harness.redis.strings.get(recordKey(id))).value = JSON.stringify({
+      ...rest,
+      personal: { codes: CODES },
+    });
+  };
   const shownOnce = (
     browser: Browser,
     id: string,
@@ -818,9 +850,23 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
       kind: 'step',
       step: SET_STEP,
       personal: { codes: CODES },
+      signInTransaction: signInOf(USER_A),
     });
     expect(answered.statusCode, answered.body).toBe(200);
     return id;
+  };
+  /** The sign-in engine's transaction once a first factor proved `subject`. */
+  const signInOf = (subject: string): SignInTransaction => {
+    const now = Date.now();
+    return {
+      v: 1,
+      realmId: REALM.id,
+      clientId: AUTHORIZE_REQUEST.client_id,
+      createdAt: now,
+      subject,
+      authTime: now,
+      verified: [{ step: 'password', params: {} }],
+    };
   };
 
   // outside replay: the set is on the page of one sign-in, which no address opens again
@@ -842,7 +888,11 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
       // The step stays, in the graph's words: its short name, and the codes the first read took.
       const { step } = defined((await stored(id)) ?? undefined);
       expect(step.name).toBe(stepUrn('recovery_codes'));
-      const { params, alternatives } = step;
+      const { params } = step;
+      // "Not you?" (#619) is the interaction's own offer, not the flow's.
+      const alternatives = step.alternatives.filter(
+        (name) => name !== IDENTIFIER_STEP
+      );
       const current = { step: 'recovery_codes', params };
       return { kind: 'step', body: { current, alternatives, personal: taken } };
     });
@@ -868,9 +918,12 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     const record = await stored(id);
     expect(JSON.stringify(record)).not.toContain(CODES[0]);
     expect(record?.personal).toEqual({});
+    expect(record).not.toHaveProperty('sealedCodes');
     // The step stays, says the codes were shown, and keeps its CSRF value and revision.
     expect(record?.step).toEqual({
       ...SET_STEP,
+      // "Not you?" (#619), which the interaction offers a proved account.
+      alternatives: [IDENTIFIER_STEP],
       params: { count: 10, shown: true },
     });
     expect(record?.revision).toBe(1);
@@ -922,8 +975,157 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     expect((plain.json() as { data: unknown }).data).toEqual({});
     const peek = await shownOnce(owner, id, 'peek');
     expect((peek.json() as { data: unknown }).data).toEqual({ codes: CODES });
-    expect((await stored(id))?.personal).toEqual({ codes: CODES });
+    expect((await stored(id))?.sealedCodes).toEqual(expect.any(String));
     expect((await shownOnce(owner, id)).statusCode).toBe(200);
+  });
+
+  it('holds the codes sealed for the account while they wait, never in clear (#1869)', async () => {
+    const id = await atSet(new Browser());
+
+    for (const code of CODES) expect(raw(id)).not.toContain(code);
+    const record = await stored(id);
+    expect(record?.personal).toEqual({});
+    const sealed = {
+      realmId: REALM.id,
+      ciphertext: defined(record?.sealedCodes),
+      context: `recovery-codes:${REALM.id}:${USER_A}`,
+    };
+    const opened = await keys.signer.decrypt('web', sealed);
+    expect(JSON.parse(opened.toString('utf8'))).toEqual(CODES);
+    // The ciphertext is the account's: under another's context it opens for nobody.
+    await expect(
+      keys.signer.decrypt('web', {
+        ...sealed,
+        context: `recovery-codes:${REALM.id}:${USER_B}`,
+      })
+    ).rejects.toThrow();
+    // What was handed to the signer is overwritten once it is sealed.
+    const [, { plaintext }] = defined(encrypt.mock.calls[0]);
+    expect(plaintext.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('shows the codes a record of an earlier release holds in clear, once (#1869)', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+    asEarlierRelease(id);
+
+    const peek = await shownOnce(owner, id, 'peek');
+    expect((peek.json() as { data: unknown }).data).toEqual({ codes: CODES });
+    const taken = await shownOnce(owner, id);
+    expect((taken.json() as { data: unknown }).data).toEqual({ codes: CODES });
+    expect(decrypt).not.toHaveBeenCalled();
+    expect((await stored(id))?.personal).toEqual({});
+    expect((await shownOnce(owner, id)).json()).toMatchObject({
+      code: 'already_shown',
+    });
+  });
+
+  it.each(['this release', 'an earlier release'])(
+    'keeps the codes sealed when a record of %s is written again before they are read (#1869)',
+    async (release) => {
+      const owner = new Browser();
+      const id = await atSet(owner);
+      if (release === 'an earlier release') asEarlierRelease(id);
+
+      const chosen = await owner.request(
+        'POST',
+        `${INTERACTION_API_PREFIX}/${id}/csrf-locale`,
+        { csrf: await owner.csrf(id), locale: 'tr' }
+      );
+      expect(chosen.json()).toMatchObject({ kind: 'set' });
+
+      for (const code of CODES) expect(raw(id)).not.toContain(code);
+      const taken = await shownOnce(owner, id);
+      expect((taken.json() as { data: unknown }).data).toEqual({
+        codes: CODES,
+      });
+    }
+  );
+
+  it('fits the sealed set beside a request near its ceiling (#1869)', async () => {
+    const owner = new Browser();
+    // About 14.5 KiB as JSON, as in the bounds below.
+    const id = await owner.start({
+      request: {
+        state: '"'.repeat(2048),
+        nonce: '"'.repeat(2048),
+        scope: 'x'.repeat(2048),
+        resource: [0, 1].map((index) =>
+          `https://api${index}.example.com/`.padEnd(2048, 'r')
+        ),
+      },
+    });
+
+    const answered = await owner.answer(id, 0, {
+      kind: 'step',
+      step: SET_STEP,
+      personal: { codes: CODES },
+      signInTransaction: signInOf(USER_A),
+    });
+
+    expect(answered.statusCode, answered.body).toBe(200);
+    expect(Buffer.byteLength(raw(id), 'utf8')).toBeLessThanOrEqual(
+      INTERACTION_MAX_RECORD_BYTES
+    );
+  });
+
+  it('drops the sealed codes with the step when nobody read them (#1869)', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+
+    const answered = await owner.answer(id, 1, {
+      kind: 'step',
+      step: CONSENT_STEP,
+    });
+
+    expect(answered.statusCode, answered.body).toBe(200);
+    expect(await stored(id)).not.toHaveProperty('sealedCodes');
+  });
+
+  it('keeps the codes and gives the turn back when the signer cannot open them (#1869)', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+    harness.app.log.level = 'fatal';
+    decrypt.mockRejectedValueOnce(new Error('signer unreachable'));
+
+    const failed = await shownOnce(owner, id);
+
+    expect(failed.statusCode).toBeGreaterThanOrEqual(500);
+    const next = await shownOnce(owner, id);
+    expect((next.json() as { data: unknown }).data).toEqual({ codes: CODES });
+  });
+
+  it('writes no step and gives the turn back when the signer cannot seal the codes (#1869)', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    harness.app.log.level = 'fatal';
+    encrypt.mockRejectedValueOnce(new Error('signer unreachable'));
+    const round = {
+      kind: 'step' as const,
+      step: SET_STEP,
+      personal: { codes: CODES },
+      signInTransaction: signInOf(USER_A),
+    };
+
+    expect((await owner.answer(id, 0, round)).statusCode).toBe(500);
+    expect((await stored(id))?.step.name).toBe(PASSWORD_STEP.name);
+    for (const code of CODES) expect(raw(id)).not.toContain(code);
+    expect((await owner.answer(id, 0, round)).statusCode).toBe(200);
+  });
+
+  it('refuses to keep a set of no account (#1869)', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    harness.app.log.level = 'fatal';
+
+    const answered = await owner.answer(id, 0, {
+      kind: 'step',
+      step: SET_STEP,
+      personal: { codes: CODES },
+    });
+
+    expect(answered.statusCode).toBe(500);
+    for (const code of CODES) expect(raw(id)).not.toContain(code);
   });
 
   it('refuses the codes to a browser whose flow cookie does not bind the interaction', async () => {
@@ -972,7 +1174,7 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     const failed = await shownOnce(owner, id);
     expect(failed.statusCode).toBeGreaterThanOrEqual(500);
     expect(failed.body).not.toContain(CODES[0]);
-    expect((await stored(id))?.personal).toEqual({ codes: CODES });
+    expect((await stored(id))?.sealedCodes).toEqual(expect.any(String));
     // The turn is back: the next read takes the codes, and the confirmation ends the step.
     const next = await shownOnce(owner, id);
     expect((next.json() as { data: unknown }).data).toEqual({ codes: CODES });
@@ -1799,7 +2001,7 @@ describe('answers (#592)', () => {
           idHash
         );
         if (record === null) throw new Error('no record');
-        await writeInteractionState(redis, idHash, {
+        await writeInteractionState(harness.app, idHash, {
           ...record,
           step: CONSENT_STEP,
           revision: 1,

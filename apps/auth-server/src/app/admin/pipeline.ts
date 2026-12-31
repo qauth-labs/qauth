@@ -150,10 +150,15 @@ import { prepareIconUpload } from './upstream-providers/provider-icon';
  *    in the handler's transaction; reads have the row alone.
  * 10. Error mapping to problem+json: the listener's error handler.
  *
- * Beside them, two request ceilings, each refused before the realm is read,
- * so a refused call writes no audit row: by client address, which counts the
- * calls the token guard refuses and, past its count, refuses a call with no
- * token before the guard; and by token subject, right after the guard. A
+ * Beside them, three request ceilings, each refused before the realm is
+ * read, so a refused call writes no audit row. Two are by client address and
+ * count the calls the token guard refuses. Past the first count, a call that
+ * presents no DPoP token is refused before the guard. A call that presents one
+ * goes on to the guard, so that a valid caller is not held back by others at
+ * its address, until the address is past the second count, which counts the
+ * refused calls that presented a DPoP token and is ten times as high: past it,
+ * such a call is refused before the guard too, whatever its token. The third
+ * is by token subject, right after the guard. A
  * route's own early hooks would run before stages 6 and 7, so a route may
  * have none, in its options (`earlyRouteHookProblem`) or added by its module
  * (`refuseEarlyScopeHooks`).
@@ -367,11 +372,20 @@ export interface AdminPipelineOptions {
   /** The registry routes name their operations in. Defaults to the server's own. */
   readonly registry?: OperationRegistry;
   /**
-   * The count, per client address, of the calls the token guard refuses.
-   * An address past it has a call that presents no token refused before the
-   * guard, and a call the guard refuses answered 429.
+   * The count, per client address, of every call the token guard refuses.
+   * An address past it has a call that presents no DPoP token refused before
+   * the guard, and a call the guard refuses answered 429.
    */
   readonly refusalsByAddress: AdminRateLimitCheck;
+  /**
+   * The count, per client address, of the calls the token guard refuses that
+   * present a DPoP token, clearly higher than {@link refusalsByAddress}. An
+   * address past it has every call that presents a DPoP token refused before
+   * the guard, a valid one included, so the number of made-up tokens the
+   * guard checks has an end. The address is the TCP peer, so all callers
+   * behind a proxy share it: the proxy has to limit each of its clients.
+   */
+  readonly tokenRefusalsByAddress: AdminRateLimitCheck;
   /** The count of calls per token subject, checked right after the token guard. */
   readonly callsBySubject: AdminRateLimitCheck;
   /** Where the pipeline counts the calls that owe an audit row. Its own when unset. */
@@ -1997,25 +2011,30 @@ export async function adminPipeline(
     });
   }
 
-  const { refusalsByAddress, callsBySubject } = options;
-  // The ceiling per address, before stage 2. It counts only the calls the
-  // token guard refuses: an address past its count has a call that presents
-  // no DPoP token refused here, a Bearer token included. A call with one
-  // goes on to the guard, so a caller with a valid token is never held back
-  // by the refusals of others at its address.
+  const { refusalsByAddress, tokenRefusalsByAddress, callsBySubject } = options;
+  // The two ceilings per address, before stage 2. They count only the calls
+  // the token guard refuses. A call that presents no DPoP token, a Bearer
+  // token included, is refused here once its address is past the first count.
+  // A call with one is held to the second count alone, ten times as high: a
+  // caller with a valid token is held back by the refusals of others at its
+  // address only once they sent that many refused DPoP tokens, each of which
+  // the guard had to check.
   fastify.addHook('onRequest', async (request, reply) => {
-    if (presentsDpopToken(request)) return;
-    const count = await refusalsByAddress(request, { increment: false });
+    const refusals = presentsDpopToken(request)
+      ? tokenRefusalsByAddress
+      : refusalsByAddress;
+    const count = await refusals(request, { increment: false });
     if (!count.isAllowed && count.remaining === 0)
       tooManyRequests(reply, count);
   });
-  // Stages 2 and 3. Each refusal counts against the address, and past its
-  // count the answer is 429.
+  // Stages 2 and 3. Each refusal counts against the address, one of a DPoP
+  // token in both counts, and past the first count the answer is 429.
   fastify.addHook('onRequest', async (request, reply) => {
     try {
       await adminTokenStage(request, reply);
     } catch (error) {
       if (isTokenRefusal(error)) {
+        if (presentsDpopToken(request)) await tokenRefusalsByAddress(request);
         const count = await refusalsByAddress(request);
         if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);
       }

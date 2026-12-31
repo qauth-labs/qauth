@@ -9,6 +9,7 @@ import {
   isSignerCaller,
   OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
   REALM_MAIL_SECRET_CONTEXT_PREFIX,
+  RECOVERY_CODES_CONTEXT_PREFIX,
   SIGN_IN_SECRET_CONTEXT_PREFIXES,
   SIGNER_CALLERS,
   SIGNER_POLICY,
@@ -177,13 +178,14 @@ describe('SIGNER_POLICY', () => {
     ).toEqual(['local', 'web']);
   });
 
-  it('lets web encrypt only an OID4VP response key, and api decrypt it (#546)', () => {
+  it('lets web encrypt only an OID4VP response key, a TOTP secret and new recovery codes, and api decrypt the first (#546, #1869)', () => {
     // Pinned as a string: the auth server builds its contexts from it, and the
     // rows it seals name it.
     expect(OID4VP_RESPONSE_KEY_CONTEXT_PREFIX).toBe('oid4vp-response-key:');
     expect(SIGNER_POLICY.web.encrypt).toEqual([
       OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
       TOTP_SECRET_CONTEXT_PREFIX,
+      RECOVERY_CODES_CONTEXT_PREFIX,
     ]);
     const context = 'oid4vp-response-key:ephemeral-kid';
     expect(isSignerCallAllowed('web', 'encrypt', context)).toBe(true);
@@ -326,6 +328,7 @@ describe('SIGNER_POLICY', () => {
     ]);
     expect(SIGNER_POLICY.web.decrypt).toEqual([
       ...SIGN_IN_SECRET_CONTEXT_PREFIXES,
+      RECOVERY_CODES_CONTEXT_PREFIX,
     ]);
     for (const context of [
       'realm_secrets:mail.smtp.password',
@@ -368,6 +371,28 @@ describe('SIGNER_POLICY', () => {
       expect(isSignerCallAllowed('web', 'encrypt', context), context).toBe(
         false
       );
+    }
+  });
+
+  it('lets web alone seal and open the codes of a new recovery-code set (#1869)', () => {
+    // Pinned as a string: the interaction records of a running deployment
+    // hold ciphertexts sealed under it.
+    expect(RECOVERY_CODES_CONTEXT_PREFIX).toBe('recovery-codes:');
+    const context = 'recovery-codes:realm-1:user-1';
+    expect(
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'decrypt', context)
+      )
+    ).toEqual(['local', 'web']);
+    // `api` may encrypt under any context (its grant is `true`).
+    expect(
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'encrypt', context)
+      )
+    ).toEqual(['local', 'web', 'api']);
+    for (const other of ['recovery-codesx:realm-1', 'Recovery-codes:realm-1']) {
+      expect(isSignerCallAllowed('web', 'encrypt', other), other).toBe(false);
+      expect(isSignerCallAllowed('web', 'decrypt', other), other).toBe(false);
     }
   });
 

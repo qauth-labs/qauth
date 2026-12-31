@@ -413,7 +413,7 @@ function ProviderSettings({
   /** Review `asked`, then load the page `href` names. */
   const reviewThen = (asked: AskedReview, href: string) => {
     void review.ask(asked).then((result) => {
-      if (result !== null) window.location.assign(href);
+      if (result.kind === 'done') window.location.assign(href);
     });
   };
   const pageHref = (done: IdentityProviderDone) =>

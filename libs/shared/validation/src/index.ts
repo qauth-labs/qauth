@@ -1,3 +1,5 @@
+export type * from './lib/authority-tree-readiness';
+export * from './lib/authority-tree-readiness';
 export type * from './lib/authorization-response-parameters';
 export * from './lib/authorization-response-parameters';
 export type * from './lib/backchannel-logout-uri';
@@ -7,6 +9,8 @@ export * from './lib/base32';
 export type * from './lib/bot-challenge';
 export * from './lib/bot-challenge';
 export * from './lib/bot-challenge';
+export type * from './lib/bounded';
+export * from './lib/bounded';
 export type * from './lib/cimd-document';
 export * from './lib/cimd-document';
 export type * from './lib/cimd-findings';

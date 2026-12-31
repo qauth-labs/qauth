@@ -39,7 +39,7 @@ import { returnedRow } from './returned-row';
  * The prefix of a realm's retention lock key. The lock is
  * `pg_try_advisory_xact_lock(hashtextextended(prefix || realm_id, 0))`, a key
  * no other lock of QAuth uses but `events_delete_expired`, which takes the
- * same one (migration 0145).
+ * same one (migration 0146).
  */
 export const EVENT_RETENTION_LOCK_PREFIX = 'qauth:events:retention:';
 
@@ -90,7 +90,7 @@ interface BatchBounds {
 }
 
 /**
- * Delete a batch through `events_delete_expired` (migration 0145), the only
+ * Delete a batch through `events_delete_expired` (migration 0146), the only
  * way the retention role deletes an event: the rows outside the admin chain
  * (every user row, and admin rows written before migration 0032), and then
  * the start of the chain as far as `checked` lists it. The function applies

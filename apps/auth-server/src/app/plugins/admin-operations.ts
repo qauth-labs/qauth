@@ -89,6 +89,18 @@ export const DEFAULT_ADMIN_RATE_LIMIT = Object.freeze({
   timeWindow: 60_000,
 });
 
+/**
+ * How many calls with a DPoP token the admin listener's token guard refuses
+ * from one address before it checks no more of them (#1867): ten times
+ * {@link DEFAULT_ADMIN_RATE_LIMIT}, in the same window. Past it a valid token
+ * from the address is held back too, so it is far above what the expired
+ * sessions of an admin console, one address for all its users, reach.
+ */
+export const ADMIN_TOKEN_REFUSAL_RATE_LIMIT = Object.freeze({
+  max: 10 * DEFAULT_ADMIN_RATE_LIMIT.max,
+  timeWindow: DEFAULT_ADMIN_RATE_LIMIT.timeWindow,
+});
+
 export const ADMIN_OPERATIONS_PLUGIN_NAME = '@qauth-labs/admin-operations';
 
 /** The schema members a route copies from the registry, in the order they are compared. */

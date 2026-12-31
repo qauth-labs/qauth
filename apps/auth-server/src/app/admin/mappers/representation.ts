@@ -6,6 +6,7 @@ import {
   MAX_IDENTIFIER_LENGTH,
   TOKEN_TARGETS,
 } from '@qauth-labs/shared-claim-mappers';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -73,22 +74,20 @@ export const mapperClientIdSchema = z.string().min(1).max(CLIENT_ID_MAX_LENGTH);
 /** The catalog scope a mapper is attached to. */
 export const mapperScopeSchema = z.string().min(1).max(SCOPE_MAX_LENGTH);
 
-const claimSchema = z
-  .array(z.string().min(1).max(MAX_CLAIM_NAME_LENGTH))
-  .min(1)
-  .max(MAX_CLAIM_PATH_DEPTH)
-  .meta({
-    description: `Where the value goes: a list of 1 to ${MAX_CLAIM_PATH_DEPTH} member names, each 1 to ${MAX_CLAIM_NAME_LENGTH} printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -.`,
-  });
+const claimSchema = boundedArray(
+  z.array(z.string().min(1).max(MAX_CLAIM_NAME_LENGTH)).min(1),
+  MAX_CLAIM_PATH_DEPTH
+).meta({
+  description: `Where the value goes: a list of 1 to ${MAX_CLAIM_PATH_DEPTH} member names, each 1 to ${MAX_CLAIM_NAME_LENGTH} printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -.`,
+});
 
-const tokensSchema = z
-  .array(z.enum(TOKEN_TARGETS))
-  .min(1)
-  .max(TOKEN_TARGETS.length)
-  .meta({
-    description:
-      'The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response).',
-  });
+const tokensSchema = boundedArray(
+  z.array(z.enum(TOKEN_TARGETS)).min(1),
+  TOKEN_TARGETS.length
+).meta({
+  description:
+    'The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response).',
+});
 
 const attributeMapperSchema = z
   .strictObject({

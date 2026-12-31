@@ -5,12 +5,7 @@ import {
   createClientRequestSchema,
   updateClientRequestSchema,
 } from './clients';
-import {
-  boundedArray,
-  boundedRecord,
-  exactUrl,
-  hasInteriorTabOrNewline,
-} from './common';
+import { exactUrl, hasInteriorTabOrNewline } from './common';
 import {
   authorizeQuerySchema,
   dynamicClientRegistrationRequestSchema,
@@ -174,92 +169,6 @@ describe('client-management scopes are bounded', () => {
     expect(
       updateClientRequestSchema.safeParse({ scopes: [`${atBound}a`] }).success
     ).toBe(false);
-  });
-});
-
-/**
- * `z.array(element).max(n)` does not bound the work: Zod parses every element
- * first and runs the array's own checks afterwards, and each failing element is
- * a separate issue. A 1 MB body of two-byte elements made ~490 000 of them,
- * seconds of event-loop time on an unauthenticated route and a 93 MB answer.
- */
-describe('boundedArray', () => {
-  const element = vi.fn((value: string) => value.length > 0);
-  const schema = boundedArray(z.array(z.string().refine(element)), 3);
-
-  it('accepts an array up to the bound and still validates its elements', () => {
-    expect(schema.parse(['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
-    expect(schema.safeParse(['a', '']).error?.issues).toMatchObject([
-      { path: [1] },
-    ]);
-    expect(schema.safeParse('a').error?.issues).toMatchObject([
-      { code: 'invalid_type' },
-    ]);
-  });
-
-  it('refuses an oversized array with ONE too_big issue, before looking at any element', () => {
-    element.mockClear();
-    const result = schema.safeParse(Array(10_000).fill('a'));
-
-    expect(result.error?.issues).toEqual([
-      expect.objectContaining({
-        code: 'too_big',
-        origin: 'array',
-        maximum: 3,
-        path: [],
-      }),
-    ]);
-    expect(element).not.toHaveBeenCalled();
-  });
-
-  it('publishes the same JSON Schema as the plain array', () => {
-    const plain = z.array(z.string()).max(3);
-    expect(
-      z.toJSONSchema(boundedArray(z.array(z.string()), 3), { io: 'input' })
-    ).toEqual(z.toJSONSchema(plain, { io: 'input' }));
-  });
-});
-
-describe('boundedRecord', () => {
-  const member = vi.fn((value: string) => value.length > 0);
-  const record = z.record(
-    z.string().regex(/^[a-z]+$/),
-    z.string().refine(member)
-  );
-  const schema = boundedRecord(record, 3);
-
-  it('accepts an object up to the bound and still validates its members', () => {
-    expect(schema.parse({ a: '1', b: '2', c: '3' })).toEqual({
-      a: '1',
-      b: '2',
-      c: '3',
-    });
-    expect(schema.safeParse({ a: '1', b: '' }).error?.issues).toMatchObject([
-      { path: ['b'] },
-    ]);
-    for (const other of ['a', null, ['a']]) {
-      expect(schema.safeParse(other).error?.issues).toMatchObject([
-        { code: 'invalid_type' },
-      ]);
-    }
-  });
-
-  it('refuses an oversized object with ONE issue, before looking at any member', () => {
-    member.mockClear();
-    const oversized = Object.fromEntries(
-      Array.from({ length: 10_000 }, (_, i) => [`${i}`, ''])
-    );
-    expect(schema.safeParse(oversized).error?.issues).toEqual([
-      expect.objectContaining({ message: 'At most 3 members', path: [] }),
-    ]);
-    expect(member).not.toHaveBeenCalled();
-  });
-
-  it('publishes the same JSON Schema as the plain record', () => {
-    const plain = z.record(z.string(), z.string());
-    expect(z.toJSONSchema(boundedRecord(plain, 3), { io: 'input' })).toEqual(
-      z.toJSONSchema(plain, { io: 'input' })
-    );
   });
 });
 

@@ -730,7 +730,6 @@ catalog:
   '@react-email/render': '^2.3.1'
   dotenv: '^18.0.10'
   drizzle-orm: '^0.45.4'
-  drizzle-seed: '^0.3.1'
   # GHSA-4mh8-r7rc-xpvc (CVE-2026-92081, patched in 5.12.5): a trailer on an
   # HTTP/2 response crashes the process. Inert here — main.ts serves HTTP/1.1
   # (asserted by main.invariants.test.ts) and no route calls reply.trailer() —

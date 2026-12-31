@@ -6,7 +6,7 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import { env } from '../../config/env';
-import { isAgentClient } from './client-kind';
+import { isAgentClient, isCimdClient } from './client-kind';
 import { isDangerousScope, isReservedAdminScope } from './step-up';
 
 /**
@@ -290,10 +290,17 @@ function nothingAssuresClient(
  *   - the requested scopes are not a subset of the granted ones
  *   - the scopes were not granted for every requested resource
  *     (see {@link consentCovers})
- *   - the client is a dynamic-registered client and still inside the
+ *   - the client registered itself and is still inside the
  *     `DYNAMIC_CLIENT_BADGE_DAYS` window (we force re-consent to give the
- *     user another chance to notice the "Newly registered" warning per
- *     issue #150 phishing-defense requirements)
+ *     user another chance to notice the "New app" warning per issue #150
+ *     phishing-defense requirements)
+ *
+ * A client known by its URL (CIMD) gets that warning too while it is new to
+ * the realm ({@link isNewClient}), but is never asked again because of it
+ * (#1870). The server fetched its document from the address the screen leads
+ * with, so what the person allowed is that verified address, and a stored
+ * consent for it stays good. Of a client that registered itself nothing is
+ * verified, so there the second look is all the person has.
  *
  * Every caller that would issue a code without the screen asks this
  * question: the browser fast path and `prompt=none` on `/oauth/authorize`,
@@ -329,19 +336,61 @@ export function canSkipConsent(
 }
 
 /**
- * True when the client was dynamic-registered recently enough to warrant
- * the phishing-defense badge. Defaults to `false` for null
- * `dynamicRegisteredAt` — first-party / hand-provisioned clients are
- * never flagged as new.
+ * Whether `since` is less than `DYNAMIC_CLIENT_BADGE_DAYS` days ago. Never
+ * for a client with no such time, and never when the setting is `0`.
+ */
+function isWithinBadgeWindow(since: number | null): boolean {
+  if (!since) return false;
+  if (env.DYNAMIC_CLIENT_BADGE_DAYS <= 0) return false;
+  const windowMs = env.DYNAMIC_CLIENT_BADGE_DAYS * 24 * 60 * 60 * 1000;
+  return Date.now() - since < windowMs;
+}
+
+/**
+ * Whether the client registered itself (RFC 7591) so recently that a stored
+ * consent does not skip the screen yet: the question of
+ * {@link canSkipConsent}. Never for a client with no `dynamicRegisteredAt`,
+ * one known by its URL included; whether a screen marks a client as new is
+ * {@link isNewClient}.
  */
 export function isDynamicClientWithinBadgeWindow(
   client: Pick<OAuthClientLike, 'dynamicRegisteredAt'>
 ): boolean {
-  if (!client.dynamicRegisteredAt) return false;
-  if (env.DYNAMIC_CLIENT_BADGE_DAYS <= 0) return false;
-  const ageMs = Date.now() - client.dynamicRegisteredAt;
-  const windowMs = env.DYNAMIC_CLIENT_BADGE_DAYS * 24 * 60 * 60 * 1000;
-  return ageMs < windowMs;
+  return isWithinBadgeWindow(client.dynamicRegisteredAt);
+}
+
+/** The columns of an oauth_clients row {@link isNewClient} reads. */
+export interface NewClientSource {
+  /** `registrationType` says how the client was registered (`cimd`, `dynamic`). */
+  metadata: Record<string, unknown> | null;
+  dynamicRegisteredAt: number | null;
+  /**
+   * `oauth_clients.created_at`: when the realm first stored the client. `null`
+   * for one deleted since. Required, so no caller can leave it out and show a
+   * client known by its URL without the mark.
+   */
+  createdAt: number | null;
+}
+
+/**
+ * Whether a screen marks the client as new (#150, #1870): the realm has known
+ * it for less than `DYNAMIC_CLIENT_BADGE_DAYS` days.
+ *
+ * - A client that registered itself: since its registration.
+ * - A client known by the URL of its metadata document (CIMD): since its row
+ *   was first stored in the realm, by its first request or by the seed's
+ *   `cimd_clients` grant. Reading the document again keeps `created_at`
+ *   (`upsertCimdClient`), so it does not start the count again.
+ *
+ * Never any other client: one an operator or a developer registered. The mark is a notice
+ * and nothing else: whether a stored consent skips the screen is
+ * {@link canSkipConsent}'s question.
+ */
+export function isNewClient(client: NewClientSource): boolean {
+  return (
+    isDynamicClientWithinBadgeWindow(client) ||
+    (isCimdClient(client) && isWithinBadgeWindow(client.createdAt))
+  );
 }
 
 const DURATION_UNITS: readonly (readonly [seconds: number, name: string])[] = [

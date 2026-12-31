@@ -43,3 +43,15 @@ export function clientErrorMessage(error: ApiError): string {
       return 'Something went wrong. Please try again.';
   }
 }
+
+/**
+ * Whether a call that failed so may have done its work all the same: the portal's server got no
+ * answer it can read, or a server error that names no cause, such as a gateway's timeout
+ * (`auth-server-client.ts`).
+ */
+export function mayHaveRun(error: ApiError): boolean {
+  return (
+    error.code === 'NETWORK_ERROR' ||
+    (error.code === 'UNKNOWN' && error.status >= 500)
+  );
+}

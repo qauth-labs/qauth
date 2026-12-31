@@ -86,7 +86,7 @@ export const xid8 = customType<{ data: bigint; driverData: string }>({
  *
  * A trigger refuses every `UPDATE` on the table, for every role whose
  * statements fire it, the owner included. Deletes are the retention job's
- * (#536), through the function `events_delete_expired` (migration 0145,
+ * (#536), through the function `events_delete_expired` (migration 0146,
  * #1866), and no role holds `DELETE`: a writer holds `INSERT` only, and reads the chain head
  * and its own row through two functions (migration 0033, #827).
  *
@@ -232,7 +232,7 @@ export const events = pgTable(
  * anchor breaks the chain at that row. The job moves an anchor only forward
  * (a larger `seq`).
  *
- * Only `events_delete_expired` (migration 0145) writes it, as the table's
+ * Only `events_delete_expired` (migration 0146) writes it, as the table's
  * owner: no role holds a write grant (#1866). Like `events`, it references no realm: the anchor outlives the realm row.
  */
 export const eventChainAnchors = pgTable(

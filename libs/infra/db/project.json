@@ -78,14 +78,6 @@
       },
       "description": "Drop all tables (DANGER: use with caution)"
     },
-    "db:seed": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "tsx src/scripts/seed.ts",
-        "cwd": "libs/infra/db"
-      },
-      "description": "Seed database with initial data (dev client)"
-    },
     "db:seed-oauth-clients": {
       "executor": "./tools/operator-tool:run",
       "options": {

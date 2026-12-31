@@ -640,7 +640,7 @@ function ShownMappers({
   /** Review `asked`, then load the tab again, saying `done`. */
   const reviewThenReload = (asked: AskedReview, done: MappersDone) => {
     void review.ask(asked).then((result) => {
-      if (result !== null) window.location.assign(hrefOf(done));
+      if (result.kind === 'done') window.location.assign(hrefOf(done));
     });
   };
 

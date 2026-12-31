@@ -155,9 +155,15 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
+  on nodes of its own
+  ([New recovery codes wait encrypted](#new-recovery-codes-wait-encrypted));
 - to 0.4.2 too, a look at the host names of the consoles and the developer portal,
   where one of them also answers plain `http`
   ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
+- to 0.4.2 too, a look at the proxy in front of the admin listener, where there is
+  one
+  ([The admin and developer APIs count before they read](#the-admin-and-developer-apis-count-before-they-read));
 - to 0.4.2 of `@qauth-labs/resource-guard`, a look at the addresses you gave it,
   where one of them redirects or is plain `http`
   ([resource-guard follows no redirect and warns about plain `http`](#resource-guard-follows-no-redirect-and-warns-about-plain-http));
@@ -168,6 +174,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.2 too, a look at the table `oauth_clients`, where somebody has changed a
+  client in the database by hand
+  ([A client's list columns hold only lists](#a-clients-list-columns-hold-only-lists));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -4988,6 +4997,28 @@ instead, the refusal names what the file still uses of an item it leaves out.
 `diff` applies nothing; `qauth realm import --prune` would delete them. There is
 no migration.
 
+### The consent screen also marks new apps known by their URL
+
+From 0.4.2, a client of a Client ID Metadata Document (CIMD) that is new to the
+realm gets the notice "New app", which only a client that registered itself had
+before ([#1870](https://github.com/qauth-labs/qauth/issues/1870)). The notice is
+on the consent screen and, for an app the person allowed, in the account and
+admin consoles
+([What the consent screen shows for a CIMD client](/operate/docker/#what-the-consent-screen-shows-for-a-cimd-client)).
+So more consent screens have it after the upgrade, for `DYNAMIC_CLIENT_BADGE_DAYS`
+days (30 by default) after the realm first stored the client. The days before the
+upgrade count: a client stored longer ago than that is not marked.
+
+Nobody is asked again because of the notice. To have none, set
+`DYNAMIC_CLIENT_BADGE_DAYS=0`. As before, that also ends the repeated questions
+about a client that registered itself: a stored consent then skips the screen for
+it from the first day.
+
+The notice now says that the service first saw the app a short while ago, and no
+longer that the app registered itself, which a CIMD client does not do. If you
+run sign-in or account pages of your own that show `newClient`, change their
+text in the same way. There is no migration.
+
 ### The images' files belong to root, and Compose starts them read-only
 
 From 0.4.2, the program below `/app` belongs to root in all six images, and the
@@ -5019,6 +5050,24 @@ upgrade,** check these:
 
 To give one service its writable file system back, set `read_only: false` for it
 in an override file. There is no migration.
+
+### New recovery codes wait encrypted
+
+From 0.4.2, the recovery codes of a new set wait in Redis encrypted, with the
+realm's `data_at_rest` key, until the person sees them
+([#1869](https://github.com/qauth-labs/qauth/issues/1869)). Until then they
+waited there in clear, for the lifetime of the sign-in at most. There is no
+setting and no migration, and a sign-in that waits at its codes during the
+upgrade goes on: this release shows the codes that an earlier one stored.
+
+**Upgrade the signer nodes first,** in a deployment that runs the `signer` role on
+nodes of its own. A signer of the previous release refuses to encrypt the codes,
+so a sign-in that has to show a new set fails until the signer is upgraded. A
+signer of this release serves nodes of the previous release as before.
+
+During a rolling upgrade, a node of the previous release cannot read a sign-in
+whose codes a node of this release encrypted. The person sees that the sign-in
+has ended. The next sign-in makes a new set and shows it.
 
 ### SSF events name the admin who acted on a person's account
 
@@ -5169,7 +5218,7 @@ that applies the realm's retention itself
 ([#1866](https://github.com/qauth-labs/qauth/issues/1866),
 [Event retention](/operate/observability/#event-retention)). Until then the
 `delivery` role's database user could delete any event, and move the point from
-which a realm's admin event chain is checked. Migration 0145 adds the function
+which a realm's admin event chain is checked. Migration 0146 adds the function
 `events_delete_expired`. It is quick, and changes no table. What the job deletes
 stays the same.
 
@@ -5231,6 +5280,44 @@ turns it off.
 - **Personal data.** An event shows an account's name and address masked, as the audit log does.
   It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
   set), so the event store grows with your admin activity.
+
+### The admin and developer APIs count before they read
+
+From 0.4.2, two answers of these APIs change
+([#1867](https://github.com/qauth-labs/qauth/issues/1867)). There is no
+migration and no setting.
+
+**An object with too many members gets one error,** as a list did before. The
+server counts the members before it reads them. Before, it read all of them
+first, so a request with thousands of wrong members, such as the consent texts of
+a scope, made one error for each. The status is the same, and `errors` names the
+object, not its members. Some objects of the admin API had no limit and have one
+now, above what any request needs:
+
+| Object                                                                         | At most    |
+| ------------------------------------------------------------------------------ | ---------- |
+| `params`, and `query`, when an approval is filed                               | 32 members |
+| `params` of `secrets.seal`                                                     | 32 members |
+| `secrets` of a plugin's configuration                                          | 64 members |
+| A key in `jwks`, of a client (in a realm-file import too) or a service account | 32 members |
+
+The other limits are the ones from before. The OpenAPI documents and the realm
+file's JSON Schema now also publish the limits on objects, as `maxProperties`.
+
+**An address that sends very many refused DPoP tokens to the admin API gets `429`
+for a while.** After 1,000 refused calls with a DPoP token in one minute, the admin
+listener refuses every call with a DPoP token from that address, a valid one too,
+until the minute is over. `Retry-After` says how long that is
+([Limits](/reference/admin-api/#limits)). The admin console's users share one
+address and stay far below this number.
+
+**Before you upgrade, look at the proxy in front of the admin listener,** where
+there is one, as in every deployment that serves the admin API over `https`. The
+address is the one that connects to the listener, so all callers behind the proxy
+share the count, and anyone who can reach the proxy can fill it and keep your
+admins out. Let only your admins' network and the admin console reach the proxy,
+and limit the requests of each client there. With the Compose file of the
+consoles only the admin console reaches the listener, so nothing changes there.
 
 ### A linked wallet follows its account's address
 
@@ -5579,6 +5666,72 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### A client's list columns hold only lists
+
+From 0.4.2, the database refuses any value but a JSON list in four columns of
+`oauth_clients`: `redirect_uris`, `scopes`, `grant_types` and `response_types`
+([#1865](https://github.com/qauth-labs/qauth/issues/1865)). QAuth itself writes
+only lists there. This concerns you if somebody has changed a client in the
+database by hand.
+
+**A database with another value in one of them does not take the upgrade.**
+Migration 0145 stops and names each client and column. The run changes nothing,
+and the new version does not start until the rows are corrected:
+
+```text
+Migration 0145_client_list_columns_are_lists failed: migration 0145: these columns of oauth_clients hold no JSON list: scopes of client "notes" in realm "master". Set each to a list, then run the migrations again (P0001)
+The run rolled back: no migration of this run was applied.
+```
+
+**Before the upgrade,** look for such rows. When this query finds none, you have
+nothing to do:
+
+```sql
+SELECT r.name AS realm, c.client_id, list.column_name, list.value
+FROM oauth_clients c
+JOIN realms r ON r.id = c.realm_id
+CROSS JOIN LATERAL (VALUES
+  ('redirect_uris', c.redirect_uris),
+  ('scopes', c.scopes),
+  ('grant_types', c.grant_types),
+  ('response_types', c.response_types)
+) AS list (column_name, value)
+WHERE jsonb_typeof(list.value) <> 'array'
+ORDER BY realm, client_id, column_name;
+```
+
+`value` is what the column holds. Write what it was meant to allow as a list, with
+one text for each entry. For a client whose `scopes` is `"openid email"`:
+
+```sql
+UPDATE oauth_clients
+SET scopes = '["openid", "email"]'::jsonb
+WHERE client_id = '<client_id>'
+  AND realm_id = (SELECT id FROM realms WHERE name = '<realm>');
+```
+
+List only what the client needs. In a string, the server found every part of the
+text, so the client may have been allowed more than was meant. With `[]` in
+`scopes`, a client still gets the scopes that a
+[registered resource](/operate/docker/#registering-a-protected-resources-scopes)
+opens to it.
+
+**Correct a `redirect_uris` that holds a string at once,** and do not wait for
+the upgrade. The server took a part of that text for a registered address: for
+`"https://app.example.com/cb"` also `https://app.example.co`, a host that
+somebody else can own. A sign-in may have sent its code there. After the
+correction, end everything the client holds: suspend it, then lift the
+suspension. Its users sign in again.
+
+```bash
+pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm>' '--client-id=<client_id>'
+pnpm nx run infra-db:db:suspend-oauth-client -- '--realm=<realm>' '--client-id=<client_id>' --lift
+```
+
+The migration locks `oauth_clients` while it checks every row, so a request that
+reads a client waits until the run commits. If the run fails with
+`deadlock detected`, a node of the previous release held the table: run it again.
 
 ## Upgrading within 1.x
 

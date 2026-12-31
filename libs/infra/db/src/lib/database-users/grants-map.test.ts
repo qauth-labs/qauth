@@ -430,7 +430,7 @@ describe('the grants map (#498)', () => {
     );
   });
 
-  it('lets delivery delete events and move a chain anchor through the function of 0145 alone (#1866)', () => {
+  it('lets delivery delete events and move a chain anchor through the function of 0146 alone (#1866)', () => {
     expect(privilegesOf('delivery', 'events')).toEqual(['SELECT']);
     expect(privilegesOf('delivery', 'event_chain_anchors')).toEqual(['SELECT']);
     for (const signature of EVENT_RETENTION_FUNCTIONS) {

@@ -165,7 +165,7 @@ function ShownMappers({
 
   const reviewThenReload = (asked: AskedReview, done: MapperDone) => {
     void review.ask(asked).then((result) => {
-      if (result !== null) window.location.assign(hrefOf(done));
+      if (result.kind === 'done') window.location.assign(hrefOf(done));
     });
   };
 

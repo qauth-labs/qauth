@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`AUTHORITY_TREE_ENABLED`, the switch of the Authority Tree** ([#1660],
+  ADR-014). It is off by default, and nothing is behind it yet: a test holds the
+  answers of the token and introspection endpoints to a recording made before
+  any of the tree was built. It needs `DPOP_ENABLED=true`; without it the server
+  refuses to start. Every node of a deployment sets the same value.
+- **`qauth realm check-authority-tree` lists the agent clients of a realm**
+  ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
+  agent clients without one. The parts of the tree still to come add what
+  turning the switch on would stop. Then `--exit-code` exits 4 while there is
+  such a client, and a boot with the switch off logs how many there are.
+  [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
+  shows it.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
@@ -51,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   move the point from which a realm's admin event chain is checked, so only the
   retention job's code kept admin events for at least 90 days. Now the database
   does: the role deletes through the function `events_delete_expired`
-  (migration 0145) alone. It takes the days from the realm, never fewer than 90
+  (migration 0146) alone. It takes the days from the realm, never fewer than 90
   for admin events, and counts them from the database's clock. **Upgrading:** a
   deployment with one database user sees no difference. Where each role has its
   own, a `delivery` node of the previous release deletes no event once the
@@ -98,6 +110,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adds the header itself. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
   says how to start with a short time and how to take the rule back.
+- **The consent screen also marks a new app that is known by its URL** ([#1870],
+  ADR-019 Decision 6). Only an app that registered itself was marked as new. A
+  client of a Client ID Metadata Document now is too, on the consent screen and in
+  the account and admin consoles, for `DYNAMIC_CLIENT_BADGE_DAYS` days (30 by
+  default) after the realm first stored it. Reading its document again does not
+  start the count again, and nobody is asked for consent again because of the
+  mark. An app that registered itself is still asked about again while it is
+  marked. The notice now says that the service first saw the app a short while
+  ago, which is true of both, and `newClient` in the Interaction API and the
+  account API means the same. **Upgrading:** more consent screens have the notice;
+  `0` turns it off, and with it the repeated questions about an app that
+  registered itself. Pages of your own that show `newClient` should not say that
+  the app registered itself. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consent-screen-also-marks-new-apps-known-by-their-url).
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
@@ -157,6 +183,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `site/realms.conf`. An existing `site/` directory works unchanged. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-reference-proxy-limits-the-requests-of-one-client)
   says what to look at.
+
+### Removed
+
+- **The development seed, `pnpm nx run infra-db:db:seed`** ([#1865]). It emptied
+  the realms, the clients and every table that refers to them, users included, in
+  whatever database `DATABASE_URL` named, and asked nothing. It then failed: the
+  library that made up the rest of its rows, `drizzle-seed`, gave them values the
+  database refuses. The server creates the default realm at its first start, and
+  `db:seed-oauth-clients` adds clients and deletes nothing. The
+  [database library's README](https://github.com/qauth-labs/qauth/blob/main/libs/infra/db/README.md#a-client-for-local-work)
+  has a small file for a client on `localhost`.
 
 ### Security
 
@@ -249,6 +286,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed the list meanwhile, an issuer they removed could come back, and one
   they added could go away. Now the page says that another admin changed the
   issuers, opens no review, and asks to be loaded again.
+- **A save that gets no answer says so** ([#1833]). When the admin console sent a
+  change and no answer came back, the change may have run or not. The review
+  says that now, under the changes, until the next save is sent; before, it
+  looked as if nothing had been saved. The same holds when the admin API gave
+  the console no answer it could read, which the console called a refusal. A new
+  client whose answer is lost or cannot be read is no longer called "not
+  created": the add-app wizard and the full form, in the admin console and in
+  the developer portal, say that the client may already exist and lead to the
+  client list.
 - **No cache keeps an error or a redirect of `/oauth/authorize`** ([#1847],
   ADR-013). `/.well-known/jwks.json` and the SSF configuration document allowed
   public caching before they read their keys. When that read failed, a shared
@@ -262,6 +308,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **The admin and developer APIs count an object's members before they read them,
+  and the admin API stops an address that sends very many bad DPoP tokens**
+  ([#1867], ADR-019 Decision 8). A request with thousands of wrong members in an
+  object, such as the consent texts of a scope, made one error for each, which
+  kept the server busy. Now an object past its limit gets one error, and none of
+  its members is read, as a list already did. An approval is filed with at most 32
+  members in `params` and 32 in `query`, which had no limit. A few other objects of
+  the admin API get one too, and the OpenAPI documents publish the limits on
+  objects as `maxProperties`. The admin API also counts the refused calls with a
+  DPoP token of each address: after 1,000 in a minute it answers `429` with
+  `Retry-After` before it checks another one, a valid one included. The limit of
+  100 refused calls stays, and still lets a valid token through. **Upgrading:**
+  callers behind a proxy share one address, so a proxy in front of the admin
+  listener has to limit each of its clients, or one of them can keep the admins
+  out. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-and-developer-apis-count-before-they-read).
 - **The second of two deletions of a realm is refused** ([#1836], ADR-019
   Decision 7). When two approved `realms.delete` calls of one realm ran at the
   same time, each could wait for the other in the database, and one answered
@@ -313,6 +375,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a verified domain still shows no App ID, unless the domain is on shared hosting.
   The message after the removal of an app on shared hosting, which named the host
   alone, now names the App ID too.
+- **New recovery codes wait encrypted, and Redis forgets expired access tokens**
+  ([#1869], ADR-017 Decisions 8 and 10). The codes of a new set waited in Redis
+  in clear until the page or the download showed them. They now wait encrypted
+  with the realm's `data_at_rest` key, for that account alone, and are shown once
+  as before. Also, the list of access tokens that QAuth keeps for each
+  authorization code, device code and refresh token family, to revoke them on a
+  replay, never lost an entry while its family was in use. It now loses the
+  expired ones whenever a new token joins it. **Upgrading:** where the `signer`
+  role runs on nodes of its own, upgrade those first: see the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#new-recovery-codes-wait-encrypted).
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
@@ -345,6 +417,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **The report of `qauth migrate keycloak` names a sign-in flow of your own and apps
+  that registered themselves, and says less in an app's part** ([#1872]). A flow of
+  your own counted as Keycloak's when it had the built-in name, such as `browser`, so
+  no line said to check `signIn.mfa` when its second factor was a step the converter
+  does not know. The export's own mark now decides, for each flow the realm uses. A
+  client that looks as if it registered itself has a new `needs-operator` line, since
+  an import stores it as one you set up: check its redirect URIs, or leave it out of
+  `realm.json`. An address of an app that holds a password or a secret of the export
+  now has the same words in the app's part, and the reason is in the realm's part
+  alone. One with such a URL inside it, in its query for example, went into
+  `realm.json` with the password: it stays out now. With `--strict`, the new lines
+  count. The
+  [migration guide](https://docs.qauth.dev/operate/keycloak-migration/#3-read-the-report-and-set-the-secrets)
+  says how to find an app that no line names.
 - **A click on the real input of a checkbox or a switch turns it on or off**
   ([#1849], ADR-020 §6). In `libs/ui` the input was one hidden pixel beside the
   box it draws, so a browser test or another tool that clicked the input hit
@@ -416,6 +502,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sub`. Nothing changes for an address that a token could carry before. The
   [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
   has the rule.
+- **The start log is right about four settings that a realm keeps for itself, and
+  warns about two weak ones** ([#1864], ADR-019 §10). `ALLOW_SIGN_UP`,
+  `PASSWORD_BREACH_LIST_SOURCE`, `EVENT_RETENTION_USER_DAYS` and
+  `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm. The log said of a set one
+  that the server still applies it: an operator who set `ALLOW_SIGN_UP=false` on a
+  running deployment read that, while sign-up stayed open. It now warns that the
+  key is ignored, and also when its value is stricter than the realm's. Do not
+  remove the two retention keys for that: they still set how long the events of a
+  deleted realm are kept, and the log says so. For
+  `REDIRECT_URI_CUSTOM_SCHEMES`, which the server does still apply, the log had no
+  line, and now says so. Two warnings are new. One is for a `PASSWORD_MEMORY_COST`
+  and `PASSWORD_TIME_COST` below OWASP's minimum for Argon2id. The other, in
+  production, is for a `DATABASE_URL` with a password that QAuth's example files
+  published; the
+  [Docker guide](https://docs.qauth.dev/operate/docker/#postgresql) has the steps
+  to change it. The server starts with both.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -436,6 +538,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The accounts of a plugin removed from the deployment, which every process
   refused before, count while the realm's settings of it are on: the guide says
   how to turn off one you no longer trust.
+- **The database takes only a JSON list in a client's four older list columns**
+  ([#1865], ADR-018 §5): `redirect_uris`, `scopes`, `grant_types` and
+  `response_types`. The newer list columns had this check already. In a string,
+  the server found every part of the text and not the entries of a list, and an
+  object or a JSON `null` made it fail. QAuth writes only lists there, so only a
+  row written by hand can hold another value. **Upgrading:** migration 0145 stops
+  at such a row, names the client and the column, and changes nothing; the new
+  version does not start until the row is corrected. Correct a `redirect_uris`
+  that holds a string at once: a part of its text passed for a registered address.
+  The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-clients-list-columns-hold-only-lists)
+  has the query that finds such rows, and the correction.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11102,6 +11216,7 @@ It adds migrations 0068 and 0069.
 [#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1865]: https://github.com/qauth-labs/qauth/issues/1865
 [#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
@@ -11115,9 +11230,11 @@ It adds migrations 0068 and 0069.
 [#1863]: https://github.com/qauth-labs/qauth/issues/1863
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1856]: https://github.com/qauth-labs/qauth/issues/1856
+[#1869]: https://github.com/qauth-labs/qauth/issues/1869
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
+[#1872]: https://github.com/qauth-labs/qauth/issues/1872
 [#1849]: https://github.com/qauth-labs/qauth/issues/1849
 [#1859]: https://github.com/qauth-labs/qauth/issues/1859
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
@@ -11127,15 +11244,19 @@ It adds migrations 0068 and 0069.
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
+[#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#1850]: https://github.com/qauth-labs/qauth/issues/1850
+[#1864]: https://github.com/qauth-labs/qauth/issues/1864
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
+[#1833]: https://github.com/qauth-labs/qauth/issues/1833
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#704]: https://github.com/qauth-labs/qauth/issues/704
 [#705]: https://github.com/qauth-labs/qauth/issues/705
@@ -11214,6 +11335,7 @@ It adds migrations 0068 and 0069.
 [#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
+[#1867]: https://github.com/qauth-labs/qauth/issues/1867
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
 [#1083]: https://github.com/qauth-labs/qauth/issues/1083
 [#1087]: https://github.com/qauth-labs/qauth/issues/1087

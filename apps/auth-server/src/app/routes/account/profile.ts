@@ -8,6 +8,7 @@ import {
   PROFILE_MAX_FIELDS,
   PROFILE_VALUE_MAX_LENGTH,
 } from '@qauth-labs/shared-user-profile';
+import { boundedRecord } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
@@ -29,7 +30,6 @@ import {
 } from '../../helpers/account-profile';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
-import { boundedRecord } from '../../schemas/common';
 import { tokenUserIdOf } from './token-subject';
 
 /**
@@ -121,7 +121,6 @@ const profilePatchSchema = z.strictObject({
   )
     .optional()
     .meta({
-      maxProperties: PROFILE_MAX_FIELDS,
       description:
         'New values by field name; `null` empties a field, and a field left out keeps its value.',
     }),

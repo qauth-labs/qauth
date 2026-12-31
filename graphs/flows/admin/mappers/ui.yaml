@@ -714,7 +714,7 @@ nodes:
         params: { mapper: mapper },
       }
     in: [reviewing, steppingUp, notMade, movedNotMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
@@ -724,7 +724,7 @@ nodes:
           [Mappers.createEffect, Mappers.updateEffect, Mappers.deleteEffect],
       }
     in: [reviewing, steppingUp, notMade, movedNotMade]
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -787,7 +787,7 @@ nodes:
           ],
       }
     in: [notMade, movedNotMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

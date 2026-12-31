@@ -1,3 +1,4 @@
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -65,7 +66,7 @@ export const REGISTRATION_POLICY_GROUP = {
     },
   }),
   dynamicRegistrationAllowedScopes: policyField(
-    z.array(z.string().max(255).regex(OPEN_SCOPE_PATTERN)).max(100),
+    boundedArray(z.array(z.string().max(255).regex(OPEN_SCOPE_PATTERN)), 100),
     {
       seedEnv: 'DEFAULT_DYNAMIC_REGISTRATION_SCOPES',
       default: ['openid', 'profile', 'email', 'offline_access'],
@@ -111,9 +112,12 @@ export const REGISTRATION_POLICY_GROUP = {
       },
     }),
     trustedDomains: policyField(
-      z
-        .array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN))
-        .max(100),
+      boundedArray(
+        z.array(
+          z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN)
+        ),
+        100
+      ),
       {
         seedEnv: 'CIMD_TRUSTED_DOMAINS',
         default: [],
@@ -130,9 +134,12 @@ export const REGISTRATION_POLICY_GROUP = {
       }
     ),
     deniedDomains: policyField(
-      z
-        .array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN))
-        .max(100),
+      boundedArray(
+        z.array(
+          z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN)
+        ),
+        100
+      ),
       {
         seedEnv: null,
         default: [],

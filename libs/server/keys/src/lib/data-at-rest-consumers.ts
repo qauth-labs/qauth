@@ -4,6 +4,7 @@ import {
   DELIVERY_SECRET_CONTEXT_PREFIX,
   OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
   REALM_MAIL_SECRET_CONTEXT_PREFIX,
+  RECOVERY_CODES_CONTEXT_PREFIX,
   TOTP_SECRET_CONTEXT_PREFIX,
   UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
 } from './signer-policy';
@@ -34,6 +35,13 @@ export interface DataAtRestConsumer {
 
 /** The longest an OID4VP request state lives (`MAX_OID4VP_REQUEST_TTL_MS` in `server-federation`). */
 const OID4VP_REQUEST_STATE_LIFETIME_MS = 15 * 60 * 1000;
+
+/**
+ * The longest Redis keeps an interaction record: the highest
+ * `INTERACTION_TTL` (2 hours) and the expiry sweep's grace
+ * (`INTERACTION_SWEEP_GRACE_MS` in the auth server, 5 minutes).
+ */
+const INTERACTION_RECORD_LIFETIME_MS = (2 * 60 + 5) * 60 * 1000;
 
 /** Every consumer of the `data_at_rest` key. */
 export const DATA_AT_REST_CONSUMERS: readonly DataAtRestConsumer[] =
@@ -77,6 +85,12 @@ export const DATA_AT_REST_CONSUMERS: readonly DataAtRestConsumer[] =
         description:
           "An OID4VP request state's ephemeral response key, which lives as long as the request.",
         longestLifetimeMs: OID4VP_REQUEST_STATE_LIFETIME_MS,
+      },
+      {
+        contextPrefix: RECOVERY_CODES_CONTEXT_PREFIX,
+        description:
+          "A new recovery-code set's codes, which wait in the interaction record until they are shown.",
+        longestLifetimeMs: INTERACTION_RECORD_LIFETIME_MS,
       },
     ].map((consumer) => Object.freeze(consumer))
   );

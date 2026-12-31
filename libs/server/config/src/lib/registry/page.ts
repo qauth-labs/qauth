@@ -21,6 +21,7 @@ const OWNER_HEADINGS: Readonly<Record<KeyOwner, string>> = {
   storage: 'Database and Redis',
   realms: 'Realms',
   tokens: 'Tokens',
+  'authority-tree': 'Authority Tree',
   signing: 'Signing',
   'key-custody': 'Keys and secrets',
   accounts: 'Accounts and passwords',
