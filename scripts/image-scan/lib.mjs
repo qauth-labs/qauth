@@ -26,7 +26,7 @@ function imagesOf(page) {
  * needs its digest, so an image that was not handed on cannot go unscanned.
  *
  * @param {string} page the docs page that lists the published images
- * @param {string} digests the publish job's outputs, as JSON: image to digest
+ * @param {string} digests the sign job's outputs, as JSON: image to digest
  * @returns {{ image: string, ref: string }[]}
  */
 export function pushedImages(page, digests) {

@@ -90,6 +90,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-images-files-belong-to-root-and-compose-starts-them-read-only)
   and, for another orchestrator,
   [What a QAuth container can do](https://docs.qauth.dev/operate/docker/#what-a-qauth-container-can-do).
+- **A release signs only in jobs that build nothing, and releases only commits of
+  `main`** ([#1858], ADR-018 §6). The jobs that built the images and the native
+  post-quantum binding also held the identity that signs them, so a fault in a
+  build tool could have signed anything in QAuth's name. Another job now signs
+  what they built, by its digest, and builds nothing. The three workflows of a
+  release refuse a tag whose commit is not on `main`, and the images are built
+  with one named BuildKit version. The commands that
+  [verify an image](https://docs.qauth.dev/operate/images/#verify-before-you-run)
+  stay the same.
 - **A release says what qauth.dev has to add, and its site job is green only
   once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
   summary the features that are new, gone or changed since the latest release,
@@ -11011,6 +11020,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1858]: https://github.com/qauth-labs/qauth/issues/1858
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1851]: https://github.com/qauth-labs/qauth/issues/1851

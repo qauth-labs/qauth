@@ -7,10 +7,23 @@
 export const REGISTRY = 'ghcr.io/qauth-labs/qauth/';
 
 /** The jobs of the workflow whose matrix lists every image. */
-export const MATRIX_JOBS = ['dry-run', 'publish', 'verify'];
+export const MATRIX_JOBS = ['dry-run', 'publish', 'sbom', 'sign', 'verify'];
 
-/** The jobs that check the pushed digests, which the tag job waits for. */
-export const CHECK_JOBS = ['verify', 'deployment', 'scan'];
+/** The jobs that hand on one value per image, and the step it comes from. */
+export const OUTPUT_JOBS = {
+  publish: 'digest',
+  sbom: 'sha256',
+  sign: 'digest',
+};
+
+/** The job that signs each pushed digest and attaches its attestations. */
+export const SIGN_JOB = 'sign';
+
+/** The jobs that use the images, so they wait for the signature and take its digests. */
+export const DIGEST_JOBS = ['verify', 'deployment', 'scan', 'tag'];
+
+/** The jobs that sign and check the pushed digests, which the tag job waits for. */
+export const CHECK_JOBS = [SIGN_JOB, 'verify', 'deployment', 'scan'];
 
 /** The part of `workflow` that is the job `name`, or `undefined`. */
 function jobOf(workflow, name) {
@@ -34,10 +47,10 @@ export function matrixImages(workflow, job) {
     .filter((name) => name !== '');
 }
 
-/** The images the publish job hands on by digest: the names of its `outputs`. */
-export function publishedOutputs(workflow) {
+/** The images a job hands on a value of: the names of its `outputs`, each with its value. */
+export function jobOutputs(workflow, job) {
   const outputs = /^ {4}outputs:\n((?: {6}[\w-]+: .*\n)+)/m.exec(
-    `${jobOf(workflow, 'publish') ?? ''}\n`
+    `${jobOf(workflow, job) ?? ''}\n`
   );
   return [...(outputs?.[1] ?? '').matchAll(/^ {6}([\w-]+): (.*)$/gm)].map(
     ([, name, value]) => ({
@@ -47,10 +60,15 @@ export function publishedOutputs(workflow) {
   );
 }
 
-/** The jobs a job waits for: its `needs`, a list on one line. */
+/** The jobs a job waits for: its `needs`, one name or a list on one line. */
 export function neededJobs(workflow, job) {
-  const needs = /^ {4}needs: \[(.*)\]$/m.exec(jobOf(workflow, job) ?? '');
-  return (needs?.[1] ?? '').split(',').map((name) => name.trim());
+  const needs = /^ {4}needs: (?:\[(.*)\]|([\w-]+))$/m.exec(
+    jobOf(workflow, job) ?? ''
+  );
+  return (needs?.[1] ?? needs?.[2] ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
 }
 
 /** A job's `if`, on one line; empty when it has none. */
@@ -124,28 +142,37 @@ export function releaseImageProblems(workflow, page) {
     }
   }
 
-  const outputs = publishedOutputs(workflow);
-  if (
-    !sameNames(
-      outputs.map(({ name }) => name),
-      documented
-    )
-  ) {
-    problems.push(
-      `the publish job hands on the digests of ${listed(outputs.map(({ name }) => name))}, and the docs page lists ${listed(documented)}`
-    );
-  }
-  for (const { name, value } of outputs) {
-    if (value !== `\${{ steps.digest.outputs.${name} }}`) {
+  for (const [job, step] of Object.entries(OUTPUT_JOBS)) {
+    const outputs = jobOutputs(workflow, job);
+    const names = outputs.map(({ name }) => name);
+    if (!sameNames(names, documented)) {
       problems.push(
-        `the publish job's output ${name} is not that image's digest: ${value}`
+        `the ${job} job hands on the digests of ${listed(names)}, and the docs page lists ${listed(documented)}`
+      );
+    }
+    for (const { name, value } of outputs) {
+      if (value !== `\${{ steps.${step}.outputs.${name} }}`) {
+        problems.push(
+          `the ${job} job's output ${name} is not that image's digest: ${value}`
+        );
+      }
+    }
+  }
+
+  for (const job of DIGEST_JOBS) {
+    if (!neededJobs(workflow, job).includes(SIGN_JOB))
+      problems.push(`the ${job} job does not wait for the ${SIGN_JOB} job`);
+    if (/\bneeds\.publish\b/.test(jobOf(workflow, job) ?? '')) {
+      problems.push(
+        `the ${job} job reads the publish job, whose digests are not signed yet`
       );
     }
   }
 
   const needed = neededJobs(workflow, 'tag');
   for (const job of CHECK_JOBS) {
-    if (!needed.includes(job))
+    // The loop above has said it of the sign job.
+    if (job !== SIGN_JOB && !needed.includes(job))
       problems.push(`the tag job does not wait for the ${job} job`);
   }
 

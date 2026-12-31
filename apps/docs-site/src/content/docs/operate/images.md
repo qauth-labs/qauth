@@ -371,12 +371,14 @@ operator imports
 
 ## What a release runs
 
-1. A maintainer pushes the tag. A stable tag needs its `## [X.Y.Z]` section in
-   `CHANGELOG.md` first, or the workflow stops.
+1. A maintainer pushes the tag. The tagged commit has to be on `main`, and a
+   stable tag needs its `## [X.Y.Z]` section in `CHANGELOG.md` first, or the
+   workflow stops.
 2. The publish jobs wait in the `release` environment until a maintainer
    approves them.
-3. Each image is built once, pushed by digest, signed and attested, and its
-   digest is written to the run's summary.
+3. Each image is built once and pushed by digest. Another job, which builds
+   nothing, signs and attests that digest and writes it to the run's summary.
+   No job that builds can sign.
 4. The run verifies each digest with the commands above, and starts each
    browser app's image for two realm hosts at once.
 5. The run starts the [reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
