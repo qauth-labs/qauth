@@ -51,23 +51,36 @@ describe('migration 0138 — an account claimed before its address changed', () 
       `INSERT INTO realms (name) VALUES ('r') RETURNING id`
     );
     const realmId = defined(realm).id;
+    // The account and its primary credential in one transaction, as every
+    // account-creation path writes them: both take its time as `created_at`,
+    // which the database asks of a primary credential (migration 0068).
     const account = async (
       address: string,
       proved: boolean
     ): Promise<string> => {
-      const [user] = await query<{ id: string }>(
-        `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
-        [realmId]
-      );
-      const userId = defined(user).id;
-      await query(
-        `INSERT INTO user_credentials
-           (realm_id, user_id, provider_type, external_sub, is_primary, credential_data)
-         VALUES ($1, $2, 'password', $3, true,
-                 jsonb_build_object('password_hash', 'hash', 'email_verified', $4::boolean))`,
-        [realmId, userId, address, proved]
-      );
-      return userId;
+      const client = await defined(pool).connect();
+      try {
+        await client.query('BEGIN');
+        const { rows } = await client.query<{ id: string }>(
+          `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+          [realmId]
+        );
+        const userId = defined(rows[0]).id;
+        await client.query(
+          `INSERT INTO user_credentials
+             (realm_id, user_id, provider_type, external_sub, is_primary, credential_data)
+           VALUES ($1, $2, 'password', $3, true,
+                   jsonb_build_object('password_hash', 'hash', 'email_verified', $4::boolean))`,
+          [realmId, userId, address, proved]
+        );
+        await client.query('COMMIT');
+        return userId;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
     };
     const changedEvent = (userId: string) =>
       query(

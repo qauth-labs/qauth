@@ -3,7 +3,8 @@
  * compared and rendered as Markdown. This module holds the rules, so the tests
  * drive them on objects. Two CLIs use it: `gate.mjs` fails a change that brings
  * a high or critical advisory, and `issue.mjs` keeps the issue that lists what
- * is open on main.
+ * is open on main. The rules for the Rust crates are in `rust.mjs`, which takes
+ * the Markdown and the issue's life from here.
  *
  * An advisory accepted in `pnpm-workspace.yaml` (`audit.ignore`) is not in a
  * report, so it is neither compared nor listed. Every advisory is listed by
@@ -181,13 +182,13 @@ const text = (value) => oneLine(value).replace(/[\\`*_[\]()<>|~!#&]/g, '\\$&');
  * A backslash is escaped first: the table reads `\\|` as an escaped backslash
  * and then a pipe that ends the cell.
  */
-const code = (value) =>
+export const code = (value) =>
   `\`${oneLine(value).replace(/`/g, "'").replace(/\\/g, '\\\\').replace(/\|/g, '\\|')}\``;
 
 const GHSA_ID = /^GHSA(-[a-z0-9]{4}){3}$/;
 
-/** The advisory's id, linked to its page when the report gives an https URL. */
-function advisoryLink(advisory) {
+/** The advisory's id, linked to its page when it has an https URL. */
+export function advisoryLink(advisory) {
   const label = GHSA_ID.test(advisory.id) ? advisory.id : text(advisory.id);
   let url;
   try {
@@ -248,7 +249,7 @@ const ACCEPTED =
 const FIX =
   'Fix each one, or accept it with a reason in `pnpm-workspace.yaml` under `audit.ignore` when no release fixes it.';
 
-const markdown = (blocks) => `${blocks.flat().join('\n')}\n`;
+export const markdown = (blocks) => `${blocks.flat().join('\n')}\n`;
 
 /**
  * The job summary of a change's audit.
@@ -301,61 +302,66 @@ export const ISSUE_MARKER =
   '<!-- dependency-audit: open advisories on main -->';
 
 /**
- * What to write to the issue that lists the advisories open on main. There is
- * one, rewritten by every audit and closed by the first that finds nothing. A
- * rewritten text notifies nobody, so an advisory it did not list yet for that
- * package, or listed at another severity, is also named in a comment.
+ * What to write to an issue that lists what is open on main. There is one of
+ * its kind, rewritten by every audit and closed by the first that finds
+ * nothing. A rewritten text notifies nobody, so a finding the issue does not
+ * list yet is also named in a comment.
  *
- * @param {Advisory[]} advisories main's, as `parseReport` returns them
+ * @template Finding
+ * @param {Finding[]} findings what is open on main
  * @param {string | null} body the open issue's text, or `null` when there is none
+ * @param {{
+ *   title: string,
+ *   text: string,
+ *   lists: (row: string, finding: Finding) => boolean,
+ *   news: string,
+ *   item: (finding: Finding) => string,
+ * }} issue its title and new text, whether a line of its old text lists a
+ *   finding, and the comment's first line and its line for a finding
  * @returns {{ create?: object, comment?: object, update?: object }} the request
  *   bodies of GitHub's REST API to send, in that order
  */
-export function issueWrites(advisories, body) {
-  if (advisories.length === 0) {
+export function listWrites(findings, body, { title, text, lists, news, item }) {
+  if (findings.length === 0) {
     if (body === null) return {};
     return {
-      update: {
-        body: issueBody([]),
-        state: 'closed',
-        state_reason: 'completed',
-      },
+      update: { body: text, state: 'closed', state_reason: 'completed' },
     };
   }
-  if (body === null) {
-    return {
-      create: {
-        title: 'fix(deps): open advisories on main',
-        body: issueBody(advisories),
-      },
-    };
-  }
+  if (body === null) return { create: { title, body: text } };
   const rows = body.split('\n');
-  const unlisted = advisories.filter(
-    (advisory) =>
-      !rows.some(
-        (row) =>
-          row.startsWith(
-            `| ${advisory.severity} | ${code(advisory.packageName)} |`
-          ) && row.includes(advisoryLink(advisory))
-      )
+  const unlisted = findings.filter(
+    (finding) => !rows.some((row) => lists(row, finding))
   );
-  const update = { body: issueBody(advisories) };
+  const update = { body: text };
   if (unlisted.length === 0) return { update };
-  const items = unlisted.map(
-    (advisory) =>
-      `- ${advisory.severity}: ${advisoryLink(advisory)} in ${code(advisory.packageName)}`
-  );
   return {
-    comment: {
-      body: markdown([
-        'New since the last audit, or now at another severity:',
-        '',
-        items,
-      ]),
-    },
+    comment: { body: markdown([news, '', unlisted.map(item)]) },
     update,
   };
+}
+
+/**
+ * What to write to the issue that lists the advisories open on main. One is
+ * new, and named in a comment, when the issue does not list it yet for that
+ * package or lists it at another severity.
+ *
+ * @param {Advisory[]} advisories main's, as `parseReport` returns them
+ * @param {string | null} body the open issue's text, or `null` when there is none
+ * @returns {ReturnType<typeof listWrites>}
+ */
+export function issueWrites(advisories, body) {
+  return listWrites(advisories, body, {
+    title: 'fix(deps): open advisories on main',
+    text: issueBody(advisories),
+    lists: (row, advisory) =>
+      row.startsWith(
+        `| ${advisory.severity} | ${code(advisory.packageName)} |`
+      ) && row.includes(advisoryLink(advisory)),
+    news: 'New since the last audit, or now at another severity:',
+    item: (advisory) =>
+      `- ${advisory.severity}: ${advisoryLink(advisory)} in ${code(advisory.packageName)}`,
+  });
 }
 
 function issueBody(advisories) {
