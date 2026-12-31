@@ -7,7 +7,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -123,6 +132,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       return;
     }
     await resetE2eState(booted.app);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   /** The booted auth server; only called from a test that was not skipped. */
@@ -1132,6 +1145,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     }, 60_000);
 
     it('hard-stops code entry after repeated wrong codes from one session, from one address, and against one code', async () => {
+      // The entries are counted per 15-minute window of the server's clock.
+      // Held where it stands, it cannot reach the next window, which would
+      // start the counts again; the timers run on.
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
       const app = server();
       await world(app);
       const started = await start(app);

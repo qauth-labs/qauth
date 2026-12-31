@@ -289,7 +289,11 @@ function ClientScreen({
         setMoved(true);
         return;
       }
-      const preview = clientPreviewOf(answer.preview, signInText);
+      const preview = clientPreviewOf(
+        answer.preview,
+        signInText,
+        t('admin.clients.agent-mode.none')
+      );
       await reviewThenReload(
         {
           heading: t('admin.clients.update.review'),
