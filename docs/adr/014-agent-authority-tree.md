@@ -1274,8 +1274,14 @@ indexed by the subject `jti`; a SET whose `iat` is older than
 and best-effort. The dashboard's tree is the ledger joined with
 these rows, streamed live from the portal (`GET /api/agent-sessions`,
 `GET /api/agent-sessions/{tree_id}` and `/{tree_id}/events` over server-sent events).
+_Amended 2026-12-31 (#1674):_ the live stream and `/{tree_id}/events` are in
+v0.6. In v0.5 the owner's page reads the tree and is refreshed.
 
-**Agent-side transmitters.** The roster above is the operator's. An agent's
+**Agent-side transmitters.** _Amended 2026-12-31 (#1674):_ In v0.6, with
+`agent_transmitters`, the one-hop subject rule and `source: agent`. v0.5 stores
+events of resources and brokers only.
+
+The roster above is the operator's. An agent's
 owner (§13) runs things beside the harness that see what the resource never
 does — a loopback proxy that knows which model actually served a request, a
 runtime that knows why a step was taken, a git hook that knows which commits
@@ -1327,6 +1333,9 @@ The one model fact QAuth does hold is which agent _type_ minted the token,
 which is the `client_id` and always was.
 
 ### 8. Decision API — AuthZEN 1.0, off the hot path
+
+_Amended 2026-12-31 (#1674):_ In 1.x. The broker and the guard decide on claims
+alone in 1.0.
 
 QAuth exposes an OpenID AuthZEN 1.0 evaluation endpoint,
 `POST /access/v1/evaluation` (and `/access/v1/evaluations` boxcar), discovered
@@ -1493,7 +1502,8 @@ GitHub, `gh` or PostgreSQL below are examples.
   the agent's, and resolves through the merged pull request instead. Every
   line of it is a claim where it lands (T7); the ledger row it points at is
   the fact.
-- **Example resource adapter, PostgreSQL (`psql`)** — a resource adapter
+- **Example resource adapter, PostgreSQL (`psql`).**
+  _Amended 2026-12-31 (#1674):_ In 1.x, with P4. A resource adapter
   presents a leaf in the form its resource accepts, and this one is an
   example, not core. libpq's built-in OAuth flow is device-code only and
   `psql` has no
@@ -1523,7 +1533,10 @@ GitHub, `gh` or PostgreSQL below are examples.
   (`qauth-broker mcp-proxy --type <agent_type> --url <upstream>`) spawned by
   the harness, so it is a child of the session process and the broker
   attributes it by `SO_PEERCRED` and ancestry like any other caller; it never
-  listens on loopback. Where only a URL can be configured (an SDK-built
+  listens on loopback. _Amended 2026-12-31 (#1674):_ the loopback listener
+  below, with its secret per node, is in v0.6. In v0.5 an MCP server's calls
+  join the tree through the `stdio` proxy only.
+  Where only a URL can be configured (an SDK-built
   agent's `http` server, or a harness's header hook such as Claude Code's
   `headersHelper`, in P3), the broker listens on a random loopback port
   and requires a per-node secret in a request header that it writes into that
@@ -1541,7 +1554,7 @@ uid, ancestry to the bound node (and the bound node's pidfd/start time), the
 executable and subcommand (never arguments), the resource and permissions
 requested, what was vended (an opaque credential id and the upstream grant's
 identifier — for `github`, the `installation_id` — never the credential), the
-PDP answer if asked, issue and
+PDP answer if asked (in 1.x, #1674), issue and
 delete times, exit status, and every refusal with its reason — `purpose` and
 `task` as quoted JSON strings, never interpolated (§5). Uses of a vended token
 are not logged — vends, subcommands and deletions are; the platform's audit
@@ -1729,7 +1742,9 @@ kernel tells it:
   reaches the broker only through the connected socket its spawner obtained
   as its handle, and every call on that connection resolves to the child's
   node, whatever the child's own ancestry says.
-- **The loopback listener.** The listener of §9 follows the socket's rules.
+- **The loopback listener.** _Amended 2026-12-31 (#1674):_ In v0.6. In v0.5 an
+  MCP server's calls join the tree through the `stdio` proxy only.
+  The listener of §9 follows the socket's rules.
   It maps each connection to the process holding its other end through the
   kernel's socket table, refuses a connection it cannot map or whose uid is
   not its own, and resolves that process as above. It serves a request only
@@ -1788,7 +1803,8 @@ returns it in `qauth_delegation` as `agent`; revocation gains one more
 identifier, `POST /api/agents/{id}/revoke`, which cuts every live tree of
 that agent by the §6 walk and may be called by the agent's current
 `owner_user_id` or a realm admin — not by a node, whose reach stays its own
-subtree (§6). A transfer (decision 10) revokes every live tree of the agent
+subtree (§6). _Amended 2026-12-31 (#1674):_ a transfer is in v0.6. In v0.5 an
+agent keeps its owner. A transfer (decision 10) revokes every live tree of the agent
 by the §6 walk, so from then on the agent acts only under trees the new
 owner roots; the old trees' rows keep their `user_id`. `act` is untouched:
 `act.sub` remains the harness
@@ -1804,7 +1820,11 @@ either: draft-ietf-wimse-aims-01 §6 says that the identifier of a retired agent
 "must not be reassigned to a different agent". That holds after its owner's
 account is deleted too. The realm then keeps the handle alone (#1715).
 
-**SCIM projection.** `agents` is served as the SCIM `Agent` resource of
+**SCIM projection.** _Amended 2026-12-31 (#1674):_ In 1.x. The draft it follows
+expired on 7 December 2026 without a successor. The `agents` columns stay as
+named.
+
+`agents` is served as the SCIM `Agent` resource of
 `draft-wzdk-scim-agent-resource-00` (June 2026, individual, Informational) at
 `/scim/v2/Agents`, schema `urn:ietf:params:scim:schemas:core:2.0:Agent`:
 `agentUserName` ← `handle`, `displayName`, `description`, `active`, and
@@ -2132,7 +2152,7 @@ grant profile (`urn:ietf:params:oauth:grant-profile:actor-profile`).
 | Agent identity record                                   | Proposed by draft (shape adopted); QAuth extension (avatar, bindings) | draft-wzdk-scim-agent-resource-00 §3, §4.1, §4.2 (`Agent` resource, `agentUserName`, `displayName`, `description`, `active`, `owners`; no email, no avatar, no binding), RFC 7643 §3.3 extension schemas; the `urn:qauth:…:extension:agent:1.0-rc.0` schema is QAuth's; draft-ietf-wimse-aims-01 §10.3 keeps `client_id` = the acting workload, which is why the agent is not in `act` (§13)                                                                                        |
 | Commit provenance                                       | Product convention; kernel process document                           | git author/committer identities; the platform-assigned attribution address (example, GitHub: App bot login and `noreply` address); `Documentation/process/coding-assistants.rst` (`Assisted-by: AGENT:MODEL`, humans only add `Signed-off-by`); a git host's signature verification reasons (example, GitHub: `unknown_key`) for the signing question (decision 12)                                                                                                                 |
 | Out-of-band approval                                    | Covered (decoupled flow); QAuth-defined (elevation, mute, budget)     | OpenID CIBA Core 1.0 §7.1 (one hint of three, `binding_message`, `requested_expiry`, profile parameters), §10.1 (poll), §11 (errors); RFC 9396 §3 (`authorization_details` in CIBA); FAPI-CIBA working copy §4.1.1 (poll, `binding_message`, confidential clients); AuthZEN AARP Draft 1 §7, §12; OID4VP 1.0 §8.4; WebAuthn Level 3; NIST SP 800-63B-4 §3.2.5                                                                                                                       |
-| Decision API                                            | Covered; WG-draft binding; QAuth context                              | AuthZEN 1.0 §6.1, §9.2, §10.1, §11.2 (Final, 11 January 2026); COAZ-MCP Binding §7.1, §11.2 (WG Draft 1); `context.qauth` is QAuth's; AARP noted                                                                                                                                                                                                                                                                                                                                    |
+| Decision API                                            | In 1.x (#1674). Covered; WG-draft binding; QAuth context              | AuthZEN 1.0 §6.1, §9.2, §10.1, §11.2 (Final, 11 January 2026); COAZ-MCP Binding §7.1, §11.2 (WG Draft 1); `context.qauth` is QAuth's; AARP noted                                                                                                                                                                                                                                                                                                                                    |
 | Agent framework vocabulary                              | WG draft (Informational)                                              | draft-ietf-wimse-aims-01 §8 (LLM never holds credentials), §10.3 (`client_id` = agent, `sub` = user), §11 (audit minimums)                                                                                                                                                                                                                                                                                                                                                          |
 | CLI credentials                                         | Product documentation                                                 | git-credential protocol; examples: PostgreSQL 18 `oauth` HBA and validator API (database adapter), GitHub App installation tokens, `gh` environment precedence and octo-sts (`github` adapter)                                                                                                                                                                                                                                                                                      |
 | OS-level authority managers                             | Planning prose in the one worked example; no decision-log id          | The manager's own written window and ceiling rule; the example's citations are in the Example: vitrin block that closes the composition section (§10); a manager's normative entry, where owed, may amend the 300 s default                                                                                                                                                                                                                                                         |
@@ -2255,7 +2275,11 @@ gate.
   mock upstream (for `github`, a repository, against a mock GitHub), a token
   with no ledger row, an empty `actions` set and a vend whose platform read
   fails.
-  **0b, broker:** `login` on an ephemeral loopback port with
+  **0b, broker:** _Amended 2026-12-31 (#1674):_ the two tests of §9's loopback
+  listener are in v0.6: a peer of another uid refused there, and a request whose
+  secret names a node above or beside its caller's. The socket's half of the
+  first test stays, and so does the port of `login`, which is another listener
+  (§1). `login` on an ephemeral loopback port with
   PKCE, git-credential `get`, the platform-CLI shim (`gh`, for the first
   adapter), the commit trailer, the log. Tests: vend within policy, refusal
   logged, a `setsid`/double-forked descendant of a read-only node is refused,
@@ -2354,7 +2378,13 @@ gate.
   consent screen shows the union of modes, the allowlist, every `locations`
   and `actions` entry escaped, the `aud` resources, the refresh family's
   expiry, the depth cap and the binding code.
-- **P3 — observation.** The RFC 8935 push endpoint and event type, the
+- **P3 — observation.** _Amended 2026-12-31 (#1674):_ these items are not in
+  v0.5, and their tests move with them. In 1.x: `GET /scim/v2/Agents`. In v0.6:
+  the `agent_transmitters` row, the one-hop subject rule and `source: agent`;
+  the portal's live tree; the header-hook leaves. In v0.5 QAuth stores events of
+  resources and brokers only, the owner's page reads the tree and is refreshed,
+  and an MCP server's calls join the tree through the `stdio` proxy only.
+  The RFC 8935 push endpoint and event type, the
   `agent_actions` table, the operator-set `event_audiences` column on
   `oauth_clients` and `AGENT_EVENT_WINDOW`; resource-guard normalises
   `act`/`tree_id`/`jti`, verifies DPoP per resource, emits events; the
@@ -2379,7 +2409,9 @@ gate.
   `instance_jkt`, is refused; a by-type proxy naming a type outside its
   session type's allowlist gets no node.
 - **P4 — the example database adapter, the decision API and an OS-level
-  authority manager.** `qauth_pg_validator`,
+  authority manager.** _Amended 2026-12-31 (#1674):_ all of P4 is in 1.x, with
+  the PostgreSQL adapter and the manager's verifier. The broker and the guard
+  decide on claims alone in 1.0. `qauth_pg_validator`,
   the libpq hook library and the `psql` path (the PostgreSQL example adapter);
   AuthZEN evaluation and metadata,
   default off; COAZ-MCP online mode in resource-guard; the verifier contribution to
@@ -2561,7 +2593,9 @@ An adapter must do four things.
    when it stops. The report is advice. With reporting off, a by-type node's
    key lives until session end, and the node's dead-man switch is the session
    process's pidfd either way (§6).
-4. **Optionally, supply a header hook for MCP.** Where the harness can run a
+4. **Optionally, supply a header hook for MCP.** _Amended 2026-12-31 (#1674):_
+   In v0.6. In v0.5 an MCP server's calls join the tree through the `stdio`
+   proxy only. Where the harness can run a
    command to obtain MCP headers per connection, point it at the broker, so
    the MCP leg joins the tree (P3). Without it, the MCP leg reaches the tree
    only through the broker's proxy (§9), or stays outside it.
@@ -2831,7 +2865,8 @@ proceeds on that default until the maintainer decides otherwise. As of
    provisioning domain, which is the realm. Default: realm-unique, first
    come; the profile URL is `/agents/{handle}`. _Decided 2026-10-09
    (maintainer):_ unique within the realm.
-10. **Ownership transfer.** _Decided 2026-09-30 (maintainer)._ May an owner
+10. **Ownership transfer.** _Amended 2026-12-31 (#1674):_ In v0.6. In v0.5 an
+    agent keeps its owner. _Decided 2026-09-30 (maintainer)._ May an owner
     hand an agent to another user, and does the agent's history (ledger
     rows, bindings, events) move with it? The maintainer's words: activity
     before the transfer was done under the previous owner; that history is
@@ -2844,7 +2879,9 @@ proceeds on that default until the maintainer decides otherwise. As of
     tree runs under the old owner's consent. So from the transfer the agent
     acts only under trees the new owner roots. The old owner's name leaves
     only the public profile.
-11. **Agent-side transmitter trust.** Does an owner-registered transmitter
+11. **Agent-side transmitter trust.** _Amended 2026-12-31 (#1674):_ In v0.6,
+    with the agent-side transmitters (§7). v0.5 stores events of resources and
+    brokers only. Does an owner-registered transmitter
     (§7) need the realm admin's approval before its SETs are stored, or is
     the owner's registration enough? Default: the owner's registration is
     enough, because the rows it produces are already marked as reports and
