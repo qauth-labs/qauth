@@ -66,9 +66,9 @@ import {
  *    its policies, one line for each seed key the environment still sets: a
  *    warning that the key only seeds new realms and is ignored when the server
  *    reads its policy from the realm row, and otherwise a line that the
- *    stored policy ignores it but the server still applies it to every realm
- *    until that policy moves to the row (`realm-policy-readers.ts`), and that
- *    the stored value applies from then on, whatever the key says. For a key
+ *    server still applies it to every realm until that policy moves to the row
+ *    (`realm-policy-readers.ts`), and that the stored value applies from then
+ *    on, whatever the key says. For a key
  *    of a policy read from the row, a second warning when the key is
  *    stricter than the stored value, or differs from it where the policy has
  *    no order (#529); nothing more when they agree. A key of a policy
@@ -199,19 +199,18 @@ export function seedKeyIgnoredWarning(
 /**
  * Logged once per boot for each seed key the environment sets while the
  * default realm already has its policies, but whose policy the server does
- * not read from the realm row yet (#516): the stored policy ignores the key,
- * and the server still applies it to every realm, so it must stay set. A
- * change of the key never reaches the stored value, which applies once the
- * policy's area moves to the row (#527, #528, #529, #534): a key tightened in
- * the meantime would loosen again then, so the line says to change the
- * stored policy along with it.
+ * not read from the realm row yet (#516): the server still applies the key to
+ * every realm, so it must stay set. The realm may not even store such a policy
+ * yet (`REDIRECT_URI_CUSTOM_SCHEMES`, #1864), so the line speaks of no stored
+ * value but the one that applies once the policy has moved to the row: a
+ * change of the key does not reach that one.
  */
 export function seedKeyStillAppliedNote(
   key: string,
   realmName: string,
   path: string
 ): string {
-  return `${key} only seeds new realms and is ignored by the stored policies of the realm "${realmName}", whose ${path} stays as stored: a change of ${key} never reaches it. The server still applies ${key} to every realm until it reads that policy from the realm row, so keep it set; once it does, the stored ${path} applies and ${key} is ignored, so change the stored policy along with ${key}`;
+  return `the server still applies ${key} to every realm, so keep it set: it does not read ${path} from the policies of the realm "${realmName}" yet. Once a release does, the value the realm stores applies and ${key} is ignored`;
 }
 
 /**

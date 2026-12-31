@@ -289,14 +289,19 @@ describe('realm policies at boot on the auth server (#516)', () => {
       []
     );
     const ignored = secondWarnings.filter((line) => line.msg.includes(IGNORED));
-    // The token lifetimes (#527), the password policy (#528), the allowlist
-    // and the mail transport and sender (#529) read the realm row: each key
-    // set is ignored, once. The harness's environment sets EMAIL_PROVIDER and
-    // EMAIL_FROM_ADDRESS.
+    // The token lifetimes (#527), the sign-up switch (#639), the password
+    // policy (#528), the allowlist and the mail transport and sender (#529)
+    // read the realm row: each key set is ignored, once. The harness's
+    // environment sets ALLOW_SIGN_UP, EMAIL_PROVIDER and EMAIL_FROM_ADDRESS.
     expect(ignored).toEqual([
       expect.objectContaining({
         variable: 'ACCESS_TOKEN_LIFESPAN',
         policy: 'tokens.accessTokenLifespanSeconds',
+        realm: 'master',
+      }),
+      expect.objectContaining({
+        variable: 'ALLOW_SIGN_UP',
+        policy: 'accounts.allowSignUp',
         realm: 'master',
       }),
       expect.objectContaining({
@@ -322,8 +327,8 @@ describe('realm policies at boot on the auth server (#516)', () => {
     ]);
     // The access token lifetime, the password score and the allowlist
     // changed in the environment, to looser values: the stored, stricter ones
-    // apply, and no further warning is needed (#529). The mail keys agree
-    // with the stored values.
+    // apply, and no further warning is needed (#529). The sign-up switch and
+    // the mail keys agree with the stored values.
     expect(
       secondWarnings.filter((line) => line['environment'] !== undefined)
     ).toEqual([]);

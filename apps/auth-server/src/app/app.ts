@@ -36,7 +36,6 @@ import {
   type RealmSecretReader,
   secretSeedKeys,
   secretSeedsFromEnv,
-  seedKeysSetIn,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
 import {
@@ -109,10 +108,7 @@ import { logPkceWaivingClients } from './helpers/pkce-waiver-warning';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
-import {
-  POLICIES_READ_FROM_REALM_ROW,
-  POLICIES_WITHOUT_EFFECT,
-} from './helpers/realm-policy-readers';
+import { seedKeysInEnvironment } from './helpers/realm-policy-readers';
 import {
   realmMailSource,
   realmSecretCipher,
@@ -260,11 +256,7 @@ export function defaultRealmBootSettings(): DefaultRealmBootSettings {
     // environment: a value the env schema filled in was not set. A realm
     // that already has its policies ignores each, and the step says so, and
     // whether the server still applies the key until its area reads the row.
-    seedKeysSet: seedKeysSetIn(process.env).map((seedKey) => ({
-      ...seedKey,
-      readFromRealmRow: POLICIES_READ_FROM_REALM_ROW.has(seedKey.path),
-      withoutEffect: POLICIES_WITHOUT_EFFECT.has(seedKey.path),
-    })),
+    seedKeysSet: seedKeysInEnvironment(process.env),
     // What each set key seeds, compared with the stored value of a policy
     // the server reads from the row (#529): a stricter or another value is
     // logged, so a key changed in the environment does not go unseen.

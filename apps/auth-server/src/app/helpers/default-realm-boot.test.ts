@@ -23,6 +23,7 @@ import {
   seedKeyStricterWarning,
   seedKeyWithoutEffectWarning,
 } from './default-realm-boot';
+import { seedKeysInEnvironment } from './realm-policy-readers';
 import type { RealmRow } from './request-realm';
 
 /**
@@ -810,8 +811,78 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
         'tokens.accessTokenLifespanSeconds'
       )
     ).toBe(
-      'ACCESS_TOKEN_LIFESPAN only seeds new realms and is ignored by the stored policies of the realm "master", whose tokens.accessTokenLifespanSeconds stays as stored: a change of ACCESS_TOKEN_LIFESPAN never reaches it. The server still applies ACCESS_TOKEN_LIFESPAN to every realm until it reads that policy from the realm row, so keep it set; once it does, the stored tokens.accessTokenLifespanSeconds applies and ACCESS_TOKEN_LIFESPAN is ignored, so change the stored policy along with ACCESS_TOKEN_LIFESPAN'
+      'the server still applies ACCESS_TOKEN_LIFESPAN to every realm, so keep it set: it does not read tokens.accessTokenLifespanSeconds from the policies of the realm "master" yet. Once a release does, the value the realm stores applies and ACCESS_TOKEN_LIFESPAN is ignored'
     );
+  });
+
+  /** Boot over a realm that stores `stored`, with `environment` set, both as environment keys. */
+  async function bootWith(
+    environment: Record<string, string>,
+    stored: Record<string, string>
+  ) {
+    const { deps, warn, info } = existingRealm(NOTHING);
+    Object.assign(deps.policies, {
+      ofRealm: vi.fn(() => ({ policies: defaultsFromEnv(stored) })),
+    });
+    await bootDefaultRealm(deps, {
+      ...settings,
+      seedKeysSet: seedKeysInEnvironment(environment),
+      environmentSeeds: defaultsFromEnv(environment),
+    });
+    return { warned: seedKeyLines(warn), informed: seedKeyLines(info) };
+  }
+
+  it.each([
+    ['ALLOW_SIGN_UP', 'accounts.allowSignUp', 'false', 'true'],
+    [
+      'PASSWORD_BREACH_LIST_SOURCE',
+      'password.breachListSource',
+      'local',
+      'off',
+    ],
+    ['EVENT_RETENTION_USER_DAYS', 'retention.userEventDays', '180', '90'],
+    ['EVENT_RETENTION_ADMIN_DAYS', 'retention.adminEventDays', '730', '365'],
+  ])(
+    'says that %s is ignored and stricter than the stored value, never that the server applies it (#1864)',
+    async (key, path, value, stored) => {
+      const { warned, informed } = await bootWith(
+        { [key]: value },
+        { [key]: stored }
+      );
+
+      const fields = { variable: key, realm: 'master', policy: path };
+      expect(warned).toEqual([
+        [fields, seedKeyIgnoredWarning(key, 'master', path)],
+        [
+          { ...fields, environment: 'stricter' },
+          seedKeyStricterWarning(key, 'master', path),
+        ],
+      ]);
+      expect(informed).toEqual([]);
+    }
+  );
+
+  it('still says that the server applies REDIRECT_URI_CUSTOM_SCHEMES (#1864)', async () => {
+    const { warned, informed } = await bootWith(
+      { REDIRECT_URI_CUSTOM_SCHEMES: 'cursor' },
+      {}
+    );
+
+    expect(warned).toEqual([]);
+    expect(informed).toEqual([
+      [
+        {
+          variable: 'REDIRECT_URI_CUSTOM_SCHEMES',
+          realm: 'master',
+          policy: 'registration.redirectUriCustomSchemes',
+        },
+        seedKeyStillAppliedNote(
+          'REDIRECT_URI_CUSTOM_SCHEMES',
+          'master',
+          'registration.redirectUriCustomSchemes'
+        ),
+      ],
+    ]);
   });
 
   it('names no seed key when this boot filled the realm, and says it filled it', async () => {

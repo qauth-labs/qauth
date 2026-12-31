@@ -1,6 +1,10 @@
-import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  type RealmPolicyStoreOfRealms,
+  seedKeysSetIn,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 import type { FastifyInstance } from 'fastify';
 
+import type { SeedKeyInEnvironment } from './default-realm-boot';
 import type { RealmRow } from './request-realm';
 
 /**
@@ -15,7 +19,10 @@ import type { RealmRow } from './request-realm';
  * reads its keys from the environment for every realm, so the default realm's
  * boot step says a set key is ignored only for a path listed here; for any
  * other it says the server still applies the key. The issue that moves an
- * area adds its paths.
+ * area adds its paths. A new policy with a seed key goes here, into
+ * {@link POLICIES_WITHOUT_EFFECT} or, by its key, into
+ * {@link SEED_KEYS_READ_FROM_ENVIRONMENT}: `realm-policy-env-reads.test.ts`
+ * fails while it is in none of them (#1864).
  */
 export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // `/oauth/register` and the clients API (`routes/clients/index.ts`) cap a
@@ -52,6 +59,19 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'accounts.requireVerifiedAccount',
   'password.minLength',
   'password.minScore',
+  // Whether a person may create an account (`accountPoliciesOf` in
+  // `helpers/account-policies.ts`, #639): read by the sign-in engine and by
+  // discovery (`helpers/registration.ts`), and at an unknown upstream identity
+  // (`helpers/upstream-sign-in.ts`).
+  'accounts.allowSignUp',
+  // The breach list check (`helpers/breached-passwords.ts`, #635): which list
+  // a new or presented password is checked against, read for every check.
+  'password.breachListSource',
+  // Event retention (`jobs/event-retention.ts`, #536, #695): the retention job
+  // reads the realm row's two columns on every run. The keys are read once
+  // more, as its fallback for the events of a realm that is gone.
+  'retention.userEventDays',
+  'retention.adminEventDays',
   // The password failure ladder (`realmPasswordLadderReader` in
   // `helpers/password-attempts.ts`, #1603): the wrong passwords in a row
   // before each attempt waits, and the longest wait, read for every password
@@ -157,6 +177,44 @@ export const POLICIES_WITHOUT_EFFECT: ReadonlySet<string> = new Set([
   'mail.verificationTokenExpirySeconds',
   'mail.invalidateExistingTokensOnResend',
 ]);
+
+/**
+ * The seed keys the server still reads from the environment for every realm,
+ * whatever the realm stores, each with the policy it is to seed. The boot step
+ * says of each one set that the server applies it.
+ */
+export const SEED_KEYS_READ_FROM_ENVIRONMENT: ReadonlyMap<string, string> =
+  new Map([
+    // The redirect URI checks take one list for the whole deployment (#774).
+    // No realm stores the policy yet.
+    ['REDIRECT_URI_CUSTOM_SCHEMES', 'registration.redirectUriCustomSchemes'],
+  ]);
+
+/**
+ * The seed keys `environment` sets, each with what the server does with its
+ * policy: what the default realm's boot step tells the operator about the key.
+ *
+ * @param environment - the raw environment (`process.env`): a value the env
+ *   schema filled in was not set
+ */
+export function seedKeysInEnvironment(
+  environment: Readonly<Record<string, string | undefined>>
+): SeedKeyInEnvironment[] {
+  const seedKeys = seedKeysSetIn(environment);
+  // `seedKeysSetIn` finds the keys of the policies a realm stores, so not one
+  // whose policy no realm stores yet.
+  for (const [key, path] of SEED_KEYS_READ_FROM_ENVIRONMENT) {
+    const isSet = (environment[key] ?? '').trim() !== '';
+    if (isSet && !seedKeys.some((seedKey) => seedKey.key === key)) {
+      seedKeys.push({ key, path });
+    }
+  }
+  return seedKeys.map((seedKey) => ({
+    ...seedKey,
+    readFromRealmRow: POLICIES_READ_FROM_REALM_ROW.has(seedKey.path),
+    withoutEffect: POLICIES_WITHOUT_EFFECT.has(seedKey.path),
+  }));
+}
 
 /**
  * A realm's dynamic registration allowlist (#516), which `/oauth/register`
