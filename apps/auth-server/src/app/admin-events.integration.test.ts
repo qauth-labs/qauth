@@ -461,7 +461,8 @@ describe('the cursor-based event API (#539, real containers)', () => {
   /** The number of each event's transaction and its own, which grow with the whole server. */
   async function countersOf(realmId: string) {
     const { rows } = await app().dbPool.query<{ xid: string; seq: string }>(
-      'SELECT xid::text, seq::text FROM events WHERE realm_id = $1 ORDER BY xid, seq',
+      // By the numbers: a bare `xid` in ORDER BY would be the text it is answered as.
+      'SELECT xid::text, seq::text FROM events WHERE realm_id = $1 ORDER BY events.xid, events.seq',
       [realmId]
     );
     return rows;
@@ -507,7 +508,8 @@ describe('the cursor-based event API (#539, real containers)', () => {
     }
     expect(ids).toEqual(await idsInStreamOrder(realm.id));
 
-    // An empty page's cursor, and `latest`'s, hold the server's newest transaction number.
+    // The cursors of an empty page and of `latest` hold a transaction number
+    // of the server's, and no event's.
     for (const cursor of ['latest', cursors.at(-1) as string])
       cursors.push((await page(realm.id, token, { cursor })).nextCursor);
     for (const cursor of cursors) {
@@ -517,6 +519,8 @@ describe('the cursor-based event API (#539, real containers)', () => {
         // A young database's transaction number is short: looked for as the store writes it.
         expect(shown).not.toContain(`:${xid}:`);
       }
+      // Nor any other position of the store's: its plain text begins so.
+      expect(shown).not.toContain('p1:');
       expect(shown).not.toContain(realm.id);
       // One length for every position, so it does not say how large the numbers are.
       expect(cursor).toHaveLength((cursors[0] as string).length);
