@@ -149,6 +149,9 @@ more:
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
+- to 0.4.2 of `@qauth-labs/resource-guard`, a look at the addresses you gave it,
+  where one of them redirects or is plain `http`
+  ([resource-guard follows no redirect and warns about plain `http`](#resource-guard-follows-no-redirect-and-warns-about-plain-http));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -4811,6 +4814,52 @@ value.
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### resource-guard follows no redirect and warns about plain `http`
+
+From 0.4.2, `@qauth-labs/resource-guard` sends its introspection call, which
+carries the access token and the guard's client secret, only to the address you
+set ([#1857](https://github.com/qauth-labs/qauth/issues/1857)). It followed a
+redirect before. This concerns an API or an MCP server that uses the package, not
+the auth server.
+
+**A guard whose introspection address redirects stops working.** An address that
+moves from `http` to `https`, or to another host, is enough. The Fastify plugin
+answers every request that needs the call with `503`. Elsewhere the guard throws
+an `IntrospectionError`. Its message is:
+
+```text
+introspection request failed with status 308
+```
+
+It concerns a guard with `introspectionClient`: in `introspection` mode every
+token, in `jwt` mode the hybrid ones. The address is `introspectionEndpoint`,
+or `<authorizationServer>/oauth/introspect` where that is not set. **Before you
+update the package,** ask it from the host the guard runs on:
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -X POST https://auth.example.com/oauth/introspect
+```
+
+`400` or `401` is right: the call has no credentials. For a `3xx`, set
+`introspectionEndpoint` to the address printed after it. Do not change
+`authorizationServer` for this alone: it must stay the issuer that the tokens
+name in `iss`.
+
+**A guard on plain `http` works as before, and logs a warning.** When it is made,
+it logs one for each of `authorizationServer`, `jwksUri`, `introspectionEndpoint`
+and `securityEvents.jwksUri` that is neither `https` nor `http` on `localhost`,
+`127.0.0.1` or `[::1]`. `JwtValidator` and `IntrospectionValidator` do so for
+their own address. Whoever can listen between the two reads the tokens and the
+client secret, and can replace the signing keys. Set the `https` address;
+`authorizationServer` changes only together with the server's issuer. Where
+`http` is intended, on a container network that only you can listen on, set
+`dangerouslyAllowPlainHttp: true`, which turns the warning off. A later minor
+release may refuse plain `http` without it.
+
+A `pqc_signature_endpoint` in the server's metadata follows the same rule. QAuth
+names `<issuer>/pqc/signature`, where the guard asks in any case, so this changes
+nothing with QAuth's own server.
 
 ### The realm drift check counts what only the realm has
 

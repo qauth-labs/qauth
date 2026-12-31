@@ -134,6 +134,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **Breaking: `@qauth-labs/resource-guard` follows no redirect of its
+  introspection call, and warns about plain `http`** ([#1857], ADR-022 §4). The
+  call carries the access token and the guard's client secret. A redirect sent
+  the token on to an address nobody had set, and the answer from there counted as
+  QAuth's. A redirect is now an `IntrospectionError`, `503` from the Fastify
+  plugin. An address of QAuth that is neither `https` nor `http` on a loopback
+  name logs one warning when the guard, `JwtValidator` or
+  `IntrospectionValidator` is made, and works as before. The new option
+  `dangerouslyAllowPlainHttp` says that `http` is intended, as on a container
+  network, and turns the warning off. The two validators take a `logger` too. A
+  `pqc_signature_endpoint` in the server's metadata is held to the same rule.
+  **Upgrading:** a guard whose introspection address redirects, such as from
+  `http` to `https`, answers `503` until you set the final address. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#resource-guard-follows-no-redirect-and-warns-about-plain-http)
+  has a command that finds out.
 - **The admin console never reviews an SMTP password the admin discarded**
   ([#1845], ADR-020 §5). On a realm's email settings, "Review the change" first
   has a new password encrypted. The page could still be edited meanwhile: after
@@ -10908,6 +10923,7 @@ It adds migrations 0068 and 0069.
 [#1855]: https://github.com/qauth-labs/qauth/issues/1855
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
+[#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811

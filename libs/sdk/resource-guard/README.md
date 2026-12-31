@@ -294,9 +294,9 @@ where it has not (an unreachable JWKS, `introspectionLocalCheck: false`):
 - An **inactive** answer, and a refusal drawn from an active one (another
   audience, or a DPoP-bound token with `dpop: 'off'`), are kept for 60 seconds. A kept refusal can
   only refuse for longer; it never accepts.
-- A **failed call** is never kept: an AS that cannot be reached, a `429`, a
-  `5xx` or a malformed answer fails the request with `IntrospectionError`, and
-  the next request asks again.
+- A **failed call** is never kept: an AS that cannot be reached, a redirect, a
+  `429`, a `5xx` or a malformed answer fails the request with
+  `IntrospectionError`, and the next request asks again.
 
 A token presented again while its answer is kept is answered without a call,
 and concurrent requests with a new token share one call. Each guard keeps up
@@ -797,6 +797,44 @@ when it is not.
 `readActChain(act)` reads a chain without refusing anything, by the rule of
 QAuth's audit log and the shared `agent/act-chain` vectors.
 
+## The authorization server's addresses
+
+The guard trusts the signing keys it reads from the authorization server, and
+sends it access tokens and its own client secret. So it calls only the
+addresses you set, and they should be `https`.
+
+**No redirect is followed.** An introspection endpoint that answers with a
+redirect, such as one from `http` to `https`, is a failed call: the guard throws
+`IntrospectionError`, which the Fastify plugin answers with `503`, until you set
+the address the redirect points to. A `fetch` of your own must pass on the
+`redirect` option it is given.
+
+**Plain `http` is warned about.** The guard checks four options when it is made:
+`authorizationServer`, `jwksUri`, `introspectionEndpoint` and
+`securityEvents.jwksUri`. An address that is neither `https` nor `http` on
+`localhost`, `127.0.0.1` or `[::1]` logs one warning, which names the option. The
+guard still works, because inside a container network the server often is
+`http://auth-server:3000`. Where you mean that, on a network that only you can
+listen on, turn the warning off:
+
+```ts
+await app.register(resourceGuardPlugin, {
+  resource: 'https://memory.mcp.example.com',
+  authorizationServer: 'https://auth.example.com',
+  jwksUri: 'http://auth-server:3000/.well-known/jwks.json',
+  dangerouslyAllowPlainHttp: true,
+});
+```
+
+`JwtValidator` checks its `jwksUri` and `IntrospectionValidator` its `endpoint`
+the same way. Both take `dangerouslyAllowPlainHttp`, and a `logger`, `console` by
+default.
+
+A `pqc_signature_endpoint` that the server's metadata names is held to the same
+rule, and an `https` server's must be `https` whatever the option says. The guard
+does not use one that breaks it, and asks
+`${authorizationServer}/pqc/signature` instead.
+
 ## Configuration
 
 | Option                                      | Type                                                               | Default                                        | Notes                                                                                            |
@@ -810,12 +848,13 @@ QAuth's audit log and the shared `agent/act-chain` vectors.
 | `jwksCacheTtlMs`                            | `number`                                                           | `300000`                                       | JWKS cache lifetime; at most 5 minutes (see above)                                               |
 | `jwksUnknownKidCooldownMs`                  | `number`                                                           | `60000`                                        | Least time between fetches for an unknown `kid`                                                  |
 | `dangerouslyAllowJwksCacheAboveFiveMinutes` | `boolean`                                                          | `false`                                        | Allows `jwksCacheTtlMs` above 5 minutes, against the rule                                        |
+| `dangerouslyAllowPlainHttp`                 | `boolean`                                                          | `false`                                        | Plain `http` to the authorization server is intended: no warning (see above)                     |
 | `deniedKids`                                | `string[]`                                                         | `[]`                                           | `kid`s refused from the start                                                                    |
 | `securityEvents`                            | `{ audience, jwksUri?, allowedAlgorithms?, authorizationHeader? }` | —                                              | Receive the key-retirement event; `allowedAlgorithms` defaults to `['EdDSA', 'RS256', 'ES384']`  |
 | `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode; in `jwt` mode with `introspectionClient`, the post-quantum signature         |
 | `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode; in `jwt` mode, asked for a signature before the endpoint     |
 | `pqc`                                       | `'off' \| 'accept' \| 'required'`                                  | follows the issuer's JWKS                      | Post-quantum check of a hybrid token (see above)                                                 |
-| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a `pqc: 'accept'` downgrade                                              |
+| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a `pqc: 'accept'` downgrade or an address on plain `http`                |
 | `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                              |
 | `introspectionCacheTtlMs`                   | `number`                                                           | `60000`                                        | How long an introspection answer is kept; at most 60 seconds, never past `exp`; `0` keeps none   |
 | `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA', 'ES384']`                           | Pinned to defend against alg-confusion; add `RS256` or an ML-DSA set for a resource that has one |
@@ -827,7 +866,7 @@ QAuth's audit log and the shared `agent/act-chain` vectors.
 | `allowDelegation`                           | `boolean`                                                          | `true`                                         | `false` refuses every token with `act`                                                           |
 | `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                             |
 | `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                                 |
-| `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client)                                                         |
+| `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client); must pass on `redirect`                                |
 
 ## Framework-agnostic core
 
@@ -927,6 +966,9 @@ try {
   seconds and never past the token's `exp`, keyed by a SHA-256 hash of the token
   (see [the introspection cache](#the-introspection-cache-and-the-ass-budget)):
   a revocation reaches an introspecting guard within that time.
+- **Only the addresses you set.** The guard follows no redirect, so no token goes
+  to an address you did not set, and it warns about plain `http`
+  (see [The authorization server's addresses](#the-authorization-servers-addresses)).
 - **Fail closed.** Transport errors, non-2xx introspection responses, malformed
   tokens, unknown signing keys and a post-quantum signature that is missing or
   does not verify all fail validation. Error reasons are short
