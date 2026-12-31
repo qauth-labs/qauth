@@ -423,7 +423,10 @@ one sign-in keeps two entries, 9150 bytes with ML-DSA-65 partners (the
 2026-12-08 measurement), about 58 KB with the default set. A back-channel
 logout token keeps one until its `exp`, and each delivery attempt of a
 Security Event Token one for 24 hours. Count the SETs your streams receive a
-day in the sizing.
+day in the sizing. A SET that waits for a
+[poll](/operate/ssf-transmitter/#poll-for-events) keeps its signatures in
+Postgres too, about 30 KB with the default set: a stream with 10,000 waiting
+SETs, the most it may hold, takes about 300 MB.
 
 Run Redis with `maxmemory-policy noeviction`, as
 [Observability](/operate/observability/#per-account-failure-ladder) already

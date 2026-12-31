@@ -167,9 +167,13 @@ export function deliverySignerHandle(
     return {
       token: hybrid.token,
       pqcSignature: hybrid.pqcSignature,
-      ...(hybrid.pqcHbsSignature === undefined
+      pqcAlg: hybrid.pqcAlg,
+      ...(hybrid.pqcHbsSignature === undefined || hybrid.pqcHbsAlg === undefined
         ? {}
-        : { pqcHbsSignature: hybrid.pqcHbsSignature }),
+        : {
+            pqcHbsSignature: hybrid.pqcHbsSignature,
+            pqcHbsAlg: hybrid.pqcHbsAlg,
+          }),
     };
   }
 

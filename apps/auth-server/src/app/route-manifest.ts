@@ -887,6 +887,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'events',
       'oauthClients',
       'realms',
+      'ssfPollSets',
       'ssfStreams',
     ],
     load: () => import('./routes/ssf'),

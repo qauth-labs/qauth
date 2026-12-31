@@ -2,9 +2,13 @@ import { defineEventType, EVENT_TYPES } from '@qauth-labs/shared-events';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { SSF_PUSH_METHOD, SSF_VERIFICATION_EVENT } from './constants';
+import {
+  SSF_POLL_METHOD,
+  SSF_PUSH_METHOD,
+  SSF_VERIFICATION_EVENT,
+} from './constants';
 import { eventTypesFor, ssfEventsSupported } from './event-types';
-import { buildTransmitterMetadata, issuerBase } from './metadata';
+import { buildTransmitterMetadata, issuerBase, pollEndpoint } from './metadata';
 import { setClaims, verificationSetClaims } from './set';
 import {
   assertTransmitterMembers,
@@ -32,7 +36,7 @@ describe('buildTransmitterMetadata (SSF 1.0 §7.1)', () => {
       issuer: `${ISSUER}/`,
       // The transmitter's own JWKS, not the realm JWKS of the token keys.
       jwks_uri: `${ISSUER}/ssf/jwks.json`,
-      delivery_methods_supported: [SSF_PUSH_METHOD],
+      delivery_methods_supported: [SSF_PUSH_METHOD, SSF_POLL_METHOD],
       configuration_endpoint: `${ISSUER}/ssf/stream`,
       status_endpoint: `${ISSUER}/ssf/status`,
       add_subject_endpoint: `${ISSUER}/ssf/subjects/add`,
@@ -375,7 +379,7 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
     expect(performance.now() - started).toBeLessThan(250);
   });
 
-  it('takes push to an https URL, and refuses poll, other methods and odd URLs', () => {
+  it('takes push to an https URL, and refuses other methods and odd URLs', () => {
     expect(
       checkDelivery({
         method: SSF_PUSH_METHOD,
@@ -388,8 +392,6 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
       authorizationHeader: 'Bearer abc',
     });
     for (const delivery of [
-      undefined,
-      { method: 'urn:ietf:rfc:8936' },
       {
         method: 'urn:example:other',
         endpoint_url: 'https://receiver.example/',
@@ -415,6 +417,46 @@ describe('stream configuration (SSF 1.0 §8.1.1)', () => {
         SsfRequestError
       );
     }
+  });
+
+  it('takes poll, which a request without delivery means, and sets its address itself (#1659)', () => {
+    const poll = { method: SSF_POLL_METHOD };
+    expect(checkDelivery(undefined)).toEqual(poll);
+    expect(checkDelivery(poll)).toEqual(poll);
+    const own = pollEndpoint(`${ISSUER}/`, 's1');
+    expect(own).toBe(`${ISSUER}/ssf/poll/s1`);
+    // An update may send back what QAuth returned, and nothing else.
+    expect(checkDelivery({ ...poll, endpoint_url: own }, own)).toEqual(poll);
+    for (const [delivery, ownAddress] of [
+      [{ ...poll, endpoint_url: own }, undefined],
+      [{ ...poll, endpoint_url: 'https://receiver.example/' }, own],
+      [{ ...poll, authorization_header: 'Bearer abc' }, own],
+    ] as const) {
+      expect(
+        () => checkDelivery(delivery, ownAddress),
+        JSON.stringify(delivery)
+      ).toThrow(SsfRequestError);
+    }
+  });
+
+  it('gives a poll stream the address its receiver polls', () => {
+    expect(
+      streamConfiguration(
+        {
+          id: 's1',
+          audience: 'receiver',
+          eventsRequested: [],
+          deliveryMethod: SSF_POLL_METHOD,
+          endpointUrl: null,
+          description: null,
+        },
+        ISSUER,
+        []
+      ).delivery
+    ).toEqual({
+      method: SSF_POLL_METHOD,
+      endpoint_url: `${ISSUER}/ssf/poll/s1`,
+    });
   });
 
   it('refuses with a 400 wherever the refusal is thrown', () => {

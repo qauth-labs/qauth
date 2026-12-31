@@ -1443,9 +1443,25 @@ entities:
     refs:
       session: { fields: [sessionId], target: Session, cardinality: many-to-one, onDelete: cascade }
     source: libs/infra/db/src/lib/schema/sessions.ts
+  SsfPollSet:
+    table: ssf_poll_sets
+    key: [streamId, jti]
+    required: [streamId, jti, compactSet, createdAt, expiresAt]
+    fields:
+      streamId: { type: string, format: uuid, references: SsfStream, column: { name: stream_id, type: uuid } }
+      jti: { type: string, format: uuid, column: { name: jti, type: uuid } }
+      compactSet: { type: string, column: { name: compact_set, type: text } }
+      pqcSignatures: { column: { name: pqc_signatures, type: jsonb } }
+      createdAt: { type: integer, column: { name: created_at, type: bigint, default: "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)" } }
+      expiresAt: { type: integer, column: { name: expires_at, type: bigint } }
+    refs:
+      stream: { fields: [streamId], target: SsfStream, cardinality: many-to-one, onDelete: cascade }
+    checks:
+      ssf_poll_sets_compact_set_not_empty: "compact_set <> ''"
+    source: libs/infra/db/src/lib/schema/ssf.ts
   SsfStream:
     table: ssf_streams
-    required: [id, realmId, receiverClientId, audience, eventsRequested, deliveryMethod, endpointUrl, status, createdAt, updatedAt]
+    required: [id, realmId, receiverClientId, audience, eventsRequested, deliveryMethod, status, createdAt, updatedAt]
     fields:
       id: { type: string, format: uuid, column: { name: id, type: uuid, default: uuidv7() } }
       realmId: { type: string, format: uuid, references: Realm, column: { name: realm_id, type: uuid } }
@@ -1453,7 +1469,7 @@ entities:
       audience: { type: string, maxLength: 255, column: { name: audience, type: varchar(255) } }
       eventsRequested: { column: { name: events_requested, type: jsonb, default: "'[]'::jsonb" } }
       deliveryMethod: { type: string, maxLength: 64, column: { name: delivery_method, type: varchar(64) } }
-      endpointUrl: { type: string, maxLength: 2048, column: { name: endpoint_url, type: varchar(2048) } }
+      endpointUrl: { type: [string, "null"], maxLength: 2048, column: { name: endpoint_url, type: varchar(2048) } }
       authorizationHeader: { type: [string, "null"], column: { name: authorization_header, type: text } }
       description: { type: [string, "null"], maxLength: 1024, column: { name: description, type: varchar(1024) } }
       status: { type: string, maxLength: 16, default: enabled, column: { name: status, type: varchar(16) } }
@@ -1467,8 +1483,9 @@ entities:
       ssf_streams_receiver_unique: { fields: [realmId, receiverClientId], unique: true }
     checks:
       ssf_streams_audience_not_empty: "audience <> ''"
-      ssf_streams_delivery_method_known: "delivery_method in ('urn:ietf:rfc:8935')"
+      ssf_streams_delivery_method_known: "delivery_method in ('urn:ietf:rfc:8935', 'urn:ietf:rfc:8936')"
       ssf_streams_endpoint_url_not_empty: "endpoint_url <> ''"
+      ssf_streams_endpoint_url_of_push: "(delivery_method = 'urn:ietf:rfc:8935') = (endpoint_url is not null)"
       ssf_streams_events_requested_is_array: "jsonb_typeof(events_requested) = 'array'"
       ssf_streams_status_known: "status in ('enabled', 'paused', 'disabled')"
     source: libs/infra/db/src/lib/schema/ssf.ts

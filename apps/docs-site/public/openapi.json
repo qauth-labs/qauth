@@ -17627,7 +17627,7 @@
         "tags": [
           "Shared Signals"
         ],
-        "description": "Create the receiver’s Shared Signals Framework stream (SSF 1.0 §8.1.1.1). Push delivery only; `endpoint_url` must be an https URL on a public address. A receiver has one stream per realm: a second create answers 409.",
+        "description": "Create the receiver’s Shared Signals Framework stream (SSF 1.0 §8.1.1.1). Push delivery (`urn:ietf:rfc:8935`) needs an `endpoint_url`, an https URL on a public address. Poll delivery (`urn:ietf:rfc:8936`), which a request without `delivery` means, takes none: QAuth answers with the address to poll. A receiver has one stream per realm: a second create answers 409.",
         "requestBody": {
           "required": true,
           "content": {
@@ -17658,16 +17658,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 255,
-                        "description": "The delivery method URI: `urn:ietf:rfc:8935` (push)."
+                        "description": "The delivery method URI: `urn:ietf:rfc:8935` (push) or `urn:ietf:rfc:8936` (poll)."
                       },
                       "endpoint_url": {
-                        "description": "Where QAuth POSTs each SET: an `https` URL on a public address.",
+                        "description": "Push: where QAuth POSTs each SET, an `https` URL on a public address. Poll: QAuth sets it, so an update may only send back the one QAuth returned.",
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 2048
                       },
                       "authorization_header": {
-                        "description": "The `Authorization` header QAuth sends with every push. Stored encrypted and never returned.",
+                        "description": "Push only: the `Authorization` header QAuth sends with every push. Stored encrypted and never returned.",
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 4096
@@ -17676,7 +17676,7 @@
                     "required": [
                       "method"
                     ],
-                    "description": "How QAuth delivers the stream: push only."
+                    "description": "How QAuth delivers the stream. Without it, the method is poll (SSF 1.0 §8.1.1.1)."
                   },
                   "description": {
                     "description": "The receiver’s description, cut to 1024 characters.",
@@ -18181,16 +18181,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 255,
-                        "description": "The delivery method URI: `urn:ietf:rfc:8935` (push)."
+                        "description": "The delivery method URI: `urn:ietf:rfc:8935` (push) or `urn:ietf:rfc:8936` (poll)."
                       },
                       "endpoint_url": {
-                        "description": "Where QAuth POSTs each SET: an `https` URL on a public address.",
+                        "description": "Push: where QAuth POSTs each SET, an `https` URL on a public address. Poll: QAuth sets it, so an update may only send back the one QAuth returned.",
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 2048
                       },
                       "authorization_header": {
-                        "description": "The `Authorization` header QAuth sends with every push. Stored encrypted and never returned.",
+                        "description": "Push only: the `Authorization` header QAuth sends with every push. Stored encrypted and never returned.",
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 4096
@@ -18199,7 +18199,7 @@
                     "required": [
                       "method"
                     ],
-                    "description": "How QAuth delivers the stream: push only."
+                    "description": "How QAuth delivers the stream. Without it, the method is poll (SSF 1.0 §8.1.1.1)."
                   },
                   "description": {
                     "description": "The receiver’s description, cut to 1024 characters.",
@@ -18417,7 +18417,7 @@
         "tags": [
           "Shared Signals"
         ],
-        "description": "Replace the receiver-supplied members of the stream (SSF 1.0 §8.1.1.4); a member left out is removed, and `delivery` is required.",
+        "description": "Replace the receiver-supplied members of the stream (SSF 1.0 §8.1.1.4); a member left out is removed. Without `delivery` the stream becomes a poll stream.",
         "requestBody": {
           "required": true,
           "content": {
@@ -18448,16 +18448,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 255,
-                        "description": "The delivery method URI: `urn:ietf:rfc:8935` (push)."
+                        "description": "The delivery method URI: `urn:ietf:rfc:8935` (push) or `urn:ietf:rfc:8936` (poll)."
                       },
                       "endpoint_url": {
-                        "description": "Where QAuth POSTs each SET: an `https` URL on a public address.",
+                        "description": "Push: where QAuth POSTs each SET, an `https` URL on a public address. Poll: QAuth sets it, so an update may only send back the one QAuth returned.",
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 2048
                       },
                       "authorization_header": {
-                        "description": "The `Authorization` header QAuth sends with every push. Stored encrypted and never returned.",
+                        "description": "Push only: the `Authorization` header QAuth sends with every push. Stored encrypted and never returned.",
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 4096
@@ -18466,7 +18466,7 @@
                     "required": [
                       "method"
                     ],
-                    "description": "How QAuth delivers the stream: push only."
+                    "description": "How QAuth delivers the stream. Without it, the method is poll (SSF 1.0 §8.1.1.1)."
                   },
                   "description": {
                     "description": "The receiver’s description, cut to 1024 characters.",
@@ -18684,7 +18684,7 @@
         "tags": [
           "Shared Signals"
         ],
-        "description": "Delete the stream and its subjects (SSF 1.0 §8.1.1.5). Its deliveries still pending end without being sent.",
+        "description": "Delete the stream and its subjects (SSF 1.0 §8.1.1.5). Its deliveries still pending end without being sent, and the SETs that wait on a poll stream are deleted.",
         "parameters": [
           {
             "schema": {
@@ -18785,7 +18785,7 @@
         "tags": [
           "Shared Signals"
         ],
-        "description": "Read the stream’s status (SSF 1.0 §8.1.2.1). `delivery_status`, QAuth’s extension, reports the deliveries still pending and the latest failed attempt from the delivery history. An endpoint QAuth refused to reach and one it could not reach both read `destination_unreachable`.",
+        "description": "Read the stream’s status (SSF 1.0 §8.1.2.1). `delivery_status`, QAuth’s extension, reports the deliveries still pending and the latest failed attempt from the delivery history. An endpoint QAuth refused to reach and one it could not reach both read `destination_unreachable`. On a poll stream, `pending` counts the SETs not acknowledged yet too, and the failure is the latest SET the receiver refused or did not acknowledge in seven days.",
         "parameters": [
           {
             "schema": {
@@ -18833,10 +18833,10 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991,
-                          "description": "Deliveries waiting for an attempt or a retry."
+                          "description": "Deliveries waiting for an attempt or a retry and, on a poll stream, SETs waiting to be acknowledged."
                         },
                         "last_failure": {
-                          "description": "The latest failed attempt of a delivery to this stream.",
+                          "description": "The latest failed attempt of a delivery to this stream, or the latest SET its receiver refused or never acknowledged.",
                           "type": "object",
                           "properties": {
                             "event_id": {
@@ -18855,7 +18855,7 @@
                             },
                             "error": {
                               "type": "string",
-                              "description": "Why it failed, such as `http_status` or `timeout`."
+                              "description": "Why it failed, such as `http_status` or `timeout`; on a poll stream `set_<err>`, the error the receiver reported, or `not_acknowledged` after seven days."
                             },
                             "time": {
                               "type": "string",
@@ -19047,10 +19047,10 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991,
-                          "description": "Deliveries waiting for an attempt or a retry."
+                          "description": "Deliveries waiting for an attempt or a retry and, on a poll stream, SETs waiting to be acknowledged."
                         },
                         "last_failure": {
-                          "description": "The latest failed attempt of a delivery to this stream.",
+                          "description": "The latest failed attempt of a delivery to this stream, or the latest SET its receiver refused or never acknowledged.",
                           "type": "object",
                           "properties": {
                             "event_id": {
@@ -19069,7 +19069,7 @@
                             },
                             "error": {
                               "type": "string",
-                              "description": "Why it failed, such as `http_status` or `timeout`."
+                              "description": "Why it failed, such as `http_status` or `timeout`; on a poll stream `set_<err>`, the error the receiver reported, or `not_acknowledged` after seven days."
                             },
                             "time": {
                               "type": "string",
@@ -23301,7 +23301,7 @@
         "tags": [
           "Shared Signals"
         ],
-        "description": "Ask for a verification event on the stream (SSF 1.0 §8.1.4.2). QAuth records the request as an event and pushes the verification Security Event Token to this stream only, with `state` returned as sent. A second request within `min_verification_interval` (10 seconds) answers 429.",
+        "description": "Ask for a verification event on the stream (SSF 1.0 §8.1.4.2). QAuth records the request as an event and sends the verification Security Event Token to this stream only, with `state` returned as sent. A second request within `min_verification_interval` (10 seconds) answers 429.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23337,6 +23337,198 @@
         "responses": {
           "204": {
             "description": "Default Response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ssf/poll/{stream_id}": {
+      "post": {
+        "tags": [
+          "Shared Signals"
+        ],
+        "description": "Poll a poll stream for its Security Event Tokens (RFC 8936), at the `endpoint_url` its configuration gives. `ack` and `setErrs` end the SETs they name; an unknown `jti` is ignored. Then the answer holds the SETs that wait, oldest event first: at most `maxEvents`, and at most 100. Each is given again with every poll until it is acknowledged, and deleted after seven days. With none, the request waits up to 20 seconds for one, unless `returnImmediately` is true. A paused stream gives none. A third poll that would wait on one stream answers 429.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "maxEvents": {
+                    "description": "The most SETs to return, at most 100; 0 returns none.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "returnImmediately": {
+                    "description": "Answer at once, with no SET when none waits. Otherwise the request waits up to 20 seconds for one.",
+                    "type": "boolean"
+                  },
+                  "ack": {
+                    "description": "The `jti` of each SET received; it is not sent again.",
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  },
+                  "setErrs": {
+                    "description": "The SETs the receiver found invalid, by `jti`; none is sent again.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "err": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255,
+                          "description": "A code of the IANA \"Security Event Token Error Codes\"."
+                        },
+                        "description": {
+                          "description": "For the receiver’s own use: QAuth does not keep it.",
+                          "type": "string",
+                          "maxLength": 4096
+                        }
+                      },
+                      "required": [
+                        "err"
+                      ]
+                    }
+                  }
+                },
+                "description": "A poll for Security Event Tokens (RFC 8936 §2.2)."
+              }
+            }
+          },
+          "description": "A poll for Security Event Tokens (RFC 8936 §2.2)."
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "stream_id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "The answer to a poll (RFC 8936 §2.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sets": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Each SET, a compact JWS, by its `jti`; oldest event first."
+                    },
+                    "moreAvailable": {
+                      "type": "boolean",
+                      "description": "Whether more SETs wait than this answer holds."
+                    }
+                  },
+                  "required": [
+                    "sets",
+                    "moreAvailable"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The answer to a poll (RFC 8936 §2.3)."
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",

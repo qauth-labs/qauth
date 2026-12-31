@@ -98,6 +98,7 @@ const ISSUER_B = `https://${HOST_B}`;
 const HOST_C = 'gamma.example.com';
 const ISSUER_C = `https://${HOST_C}`;
 const PUSH = 'urn:ietf:rfc:8935';
+const POLL = 'urn:ietf:rfc:8936';
 const VERIFICATION =
   'https://schemas.openid.net/secevent/ssf/event-type/verification';
 const VERIFICATION_EVENT_TYPE =
@@ -450,7 +451,7 @@ describe('the SSF transmitter (real containers)', () => {
         spec_version: '1_0',
         issuer: ISSUER,
         jwks_uri: `${ISSUER}/ssf/jwks.json`,
-        delivery_methods_supported: [PUSH],
+        delivery_methods_supported: [PUSH, POLL],
         configuration_endpoint: `${ISSUER}/ssf/stream`,
         status_endpoint: `${ISSUER}/ssf/status`,
         add_subject_endpoint: `${ISSUER}/ssf/subjects/add`,
@@ -1000,10 +1001,17 @@ describe('the SSF transmitter (real containers)', () => {
       expect(replaced.json()).not.toHaveProperty('description');
       // A new endpoint never gets the old header.
       expect(await storedHeader()).toBeNull();
+      // A replacement without a delivery is a poll stream (#1659).
       const poll = await call(app, who, 'PUT', '/ssf/stream', {
         stream_id: streamId,
       });
-      problemOf(poll, 400, 'bad_request');
+      expect(poll.statusCode, poll.body).toBe(200);
+      expect(poll.json()).toMatchObject({
+        delivery: {
+          method: POLL,
+          endpoint_url: `${ISSUER}/ssf/poll/${streamId}`,
+        },
+      });
 
       const paused = await call(app, who, 'POST', '/ssf/status', {
         stream_id: streamId,

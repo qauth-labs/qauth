@@ -294,7 +294,7 @@ export const PLUGIN_REPOSITORIES: Readonly<
 > = {
   // The session epochs (#642) come with the session service.
   sessions: ['realms', 'sessions', 'userSessionEpochs'],
-  ssf: ['ssfStreams'],
+  ssf: ['ssfStreams', 'ssfPollSets'],
 };
 
 /** Whether a process with `roles` holds the signer, and so the keys. */

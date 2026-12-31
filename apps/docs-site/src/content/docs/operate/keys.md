@@ -287,8 +287,10 @@ it has not seen, and nobody signs in again:
 - The next key is published **7 days** before it starts signing.
 - A retired key stays published **14 days** after the rotation, and never for
   less than the longest lifetime of a token it signed. An access token lives at
-  most a day (`ACCESS_TOKEN_LIFESPAN` is capped at 86400 seconds), so 14 days
-  covers every token.
+  most a day (`ACCESS_TOKEN_LIFESPAN` is capped at 86400 seconds), and a
+  Security Event Token waits up to seven days for a receiver that
+  [polls](/operate/ssf-transmitter/#poll-for-events), so 14 days covers every
+  token. An event signing key is kept for eight days at least.
 - A key rotates every **90 days**.
 - Both keys of a hybrid pair rotate together. The cookie key and the
   data-at-rest key rotate the same way: the new key signs or encrypts, and the

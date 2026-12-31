@@ -43,6 +43,7 @@ import {
   createRolesRepository,
   createServiceAccountsRepository,
   createSessionsRepository,
+  createSsfPollSetsRepository,
   createSsfStreamsRepository,
   createTokenMappersRepository,
   createUpstreamProviderIconsRepository,
@@ -82,6 +83,7 @@ import {
   type RolesRepository,
   type ServiceAccountsRepository,
   type SessionsRepository,
+  type SsfPollSetsRepository,
   type SsfStreamsRepository,
   type TokenMappersRepository,
   type UpstreamProviderIconsRepository,
@@ -190,6 +192,12 @@ declare module 'fastify' {
        * route read and write them.
        */
       ssfStreams: SsfStreamsRepository;
+      /**
+       * The signed SETs that wait for poll streams' receivers (#1659): the SSF
+       * delivery route stores them, the poll route hands them out and the
+       * expiry job gives up those nobody acknowledged.
+       */
+      ssfPollSets: SsfPollSetsRepository;
       /**
        * The back-channel logout route's reads of the clients with a
        * `backchannel_logout_uri` (OpenID Connect Back-Channel Logout 1.0,
@@ -383,6 +391,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   eventRetention: true,
   sessions: true,
   ssfStreams: true,
+  ssfPollSets: true,
   backchannelLogoutClients: true,
   webhookDestinations: true,
   adminRoles: true,
@@ -517,6 +526,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       sessions: () =>
         createSessionsRepository(database.db, { events: sharedEvents() }),
       ssfStreams: () => createSsfStreamsRepository(database.db),
+      ssfPollSets: () => createSsfPollSetsRepository(database.db),
       backchannelLogoutClients: () =>
         createBackchannelLogoutClientsRepository(database.db),
       webhookDestinations: () =>

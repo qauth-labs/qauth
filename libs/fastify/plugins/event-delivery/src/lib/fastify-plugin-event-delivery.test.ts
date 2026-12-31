@@ -55,7 +55,9 @@ describe('deliverySignerHandle', () => {
       expect(signed).toEqual({
         token: 'hy.p.s',
         pqcSignature: 'ml',
+        pqcAlg: 'ML-DSA-87',
         pqcHbsSignature: 'slh',
+        pqcHbsAlg: 'SLH-DSA-SHA2-128f',
       });
       expect(keepSignature).toHaveBeenCalledWith({
         realmId: 'r',
