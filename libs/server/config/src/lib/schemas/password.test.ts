@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { passwordEnvSchema, passwordPolicyWarnings } from './password';
+import { ACCOUNT_KEYS } from '../registry/keys/accounts';
+import {
+  ARGON2ID_MINIMUM_COSTS,
+  passwordCostWarnings,
+  passwordEnvSchema,
+  passwordPolicyWarnings,
+} from './password';
 
 describe('PASSWORD_MIN_SCORE', () => {
   it('reads blank as unset, so the default, never the weakest score', () => {
@@ -70,6 +76,85 @@ describe('PASSWORD_MIN_LENGTH (#634)', () => {
       expect(
         passwordPolicyWarnings({ PASSWORD_MIN_LENGTH: minLength })
       ).toEqual([]);
+    }
+  });
+});
+
+describe('PASSWORD_MEMORY_COST and PASSWORD_TIME_COST (#1864)', () => {
+  /** The warnings for a memory cost (KiB) and passes, as the environment gives them. */
+  const warningsFor = (memory?: string, time?: string) =>
+    passwordCostWarnings(
+      passwordEnvSchema.parse({
+        PASSWORD_MEMORY_COST: memory,
+        PASSWORD_TIME_COST: time,
+      })
+    );
+
+  it('names the five pairs of the OWASP Password Storage Cheat Sheet', () => {
+    expect(
+      ARGON2ID_MINIMUM_COSTS.map(({ memoryCost, timeCost }) => [
+        memoryCost,
+        timeCost,
+      ])
+    ).toEqual([
+      [47104, 1],
+      [19456, 2],
+      [12288, 3],
+      [9216, 4],
+      [7168, 5],
+    ]);
+  });
+
+  it('says nothing about the default, nor about a cost that reaches a pair', () => {
+    expect(warningsFor()).toEqual([]);
+    for (const [memory, time] of [
+      ['47104', '1'],
+      ['19456', '2'],
+      ['12288', '3'],
+      ['9216', '4'],
+      ['7168', '5'],
+      ['65536', '1'],
+      ['7168', '10'],
+    ]) {
+      expect(warningsFor(memory, time), `${memory} and ${time}`).toEqual([]);
+    }
+  });
+
+  it('gives one warning for a cost that reaches none of the pairs, and takes the value', () => {
+    for (const [memory, time] of [
+      ['47103', '1'],
+      ['19455', '2'],
+      ['12287', '3'],
+      ['9215', '4'],
+      ['7167', '5'],
+      ['7167', '100'],
+      ['1', '10'],
+      ['1', '1'],
+    ]) {
+      expect(warningsFor(memory, time), `${memory} and ${time}`).toHaveLength(
+        1
+      );
+    }
+  });
+
+  it('names both keys, their values, the pairs and the default', () => {
+    expect(warningsFor('19455', '2')).toEqual([
+      {
+        variable: 'PASSWORD_MEMORY_COST',
+        message:
+          "PASSWORD_MEMORY_COST is 19455 and PASSWORD_TIME_COST is 2, below OWASP's minimum for Argon2id: the passwords are cheap to guess once somebody copies their hashes. Raise them to at least one of these pairs of memory (KiB) and passes: 47104 and 1, 19456 and 2, 12288 and 3, 9216 and 4, 7168 and 5; or remove both keys to take the default, 65536 and 3",
+      },
+    ]);
+  });
+
+  it('is what the configuration page says of the two keys', () => {
+    for (const name of ['PASSWORD_MEMORY_COST', 'PASSWORD_TIME_COST']) {
+      const docs = ACCOUNT_KEYS.find((key) => key.name === name)?.docs ?? '';
+      const numbers = [...docs.matchAll(/\d+/g)].map(Number);
+      for (const { memoryCost, timeCost } of ARGON2ID_MINIMUM_COSTS) {
+        expect(numbers, name).toContain(memoryCost);
+        expect(numbers, name).toContain(timeCost);
+      }
     }
   });
 });

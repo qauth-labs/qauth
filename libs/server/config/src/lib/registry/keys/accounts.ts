@@ -176,7 +176,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '65536',
     since: '0.1.0',
-    docs: "The Argon2id memory cost, in KiB, of a password hash; a stored hash of a lower cost is replaced at its account's next sign-in, so raising it reaches every account that signs in.",
+    docs: "The Argon2id memory cost, in KiB, of a password hash, at least 47104 with a `PASSWORD_TIME_COST` of 1, 19456 with 2, 12288 with 3, 9216 with 4 or 7168 with 5 or more, the minimum OWASP gives (a cost below it boots with a warning); a stored hash of a lower cost is replaced at its account's next sign-in, so raising it reaches every account that signs in.",
   },
   {
     name: 'PASSWORD_TIME_COST',
@@ -186,7 +186,7 @@ export const ACCOUNT_KEYS = defineKeys([
     owner: 'accounts',
     default: '3',
     since: '0.1.0',
-    docs: "The Argon2id time cost, in iterations, of a password hash; a stored hash of a lower cost is replaced at its account's next sign-in.",
+    docs: "The Argon2id time cost, in iterations, of a password hash, whose minimum depends on `PASSWORD_MEMORY_COST`: 1 from 47104 KiB, 2 from 19456, 3 from 12288, 4 from 9216 and 5 from 7168 (a cost below it boots with a warning); a stored hash of a lower cost is replaced at its account's next sign-in.",
   },
   {
     name: 'PASSWORD_PARALLELISM',
