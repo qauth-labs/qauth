@@ -39,7 +39,8 @@ import {
  * so does the fixture. With the switch on, a part may change what the agent
  * client is answered: it then takes that case out of the agent's comparison
  * below, and says in a test of its own what the case answers instead. The
- * ordinary client's cases stay the fixture's for good.
+ * ordinary client's cases stay the fixture's for good. So far the agent's
+ * access tokens that come of its code carry a `tree_id` (#1679).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -156,12 +157,38 @@ describe('with AUTHORITY_TREE_ENABLED unset', () => {
   });
 });
 
+/** The member an access token in a tree has beside the recorded ones (ADR-014 §1). */
+const TREE_ID = /^(access_token payload .*),"tree_id":"([^"]*)"/m;
+
+/** The agent's cases whose access token comes of the person's approval. */
+const IN_A_TREE = [
+  `${AGENT}: authorization_code with openid`,
+  `${AGENT}: refresh_token`,
+  `${AGENT}: token exchange, delegated access token`,
+];
+
 describe('with AUTHORITY_TREE_ENABLED=true', () => {
   it('answers every case of the ordinary client as recorded', () => {
     expectRecorded(on, ORDINARY);
   });
 
-  it('answers every case of the agent client as recorded, while no part of the tree is built', () => {
-    expectRecorded(on, AGENT);
+  it('answers every case of the agent client as recorded, but for the tree_id of the access tokens that come of its code', () => {
+    const trees = new Map<string, string | undefined>();
+    const withoutTreeId: Cases = new Map(
+      [...on].map(([name, answered]) => {
+        const found = TREE_ID.exec(answered.text);
+        if (found !== null) trees.set(name, found[2]);
+        return [
+          name,
+          { ...answered, text: answered.text.replace(TREE_ID, '$1') },
+        ];
+      })
+    );
+
+    expectRecorded(withoutTreeId, AGENT);
+    expect([...trees.keys()]).toEqual(IN_A_TREE);
+    const [treeId, ...others] = new Set(trees.values());
+    expect(treeId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(others).toEqual([]);
   });
 });

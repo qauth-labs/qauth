@@ -31,7 +31,8 @@ import { httpAnswer } from '../testing/http-answer';
 /**
  * The walks of `core.token-exchange` (graphs/flows/core/token-exchange) that its binding cannot make,
  * each by a real request to the real server on Postgres and Redis: a store or a signer that fails, a
- * token no request of today gets, a token that ends while it is checked, and a server with DPoP off.
+ * token no request of today gets, a token that ends while it is checked, and a server with DPoP and
+ * the Authority Tree off.
  */
 
 const { id, walk } = flowWalks('core/token-exchange');
@@ -112,6 +113,7 @@ describe(`${id}, what no request brings about`, () => {
     claims: {
       readonly clientId?: string;
       readonly cnf?: { readonly jkt: string };
+      readonly treeId?: string;
     } = {}
   ): Promise<string> {
     return signTestAccessToken(
@@ -195,6 +197,23 @@ describe(`${id}, what no request brings about`, () => {
       );
     }
   );
+
+  it('refuses a token of an Authority Tree while those are off, their default', async () => {
+    await walk(
+      {
+        given: { subject: 'treeOff' },
+        events: ['EXCHANGE_TOKEN', 'DONE', 'DONE'],
+        ends: 'invalid_request.subject_token_authority_tree_off',
+      },
+      async () => {
+        const answer = await exchange(
+          await subjectToken({ treeId: '3b1f0c52-8d1e-4a7c-9f24-6c5d7e8f9a01' })
+        );
+        expect(await recordedReason()).toBe('subject_token_authority_tree_off');
+        return answer;
+      }
+    );
+  });
 
   it('refuses a token bound to a DPoP key while DPoP is off', async () => {
     await walk(
