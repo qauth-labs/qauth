@@ -128,15 +128,20 @@ function encodeInteger(value: bigint): Buffer {
     : encode(TAG.INTEGER, bytes);
 }
 
+/** What {@link curveOrders} read: the listener and each internal client ask for it. */
+let knownOrders: readonly bigint[] | undefined;
+
 /**
  * The orders of every curve this process's OpenSSL knows, each once. Read from
  * a key with its curve spelled out, as Node.js gives an order nowhere else, so
- * no curve a CA key may be on is missing. Takes some tens of milliseconds.
+ * no curve a CA key may be on is missing. Takes about 0.1 s, so they are read
+ * once, at the first list that is not empty.
  *
  * @throws Error when an order cannot be read: a curve left out would let the
  *   copies of its certificates through
  */
 function curveOrders(): readonly bigint[] {
+  if (knownOrders !== undefined) return knownOrders;
   const orders = new Set<bigint>();
   for (const namedCurve of getCurves()) {
     const { publicKey: spki } = generateKeyPairSync('ec', {
@@ -158,7 +163,8 @@ function curveOrders(): readonly bigint[] {
       throw new Error(`The order of the curve ${namedCurve} cannot be read`);
     orders.add(order);
   }
-  return [...orders];
+  knownOrders = [...orders];
+  return knownOrders;
 }
 
 /**
