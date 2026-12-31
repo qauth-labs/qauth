@@ -107,7 +107,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'observability',
     default: 'x-request-id',
     since: '0.1.0',
-    docs: 'The HTTP header that carries the request id, echoed on every response. The public listener takes the id of the request when it has at most 128 characters, all printable ASCII without a space, `"`, `<` or `>`, and makes a UUID otherwise; the admin and internal listeners always make one.',
+    docs: 'The HTTP header that carries the request id, echoed on the response: the id the caller sent to the public listener, when it has at most 128 characters, all printable ASCII without a space, `"`, `<` or `>`, and otherwise, as on the admin and internal listeners always, a UUID the server makes.',
   },
   {
     name: 'METRICS_ENABLED',
