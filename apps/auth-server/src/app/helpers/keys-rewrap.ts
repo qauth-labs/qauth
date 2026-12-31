@@ -17,6 +17,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import { RESERVED_OPERATIONS } from './admin-operations-reserved';
+import { describeCommandError } from './command-error';
 import {
   eventActorOf,
   type HostAuditEntry,
@@ -46,7 +47,8 @@ KEK_PREVIOUS_PATH), after every signer node runs with both. Only the data keys c
 goes on throughout. A run that stops can be run again: it moves what is left.
 
   --from    The kek_ref the keys move from: the old KEK. --status shows the kek_refs in use.
-  --to      The kek_ref they move to. Default: the KEK this host wraps under.
+  --to      The kek_ref they move to. Default: the KEK this host wraps under. Never the
+            published development KEK, which a host without a KEK wraps under.
   --status  Count the stored keys per kek_ref and say which this host opens. Changes nothing.
 
 It prints the stored keys per kek_ref, and whether KEK_PREVIOUS can be removed. Exit codes: 0
@@ -538,19 +540,8 @@ export async function runKeysRewrap(
   return exitCode;
 }
 
-/**
- * An error as the command prints it. A failed query's message carries the
- * query's parameters, among them a key's wrapped data key, so only the
- * database's own error under it is printed.
- */
+/** An error as the command prints it: a refusal's own message, or {@link describeCommandError}. */
 export function describeKeysRewrapError(error: unknown): string {
   if (error instanceof KekRewrapRefusedError) return error.message;
-  if (!(error instanceof Error)) return String(error);
-  if (error.constructor.name === 'DrizzleQueryError' || 'params' in error) {
-    const { cause } = error;
-    return cause instanceof Error
-      ? `the database refused a query: ${cause.name}: ${cause.message}`
-      : 'the database refused a query';
-  }
-  return `${error.name}: ${error.message}`;
+  return describeCommandError(error);
 }

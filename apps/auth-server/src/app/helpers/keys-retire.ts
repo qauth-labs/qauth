@@ -15,6 +15,7 @@ import {
 } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
+import { describeCommandError } from './command-error';
 import { invalidateKeyDenylist } from './key-denylist';
 import {
   type KeyRetirementOutcome,
@@ -578,18 +579,8 @@ function sentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-/**
- * An error as the command prints it. A failed query's message carries the
- * query's parameters, so only the database's own error under it is printed.
- */
+/** An error as the command prints it: a refusal's own message, or {@link describeCommandError}. */
 export function describeKeysRetireError(error: unknown): string {
   if (isRefusal(error)) return (error as Error).message;
-  if (!(error instanceof Error)) return String(error);
-  if (error.constructor.name === 'DrizzleQueryError' || 'params' in error) {
-    const { cause } = error;
-    return cause instanceof Error
-      ? `the database refused a query: ${cause.name}: ${cause.message}`
-      : 'the database refused a query';
-  }
-  return `${error.name}: ${error.message}`;
+  return describeCommandError(error);
 }

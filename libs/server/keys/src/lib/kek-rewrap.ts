@@ -11,6 +11,7 @@ import {
   type SecurityOperationActor,
 } from './approved-operation';
 import { LOCAL_KEK_PROVIDER } from './default-kek-provider';
+import { isDevelopmentKekRef } from './development-kek';
 import { rewrapDataKey, unwrapDataKey } from './envelope';
 import {
   isKeyCustodyError,
@@ -227,17 +228,19 @@ export interface KekRewrap<Tx> {
    * `to`, under an approval of exactly that rotation, then count the keys
    * per KEK reference and try whether this node opens each one.
    *
-   * Before anything is consumed or moved, it refuses a `to` that is not the
-   * KEK this node's provider wraps under, and a `from` this node holds no KEK
-   * for. A key that does not open under `from` is reported in `failures` and
-   * left as it is; the run goes on with the next.
+   * Before anything is consumed or moved, it refuses a `to` that is the
+   * published development KEK, in every environment, or not the KEK this
+   * node's provider wraps under, and a `from` this node holds no KEK for. A
+   * key that does not open under `from` is reported in `failures` and left as
+   * it is; the run goes on with the next.
    *
    * @throws OperationApprovalError before anything is read when the approval
    *   is missing, malformed or for another operation; and when
    *   {@link ApprovedOperation.consume} refuses it, with nothing moved. Any
    *   other error of `consume` is passed on as it is, with nothing moved.
    * @throws KekRewrapRefusedError for a malformed or equal pair of references
-   *   (`INVALID_KEK_REF`, `SAME_KEK_REF`), a `to` this node does not wrap
+   *   (`INVALID_KEK_REF`, `SAME_KEK_REF`), a `to` that is the published
+   *   development KEK (`DEVELOPMENT_KEK`) or that this node does not wrap
    *   under (`NOT_CURRENT_KEK`, `CURRENT_KEK_UNKNOWN`), a `from` it holds no
    *   KEK for (`FROM_KEK_NOT_HELD`), all before the approval is used; and
    *   when the provider starts to wrap under another reference during the
@@ -296,6 +299,8 @@ export type KekRewrapRefusalReason =
   | 'INVALID_KEK_REF'
   /** `from` and `to` are the same reference. */
   | 'SAME_KEK_REF'
+  /** `to` is the published development KEK, which protects nothing. */
+  | 'DEVELOPMENT_KEK'
   /** `to` is not the reference this node's provider wraps under. */
   | 'NOT_CURRENT_KEK'
   /** The provider does not say which reference it wraps under. */
@@ -428,6 +433,14 @@ export function createKekRewrap<Tx>(
       throw new KekRewrapRefusedError(
         'INVALID_KEK_REF',
         'A KEK reference is 1 to 1024 characters of text without a control character'
+      );
+    }
+    // Outside production, a host with no KEK set wraps under the development
+    // KEK, so a forgotten variable would move every key to a KEK anyone has.
+    if (isDevelopmentKekRef(kekProvider, to)) {
+      throw new KekRewrapRefusedError(
+        'DEVELOPMENT_KEK',
+        `'${to}' is the published development KEK: a key wrapped under it is as good as plaintext, so no key is moved to it. Set the new KEK as KEK (or KEK_PATH) on this node`
       );
     }
     if (from === to) {
