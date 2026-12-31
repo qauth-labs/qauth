@@ -4756,6 +4756,36 @@ instead, the refusal names what the file still uses of an item it leaves out.
 `diff` applies nothing; `qauth realm import --prune` would delete them. There is
 no migration.
 
+### SSF events name the admin who acted on a person's account
+
+From 0.4.2, a SET about a change an admin made to another person's account has
+the `initiating_entity` `admin`. Until then these said `user`, though an admin
+had acted ([#1842](https://github.com/qauth-labs/qauth/issues/1842)):
+
+- `token-claims-change`, when an admin revoked a person's consent
+  (`consent.revoked`);
+- `credential-change` with the `change_type` `delete`, when an admin removed a
+  person's passkey or authenticator app (`user.credential_removed`);
+- `session-revoked`, when an admin who acts for a person with an act-chain token
+  signed them out through the account API (`user.signed_out`).
+
+A change the person made still says `user`, and one a service account made
+through the admin API still names no `initiating_entity`. **Before the upgrade,** look at each
+receiver that reads `initiating_entity` of these events: one that acts only on
+`user` misses an admin's change afterwards. The stored events do not change, and
+an event recorded before the upgrade and sent after it has the new value
+([Common members](/reference/ssf-events/#common-members)).
+
+### `auth-server:keys:create` records each key and needs the owner's database user
+
+From 0.4.2, the command records each key it creates in the realm's events and in
+its admin audit log, and stores no key when it cannot
+([Adding a key](/operate/keys/#adding-a-key-auth-serverkeyscreate)). Where the
+roles have database users of their own, the signer's user may not write the audit
+log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
+owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
+deployment with one database user changes nothing.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

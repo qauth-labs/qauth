@@ -13,11 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
   waits for a place at delur.io any more. Only the state gallery still runs there.
+- **`auth-server:keys:create` records each key it creates** ([#1842], ADR-019
+  Decision 7): an `admin.change_applied` event per key and a row in the realm's
+  admin audit log, by the operating-system user, in the transaction that stores
+  the keys. It stores no key it cannot record, so where the roles have database
+  users of their own, run it as the tables' owner, not as the signer
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
   dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
   one issue of the advisories and yanked crates it finds.
+- **A release says what qauth.dev has to add, and its site job is green only
+  once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
+  summary the features that are new, gone or changed since the latest release,
+  and `RELEASING.md` gives the command for the same list before the tag.
+  `site-rebuild` waits up to 20 minutes for the site to name the new release,
+  and otherwise fails and says which one the site still shows.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -41,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **An SSF event names the admin who acted on a person's account** ([#1842],
+  ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
+  authenticator app, or signs a person out with an act-chain token, the event a
+  receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
+  that reads the member sees the changed value.
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -10723,6 +10740,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
@@ -10730,9 +10748,10 @@ It adds migrations 0068 and 0069.
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
-[#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
+[#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
+[#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
