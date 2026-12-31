@@ -160,6 +160,13 @@ export default async function (fastify: FastifyInstance) {
   // alone: the server's handler, which every OAuth endpoint shares, is not
   // changed (ADR-019 Decision 7).
   const errorHandler = authorizeErrorHandler(fastify);
+  // No answer of the endpoint is cached (#1847): a redirect carries the
+  // authorization code, an error for this browser, or the id of its
+  // interaction. Set before the request is read, so that no redirect is
+  // without it, those of the endpoint's error handler included.
+  const onRequest = async (_request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
+  };
 
   const handler = async (request: FastifyRequest, reply: FastifyReply) => {
     // OIDC Core §3.1.2.1: read the validated params from the body on POST and
@@ -681,6 +688,7 @@ export default async function (fastify: FastifyInstance) {
         querystring: authorizeQuerySchema,
       },
       config,
+      onRequest,
       errorHandler,
     },
     handler
@@ -701,6 +709,7 @@ export default async function (fastify: FastifyInstance) {
         body: authorizeQuerySchema,
       },
       config,
+      onRequest,
       errorHandler,
       // The authorize endpoint is unauthenticated and its body is a handful of
       // short form fields, all individually bounded by `authorizeQuerySchema`.
