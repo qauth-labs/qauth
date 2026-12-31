@@ -176,6 +176,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
+- **The account console tells two connected apps on one host apart** ([#1856],
+  ADR-019 Decision 6). An app known by the address of its published details was
+  shown with its host alone, unless the host was known as shared hosting, though
+  many people can publish on one host. A person who wanted to remove one of two
+  such apps could not see which was which. The list, the question before the
+  removal and the message after it now show the app's whole address as its App
+  ID, on a host of the realm's allowlist too. An app that an admin registered with
+  a verified domain still shows no App ID, unless the domain is on shared hosting.
+  The message after the removal of such an app now names its App ID too.
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
@@ -10899,6 +10908,7 @@ It adds migrations 0068 and 0069.
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1856]: https://github.com/qauth-labs/qauth/issues/1856
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
