@@ -1,5 +1,4 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
-import { redirect } from '@tanstack/react-router';
 
 import {
   failureOf,
@@ -8,14 +7,13 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
-  isSignedOut,
   loadConsoleView,
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { currentRequest } from './request-context';
 
@@ -266,7 +264,7 @@ async function optional<T>(
   try {
     return await read();
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throwIfSignedOut(error);
     if (!isRealmRefused(error)) logged(error, what);
     return null;
   }
@@ -440,7 +438,7 @@ async function membersOf(
           await admin.users.get({ path: { realmId, userId: member.userId } })
         ).data;
       } catch (error) {
-        if (isSignedOut(error)) throw error;
+        throwIfSignedOut(error);
         if (!isRealmRefused(error))
           logged(error, 'the console could not read a member');
       }
@@ -475,7 +473,7 @@ async function searchMembers(
         });
         member = access.data.groups.some((group) => group.id === groupId);
       } catch (error) {
-        if (isSignedOut(error)) throw error;
+        throwIfSignedOut(error);
         if (!isRealmRefused(error))
           logged(error, 'the console could not read an account’s groups');
       }

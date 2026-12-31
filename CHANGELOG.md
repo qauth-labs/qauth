@@ -155,6 +155,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
   that adds these headers to error answers itself now sends them twice, unless it
   replaces them.
+- **An admin whose session ended while a page of the admin console loaded is
+  sent to sign in, on every page** ([#1834]). The webhook, client, scope,
+  identity provider, user, group and realm sessions pages could say that the
+  admin API could not answer, with no way to sign in.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -11116,6 +11120,7 @@ It adds migrations 0068 and 0069.
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
 [#1031]: https://github.com/qauth-labs/qauth/issues/1031
+[#1834]: https://github.com/qauth-labs/qauth/issues/1834
 [#1044]: https://github.com/qauth-labs/qauth/issues/1044
 [#1051]: https://github.com/qauth-labs/qauth/issues/1051
 [#1052]: https://github.com/qauth-labs/qauth/issues/1052
