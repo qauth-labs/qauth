@@ -1,4 +1,5 @@
 import { EMAIL_ATTR_KEY } from '@qauth-labs/fastify-plugin-federation';
+import { isValidEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import { trustedAttributeOf } from './trusted-attributes';
@@ -22,6 +23,12 @@ import { trustedAttributeOf } from './trusted-attributes';
  * next source in the trust order answers. Revocation is NOT re-checked here,
  * because that would put a status-list fetch on every token grant; the
  * account's next wallet sign-in withdraws a revoked credential's rows.
+ *
+ * A verified address is asserted only when it passes `emailSchema`, the rule
+ * the check of an access token applies to its `email` (#1848). An upstream
+ * provider's address is stored as it was sent, and one outside the rule would
+ * make the server refuse its own token. BOTH claims are then omitted; no source
+ * of lower trust answers in its place.
  *
  * The pair is typed with `email_verified: true` as a literal: an email claim
  * is only ever asserted for a verified value, so email-present-plus-
@@ -81,5 +88,14 @@ export async function resolveEmailClaims(
   user: EmailClaimsSubject
 ): Promise<EmailClaims> {
   const email = await trustedAttributeOf(fastify, user, EMAIL_ATTR_KEY);
-  return email === undefined ? {} : { email, email_verified: true };
+  if (email === undefined) return {};
+  if (!isValidEmail(email)) {
+    // Never the address: it is personal data.
+    fastify.log.debug(
+      { userId: user.id },
+      'email claims left out: the verified address is not one a token may carry'
+    );
+    return {};
+  }
+  return { email, email_verified: true };
 }

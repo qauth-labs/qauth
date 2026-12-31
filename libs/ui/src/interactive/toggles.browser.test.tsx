@@ -31,10 +31,21 @@ describe.each([
     expect(onChange.mock.calls).toEqual([[true], [false]]);
   });
 
-  it('turns on from a click on its label', async () => {
-    await render(<Toggle>Notify me</Toggle>);
-    await userEvent.click(page.getByText('Notify me'));
+  it('turns on and off from a press anywhere on its label, once each', async () => {
+    const onChange = vi.fn();
+    const { container } = await render(
+      <Toggle onChange={onChange}>Notify me</Toggle>
+    );
+    const label = container.querySelector('label') as HTMLLabelElement;
+    // On the drawn box, then at the end of the words.
+    await userEvent.click(label, { position: { x: 4, y: 8 } });
     await expect.element(page.getByRole(role)).toBeChecked();
+    await expect.element(page.getByRole(role)).toHaveFocus();
+    await userEvent.click(label, {
+      position: { x: label.offsetWidth - 4, y: 8 },
+    });
+    await expect.element(page.getByRole(role)).not.toBeChecked();
+    expect(onChange.mock.calls).toEqual([[true], [false]]);
   });
 
   it('starts on from defaultChecked and follows checked', async () => {

@@ -104,14 +104,6 @@ nodes:
     { text: 'Last active', within: { role: listitem, hasText: This session } }
   sessionsPage: { role: main }
   sessionList: { css: '[data-session-list] > ul' } # each session of the list holds a list of its own
-  # The real checkbox is out of sight, where no pointer reaches it: a person presses its words, and so does the replay.
-  # What it turns on is read of the step after, which signs out the others alone.
-  keepBox:
-    {
-      text: Stay signed in on this browser,
-      within: { role: alertdialog },
-      skip: 'the words are pressed, and they do not say whether the hidden checkbox is checked',
-    }
   endButton: { role: button, name: End session, nth: 0 }
   endedStatus: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
   alreadyEndedStatus: { css: '[data-session-outcome]' } # the block that takes the focus holds the message
