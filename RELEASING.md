@@ -95,7 +95,9 @@ to protect and another trusted publisher to keep.
    release. Create a build hook for the site in its host's settings and store
    its URL as the Actions secret `SITE_BUILD_HOOK` of this repository. Without
    it, `site-rebuild` fails on each published release and the site keeps
-   showing the previous one.
+   showing the previous one. The site also has to serve the feed it was built
+   from at `https://qauth.dev/qauth-status.json`: `site-rebuild` reads there
+   which release the site shows, and fails while it cannot.
 5. **The image scan.** It is off until the repository variable
    `IMAGE_SCAN_ENABLED` is `true`. Until then a release skips its `scan` job and
    sets its tags without a scan, and the weekly and the manual run of
@@ -157,12 +159,26 @@ to protect and another trusted publisher to keep.
    Dependabot waits 7 days before it proposes a digest. Move an older one that
    has no pull request by hand, and look at Dependabot's log for the reason.
 
-2. Tag the merge commit and push the tag:
+2. List what is new for qauth.dev, on the commit you will tag:
+
+   ```sh
+   curl -fsSL --create-dirs -o tmp/latest.json \
+     https://github.com/qauth-labs/qauth/releases/latest/download/qauth-status.json
+   node scripts/site-status/export.mts X.Y.Z tmp/next.json
+   node scripts/site-status/compare.mts tmp/latest.json tmp/next.json
+   ```
+
+   It names each feature that is new, gone or changed since the latest release.
+   The site does not build while the feed holds a feature it has no text for, so
+   give the site its text for each listed feature first, and tag only then. The
+   run of `release-npm` puts the same list in its summary.
+
+3. Tag the merge commit and push the tag:
    ```sh
    git tag -s vX.Y.Z <merge commit>
    git push origin vX.Y.Z
    ```
-3. Two runs start. Approve both environments:
+4. Two runs start. Approve both environments:
    - `release-images`: each image is built, pushed by digest, signed and
      attested. The run summary lists the digests. Then, with no approval, the
      run verifies every digest with the commands of the
@@ -187,11 +203,11 @@ to protect and another trusted publisher to keep.
      the repository host refuses one over 125,000 characters: it names the
      version and the kind of release, links the section in `CHANGELOG.md` at
      the tag and the upgrade guide, and says how the packages are staged.
-4. Once the `tag` job of `release-images` is green, approve each staged package
+5. Once the `tag` job of `release-images` is green, approve each staged package
    on npmjs.com (the package's Staged Packages tab, or `npm stage approve <id>`
    with 2FA). Only now is it installable, and a published version cannot be
    taken back.
-5. Verify, then publish the draft release:
+6. Verify, then publish the draft release:
    - the `tag` job of `release-images` is green, and each image can be pulled
      without signing in to the registry (the visibility of a new package,
      above);
@@ -205,9 +221,13 @@ to protect and another trusted publisher to keep.
 
    Publishing a release `X.Y.Z` (not a release candidate) starts
    `site-rebuild`, which asks qauth.dev to rebuild from that release's
-   `qauth-status.json`.
+   `qauth-status.json` and waits until the site shows the release. It is green
+   only then. After 20 minutes it is red, and its error names the release the
+   site still shows, or says that the site does not say which one it shows.
+   Look at the site's latest build, add the text it misses, and run the job
+   again: it asks for a new build and waits again.
 
-6. After a release tag `vX.Y.Z` (not a release candidate), empty
+7. After a release tag `vX.Y.Z` (not a release candidate), empty
    `stable-surface/approved-breaks.json` in a pull request. The release is now
    the stable-surface baseline, so every approval it shipped matches no break and
    fails the check on every pull request until it is removed. Release candidates
@@ -216,7 +236,8 @@ to protect and another trusted publisher to keep.
 Every pull request runs the npm workflow as a dry run: it stamps the newest
 version `CHANGELOG.md` names into each SDK, packs, checks and installs it,
 builds and runs the `qauth` command, builds that version's release body, notes
-file and status feed, and publishes nothing.
+file and status feed, lists what that feed changes for qauth.dev, and publishes
+nothing.
 
 ## When the image scan stops a release
 
