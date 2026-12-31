@@ -946,6 +946,17 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const { email: taken } = await passwordAccount();
     const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
     const fresh = `renamed-${randomUUID().slice(0, 8)}@example.com`;
+    // A wallet linked under the address follows it (#1853).
+    await app().repositories.userCredentials.create({
+      userId,
+      realmId: realm.id,
+      providerType: 'wallet',
+      externalSub: old,
+      credentialData: WALLET_DATA,
+    });
+    const walletAt = async () =>
+      (await credentialRows(userId)).find((c) => c.provider_type === 'wallet')
+        ?.external_sub;
     sent.length = 0;
 
     const changed = await runApproved(realm.id, userId, securityAdmin, {
@@ -963,6 +974,7 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     );
     expect(password?.external_sub).toBe(fresh);
     expect(password?.credential_data['email_verified']).toBe(false);
+    expect(await walletAt()).toBe(fresh);
 
     expect(await eventsOf(realm.id, userId, [IDENTIFIER_CHANGED])).toEqual([
       {
@@ -998,6 +1010,7 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(
       (await credentialRows(userId)).find((c) => c.provider_type === 'password')
     ).toMatchObject({ external_sub: fresh });
+    expect(await walletAt()).toBe(fresh);
     expect(await eventsOf(realm.id, userId, [IDENTIFIER_CHANGED])).toHaveLength(
       1
     );
