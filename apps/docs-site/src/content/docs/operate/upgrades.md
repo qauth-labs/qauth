@@ -5185,6 +5185,27 @@ turns it off.
   It is kept as long as the realm's other admin events (`retention.adminEventDays`, 365 days unless
   set), so the event store grows with your admin activity.
 
+### The consent screen also marks new apps known by their URL
+
+From 0.4.2, a client of a Client ID Metadata Document (CIMD) that is new to the
+realm gets the notice "New app", which only a client that registered itself had
+before ([#1870](https://github.com/qauth-labs/qauth/issues/1870)). The notice is
+on the consent screen and, for an app the person allowed, in the account and
+admin consoles
+([What the consent screen shows for a CIMD client](/operate/docker/#what-the-consent-screen-shows-for-a-cimd-client)).
+So more consent screens have it after the upgrade, for `DYNAMIC_CLIENT_BADGE_DAYS`
+days (30 by default) after the realm first stored the client. The days before the
+upgrade count: a client stored longer ago than that is not marked.
+
+Nobody is asked again because of the notice. To have none, set
+`DYNAMIC_CLIENT_BADGE_DAYS=0`. That also ends the second question about a client
+that registered itself, as before.
+
+The notice now says that the service first saw the app a short while ago, and no
+longer that the app registered itself, which a CIMD client does not do. If you
+run sign-in or account pages of your own that show `newClient`, change their
+text in the same way. There is no migration.
+
 ### A linked wallet follows its account's address
 
 From 0.4.2, a change of the address an account signs in with, by the person or

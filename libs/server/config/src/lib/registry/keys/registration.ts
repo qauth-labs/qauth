@@ -24,7 +24,7 @@ export const REGISTRATION_KEYS = defineKeys([
     owner: 'client-registration',
     default: '30',
     since: '0.1.0',
-    docs: 'How many days after dynamic registration the consent screen marks a client as newly registered; `0` turns the mark off.',
+    docs: 'How many days the consent screen and the consoles mark a client as new to the realm: one that registered itself, from its registration, and one known by the URL of its metadata document, from when the realm first stored it; `0` turns the mark off.',
   },
   {
     name: 'MAX_CLIENTS_PER_DEVELOPER',

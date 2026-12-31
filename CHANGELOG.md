@@ -105,6 +105,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `RELEASING.md` gives the command for the same list before the tag.
   `site-rebuild` waits up to 20 minutes for the site to name the new release,
   and otherwise fails and says which one the site still shows.
+- **The consent screen also marks a new app that is known by its URL** ([#1870],
+  ADR-019 Decision 6). Only an app that registered itself was marked as new. A
+  client of a Client ID Metadata Document now is too, on the consent screen and in
+  the account and admin consoles, for `DYNAMIC_CLIENT_BADGE_DAYS` days (30 by
+  default) after the realm first stored it. Reading its document again does not
+  start the count again, and nobody is asked for consent again because of the
+  mark. An app that registered itself is still asked about again while it is
+  marked. The notice now says that the service first saw the app a short while
+  ago, which is true of both, and `newClient` in the Interaction API and the
+  account API means the same. **Upgrading:** more consent screens have the notice;
+  `0` turns it off. Pages of your own that show `newClient` should not say that
+  the app registered itself. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-consent-screen-also-marks-new-apps-known-by-their-url).
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -11096,6 +11109,7 @@ It adds migrations 0068 and 0069.
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1857]: https://github.com/qauth-labs/qauth/issues/1857
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837

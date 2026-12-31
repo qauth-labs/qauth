@@ -1275,8 +1275,9 @@ grant to the same client keeps its place, so a page never skips one).
 `client` says who the client is by the same display rules as the consent screen (ADR-019 Decision 6,
 #915): `kind`, then for a `cimd` or `admin_registered` client the `verifiedDomain` the server checked,
 then `declaredName`, the name the client gave itself with control and bidirectional characters
-removed and capped at 64 characters, and `newClient` for a recently self-registered client. Name a
-client by `client`, and show `declaredName` only labelled as declared, never in place of the
+removed and capped at 64 characters, and `newClient` for a client that is new to the realm: one that
+registered itself, or a `cimd` one the realm first stored, less than `DYNAMIC_CLIENT_BADGE_DAYS` days
+ago. Do not write that a new app registered itself: a `cimd` one did not. Name a client by `client`, and show `declaredName` only labelled as declared, never in place of the
 verified domain. A `cimd` client's `client_id` is the whole URL of its metadata document, which the
 consent screen shows on a host the realm's allowlist does not accept (#917): two apps on one host
 differ only there. `client_name` is the raw declared name, kept for existing callers.
