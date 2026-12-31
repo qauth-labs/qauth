@@ -1320,8 +1320,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       vi
         .spyOn(refreshTokens, 'revokeAllForUser')
         .mockImplementationOnce(async (...args) => {
-          await revoke(...args);
+          const revoked = await revoke(...args);
           swept();
+          return revoked;
         }),
       // The codes' sweep waits for the redemption's row lock, so it goes on
       // once the reset has started it.

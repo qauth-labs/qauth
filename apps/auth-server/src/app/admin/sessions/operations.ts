@@ -77,6 +77,7 @@ export const REALM_SESSION_OPERATION_DEFINITIONS: readonly AdminOperationDefinit
     {
       id: REALM_SESSION_OPERATION_IDS.revokeAll,
       class: 'security',
+      changes: 'realm',
       effects: ['bulk-revocation'],
       permissions: ['realms.sessions.security'],
       description:

@@ -148,6 +148,29 @@ describe('validateKeyAttestation — the clean path', () => {
     expect((await validate(attestation)).outcome).toBe('validated');
   });
 
+  it.each([false, true])(
+    'reads no extended key usage: a TLS certificate still signs (critical: %s)',
+    async (critical) => {
+      // The rule against TLS certificates is the status path's alone (#1860).
+      const tls = createTestCertificate({
+        subject: 'Attestation Signer With A TLS Purpose',
+        issuer: pki.root,
+        keyUsage: ['digitalSignature'],
+        extendedKeyUsage: ['1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.2'],
+        extendedKeyUsageCritical: critical,
+      });
+
+      const attestation = await issueKeyAttestation(pki, {
+        attestedKeys: [holderJwk],
+        keyStorage: ['iso_18045_high'],
+        signer: tls,
+        x5c: [tls.x5c],
+      });
+
+      expect((await validate(attestation)).outcome).toBe('validated');
+    }
+  );
+
   it('carries no attested level when the attestation states none', async () => {
     // Appendix D makes both level claims optional. An attestation without them
     // still proves the key was attested; it grades nothing, and a floor above

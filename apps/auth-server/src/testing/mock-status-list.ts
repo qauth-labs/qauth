@@ -1,9 +1,10 @@
 import { type KeyObject, sign as signBytes } from 'node:crypto';
-import { createServer, request as httpRequest } from 'node:http';
-import https from 'node:https';
-import { syncBuiltinESMExports } from 'node:module';
-import type { AddressInfo } from 'node:net';
-import { deflateSync } from 'node:zlib';
+import { deflateSync, gzipSync } from 'node:zlib';
+
+import type {
+  FixtureNetwork,
+  FixtureServer,
+} from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 
 import { createTestCertificate, type TestCertificate } from './x509-der';
 
@@ -119,6 +120,8 @@ function signCompactJws(
 export type MockStatusEndpointBehaviour =
   /** Serve the signed list with the right media type. */
   | { readonly kind: 'ok' }
+  /** The same, gzip-encoded, as draft-14 §8.2 recommends. */
+  | { readonly kind: 'gzip' }
   /** Answer with an HTTP status other than 200. */
   | { readonly kind: 'http-error'; readonly status: number }
   /** Serve the token with the WRONG `Content-Type` (a captive portal, say). */
@@ -155,7 +158,10 @@ export interface MockStatusList {
 
 /** What {@link createMockStatusList} may vary. */
 export interface CreateMockStatusListOptions {
-  /** Host serving the list. Must not be `localhost` or an IP literal. */
+  /**
+   * Host serving the list. Must not be `localhost` or an IP literal, and be
+   * under `egress.test` for {@link serveMockStatusLists} to serve it.
+   */
   readonly host?: string;
   /** Number of entries the published list holds. */
   readonly size?: number;
@@ -173,7 +179,7 @@ export interface CreateMockStatusListOptions {
 export function createMockStatusList(
   options: CreateMockStatusListOptions = {}
 ): MockStatusList {
-  const host = options.host ?? 'status.issuer.example';
+  const host = options.host ?? 'status.egress.test';
   const issuer = `https://${host}`;
   const uri = `${issuer}/lists/1`;
 
@@ -249,6 +255,14 @@ export function createMockStatusList(
             status: 200,
             headers: { 'content-type': 'text/html' },
           });
+        case 'gzip':
+          return new Response(gzipSync(token()), {
+            status: 200,
+            headers: {
+              'content-type': STATUS_LIST_MEDIA_TYPE,
+              'content-encoding': 'gzip',
+            },
+          });
         case 'ok':
         default:
           return new Response(token(), {
@@ -260,27 +274,34 @@ export function createMockStatusList(
   };
 }
 
+/** The address a mock status host resolves to unless a suite names another. */
+export const MOCK_STATUS_HOST_ADDRESS = '93.184.215.14';
+
 /**
- * Route `node:https`'s `request` — what QAuth's status transport dials with —
- * at a mock status endpoint, passing everything else through.
+ * Publish `lists` on a fixture network: every list's host resolves to `address`,
+ * where a local HTTPS server answers for it.
  *
- * The dial is intercepted rather than left to reach a listener by itself because
- * the SSRF allowlist refuses `localhost` and IP literals outright (and rightly:
- * they are every classic SSRF target), so a loopback server could not be reached
- * by a correctly-configured deployment at all. Intercepting it keeps the URI a
- * plausible public `https://` name while keeping the suite offline.
+ * The suite gives the network's `transport` to the production egress client, in
+ * place of its two network edges, as `egress-allowlist.integration.test.ts` does.
+ * So the address QAuth checks is the one this table says, and what reaches the
+ * endpoint went through every check a deployment makes. A loopback server alone
+ * could not be reached at all: the status list URI allowlist refuses `localhost`
+ * and IP literals, and the egress client refuses loopback.
  *
- * It lands on a real loopback listener, minus the TLS, rather than on a stubbed
- * response: QAuth then reads the answer off a socket, through the HTTP client it
- * ships with.
- *
- * @param lists - endpoints to serve.
- * @returns a restore function; call it in `afterEach`.
+ * @param net - the suite's network; closing it stops the server.
+ * @param lists - endpoints to serve. Their hosts must be under `egress.test`,
+ * the name the network's certificate covers.
+ * @param address - what their hosts resolve to.
+ * @returns the server, which counts the connections it accepted.
  */
-export async function installMockStatusEndpoints(
-  lists: readonly MockStatusList[]
-): Promise<() => Promise<void>> {
-  const server = createServer((req, res) => {
+export async function serveMockStatusLists(
+  net: FixtureNetwork,
+  lists: readonly MockStatusList[],
+  address: string = MOCK_STATUS_HOST_ADDRESS
+): Promise<FixtureServer> {
+  for (const list of lists) net.dns.set(new URL(list.uri).hostname, [address]);
+
+  return net.serve(address, (req, _body, res) => {
     void (async (): Promise<void> => {
       for (const list of lists) {
         const response = list.serve(`https://${req.headers.host}${req.url}`);
@@ -289,33 +310,7 @@ export async function installMockStatusEndpoints(
         res.end(Buffer.from(await response.arrayBuffer()));
         return;
       }
+      res.writeHead(404).end();
     })().catch(() => req.destroy());
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-
-  /** Replace the export for `require` and, once synced, for `import` alike. */
-  const setRequest = (request: typeof https.request): void => {
-    Object.assign(https, { request });
-    syncBuiltinESMExports();
-  };
-  const original = https.request;
-
-  setRequest(((...args: Parameters<typeof https.request>) => {
-    const [uri, options] = args;
-    if (typeof uri !== 'string' || !lists.some((list) => list.uri === uri)) {
-      return original(...args);
-    }
-    const { host, pathname } = new URL(uri);
-    return httpRequest(`http://127.0.0.1:${port}${pathname}`, {
-      ...options,
-      headers: { ...(options.headers as Record<string, string>), host },
-    });
-  }) as typeof https.request);
-
-  return async (): Promise<void> => {
-    setRequest(original);
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  };
 }

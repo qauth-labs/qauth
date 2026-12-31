@@ -59,6 +59,14 @@ import {
 } from '../plugins/admin-operations';
 import { intendedStatusCode } from '../plugins/error-handler';
 import {
+  type AdminChangeNotes,
+  changeEventSides,
+  OPERATIONS_WITHOUT_CHANGE_EVENT,
+  type RecordedAdminChange,
+  sidesDiffer,
+  writeChangeEvent,
+} from './applied-change';
+import {
   type CanonicalRequest,
   canonicalRequest,
   opHashOf,
@@ -84,7 +92,7 @@ import {
   issueAuthorizedOperation,
   retireAuthorizedOperation,
 } from './authorized-operation';
-import { runInAdminHandler } from './handler-scope';
+import { runInAdminHandler, wroteAdminEvent } from './handler-scope';
 import { adminRealmRouteProblem } from './route-placement';
 import { secretMemberSchemaProblem } from './secrets/secret-members';
 import { prepareIconUpload } from './upstream-providers/provider-icon';
@@ -137,8 +145,9 @@ import { prepareIconUpload } from './upstream-providers/provider-icon';
  *    call that finds it used meanwhile is refused there, and one that rolls
  *    back leaves it approved. A route's own preHandler hooks run before the
  *    handler, after stage 7, and refuse by throwing, never by answering.
- * 9. Audit append (#448): one row in the target realm's chain, in the
- *    handler's transaction, reads included.
+ * 9. The change's `admin.change_applied` event (#1841, {@link writeAppliedChange}),
+ *    then the audit append (#448): one row in the target realm's chain. Both
+ *    in the handler's transaction; reads have the row alone.
  * 10. Error mapping to problem+json: the listener's error handler.
  *
  * Beside them, two request ceilings, each refused before the realm is read,
@@ -199,8 +208,10 @@ export interface AdminPipelineState {
   authority?: AdminCaller;
   /** The handler's transaction, while the handler runs. */
   transaction?: AdminTransaction;
-  /** The change the handler recorded, for the `succeeded` row. */
-  change?: AdminChange;
+  /** The change the handler recorded, for its event and the `succeeded` row. */
+  change?: RecordedAdminChange;
+  /** Set once the handler said that the call changed nothing ({@link recordUnchanged}). */
+  unchanged?: true;
   /** The approval the approval gate let the call through on (#512). */
   approval?: GatedApproval;
   /** That approval as the call's transaction consumed it, for the `succeeded` row. */
@@ -569,30 +580,57 @@ function authorizedOperationOf(
   });
 }
 
-/**
- * Record the change the handler made, for its audit row: the resource's state
- * before and after, with the annotations that name its secret fields. The
- * audit log masks them before it stores the diff. One change per call.
- *
- * @throws {Error} outside the handler of an admin route, or when a change is
- *   already recorded
- */
-export function recordAdminChange(
-  request: FastifyRequest,
-  change: AdminChange
-): void {
+/** The state of the call whose handler runs, for what the handler records of it. */
+function recordingState(request: FastifyRequest): AdminPipelineState {
   const state = request.adminPipeline;
   if (state?.transaction === undefined) {
     throw new Error(
       'An admin change is recorded only inside the handler of an admin route'
     );
   }
+  return state;
+}
+
+/**
+ * Record the change the handler made, for its `admin.change_applied` event and
+ * its audit row: the resource's state before and after, with the annotations
+ * that name its secret fields. Both mask them before they store the diff. One
+ * change per call. Two sides that are the same change nothing: the row keeps
+ * them, and no event is written.
+ *
+ * @param request - the call
+ * @param targetId - the identifier of the changed thing, whose kind the
+ *   operation's definition names (`changes`)
+ * @param change - the thing before and after the change
+ * @param notes - what the sides do not show of it
+ * @throws {Error} outside the handler of an admin route, or when a change is
+ *   already recorded
+ */
+export function recordAdminChange(
+  request: FastifyRequest,
+  targetId: string,
+  change: AdminChange,
+  notes: AdminChangeNotes = {}
+): void {
+  const state = recordingState(request);
   if (state.change !== undefined) {
     throw new Error(
       'An admin call records one change: its audit row holds one diff'
     );
   }
-  state.change = change;
+  state.change = { ...notes, targetId, change };
+}
+
+/**
+ * Record that the call changed nothing: it asked for what already is, or
+ * names a thing the realm does not hold. It writes no event. A handler that
+ * also records a change to show in the audit row what was asked says with it
+ * that the difference between the sides is none of the realm's.
+ *
+ * @throws {Error} outside the handler of an admin route
+ */
+export function recordUnchanged(request: FastifyRequest): void {
+  recordingState(request).unchanged = true;
 }
 
 /**
@@ -1408,8 +1446,60 @@ function prepareAnswer(
 }
 
 /**
- * Stages 8 and 9: run `handler` inside one transaction, serialize its answer
- * and append the `succeeded` row in it once the handler returns. The handler
+ * Stage 9's first half: the `admin.change_applied` event of what the handler
+ * changed (ADR-020 §3, #1841), before the audit row, so every transaction
+ * takes the locks of the two chains in one order, and after every row the
+ * handler locked: a handler that writes an admin event itself writes it last
+ * for the same reason. None for a call that changed
+ * nothing, for one whose handler wrote an event of the category `admin` for
+ * the change itself, and for an operation that
+ * {@link OPERATIONS_WITHOUT_CHANGE_EVENT} lists.
+ *
+ * @throws {Error} when the handler of an operation that changes something
+ *   recorded neither a change nor that it made none, and when it recorded a
+ *   change of a kind its definition does not name: the call fails, and its
+ *   change rolls back, instead of leaving no event
+ */
+async function writeAppliedChange(
+  request: FastifyRequest,
+  registry: OperationRegistry,
+  caller: AdminCaller,
+  transaction: AdminTransaction,
+  state: AdminPipelineState
+): Promise<void> {
+  if (state.unchanged === true) return;
+  const { operationId } = requestClassification(request);
+  const kind = registry.get(operationId)?.changes;
+  const recorded = state.change;
+  const wroteOwn = wroteAdminEvent(transaction);
+  if (recorded === undefined) {
+    if (kind === undefined || wroteOwn) return;
+    throw new Error(
+      `${operationId} recorded neither what it changed (recordAdminChange) nor that it changed nothing (recordUnchanged)`
+    );
+  }
+  if (wroteOwn && recorded.ownEventsArePartial !== true) return;
+  if (kind === undefined) {
+    if (OPERATIONS_WITHOUT_CHANGE_EVENT.has(operationId)) return;
+    throw new Error(
+      `${operationId} recorded a change, and its definition does not name what it changes (changes)`
+    );
+  }
+  const sides = changeEventSides(recorded);
+  if (!sidesDiffer(sides)) return;
+  await writeChangeEvent(request, transaction, {
+    realm: caller.targetRealm.id,
+    actor: adminEventActor(caller),
+    operation: operationId,
+    target: { type: kind, id: recorded.targetId },
+    ...sides,
+  });
+}
+
+/**
+ * Stages 8 and 9: run `handler` inside one transaction, serialize its answer,
+ * then write the event of its change ({@link writeAppliedChange}) and append
+ * the `succeeded` row in it once the handler returns. The handler
  * answers by returning its body. While it runs, `reply.send()` and
  * `reply.hijack()` throw ({@link refuseAnswering}). A body its response
  * schema refuses fails the call before the commit, so the change rolls back
@@ -1511,9 +1601,16 @@ function inTransaction(
         }
         assertNothingAnswered(reply);
         const prepared = prepareAnswer(reply, result);
+        await writeAppliedChange(request, registry, caller, tx, state);
         await request.server.repositories.adminAuditLog.appendAdminAudit(
           tx,
-          auditEntry(request, registry, caller, 'succeeded', state.change)
+          auditEntry(
+            request,
+            registry,
+            caller,
+            'succeeded',
+            state.change?.change
+          )
         );
         return prepared;
       });

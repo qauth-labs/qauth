@@ -636,6 +636,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: WEBHOOK_OPERATION_IDS.create,
       class: 'security',
+      changes: 'webhook_subscription',
       effects: ['token-content'],
       permissions: ['webhooks.security'],
       description:
@@ -645,6 +646,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: WEBHOOK_OPERATION_IDS.update,
       class: 'security',
+      changes: 'webhook_subscription',
       effects: ['token-content'],
       permissions: ['webhooks.security'],
       description:
@@ -656,6 +658,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: WEBHOOK_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'webhook_subscription',
       effects: ['token-content'],
       permissions: ['webhooks.security'],
       description:
@@ -667,6 +670,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: WEBHOOK_OPERATION_IDS.rotateSecret,
       class: 'security',
+      changes: 'webhook_subscription',
       effects: ['token-content'],
       permissions: ['webhooks.security'],
       description:
@@ -676,6 +680,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: WEBHOOK_OPERATION_IDS.test,
       class: 'security',
+      changes: 'webhook_subscription',
       effects: ['token-content'],
       permissions: ['webhooks.security'],
       description:
@@ -693,6 +698,7 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: WEBHOOK_OPERATION_IDS.deliveriesRedeliver,
       class: 'security',
+      changes: 'webhook_subscription',
       effects: ['token-content'],
       permissions: ['webhooks.security'],
       description:

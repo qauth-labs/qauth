@@ -778,6 +778,23 @@ describe('emitAdminEvent', () => {
     ).rejects.toThrow(/does not hash as it was written/);
   });
 
+  // #1841: a change larger than one diff never fails the operation.
+  it('writes the event of a change too large for one diff, and says how many fields it leaves out', async () => {
+    const { db, queries } = createRecordingDb([], chainResponder());
+    const repo = createEventsRepository(db, { now: () => NOW });
+    const after = Object.fromEntries(
+      Array.from({ length: 1030 }, (_, index) => [`field${index}`, index])
+    );
+    await db.transaction((tx) =>
+      repo.emitAdminEvent(tx, { ...ADMIN_CHANGE, before: null, after })
+    );
+    const data = JSON.parse(
+      String(insertedColumns(insertOf(queries))['data'])
+    ) as { diff: unknown[]; omittedChanges: number };
+    expect(data.diff).toHaveLength(1024);
+    expect(data.omittedChanges).toBe(6);
+  });
+
   it('leaves an empty request out, so the stored row hashes as it was written', async () => {
     const { db, queries } = createRecordingDb([], chainResponder());
     const repo = createEventsRepository(db, { now: () => NOW });

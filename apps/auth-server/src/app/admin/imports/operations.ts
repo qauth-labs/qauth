@@ -339,6 +339,7 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: IMPORT_OPERATION_IDS.apply,
       class: 'security',
+      changes: 'realm',
       effects: changeEffects(),
       permissions: [
         ...PLAN_PERMISSIONS,

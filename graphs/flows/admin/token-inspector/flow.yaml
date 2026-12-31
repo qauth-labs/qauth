@@ -277,24 +277,24 @@ states:
       Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
       issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
       this very call.
-    source: apps/auth-server/src/app/admin/pipeline.ts:742
+    source: apps/auth-server/src/app/admin/pipeline.ts:780
     always:
       - guard: noToken
         target: invalid_token.no_token
         say: 'no token'
-        source: apps/auth-server/src/app/admin/pipeline.ts:752
+        source: apps/auth-server/src/app/admin/pipeline.ts:790
       - guard: tokenRefused
         target: invalid_token.refused
         say: 'the token is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:775
+        source: apps/auth-server/src/app/admin/pipeline.ts:813
       - guard: tokenExpired
         target: invalid_token.expired
         say: 'the token has expired'
-        source: apps/auth-server/src/app/admin/pipeline.ts:775
+        source: apps/auth-server/src/app/admin/pipeline.ts:813
       - guard: proofRefused
         target: invalid_dpop_proof.refused
         say: 'the proof is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:712
+        source: apps/auth-server/src/app/admin/pipeline.ts:750
       - target: resolvingAuthority
         say: 'the token and its proof are valid'
 
@@ -303,7 +303,7 @@ states:
     description: >-
       The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
       needs a grant of the operator realm's. Before the body is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:829
+    source: apps/auth-server/src/app/admin/pipeline.ts:867
     always:
       - guard: outsideGrants
         target: not_found.realm_outside_grants
@@ -322,11 +322,11 @@ states:
       - guard: bodyNotJson
         target: bad_request.not_json
         say: 'the body cannot be read as JSON, so the schema never sees it'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:308
+        source: apps/auth-server/src/app/plugins/error-handler.ts:324
       - guard: bodyMalformed
         target: validation_error.body
         say: 'the schema refuses the path or the body'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:124
+        source: apps/auth-server/src/app/plugins/error-handler.ts:127
       - target: authorizing
         say: 'the schema takes them'
 
@@ -335,16 +335,16 @@ states:
     description: >-
       tokens.inspect is a read with the permission clients.read, which a token uses only with qauth:admin:read: a token
       is what a client was issued.
-    source: apps/auth-server/src/app/admin/pipeline.ts:928
+    source: apps/auth-server/src/app/admin/pipeline.ts:966
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no scope would lift it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:950
+        source: apps/auth-server/src/app/admin/pipeline.ts:988
       - guard: scopeLacksRead
         target: insufficient_scope.no_read_scope
         say: 'only the token withholds it: the challenge names qauth:admin:read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:950
+        source: apps/auth-server/src/app/admin/pipeline.ts:988
       - target: countingInspections
         say: 'the caller holds it'
         source: apps/auth-server/src/app/admin/search/routes.ts:121
@@ -732,7 +732,7 @@ states:
   invalid_token.no_token:
     type: final
     title: Refuse a call that carries no token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:682
+    source: apps/auth-server/src/app/plugins/error-handler.ts:698
     response:
       status: 401
       headers:
@@ -746,7 +746,7 @@ states:
   invalid_token.refused:
     type: final
     title: Refuse a token the admin API does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:693
+    source: apps/auth-server/src/app/plugins/error-handler.ts:709
     response:
       status: 401
       headers:
@@ -762,7 +762,7 @@ states:
   invalid_token.expired:
     type: final
     title: Refuse an expired token
-    source: apps/auth-server/src/app/plugins/error-handler.ts:693
+    source: apps/auth-server/src/app/plugins/error-handler.ts:709
     response:
       status: 401
       headers:
@@ -778,7 +778,7 @@ states:
   invalid_dpop_proof.refused:
     type: final
     title: Refuse a call whose DPoP proof does not hold
-    source: apps/auth-server/src/app/plugins/error-handler.ts:709
+    source: apps/auth-server/src/app/plugins/error-handler.ts:725
     response:
       status: 401
       headers:
@@ -804,7 +804,7 @@ states:
   bad_request.not_json:
     type: final
     title: Refuse a body that is no JSON
-    source: apps/auth-server/src/app/plugins/error-handler.ts:308
+    source: apps/auth-server/src/app/plugins/error-handler.ts:324
     response:
       status: 400
       body:
@@ -816,7 +816,7 @@ states:
   validation_error.body:
     type: final
     title: Refuse a path or a body the schema does not take
-    source: apps/auth-server/src/app/plugins/error-handler.ts:124
+    source: apps/auth-server/src/app/plugins/error-handler.ts:127
     response:
       status: 400
       body:
@@ -828,7 +828,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse an admin whose role lacks clients.read
-    source: apps/auth-server/src/app/admin/pipeline.ts:950
+    source: apps/auth-server/src/app/admin/pipeline.ts:988
     response:
       status: 403
       body:
@@ -840,7 +840,7 @@ states:
   insufficient_scope.no_read_scope:
     type: final
     title: Refuse a token without qauth:admin:read, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:950
+    source: apps/auth-server/src/app/admin/pipeline.ts:988
     response:
       status: 403
       headers:
@@ -1110,7 +1110,7 @@ assertions:
   - id: no-inspection-without-a-valid-token
     never: "state == 'parsingToken' and token != 'valid'"
     say: 'Nothing is read before the admin token and its proof are checked'
-    source: apps/auth-server/src/app/admin/pipeline.ts:742
+    source: apps/auth-server/src/app/admin/pipeline.ts:780
   - id: only-clients-readers-inspect
     never: "state == 'parsingToken' and caller != 'inspector'"
     say: 'Only an admin with clients.read and qauth:admin:read, on a realm their grants cover, inspects a token'

@@ -584,13 +584,13 @@ export function createRefreshTokensRepository(
       userId: string,
       reason?: string,
       tx?: DbClient
-    ): Promise<void> {
+    ): Promise<number> {
       const now = Date.now();
 
-      const run = async (invoker: DbClient): Promise<void> => {
+      const run = async (invoker: DbClient): Promise<number> => {
         await lockUserTokens(invoker, 'revoke', userId);
 
-        await invoker
+        const revoked = await invoker
           .update(refreshTokens)
           .set({
             revoked: true,
@@ -604,7 +604,9 @@ export function createRefreshTokensRepository(
               eq(refreshTokens.userId, userId),
               eq(refreshTokens.revoked, false)
             )
-          );
+          )
+          .returning({ id: refreshTokens.id });
+        return revoked.length;
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));

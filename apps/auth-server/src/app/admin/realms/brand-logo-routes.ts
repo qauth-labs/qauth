@@ -404,7 +404,7 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
           operation: BRAND_LOGO_OPERATION_IDS.put,
         });
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, realmId, {
         change: {
           before: before === undefined ? null : { logo: auditedLogo(before) },
           after: { logo: auditedLogo(stored) },
@@ -443,7 +443,7 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
         adminTransaction(request)
       );
       if (deleted === undefined) throw new NotFoundError('Brand logo', scheme);
-      recordAdminChange(request, {
+      recordAdminChange(request, realmId, {
         change: { before: { logo: auditedLogo(deleted) }, after: null },
         annotations: {},
       } as AdminChange);

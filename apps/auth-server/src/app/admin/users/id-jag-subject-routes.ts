@@ -28,6 +28,7 @@ import {
   adminEventActor,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { lockedAccount } from './account-changes';
@@ -265,7 +266,7 @@ function answerLinkChange(
   after: ReadAccount,
   link: { readonly linked?: AuditedLink; readonly unlinked?: AuditedLink }
 ) {
-  recordAdminChange(request, {
+  recordAdminChange(request, before.state.userId, {
     change: {
       before: { ...auditedOf(before), idJagSubject: link.unlinked ?? null },
       after: { ...auditedOf(after), idJagSubject: link.linked ?? null },
@@ -343,6 +344,7 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         throw new AccountAdministrationConflictError('id_jag_subject_taken');
       }
       if (held !== undefined) {
+        recordUnchanged(request);
         reply
           .header('cache-control', 'no-store')
           .header('etag', accountEntityTag(before.state));
@@ -595,7 +597,7 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
           'the notice of a linked enterprise subject was not sent'
         );
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, realm.id, {
         change: {
           before: null,
           after: {
