@@ -4750,6 +4750,29 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
 
+### Another issuer's unknown post-quantum algorithms count
+
+An issuer can name, in `pqc_algs` on its classical key, the post-quantum
+algorithms that sign beside it. From 0.4.2, QAuth refuses a token of such an
+issuer without an ML-DSA signature when the list names any algorithm, also one
+that QAuth does not know, such as `["SLH-DSA-SHA2-256f"]`, and without the
+hash-based signature when a name is an SLH-DSA one
+([#1852](https://github.com/qauth-labs/qauth/issues/1852)). Until then it left
+unknown names out, and accepted the token on its classical signature. It holds
+for ID-JAG assertions and for the ID tokens of upstream providers. QAuth's own
+tokens and `@qauth-labs/resource-guard` do not change.
+
+**Before the upgrade,** look at the JWKS of each issuer in
+`ID_JAG_TRUSTED_ISSUERS` and of each upstream provider. You have nothing to do
+where no key has `pqc_algs`, a member of QAuth's own that other issuers rarely
+have, or where the lists name only `ML-DSA-65`, `ML-DSA-87` and
+`SLH-DSA-SHA2-128f`, the algorithms QAuth checks. Where a list names another
+one, a token passes after the upgrade only with a valid ML-DSA-65 or ML-DSA-87
+signature, and for an SLH-DSA name with a valid SLH-DSA-SHA2-128f one too. A
+token without them is refused, and people cannot sign in with that issuer. Ask it
+to sign with the algorithms QAuth checks, or to take the member off its key
+([QAuth as a verifier](/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)).
+
 ### Plugin configurations are checked further when you save or enable them
 
 _Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
@@ -5129,8 +5152,8 @@ keys first. The server is down from step 1 to step 4.
    to remove `KEK_PREVIOUS`, and exits `0`. Do not go on until it has: a run that
    was cut off is run again
    ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)),
-   and one that says the keys are wrapped under `6267b2b0f65b5cf4` already got no
-   new KEK.
+   and one that says that `6267b2b0f65b5cf4` is the published development KEK got
+   no new KEK.
    Where the roles have database users of their own, it needs the tables'
    owner's.
 
@@ -5184,6 +5207,44 @@ the move: rotate the purpose once more when it signs.
 In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
 Where there was one, rotate the purpose once more when it signs, and count from
 the key that was made after the move.
+
+### A resource that changes its algorithm ends its ML-DSA access tokens
+
+_Only for a realm with a resource that asks for ML-DSA access tokens
+(`accessTokenSigningAlg`)._
+
+From 0.4.2 on, QAuth accepts a plain ML-DSA access token at its own endpoints
+only when every audience of it is an approved resource that asks for exactly its
+algorithm ([#1850](https://github.com/qauth-labs/qauth/issues/1850),
+[Keys](/operate/keys/#keys-for-plain-ml-dsa-tokens)). Such a token has no
+classical signature, and until now QAuth took one for any audience, its own APIs
+included. QAuth issues these tokens by the same rule, so the upgrade itself needs
+no step, no migration and no setting.
+
+**What changes is a later change of the resource.** When you give it another
+algorithm or none, disable it or delete it, its earlier ML-DSA access tokens
+count as inactive at once: introspection answers `active: false`, and token
+exchange refuses them. Before, they stayed active until they expired. The same
+goes for a resource you changed less than one access-token lifetime before the
+upgrade. So, to change the algorithm of a resource in use:
+
+1. Have the resource server accept both algorithms, such as
+   `allowedAlgorithms: ['ML-DSA-65', 'ML-DSA-87']` of
+   `@qauth-labs/resource-guard`.
+2. Change the resource. One that introspects refuses the earlier tokens from
+   then on: its clients get new ones with their refresh token, or ask again.
+3. A resource server that verifies tokens against the JWKS itself accepts the
+   earlier ones until they expire. `/oauth/revoke` never reaches such a server,
+   before the change or after it: to end them there at once, take the earlier
+   algorithm out of what it accepts.
+
+After the change, `/oauth/revoke` answers `200` for an earlier token and revokes
+nothing. So one that has not expired is active again if the resource goes back to
+its algorithm, or is approved again. A token that must not come back is revoked
+before the change.
+
+During a rolling upgrade, a node of the previous release still takes a plain
+ML-DSA token for any audience.
 
 ### `auth-server:keys:create` records each key and needs the owner's database user
 

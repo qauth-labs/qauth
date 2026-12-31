@@ -30,6 +30,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { describeCommandError } from './app/helpers/command-error';
 import { runSeedProcess } from './app/helpers/seed-oauth-clients-command';
 
 // The repository's root in a checkout. The image holds no workspace, so no
@@ -53,7 +54,7 @@ runSeedProcess(
   },
   (error: unknown) => {
     process.stderr.write(
-      `seed-oauth-clients: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`
+      `seed-oauth-clients: ${describeCommandError(error)}\n`
     );
     process.exitCode = 1;
   }

@@ -6,6 +6,7 @@ import {
   JWTExpiredError,
   JWTInvalidError,
   PqcSignatureUnavailableError,
+  ResourceRegistrationsUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
@@ -1578,24 +1579,39 @@ describe('POST /oauth/introspect route', () => {
       );
     });
 
-    it('reports a token as inactive when the signature store cannot be read, and says why', async () => {
-      const { result, request, client } = await introspectRefused(
-        new PqcSignatureUnavailableError({ cause: new Error('ECONNREFUSED') })
-      );
-      // Fails closed: never an Ed25519-only `active: true`, never a 5xx.
-      expect(result).toEqual({ active: false });
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        request,
-        'urn:qauth:event:token.introspection_failed:v1-rc.0',
-        { error: 'invalid_token', reason: 'pqc_signature_unavailable' },
-        { realmId: 'realm-1', clientId: client.clientId, actor: 'client' }
-      );
-      // The response timing floor holds on this path too.
-      expect(ensureMinimumResponseTime).toHaveBeenCalledWith(
-        expect.any(Number),
-        MIN_RESPONSE_TIME_MS.INTROSPECT
-      );
-    });
+    it.each([
+      [
+        'the signature store',
+        new PqcSignatureUnavailableError({ cause: new Error('ECONNREFUSED') }),
+        'pqc_signature_unavailable',
+      ],
+      // A plain ML-DSA token, whose audiences must have asked for it (#1850).
+      [
+        'the registered resources',
+        new ResourceRegistrationsUnavailableError({
+          cause: new Error('ECONNREFUSED'),
+        }),
+        'resource_registrations_unavailable',
+      ],
+    ])(
+      'reports a token as inactive when %s cannot be read, and says why',
+      async (_store, outage, reason) => {
+        const { result, request, client } = await introspectRefused(outage);
+        // Fails closed: never `active: true` on one signature, never a 5xx.
+        expect(result).toEqual({ active: false });
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          request,
+          'urn:qauth:event:token.introspection_failed:v1-rc.0',
+          { error: 'invalid_token', reason },
+          { realmId: 'realm-1', clientId: client.clientId, actor: 'client' }
+        );
+        // The response timing floor holds on this path too.
+        expect(ensureMinimumResponseTime).toHaveBeenCalledWith(
+          expect.any(Number),
+          MIN_RESPONSE_TIME_MS.INTROSPECT
+        );
+      }
+    );
   });
 
   describe('token.introspected is recorded once per token and introspecting client', () => {

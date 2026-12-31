@@ -25,10 +25,14 @@ const TYPE = 'oidc_corp';
 const CLIENT_ID = 'qauth-client';
 const CLIENT_SECRET = 'a-client-secret-of-some-length';
 
-async function setup(postQuantum: FakeProviderOptions['postQuantum']) {
+async function setup(
+  postQuantum: FakeProviderOptions['postQuantum'],
+  pqcAlgs?: FakeProviderOptions['pqcAlgs']
+) {
   const provider = await createFakeProvider({
     issuer: ISSUER,
     ...(postQuantum === undefined ? {} : { postQuantum }),
+    ...(pqcAlgs === undefined ? {} : { pqcAlgs }),
   });
   const method = createUpstreamOidcMethod({
     type: TYPE,
@@ -132,6 +136,34 @@ describe('an upstream ID token whose provider requires a post-quantum signature 
 
     s.provider.tamper.pqcSignature = undefined;
     await expect(signIn(s)).resolves.toMatchObject({ kind: 'result' });
+  });
+
+  // #1852: the provider publishes no post-quantum key, and its list alone
+  // says that its tokens carry a post-quantum signature.
+  it('is refused without a signature when the provider names only an algorithm QAuth does not know, and the log says so', async () => {
+    const s = await setup(undefined, ['SLH-DSA-SHA2-256f']);
+
+    await expect(signIn(s)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'invalid_response',
+    });
+
+    expect(s.host.logLines).toContainEqual(
+      expect.objectContaining({
+        fields: {
+          authMethod: expect.objectContaining({
+            problem:
+              'id_token: the provider keeps no post-quantum signature for it (the issuer names a post-quantum algorithm that QAuth cannot check)',
+          }),
+        },
+      })
+    );
+  });
+
+  it('is accepted on its classical signature when the provider’s key is outside any set', async () => {
+    const s = await setup(undefined, []);
+    await expect(signIn(s)).resolves.toMatchObject({ kind: 'result' });
+    expect(referenceCalls(s.host)).toEqual([]);
   });
 
   it('checks a provider whose key set has no post-quantum key as before', async () => {
