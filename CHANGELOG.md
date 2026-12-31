@@ -10743,6 +10743,7 @@ It adds migrations 0068 and 0069.
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
@@ -11588,7 +11589,6 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
-[#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
 
