@@ -152,8 +152,9 @@ describe.each(WAYS)('a real input %s', (_, open) => {
       const shown = await open(<Toggle defaultChecked>Remember</Toggle>);
       const input = shown.getByRole(role).element() as HTMLInputElement;
       const label = labelOf(input);
-      expect(input.getBoundingClientRect()).toEqual(
-        label.getBoundingClientRect()
+      // As JSON: a DOMRect has no properties of its own, so any two are equal to `toEqual`.
+      expect(input.getBoundingClientRect().toJSON()).toEqual(
+        label.getBoundingClientRect().toJSON()
       );
       expect(uncovered(input)).toEqual([]);
       const style = getComputedStyle(input);
@@ -195,6 +196,21 @@ describe.each(WAYS)('a real input %s', (_, open) => {
       await userEvent.click(on, { force: true });
       await expect.element(off).not.toBeChecked();
       await expect.element(on).toBeChecked();
+    }
+  );
+
+  it.each(TOGGLES)(
+    '%s: leaves an input in the description as it is',
+    async (_name, Toggle) => {
+      const shown = await open(
+        <Toggle description={<input aria-label="Days" />}>Remember</Toggle>
+      );
+      const days = shown.getByRole('textbox', { name: 'Days' }).element();
+      const { position, opacity } = getComputedStyle(days);
+      expect({ position, opacity }).toEqual({
+        position: 'static',
+        opacity: '1',
+      });
     }
   );
 });

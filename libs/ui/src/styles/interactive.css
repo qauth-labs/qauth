@@ -18,10 +18,11 @@
 /*
  * A checkbox's and a switch's input lies over its whole label, unseen: a press anywhere on the
  * label, or one aimed at the input itself, lands on the input. The label is what it covers, and
- * keeps its `z-index` inside.
+ * keeps its `z-index` inside. The rules reach the control's own label alone: an input in the
+ * description, outside the label, would otherwise cover the page or the dialog around it.
  */
-[data-qauth-control='checkbox'] label,
-[data-qauth-control='switch'] label {
+[data-qauth-control='checkbox'] > label,
+[data-qauth-control='switch'] > label {
   position: relative;
   isolation: isolate;
 }
@@ -30,14 +31,14 @@
  * The wrapper React Aria puts around the input: one clipped pixel by its inline style. Without a
  * box, nothing of that style applies to it.
  */
-[data-qauth-control='checkbox'] label > :has(> input),
-[data-qauth-control='switch'] label > :has(> input) {
+[data-qauth-control='checkbox'] > label > :has(> input),
+[data-qauth-control='switch'] > label > :has(> input) {
   display: contents;
 }
 
 /* Above the drawn box and its moving parts: a switch's thumb is painted over a plain sibling. */
-[data-qauth-control='checkbox'] input,
-[data-qauth-control='switch'] input {
+[data-qauth-control='checkbox'] > label input,
+[data-qauth-control='switch'] > label input {
   position: absolute;
   z-index: 1;
   inset: 0;
