@@ -972,6 +972,7 @@ describe('the realm routes in the admin OpenAPI document (#517, #589)', () => {
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
+        tokenRefusalsByAddress: uncounted,
         callsBySubject: uncounted,
         routes: async (scope) => {
           await scope.register(realmRoutes);

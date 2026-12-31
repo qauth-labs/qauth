@@ -77,6 +77,7 @@ const roleModel = z.looseObject({
 
 /** `ClientRepresentation`. */
 export const clientModel = z.looseObject({
+  id: text(),
   clientId: z.string().min(1),
   name: text(),
   description: text(),

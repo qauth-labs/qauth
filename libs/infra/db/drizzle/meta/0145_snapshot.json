@@ -1,5 +1,5 @@
 {
-  "id": "1c710cf9-2ce4-4467-b87d-91af68cc4d27",
+  "id": "9ca01c1e-13fa-44d5-aa77-167ad0d43cc6",
   "prevId": "bf5ca937-d00c-49ad-a508-0a71b2fe82b9",
   "version": "7",
   "dialect": "postgresql",
@@ -1088,315 +1088,6 @@
         "admin_roles_permission_ids_strings": {
           "name": "admin_roles_permission_ids_strings",
           "value": "jsonb_typeof(\"admin_roles\".\"permission_ids\") = 'array' AND NOT jsonb_path_exists(\"admin_roles\".\"permission_ids\", '$[*] ? (@.type() != \"string\")')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.agent_token_ledger": {
-      "name": "agent_token_ledger",
-      "schema": "",
-      "columns": {
-        "jti": {
-          "name": "jti",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "tree_id": {
-          "name": "tree_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "node_id": {
-          "name": "node_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "parent_node_id": {
-          "name": "parent_node_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "parent_jti": {
-          "name": "parent_jti",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "agent_token_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "origin_jti": {
-          "name": "origin_jti",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "origin_client_id": {
-          "name": "origin_client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "session_ref": {
-          "name": "session_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "instance_jkt": {
-          "name": "instance_jkt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "scope": {
-          "name": "scope",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "aud": {
-          "name": "aud",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "authorization_details": {
-          "name": "authorization_details",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "spawn_receipt": {
-          "name": "spawn_receipt",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approval_receipt": {
-          "name": "approval_receipt",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "depth": {
-          "name": "depth",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_by": {
-          "name": "revoked_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoke_reason": {
-          "name": "revoke_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "idx_agent_token_ledger_tree_id": {
-          "name": "idx_agent_token_ledger_tree_id",
-          "columns": [
-            {
-              "expression": "tree_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_token_ledger_root_unique": {
-          "name": "idx_agent_token_ledger_root_unique",
-          "columns": [
-            {
-              "expression": "tree_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_token_ledger\".\"kind\" = 'root'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_token_ledger_parent_jti": {
-          "name": "idx_agent_token_ledger_parent_jti",
-          "columns": [
-            {
-              "expression": "parent_jti",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_token_ledger_owner": {
-          "name": "idx_agent_token_ledger_owner",
-          "columns": [
-            {
-              "expression": "realm_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "issued_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "first"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_token_ledger_tree_instance": {
-          "name": "idx_agent_token_ledger_tree_instance",
-          "columns": [
-            {
-              "expression": "tree_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "instance_jkt",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_agent_token_ledger_expires_at": {
-          "name": "idx_agent_token_ledger_expires_at",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agent_token_ledger_realm_id_realms_id_fk": {
-          "name": "agent_token_ledger_realm_id_realms_id_fk",
-          "tableFrom": "agent_token_ledger",
-          "tableTo": "realms",
-          "columnsFrom": ["realm_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "agent_token_ledger_parent_of_derived": {
-          "name": "agent_token_ledger_parent_of_derived",
-          "value": "\"agent_token_ledger\".\"kind\" NOT IN ('root', 'refresh') OR (\"agent_token_ledger\".\"parent_node_id\" IS NULL AND \"agent_token_ledger\".\"parent_jti\" IS NULL)"
-        },
-        "agent_token_ledger_origin_of_root": {
-          "name": "agent_token_ledger_origin_of_root",
-          "value": "(\"agent_token_ledger\".\"origin_jti\" IS NULL) = (\"agent_token_ledger\".\"origin_client_id\" IS NULL) AND (\"agent_token_ledger\".\"origin_jti\" IS NULL OR \"agent_token_ledger\".\"kind\" = 'root')"
-        },
-        "agent_token_ledger_session_ref_of_root": {
-          "name": "agent_token_ledger_session_ref_of_root",
-          "value": "\"agent_token_ledger\".\"session_ref\" IS NULL OR (\"agent_token_ledger\".\"kind\" = 'root' AND \"agent_token_ledger\".\"session_ref\" ~ '^[ -~]{1,128}$')"
-        },
-        "agent_token_ledger_instance_jkt_format": {
-          "name": "agent_token_ledger_instance_jkt_format",
-          "value": "\"agent_token_ledger\".\"instance_jkt\" IS NULL OR \"agent_token_ledger\".\"instance_jkt\" ~ '^[A-Za-z0-9_-]{43}$'"
-        },
-        "agent_token_ledger_scope_and_aud_are_lists": {
-          "name": "agent_token_ledger_scope_and_aud_are_lists",
-          "value": "(jsonb_typeof(\"agent_token_ledger\".\"scope\") = 'array' AND NOT jsonb_path_exists(\"agent_token_ledger\".\"scope\", 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(\"agent_token_ledger\".\"aud\") = 'array' AND NOT jsonb_path_exists(\"agent_token_ledger\".\"aud\", 'strict $[*] ? (@.type() != \"string\")'))"
-        },
-        "agent_token_ledger_depth_not_negative": {
-          "name": "agent_token_ledger_depth_not_negative",
-          "value": "\"agent_token_ledger\".\"depth\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -2835,6 +2526,22 @@
       },
       "policies": {},
       "checkConstraints": {
+        "oauth_clients_redirect_uris_is_array": {
+          "name": "oauth_clients_redirect_uris_is_array",
+          "value": "jsonb_typeof(\"oauth_clients\".\"redirect_uris\") = 'array'"
+        },
+        "oauth_clients_scopes_is_array": {
+          "name": "oauth_clients_scopes_is_array",
+          "value": "jsonb_typeof(\"oauth_clients\".\"scopes\") = 'array'"
+        },
+        "oauth_clients_grant_types_is_array": {
+          "name": "oauth_clients_grant_types_is_array",
+          "value": "jsonb_typeof(\"oauth_clients\".\"grant_types\") = 'array'"
+        },
+        "oauth_clients_response_types_is_array": {
+          "name": "oauth_clients_response_types_is_array",
+          "value": "jsonb_typeof(\"oauth_clients\".\"response_types\") = 'array'"
+        },
         "oauth_clients_audience_is_array": {
           "name": "oauth_clients_audience_is_array",
           "value": "\"oauth_clients\".\"audience\" IS NULL OR jsonb_typeof(\"oauth_clients\".\"audience\") = 'array'"
@@ -8884,18 +8591,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tree_id": {
-          "name": "tree_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "granted_aud": {
-          "name": "granted_aud",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "authorization_code_id": {
           "name": "authorization_code_id",
           "type": "uuid",
@@ -9036,22 +8731,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "idx_refresh_tokens_tree_id": {
-          "name": "idx_refresh_tokens_tree_id",
-          "columns": [
-            {
-              "expression": "tree_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"refresh_tokens\".\"tree_id\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -9108,10 +8787,6 @@
         "refresh_tokens_upstream_valid": {
           "name": "refresh_tokens_upstream_valid",
           "value": "\"refresh_tokens\".\"upstream\" IS NULL OR (\"refresh_tokens\".\"auth_time\" IS NOT NULL AND \"refresh_tokens\".\"upstream\" ~ '^[a-z][a-z0-9_]{0,62}$')"
-        },
-        "refresh_tokens_tree_granted_aud_paired": {
-          "name": "refresh_tokens_tree_granted_aud_paired",
-          "value": "(\"refresh_tokens\".\"tree_id\" IS NULL) = (\"refresh_tokens\".\"granted_aud\" IS NULL) AND (\"refresh_tokens\".\"granted_aud\" IS NULL OR (jsonb_typeof(\"refresh_tokens\".\"granted_aud\") = 'array' AND NOT jsonb_path_exists(\"refresh_tokens\".\"granted_aud\", 'strict $[*] ? (@.type() != \"string\")')))"
         }
       },
       "isRLSEnabled": false
@@ -10490,11 +10165,6 @@
       "name": "agent_mode",
       "schema": "public",
       "values": ["readonly", "admin", "exec"]
-    },
-    "public.agent_token_kind": {
-      "name": "agent_token_kind",
-      "schema": "public",
-      "values": ["root", "refresh", "spawn", "narrow", "id-jag", "elevation"]
     },
     "public.audit_event_type": {
       "name": "audit_event_type",

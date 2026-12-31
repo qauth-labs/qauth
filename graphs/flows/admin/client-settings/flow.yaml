@@ -171,7 +171,7 @@ context:
     initial: false
     say:
       'false': 'the console answered the last save'
-      'true': 'it never answered it, and the review says nothing of it'
+      'true': 'it never answered it: the change may have run or not, and the review says so'
   saveClass:
     values: [write, security]
     initial: any
@@ -221,9 +221,8 @@ failures:
     unanswered: [network, timeout]
   saving:
     from: stepUpFunction
-    refused:
-      [forbidden, not_found, bad_request, conflict, server_error, bad_response]
-    unanswered: [network, timeout]
+    refused: [forbidden, not_found, bad_request, conflict, server_error]
+    unanswered: [network, timeout, admin_api_unavailable, bad_response]
     moved: [precondition_failed]
   steppingUp:
     from: stepUpFunction
@@ -239,10 +238,10 @@ failures:
         bad_request,
         conflict,
         server_error,
-        bad_response,
         insufficient_user_authentication,
         session_ended,
       ]
+    unanswered: [network, timeout, admin_api_unavailable, bad_response]
     moved: [precondition_failed]
 
 # The main story: an admin renames a client, reviews the admin API's preview, and saves the write at once.
@@ -402,17 +401,17 @@ states:
       Review the change, over the facts: that it is the admin API's preview of the change, each field before and
       after; then the diff, each changed field by its label, marked tightening or loosening and as a security change
       or a write. The forms are disabled while the review is open, and the review takes the focus.
-    source: apps/admin-console/src/components/client-review.tsx:61
+    source: apps/admin-console/src/components/client-review.tsx:70
     on:
       SAVE:
         target: choosingSave
         effect: [save]
         say: 'the admin presses Save changes'
-        source: apps/admin-console/src/components/administration.tsx:173
+        source: apps/admin-console/src/components/administration.tsx:187
       CANCEL:
         target: clientShown
         say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps the draft'
-        source: apps/admin-console/src/components/client-review.tsx:65
+        source: apps/admin-console/src/components/client-review.tsx:74
 
   choosingSave:
     title: Decide whether the save needs the step-up
@@ -432,7 +431,7 @@ states:
     description: >-
       clients.update with the merge patch the preview read and If-Match naming the ETag it read, a write the admin
       API runs at once. Save shows it is busy, and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:153
+    source: apps/admin-console/src/components/administration.tsx:163
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -442,12 +441,12 @@ states:
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, with its code'
-        source: apps/admin-console/src/components/administration.tsx:179
+        source: apps/admin-console/src/components/administration.tsx:193
       FAIL.unanswered:
         target: notMade
         effect: [loseSave]
-        say: 'the console stops answering: the change may have run or not, and the review says nothing of it'
-        source: apps/admin-console/src/components/step-up.tsx:181
+        say: 'the console stops answering: the change may have run or not, and the review says so'
+        source: apps/admin-console/src/components/administration.tsx:196
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -460,7 +459,7 @@ states:
       The page's security operation posts clients.update, with the merge patch the preview read and If-Match naming
       its ETag, to the console's step-up function, which files its approval; the admin approves it with a passkey on
       the approval page, a second admin too where the realm's two-admin rule names it, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:153
+    source: apps/admin-console/src/components/administration.tsx:163
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -472,7 +471,12 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:179
+        source: apps/admin-console/src/components/administration.tsx:193
+      FAIL.unanswered:
+        target: notMade
+        effect: [loseSave]
+        say: 'the console stops answering: the change may have run or not, and the review says so, once its dialog is closed too'
+        source: apps/admin-console/src/components/administration.tsx:196
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -480,27 +484,27 @@ states:
         source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:229
 
   notMade:
-    title: Say the change was not made
+    title: Say the change was not made, or may not have been
     description: >-
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
       a link to sign in again, or the session that ended. Nothing changed, and the diff stays. After a 412, the page
-      also says the client changed since it loaded. Where the console stopped answering a write, the change may have run
-      or not: Save is on again, and nothing says why.
-    source: apps/admin-console/src/components/administration.tsx:179
+      also says the client changed since it loaded. Where the console stopped answering, the page says that the change
+      may have run or not, and to reload the page.
+    source: apps/admin-console/src/components/administration.tsx:193
     on:
       SAVE:
         target: choosingSave
         effect: [save]
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:173
+        source: apps/admin-console/src/components/administration.tsx:187
       CANCEL:
         - guard: wasMoved
           target: clientMoved
           say: 'the admin presses Back to editing after a 412: the review closes, and the forms stay disabled'
-          source: apps/admin-console/src/components/client-review.tsx:65
+          source: apps/admin-console/src/components/client-review.tsx:74
         - target: clientShown
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/components/client-review.tsx:65
+          source: apps/admin-console/src/components/client-review.tsx:74
       RELOAD:
         target: clientShown
         guard: wasMoved

@@ -1659,7 +1659,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
     it('bounds how many issues it returns and logs, however many there are', async () => {
       // The schemas bound how many issues a request can produce (`boundedArray`
-      // in schemas/common.ts). This is the backstop for a schema that misses it:
+      // of @qauth-labs/shared-validation). This is the backstop for a schema that misses it:
       // one entry per issue is ~190 bytes of answer, and the error object holds
       // every issue three times over (`validation`, the joined `message`, and
       // `stack`, which starts with that message), ~750 bytes of log each.

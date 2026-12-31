@@ -5,11 +5,13 @@ import {
   consentTextFor,
   developerResourceIndicatorProblem,
   isQauthOwnScope,
+  PROTECTED_RESOURCE_LIMITS,
   PROTECTED_RESOURCE_STATUSES,
   protectedResourceClientsSchema,
   protectedResourceIndicatorProblem,
   protectedResourceNameSchema,
   protectedResourceScopesSchema,
+  protectedResourceScopeTextSchema,
   protectedResourceStatusSchema,
 } from './protected-resource';
 
@@ -113,6 +115,80 @@ describe('protected resource rules (#1087)', () => {
     ).toBe(false);
     expect(
       protectedResourceClientsSchema.safeParse('every_client').success
+    ).toBe(false);
+  });
+
+  /** `count` locales, English first, each a tag of its own. */
+  const locales = (count: number, text: string) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, index) => [
+        index === 0 ? 'en' : `en-x${index}`,
+        text,
+      ])
+    );
+
+  it('counts the locales, the scopes and the clients before it reads one (#1867)', () => {
+    // Every member is wrong too: read one by one, each would be an issue.
+    const text = protectedResourceScopeTextSchema.safeParse(
+      locales(16_000, '')
+    );
+    expect(text.error?.issues).toMatchObject([
+      {
+        path: [],
+        message: "a scope's consent text is given in at most 16 locales",
+      },
+    ]);
+
+    const scopes = protectedResourceScopesSchema.safeParse(
+      Array.from({ length: 16_000 }, () => ({}))
+    );
+    expect(scopes.error?.issues).toMatchObject([
+      { code: 'too_big', maximum: PROTECTED_RESOURCE_LIMITS.scopes, path: [] },
+    ]);
+
+    const clients = protectedResourceClientsSchema.safeParse(
+      Array.from({ length: 16_000 }, () => '')
+    );
+    expect(clients.error?.issues).toMatchObject([
+      {
+        code: 'invalid_union',
+        errors: [
+          [{ code: 'invalid_value' }],
+          [{ code: 'too_big', maximum: PROTECTED_RESOURCE_LIMITS.clients }],
+        ],
+      },
+    ]);
+  });
+
+  it('takes the most locales, scopes and clients it allows, and not one more', () => {
+    const { locales: most, scopes, clients } = PROTECTED_RESOURCE_LIMITS;
+    expect(
+      protectedResourceScopeTextSchema.safeParse(locales(most, 'Read')).success
+    ).toBe(true);
+    expect(
+      protectedResourceScopeTextSchema.safeParse(locales(most + 1, 'Read'))
+        .success
+    ).toBe(false);
+
+    const scopeList = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        scope: `files:${index}`,
+        text: locales(most, 'Read'),
+      }));
+    expect(
+      protectedResourceScopesSchema.safeParse(scopeList(scopes)).success
+    ).toBe(true);
+    expect(
+      protectedResourceScopesSchema.safeParse(scopeList(scopes + 1)).success
+    ).toBe(false);
+
+    const clientList = (count: number) =>
+      Array.from({ length: count }, (_, index) => `client-${index}`);
+    expect(
+      protectedResourceClientsSchema.safeParse(clientList(clients)).success
+    ).toBe(true);
+    expect(
+      protectedResourceClientsSchema.safeParse(clientList(clients + 1)).success
     ).toBe(false);
   });
 

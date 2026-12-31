@@ -179,7 +179,8 @@ All of `/clients` sits under the `_authed` layout.
   authenticates with one (never a `private_key_jwt` client's), and a snippet for what was built
   (`snippetsForApp`, `libs/ui/src/sdk-snippets/index.ts`). An MCP server is registered as a
   resource server, not as a client: the wizard says so and links to the resource server
-  registration (below).
+  registration (below). When a create gets no answer, the client may have been made or not: the
+  wizard and the full form say so, link to the client list and offer no second create.
   `?type=<answer>` opens the wizard at an answer's details, and `?form=advanced` keeps the full
   form, which shows the one-time secret reveal (below) before routing to the new client's detail
   page.
@@ -276,8 +277,8 @@ pair has a portal of its own, since the two share no users.
 ### The one-time secret reveal and the Credentials section
 
 A confidential client's secret is shown exactly once — at creation
-(`libs/ui/src/client-wizard/add-app-wizard.tsx:975`, the wizard's last step, or
-`apps/developer-portal/src/routes/_authed/clients.new.tsx:159`, the full form's `SecretReveal`) or
+(`libs/ui/src/client-wizard/add-app-wizard.tsx:1010`, the wizard's last step, or
+`apps/developer-portal/src/routes/_authed/clients.new.tsx:229`, the full form's `SecretReveal`) or
 when a secret is added in the client's Credentials section
 (`apps/developer-portal/src/components/client-secrets-section.tsx:302`) — through the shared
 `SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its

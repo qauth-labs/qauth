@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { boundedArray, boundedRecord } from './bounded';
 import { isLoopbackHost } from './redirect-target';
 import { isReservedAudience } from './reserved-audiences';
 import { isReservedQauthScope } from './reserved-scopes';
@@ -133,9 +134,12 @@ export const protectedResourceIndicatorSchema = z
       ctx.addIssue({ code: 'custom', message: `resource ${problem}` });
   });
 
-/** One scope's consent text by locale: at least English, each one a display value. */
-export const protectedResourceScopeTextSchema = z
-  .record(
+/**
+ * One scope's consent text by locale: at least English, each one a display
+ * value. The locales are counted before any text is read ({@link boundedRecord}).
+ */
+export const protectedResourceScopeTextSchema = boundedRecord(
+  z.record(
     z
       .string()
       .max(LOCALE_TAG_MAX_LENGTH)
@@ -151,16 +155,12 @@ export const protectedResourceScopeTextSchema = z
         CONSENT_TEXT,
         'a consent text holds no < or >, no control or invisible character, and no space at its start or end'
       )
-  )
-  .refine((text) => Object.hasOwn(text, PROTECTED_RESOURCE_FALLBACK_LOCALE), {
-    message: `a scope's consent text is given in English (${PROTECTED_RESOURCE_FALLBACK_LOCALE}) at least: it is shown when no other locale matches`,
-  })
-  .refine(
-    (text) => Object.keys(text).length <= PROTECTED_RESOURCE_LIMITS.locales,
-    {
-      message: `a scope's consent text is given in at most ${PROTECTED_RESOURCE_LIMITS.locales} locales`,
-    }
-  );
+  ),
+  PROTECTED_RESOURCE_LIMITS.locales,
+  `a scope's consent text is given in at most ${PROTECTED_RESOURCE_LIMITS.locales} locales`
+).refine((text) => Object.hasOwn(text, PROTECTED_RESOURCE_FALLBACK_LOCALE), {
+  message: `a scope's consent text is given in English (${PROTECTED_RESOURCE_FALLBACK_LOCALE}) at least: it is shown when no other locale matches`,
+});
 
 /** One scope a protected resource defines. */
 export const protectedResourceScopeSchema = z.strictObject({
@@ -180,24 +180,28 @@ export const protectedResourceScopeSchema = z.strictObject({
   sensitive: z.boolean().optional(),
 });
 
-/** The scopes a protected resource defines: one entry per scope value. */
-export const protectedResourceScopesSchema = z
-  .array(protectedResourceScopeSchema)
-  .min(1, { message: 'a protected resource defines one scope at least' })
-  .max(PROTECTED_RESOURCE_LIMITS.scopes)
-  .superRefine((entries, ctx) => {
-    const seen = new Set<string>();
-    entries.forEach((entry, index) => {
-      if (seen.has(entry.scope)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `"${entry.scope}" is listed twice`,
-          path: [index, 'scope'],
-        });
-      }
-      seen.add(entry.scope);
-    });
+/**
+ * The scopes a protected resource defines: one entry per scope value, counted
+ * before any entry is read ({@link boundedArray}).
+ */
+export const protectedResourceScopesSchema = boundedArray(
+  z
+    .array(protectedResourceScopeSchema)
+    .min(1, { message: 'a protected resource defines one scope at least' }),
+  PROTECTED_RESOURCE_LIMITS.scopes
+).superRefine((entries, ctx) => {
+  const seen = new Set<string>();
+  entries.forEach((entry, index) => {
+    if (seen.has(entry.scope)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `"${entry.scope}" is listed twice`,
+        path: [index, 'scope'],
+      });
+    }
+    seen.add(entry.scope);
   });
+});
 
 /**
  * Who may ask for a protected resource's scopes: `any_client`, every client
@@ -206,15 +210,17 @@ export const protectedResourceScopesSchema = z
  */
 export const protectedResourceClientsSchema = z.union([
   z.literal(ANY_CLIENT),
-  z
-    .array(z.string().min(1).max(PROTECTED_RESOURCE_LIMITS.clientIdMaxLength))
-    .min(1, {
-      message: `list one client at least, or "${ANY_CLIENT}": a resource open to no client grants nothing`,
-    })
-    .max(PROTECTED_RESOURCE_LIMITS.clients)
-    .refine((ids) => new Set(ids).size === ids.length, {
-      message: 'a client is listed twice',
-    }),
+  boundedArray(
+    z
+      .array(z.string().min(1).max(PROTECTED_RESOURCE_LIMITS.clientIdMaxLength))
+      .min(1, {
+        message: `list one client at least, or "${ANY_CLIENT}": a resource open to no client grants nothing`,
+      })
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: 'a client is listed twice',
+      }),
+    PROTECTED_RESOURCE_LIMITS.clients
+  ),
 ]);
 
 /**

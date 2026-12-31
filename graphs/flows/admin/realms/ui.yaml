@@ -296,7 +296,7 @@ nodes:
     role: heading
     text: { key: Realms.reviewHeading }
     in: [reviewing, creatingRealm, notCreated]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
@@ -349,7 +349,7 @@ nodes:
           ],
       }
     in: [notCreated]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
   # The outcome, on the new realm's page: a success alert that takes the focus.
   createdNotice:

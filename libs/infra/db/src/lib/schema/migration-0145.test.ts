@@ -1,20 +1,16 @@
 /**
- * Migration 0145 (#1672) adds the agent token ledger and the two tree columns
- * of a refresh token. Expand only: the previous release goes on writing
- * refresh tokens without naming the columns. How the database holds them is
- * proved by `migration-0145.integration.test.ts` and
- * `repositories/agent-token-ledger.integration.test.ts`.
+ * Migration 0145 holds the four older list columns of `oauth_clients` to a
+ * JSON list (#1865): it looks for a row that breaks the rule first, then adds
+ * one CHECK per column. What it does to a database is held by
+ * `migration-0145.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import { agentTokenLedger } from './agent-token-ledger';
-
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0145_agent_token_ledger';
+const MIGRATION_TAG = '0145_client_list_columns_are_lists';
 const MIGRATION_IDX = 145;
 
 const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
@@ -32,12 +28,10 @@ const statements = readFileSync(
       .split('\n')
       .filter((line) => !line.trim().startsWith('--'))
       .join('\n')
-      .replace(/\s+/g, ' ')
       .trim()
-  )
-  .filter((statement) => statement !== '');
+  );
 
-describe('migration 0145 (the agent token ledger and a refresh family’s tree)', () => {
+describe('migration 0145 (the client list columns hold lists)', () => {
   it('is in the journal at its number', () => {
     expect(journal.entries[MIGRATION_IDX]).toMatchObject({
       idx: MIGRATION_IDX,
@@ -45,32 +39,15 @@ describe('migration 0145 (the agent token ledger and a refresh family’s tree)'
     });
   });
 
-  it('changes no existing table but refresh_tokens, which gains two nullable columns, a CHECK no scan validates and a partial index, last', () => {
-    const onLedger = statements.slice(0, -4);
-    expect(onLedger[0]).toMatch(/^CREATE TYPE "public"\."agent_token_kind" /);
-    expect(onLedger[1]).toMatch(/^CREATE TABLE "agent_token_ledger" \(/);
-    for (const statement of onLedger.slice(2)) {
-      expect(statement).toMatch(
-        /^(ALTER TABLE "agent_token_ledger" ADD CONSTRAINT|CREATE (UNIQUE )?INDEX "\w+" ON "agent_token_ledger") /
-      );
-    }
-    expect(statements.slice(-4)).toEqual([
-      'ALTER TABLE "refresh_tokens" ADD COLUMN "tree_id" uuid;',
-      'ALTER TABLE "refresh_tokens" ADD COLUMN "granted_aud" jsonb;',
-      expect.stringMatching(
-        /^ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_tree_granted_aud_paired" CHECK .* NOT VALID;$/
-      ),
-      'CREATE INDEX "idx_refresh_tokens_tree_id" ON "refresh_tokens" USING btree ("tree_id") WHERE "refresh_tokens"."tree_id" IS NOT NULL;',
-    ]);
-  });
-
-  it('ties a row to its realm alone, so it outlives the account and the client', () => {
-    const { foreignKeys } = getTableConfig(agentTokenLedger);
-    expect(
-      foreignKeys.map((key) => [
-        key.reference().columns.map((column) => column.name),
-        key.onDelete,
-      ])
-    ).toEqual([[['realm_id'], 'cascade']]);
+  it('looks for a broken row, then adds the four checks, validated, and writes no row', () => {
+    const [look, ...checks] = statements;
+    expect(look).toMatch(/^DO \$\$[\s\S]*RAISE EXCEPTION 'migration 0145: /);
+    expect(look).not.toMatch(/^\s*(UPDATE|DELETE|INSERT|ALTER)\b/m);
+    expect(checks).toEqual(
+      ['redirect_uris', 'scopes', 'grant_types', 'response_types'].map(
+        (column) =>
+          `ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_${column}_is_array" CHECK (jsonb_typeof("oauth_clients"."${column}") = 'array');`
+      )
+    );
   });
 });

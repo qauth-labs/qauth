@@ -793,12 +793,9 @@ nx run infra-db:db:drop
 
 ### Seeding
 
-Two seeders run from here. Both require `DATABASE_URL` in the environment (or in the repo-root `.env`, read when it exists; a variable the environment sets wins). The dev fixture generator lives under `src/scripts/`; the OAuth-client provisioner is the auth server's `src/seed-oauth-clients.ts` (#533), which this library's `db:seed-oauth-clients` target runs.
+`db:seed-oauth-clients` seeds a realm's clients. It requires `DATABASE_URL` in the environment (or in the repo-root `.env`, read when it exists; a variable the environment sets wins). It is the auth server's `src/seed-oauth-clients.ts` (#533), which this library's target runs. For a client to develop with, see [A client for local work](#a-client-for-local-work).
 
 ```bash
-# Dev fixture generator (destructive — calls reset() then replants realms + oauth_clients)
-nx run infra-db:db:seed
-
 # Idempotent OAuth-client provisioner (additive; production-safe)
 # Reads a realm file (the seed manifest is one); applies its policies and
 # clients through the realm-file import, in one transaction; generates a
@@ -855,6 +852,35 @@ The manifest of `db:seed-oauth-clients` is a realm file (`urn:qauth:realm-file:v
 }
 ```
 
+#### A client for local work
+
+A realm needs no seed: the auth server creates the default one, `master` unless `DEFAULT_REALM_NAME` names another, at its first start on a migrated database. Start it once. Then save this as `local-clients.json` at the root of the repository, where Git ignores it, with your app's own redirect URI:
+
+```json
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "dev-client",
+      "name": "Development client",
+      "grant_types": ["authorization_code", "refresh_token"],
+      "redirect_uris": ["http://localhost:4200/callback"],
+      "scopes": ["openid", "profile", "email", "offline_access"],
+      "token_endpoint_auth_method": "none"
+    }
+  ]
+}
+```
+
+```bash
+# From the root of the repository
+pnpm nx run infra-db:db:seed-oauth-clients -- --manifest="$PWD/local-clients.json"
+```
+
+`dev-client` is a public client: it has no secret and uses PKCE. For one with a secret, leave `token_endpoint_auth_method` out: the command makes the secret and names the file it is in. A second run changes no client, and `--sync` applies what you changed in the file.
+
+#### How the seeder reads a manifest
+
 The target realm must already exist. The schema is the realm file's (`@qauth-labs/realm-file`), whose sections reuse `src/scripts/seed-manifest.ts`'s; it lists the full set of optional fields (`description`, `response_types`, `redirect_uris`, `require_pkce`, `token_endpoint_auth_method`, …). Every object is strict: an unknown member, a `client_secret` among them, fails the whole file, and so does a `client_id` listed twice, a member of a key set beside `keys`, or a URL with a user name or password. A file holds no secret: the seeder generates every client secret.
 
 How the seeder treats each `clients` entry (#533):
@@ -883,7 +909,7 @@ Only a `clients` entry that authenticates with a secret gets one (#1138): `token
 
 A redirect URI the consent screen cannot show (#593: a host that is not a DNS name of valid labels, such as one with an underscore; an IPv6 address that is not loopback; a scheme over 64 characters) is refused by every registration path and by the manifest, which a client stored before that may still hold. So is a redirect URI whose query carries a parameter of the authorization response, `code`, `state`, `iss`, `error`, `error_description` or `error_uri` (#929, OAuth 2.1 §2.3), and the manifest refuses one in `system_client` too; a post-logout redirect URI may still carry one. `db:list-unshowable-redirect-uris` lists those clients per realm, or for one `--realm`, with why each URI fails and who can replace it (#914). It only reads, and reads no column newer than migration 0023, so it runs against a 0.1 database before an upgrade. It exits 0 when there are none, 1 when it lists any, 2 on a usage error and 3 when it could not run; Nx turns every non-zero exit into 1, so a script that tells them apart runs `pnpm --dir libs/infra/db exec tsx src/scripts/list-unshowable-redirect-uris.ts`. The auth server's boot (on a process with the `web` role) names such clients too, with this command.
 
-Both seeders mark their clients `provisioned_by_operator = true`, and so does the system client the developer portal signs in as. Only such a client receives authorization error responses by automatic redirect (RFC 9700 §4.11.2); every client created through `POST /oauth/register`, a CIMD document or `POST /api/clients` gets them on an issuer page. A `--rotate` run vouches for a client that migration 0023's backfill left unmarked and that no developer, registration or document wrote: it sets the marker and converges the client on its entry.
+The seeder marks its clients `provisioned_by_operator = true`, and so is the system client the developer portal signs in as. Only such a client receives authorization error responses by automatic redirect (RFC 9700 §4.11.2); every client created through `POST /oauth/register`, a CIMD document or `POST /api/clients` gets them on an issuer page. A `--rotate` run vouches for a client that migration 0023's backfill left unmarked and that no developer, registration or document wrote: it sets the marker and converges the client on its entry.
 
 `oauth_clients.enabled` is the client owner's switch: `PATCH /api/clients/:id` may set it either way. An operator who must keep a client off **suspends** it instead (`oauth_clients.suspended`, `suspended_at`). A suspended client is refused wherever a disabled one is, no route writes the column, and a CIMD re-resolution never touches it. `db:suspend-oauth-client` sets or lifts it in one transaction with a `client.suspended` / `client.suspension_lifted` event (actor `operator_cli`, the operating-system user when there is one); a suspension also revokes, in that transaction, every refresh token of the client (`client_suspended`) and spends its unredeemed authorization codes, so lifting it brings none back (#893). Suspending a client, by any `UPDATE`, also records when in `oauth_clients.not_valid_before`: migration 0085's triggers set it as the row changes and move it to the commit of the suspending transaction, keep it from moving back, and leave it as it is when the suspension lifts or `enabled` changes; a client suspended when 0085 ran has the time of the migration. The auth server refuses every refresh token, code and access token the client was issued before that time (#1111), and `UpdateOAuthClient` cannot name the column. The equivalent by hand, `UPDATE oauth_clients SET suspended = true, suspended_at = <epoch ms> WHERE client_id = '<client_id>'`, revokes nothing at once, but what it leaves is refused at its next use; lifting it with `--lift` (or the admin API's `clients.enable`) revokes what it left, since a suspended client obtains nothing. Lifting a suspension leaves `enabled` as it is. Migration 0023 suspends every client that was disabled when it ran, since the row does not record whether the operator or the owner disabled it.
 
@@ -925,7 +951,6 @@ libs/infra/db/
 │   │   │   └── sql-helpers.ts  # EPOCH_MS_NOW, JSONB_EMPTY_ARRAY, bytea
 │   │   └── types/              # Repository/database type definitions
 │   ├── scripts/
-│   │   ├── seed.ts                    # Dev-fixture seeder (drizzle-seed)
 │   │   ├── seed-manifest.ts           # The seed manifest's section schemas, which the realm file reuses
 │   │   ├── client-suspension.ts       # Operator suspension logic
 │   │   └── suspend-oauth-client.ts    # Operator suspension CLI

@@ -545,7 +545,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:173
+        source: apps/admin-console/src/components/administration.tsx:187
       CANCEL:
         target: serverShown
         say: 'the admin presses Back to editing: nothing is sent'
@@ -559,7 +559,7 @@ states:
       function, which files its approval; the admin approves it with a passkey on the approval page, a second admin
       too where the realm's two-admin rule names the operation, and it runs once. The admin API mails the developer
       once an approval or a rejection of theirs commits.
-    source: apps/admin-console/src/components/administration.tsx:153
+    source: apps/admin-console/src/components/administration.tsx:163
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -587,7 +587,7 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses it (a status change it does not
           take, or an algorithm with no key, among them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:179
+        source: apps/admin-console/src/components/administration.tsx:193
       FAIL.moved:
         target: serverMoved
         effect: [markMoved]
@@ -601,12 +601,12 @@ states:
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:173
+        source: apps/admin-console/src/components/administration.tsx:187
       CANCEL:
         target: serverShown
         say: 'the admin goes back'

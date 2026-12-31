@@ -13,6 +13,7 @@ import {
   PROFILE_VALUE_MAX_LENGTH,
   profileSchemaProblems,
 } from '@qauth-labs/shared-user-profile';
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { groupDocsLink } from '../docs';
@@ -52,17 +53,19 @@ const validatorSchema = z.union([
   }),
   z.strictObject({
     kind: z.literal('options'),
-    options: z
-      .array(
-        z.strictObject({
-          value: z.string().regex(PROFILE_OPTION_VALUE_PATTERN, {
-            message: 'is 1 to 64 letters, digits, _, . and -',
-          }),
-          label: displayText(PROFILE_LABEL_MAX_LENGTH),
-        })
-      )
-      .min(1)
-      .max(PROFILE_MAX_OPTIONS),
+    options: boundedArray(
+      z
+        .array(
+          z.strictObject({
+            value: z.string().regex(PROFILE_OPTION_VALUE_PATTERN, {
+              message: 'is 1 to 64 letters, digits, _, . and -',
+            }),
+            label: displayText(PROFILE_LABEL_MAX_LENGTH),
+          })
+        )
+        .min(1),
+      PROFILE_MAX_OPTIONS
+    ),
   }),
 ]);
 
@@ -80,7 +83,7 @@ export const USER_PROFILE_FIELD_SCHEMA = z.strictObject({
   type: z.enum(PROFILE_FIELD_TYPES),
   required: z.boolean(),
   editor: z.enum(PROFILE_EDITORS),
-  validators: z.array(validatorSchema).max(5),
+  validators: boundedArray(z.array(validatorSchema), 5),
 });
 
 /**
@@ -115,18 +118,18 @@ export const USER_PROFILE_FIELD_SCHEMA = z.strictObject({
  */
 export const USER_PROFILE_POLICY_GROUP = {
   fields: policyField(
-    z
-      .array(USER_PROFILE_FIELD_SCHEMA)
-      .max(PROFILE_MAX_FIELDS)
-      .superRefine((fields, context) => {
-        for (const problem of profileSchemaProblems(fields)) {
-          context.addIssue({
-            code: 'custom',
-            path: [...problem.path],
-            message: problem.message,
-          });
-        }
-      }),
+    boundedArray(
+      z.array(USER_PROFILE_FIELD_SCHEMA),
+      PROFILE_MAX_FIELDS
+    ).superRefine((fields, context) => {
+      for (const problem of profileSchemaProblems(fields)) {
+        context.addIssue({
+          code: 'custom',
+          path: [...problem.path],
+          message: problem.message,
+        });
+      }
+    }),
     {
       seedEnv: null,
       default: [

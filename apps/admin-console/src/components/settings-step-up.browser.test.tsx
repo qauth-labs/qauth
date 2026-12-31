@@ -71,6 +71,7 @@ describe('the step-up of a settings save', () => {
     const lost = {
       kind: 'failed',
       message: expect.stringContaining('the operation may have run or not'),
+      mayHaveRun: true,
     };
     await expect.poll(() => seen.current.stepUp.state).toEqual(lost);
     expect(seen.current.result).toBeUndefined();

@@ -1,5 +1,9 @@
 import { CLIENT_SIGN_IN_POLICY_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
 import {
+  boundedArray,
+  boundedRecord,
+  CLIENT_JWK_MAX_MEMBERS,
+  CLIENT_JWKS_MAX_KEYS,
   FIRST_PARTY_FLOWS,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
@@ -50,27 +54,27 @@ const scopeToken = z
   );
 
 const uri = z.string().min(1).max(CLIENT_URI_MAX_LENGTH);
-const uriList = z.array(uri).max(CLIENT_LIST_MAX);
-const scopeList = z.array(scopeToken).max(CLIENT_LIST_MAX);
-export const firstPartyFlowsSchema = z
-  .array(z.enum(FIRST_PARTY_FLOWS))
-  .min(1)
-  .max(FIRST_PARTY_FLOWS.length);
+const uriList = boundedArray(z.array(uri), CLIENT_LIST_MAX);
+const scopeList = boundedArray(z.array(scopeToken), CLIENT_LIST_MAX);
+export const firstPartyFlowsSchema = boundedArray(
+  z.array(z.enum(FIRST_PARTY_FLOWS)).min(1),
+  FIRST_PARTY_FLOWS.length
+);
 
 /**
  * A public JWK: a key with a private member is refused here, before an
  * approval of the request is filed and shows it.
  */
-const publicJwk = z
-  .record(z.string(), z.unknown())
-  .refine(
-    (key) =>
-      !Object.keys(key).some((member) => PRIVATE_JWK_MEMBERS.has(member)),
-    {
-      message:
-        'a key holds a private member (d, p, q, dp, dq, qi, oth or k): send the public key only',
-    }
-  );
+const publicJwk = boundedRecord(
+  z.record(z.string(), z.unknown()),
+  CLIENT_JWK_MAX_MEMBERS
+).refine(
+  (key) => !Object.keys(key).some((member) => PRIVATE_JWK_MEMBERS.has(member)),
+  {
+    message:
+      'a key holds a private member (d, p, q, dp, dq, qi, oth or k): send the public key only',
+  }
+);
 
 /**
  * A client's own sign-in policy (#1511) in a body: each member may be left
@@ -100,15 +104,18 @@ export const CLIENT_VALUE_SCHEMAS = {
   backchannelLogoutSessionRequired: z.boolean(),
   scopes: scopeList,
   clientCredentialsScopes: scopeList,
-  grantTypes: z
-    .array(z.enum(CLIENT_GRANT_TYPES))
-    .min(1)
-    .max(CLIENT_GRANT_TYPES.length),
-  responseTypes: z
-    .array(z.enum(CLIENT_RESPONSE_TYPES))
-    .max(CLIENT_RESPONSE_TYPES.length),
+  grantTypes: boundedArray(
+    z.array(z.enum(CLIENT_GRANT_TYPES)).min(1),
+    CLIENT_GRANT_TYPES.length
+  ),
+  responseTypes: boundedArray(
+    z.array(z.enum(CLIENT_RESPONSE_TYPES)),
+    CLIENT_RESPONSE_TYPES.length
+  ),
   tokenEndpointAuthMethod: z.enum(CLIENT_AUTH_METHODS),
-  jwks: z.strictObject({ keys: z.array(publicJwk).min(1).max(20) }),
+  jwks: z.strictObject({
+    keys: boundedArray(z.array(publicJwk).min(1), CLIENT_JWKS_MAX_KEYS),
+  }),
   jwksUri: uri,
   requirePkce: z.boolean(),
   dpopBoundAccessTokens: z.boolean(),

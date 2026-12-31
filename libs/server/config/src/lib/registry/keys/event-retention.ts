@@ -14,7 +14,7 @@ export const EVENT_RETENTION_KEYS = defineKeys([
     owner: 'events',
     default: '90',
     since: '0.2.0',
-    docs: "The days a new realm keeps its user events before the retention job deletes them, once every enabled delivery destination has finished them; it seeds the realm row, so a later change leaves existing realms' retention as it is.",
+    docs: "The days a new realm keeps its user events before the retention job deletes them, once every enabled delivery destination has finished them; it seeds the realm row, so a later change leaves existing realms' retention as it is, but the user events of a deleted realm, which has no row any more, are kept for the days this key says.",
   },
   {
     name: 'EVENT_RETENTION_ADMIN_DAYS',
@@ -24,6 +24,6 @@ export const EVENT_RETENTION_KEYS = defineKeys([
     owner: 'events',
     default: '365',
     since: '0.2.0',
-    docs: "The days a new realm keeps its admin events, at least 90, before the retention job deletes the oldest of them; it seeds the realm row, so a later change leaves existing realms' retention as it is.",
+    docs: "The days a new realm keeps its admin events, at least 90, before the retention job deletes the oldest of them; it seeds the realm row, so a later change leaves existing realms' retention as it is, but the admin events of a deleted realm, which has no row any more, are kept for the days this key says.",
   },
 ]);

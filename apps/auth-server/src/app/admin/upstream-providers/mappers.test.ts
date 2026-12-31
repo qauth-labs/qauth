@@ -516,6 +516,7 @@ describe('the identity-provider mapper routes in the admin OpenAPI document (#71
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
+        tokenRefusalsByAddress: uncounted,
         callsBySubject: uncounted,
         routes: async (scope) => {
           await scope.register(upstreamProviderMapperRoutes);

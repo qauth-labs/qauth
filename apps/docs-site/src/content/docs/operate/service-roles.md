@@ -174,7 +174,8 @@ never calls it.
   from the SAN of its client certificate, as `INTERNAL_PEER_ROLES` maps it,
   never from the request, and holds each call to that role's grant. `api`
   signs access tokens, ID tokens, ID-JAGs and client assertions; `web` gets
-  the cookie keys and signs the wallet sign-in's request objects; both open
+  the cookie keys, signs the wallet sign-in's request objects, and encrypts
+  new recovery codes until the person sees them; both open
   what sign-in needs, an account's TOTP secret, an upstream provider's or a
   plugin's client secret and the realm's mail transport secret, and sign
   client assertions toward an upstream provider; `delivery`

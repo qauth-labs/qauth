@@ -64,8 +64,28 @@ ENTRYPOINT ["node", "/app/main.js"]
 docker compose up -d postgres redis
 docker compose exec postgres pg_isready -U postgres
 pnpm nx run infra-db:db:migrate
-pnpm nx run infra-db:db:seed
-pnpm nx serve auth-server
+pnpm nx serve auth-server          # its first start creates the realm, `master`
+```
+
+Then, in another terminal, a client for your app's redirect URI:
+
+```bash
+cat > local-clients.json <<'JSON'
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "dev-client",
+      "name": "Development client",
+      "grant_types": ["authorization_code", "refresh_token"],
+      "redirect_uris": ["http://localhost:4200/callback"],
+      "scopes": ["openid", "profile", "email", "offline_access"],
+      "token_endpoint_auth_method": "none"
+    }
+  ]
+}
+JSON
+pnpm nx run infra-db:db:seed-oauth-clients -- --manifest="$PWD/local-clients.json"
 ```
 
 ## Debugging
