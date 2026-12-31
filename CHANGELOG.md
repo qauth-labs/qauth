@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
   waits for a place at delur.io any more. Only the state gallery still runs there.
+- **CI checks the Rust advisories every day** ([#1812]). The crates of the
+  native post-quantum addon were checked when a change touched it, at a release
+  and by hand, so an advisory published in between went unseen. Now the daily
+  dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
+  one issue of the advisories and yanked crates it finds.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -30,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The accounts of a plugin removed from the deployment, which every process
   refused before, count while the realm's settings of it are on: the guide says
   how to turn off one you no longer trust.
+- **The admin console says that an empty agent mode permits no agent scope**
+  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
+  sets no ceiling beyond the client's scopes, and called the empty choice "No
+  ceiling". The server does the opposite, and always did: it refuses such a
+  client every `agent:*` scope. The page now says so, and that the client's other
+  scopes are not limited. The empty choice reads "No agent mode", also as the
+  field's default, in the review of a change before the save, and in the plan of
+  a realm file's import. Only the text changed. An agent that needs an `agent:*`
+  scope needs a mode that covers it.
 
 ## [0.4.0] - 2026-12-30
 
@@ -10702,6 +10716,7 @@ It adds migrations 0068 and 0069.
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -11547,6 +11562,7 @@ token carries; see Changed.
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1656]: https://github.com/qauth-labs/qauth/issues/1656
+[#1812]: https://github.com/qauth-labs/qauth/issues/1812
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
