@@ -160,12 +160,13 @@ describe('the key operations (#1510)', () => {
     }
   });
 
-  it('gives the KEK rotation no operation: it stays a host command', () => {
-    expect(OPERATION_REGISTRY.get('kek.rotate')).toBeUndefined();
-    expect(RESERVED_OPERATIONS.map((entry) => entry.id)).toContain(
-      'kek.rotate'
-    );
-  });
+  it.each(['kek.rotate', 'keys.create'])(
+    'gives %s no operation: it stays a host command, whose id is reserved',
+    (id) => {
+      expect(OPERATION_REGISTRY.get(id)).toBeUndefined();
+      expect(RESERVED_OPERATIONS.map((entry) => entry.id)).toContain(id);
+    }
+  );
 });
 
 describe('keys.list (#1510)', () => {

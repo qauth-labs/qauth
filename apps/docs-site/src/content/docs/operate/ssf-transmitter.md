@@ -3,7 +3,7 @@ title: SSF transmitter
 description: Turn on QAuth's Shared Signals Framework transmitter, register a receiver, and run the verification event end to end.
 sidebar:
   order: 11
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-30'
 ---
 
 QAuth can be an [OpenID Shared Signals Framework 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
@@ -37,8 +37,8 @@ The auth server reads realm rows through a cache, so a change takes effect withi
 
 A realm needs two keys of its own: an `event_signing` key, which signs its SETs, and a
 `data_at_rest` key, which stores receivers' headers. The default realm gets both at boot. For
-any other realm, create them before turning its switch on (see
-[Keys](/operate/keys/#adding-a-key-auth-serverkeyscreate)):
+any other realm, create them before turning its switch on, as the tables' owner where the roles
+have database users of their own (see [Keys](/operate/keys/#adding-a-key-auth-serverkeyscreate)):
 
 ```bash
 pnpm nx run auth-server:keys:create --realm=<realm> --purpose=event_signing --algorithm=ES384
