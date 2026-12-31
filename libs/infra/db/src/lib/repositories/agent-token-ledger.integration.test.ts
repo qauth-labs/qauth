@@ -357,6 +357,29 @@ describe('the agent token ledger (real Postgres, #1672)', () => {
     expect(await parentOf(above)).toBeNull();
   });
 
+  it('deletes 20000 rows of one ended tree, and a chain of 20000 narrowed tokens, in seconds', async () => {
+    const ended = randomUUID();
+    const goesOn = randomUUID();
+    await mint(ended, 'root', { expiresAt: OLD });
+    await mint(goesOn, 'root');
+    // Asked of each row, what may go would take minutes to say.
+    await pool().query(
+      `INSERT INTO agent_token_ledger
+         (jti, tree_id, node_id, realm_id, user_id, kind, parent_jti, client_id, scope, aud, depth, issued_at, expires_at)
+       SELECT md5(tree || n)::uuid, tree::uuid, $3::uuid, $4::uuid, $5::uuid, 'narrow', md5(tree || (n - 1))::uuid,
+              'agent', '[]', '[]', 0, 1, $6::bigint
+         FROM unnest(ARRAY[$1::text, $2::text]) AS tree, generate_series(1, 20000) AS n`,
+      [ended, goesOn, randomUUID(), realmId, userId, OLD]
+    );
+    await pool().query('ANALYZE agent_token_ledger');
+
+    expect(await ledger.deleteEndedTrees(PURGE)).toBe(20_001);
+    expect(await ledger.deleteOldRows({ ...PURGE, limit: 50_000 })).toBe(
+      20_000
+    );
+    expect(await rowsOf(goesOn)).toHaveLength(1);
+  }, 30_000);
+
   it('leaves a tree whose root a mint has locked to a later run', async () => {
     const ended = randomUUID();
     await mint(ended, 'root', { expiresAt: OLD });

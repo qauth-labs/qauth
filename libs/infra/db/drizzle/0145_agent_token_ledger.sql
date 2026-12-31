@@ -53,7 +53,7 @@ CREATE TABLE "agent_token_ledger" (
 	CONSTRAINT "agent_token_ledger_origin_of_root" CHECK (("agent_token_ledger"."origin_jti" IS NULL) = ("agent_token_ledger"."origin_client_id" IS NULL) AND ("agent_token_ledger"."origin_jti" IS NULL OR "agent_token_ledger"."kind" = 'root')),
 	CONSTRAINT "agent_token_ledger_session_ref_of_root" CHECK ("agent_token_ledger"."session_ref" IS NULL OR ("agent_token_ledger"."kind" = 'root' AND "agent_token_ledger"."session_ref" ~ '^[ -~]{1,128}$')),
 	CONSTRAINT "agent_token_ledger_instance_jkt_format" CHECK ("agent_token_ledger"."instance_jkt" IS NULL OR "agent_token_ledger"."instance_jkt" ~ '^[A-Za-z0-9_-]{43}$'),
-	CONSTRAINT "agent_token_ledger_scope_and_aud_are_lists" CHECK ((jsonb_typeof("agent_token_ledger"."scope") = 'array' AND NOT jsonb_path_exists("agent_token_ledger"."scope", '$[*] ? (@.type() != "string")')) AND (jsonb_typeof("agent_token_ledger"."aud") = 'array' AND NOT jsonb_path_exists("agent_token_ledger"."aud", '$[*] ? (@.type() != "string")'))),
+	CONSTRAINT "agent_token_ledger_scope_and_aud_are_lists" CHECK ((jsonb_typeof("agent_token_ledger"."scope") = 'array' AND NOT jsonb_path_exists("agent_token_ledger"."scope", 'strict $[*] ? (@.type() != "string")')) AND (jsonb_typeof("agent_token_ledger"."aud") = 'array' AND NOT jsonb_path_exists("agent_token_ledger"."aud", 'strict $[*] ? (@.type() != "string")'))),
 	CONSTRAINT "agent_token_ledger_depth_not_negative" CHECK ("agent_token_ledger"."depth" >= 0)
 );
 --> statement-breakpoint
@@ -66,5 +66,5 @@ CREATE INDEX "idx_agent_token_ledger_tree_instance" ON "agent_token_ledger" USIN
 CREATE INDEX "idx_agent_token_ledger_expires_at" ON "agent_token_ledger" USING btree ("expires_at");--> statement-breakpoint
 ALTER TABLE "refresh_tokens" ADD COLUMN "tree_id" uuid;--> statement-breakpoint
 ALTER TABLE "refresh_tokens" ADD COLUMN "granted_aud" jsonb;--> statement-breakpoint
-ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_tree_granted_aud_paired" CHECK (("refresh_tokens"."tree_id" IS NULL) = ("refresh_tokens"."granted_aud" IS NULL) AND ("refresh_tokens"."granted_aud" IS NULL OR (jsonb_typeof("refresh_tokens"."granted_aud") = 'array' AND NOT jsonb_path_exists("refresh_tokens"."granted_aud", '$[*] ? (@.type() != "string")')))) NOT VALID;--> statement-breakpoint
+ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_tree_granted_aud_paired" CHECK (("refresh_tokens"."tree_id" IS NULL) = ("refresh_tokens"."granted_aud" IS NULL) AND ("refresh_tokens"."granted_aud" IS NULL OR (jsonb_typeof("refresh_tokens"."granted_aud") = 'array' AND NOT jsonb_path_exists("refresh_tokens"."granted_aud", 'strict $[*] ? (@.type() != "string")')))) NOT VALID;--> statement-breakpoint
 CREATE INDEX "idx_refresh_tokens_tree_id" ON "refresh_tokens" USING btree ("tree_id") WHERE "refresh_tokens"."tree_id" IS NOT NULL;

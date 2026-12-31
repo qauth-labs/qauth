@@ -7,9 +7,12 @@ export const JSONB_EMPTY_ARRAY = sql`'[]'::jsonb`;
 
 export const JSONB_EMPTY_OBJECT = sql`'{}'::jsonb`;
 
-/** For a CHECK: whether a `jsonb` column holds a list, of strings alone. */
+/**
+ * For a CHECK: whether a `jsonb` column holds a list, of strings alone.
+ * `strict`, since the default mode looks into a nested list and takes `[["x"]]`.
+ */
 export const isListOfStrings = (column: AnyPgColumn): SQL =>
-  sql`(jsonb_typeof(${column}) = 'array' AND NOT jsonb_path_exists(${column}, '$[*] ? (@.type() != "string")'))`;
+  sql`(jsonb_typeof(${column}) = 'array' AND NOT jsonb_path_exists(${column}, 'strict $[*] ? (@.type() != "string")'))`;
 
 /**
  * Postgres `bytea`, read and written as a Node `Buffer` (node-postgres hands

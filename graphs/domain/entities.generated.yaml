@@ -275,7 +275,7 @@ entities:
       agent_token_ledger_instance_jkt_format: "instance_jkt IS NULL OR instance_jkt ~ '^[A-Za-z0-9_-]{43}$'"
       agent_token_ledger_origin_of_root: "(origin_jti IS NULL) = (origin_client_id IS NULL) AND (origin_jti IS NULL OR kind = 'root')"
       agent_token_ledger_parent_of_derived: "kind NOT IN ('root', 'refresh') OR (parent_node_id IS NULL AND parent_jti IS NULL)"
-      agent_token_ledger_scope_and_aud_are_lists: "(jsonb_typeof(scope) = 'array' AND NOT jsonb_path_exists(scope, '$[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(aud) = 'array' AND NOT jsonb_path_exists(aud, '$[*] ? (@.type() != \"string\")'))"
+      agent_token_ledger_scope_and_aud_are_lists: "(jsonb_typeof(scope) = 'array' AND NOT jsonb_path_exists(scope, 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(aud) = 'array' AND NOT jsonb_path_exists(aud, 'strict $[*] ? (@.type() != \"string\")'))"
       agent_token_ledger_session_ref_of_root: "session_ref IS NULL OR (kind = 'root' AND session_ref ~ '^[ -~]{1,128}$')"
     source: libs/infra/db/src/lib/schema/agent-token-ledger.ts
   ApiKey:
@@ -1335,7 +1335,7 @@ entities:
       refresh_tokens_amr_valid: "amr IS NULL OR (auth_time IS NOT NULL AND jsonb_typeof(amr) = 'array' AND amr <> '[]'::jsonb)"
       refresh_tokens_auth_time_positive: "auth_time IS NULL OR auth_time > 0"
       refresh_tokens_cnf_jkt_format: "cnf_jkt IS NULL OR cnf_jkt ~ '^[A-Za-z0-9_-]{43}$'"
-      refresh_tokens_tree_granted_aud_paired: "(tree_id IS NULL) = (granted_aud IS NULL) AND (granted_aud IS NULL OR (jsonb_typeof(granted_aud) = 'array' AND NOT jsonb_path_exists(granted_aud, '$[*] ? (@.type() != \"string\")')))"
+      refresh_tokens_tree_granted_aud_paired: "(tree_id IS NULL) = (granted_aud IS NULL) AND (granted_aud IS NULL OR (jsonb_typeof(granted_aud) = 'array' AND NOT jsonb_path_exists(granted_aud, 'strict $[*] ? (@.type() != \"string\")')))"
       refresh_tokens_upstream_valid: "upstream IS NULL OR (auth_time IS NOT NULL AND upstream ~ '^[a-z][a-z0-9_]{0,62}$')"
     source: libs/infra/db/src/lib/schema/tokens.ts
   RequiredActionJob:

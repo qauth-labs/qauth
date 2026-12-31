@@ -55,13 +55,19 @@ describe('migration 0145 — the tree of a refresh-token family (seed-then-migra
     return defined(rows[0]).id;
   }
 
-  /** A refresh token as the previous release inserts one, naming neither column. */
-  function insertToken(userId: string, clientId: string): Promise<string> {
+  /** A refresh token as the previous release inserts one, naming neither column, or with the `tree` of a later one. */
+  function insertToken(
+    userId: string,
+    clientId: string,
+    tree?: readonly [treeId: string | null, grantedAud: string | null]
+  ): Promise<string> {
     return idOf(
       `INSERT INTO refresh_tokens
-         (token_hash, user_id, oauth_client_id, family_created_at, consent_basis, expires_at)
-       VALUES ($1, $2, $3, $4::bigint, 'user', $4::bigint + 86400000) RETURNING id`,
-      [String(++seq).padStart(64, '0'), userId, clientId, NOW]
+         (token_hash, user_id, oauth_client_id, family_created_at, consent_basis, expires_at
+          ${tree === undefined ? '' : ', tree_id, granted_aud'})
+       VALUES ($1, $2, $3, $4::bigint, 'user', $4::bigint + 86400000
+          ${tree === undefined ? '' : ', $5, $6::jsonb'}) RETURNING id`,
+      [String(++seq).padStart(64, '0'), userId, clientId, NOW, ...(tree ?? [])]
     );
   }
 
@@ -100,26 +106,25 @@ describe('migration 0145 — the tree of a refresh-token family (seed-then-migra
       )
     );
 
-    const set = (treeId: string | null, grantedAud: string | null) =>
-      pool.query(
-        'UPDATE refresh_tokens SET tree_id = $2, granted_aud = $3::jsonb WHERE id = $1',
-        [later, treeId, grantedAud]
-      );
-    for (const [treeId, grantedAud] of [
+    for (const tree of [
       [randomUUID(), null],
       [null, '["https://api.example.com"]'],
       // JSON's null is a value, and no list.
       [randomUUID(), 'null'],
       [randomUUID(), '["https://api.example.com", 1]'],
+      [randomUUID(), '[["https://api.example.com"]]'],
     ] as const) {
       await expect(
-        set(treeId, grantedAud),
-        `${treeId} ${grantedAud}`
+        insertToken(userId, clientId, tree),
+        JSON.stringify(tree)
       ).rejects.toMatchObject({
         code: '23514',
         constraint: 'refresh_tokens_tree_granted_aud_paired',
       });
     }
-    await set(randomUUID(), '["https://api.example.com"]');
+    await insertToken(userId, clientId, [
+      randomUUID(),
+      '["https://api.example.com"]',
+    ]);
   });
 });

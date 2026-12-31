@@ -58,30 +58,37 @@ export function createAgentLedgerPurgeJob(
     role: AGENT_LEDGER_PURGE_ROLE,
     intervalMs: AGENT_LEDGER_PURGE_INTERVAL_MS,
     async run({ signal, now, log }) {
-      const { agentTokenLedger } = repositories;
       /** Batch after batch, until one finds nothing; how many rows went. */
       const drain = async (
-        purge: 'deleteEndedTrees' | 'deleteOldRows',
-        limit: number
+        purge: (at: {
+          readonly expiredBefore: number;
+          readonly now: number;
+        }) => Promise<number>
       ): Promise<number> => {
         let deleted = 0;
         for (;;) {
           signal.throwIfAborted();
           const at = now();
-          const batch = await agentTokenLedger[purge]({
+          const batch = await purge({
             expiredBefore: at - retentionDays * DAY_MS,
             now: at,
-            limit,
           });
           if (batch === 0) return deleted;
           deleted += batch;
         }
       };
-      const endedTrees = await drain(
-        'deleteEndedTrees',
-        AGENT_LEDGER_PURGE_TREES
+      const endedTrees = await drain((at) =>
+        repositories.agentTokenLedger.deleteEndedTrees({
+          ...at,
+          limit: AGENT_LEDGER_PURGE_TREES,
+        })
       );
-      const oldRows = await drain('deleteOldRows', AGENT_LEDGER_PURGE_ROWS);
+      const oldRows = await drain((at) =>
+        repositories.agentTokenLedger.deleteOldRows({
+          ...at,
+          limit: AGENT_LEDGER_PURGE_ROWS,
+        })
+      );
       log.info({ deleted: { endedTrees, oldRows } }, 'agent ledger purged');
     },
   });

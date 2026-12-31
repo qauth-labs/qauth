@@ -8,7 +8,6 @@ import {
   type InferInsertModel,
   type InferSelectModel,
   lt,
-  ne,
   notExists,
   type SQL,
   sql,
@@ -117,19 +116,33 @@ export interface AgentTokenLedgerRepository {
   deleteOldRows(purge: AgentLedgerPurge): Promise<number>;
 }
 
-/** Whether no unexpired token descends from the row's. */
-function noUnexpiredDescendant(now: number): SQL {
-  return sql`not exists (
-    with recursive "below" as (
-      select "child"."jti", "child"."expires_at"
-        from ${agentTokenLedger} as "child"
-       where "child"."parent_jti" = ${agentTokenLedger.jti}
-      union
-      select "child"."jti", "child"."expires_at"
-        from ${agentTokenLedger} as "child"
-        join "below" on "child"."parent_jti" = "below"."jti"
-    )
-    select 1 from "below" where "below"."expires_at" > ${now}
+/**
+ * The CTE `kept`: the `jti` of every row past the retention that an unexpired
+ * one descends from, in `trees` or in every tree. `needed`, the path above
+ * each unexpired row, is walked up once: a client may narrow its token over and
+ * over, and a walk down from each old row would read the same long chain for
+ * every row of it. Of that path `kept` holds the few old rows, materialized, so
+ * that no plan compares each old row with every live one.
+ */
+function withKeptRows(
+  { expiredBefore, now }: Pick<AgentLedgerPurge, 'expiredBefore' | 'now'>,
+  trees?: readonly string[]
+): SQL {
+  const inTrees =
+    trees === undefined
+      ? sql``
+      : sql`and "tree_id" = any(${sql.param(trees)}::uuid[])`;
+  return sql`with recursive "needed" as (
+    select "parent_jti" as "jti" from ${agentTokenLedger}
+     where "expires_at" > ${now} and "parent_jti" is not null ${inTrees}
+    union
+    select "above"."parent_jti"
+      from "needed" join ${agentTokenLedger} as "above" on "above"."jti" = "needed"."jti"
+     where "above"."parent_jti" is not null
+  ), "kept" as materialized (
+    select "row"."jti"
+      from "needed" join ${agentTokenLedger} as "row" on "row"."jti" = "needed"."jti"
+     where "row"."expires_at" < ${expiredBefore}
   )`;
 }
 
@@ -205,7 +218,9 @@ export function createAgentTokenLedgerRepository(
       // A tree may hold many rows, and they go in one statement.
       return withLongStatement(defaultDb, undefined, async (tx) => {
         const newer = alias(agentTokenLedger, 'newer');
-        const ended = and(
+        // Asked of a root row alone: it reads every row of an ended tree.
+        const rootOfEnded = and(
+          eq(agentTokenLedger.kind, 'root'),
           notExists(
             tx
               .select({ one: sql`1` })
@@ -231,29 +246,35 @@ export function createAgentTokenLedgerRepository(
           )
         );
         // SKIP LOCKED: a tree with a mint under way has not ended.
-        const roots = await tx
+        const locked = await tx
           .select({ treeId: agentTokenLedger.treeId })
           .from(agentTokenLedger)
           .where(
-            and(
-              eq(agentTokenLedger.kind, 'root'),
-              lt(agentTokenLedger.expiresAt, expiredBefore),
-              ended
-            )
+            and(lt(agentTokenLedger.expiresAt, expiredBefore), rootOfEnded)
           )
           .orderBy(agentTokenLedger.expiresAt)
           .limit(limit)
           .for('update', { skipLocked: true });
-        if (roots.length === 0) return 0;
+        if (locked.length === 0) return 0;
         // Asked again under the locks: a mint may have committed between the
-        // read and its lock.
+        // read and its lock. In a statement of its own, so that no plan asks
+        // it of each row the next one deletes.
+        const ended = await tx
+          .select({ treeId: agentTokenLedger.treeId })
+          .from(agentTokenLedger)
+          .where(
+            and(
+              inArray(
+                agentTokenLedger.treeId,
+                locked.map(({ treeId }) => treeId)
+              ),
+              rootOfEnded
+            )
+          );
         const deleted = await tx.delete(agentTokenLedger).where(
-          and(
-            inArray(
-              agentTokenLedger.treeId,
-              roots.map(({ treeId }) => treeId)
-            ),
-            ended
+          inArray(
+            agentTokenLedger.treeId,
+            ended.map(({ treeId }) => treeId)
           )
         );
         return deleted.rowCount ?? 0;
@@ -261,37 +282,32 @@ export function createAgentTokenLedgerRepository(
     },
 
     async deleteOldRows({ expiredBefore, now, limit }) {
-      return defaultDb.transaction(async (tx) => {
-        const root = alias(agentTokenLedger, 'root');
-        const old = await tx
-          .select({ jti: agentTokenLedger.jti })
-          .from(agentTokenLedger)
-          .innerJoin(
-            root,
-            and(eq(root.treeId, agentTokenLedger.treeId), eq(root.kind, 'root'))
-          )
-          .where(
-            and(
-              ne(agentTokenLedger.kind, 'root'),
-              lt(agentTokenLedger.expiresAt, expiredBefore),
-              noUnexpiredDescendant(now)
-            )
-          )
-          .orderBy(agentTokenLedger.expiresAt)
-          .limit(limit)
-          .for('update', { of: root, skipLocked: true });
+      return withLongStatement(defaultDb, undefined, async (tx) => {
+        const { rows: old } = await tx.execute<{
+          jti: string;
+          tree_id: string;
+        }>(sql`
+          ${withKeptRows({ expiredBefore, now })}
+          select "old"."jti", "old"."tree_id"
+            from ${agentTokenLedger} as "old"
+            join ${agentTokenLedger} as "root"
+              on "root"."tree_id" = "old"."tree_id" and "root"."kind" = 'root'
+           where "old"."kind" <> 'root' and "old"."expires_at" < ${expiredBefore}
+             and not exists (select 1 from "kept" where "kept"."jti" = "old"."jti")
+           order by "old"."expires_at"
+           limit ${limit}
+             for update of "root" skip locked
+        `);
         if (old.length === 0) return 0;
         // Asked again under the roots' locks, as above.
-        const deleted = await tx.delete(agentTokenLedger).where(
-          and(
-            inArray(
-              agentTokenLedger.jti,
-              old.map(({ jti }) => jti)
-            ),
-            noUnexpiredDescendant(now)
-          )
-        );
-        return deleted.rowCount ?? 0;
+        const trees = [...new Set(old.map((row) => row.tree_id))];
+        const { rowCount } = await tx.execute(sql`
+          ${withKeptRows({ expiredBefore, now }, trees)}
+          delete from ${agentTokenLedger} as "old"
+           where "old"."jti" = any(${sql.param(old.map((row) => row.jti))}::uuid[])
+             and not exists (select 1 from "kept" where "kept"."jti" = "old"."jti")
+        `);
+        return rowCount ?? 0;
       });
     },
   };

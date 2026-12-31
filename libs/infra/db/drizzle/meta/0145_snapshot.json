@@ -1,5 +1,5 @@
 {
-  "id": "8fa09536-5c82-4429-87a8-59da1996e6c1",
+  "id": "1c710cf9-2ce4-4467-b87d-91af68cc4d27",
   "prevId": "bf5ca937-d00c-49ad-a508-0a71b2fe82b9",
   "version": "7",
   "dialect": "postgresql",
@@ -1392,7 +1392,7 @@
         },
         "agent_token_ledger_scope_and_aud_are_lists": {
           "name": "agent_token_ledger_scope_and_aud_are_lists",
-          "value": "(jsonb_typeof(\"agent_token_ledger\".\"scope\") = 'array' AND NOT jsonb_path_exists(\"agent_token_ledger\".\"scope\", '$[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(\"agent_token_ledger\".\"aud\") = 'array' AND NOT jsonb_path_exists(\"agent_token_ledger\".\"aud\", '$[*] ? (@.type() != \"string\")'))"
+          "value": "(jsonb_typeof(\"agent_token_ledger\".\"scope\") = 'array' AND NOT jsonb_path_exists(\"agent_token_ledger\".\"scope\", 'strict $[*] ? (@.type() != \"string\")')) AND (jsonb_typeof(\"agent_token_ledger\".\"aud\") = 'array' AND NOT jsonb_path_exists(\"agent_token_ledger\".\"aud\", 'strict $[*] ? (@.type() != \"string\")'))"
         },
         "agent_token_ledger_depth_not_negative": {
           "name": "agent_token_ledger_depth_not_negative",
@@ -9111,7 +9111,7 @@
         },
         "refresh_tokens_tree_granted_aud_paired": {
           "name": "refresh_tokens_tree_granted_aud_paired",
-          "value": "(\"refresh_tokens\".\"tree_id\" IS NULL) = (\"refresh_tokens\".\"granted_aud\" IS NULL) AND (\"refresh_tokens\".\"granted_aud\" IS NULL OR (jsonb_typeof(\"refresh_tokens\".\"granted_aud\") = 'array' AND NOT jsonb_path_exists(\"refresh_tokens\".\"granted_aud\", '$[*] ? (@.type() != \"string\")')))"
+          "value": "(\"refresh_tokens\".\"tree_id\" IS NULL) = (\"refresh_tokens\".\"granted_aud\" IS NULL) AND (\"refresh_tokens\".\"granted_aud\" IS NULL OR (jsonb_typeof(\"refresh_tokens\".\"granted_aud\") = 'array' AND NOT jsonb_path_exists(\"refresh_tokens\".\"granted_aud\", 'strict $[*] ? (@.type() != \"string\")')))"
         }
       },
       "isRLSEnabled": false
