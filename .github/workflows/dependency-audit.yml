@@ -1,6 +1,6 @@
 name: Dependency audit
 
-# The dependency audit (#795, #1552), in three jobs:
+# The dependency audit (#795, #1552), in four jobs:
 #
 # - `change`, on every pull request and every push to main, fails on the high
 #   and critical advisories the change brings, on every path, development
@@ -8,6 +8,8 @@ name: Dependency audit
 #   already on main is main's to fix, not the open pull requests'.
 # - `main`, once a day and by hand, keeps one issue of every advisory open on
 #   main, whatever its severity.
+# - `rust`, once a day and by hand too, keeps another issue, of what is open in
+#   main's Rust lockfiles (#1812).
 # - `actions`, once a day and by hand too, audits the actions the workflows use
 #   (#1553). The lockfile pins each to a commit, so no fix arrives on its own,
 #   and an advisory against one, or a tag its publisher moved, would otherwise
@@ -21,8 +23,8 @@ name: Dependency audit
 # branch: a pull request moved to another base is audited again (`edited`), and
 # the rest of CI need not run again for that.
 #
-# No install: `pnpm audit` reads the lockfile and the workspace file, and the
-# scripts use Node's standard library only.
+# No install of the workspace: `pnpm audit` reads the lockfile and the
+# workspace file, and the scripts use Node's standard library only.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -35,8 +37,8 @@ on:
 permissions: {}
 
 # A newer run for a pull request cancels the one it supersedes, and every push
-# to main keeps its own. The runs of the `main` job wait for each other: two at
-# once could each open the issue.
+# to main keeps its own. The runs of the `main` and `rust` jobs wait for each
+# other: two at once could each open the issue.
 concurrency:
   group: dependency-audit-${{ github.event.pull_request.number || github.event_name == 'push' && github.sha || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -127,6 +129,50 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/dependency-audit/issue.mjs "$RUNNER_TEMP/audit.json" >> "$GITHUB_STEP_SUMMARY"
+
+  # The Rust lockfiles of main (#1812), with what crypto-native.yml's gate runs:
+  # `cargo audit`, and the advisories check of `cargo deny` with the deny.toml
+  # beside each lockfile. The gate stops a change that brings an advisory; this
+  # finds one published later. Build dependencies count, and so do yanked and
+  # unmaintained crates.
+  #
+  # The issue lives as the `main` job's does, and has a text of its own. A run
+  # that finds something is green, and one that could not check every lockfile
+  # is red and leaves the issue as it is.
+  #
+  # scripts/dependency-audit/rust-lockfiles.txt lists the lockfiles, one a line.
+  rust:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # main, whichever branch a run by hand is started on.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          filter: tree:0
+          persist-credentials: false
+
+      # The release that crypto-native.yml installs them with, which names the
+      # version and checksum of each.
+      - uses: taiki-e/install-action@v2.90.11
+        with:
+          tool: cargo-audit,cargo-deny
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+
+      - name: Audit main's Rust lockfiles
+        run: scripts/dependency-audit/audit-rust.sh scripts/dependency-audit/rust-lockfiles.txt "$RUNNER_TEMP/rust-audit"
+
+      - name: Every finding in the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/dependency-audit/issue.mjs --rust scripts/dependency-audit/rust-lockfiles.txt "$RUNNER_TEMP/rust-audit" >> "$GITHUB_STEP_SUMMARY"
 
   # The zizmor and lockfile steps of ci.yml's `actionlint` job, at the same
   # versions, always with what they ask GitHub, over main.
