@@ -58,15 +58,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authenticator app, or signs a person out with an act-chain token, the event a
   receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
   that reads the member sees the changed value.
-- **The admin console says that an empty agent mode permits no agent scope**
-  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
-  sets no ceiling beyond the client's scopes, and called the empty choice "No
-  ceiling". The server does the opposite, and always did: it refuses such a
-  client every `agent:*` scope. The page now says so, and that the client's other
-  scopes are not limited. The empty choice reads "No agent mode", also as the
-  field's default, in the review of a change before the save, and in the plan of
-  a realm file's import. Only the text changed. An agent that needs an `agent:*`
-  scope needs a mode that covers it.
 - **The admin console gives the keyboard focus back when a review closes**
   ([#1846], ADR-020 §5). After "Back to editing" the focus fell to the start of
   the page, so a person who uses a keyboard or a screen reader began again from
@@ -76,6 +67,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
+- **The admin console says that an empty agent mode permits no agent scope**
+  ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
+  sets no ceiling beyond the client's scopes, and called the empty choice "No
+  ceiling". The server does the opposite, and always did: it refuses such a
+  client every `agent:*` scope. The page now says so, and that the client's other
+  scopes are not limited. The empty choice reads "No agent mode", also as the
+  field's default, in the review of a change before the save, and in the plan of
+  a realm file's import. Only the text changed. An agent that needs an `agent:*`
+  scope needs a mode that covers it.
 
 ## [0.4.0] - 2026-12-30
 
