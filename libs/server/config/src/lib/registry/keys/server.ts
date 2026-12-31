@@ -12,9 +12,12 @@ export const SERVER_KEYS = defineKeys([
     role: 'deployment',
     digest: 'shared',
     owner: 'server',
-    default: 'development',
+    default: {
+      computed:
+        '`production` in the auth-server image; `development` from source',
+    },
     since: '0.1.0',
-    docs: 'The runtime mode, `development`, `test` or `production`; `production` turns on the strict boot checks, such as refusing the development session secret.',
+    docs: 'The runtime mode, `development`, `test` or `production`; `production`, which the auth-server image sets since 0.4.2, turns on the strict boot checks, such as refusing to start without a KEK or with the development session secret.',
   },
   {
     name: 'HOST',

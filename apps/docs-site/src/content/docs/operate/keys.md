@@ -3,7 +3,7 @@ title: Keys
 description: How QAuth keeps its keys in each realm's encrypted key store behind a KEK — what the store holds, how keys are imported, replaced and added with auth-server:keys:create, a provider-issued client-assertion key such as Sign in with Apple's, the rotation windows, and the JWKS rule for relying parties.
 sidebar:
   order: 2
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 Every realm keeps its keys in its own encrypted key store in Postgres, one set
@@ -130,9 +130,13 @@ encrypted secrets, such as the mail password. The server cannot sign a token
 or a cookie any more, and `/ready` fails its `kek` check.
 
 **Without a KEK.** `NODE_ENV=production` refuses to start without one, and
-refuses the published development KEK. Outside production the server falls
-back to that development KEK and warns. It refuses to import a key variable
-under it in every environment: the development KEK would protect nothing.
+refuses the published development KEK. The auth-server image runs in production
+mode unless the container sets another `NODE_ENV`
+([since 0.4.2](/operate/upgrades/#the-auth-server-image-runs-in-production-mode)),
+and a run from source is in development mode unless you set it. Outside
+production the server falls back to that development KEK and warns. It refuses
+to import a key variable under it in every environment: the development KEK
+would protect nothing.
 
 **A previous KEK.** `KEK_PREVIOUS` (or `KEK_PREVIOUS_PATH`) holds the KEK in
 use before a change of KEK. Keys wrapped under it still open; every new key is
@@ -911,6 +915,10 @@ its version, so once the key service has rotated its key, `--from` names the
 old version, the command moves every key to the version the adapter wraps
 under now, and the old version can be retired in the key service once the
 command says it is safe.
+
+Production mode refuses the published development KEK as `KEK_PREVIOUS` too. To
+move a store away from it, run the command once with `NODE_ENV=development`
+([the steps](/operate/upgrades/#move-the-keys-away-from-the-development-kek)).
 
 ## A provider-issued client-assertion key
 
