@@ -844,11 +844,19 @@ describe('createRealmMailService (#529)', () => {
   });
 
   it('never puts a secret in a result or an error when the transport fails', async () => {
+    // The failure holds the password, beside its message: whatever the
+    // provider passed on of it but the message would show the secret.
+    const sendMail = vi.fn(async () => {
+      throw Object.assign(
+        new Error('Invalid login: 535 5.7.8 Authentication failed'),
+        { auth: { user: 'mailer', pass: PASSWORD_A } }
+      );
+    });
     vi.mocked(nodemailer.createTransport).mockReturnValueOnce({
-      sendMail: vi.fn(async () => {
-        throw new Error('Invalid login: 535 5.7.8 Authentication failed');
-      }),
+      sendMail,
     } as unknown as ReturnType<typeof nodemailer.createTransport>);
+    // Answers without DNS, so the mail gets as far as the transport.
+    const lookup = vi.fn(async () => [{ address: '93.184.216.34' }]);
     const { source } = fakeSource({
       [REALM_A]: {
         version: 1,
@@ -856,7 +864,10 @@ describe('createRealmMailService (#529)', () => {
         secrets: { 'mail.smtp.password': PASSWORD_A },
       },
     });
-    const service = createRealmMailService({ source });
+    const service = createRealmMailService({
+      source,
+      smtp: { allowPlaintext: false, allowedHosts: new Set(), lookup },
+    });
 
     const result = await service.sendEngineMail(
       REALM_A,
@@ -865,7 +876,14 @@ describe('createRealmMailService (#529)', () => {
       LINK
     );
 
-    expect(result.success).toBe(false);
+    // The transport's own failure, not one of the lookup before it.
+    expect(lookup).toHaveBeenCalledExactlyOnceWith('smtp-a.example.com');
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({
+      success: false,
+      error:
+        'SMTP connection error: Invalid login: 535 5.7.8 Authentication failed',
+    });
     expect(JSON.stringify(result)).not.toContain(PASSWORD_A);
   });
 });
