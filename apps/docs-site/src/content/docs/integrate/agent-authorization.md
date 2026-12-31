@@ -109,12 +109,17 @@ For an agent client that makes the developer the owner of an agent, and only a
 **verified account** may own one (ADR-015 Decision 8). An account is verified
 when the identity it was created with — its primary identity — is proved:
 
-| The account was created with | It is verified when                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| a password                   | the code mailed to its address was entered                                                        |
-| a passkey                    | its registration checked the authenticator's user-verification flag                               |
-| a wallet credential          | always: only QAuth's own verifier writes one                                                      |
-| an upstream provider         | the realm still offers the provider, and the provider's "accounts count as verified" switch is on |
+| The account was created with | It is verified when                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| a password                   | the code mailed to its address was entered                                                  |
+| a passkey                    | its registration checked the authenticator's user-verification flag                         |
+| a wallet credential          | always: only QAuth's own verifier writes one                                                |
+| an upstream provider         | the realm has the provider on, and the provider's "accounts count as verified" switch is on |
+
+An upstream provider is an OpenID Connect provider of the realm or a sign-in
+plugin. The realm's stored settings of it decide, so every process of the
+deployment gives the same answer. Those of a plugin you removed from the
+deployment stay, and the accounts it created count while they are on.
 
 A credential added later never counts: an account created with an unconfirmed
 address stays unverified after it adds a passkey. A password account is found

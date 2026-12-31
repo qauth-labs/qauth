@@ -136,6 +136,45 @@ describe('checkVerifiedOwner (ADR-015 Decision 8, #846)', () => {
   });
 });
 
+describe("checkVerifiedOwner of an AuthMethod plugin's identity (#1656)", () => {
+  /** An account a plugin created, whose state in the realm vouches for it or not. */
+  function pluginAccount(vouches: boolean) {
+    const { fastify } = serverWith({
+      ...UPSTREAM,
+      providerType: 'corp_sso',
+    });
+    const vouchesForAccounts = vi.fn(async () => vouches);
+    // No `authMethodPlugins`: a process that serves the api role alone loads none.
+    Object.assign(fastify.repositories, {
+      realmAuthMethodPlugins: { vouchesForAccounts },
+    });
+    return { fastify, vouchesForAccounts };
+  }
+
+  it("counts it while the realm's stored state vouches for it, whatever this process loaded", async () => {
+    const { fastify, vouchesForAccounts } = pluginAccount(true);
+    expect(await checkVerifiedOwner(fastify, ACCOUNT)).toEqual({
+      verified: true,
+      identity: 'upstream',
+    });
+    expect(vouchesForAccounts).toHaveBeenCalledExactlyOnceWith(
+      REALM,
+      'corp_sso'
+    );
+    expect(describeProvider).not.toHaveBeenCalled();
+  });
+
+  it('refuses it while no stored state of the realm vouches for it', async () => {
+    const { fastify } = pluginAccount(false);
+    expect(await checkVerifiedOwner(fastify, ACCOUNT)).toEqual({
+      verified: false,
+      identity: 'upstream',
+      reason: 'account_not_verified',
+    });
+    expect(describeProvider).not.toHaveBeenCalled();
+  });
+});
+
 describe('assertVerifiedOwner', () => {
   function requestOf(fastify: FastifyInstance): FastifyRequest {
     return { server: fastify } as unknown as FastifyRequest;

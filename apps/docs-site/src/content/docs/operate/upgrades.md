@@ -134,6 +134,9 @@ more:
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to 0.4.1, one grant of the `api` role, where you apply the roles' grants by
+  hand
+  ([The api role reads whether a sign-in plugin is on](#the-api-role-reads-whether-a-sign-in-plugin-is-on));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
@@ -4461,6 +4464,63 @@ changes nothing. A node of the previous release still ends only the account's
 sessions, so change an admin's credentials once every node runs the new version.
 An approval filed before that no longer matches the account's state: file it
 again.
+
+### The api role reads whether a sign-in plugin is on
+
+One grant of the `api` role comes with 0.4.1 and with no migration. Only a
+verified account may own an agent. For an account that a sign-in plugin (an
+AuthMethod plugin) created, QAuth now decides that from the realm's stored
+settings of the plugin
+([#1656](https://github.com/qauth-labs/qauth/issues/1656),
+[An agent's owner](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)):
+the plugin is on, and its "accounts count as verified" switch is on. Before, a
+process that serves only the `api` role refused every such account.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies
+the grants by hand runs `db:grants`, or this, before the new version starts:
+
+```sql
+GRANT SELECT ("enabled") ON TABLE "realm_auth_method_plugins" TO <api_role>;
+```
+
+Without it, the registration of an agent client by such an account fails with
+`500`, logs `permission denied for table realm_auth_method_plugins` and creates
+no client.
+
+**The accounts of a plugin that is no longer loaded count now.** Every process
+refused them before. A removed plugin leaves its settings in each realm, and
+they decide, as an admin last left them. The same holds for a plugin that
+`PLUGIN_API_ENABLED=false` keeps out, and for one whose `id` another package
+took over, which the admin API shows as off, with `mismatch`. If the accounts of
+such a plugin must not count:
+
+- Where the plugin or its successor under the same `id` is installed, turn the
+  stored settings off with `plugins.disable`. Do so before you remove a plugin.
+- The admin API does not reach a plugin that is already removed or kept out.
+  **Before the upgrade,** list the settings that are on, as the owner of the
+  tables:
+
+  ```sql
+  SELECT p.realm_id, r.name AS realm, p.plugin_id, p.plugin_package, p.plugin_type
+    FROM realm_auth_method_plugins p JOIN realms r ON r.id = p.realm_id
+   WHERE p.enabled AND p.marks_verified AND p.plugin_type IS NOT NULL;
+  ```
+
+  Then turn off each one you no longer trust, in its realm. Another realm may
+  hold settings of the same `plugin_id`:
+
+  ```sql
+  UPDATE realm_auth_method_plugins SET enabled = false, version = version + 1
+   WHERE realm_id = '<realm_id>' AND plugin_id = '<plugin_id>';
+  ```
+
+**When a plugin with another `id` takes over a `type`,** leave the old plugin on
+as you remove it. Every plugin with settings for the type must be on with its
+switch on, so an old one that is off keeps the accounts of its successor from
+counting, and the admin API cannot turn it on again once it is removed. Turning
+the successor off is enough to stop them all.
 
 ### An account keeps its claim when an admin changes its address
 

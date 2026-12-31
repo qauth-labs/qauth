@@ -336,6 +336,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
+- **An account that a sign-in plugin created may own an agent whichever process
+  answers** ([#1656], ADR-015 Decision 8, ADR-020 §3). A process that serves
+  only the `api` role loads no plugin, so it refused such an account with
+  `access_denied` where a process with the `web` role accepted it. The check now
+  reads the realm's stored settings of the plugin: it is on, and its verified
+  switch is on. The `api` role reads one more column for it, with no migration.
+  Where you apply the roles' grants by hand, apply it first
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-api-role-reads-whether-a-sign-in-plugin-is-on)).
+  The accounts of a plugin removed from the deployment, which every process
+  refused before, count while the realm's settings of it are on: the guide says
+  how to turn off one you no longer trust.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11875,6 +11886,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1656]: https://github.com/qauth-labs/qauth/issues/1656
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
 

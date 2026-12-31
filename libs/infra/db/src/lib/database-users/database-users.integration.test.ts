@@ -34,6 +34,7 @@ import {
   type IntegrationDb,
   setupIntegrationDb,
 } from '../repositories/integration-setup';
+import { createRealmAuthMethodPluginsRepository } from '../repositories/realm-auth-method-plugins.repository';
 import { createRealmKeysRepository } from '../repositories/realm-keys.repository';
 import { createRealmsRepository } from '../repositories/realms.repository';
 import { createUserAttributesRepository } from '../repositories/user-attributes.repository';
@@ -301,6 +302,58 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         sqlState(user.query(`DELETE FROM realm_public_keys`)),
         role
       ).resolves.toBe(DENIED);
+    }
+  });
+
+  it("lets api read the type and the two switches of a realm's plugin state, and no other column (#1656)", async () => {
+    const realmId = await seedRealm();
+    await createRealmAuthMethodPluginsRepository(
+      drizzle(owner()) as unknown as Database
+    ).save(
+      realmId,
+      'corp',
+      {
+        enabled: true,
+        config: { clientId: 'qauth' },
+        secrets: {},
+        binding: {
+          package: '@example/qauth-plugin-corp-sso',
+          type: 'corp_sso',
+        },
+      },
+      null
+    );
+
+    // What the api role asks of the table, on its own user.
+    const plugins = createRealmAuthMethodPluginsRepository(
+      drizzle(roleUser('api')) as unknown as Database
+    );
+    expect(await plugins.vouchesForAccounts(realmId, 'corp_sso')).toBe(true);
+    expect(await plugins.findVerifiedSwitch(realmId, 'corp_sso')).toBe(true);
+
+    const { rows } = await owner().query<{ name: string }>(
+      `SELECT attname AS name FROM pg_attribute
+        WHERE attrelid = 'public.realm_auth_method_plugins'::regclass
+          AND attnum > 0 AND NOT attisdropped
+          AND has_column_privilege($1, attrelid, attnum, 'SELECT')
+        ORDER BY attname`,
+      [USERS.api]
+    );
+    expect(rows.map(({ name }) => name)).toEqual([
+      'enabled',
+      'marks_verified',
+      'plugin_type',
+      'realm_id',
+    ]);
+    for (const column of ['config', 'secrets', 'plugin_id']) {
+      expect(
+        await sqlState(
+          roleUser('api').query(
+            `SELECT ${column} FROM realm_auth_method_plugins`
+          )
+        ),
+        column
+      ).toBe(DENIED);
     }
   });
 

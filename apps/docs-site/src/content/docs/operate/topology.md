@@ -249,6 +249,7 @@ What the grants give, from the map in
 | `admin_grants`              | `web`, `api` and `admin` read it; no role writes it.                                                            |
 | `service_accounts`          | `web`, `api` and `admin` read it; no role writes it: the host's `service-accounts` command does.                |
 | `realm_upstream_providers`  | `admin` writes it and `web` reads it; `api` reads all but `config`, which holds each provider's client.         |
+| `realm_auth_method_plugins` | `admin` writes it and `web` reads it; `api` and `signer` read some columns, never the config or secrets.        |
 | `realm_session_revocations` | `admin` writes and reads the realm-wide sign-outs; `api` reads them before a device collects its tokens.        |
 | The outbox and its queue    | `delivery`, with only the columns of `realms`, `oauth_clients` and the stream subjects it reads.                |
 

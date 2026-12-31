@@ -57,7 +57,11 @@ import { EPOCH_MS_NOW, JSONB_EMPTY_OBJECT } from './sql-helpers';
  *   name shows the one the plugin declares. A configure keeps them.
  *
  * Deleting the realm deletes its rows. A plugin removed from the deployment
- * keeps its rows, which nothing reads until it is installed again.
+ * keeps its rows. Its config and its secrets are not read until it is
+ * installed again. Its switches still are, by its type: whether an account it
+ * created counts as verified (`enabled` and `marks_verified`), and an address
+ * it verified (`marks_verified`). So are those of a state that is off for the
+ * installed plugin because another package or type wrote it.
  */
 export const realmAuthMethodPlugins = pgTable(
   'realm_auth_method_plugins',
