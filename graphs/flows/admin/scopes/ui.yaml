@@ -42,6 +42,7 @@ focus:
   created: doneNotice
   updated: doneNotice
   deleted: deletedNotice
+  scopeMoved: movedNotice
 
 nodes:
   # The scope catalog page.
@@ -841,6 +842,7 @@ nodes:
       ]
     disabledIn: [savingScope, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Back to editing gives the focus to the button that opened the review, by the change it is of.
   backButton:
     type: action
     component: Button
@@ -849,6 +851,29 @@ nodes:
     name: { key: Scopes.backToEditing }
     text: { key: Scopes.backToEditing }
     emits: CANCEL
+    whenGone: [createReviewButton, updateReviewButton]
+    when: 'not deleting'
+    in:
+      [
+        reviewingCreate,
+        savingScope,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
+    disabledIn: [savingScope, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
+  backToDeleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Scopes.backToEditing }
+    text: { key: Scopes.backToEditing }
+    emits: CANCEL
+    whenGone: deleteButton
+    when: deleting
     in:
       [
         reviewingCreate,

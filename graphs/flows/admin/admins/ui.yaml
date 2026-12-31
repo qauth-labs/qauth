@@ -50,6 +50,8 @@ samples:
       accountId: 9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   added: outcome
   granted: outcome
   removed: outcome
@@ -309,6 +311,8 @@ nodes:
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules"), or to the page's heading after a form, which is gone by then.
   backButton:
     type: action
     component: Button

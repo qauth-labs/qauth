@@ -44,6 +44,8 @@ samples:
       serviceAccount: ci-deployer
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   created: outcome
   granted: outcome
   toggled: outcome
@@ -239,6 +241,8 @@ nodes:
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
 
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules"), or to the page's heading after a form, which is gone by then.
   backButton:
     type: action
     component: Button

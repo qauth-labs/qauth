@@ -29,6 +29,8 @@ samples:
   reason: denied
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   roleCreated: doneNotice
   serviceRoleAssigned: doneNotice
   serviceRoleRemoved: doneNotice
@@ -367,6 +369,8 @@ nodes:
     in: [reviewing, savingRole, steppingUp, notMade]
     disabledIn: [savingRole, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Several buttons open the review, and Back to editing gives the focus to the one that was pressed (graphs/README.md,
+  # "UI rules").
   backButton:
     type: action
     component: Button

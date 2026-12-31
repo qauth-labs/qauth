@@ -24,6 +24,8 @@ samples:
   errorCode: mail_unavailable
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   invitedMailed: outcome
   invitedWithoutMail: outcome
 
@@ -200,6 +202,7 @@ nodes:
     name: { key: UserInvite.back }
     text: { key: UserInvite.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

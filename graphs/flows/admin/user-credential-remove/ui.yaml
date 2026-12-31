@@ -42,6 +42,7 @@ focus:
     [removePasskey, removeTotp, unlinkAccount, removeCodes, unlinkSubject]
   reviewing: reviewHeading
   removed: doneNotice
+  accountMoved: movedNotice
 
 nodes:
   accountPage:

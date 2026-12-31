@@ -30,6 +30,11 @@ samples:
   reason: denied
   errorCode: unprocessable_content
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+  createdUnread: unreadAlert
+
 nodes:
   formPage:
     type: page
@@ -228,6 +233,7 @@ nodes:
     name: { key: NewWebhook.backToEditing }
     text: { key: NewWebhook.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

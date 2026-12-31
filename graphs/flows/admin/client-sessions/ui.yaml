@@ -43,7 +43,10 @@ samples:
       expires: December 30, 2026 at 9:00 AM
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   accessRevoked: doneNotice
+  tabMoved: movedNotice
 
 nodes:
   tabSection:
@@ -448,6 +451,7 @@ nodes:
     name: { key: ClientSessions.backToEditing }
     text: { key: ClientSessions.backToEditing }
     emits: CANCEL
+    whenGone: [movedNotice, allButton]
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

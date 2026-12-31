@@ -257,6 +257,7 @@ nodes:
     name: { key: Providers.backToEditing }
     text: { key: Providers.backToEditing }
     emits: CANCEL
+    whenGone: [staleNotice, reviewOrderButton]
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

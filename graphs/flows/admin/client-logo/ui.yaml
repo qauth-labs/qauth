@@ -30,6 +30,9 @@ samples:
   refusal: 'The logo is 4096 by 64 pixels; each side must be 1 to 1024.'
   client: Invoices web
 
+focus:
+  removed: fileField
+
 nodes:
   clientPage:
     type: page
@@ -361,8 +364,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # True of Cancel and Escape alone. A confirm disables the button while the logo is removed, and nothing else of the page
-  # takes the focus.
+  # True of Cancel and Escape alone. A confirm disables the button while the logo is removed, and takes it away with the
+  # logo: the file field then takes the focus.
   - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:

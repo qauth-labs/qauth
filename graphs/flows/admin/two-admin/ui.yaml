@@ -40,6 +40,8 @@ samples:
     - operation: realms.legacyExport
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   saved: outcome
 
 nodes:
@@ -242,6 +244,7 @@ nodes:
     name: { key: TwoAdmin.back }
     text: { key: TwoAdmin.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

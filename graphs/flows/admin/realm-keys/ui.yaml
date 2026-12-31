@@ -38,6 +38,7 @@ samples:
 
 focus:
   reviewing: reviewHeading
+  keyMoved: movedAlert
 
 nodes:
   # The keys page.
@@ -598,6 +599,7 @@ nodes:
     in: [reviewing, steppingUp, notMade, signerMissing]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
+  # Back to editing gives the focus to the button that opened the review, by the change it is of.
   backButton:
     type: action
     component: Button
@@ -606,6 +608,21 @@ nodes:
     name: { key: RealmKeys.backToEditing }
     text: { key: RealmKeys.backToEditing }
     emits: CANCEL
+    whenGone: rotateButton
+    when: 'not retiring'
+    in: [reviewing, steppingUp, notMade, signerMissing]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
+  backToRetireButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: RealmKeys.backToEditing }
+    text: { key: RealmKeys.backToEditing }
+    emits: CANCEL
+    whenGone: retireButton
+    when: retiring
     in: [reviewing, steppingUp, notMade, signerMissing]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

@@ -52,6 +52,8 @@ samples:
       requester: 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   withdrawn: outcome
 
 nodes:
@@ -234,6 +236,7 @@ nodes:
     name: { key: Approvals.back }
     text: { key: Approvals.back }
     emits: CANCEL
+    whenGone: withdrawButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

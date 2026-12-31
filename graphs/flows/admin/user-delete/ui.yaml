@@ -32,6 +32,7 @@ samples:
 focus:
   accountShown: deleteButton
   reviewing: reviewHeading
+  accountMoved: movedNotice
 
 nodes:
   accountPage:

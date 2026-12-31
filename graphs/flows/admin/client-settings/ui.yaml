@@ -45,7 +45,10 @@ samples:
   max: '300'
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   updated: doneNotice
+  clientMoved: movedNotice
 
 nodes:
   clientPage:
@@ -553,6 +556,7 @@ nodes:
     name: { key: ClientSettings.backToEditing }
     text: { key: ClientSettings.backToEditing }
     emits: CANCEL
+    whenGone: [movedNotice, reviewButton]
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

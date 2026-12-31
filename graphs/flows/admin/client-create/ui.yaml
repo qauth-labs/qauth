@@ -30,6 +30,11 @@ samples:
   reason: denied
   errorCode: bad_request
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+  createUnread: failedAlert
+
 nodes:
   page:
     type: page
@@ -421,6 +426,7 @@ nodes:
     name: { key: ClientCreate.backToEditing }
     text: { key: ClientCreate.backToEditing }
     emits: CANCEL
+    whenGone: [createButton, reviewChange]
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

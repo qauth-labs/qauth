@@ -57,6 +57,8 @@ samples:
       editor: The person edits it
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   saved: outcome
 
 nodes:
@@ -720,6 +722,7 @@ nodes:
     name: { key: UserProfile.changesCaption }
     in: [reviewing, saving, notMade]
     source: libs/ui/src/interactive/diff-before-save.tsx:183
+  # The console that stops answering leaves the review as it was, with the focus on the button pressed.
   saveButton:
     type: action
     component: Button
@@ -728,6 +731,7 @@ nodes:
     name: { key: UserProfile.save }
     text: { key: UserProfile.save }
     emits: SAVE
+    whenStays: saveButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
@@ -739,6 +743,7 @@ nodes:
     name: { key: UserProfile.back }
     text: { key: UserProfile.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

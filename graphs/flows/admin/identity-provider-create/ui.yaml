@@ -319,6 +319,7 @@ nodes:
     name: { key: NewProvider.backToEditing }
     text: { key: NewProvider.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

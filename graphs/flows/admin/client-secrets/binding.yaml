@@ -58,6 +58,7 @@ states:
       - click: { role: button, name: Continue to approval }
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   tabSection: { role: main }
   # The client of one secret holds Production. Of the client of two, the walk retires Old.
   secretLabel: { text: '/^(Production|New)$/' }

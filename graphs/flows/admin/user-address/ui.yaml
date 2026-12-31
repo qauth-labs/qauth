@@ -26,7 +26,10 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   addressChanged: doneNotice
+  accountMoved: movedNotice
 
 nodes:
   accountPage:
@@ -214,6 +217,7 @@ nodes:
     name: { key: UserAddress.backToEditing }
     text: { key: UserAddress.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

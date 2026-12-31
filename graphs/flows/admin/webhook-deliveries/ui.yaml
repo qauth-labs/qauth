@@ -33,6 +33,8 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   sentAgain: doneNotice
 
 nodes:
@@ -452,6 +454,7 @@ nodes:
     name: { key: Deliveries.backToEditing }
     text: { key: Deliveries.backToEditing }
     emits: CANCEL
+    whenGone: sendAgainButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

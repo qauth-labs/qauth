@@ -948,6 +948,14 @@ takes the focus in each state the dialog closes into, the opener after Cancel an
 flow no replay walks yet still has the edge, a comment above it says that it is true of Cancel and
 Escape only.
 
+The review of a change in the admin console is no dialog, and follows one rule on every page (#1846).
+It takes the focus when it opens: `focus.<state>` names the review's heading, or the block around it.
+Back to editing gives the focus to the button that opened the review, or, where the page no longer
+draws that button or keeps it disabled, to the heading of its section. A page that is out of date
+gives it to the message that says so. The Back button says this with its `whenGone`. `opener` works
+for a dialog only, so where two buttons open the review, the graph draws the Back button once for
+each, by the change it is of. Where more do, a comment above the Back button says it instead.
+
 A dialog that stays open while its change runs, or while the page leaves for a sign-in or a sign-out
 after it, as every dialog of the account console does, is drawn in those states too, with the controls
 the app turns off there in `disabledIn`. Left out of such a state, it would read as closed there, with

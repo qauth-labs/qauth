@@ -49,6 +49,8 @@ samples:
   ceiling: '100'
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   saved: outcome
 
 nodes:
@@ -2848,6 +2850,7 @@ nodes:
     name: { key: RealmSettings.changesCaption }
     in: [reviewing, saving, steppingUp, notMade]
     source: libs/ui/src/interactive/diff-before-save.tsx:183
+  # The console that stops answering leaves the review as it was, with the focus on the button pressed.
   saveButton:
     type: action
     component: Button
@@ -2856,6 +2859,7 @@ nodes:
     name: { key: RealmSettings.save }
     text: { key: RealmSettings.save }
     emits: SAVE
+    whenStays: saveButton
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:287
@@ -2867,6 +2871,7 @@ nodes:
     name: { key: RealmSettings.back }
     text: { key: RealmSettings.back }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279

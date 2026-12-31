@@ -26,7 +26,10 @@ samples:
   errorCode: unprocessable_content
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   subjectLinked: doneNotice
+  accountMoved: movedNotice
 
 nodes:
   accountPage:
@@ -283,6 +286,7 @@ nodes:
     name: { key: UserEnterpriseSubjectLink.backToEditing }
     text: { key: UserEnterpriseSubjectLink.backToEditing }
     emits: CANCEL
+    whenGone: reviewButton
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
