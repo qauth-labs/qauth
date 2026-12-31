@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a save stored it. Now the fields, Review and Undo are locked from the press of
   Review on, on every settings screen. When the password cannot be encrypted, the
   page says so and can be edited again, with what was typed still there.
+- **The admin console never saves an old list of workload issuers** ([#1845],
+  ADR-019 Decision 7). The service accounts page adds or removes a trusted issuer
+  by saving the whole list, made from the one it loaded. When another admin had
+  changed the list meanwhile, an issuer they removed could come back, and one
+  they added could go away. Now the page says that another admin changed the
+  issuers, opens no review, and asks to be loaded again.
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
