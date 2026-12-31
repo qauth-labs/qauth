@@ -3,7 +3,7 @@ title: Published images
 description: The container images each QAuth release publishes, how to run them by digest, how to verify their signature, provenance and SBOM before you do, and how to build your own image with an AuthMethod plugin added.
 sidebar:
   order: 9
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 Each QAuth release from 0.4.0 on publishes six container images, built once
@@ -80,6 +80,32 @@ package manager. In one of them:
 
 Releases up to 0.3.1 are built on Alpine:
 [what changes for a deployment](/operate/upgrades/#the-images-are-built-on-debian-not-alpine).
+
+## The mode the images run in
+
+Every image that runs a server sets `NODE_ENV=production`, so a container that
+says nothing else runs in production mode. The `auth-server` image sets it since
+0.4.2 ([#1843](https://github.com/qauth-labs/qauth/issues/1843)): give a
+container of an earlier release the variable yourself. The migration runner
+reads no `NODE_ENV`, and the ceremony app, the consoles and the portal have no
+setting that depends on it.
+
+On the auth server, these settings do:
+
+| Setting                                                      | In production mode                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KEK` / `KEK_PATH`, and `KEK_PREVIOUS` / `KEK_PREVIOUS_PATH` | A process that holds the signer does not start without a KEK, and refuses the published development KEK in each of them ([Keys](/operate/keys/#the-kek)). In development mode, it uses the development KEK when none is set, and warns                                    |
+| `SESSION_COOKIE_SECRET`                                      | The server does not start with a value that QAuth's examples published                                                                                                                                                                                                    |
+| `ADMIN_API_BASE_URL`                                         | Where the admin API runs, it must be an `https` URL, unless it and `ADMIN_API_HOST` both name loopback                                                                                                                                                                    |
+| `CORS_ORIGIN`                                                | Unset allows no browser origin. In development mode, unset allows every origin                                                                                                                                                                                            |
+| `ENABLE_SWAGGER`                                             | Unset is off, and `/docs` answers `404`. In development mode, unset is on                                                                                                                                                                                                 |
+| A realm's `mail.provider`                                    | A realm on `mock` counts as one that cannot send mail: the sign-in pages offer no password reset and refuse an account whose address is not verified, and an admin can mail no invitation and no sign-in link. Each boot warns about the realm, and the log shows no mail |
+| `LOG_PRETTY`                                                 | No effect: the log is JSON                                                                                                                                                                                                                                                |
+
+For a trial that holds no real accounts, `NODE_ENV=development` runs the image
+in development mode. Never use it for a server that others can reach: without a
+KEK, its keys are wrapped with one that anyone can read, and its log shows the
+address and the start of the text of each mail to a realm on `mock`.
 
 ## Tags and digests
 

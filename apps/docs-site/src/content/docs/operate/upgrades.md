@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-31'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -134,6 +134,9 @@ more:
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- to 0.4.2, a KEK for an `auth-server` container that sets neither `NODE_ENV` nor
+  a KEK, which does not start any more
+  ([The auth-server image runs in production mode](#the-auth-server-image-runs-in-production-mode));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
@@ -4785,6 +4788,119 @@ roles have database users of their own, the signer's user may not write the audi
 log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
 owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
 deployment with one database user changes nothing.
+
+### The auth-server image runs in production mode
+
+From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
+the ceremony app, the consoles and the portal did already
+([#1843](https://github.com/qauth-labs/qauth/issues/1843)). Until then it set
+nothing, so a container that was started without the variable ran in development
+mode. There, a server without a KEK wraps its keys with the development KEK that
+QAuth's repository publishes. **A container that sets neither `NODE_ENV` nor a
+KEK does not start with the new image**, unless its `SERVICE_ROLES` leave out the
+signer, the one role that has a KEK. Its log says:
+
+```text
+KEK or KEK_PATH must be set when NODE_ENV=production; the development KEK is not allowed there.
+```
+
+A container that sets `NODE_ENV` changes nothing, and QAuth's Compose files set
+it. A run from source stays in development mode, and the migration runner reads
+no `NODE_ENV`. To see what yours does, **before the upgrade,** run
+`docker exec <container> node -p process.env.NODE_ENV`: it prints `undefined`
+where the variable is not set.
+
+A container that never set it, with a KEK or without, also changes in this:
+
+- With `CORS_ORIGIN` unset, no browser origin is allowed. Every origin was. List
+  the origins of your browser apps there.
+- The Swagger UI at `/docs` is off, unless `ENABLE_SWAGGER=true`.
+- The server does not start with a `SESSION_COOKIE_SECRET` that QAuth's examples
+  published. [Replacing the cookie key](/operate/keys/#replacing-the-cookie-key)
+  says how to set a new one.
+- Where the admin API runs, the server does not start with a plain `http`
+  `ADMIN_API_BASE_URL`, unless it and `ADMIN_API_HOST` both name loopback.
+- A realm whose `mail.provider` is `mock` counts as one that cannot send mail.
+  The sign-in pages offer no password reset and refuse an account whose address
+  is not verified, and an admin can mail no invitation and no sign-in link. Each
+  boot warns about the realm. The log says that a mail was not delivered,
+  without its link, as it did before without the variable.
+- `LOG_PRETTY` has no effect.
+- The operator's commands in the image, such as `node keys-create.js`, inherit
+  the mode. One that opens or makes a key needs the server's KEK.
+
+Nodes of one release compare `NODE_ENV` when they start, so give every node the
+same value. During a rolling upgrade between two published releases a node only
+warns. Images that you build yourself without `QAUTH_VERSION` all count as one
+release: a new node refuses to start beside one in development mode. Set
+`CONFIG_DIGEST_ROLLOUT=true` on the new nodes until the last old one is gone.
+
+A server without a KEK has two ways on.
+
+**A trial that holds no real accounts:** set `NODE_ENV=development`. The server
+starts as before, on the same keys. One thing differs from a container without
+the variable: the log shows each mail to a realm on `mock`, with its address and
+the start of its text.
+
+**A deployment that keeps its data:** give it a KEK of its own, as follows.
+
+#### Move the keys away from the development KEK
+
+Do not only set a new KEK: the server then starts and `/health` answers `ok`, but
+it opens none of its stored keys, and `/ready` fails its `kek` check. Move the
+keys first. The server is down from step 1 to step 4.
+
+1. Stop every node of the auth server. Back up the database and run the
+   migration runner of the new version, as in the
+   [upgrade procedure](#upgrade-procedure).
+2. [Make a KEK](/operate/keys/#the-kek), and keep a copy of it apart from the
+   database backups.
+3. Run `keys-rewrap.js` of the new image **once**, with the server's own
+   environment, here in `qauth.env`. Production mode refuses the development KEK
+   as `KEK_PREVIOUS` too, so this one run sets `NODE_ENV=development`:
+
+   ```bash
+   export KEK="$(cat ~/qauth-secrets/qauth-kek)"
+   # The development KEK, as the repository publishes it.
+   export KEK_PREVIOUS="$(printf 'qauth-dev-kek-never-in-prod-0001' | base64)"
+
+   docker run --rm --network <network> --env-file qauth.env \
+     -e NODE_ENV=development -e KEK -e KEK_PREVIOUS \
+     --entrypoint node ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
+     keys-rewrap.js --from 6267b2b0f65b5cf4
+   ```
+
+   `6267b2b0f65b5cf4` is the development KEK's reference, the same in every
+   deployment. The command moves the keys of every realm, says that it is safe
+   to remove `KEK_PREVIOUS`, and exits `0`. If it does not, run it again before
+   you go on
+   ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)).
+   Where the roles have database users of their own, it needs the tables'
+   owner's.
+
+4. Start the new version with the new KEK as `KEK` or `KEK_PATH`, and with
+   neither `KEK_PREVIOUS` nor `NODE_ENV`. `/ready` answers `200`. The keys are the
+   same, so tokens and sessions go on.
+
+**Then replace the keys themselves.** The move changes what wraps a key, not the
+key. Until the move, whoever could read the database or a backup of it could
+open every key, and a backup from before the move still opens with the published
+KEK: delete those you no longer need, and guard the rest like the keys. In every
+realm:
+
+- Give the realm new signing keys. If somebody else may have read the database or
+  a backup, retire each active token-signing key
+  [at once](/operate/keys/#emergency-retirement), with
+  `node keys-retire.js --kid <kid> --yes`: one run for the ES384 key and one for
+  the RS256 key, each with its post-quantum partners, and `--realm <name>` for a
+  realm other than the default one. Tokens those keys signed are refused, and
+  people sign in again. Otherwise a
+  [manual rotation](/operate/keys/#manual-rotation) does it without an
+  interruption.
+- Rotate the event-signing, cookie and data-at-rest keys by a manual rotation.
+  An emergency retirement does not cover them.
+- If somebody else may have read the database, change the secrets the realm
+  stores as well, such as its mail password, where they come from.
 
 ## Upgrading within 1.x
 
