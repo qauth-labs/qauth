@@ -4,9 +4,12 @@
 **Date:** 2026-09-30
 **Authors:** QAuth Team
 
-> **Proposed 2026-09-30, accepted 2026-10-11.** Nothing below is implemented. This record builds
+> **Proposed 2026-09-30, accepted 2026-10-11.** _Amended 2026-12-31:_ Decision
+> 11, the verified-owner check of Decision 8 and Decision 5's key rule have
+> shipped, and do not wait for `AUTHORITY_TREE_ENABLED`. Nothing else has.
+> This record builds
 > on [ADR-014](./014-agent-authority-tree.md) as amended 2026-09-30 (PR #419)
-> and changes none of its rules. Every rule sits behind `AUTHORITY_TREE_ENABLED`;
+> and changes none of its rules. Every other rule sits behind `AUTHORITY_TREE_ENABLED`;
 > the approval rules also sit behind `REMOTE_APPROVAL_ENABLED`. With the
 > switches off, nothing changes. Every decision here is this record's
 > proposal unless it is marked decided. Decision 9 builds on the maintainer's
@@ -78,6 +81,23 @@
 > said was in the RFC Editor queue, was published as RFC 10070 in November 2026. §4's reason, the alternatives table and Related now cite the RFC.
 > §4 still quotes `-11`, and the quotes have not been compared with the RFC's
 > text. No rule changed.
+>
+> **Amended 2026-12-31** with the maintainer's decision of 2026-12-29 on the
+> scope of v0.5, the Authority Tree beta, and for what has shipped since this
+> record was accepted (#1663). Each changed place is marked. The `admin/`,
+> `helpers/` and `routes/` paths it names are under `apps/auth-server/src/app/`.
+>
+> - To v0.6, the federation beta: agent transfer (§9), agent-side transmitters
+>   (§3, §8, §9) and the live events stream (§3). In v0.5 an agent keeps its
+>   owner.
+> - To 1.x, outside 1.0: the SCIM read (§3).
+> - Checked again against main: five rows of the facts table, and what §1, §2,
+>   §3, §5, §6, §8 and §11 say of the code. Every other fact keeps its date.
+> - Rules that changed: §2 takes a root's refresh token once more within 60
+>   seconds of its rotation, under the same key (#1729). §5 answers a missing
+>   proof with `invalid_dpop_proof`. §8 no longer refuses an unverified account
+>   a passkey, but that passkey approves no agent's request (#1764). No other
+>   rule changed.
 
 ## Context
 
@@ -100,24 +120,26 @@ authorship — is [ADR-016](./016-agent-platform-bindings.md)'s.
 
 ### What exists and what this record adds
 
-Verified 2026-09-30 against the working tree at `2c901d4`.
+Verified 2026-09-30 against the working tree at `2c901d4`. _Amended 2026-12-31:_
+the marked rows are checked against main on that day.
 
 | Concern                 | Today                                                                                                                                                                                                                  | This record adds                                            |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | End of a refresh family | Revocation by its client, consent withdrawal, reuse detection, a refresh after the user was disabled; client deletion removes the rows by cascade. None touches a tree                                                 | The tree ends with the family (decision 1)                  |
 | Refresh audience        | Recomputed from the client's current `audience` column when no `resource` is bound (`apps/auth-server/src/app/routes/oauth/token.ts:1193`, `resolveAudience` at `apps/auth-server/src/app/helpers/client-auth.ts:521`) | Never wider than the code grant issued (decision 2)         |
-| Owner routes            | The management guard admits only the system client's token, with its full `aud` and no `act` (`apps/auth-server/src/app/helpers/management-token.ts:34`)                                                               | Every owner route runs it; it also refuses `tree_id` (d.3)  |
-| Client assertions       | `aud` may be the issuer or the token endpoint URL; no `typ` check (`apps/auth-server/src/app/helpers/client-assertion.ts:96`)                                                                                          | Issuer as sole `aud`, explicit `typ`, for agent types (d.4) |
-| Rate limits             | A global 100 per 3600 s per address; `/oauth/token` 30 per 60 s per address in a production realm                                                                                                                      | Each added route names its own limit (decision 6)           |
-| Owner's proof           | `email_verified` lives on the `password` credential; `REQUIRE_VERIFIED_ACCOUNT` defaults to `false`. `users` has no verified flag and no marker for a primary credential (checked 2026-10-06)                          | An agent owner needs a verified account (decision 8)        |
-| Realm admin             | No role: `users` has no role column (ADR-012 §4), and no code reads the `roles` and `user_roles` tables                                                                                                                | Realm-local admins, through ADR-019 (question 10)           |
+| Owner routes            | _Amended 2026-12-31:_ The management guard admits the system client and the clients an operator listed (`management_api_access`). The account API has its own audience and guard (`helpers/family-token.ts`).          | Owner routes run that guard; it refuses `tree_id` too (d.3) |
+| Client assertions       | _Amended 2026-12-31:_ The issuer is the only `aud`. A `typ` other than none, `JWT` or `client-authentication+jwt` is refused (`authenticateClientAssertion`, `helpers/client-assertion.ts`).                           | The explicit `typ` becomes required for agent types (d.4)   |
+| Rate limits             | _Amended 2026-12-31:_ A global 100 per 3600 s per address. `/oauth/token`: 600 a minute per address where an operator's or a developer's client proved itself, 30 otherwise (`helpers/unauthenticated-requests.ts`)    | Each added route names its own limit (decision 6)           |
+| Owner's proof           | _Amended 2026-12-31:_ `REQUIRE_VERIFIED_ACCOUNT` defaults to `true`. `user_credentials.is_primary` marks the credential that created the account, and `checkVerifiedOwner` reads it (`helpers/verified-owner.ts`)      | An agent owner needs a verified account (decision 8)        |
+| Realm admin             | _Amended 2026-12-31:_ Realm admins, a permission catalog and passkey approvals ship (ADR-019 Decision 7; `ADMIN_PERMISSIONS`, `helpers/admin-permissions.ts`)                                                          | Realm-local admins, through ADR-019 (question 10)           |
 
 ## Decision
 
 Every rule below runs only with `AUTHORITY_TREE_ENABLED` on; rules about approval
 also need `REMOTE_APPROVAL_ENABLED`. With a switch off, its paths are
-byte-for-byte today's. "This family of records" means ADR-014, this record
-and any record built on them.
+byte-for-byte today's. _Amended 2026-12-31:_ the three rules that have shipped
+are the exception; they run without the switch. "This family of records" means
+ADR-014, this record and any record built on them.
 
 ### 1. The end of a root's grant ends its tree
 
@@ -130,12 +152,15 @@ deleted, the tree ends with it.**
   rotation's compare-and-set, which inserts the successor, is the exception.
   The rule keys on that write, not on a list of routes, so a later path is
   covered too.
-- Four shipped paths write it: RFC 7009 revocation by its own client
-  (`apps/auth-server/src/app/routes/oauth/revoke.ts:140`), consent withdrawal
-  (`apps/auth-server/src/app/helpers/consent-management.ts:95`), reuse
-  detection (`token.ts:879`; a lost compare-and-set too, since
-  GHSA-c2gj-r6hx-292c), and a refresh after the user was disabled
-  (`token.ts:1037`).
+- _Amended 2026-12-31:_ Four paths wrote it on 2026-09-30: RFC 7009 revocation
+  by its own client (`routes/oauth/revoke.ts`), consent withdrawal
+  (`revokeConsentForUser`, `helpers/consent-management.ts`), reuse detection
+  (`rejectRefreshTokenReplay`, `routes/oauth/token.ts`; a lost compare-and-set
+  too, since GHSA-c2gj-r6hx-292c), and a refresh after the user was disabled
+  (`handleRefreshToken`, the same file). There are more now, among them
+  sign-out, ended sessions, a changed password, a disabled account and a
+  replayed code; #1711 lists them. The rule keys on the write, so it covers
+  each.
 - The walk runs inside that write's transaction, under ADR-014 §6's lock.
   Denylist writes follow the commit, under §6's 503-and-repair rule.
 - Deleting a client (`apps/auth-server/src/app/routes/clients/index.ts:645`)
@@ -181,12 +206,17 @@ renewal ends a node instead of narrowing it.**
   issued on the `refresh_tokens` row. A refresh issues at most that set,
   intersected with what the columns give now. RFC 8707 §2.2 allows "the
   originally granted ... or a subset thereof". A widening waits for the next
-  consent.
-- **Cap.** Only the seed tool writes `max_agent_mode` and `is_agent` on a
-  seeded type (`libs/infra/db/src/scripts/seed-oauth-clients.ts:311-313`). A
-  run that lowers the cap, or clears `is_agent`, revokes by the §6 walk every
-  live node of that type above the new cap. The per-mint check stays
-  (`token.ts:1087`, `:1509`); alone, it leaves an over-cap node working for
+  consent. _Amended 2026-12-31:_ A root's refresh token that was rotated at
+  most 60 seconds ago is taken once more, under the same key and only while its
+  successor was never used (#1729). It is not a replay. Without this, a lost
+  answer would end the tree as theft.
+- **Cap.** _Amended 2026-12-31:_ The admin API, the realm-file import and the
+  seed command write `max_agent_mode` and `is_agent`
+  (`admin/clients/fields.ts`; `applyPlan`, `admin/imports/apply.ts`;
+  `runSeedProcess`, `helpers/seed-oauth-clients-command.ts`). A write
+  that lowers the cap, or clears `is_agent`, revokes by the §6 walk every
+  live node of that type above the new cap, whichever of them made it (#1725).
+  The per-mint check stays; alone, it leaves an over-cap node working for
   up to one lifetime.
 - **Renewal.** A renewal is refused when QAuth answers with an OAuth error,
   except `use_dpop_nonce` (RFC 9449 §8). A 429 or a 5xx is not a refusal
@@ -210,34 +240,37 @@ _Proposal (this record)._
 **Every owner-facing route in this family runs the management guard, which
 refuses every tree token: root, node or leaf.**
 
-- The guard is `createRequireManagementJwt` (`management-token.ts:65`),
-  never `requireJwt` alone, which admits any live token with the owner as
-  `sub`. Since GHSA-c863-7xrr-ww9v the guard admits only the system client's
-  token, with that client's full audience and no `act`
-  (`management-token.ts:34`). With the switch on, it also refuses `tree_id`.
+- _Amended 2026-12-31:_ The owner routes are on the account API, so "the
+  management guard" in this record means that API's guard: `accountOperation`
+  (`helpers/account-operation-guard.ts`) over `requireFamilyToken`
+  (`helpers/family-token.ts`). It is never `requireJwt` alone, which admits any
+  live token with the owner as `sub`. Every owner route declares that it refuses
+  an act chain, so the guard refuses a token with `act`. With the switch on, it
+  refuses `tree_id` too. The rule is the same.
 - Each route touches only rows whose `user_id` or `owner_user_id` is the
   token's `sub`. Accepting a transfer is the one exception (decision 9).
-- The routes: the session reads and events stream; the owner leg of the two
-  identifier revocation routes; revoke-all and revoke-by-agent; writes to
+- The routes (_Amended 2026-12-31:_ a part that moved carries its version): the
+  session reads and events stream (the live stream: v0.6); the owner leg of the
+  two identifier revocation routes; revoke-all and revoke-by-agent; writes to
   agents, bindings (an upstream identity's key among them, ADR-014 §13) and
-  transmitters; transfer offers; ending a window,
+  transmitters (v0.6); transfer offers (v0.6); ending a window,
   removing a block, registering a channel, or a passkey under ADR-017
-  Decision 8's binding rule; the SCIM read; and the
+  Decision 8's binding rule; the SCIM read (1.x); and the
   owner settings ADR-016 adds. No tree token ever authenticates the approval
   page.
-- On the identifier routes the scheme picks the leg: `Bearer` is the owner
-  leg, under the guard. `DPoP` is the node leg, with its client
-  authentication in the body: an assertion under decision 4, never a
-  secret (question 2). A request mixing the two is refused.
+- _Amended 2026-12-31:_ The owner's routes are on the account API and a node's
+  under `/agent/<version>/…`, so each path has one kind of caller and refuses
+  the other (#1712, #1713). A node's request uses the `DPoP` scheme, with its
+  client authentication in the body: an assertion under decision 4, never a
+  secret (question 2).
 
 **Ancestors' `jkt` and `scope` reach the owner through the portal route.**
 ADR-014 §2 returns them only to the owner's portal and to a node of the same
-tree. The owner reads them from `GET /api/agent-sessions/{tree_id}`; introspection
-returns them only to a node. Introspection authenticates a client by secret
-(`apps/auth-server/src/app/routes/oauth/introspect.ts:101-102`) and names no
-user. The portal calls `/api/*` with the owner's management token and never
-introspects (`apps/developer-portal/src/server/auth-server-client.ts:446-448`).
-This narrows no caller §2 names.
+tree. _Amended 2026-12-31:_ That portal is the account console, which reads the
+tree from the account API; introspection returns them only to a node.
+Introspection authenticates a client, by secret or assertion
+(`authenticateClientRequest`, `helpers/client-authentication.ts`), and names no
+user. This narrows no caller §2 names.
 
 **Why.** A tree token is the agent's, and T6 says a model's restraint is no
 gate. An agent that could list, revoke or re-register its owner's trees could
@@ -284,8 +317,10 @@ carries `cnf` is refused unless its DPoP proof is under that `cnf.jkt`.**
   without a spawn assertion; GATE 3d enforces it in P1b. P1a mints `cnf`
   first, so between the phases a captured bound token could be exchanged
   under any key, or none: T1's splice.
-- From P1a such an exchange is `invalid_request` (RFC 8693 §2.2.2). A
-  same-key narrow still works.
+- _Amended 2026-12-31:_ Shipped with DPoP (`handleTokenExchange`,
+  `routes/oauth/token.ts`). A proof under another key is `invalid_request`
+  (RFC 8693 §2.2.2). No proof is `invalid_dpop_proof`, which tells the client
+  what to send. A same-key narrow still works.
 - The cost is no spawn to a new key until P1b. A deployment ships 1a and 1b
   together, or runs P1a with narrows only.
 
@@ -300,9 +335,12 @@ it. A 429 mints, grants and revokes nothing.**
   per-`tree_id` or per-transmitter limit where the handler knows its caller. No
   added route falls back to the global 100 per 3600 s per address
   (`libs/server/config/src/lib/schemas/rate-limit.ts:20-25`).
-- `/oauth/token` keeps its 30 per 60 s per address in a production realm
-  (`token.ts:113-124`), shared by every renewal, narrow and CIBA poll from one
-  address. No existing limit is raised for agents.
+- _Amended 2026-12-31:_ At `/oauth/token`, a client that proved itself has 600
+  requests a minute for an address. Refused and unproven requests have 30 in a
+  production realm; a public client and one that registered itself count as
+  unproven (`createUnauthenticatedRequests`,
+  `helpers/unauthenticated-requests.ts`). Every renewal, narrow and CIBA poll
+  from one address shares them. No existing limit is raised for agents.
 - A 429 is not a refusal (decision 2), an approval or a revocation. The
   broker honours `Retry-After`; a revocation answered 429 is retried, within
   ADR-014's one-lifetime window.
@@ -310,8 +348,9 @@ it. A 429 mints, grants and revokes nothing.**
   call. An emergency stop must not wait (ADR-014 decision 1).
 - The CIBA acknowledgement always carries `interval`. Without it the client
   polls every 5 s (CIBA Core 1.0 §7.3), and ADR-014's three pending requests
-  would poll 36 times a minute, above the token limit. A faster poll gets
-  `slow_down` (§11).
+  would poll 36 times a minute. _Amended 2026-12-31:_ That is above the 30, but
+  not above the 600 of a client that proved itself; the rule stays. A faster
+  poll gets `slow_down` (§11).
 - The limiter fails closed on a store outage today (`skipOnError` false,
   `apps/auth-server/src/app/helpers/pending-authorization.ts:62`), and added
   routes keep that. Per-address limits see the real caller only when
@@ -356,24 +395,29 @@ _Decided 2026-10-06 (maintainer), with question 7. Amended 2026-10-23
 
 **Unless the user's account is verified, QAuth refuses, audited:**
 
-- creating an agent, or accepting one by transfer;
+- creating an agent, or accepting one by transfer (_Amended 2026-12-31:_ in
+  v0.6);
 - rooting a tree in an agent, at ADR-014 §13's owner check;
 - binding an agent to a platform;
-- registering an agent-side transmitter, an approval channel or a passkey.
+- _Amended 2026-12-31:_ registering an agent-side transmitter (in v0.6) or an
+  approval channel. A passkey may be registered, but it approves no agent's
+  request while the account is not verified (#1764).
 
 **An account is verified when its primary identity is proved.** The primary
 identity is the credential that created the account. An explicit marker names
 it, set at account creation and not movable in 1.0 (question 13). It can be
 of any type. An email address is one attribute an account may have. No
 account needs one, and no address counts on its own. Each type has its own
-proof, as ADR-002 and ADR-003 place it:
+proof, as ADR-002 and ADR-003 place it. _Amended 2026-12-31:_ the last column
+is checked again; `decideVerifiedOwner`
+(`libs/server/federation/src/providers/verified-owner.ts`) applies the table.
 
-| Primary identity (`provider_type`)    | Proved when                                                                                                       | On main, 2026-10-06                                              |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Password with an address (`password`) | The mailbox code for that address was entered, and `email_verified` is `true` on the credential                   | Yes. `/auth/verify` sets it                                      |
-| Passkey (`webauthn`)                  | The registration ceremony finished, and QAuth checked the user-verification flag in the signed authenticator data | No. ADR-017 specifies the provider                               |
-| Wallet presentation (`wallet`)        | QAuth's own verifier accepted the presentation                                                                    | Behind `WALLET_FEDERATION_ENABLED`, on its own seam              |
-| Upstream sign-in (`oidc_*`)           | QAuth itself checked the sign-in that created the account, and ADR-020 §3's switch for that provider is on        | Not built. It counts once built (decided 2026-10-23, question 7) |
+| Primary identity (`provider_type`)    | Proved when                                                                                                       | On main, 2026-12-31                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Password with an address (`password`) | The mailbox code for that address was entered, and `email_verified` is `true` on the credential                   | Yes. The sign-in engine sets it (`address-verifier.ts`) |
+| Passkey (`webauthn`)                  | The registration ceremony finished, and QAuth checked the user-verification flag in the signed authenticator data | Yes, behind `WEBAUTHN_ENABLED`                          |
+| Wallet presentation (`wallet`)        | QAuth's own verifier accepted the presentation                                                                    | Behind `WALLET_FEDERATION_ENABLED`, on its own seam     |
+| Upstream sign-in (`oidc_*`)           | QAuth itself checked the sign-in that created the account, and ADR-020 §3's switch for that provider is on        | Yes, while the provider's switch is on                  |
 
 The rule asks that the identity is proved, not how strongly. Assurance
 (`acr`) is another question: the password credential stays `low` (ADR-003),
@@ -398,11 +442,11 @@ nonce, or, for a plugin with no ID token, its own code exchange and user read
 whatever verification ADR-020 §3 then asks for: that verification proves an
 attribute, not the primary identity.
 
-The rule holds whatever `REQUIRE_VERIFIED_ACCOUNT` says. That flag defaults to
-`false` (`libs/server/config/src/lib/schemas/auth.ts:75`) and governs sign-in
-for password accounts, not the ownership of an agent. How a later wallet
-presentation finds the same account is ADR-009's question, and this record
-does not change it.
+The rule holds whatever `REQUIRE_VERIFIED_ACCOUNT` says. _Amended 2026-12-31:_
+That flag defaults to `true` (`libs/server/config/src/lib/schemas/auth.ts`) and
+governs sign-in for password accounts, not the ownership of an agent. How a
+later wallet presentation finds the same account is ADR-009's question, and
+this record does not change it.
 
 **Why.** The owner is the name on a public profile and the party answerable
 for a transmitter's events (ADR-014 §7, §13, T7). An identity nobody proved is
@@ -415,6 +459,8 @@ can take its agents, but could already sign in as their owner. An operator
 who does not trust a provider to keep its accounts turns its switch off.
 
 ### 9. A transfer is an offer the named user accepts
+
+_Amended 2026-12-31:_ In v0.6. In v0.5 an agent keeps its owner.
 
 _Proposal (this record), on top of ADR-014 decision 10, which the maintainer
 decided on 2026-09-30._
@@ -484,21 +530,22 @@ _Decided 2026-10-06 (maintainer), question 6._
 
 **Every new agent root shows the consent screen.**
 
-- The fast path (`canSkipConsent`,
-  `apps/auth-server/src/app/helpers/consent.ts:77`) never applies to an
-  agent root, even when a stored consent covers the request.
-- `prompt=none` for an agent root answers `consent_required`. Today it asks
-  the same `canSkipConsent` question
-  (`apps/auth-server/src/app/routes/oauth/authorize.ts:509-515`).
+- _Amended 2026-12-31:_ Shipped: `canSkipConsent` (`helpers/consent.ts`) never
+  skips for an agent client, even when a stored consent covers the request. The
+  screen is the Interaction API's `consent` step.
+- `prompt=none` for an agent root answers `consent_required`.
+  _Amended 2026-12-31:_ Shipped too: it asks the same `canSkipConsent` question
+  (`helpers/authorization-request.ts`).
 - ADR-014 §11 already says so.
 
 **Why.** The screen shows each tree's agent, allowlist, purpose and
 persistence. A stored consent does not show them again.
 
 **What it covers** (stated 2026-11-03, #629). "The consent screen" is the
-consent of the authorization code flow, wherever QAuth shows it: the
-`/ui/consent` page and the Interaction API's `consent` step (#629), which the
-device authorization grant reuses and always shows (ADR-020 §3). The rule
+consent of the authorization code flow, wherever QAuth shows it.
+_Amended 2026-12-31:_ The `/ui/consent` page is gone, so that is the
+Interaction API's `consent` step (#629), which the device authorization grant
+reuses and always shows (ADR-020 §3). The rule
 does not reach a grant that issues an agent a user's tokens without a QAuth
 consent screen. The ID-JAG grant (ADR-011) mints them under the enterprise
 IdP's policy, which stands in for per-user consent; a token exchange inside a
@@ -512,7 +559,7 @@ Only threats this record adds or changes. T-numbers are ADR-014's.
 | Threat                                                                     | Control                                                   | Residual                                                                 |
 | -------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
 | A tree outlives its root's grant: consent withdrawn, reuse, client deleted | Decision 1: the walk runs with the write that ends it     | A resource that verifies offline accepts a token to `exp`, §6's window   |
-| A tree grows after consent through an operator change                      | Decision 2: stored `aud`, cap walk, no narrower retry     | A cap changed outside the seed tool waits for the next mint              |
+| A tree grows after consent through an operator change                      | Decision 2: stored `aud`, cap walk, no narrower retry     | _Amended 2026-12-31:_ A cap set in the database waits for the next mint  |
 | A tree token acts as its owner                                             | Decision 3: guard on every owner route; `tree_id` refused | A stolen portal session is the owner, as today                           |
 | An agent type's assertion accepted at an audience it was not minted for    | Decision 4: issuer as sole `aud`, explicit `typ`          | The type's assertion key on the box stays T2's residual, one key per box |
 | A captured bound token spliced between P1a and P1b (T1)                    | Decision 5                                                | No spawn to a new key until P1b                                          |
@@ -547,12 +594,14 @@ test that proves it.
   inactive before their next renewal. **P1b** (renewal): a re-spawn answered
   `invalid_scope` revokes its subtree.
 - **3 — P0a**, then each phase that adds an owner route: a root, a node and a
-  leaf token each get 401 on `GET /api/agent-sessions/{tree_id}`.
+  leaf token are each refused on the owner's tree read
+  (_Amended 2026-12-31:_ on the account API).
 - **4 — P0a** at `/oauth/token`, P2 at the node leg, P5 at CIBA: an agent
   type's assertion naming the token endpoint URL, a second audience or no
   `typ` is `invalid_client`.
-- **5 — P1a:** a `cnf` subject exchanged without a proof, or under another
-  key, fails `invalid_request`.
+- **5 — P1a** (_Amended 2026-12-31:_ shipped with DPoP): a `cnf` subject
+  exchanged under another key fails `invalid_request`, and without a proof
+  `invalid_dpop_proof`.
 - **6 — every phase:** each added route but revoke-all has its own limit,
   and a renewal answered 429 mints nothing and ends no node.
 - **7 — P5:** a delta above the mode cap, outside the node's `aud` or naming
@@ -562,11 +611,11 @@ test that proves it.
   case per row of decision 8's table that exists, one for an account with
   no email address, and one for an upstream account whose provider's switch
   is off.
-- **9 — P2:** an unaccepted offer changes nothing, and an acceptance cuts
-  every live tree in its own transaction.
+- **9 — P2** (_Amended 2026-12-31:_ in v0.6): an unaccepted offer changes
+  nothing, and an acceptance cuts every live tree in its own transaction.
 - **10 — P5:** the approval page carries the separate-device notice.
-- **11 — P2:** a stored consent does not skip the screen for an agent root,
-  and `prompt=none` answers `consent_required`.
+- **11 — P2** (_Amended 2026-12-31:_ shipped): a stored consent does not skip
+  the screen for an agent root, and `prompt=none` answers `consent_required`.
 
 ## Consequences
 
@@ -581,8 +630,9 @@ test that proves it.
 
 ### Negative
 
-- Four shipped paths, the client delete route and the seed tool each gain a
-  ledger walk.
+- _Amended 2026-12-31:_ Every write that ends a refresh family, the client
+  delete route and every writer of `max_agent_mode` and `is_agent` gain a ledger
+  walk.
 - Between P1a and P1b a deployment can narrow but not spawn to a new key.
 - An agent whose owner signed up through an upstream provider is only as safe
   as that upstream account, and a transfer takes two people and two steps.
@@ -591,7 +641,8 @@ test that proves it.
 
 ### Neutral
 
-- With the switches off, nothing here runs. Every other client keeps today's
+- _Amended 2026-12-31:_ With the switches off, only the three rules that have
+  shipped run. Every other client keeps today's
   client-assertion rule, and no existing rate limit is raised.
 - ADR-014 was updated on 2026-10-09 to match questions 1 to 5 and 12. Its
   §1 and §11 also carry the 2026-10-06 answers. Thirteen questions were
