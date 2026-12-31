@@ -1119,6 +1119,14 @@ describe(`${flowId}, on the real server`, () => {
           await expectStep(response, IDENTIFIER);
           return response;
         });
+        await answers(
+          { ...given, create: 'allowed' },
+          'atRegistrationCeremony',
+          async () => {
+            const { clientId } = await newClient({ flows: ['register'] });
+            return asks(clientId, { prompt: 'create' });
+          }
+        );
         await refused(
           'login_required.no_session',
           { ...given, promptNone: true },

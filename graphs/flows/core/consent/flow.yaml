@@ -428,7 +428,7 @@ states:
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
         say: 'the step cannot carry the scopes, at /oauth/authorize'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:573
       - guard: resourcesUnshowable and atFinish and operatorClient
         target: invalid_target.consent_not_shown_at_finish
         say: 'the step cannot carry the resources, at the finish of an interaction, for a client an operator provisioned'
@@ -440,7 +440,7 @@ states:
       - guard: resourcesUnshowable
         target: invalid_target.consent_not_shown_shown
         say: 'the step cannot carry the resources, at /oauth/authorize'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:573
       - guard: audienceUnshowable and atFinish and operatorClient
         target: invalid_target.audience_not_shown_at_finish
         say: "the step cannot carry the client's audience, at the finish of an interaction, for a client an operator provisioned"
@@ -452,7 +452,7 @@ states:
       - guard: audienceUnshowable
         target: invalid_target.audience_not_shown_shown
         say: "the step cannot carry the client's audience, at /oauth/authorize"
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:573
       - target: startingConsent
         say: 'the step can show the request'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:625
@@ -494,7 +494,7 @@ states:
     title: Send the browser to the ceremony page of the consent interaction
     description: >-
       The redirect carries the interaction id and nothing else, as core.authorization's atConsentCeremony.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:601
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:606
     response:
       status: '302 from /oauth/authorize; 303 for a form post or 200 for a JSON answer at the finish of an interaction'
       headers:
@@ -1208,7 +1208,7 @@ states:
       browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:573
     response:
       status: 400
       headers:
@@ -1258,7 +1258,7 @@ states:
       browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:573
     response:
       status: 400
       headers:
@@ -1308,7 +1308,7 @@ states:
       browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:573
     response:
       status: 400
       headers:

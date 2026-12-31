@@ -162,10 +162,15 @@ export default async function (fastify: FastifyInstance) {
   const errorHandler = authorizeErrorHandler(fastify);
   // No answer of the endpoint is cached (#1847): a redirect carries the
   // authorization code, an error for this browser, or the id of its
-  // interaction. Set before the request is read, so that no redirect is
-  // without it, those of the endpoint's error handler included.
-  const onRequest = async (_request: FastifyRequest, reply: FastifyReply) => {
+  // interaction. Set as an answer is sent, so that no redirect is without it,
+  // those of the endpoint's error handler included.
+  const onSend = async (
+    _request: FastifyRequest,
+    reply: FastifyReply,
+    payload: unknown
+  ) => {
     reply.header('Cache-Control', 'no-store');
+    return payload;
   };
 
   const handler = async (request: FastifyRequest, reply: FastifyReply) => {
@@ -688,7 +693,7 @@ export default async function (fastify: FastifyInstance) {
         querystring: authorizeQuerySchema,
       },
       config,
-      onRequest,
+      onSend,
       errorHandler,
     },
     handler
@@ -709,7 +714,7 @@ export default async function (fastify: FastifyInstance) {
         body: authorizeQuerySchema,
       },
       config,
-      onRequest,
+      onSend,
       errorHandler,
       // The authorize endpoint is unauthenticated and its body is a handful of
       // short form fields, all individually bounded by `authorizeQuerySchema`.
