@@ -340,6 +340,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already can still be renamed. `db:seed-oauth-clients` does not change.
   **Upgrading:** correct such a file before you import it again. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-realm-file-import-is-held-to-the-limits-of-the-single-operations).
+- **The caller's request id and the text of a validation error have a limit**
+  ([#1863], ADR-019 §7). The public server took any id from `REQUEST_ID_HEADER`,
+  of any length, into its answer and its log, while its events cut the id and its
+  pages left it out. It now takes an id of at most 128 printable ASCII characters
+  without a space, `"`, `<` or `>`, and makes a UUID in place of any other, so a
+  request has one id everywhere. A validation error also named an unknown member
+  of the body in full, however long its name. The `pointer` and the `message` of
+  each problem are now cut at 500 characters, in the answer and in the log.
+  **Upgrading:** a proxy that sends longer ids, or ids with other characters,
+  gets the server's own id back. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-server-takes-a-request-id-of-at-most-128-characters).
 - **A person whose provider sends an unusual email address gets tokens that
   work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
   address as the provider sent it, for example with a letter outside ASCII before
@@ -11046,6 +11057,7 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
+[#1863]: https://github.com/qauth-labs/qauth/issues/1863
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1856]: https://github.com/qauth-labs/qauth/issues/1856
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844

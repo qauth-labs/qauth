@@ -42,9 +42,11 @@ export const observabilityEnvSchema = z.object({
     .transform((val) => val === 'true' || val === '1'),
 
   /**
-   * Inbound/outbound HTTP header used to carry the request id. An incoming
-   * value is propagated onto the request-scoped logger and echoed back on the
-   * response so a single request can be traced end to end.
+   * Inbound/outbound HTTP header used to carry the request id. On the public
+   * listener an incoming value of at most 128 printable ASCII characters,
+   * without a space, `"`, `<` or `>`, is propagated onto the request-scoped
+   * logger and echoed back on the response so a single request can be traced
+   * end to end; any other is replaced by a UUID.
    */
   REQUEST_ID_HEADER: z.string().min(1).default('x-request-id'),
 
