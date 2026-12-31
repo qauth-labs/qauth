@@ -137,6 +137,9 @@ more:
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
+  where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
+  ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
@@ -4380,6 +4383,48 @@ with `permission denied`.
 A receiver that adds a user while nodes of both releases run may be answered by
 the previous one, which does not lift the mark. Have it add the user again once
 every node runs the new version.
+
+### A stream without delivery is a poll stream
+
+From 0.4.1 the [SSF transmitter](/operate/ssf-transmitter/) delivers a stream by
+push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is on, except the
+grants at the end of this section: the `api` role needs its own with the transmitter off too.
+
+- A `POST /ssf/stream` or a `PUT /ssf/stream` without `delivery` was refused with
+  `400`. Now it means poll, as SSF 1.0 §8.1.1.1 says. **Before the upgrade,** check that a
+  receiver that wants push names it in both: a `PUT` that leaves `delivery` out turns its push
+  stream into a poll stream, and nothing is pushed to it any more. A `PATCH` without `delivery`
+  changes nothing, as before.
+- Push streams go on as they are.
+- Create a poll stream only once every node runs the new release: an older node cannot deliver to
+  one, and its events end as failed. For the same reason, change a poll stream to push, or delete
+  it, before you go back to an older release.
+- A receiver may keep a poll open for 20 seconds. A proxy in front of QAuth must let a request stay
+  idle for longer ([Timeouts in front of QAuth](/operate/ssf-transmitter/#timeouts-in-front-of-qauth)).
+- A retired event signing key stays in `/ssf/jwks.json` for at least eight days instead of one, since a SET may
+  wait for a poll for seven. It shows where `KEY_RETIRED_RETENTION_DAYS` is below eight (the
+  default is 14), and for the old event key of a realm that moves to a hybrid key set.
+- Migration 0143 adds the table `ssf_poll_sets` and three functions, and lets
+  `ssf_streams.endpoint_url` be empty for a poll stream. It also replaces the function
+  `ssf_subject_events_pending`, which counts a SET that waits as well.
+
+A deployment whose roles connect as one database user needs no new grant, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+applies these after the migration and before the new version starts:
+
+```sql
+GRANT SELECT, DELETE ON TABLE "ssf_poll_sets" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_fail"(uuid, uuid[], text[], bigint) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_requeue"(uuid, bigint) TO <api_role>;
+GRANT SELECT ("stream_id", "expires_at") ON TABLE "ssf_poll_sets" TO <delivery_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) TO <delivery_role>;
+```
+
+Nothing checks the grants at boot. Without those of `api`, its hourly `ssf-poll-set-expiry` job
+fails with `permission denied`, also where the transmitter is off. Where it is on, every poll
+fails, and so do reading the status of any stream, a push stream included, and pausing or disabling
+one. Without those of `delivery`, no event reaches a poll stream: each delivery to one is retried,
+and ends as failed.
 
 ### The `admin` role needs two new grants for admin credentials
 

@@ -693,6 +693,83 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       }
     }, 60_000);
 
+    it('a Security Event Token that waited two days for a poll (#1659)', async () => {
+      const realm = await realmId();
+      await app().dbPool.query(
+        'UPDATE realms SET ssf_transmitter_enabled = true WHERE id = $1',
+        [realm]
+      );
+      app().realmHostCache.clear();
+      const receiverId = `poll-receiver-${randomUUID()}`;
+      const secret = `secret-${randomUUID()}`;
+      await app().repositories.oauthClients.create({
+        realmId: realm,
+        clientId: receiverId,
+        clientSecretHash: await app().passwordHasher.hashPassword(secret),
+        tokenEndpointAuthMethod: 'client_secret_post',
+        name: 'SSF poll receiver',
+        redirectUris: [],
+        scopes: ['ssf:stream'],
+        grantTypes: ['client_credentials'],
+        audience: [ISSUER],
+        enabled: true,
+        requirePkce: false,
+      });
+      const granted = await tokenRequest({
+        grant_type: 'client_credentials',
+        client_id: receiverId,
+        client_secret: secret,
+        scope: 'ssf:stream',
+      });
+      expect(granted.statusCode, granted.body).toBe(200);
+      const authorization = `Bearer ${granted.json<{ access_token: string }>().access_token}`;
+      const ask = (url: string, payload: Record<string, unknown>) =>
+        app().inject({
+          method: 'POST',
+          url,
+          headers: { authorization },
+          payload,
+        });
+      const created = await ask('/ssf/stream', {
+        events_requested: [VERIFICATION],
+      });
+      expect(created.statusCode, created.body).toBe(201);
+      const streamId = created.json<{ stream_id: string }>().stream_id;
+      expect(
+        (await ask('/ssf/verify', { stream_id: streamId })).statusCode
+      ).toBe(204);
+      const poll = async () => {
+        const answer = await ask(`/ssf/poll/${streamId}`, {});
+        expect(answer.statusCode, answer.body).toBe(200);
+        return defined(
+          Object.values(answer.json<{ sets: Record<string, string> }>().sets)[0]
+        );
+      };
+      const set = await poll();
+
+      // Two days later the signature store has dropped the signatures, which
+      // it keeps for one.
+      const digest = jwsSigningInputDigest(set);
+      expect(await app().redis.del(`pqc-signature:${digest}`)).toBe(1);
+      const gone = await app().inject({
+        method: 'GET',
+        url: `/pqc/signature?digest=${digest}`,
+      });
+      expect(gone.statusCode).toBe(404);
+
+      // The poll that hands the SET out again brings them back.
+      expect(await poll()).toBe(set);
+      const { header } = await expectHybrid(
+        set,
+        await jwksAt('/ssf/jwks.json'),
+        'ES384'
+      );
+      expect(header['typ']).toBe('secevent+jwt');
+      expect(await app().redis.ttl(`pqc-signature:${digest}`)).toBeGreaterThan(
+        86_000
+      );
+    }, 60_000);
+
     it('an ID-JAG the realm mints, with its ML-DSA signature beside it', async () => {
       const jar = await signInWithPassword(app(), email);
       const subject = String((await codeFlow(AGENT, jar))['access_token']);

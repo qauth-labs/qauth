@@ -86,6 +86,13 @@ import { LOGIN_PATH, type RealmSetUp, setUpLoginPath } from './console-auth';
  * and refuses it (`401 insufficient_user_authentication`), and its page says
  * how to start again.
  *
+ * An action whose answer is shown once (#1838: a new set of recovery codes, an
+ * authenticator app's key) names the one page that shows it
+ * ({@link AccountAction.page}). The sign-in it waits for comes back to that
+ * page, whatever path the page posted, and a resume from another page runs
+ * nothing and asks nothing: the runner answers `openPage` with that page and
+ * the same `?resume=<id>`, the browser goes there, and the page asks.
+ *
  * An action that ends the person's account (#692) leaves nobody to be signed
  * in. It names the console page that says so
  * ({@link AccountAction.endsSignIn}): once it is done the runner answers
@@ -199,6 +206,13 @@ export interface AccountAction {
    * change. Without it, the page names the action alone.
    */
   readonly confirmDetail?: (input: unknown) => string | undefined;
+  /**
+   * The console's page that alone shows what it answers, when the answer is
+   * shown once (#1838): a sign-in the action waits for comes back to it, and
+   * it is resumed on that page only, so it never runs where nobody would see
+   * its answer. A path with no query.
+   */
+  readonly page?: string;
 }
 
 /**
@@ -335,6 +349,21 @@ export type ActionResult =
       readonly name: string;
       /** What it is about, such as the new address ({@link AccountAction.confirmDetail}). */
       readonly detail?: string;
+      /**
+       * The page that alone shows its answer ({@link AccountAction.page}),
+       * resuming it: where that page could not load, the shell leads to it
+       * again and does not ask.
+       */
+      readonly page?: string;
+    }
+  | {
+      /**
+       * Kept, and neither run nor asked about here: its answer is shown once,
+       * on another page ({@link AccountAction.page}), which the page follows
+       * to at once, and which resumes it.
+       */
+      readonly kind: 'openPage';
+      readonly url: string;
     }
   | {
       /** Dropped at the person's word: nothing was changed. */
@@ -405,6 +434,11 @@ export function resumePath(
   return `${url.pathname.replace(/^\/{2,}/, '/')}${url.search}`;
 }
 
+/** Whether `returnTo`, a path of the console, is `page`, whatever its query. */
+function isPage(returnTo: string, page: string): boolean {
+  return new URL(returnTo, 'http://console.invalid').pathname === page;
+}
+
 /**
  * What the runner keeps for a person: an action waiting for its sign-in, or
  * the result of one done, waiting for the sign-in that renews the session.
@@ -450,8 +484,9 @@ type Pending = {
 export interface ActionRunner {
   /**
    * Run `input` with `api` for `owner`, the person and their browser's
-   * session. `returnTo` is the console page a new sign-in comes back to;
-   * `signIn`, what the console knows of the session's sign-in (nothing by
+   * session. `returnTo` is the console page it is run from, which a new
+   * sign-in comes back to unless the action has a page of its own; `signIn`,
+   * what the console knows of the session's sign-in (nothing by
    * default).
    */
   run(
@@ -541,6 +576,11 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
     if (action === undefined)
       return { kind: 'refused', status: 404, code: 'unknown_action' };
+    // Where a sign-in comes back to: the page that shows the action's answer.
+    const back =
+      action.page === undefined || isPage(returnTo, action.page)
+        ? returnTo
+        : action.page;
     let data: unknown;
     try {
       data = await action.run(api, input, { signIn });
@@ -574,7 +614,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         });
         return {
           kind: 'renewSignIn',
-          url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id))}`,
+          url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(back, id))}`,
         };
       }
       const challenge =
@@ -605,10 +645,9 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           input,
           until: now() + PENDING_LIFETIME_MS,
         });
-        const back = encodeURIComponent(resumePath(returnTo, id));
         return {
           kind: 'signInAgain',
-          url: `${LOGIN_PATH}?maxAge=${challenge}&returnTo=${back}`,
+          url: `${LOGIN_PATH}?maxAge=${challenge}&returnTo=${encodeURIComponent(resumePath(back, id))}`,
         };
       }
       if (!(error instanceof AccountApiError)) throw error;
@@ -634,7 +673,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       // and the page the set-up comes back to reads what the action kept.
       const setUp = action.setUp(data);
       const id = newId();
-      const setUpReturn = resumePath(returnTo, id, RENEWED_PARAMETER);
+      const setUpReturn = resumePath(back, id, RENEWED_PARAMETER);
       keep(
         {
           kind: 'result',
@@ -667,7 +706,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
     });
     return {
       kind: 'renewSignIn',
-      url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(returnTo, id, RENEWED_PARAMETER))}`,
+      url: `${LOGIN_PATH}?returnTo=${encodeURIComponent(resumePath(back, id, RENEWED_PARAMETER))}`,
     };
   }
 
@@ -712,6 +751,12 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
         pending.delete(input.id);
         return { kind: 'cancelled' };
       }
+      // An answer shown once is shown by the action's own page: any other leads
+      // there before it asks, and the action stays kept.
+      const page =
+        entry.kind === 'action' ? actions[entry.name]?.page : undefined;
+      if (page !== undefined && !isPage(returnTo, page))
+        return { kind: 'openPage', url: resumePath(page, input.id) };
       // A kept action asks when a challenge kept it, and when the person signed
       // in after it was kept: only the realm's session of before goes on unasked.
       // A sign-in that does not say when it was may be a new one.
@@ -729,6 +774,7 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
           id: input.id,
           name: entry.name,
           ...(detail === undefined ? {} : { detail }),
+          ...(page === undefined ? {} : { page: resumePath(page, input.id) }),
         };
       }
       // Once: a second resume of the same id finds nothing.

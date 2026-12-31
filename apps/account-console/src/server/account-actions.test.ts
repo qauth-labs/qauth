@@ -1039,6 +1039,115 @@ describe('the authenticator app page’s actions (#687)', () => {
   });
 });
 
+describe('an action whose answer is shown once, on a page of its own (#1838)', () => {
+  const PAGE = '/security/once';
+  const onceActions = {
+    ...actions,
+    'test.once': { ...actions['test.change'], page: PAGE },
+  };
+  /** The page a sign-in's URL comes back to. */
+  const backOf = (url: string) =>
+    new URL(
+      new URL(url, 'https://account.example').searchParams.get('returnTo') ??
+        '',
+      'https://account.example'
+    );
+  async function challenged(returnTo: string, name = 'test.once') {
+    const runner = createActionRunner({ actions: onceActions });
+    const { api, state } = challengingApi();
+    const run = await runner.run(
+      api,
+      PERSON,
+      { action: 'run', name, input: undefined },
+      returnTo
+    );
+    const { url } = run as { readonly url: string };
+    return { runner, api, state, back: backOf(url), id: idOf(url) };
+  }
+
+  it('comes back from the sign-in to that page, whatever page posted it', async () => {
+    const elsewhere = await challenged('/profile?tab=name');
+    expect(`${elsewhere.back.pathname}${elsewhere.back.search}`).toBe(
+      `${PAGE}?resume=${elsewhere.id}`
+    );
+    // From the page itself, its query comes back too.
+    const there = await challenged(`${PAGE}?lang=en`);
+    expect(`${there.back.pathname}${there.back.search}`).toBe(
+      `${PAGE}?lang=en&resume=${there.id}`
+    );
+    // An action with no page of its own comes back to where it was posted.
+    const plain = await challenged('/profile?tab=name', 'test.change');
+    expect(plain.back.pathname).toBe('/profile');
+  });
+
+  it('comes back to that page from a renewal of the sign-in too', async () => {
+    const runner = createActionRunner({
+      actions: {
+        'test.renewed-first': {
+          run: async () => {
+            throw new SignInRenewalNeeded();
+          },
+          page: PAGE,
+        },
+      },
+    });
+    const { api } = challengingApi();
+    const run = await runner.run(
+      api,
+      PERSON,
+      { action: 'run', name: 'test.renewed-first', input: undefined },
+      '/'
+    );
+    expect(run.kind).toBe('renewSignIn');
+    expect(backOf((run as { url: string }).url).pathname).toBe(PAGE);
+  });
+
+  it('runs and asks nothing on another page, but leads to its own, where it is asked about and run once', async () => {
+    const { runner, api, state, id } = await challenged('/');
+    state.fresh = true;
+    const openPage = { kind: 'openPage', url: `${PAGE}?resume=${id}` };
+    // Confirmed or not: the person's word on another page runs nothing.
+    for (const confirmed of [{}, { confirmed: true } as const]) {
+      expect(
+        await runner.run(
+          api,
+          PERSON,
+          { action: 'resume', id, ...confirmed },
+          '/'
+        )
+      ).toEqual(openPage);
+    }
+    expect(state.calls).toBe(1);
+
+    expect(
+      await runner.run(api, PERSON, { action: 'resume', id }, `${PAGE}?lang=en`)
+    ).toEqual({
+      kind: 'confirm',
+      id,
+      name: 'test.once',
+      page: `${PAGE}?resume=${id}`,
+    });
+    const done = await runner.run(
+      api,
+      PERSON,
+      { action: 'resume', id, confirmed: true },
+      PAGE
+    );
+    expect(done.kind).toBe('done');
+    expect(state.calls).toBe(2);
+  });
+
+  it('names its page to its own person and browser alone, and can be dropped from any page', async () => {
+    const { runner, api, id } = await challenged('/');
+    expect(await runner.run(api, OTHER, { action: 'resume', id }, '/')).toEqual(
+      { kind: 'closed' }
+    );
+    expect(
+      await runner.run(api, PERSON, { action: 'cancel', id }, '/')
+    ).toEqual({ kind: 'cancelled' });
+  });
+});
+
 describe('the page’s post', () => {
   it('takes a run with a dotted name, or a resume with an id the console made', () => {
     expect(

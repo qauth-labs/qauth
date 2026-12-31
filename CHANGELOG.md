@@ -7,8 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An SSF receiver without a public address polls for its events** ([#1659],
+  RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
+  `/ssf/poll/{stream_id}`. Each event is given with every poll until the
+  receiver acknowledges it, for seven days at most, and a poll with nothing to
+  return waits up to 20 seconds. `SSF_POLL_MAX_WAITING`, 200 by default, bounds
+  the polls that wait in one process.
+  [Poll for events](https://docs.qauth.dev/operate/ssf-transmitter/#poll-for-events)
+  says how many processes a number of receivers needs. Migration 0143 adds the
+  table of the waiting events. Where you apply the roles' grants by hand, apply
+  [the new ones](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream)
+  before the new version starts, also with the transmitter off.
+
 ### Changed
 
+- **An SSF stream created or replaced without `delivery` is a poll stream**
+  ([#1659]), as SSF 1.0 says. Such a request was refused before. A `PUT` that
+  leaves `delivery` out turns a push stream into a poll stream: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream).
+- **A retired event signing key stays published for at least eight days**
+  ([#1659]) instead of one, since a Security Event Token may wait a week for its
+  receiver. The default retention, 14 days, is unchanged.
 - **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
@@ -75,6 +96,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **New recovery codes are shown after a new sign-in, whatever the page's
+  address was** ([#1838], ADR-020 §1). When the account console asked for a new
+  sign-in first and the page's address was long or had an unusual character, the
+  person came back to the overview page: the new codes were made, the old ones
+  stopped working, and nobody saw the new ones. The sign-in now comes back to
+  the page that shows the codes, and no other page makes them. The key of an
+  authenticator app's set-up is kept to its page in the same way.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -10801,6 +10829,7 @@ It adds migrations 0068 and 0069.
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
+[#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
@@ -10809,6 +10838,7 @@ It adds migrations 0068 and 0069.
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1835]: https://github.com/qauth-labs/qauth/issues/1835
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
+[#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843

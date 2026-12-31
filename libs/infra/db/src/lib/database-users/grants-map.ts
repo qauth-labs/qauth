@@ -313,6 +313,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // revoking them as the session repository's `revokeForUser` does, before the
   // deletion's cascade removes the rows.
   sessions: { web: SIUD, api: SIU, admin: SU },
+  // The signed SETs of poll streams (#1659): `api` hands them out and deletes
+  // them. `delivery` keeps each one through a function of migration 0143, and
+  // reads how many wait but no SET (COLUMN_GRANTS below). What a refused or
+  // requeued SET changes on its delivery, `api` writes through the functions of
+  // 0143 alone.
+  ssf_poll_sets: { api: SD },
   // The SSF streams (#410): managed on `api`, read by the delivery route.
   ssf_stream_subjects: { api: SIUD },
   ssf_streams: { api: SIUD, delivery: S },
@@ -479,6 +485,9 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
     ],
     signer: ['realm_id', 'type', 'enabled', 'config'],
   },
+  ssf_poll_sets: {
+    delivery: ['stream_id', 'expires_at'],
+  },
   ssf_stream_subjects: {
     delivery: [
       'stream_id',
@@ -589,6 +598,16 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // Whether the fan-out has yet to pass an event about a user (migration
   // 0131): the same job.
   '"ssf_subject_fan_out_pending"(uuid, text)': ['api'],
+  // Keeping a SET for a poll stream's receiver (migration 0143, #1659): the
+  // delivery route, which holds no INSERT on the table.
+  '"ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint)': [
+    'delivery',
+  ],
+  // The SETs of a poll stream that failed or go back to the queue (migration
+  // 0143, #1659): the poll route, the stream's status and update, and the
+  // expiry job. `api` holds no UPDATE on `event_deliveries`.
+  '"ssf_poll_sets_fail"(uuid, uuid[], text[], bigint)': ['api'],
+  '"ssf_poll_sets_requeue"(uuid, bigint)': ['api'],
   // The node list (migration 0077, #499): every node, whatever its roles,
   // registers itself at boot, marks itself seen every 30 seconds, removes
   // itself when it closes and lists the live nodes to compare its

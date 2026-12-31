@@ -69,11 +69,16 @@ async function signedIn(remaining = 8) {
   return { ...setup, post, page };
 }
 
+/** The page a console sign-in URL comes back to. */
+const backOf = (url: string) =>
+  new URL(
+    new URL(url, CONSOLE_ORIGIN).searchParams.get('returnTo') ?? '',
+    CONSOLE_ORIGIN
+  );
+
 /** The `resume` id a console sign-in URL comes back with. */
-function resumeIdOf(url: string): string {
-  const back = new URL(url, CONSOLE_ORIGIN).searchParams.get('returnTo') ?? '';
-  return new URL(back, CONSOLE_ORIGIN).searchParams.get('resume') ?? '';
-}
+const resumeIdOf = (url: string) =>
+  backOf(url).searchParams.get('resume') ?? '';
 
 const urlOf = (result: ActionResult) =>
   (result as { readonly url: string }).url;
@@ -195,6 +200,66 @@ describe('making a new set', () => {
       );
       expect(url).not.toContain(code);
     }
+  });
+
+  // The page's address, as the browser posts it: the overview, one too long, and one no sign-in takes.
+  it.each([
+    ['another page', '/'],
+    ['an address too long to come back to', `${PATH}?q=${'x'.repeat(600)}`],
+    ['an address with an unusual character', `${PATH}?q=é`],
+  ])(
+    'comes back from the new sign-in to the page that shows the codes, posted from %s (#1838)',
+    async (_what, returnTo) => {
+      const { post, realm, browser, page } = await signedIn();
+      realm.ageSignIn(600);
+      const run = await post({
+        action: 'run',
+        name: 'recoveryCodes.regenerate',
+        returnTo,
+      });
+      expect(run.body.kind).toBe('signInAgain');
+      const url = urlOf(run.body);
+      const id = resumeIdOf(url);
+      expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+      expect(`${backOf(url).pathname}${backOf(url).search}`).toBe(
+        `${PATH}?resume=${id}`
+      );
+
+      // The realm signs the person in, and the browser is on that page.
+      const back = await browser.signIn(url);
+      expect(back.headers.get('location')).toBe(`${PATH}?resume=${id}`);
+      expect((await page(`${PATH}?resume=${id}`)).html).toContain(
+        'data-recovery-codes=""'
+      );
+    }
+  );
+
+  it('makes no set on a page that cannot show it, and leads to the one that can (#1838)', async () => {
+    const { post, realm, browser } = await signedIn();
+    realm.ageSignIn(600);
+    const run = await post({ action: 'run', name: 'recoveryCodes.regenerate' });
+    const url = urlOf(run.body);
+    const id = resumeIdOf(url);
+    await browser.signIn(url);
+
+    expect(
+      (await post({ action: 'resume', id, confirmed: true, returnTo: '/' }))
+        .body
+    ).toEqual({ kind: 'openPage', url: `${PATH}?resume=${id}` });
+    expect(realm.changes()).toEqual([]);
+
+    // On its own page it is asked about, whatever the page's query, and then made.
+    const returnTo = `${PATH}?q=${'x'.repeat(600)}`;
+    expect((await post({ action: 'resume', id, returnTo })).body).toMatchObject(
+      { kind: 'confirm', id, name: 'recoveryCodes.regenerate' }
+    );
+    expect(realm.changes()).toEqual([]);
+    expect(
+      (await post({ action: 'resume', id, confirmed: true, returnTo })).body
+    ).toMatchObject({
+      kind: 'done',
+      data: { codes: [...realm.recoveryCodesOf(PERSON_SUBJECT)] },
+    });
   });
 
   it('is refused for an account with no passkey and no authenticator app', async () => {
