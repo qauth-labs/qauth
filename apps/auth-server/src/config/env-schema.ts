@@ -84,8 +84,8 @@ export const envSchema = z
     ...deploymentNodesEnvSchema.shape,
     // The admin API's internal listener (ADR-019 Decisions 7 and 8, #511,
     // #520): ADMIN_API_ENABLED (default off), ADMIN_API_HOST
-    // (default loopback), ADMIN_API_PORT and ADMIN_API_BASE_URL, for a
-    // process holding `admin`.
+    // (default loopback), ADMIN_API_PORT, ADMIN_API_BASE_URL and
+    // ADMIN_API_TRUST_PROXY (default no proxy), for a process holding `admin`.
     ...adminApiEnvSchema.shape,
     // The internal listener (ADR-019 Decision 8, #496): INTERNAL_HOST
     // (default loopback), INTERNAL_PORT and INTERNAL_PEER_ROLES, for a process
