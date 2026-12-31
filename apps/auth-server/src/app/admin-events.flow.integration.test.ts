@@ -60,7 +60,7 @@ const GRANTED = {
   token: 'valid',
   caller: 'viewer',
   query: 'valid',
-  cursor: 'plain',
+  cursor: 'start',
   typeCursor: 'issued',
 };
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
@@ -206,6 +206,16 @@ describe(`${flowId}, on the real server`, () => {
     return response.json<{ nextCursor: string }>().nextCursor;
   }
 
+  /** The last place in `realmId`'s stream that a release before 0.4.2 could answer, as it wrote it. */
+  async function lastPlain(realmId: string): Promise<string> {
+    const { rows } = await app.dbPool.query<{ position: string }>(
+      `SELECT 'p1:' || $1::text || ':' || xid::text || ':0' AS position
+         FROM event_plain_cursor_limits`,
+      [realmId]
+    );
+    return Buffer.from(defined(rows[0]).position, 'utf8').toString('base64url');
+  }
+
   it('answers the oldest events first, with where to read on from', () =>
     walk(
       {
@@ -244,6 +254,28 @@ describe(`${flowId}, on the real server`, () => {
         );
         expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
           second,
+        ]);
+        return answer;
+      }
+    ));
+
+  it('answers the events after a cursor in the plain form of an earlier release', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'DONE', 'DONE', 'DONE'],
+        ends: 'events_listed',
+      },
+      async ({ given }) => {
+        const first = await signIn();
+        const answer = httpAnswer(
+          await read(given, {
+            category: 'user',
+            cursor: await lastPlain(realm.id),
+          })
+        );
+        expect(answer.body.items.map(({ id }: { id: string }) => id)).toEqual([
+          first,
         ]);
         return answer;
       }
@@ -381,24 +413,36 @@ describe(`${flowId}, on the real server`, () => {
       }
     ));
 
-  it('refuses another realm’s position, in the plain form of an earlier release', () =>
+  it('refuses a plain cursor that a release before 0.4.2 cannot have answered', () =>
     walk(
       {
-        given: { ...GRANTED, operation: 'list' },
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
         events: ['CALL', 'FAIL.refusedCursor'],
         ends: 'invalid_cursor.not_this_realm',
       },
       async ({ given }) => {
-        const { events } = app.repositories;
-        const page = await events.readStream(
-          await otherRealm(),
+        // The event store's own position of this moment, after the migration.
+        const page = await app.repositories.events.readStream(
+          realm.id,
           'latest',
-          1,
-          {}
+          1
         );
-        if (page.expired) throw new Error('the other realm lost no event');
+        if (page.expired) throw new Error('the realm lost no event');
         return httpAnswer(await read(given, { cursor: page.next }));
       }
+    ));
+
+  it('refuses another realm’s position, in the plain form of an earlier release', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'DONE', 'FAIL.refusedCursor'],
+        ends: 'invalid_cursor.not_this_realm',
+      },
+      async ({ given }) =>
+        httpAnswer(
+          await read(given, { cursor: await lastPlain(await otherRealm()) })
+        )
     ));
 
   it('refuses a cursor older than an event the retention deleted', () =>
@@ -429,7 +473,7 @@ describe(`${flowId}, on the real server`, () => {
     ['open the cursor it is given', 'sealed', ['CALL', 'FAIL.unavailable']],
     [
       'seal the cursor to answer',
-      'plain',
+      'start',
       ['CALL', 'DONE', 'FAIL.unavailable'],
     ],
   ] as const)(
@@ -466,7 +510,7 @@ describe(`${flowId}, on the real server`, () => {
 
   it.each([
     ['open the cursor', 'sealed', ['CALL', 'FAIL.server']],
-    ['seal the next one', 'plain', ['CALL', 'DONE', 'FAIL.server']],
+    ['seal the next one', 'start', ['CALL', 'DONE', 'FAIL.server']],
   ] as const)('fails when the signer fails to %s', (_what, cursor, events) =>
     walk(
       {
@@ -484,6 +528,22 @@ describe(`${flowId}, on the real server`, () => {
       }
     )
   );
+
+  it('fails when the store cannot say how far a plain cursor may lie', () =>
+    walk(
+      {
+        given: { ...GRANTED, operation: 'list', cursor: 'plain' },
+        events: ['CALL', 'FAIL.server'],
+        ends: 'server_error.stream',
+      },
+      async ({ given }) => {
+        const cursor = await lastPlain(realm.id);
+        const fault = failOnce(app.repositories.events, 'acceptsPlainPosition');
+        const response = await read(given, { cursor });
+        expect(fault.failed()).toBe(true);
+        return httpAnswer(response);
+      }
+    ));
 
   it.each([
     ['the stream', 'list', 'readStream', 'server_error.stream'],

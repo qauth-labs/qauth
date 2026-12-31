@@ -2,7 +2,10 @@ import { ADMIN_SEALED_VALUE_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-si
 import type { FastifyInstance } from 'fastify';
 
 import { InvalidCursorError } from '../../helpers/api-request-errors';
-import { NOT_A_STREAM_CURSOR } from '../../helpers/event-stream';
+import {
+  EVENT_STREAM_STARTS,
+  NOT_A_STREAM_CURSOR,
+} from '../../helpers/event-stream';
 import {
   isNotSealedHere,
   SEALED_VALUE_SIGNER_CALLER,
@@ -33,10 +36,13 @@ import { EVENT_OPERATION_IDS } from './operations';
  *   and a reader that compares them does not learn whether the server moved.
  *
  * A release before 0.4.2 answered the plain position. A reader may have stored
- * one, so it is read as before; the page it gets answers a sealed cursor. The
- * plain form is read for that upgrade alone, and has to go in a later release:
- * nothing authenticates it, so a reader can still make positions up and find
- * by trial where its own events stand between the two counters.
+ * one, so it is still read, and the page it gets answers a sealed cursor.
+ * Nothing authenticates that form: a reader could make positions up and find by
+ * trial where its own events stand between the two counters. So a plain one is
+ * read only up to the transaction in which the database was migrated to 0.4.2
+ * (`acceptsPlainPosition` of the event store): every one answered before that is
+ * at or before it, and every event written later lies after it, where trials
+ * are all refused alike.
  */
 
 /** The context a cursor is sealed under. A stored cursor names it: it never changes. */
@@ -52,6 +58,16 @@ const PADDING = ' ';
 const PART_SEPARATOR = '.';
 
 type WithSigner = Pick<FastifyInstance, 'signer'>;
+
+/** What opening a cursor asks: the signer, and the event store for one in the plain form. */
+interface CursorOpener extends WithSigner {
+  readonly repositories: {
+    readonly events: Pick<
+      FastifyInstance['repositories']['events'],
+      'acceptsPlainPosition'
+    >;
+  };
+}
 
 /** The cursor to answer for `position`, a place in the stream of the realm `realmId`. */
 export async function sealEventCursor(
@@ -74,19 +90,25 @@ export async function sealEventCursor(
 
 /**
  * Where a read of the realm `realmId` starts, from the `cursor` its query
- * names: the position a sealed cursor holds. Anything else is returned as it
- * is, for the event store to check: `earliest`, `latest`, no cursor, or a
- * plain position an earlier release answered.
+ * names: the position a sealed cursor holds, or the plain one an earlier
+ * release answered. No cursor, `earliest` and `latest` are returned as they
+ * are. The event store checks the realm of a plain position as it reads.
  *
  * @throws {InvalidCursorError} when a sealed cursor does not open: it was
- *   changed, or was not sealed for this use in this realm
+ *   changed, or was not sealed for this use in this realm; and when a plain
+ *   position does not parse, or lies after the upgrade that ended the form
  */
 export async function openEventCursor(
-  fastify: WithSigner,
+  fastify: CursorOpener,
   realmId: string,
   cursor: string | undefined
 ): Promise<string | undefined> {
-  if (cursor === undefined || !cursor.includes(PART_SEPARATOR)) return cursor;
+  if (cursor === undefined || isStreamStart(cursor)) return cursor;
+  if (!cursor.includes(PART_SEPARATOR)) {
+    if (await fastify.repositories.events.acceptsPlainPosition(cursor))
+      return cursor;
+    throw new InvalidCursorError(NOT_A_STREAM_CURSOR);
+  }
   if (!isSpelledOnce(cursor)) throw new InvalidCursorError(NOT_A_STREAM_CURSOR);
   try {
     const plaintext = await fastify.signer.decrypt(SEALED_VALUE_SIGNER_CALLER, {
@@ -101,6 +123,11 @@ export async function openEventCursor(
     }
     throw error;
   }
+}
+
+/** Whether `cursor` is one of the two starts a reader names instead of a position. */
+function isStreamStart(cursor: string): boolean {
+  return (EVENT_STREAM_STARTS as readonly string[]).includes(cursor);
 }
 
 /**

@@ -528,21 +528,57 @@ describe('the cursor-based event API (#539, real containers)', () => {
     expect(new Set(cursors).size).toBe(cursors.length);
   });
 
+  /**
+   * The last place a release before 0.4.2 could answer, at the transaction
+   * that migrated this database: where a reader that had every event stood.
+   */
+  async function lastPlainPlace(): Promise<{ xid: string; seq: string }> {
+    const { rows } = await app().dbPool.query<{ xid: string }>(
+      'SELECT xid::text FROM event_plain_cursor_limits'
+    );
+    expect(rows).toHaveLength(1);
+    return { xid: (rows[0] as { xid: string }).xid, seq: '0' };
+  }
+
   // Acceptance criterion of #1868: a cursor a reader stored before the upgrade is read.
   it('reads on from a cursor in the plain form of an earlier release, and answers a sealed one', async () => {
     const realm = await tenant('pi');
     const token = await viewerOf(realm.id);
     await writeUserEvents(realm.id, 3, 1);
-    const [first] = await countersOf(realm.id);
-    const stored = plainCursor(realm.id, first as { xid: string; seq: string });
+    const stored = plainCursor(realm.id, await lastPlainPlace());
 
     const next = await page(realm.id, token, { cursor: stored, limit: 1 });
     const inOrder = await idsInStreamOrder(realm.id);
-    expect(next.items.map((item) => item.id)).toEqual(inOrder.slice(1, 2));
+    expect(next.items.map((item) => item.id)).toEqual(inOrder.slice(0, 1));
     expect(next.nextCursor).toMatch(/^v1(\.[A-Za-z0-9_-]+){3}$/);
     expect((await drain(realm.id, token, next.nextCursor, 10)).ids).toEqual(
-      inOrder.slice(2)
+      inOrder.slice(1)
     );
+  });
+
+  // Nothing authenticates the plain form: past the upgrade, a reader could
+  // find the server's counters by trial, from what each made-up cursor answers.
+  it('refuses a plain cursor from after the upgrade alike, wherever it lies between the events', async () => {
+    const realm = await tenant('rho');
+    const token = await viewerOf(realm.id);
+    await writeUserEvents(realm.id, 3, 1);
+    const limit = BigInt((await lastPlainPlace()).xid);
+    const written = await countersOf(realm.id);
+    const refusals = new Set<string>();
+    for (const at of [
+      { xid: String(limit + 1n), seq: '0' },
+      ...written,
+      { xid: String(2n ** 64n - 1n), seq: '0' },
+    ]) {
+      const refused = await readEvents(realm.id, token, {
+        cursor: plainCursor(realm.id, at),
+      });
+      expect(refused.statusCode, `${at.xid}: ${refused.body}`).toBe(400);
+      const { trace_id: _, ...body } = refused.json<Record<string, unknown>>();
+      expect(body).toMatchObject({ code: 'invalid_cursor' });
+      refusals.add(JSON.stringify(body));
+    }
+    expect(refusals.size).toBe(1);
   });
 
   // Acceptance criteria of #539 and #1868: an invalid cursor gives 400, a
@@ -564,14 +600,14 @@ describe('the cursor-based event API (#539, real containers)', () => {
     const othersCursor = (
       await page(other.id, otherToken, { cursor: 'latest' })
     ).nextCursor;
-    const [theirs] = await countersOf(other.id);
+    const plainPlace = await lastPlainPlace();
     const mine = (await page(realm.id, token, { limit: 1 })).nextCursor;
     // The cursor itself reads on: what is refused is the change.
     await page(realm.id, token, { cursor: mine });
     const flipped = mine.at(-1) === 'A' ? 'B' : 'A';
     for (const cursor of [
       othersCursor,
-      plainCursor(other.id, theirs as { xid: string; seq: string }),
+      plainCursor(other.id, plainPlace),
       `${mine.slice(0, -1)}${flipped}`,
       `${mine}A`,
       mine.slice(0, -1),
@@ -590,10 +626,9 @@ describe('the cursor-based event API (#539, real containers)', () => {
          SELECT realm_id, category, xid, seq FROM events WHERE id = $1`,
       [lost]
     );
-    const [oldest] = await countersOf(realm.id);
     for (const cursor of [
       opening.nextCursor,
-      plainCursor(realm.id, oldest as { xid: string; seq: string }),
+      plainCursor(realm.id, plainPlace),
     ]) {
       const expired = await readEvents(realm.id, token, { cursor });
       expect(expired.statusCode, expired.body).toBe(410);

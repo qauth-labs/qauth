@@ -20,7 +20,8 @@
 #   invalid_cursor; one older than an event the retention deleted, 410 cursor_expired. The filters never move it.
 # - The position holds two counters of the whole server, so it never leaves the server in the clear: the signer seals
 #   it into the cursor events.list answers, and opens the one a reader sends back (#1868). A cursor in the plain form,
-#   which releases before 0.4.2 answered, goes to the store as it is.
+#   which releases before 0.4.2 answered, is read up to the transaction that migrated the database to 0.4.2. One that
+#   names a later transaction is refused as one that does not parse.
 # - The console's pages call the admin API as the signed-in admin, an `external` effect too. Its loader reads the
 #   event types and the retention beside the page of events, at once; the graph draws them first, and the events
 #   after, as only the read of the events depends on the filters. Their screens are ui.yaml beside this file.
@@ -104,12 +105,11 @@ context:
         they are not: a realm id that is no UUID, a limit out of range, a type that is no event type, more than 50
         types, an IP address that is none, a time that is no RFC 3339 time, a category that is neither user nor admin
   cursor:
-    values: [plain, sealed]
+    values: [start, plain, sealed]
     initial: any
     say:
-      plain: >-
-        events.list names no cursor, earliest, latest or a position in the plain form that releases before 0.4.2
-        answered: nothing to open
+      start: 'events.list names no cursor, earliest or latest: nothing to open'
+      plain: 'it names a cursor that is not sealed, the form that releases before 0.4.2 answered'
       sealed: 'it names a cursor that is sealed, as every read of this release answers one'
   typeCursor:
     values: [issued, foreign]
@@ -189,6 +189,7 @@ guards:
   roleLacksPermission: "caller == 'noPermission'"
   scopeLacksRead: "caller == 'readScopeMissing'"
   opensCursor: "operation == 'list' and cursor == 'sealed'"
+  plainCursor: "operation == 'list' and cursor == 'plain'"
   listsEvents: "operation == 'list'"
   listsTypes: "operation == 'types'"
   foreignTypeCursor: "typeCursor == 'foreign'"
@@ -206,6 +207,10 @@ failures:
     from: signer
     refusedCursor: [invalid_cursor]
     unavailable: [temporarily_unavailable]
+    server: [server_error]
+  checkingPlainCursor:
+    from: eventStore
+    refusedCursor: [invalid_cursor]
     server: [server_error]
   sealingPosition:
     from: signer
@@ -333,10 +338,14 @@ states:
         target: openingCursor
         say: 'events.list, from a sealed cursor'
         source: apps/auth-server/src/app/admin/events/routes.ts:204
+      - guard: plainCursor
+        target: checkingPlainCursor
+        say: 'events.list, from a cursor in the plain form'
+        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:108
       - guard: listsEvents
         target: readingStream
-        say: 'events.list, from its start or from a position in the plain form'
-        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:89
+        say: 'events.list, from earliest or latest'
+        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:106
       - guard: listsTypes
         target: startingTypeList
         say: 'eventTypes.list'
@@ -350,7 +359,7 @@ states:
     description: >-
       An earlier read of this realm answered it: the store's position, encrypted with the realm's data_at_rest key.
       The signer opens it only in that realm and only as a cursor of events.list.
-    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:92
+    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:114
     invoke: { external: signer }
     on:
       DONE:
@@ -359,13 +368,33 @@ states:
       FAIL.refusedCursor:
         target: invalid_cursor.not_this_realm
         say: "it does not open: it was changed, or another realm's read answered it"
-        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:99
+        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:121
       FAIL.unavailable:
         target: service_unavailable.no_signer
         say: 'the signer cannot be reached'
       FAIL.server:
         target: server_error.stream
         say: 'the signer fails'
+
+  checkingPlainCursor:
+    title: Check that a cursor in the plain form is from before the upgrade
+    description: >-
+      Nothing authenticates the plain form. The store compares the transaction it names with the one that migrated the
+      database to 0.4.2: every cursor an earlier release answered before that names it or an older one, and a later one
+      could tell a reader where the counters of the server stand.
+    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:108
+    invoke: { external: eventStore }
+    on:
+      DONE:
+        target: readingStream
+        say: 'the cursor names no later transaction'
+      FAIL.refusedCursor:
+        target: invalid_cursor.not_this_realm
+        say: 'it does not parse, or it names a transaction after the upgrade'
+        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:110
+      FAIL.server:
+        target: server_error.stream
+        say: 'the store fails'
 
   readingStream:
     title: Read a page of the realm's events from the position, with the filters
@@ -397,7 +426,7 @@ states:
       Encrypted with the realm's data_at_rest key and padded to one length, so the cursor shows neither the counters it
       holds nor how large they are. Every answer has a new text, also when the position did not move. A realm that holds
       no data_at_rest key has no cursor to answer: the call fails.
-    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:65
+    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:81
     invoke: { external: signer }
     on:
       DONE:
@@ -696,7 +725,7 @@ states:
 
   invalid_cursor.not_this_realm:
     type: final
-    title: Refuse a cursor that does not open or parse, or that another realm's read answered
+    title: Refuse a cursor that does not open or parse, a plain one from after the upgrade, or another realm's
     source: apps/auth-server/src/app/helpers/event-stream.ts:99
     response:
       status: 400

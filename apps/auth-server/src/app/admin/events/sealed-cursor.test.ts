@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PAGE_CURSOR_MAX_LENGTH } from '../../api-conventions/paging';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -22,7 +22,12 @@ import {
  */
 
 const SIGNER = createTestSigner();
-const server = { signer: SIGNER.signer };
+/** The event store's answer on a plain position: whether an earlier release may have answered it. */
+const acceptsPlainPosition = vi.fn<(position: string) => Promise<boolean>>();
+const server = {
+  signer: SIGNER.signer,
+  repositories: { events: { acceptsPlainPosition } },
+};
 const REALM = randomUUID();
 const OTHER_REALM = randomUUID();
 
@@ -44,6 +49,10 @@ const decoded = (cursor: string) =>
 /** `text` with the character at `index` changed to another of the alphabet. */
 const changedAt = (text: string, index: number) =>
   `${text.slice(0, index)}${text[index] === 'A' ? 'B' : 'A'}${text.slice(index + 1)}`;
+
+beforeEach(() => {
+  acceptsPlainPosition.mockReset().mockResolvedValue(true);
+});
 
 beforeAll(async () => {
   await SIGNER.addRealm({ issuer: 'https://alpha.example.com', id: REALM });
@@ -161,18 +170,50 @@ describe('the sealed event cursor (#1868)', () => {
     ).not.toBe(EVENT_CURSOR_CONTEXT);
   });
 
-  it('leaves what is not sealed to the event store, and asks the signer nothing', async () => {
+  it('leaves a start as it is, and asks neither the signer nor the event store', async () => {
     const decrypt = vi.fn();
-    const asked = { signer: { ...SIGNER.signer, decrypt } };
-    for (const cursor of [undefined, 'earliest', 'latest', POSITION, 'x'])
+    const asked = { ...server, signer: { ...SIGNER.signer, decrypt } };
+    for (const cursor of [undefined, 'earliest', 'latest'])
       await expect(openEventCursor(asked, REALM, cursor)).resolves.toBe(cursor);
     expect(decrypt).not.toHaveBeenCalled();
+    expect(acceptsPlainPosition).not.toHaveBeenCalled();
+  });
+
+  it('reads a plain cursor the event store accepts, and asks the signer nothing', async () => {
+    const decrypt = vi.fn();
+    const asked = { ...server, signer: { ...SIGNER.signer, decrypt } };
+    await expect(openEventCursor(asked, REALM, POSITION)).resolves.toBe(
+      POSITION
+    );
+    expect(acceptsPlainPosition).toHaveBeenCalledExactlyOnceWith(POSITION);
+    expect(decrypt).not.toHaveBeenCalled();
+  });
+
+  it('refuses a plain cursor the event store does not accept as it refuses a changed one', async () => {
+    acceptsPlainPosition.mockResolvedValue(false);
+    for (const cursor of [POSITION, 'x', 'Earliest'])
+      await expect(
+        openEventCursor(server, REALM, cursor),
+        cursor
+      ).rejects.toMatchObject({
+        name: 'InvalidCursorError',
+        statusCode: 400,
+        message: "The cursor is not one this realm's event stream answered.",
+      });
+  });
+
+  it('never asks the event store about a sealed cursor: the server answered it itself', async () => {
+    acceptsPlainPosition.mockResolvedValue(false);
+    const cursor = await sealEventCursor(server, REALM, LONGEST);
+    await expect(openEventCursor(server, REALM, cursor)).resolves.toBe(LONGEST);
+    expect(acceptsPlainPosition).not.toHaveBeenCalled();
   });
 
   it('passes on a failure of the signer as it is: it says nothing of the cursor', async () => {
     const cursor = await sealEventCursor(server, REALM, POSITION);
     const down = new Error('the signer does not answer');
     const failing = {
+      ...server,
       signer: {
         ...SIGNER.signer,
         encrypt: () => Promise.reject(down),
