@@ -269,6 +269,7 @@ describe('admin.realm-file, on the page', () => {
               ...(security ? [LONGER_IDLE] : []),
               ...(deletes(now) ? [DELETED_ROLE] : []),
             ],
+      onlyInRealm: [],
       withheld:
         promotion && !selects(now)
           ? [{ path: CEILING, reason: 'The environment ceiling.' }]

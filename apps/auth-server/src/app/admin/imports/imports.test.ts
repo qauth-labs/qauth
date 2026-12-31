@@ -43,6 +43,7 @@ describe('the section registry (#518)', () => {
     const base = {
       schema: () => z.object({}),
       diff: () => ({ changes: [] }),
+      onlyInRealm: () => [],
       export: () => undefined,
       permissionsFor: () => [],
       environmentBound: () => [],
