@@ -608,33 +608,52 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
     });
   }
 
-  /** A realm file whose one client is an agent type with `entry`. */
-  const realmFile = (entry: Readonly<Record<string, unknown>>) => ({
+  /** A realm file whose one client, `clientId`, is an agent type with `entry`. */
+  const realmFile = (
+    clientId: 'imported' | 'seeded',
+    entry: Readonly<Record<string, unknown>>
+  ) => ({
     format: 'urn:qauth:realm-file:v1-rc.0',
     realm: E2E_REALM_NAME,
     clients: [
       {
-        client_id: 'imported',
-        name: 'Imported',
+        client_id: clientId,
+        name: clientId,
         is_agent: true,
         max_agent_mode: 'readonly',
         token_endpoint_auth_method: 'private_key_jwt',
-        jwks_uri: 'https://imported.example.com/jwks.json',
+        jwks_uri: `https://${clientId}.example.com/jwks.json`,
         grant_types: ['authorization_code', 'refresh_token'],
-        redirect_uris: ['https://imported.example.com/callback'],
+        redirect_uris: [`https://${clientId}.example.com/callback`],
         ...entry,
       },
     ],
   });
 
-  /** The dry run of the import of `entry`, whose checks the apply makes again. */
-  async function planImport(entry: Readonly<Record<string, unknown>>) {
-    return admin(
-      await securityAdmin(),
-      'POST',
-      `/admin/v1-rc.0/realms/${realm.id}/imports`,
-      { mode: 'dry-run', prune: false, file: realmFile(entry) }
-    );
+  /**
+   * The apply of an import of `entry`, with the digest its dry run answered.
+   * The dry run plans any client the format takes; the apply makes the checks
+   * of `clients.create`, before it asks for an approval.
+   */
+  async function importClient(
+    entry: Readonly<Record<string, unknown>>,
+    approve: boolean
+  ) {
+    const by = await securityAdmin();
+    const imports = `/admin/v1-rc.0/realms/${realm.id}/imports`;
+    const file = realmFile('imported', entry);
+    const planned = await admin(by, 'POST', imports, {
+      mode: 'dry-run',
+      prune: false,
+      file,
+    });
+    expect(planned.statusCode, planned.body).toBe(200);
+    const { digest } = planned.json<{ digest: string }>();
+    const body = { mode: 'apply', prune: false, file, planDigest: digest };
+    return admin(by, 'POST', `${imports}/apply`, body, {
+      'if-match': `"${digest}"`,
+      ...(approve ? await approved(by, 'realms.imports.apply', {}, body) : {}),
+    });
   }
 
   /** The seed command on `entry`, with the switch of the server in its environment. */
@@ -647,7 +666,7 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
       await import('./helpers/seed-oauth-clients-command');
     const dir = mkdtempSync(join(tmpdir(), 'qauth-agent-types-'));
     const manifest = join(dir, 'manifest.json');
-    writeFileSync(manifest, JSON.stringify(realmFile(entry)));
+    writeFileSync(manifest, JSON.stringify(realmFile('seeded', entry)));
     const err: string[] = [];
     try {
       const code = await runSeedProcess(
@@ -665,8 +684,8 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
     }
   }
 
-  const imported = () =>
-    server().repositories.oauthClients.findByClientId(realm.id, 'imported');
+  const storedAs = (clientId: 'imported' | 'seeded') =>
+    server().repositories.oauthClients.findByClientId(realm.id, clientId);
 
   describe('an agent type is written', () => {
     describe('with AUTHORITY_TREE_ENABLED=true', () => {
@@ -689,24 +708,29 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
           expect(updated.statusCode, updated.body).toBe(422);
           expect(updated.body).toContain(`/${at}`);
 
-          const planned = await planImport(entry);
-          expect(planned.statusCode, planned.body).toBe(422);
-          expect(planned.body).toContain(`/file/clients/0/${member}`);
+          const imported = await importClient(entry, false);
+          expect(imported.statusCode, imported.body).toBe(422);
+          expect(imported.body).toContain(`/file/clients/0/${member}`);
+          expect(await storedAs('imported')).toBeUndefined();
 
           const seeded = await seed(entry, true);
           expect(seeded.code).toBe(1);
-          expect(seeded.stderr).toContain(`imported: /clients/0/${member}: `);
-          expect(await imported()).toBeUndefined();
+          expect(seeded.stderr).toContain(`seeded: /clients/0/${member}: `);
+          expect(await storedAs('seeded')).toBeUndefined();
         }
       );
 
       it('by each path when it breaks no rule', async () => {
         const created = await create({});
         expect(created.statusCode, created.body).toBe(201);
-        expect((await planImport({})).statusCode).toBe(200);
+        const imported = await importClient({}, true);
+        expect(imported.statusCode, imported.body).toBe(200);
         const seeded = await seed({}, true);
         expect(seeded.code, seeded.stderr).toBe(0);
-        expect(await imported()).toMatchObject({ maxAgentMode: 'readonly' });
+        for (const clientId of ['imported', 'seeded'] as const)
+          expect(await storedAs(clientId)).toMatchObject({
+            maxAgentMode: 'readonly',
+          });
       });
     });
 
@@ -728,12 +752,14 @@ describe('agent types and the Authority Tree (#1673, real containers)', () => {
           const updated = await update(await securityAdmin(), settings, true);
           expect(updated.statusCode, updated.body).toBe(200);
 
-          const planned = await planImport(entry);
-          expect(planned.statusCode, planned.body).toBe(200);
-
+          const imported = await importClient(entry, true);
+          expect(imported.statusCode, imported.body).toBe(200);
           const seeded = await seed(entry, false);
           expect(seeded.code, seeded.stderr).toBe(0);
-          expect(await imported()).toMatchObject({ maxAgentMode: 'readonly' });
+          for (const clientId of ['imported', 'seeded'] as const)
+            expect(await storedAs(clientId)).toMatchObject({
+              maxAgentMode: 'readonly',
+            });
         }
       );
     });

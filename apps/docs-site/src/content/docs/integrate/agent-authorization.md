@@ -206,7 +206,9 @@ type authenticates too.
 **Treat `503 temporarily_unavailable` as "try again".** QAuth accepts an
 assertion once, and answers so while it cannot tell whether one was used.
 Nothing was issued. Wait the seconds `Retry-After` names, then send a new
-assertion with a new `jti`.
+assertion with a new `jti`. While Redis is down altogether, the rate limits
+fail before QAuth reads the assertion, and every client gets
+`500 server_error`: try again after that too.
 
 An agent client without a `max_agent_mode`, and every client that is no agent,
 authenticates and asks as before.

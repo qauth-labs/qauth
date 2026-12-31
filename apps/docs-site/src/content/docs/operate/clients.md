@@ -93,8 +93,9 @@ on:
 
 - each such boot names the agent types that break a rule, by realm and
   `client_id`: the server refuses what breaks it;
-- `clients.create`, `clients.update` and a realm-file import answer `422` for a
-  client that would break one, and name the member. The developer API answers a
+- `clients.create`, `clients.update` and applying a realm-file import answer
+  `422` for a client that would break one, and name the member. The dry run of
+  an import does not make these checks. The developer API answers a
   developer's change of their own agent type `400 invalid_client_metadata`. The
   seed command refuses the entry, writes the rest and exits 1, when
   `AUTHORITY_TREE_ENABLED` is set in its own environment as in the server's.
