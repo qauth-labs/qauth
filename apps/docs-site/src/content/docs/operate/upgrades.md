@@ -3749,7 +3749,7 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
   new version takes the client id or the assertion issuer from another member: sign-in through it then
   fails, and the log says to configure it. So test a sign-in after the upgrade.
 - **A configure can accept a config the plugin then refuses.** It is checked against the JSON Schema
-  in the manifest. A rule the plugin has only in its code is applied at sign-in, which fails until the
+  in the manifest ([what it refuses](/extend/auth-method-contract/#what-a-configure-refuses)). A rule the plugin has only in its code is applied at sign-in, which fails until the
   config is right, so test a sign-in after each configure.
 - **A configure may ask for a stored secret again where it did not before**: when it writes out a
   member that decides where the secret goes and was left to its default, or sets a secret the plugin
@@ -4694,6 +4694,37 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - **`qauth migrate`** gives `setup_mfa` to a person whose only second factor was
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
+
+### Plugin configurations are checked further when you save or enable them
+
+_Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
+
+From 0.4.2 on, the admin API refuses, with `400`, two faults of a sign-in plugin's configuration that
+it stored before ([#1840](https://github.com/qauth-labs/qauth/issues/1840)). It sees both without the plugin's
+code. `plugins.update`, `plugins.enable` and `upstreamProviders.enable` give the same answer:
+
+- **A member the plugin's schema does not name**, such as a mistyped one: `(root): unrecognized_keys`,
+  or the path of the object that holds it. A plugin ignores such a member, and QAuth stored, showed and
+  audited it in the clear. A configure is refused before its approval is filed.
+- **For an upstream provider preset, a plain member that contains the value of a secret one**, such as
+  an address with the client secret in it. The answer names both members. Sign-in through such a
+  provider failed already if the preset uses the member.
+
+**A provider that is on stays on**, also with such a configuration, until somebody saves it, or turns
+it off and on. No step is needed for the upgrade itself.
+
+**After the upgrade,** read each plugin's `config` with `plugins.get` and look for a member the plugin
+does not document. Configure the plugin again without it. If it held a secret, set a new one at the
+provider: the old one is in the audit log and in the approval of that configure. If sign-in needs the
+member, the plugin reads it without naming it in its schema: ask its author for a version that names
+it, and leave the provider on until then.
+
+**Some faults still show only at sign-in**, because only the plugin's code knows them: a rule it
+checks in code, and, for a preset, an issuer or an endpoint that is not the provider's. Test a sign-in
+after each configure. The log now gives the reason of a preset's checks, such as
+`(root): the provider config names its issuer off the preset's origins`, where it said
+`(root): custom`. For a rule of the plugin's own it still says `custom`, since that text may hold a
+value.
 
 ### Sign-in requests, first-party apps and wallets
 

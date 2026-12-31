@@ -81,8 +81,10 @@ import {
  * its config and which members are secret. They run none of its code: they
  * open the realm's secrets, in a process that also holds the KEK and every
  * signing key when it runs the signer role. So a config is checked against
- * the JSON Schema alone. A rule the plugin's code adds to its schema (a
- * refinement) is no part of it: a config that breaks one is stored, and
+ * the manifest alone: its JSON Schema, no member the schema does not name,
+ * and, for an upstream provider preset, no secret repeated in a plain member
+ * (#1840, `requireValidConfig`). A rule the plugin's code adds to its schema
+ * (a refinement) is no part of it: a config that breaks one is stored, and
  * refused each time a sign-in reads it.
  *
  * The three writes are security operations: each runs only with an approval

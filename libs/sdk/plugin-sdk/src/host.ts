@@ -26,6 +26,7 @@ export {
   configJsonSchemaIssues,
   configJsonSchemaProblems,
   configWithSchemaDefaults,
+  unknownConfigMembers,
 } from './lib/config-json-schema.js';
 export * from './lib/context.js';
 export * from './lib/engine.js';
@@ -39,6 +40,8 @@ export {
   configSpellsMemberOf,
   MAX_AUTH_METHOD_SECRET_LENGTH,
   MAX_AUTH_METHOD_SECRET_MEMBERS,
+  type RepeatedSecretMember,
+  repeatedSecretMembers,
   withConfigMembers,
   withoutConfigMembers,
 } from './lib/secret-members.js';

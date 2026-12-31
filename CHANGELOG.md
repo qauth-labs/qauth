@@ -47,6 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
+- **The admin API refuses two more faults of a sign-in plugin's configuration**
+  ([#1840]), with `400`, when it is saved and when the plugin is enabled: a member
+  the plugin's schema does not name, and, for an upstream provider preset, a
+  member that contains the value of a secret one. Both were stored and shown in
+  the clear. A provider that is on stays on until somebody saves or enables it
+  again. The plugin SDK's test kits find the first in a scenario's config. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
+  says what to look for.
 
 ### Fixed
 
@@ -96,6 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for reading the account, and is answered `412` without it. `If-Match: *` works
   as before, and an approval still holds only for the account as it stood when
   the approval was filed.
+- **The log says why a provider preset's configuration fails at sign-in**
+  ([#1840]), such as an issuer off the preset's origins, where it said
+  `(root): custom`. The text of a plugin's own check stays out of the log, since
+  it may hold a value.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10844,6 +10856,7 @@ It adds migrations 0068 and 0069.
 [#969]: https://github.com/qauth-labs/qauth/issues/969
 [#982]: https://github.com/qauth-labs/qauth/issues/982
 [#984]: https://github.com/qauth-labs/qauth/issues/984
+[#1840]: https://github.com/qauth-labs/qauth/issues/1840
 [#1009]: https://github.com/qauth-labs/qauth/issues/1009
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021

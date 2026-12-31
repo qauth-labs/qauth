@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import {
   createSampleAuthMethod,
@@ -7,6 +8,7 @@ import {
 import {
   type AuthMethodContextParts,
   createAuthMethodContext,
+  hostConfigIssue,
   parseAuthMethodConfig,
 } from './context';
 import { AuthMethodConfigError } from './errors';
@@ -727,5 +729,56 @@ describe('parseAuthMethodConfig', () => {
       ]);
       expect(JSON.stringify(error)).not.toContain('nope');
     }
+  });
+
+  describe('the reason in the error (#1840)', () => {
+    const REASON =
+      "the provider config names its issuer off the preset's origins";
+
+    /** What parsing `{ tenant: 'hunter2' }` under `refine` throws. */
+    function issuesOf(
+      refine: (value: { tenant: string }, context: z.RefinementCtx) => void
+    ): readonly string[] {
+      const method = {
+        ...createSampleAuthMethod(),
+        configSchema: z.object({ tenant: z.string() }).superRefine(refine),
+      } as unknown as Parameters<typeof parseAuthMethodConfig>[0];
+      try {
+        parseAuthMethodConfig(method, { tenant: 'hunter2' });
+      } catch (error) {
+        expect(error).toBeInstanceOf(AuthMethodConfigError);
+        expect(String(error)).not.toContain('hunter2');
+        return (error as AuthMethodConfigError).issues;
+      }
+      return expect.unreachable();
+    }
+
+    it("keeps the server's own", () => {
+      expect(
+        issuesOf((_value, context) => {
+          context.addIssue(hostConfigIssue(REASON));
+        })
+      ).toEqual([`(root): ${REASON}`]);
+    });
+
+    it("leaves out a plugin's own, which may hold a value", () => {
+      expect(
+        issuesOf(({ tenant }, context) => {
+          context.addIssue({
+            code: 'custom',
+            path: ['tenant'],
+            message: `no tenant ${tenant}`,
+          });
+          // Nor by the shape of the server's issue, or by a word in it.
+          const copied = hostConfigIssue(REASON);
+          context.addIssue({
+            ...copied,
+            message: `no tenant ${tenant}`,
+            params: { ...copied.params },
+          });
+          context.addIssue({ ...copied, message: `no tenant ${tenant}` });
+        })
+      ).toEqual(['tenant: custom', '(root): custom', `(root): ${REASON}`]);
+    });
   });
 });
