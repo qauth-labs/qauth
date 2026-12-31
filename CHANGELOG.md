@@ -10985,6 +10985,7 @@ It adds migrations 0068 and 0069.
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
+[#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
@@ -10996,7 +10997,6 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
-[#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
