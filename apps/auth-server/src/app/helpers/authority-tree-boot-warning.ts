@@ -57,20 +57,23 @@ export async function logAuthorityTreeProblems({
   log,
   rules = AUTHORITY_TREE_RULES,
 }: AuthorityTreeWarningDependencies): Promise<void> {
-  // One more than is judged, to know whether there are more.
-  const found = await readAtBoot(
-    () => clients.findAgentClients(AUTHORITY_TREE_CLIENTS_READ + 1),
+  // Whether each client has a problem, for one more than is counted, to know
+  // whether there are more. The clients are judged inside the guarded read: a
+  // row no rule can read, written by hand, must not stop the boot either.
+  const judged = await readAtBoot(
+    async () =>
+      (await clients.findAgentClients(AUTHORITY_TREE_CLIENTS_READ + 1)).map(
+        (client) =>
+          (authorityTreeReadiness(client, rules)?.problems.length ?? 0) > 0
+      ),
     'the Authority Tree would stop',
     log
   );
-  if (found === undefined) return;
-  const count = found
+  if (judged === undefined) return;
+  const count = judged
     .slice(0, AUTHORITY_TREE_CLIENTS_READ)
-    .filter(
-      (client) =>
-        (authorityTreeReadiness(client, rules)?.problems.length ?? 0) > 0
-    ).length;
-  const more = found.length > AUTHORITY_TREE_CLIENTS_READ;
+    .filter(Boolean).length;
+  const more = judged.length > AUTHORITY_TREE_CLIENTS_READ;
   if (count === 0 && !more) return;
   log.warn({ clients: count }, authorityTreeWarning(count, more));
 }

@@ -113,6 +113,16 @@ describe('logAuthorityTreeProblems', () => {
     );
   });
 
+  it('logs a client whose settings no rule can read, and lets the boot go on', async () => {
+    const { warn } = await run([
+      agent('readonly', { grantTypes: null } as never),
+    ]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      { error: 'TypeError' },
+      'could not check at boot which clients the Authority Tree would stop'
+    );
+  });
+
   it('logs a failed read and lets the boot go on', async () => {
     const { warn } = await run(new Error('connection refused'), [noExec]);
     expect(warn).toHaveBeenCalledExactlyOnceWith(
