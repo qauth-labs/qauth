@@ -59,6 +59,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and by hand, so an advisory published in between went unseen. Now the daily
   dependency audit runs `cargo audit` and `cargo deny` on `main` too, and keeps
   one issue of the advisories and yanked crates it finds.
+- **The images' programs cannot change themselves, and Compose takes away what
+  they do not need** ([#1844], ADR-019 Decision 8). In five of the six images the
+  program belonged to the user that runs it, so a fault in the process could
+  change the code it runs. It belongs to root now, as the migration runner's did.
+  `docker-compose.yml` and the reference distributed deployment start each QAuth
+  service with a read-only file system, `/tmp` in memory, no Linux capability and
+  no way to gain one. With `docker-compose.consoles.yml` the two consoles keep a
+  writable file system, because Compose puts no key from `.env` into a read-only
+  container. **Upgrading:** an image of your own that writes below `/app`, when
+  it is built or when it runs, now fails. With the repository's Compose file,
+  `docker compose cp` into a QAuth container fails too, and so does a secret
+  that your override file takes from a variable. A `docker-compose.yml` you
+  copied works as before, without the new settings. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-images-files-belong-to-root-and-compose-starts-them-read-only)
+  and, for another orchestrator,
+  [What a QAuth container can do](https://docs.qauth.dev/operate/docker/#what-a-qauth-container-can-do).
 - **A release says what qauth.dev has to add, and its site job is green only
   once the site shows it** ([#1837], ADR-018 §2). `release-npm` lists in its
   summary the features that are new, gone or changed since the latest release,
@@ -10814,6 +10830,7 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
+[#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555

@@ -3,7 +3,7 @@ title: Docker Guide
 description: Running QAuth with Docker Compose — production and development, service details, and troubleshooting.
 sidebar:
   order: 1
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-31'
 ---
 
 This guide covers the Docker setup for QAuth: **production** (prod build, no watch) and **development** (dev image, Compose Watch + `nx serve --watch`).
@@ -522,6 +522,59 @@ Variables). Its sign-in page links to the realm's hosted sign-up while the realm
 allows sign-up (`accounts.allowSignUp`, off by default). A sign-up needs the
 code mailed to the address, so the stack needs a mail provider that delivers
 (see the note under Environment Variables).
+
+### What a QAuth container can do
+
+`docker-compose.yml` and the
+[reference distributed deployment](https://github.com/qauth-labs/qauth/tree/main/deploy/reference/distributed)
+start every service that runs a QAuth image with four settings, written once in
+their `x-qauth-least-privilege` block. No QAuth program needs more. If you run
+the images with something else, give them the same:
+
+| In the Compose files                     | `docker run`                            | In a Kubernetes container                                     | What it does                                                                                                    |
+| ---------------------------------------- | --------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `read_only: true`                        | `--read-only`                           | `securityContext.readOnlyRootFilesystem: true`                | Nothing in the container's own file system can be written.                                                      |
+| `tmpfs: [/tmp]`                          | `--tmpfs /tmp`                          | An `emptyDir` volume with `medium: Memory`, mounted at `/tmp` | The one place a program writes. It is in memory, counts towards the container's memory limit, and ends with it. |
+| `cap_drop: [ALL]`                        | `--cap-drop ALL`                        | `securityContext.capabilities.drop: [ALL]`                    | The process has no Linux capability.                                                                            |
+| `security_opt: [no-new-privileges:true]` | `--security-opt no-new-privileges:true` | `securityContext.allowPrivilegeEscalation: false`             | No program the process starts gets more rights than it has, not from a setuid file either.                      |
+
+Each image also runs as uid 1001, and its program
+[belongs to root](/operate/images/#what-the-images-are-built-on). Kubernetes
+needs `runAsUser: 1001` beside `runAsNonRoot: true`, because the images name
+their user and give no number.
+
+PostgreSQL, Redis and nginx are not QAuth's images and keep their own settings.
+
+What follows from a read-only container:
+
+- **`docker compose cp` cannot write into it,** and cannot read from its `/tmp`.
+  Send a file through a command instead. The auth server's container has a shell
+  for it:
+
+  ```bash
+  # In, and out again
+  docker compose exec -T auth-server sh -c 'cat > /tmp/clients.json' < clients.json
+  (umask 077 && docker compose exec -T auth-server cat /tmp/report.jsonl > report.jsonl)
+  docker compose exec auth-server rm /tmp/clients.json /tmp/report.jsonl
+  ```
+
+  `umask 077` keeps the copy on this machine readable by you alone. A file in
+  `/tmp` stays, and the server can read it, until you remove it or the container
+  restarts.
+
+- **A secret comes from a file.** Compose refuses a secret or a config with
+  `environment:` or `content:` in a read-only service: that service does not
+  start, though what it depends on may have run by then. Use `file:`, with a file
+  that uid 1001 alone can read, made as
+  [the KEK's](/operate/keys/#the-kek) is. `docker-compose.consoles.yml` takes
+  the consoles' keys from `.env`, so it sets `read_only` back for the two
+  consoles and keeps the other three settings.
+- **What you add may need a place of its own.** Mount a volume where a plugin, a
+  KEK adapter or an HSM's library writes, in an override file.
+
+`docker-compose.dev.yml` sets all four back for the auth server, the developer
+portal and the ceremony app: Compose Watch writes your changes into those
+containers.
 
 ## Common Operations
 

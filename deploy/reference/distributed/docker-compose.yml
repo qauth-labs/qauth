@@ -71,9 +71,20 @@ x-qauth-shared-environment: &qauth-shared-environment
   SIGNING_ALGORITHM_MODE: ${SIGNING_ALGORITHM_MODE:-ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f}
   HYBRID_SIGNING_ENABLED: ${HYBRID_SIGNING_ENABLED:-true}
 
+# What every service that runs a QAuth image is started with (Decision 8, #1844):
+# nothing the programs do not need. The container's file system is read-only but
+# for /tmp, which is in memory and gone at a restart, the process has no Linux
+# capability, and no program it starts can gain one.
+x-qauth-least-privilege: &qauth-least-privilege
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
 # What every QAuth process has: the image, the networks, the public port, and a
 # readiness check that holds the next service back until this one is ready.
 x-qauth-node: &qauth-node
+  <<: *qauth-least-privilege
   image: ${QAUTH_AUTH_SERVER_IMAGE:?set QAUTH_AUTH_SERVER_IMAGE to the auth-server image, pinned by digest}
   restart: unless-stopped
   networks:
@@ -165,6 +176,7 @@ services:
   # (the same step as `pnpm nx run infra-db:db:grants`). Every upgrade runs it
   # first.
   migration-runner:
+    <<: *qauth-least-privilege
     image: ${QAUTH_MIGRATION_RUNNER_IMAGE:?set QAUTH_MIGRATION_RUNNER_IMAGE to the migration-runner image, pinned by digest}
     environment:
       DATABASE_URL: postgresql://qauth:${QAUTH_DB_OWNER_PASSWORD}@postgres:5432/qauth
@@ -270,11 +282,11 @@ services:
   # The reference ceremony app (Decision 5): every sign-in, consent and account
   # ceremony page, under /ui/* of the realm origin. It holds no key and no
   # secret, sees no QAuth cookie (the proxy strips them), and sits on qauth-edge
-  # only, read-only, as the image's unprivileged user.
+  # only.
   ceremony-app:
+    <<: *qauth-least-privilege
     image: ${QAUTH_CEREMONY_APP_IMAGE:?set QAUTH_CEREMONY_APP_IMAGE to the ceremony-app image, pinned by digest}
     restart: unless-stopped
-    read_only: true
     environment:
       NODE_ENV: production
       PORT: '3000'

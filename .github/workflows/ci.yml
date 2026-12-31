@@ -1127,10 +1127,11 @@ jobs:
       # the repositories reaches infra-db and its dependents. A pull request
       # that changes only docs (the docs site's pages under src/content/docs,
       # docs/ or CHANGELOG.md) runs no suite: no `test-integration` input names
-      # a docs file, but for operate/consoles.md, whose commands the consoles-e2e
-      # suite runs (#1601). The OpenAPI documents auth-server generates
-      # (stable-surface/openapi.json, apps/docs-site/public/openapi.json) are
-      # not docs pages: auth-server's suites read them, so they are its inputs.
+      # a docs file, but for operate/consoles.md and two SDK pages, whose
+      # commands the consoles-e2e suite runs (#1601, #1844). The OpenAPI
+      # documents auth-server generates (stable-surface/openapi.json,
+      # apps/docs-site/public/openapi.json) are not docs pages: auth-server's
+      # suites read them, so they are its inputs.
       # The inputs are the `integration` named input in nx.json, plus what a
       # project's suite reads beyond it, named in its project.json
       # (auth-server, migration-runner); a file a suite reads that its inputs
@@ -1153,7 +1154,8 @@ jobs:
 
       # Nx prints nothing of a task that passed. This is what the consoles-e2e
       # suite did (#1601): the commands of the docs page operate/consoles on an
-      # empty checkout, up to the admin console signed in with a passkey.
+      # empty checkout, up to the admin console signed in with a passkey, and the
+      # output of the SDK pages' commands on the same stack (#1844).
       - name: The run of the consoles page
         if: ${{ !cancelled() && hashFiles('dist/consoles-e2e/run.log') != '' }}
         run: cat dist/consoles-e2e/run.log
@@ -1321,6 +1323,53 @@ jobs:
           docker build -f apps/auth-server/Dockerfile -t "$IMAGE" .
           docker build -f apps/migration-runner/Dockerfile -t "$MIGRATION_IMAGE" .
 
+      # Each program belongs to root: a fault in it cannot change the code it
+      # runs (#1844). The smoke jobs of the other images check the same.
+      - name: The images' user cannot change their programs
+        run: |
+          set -euo pipefail
+          for built in "$IMAGE" "$MIGRATION_IMAGE"; do
+            docker run --rm -i --entrypoint node "$built" --input-type=module - < scripts/image-app-files.mjs
+          done
+
+      # Each way the docs start docker-compose.yml, and the services that then
+      # have all four settings of its `x-qauth-least-privilege` (#1844): not the
+      # containers Compose Watch writes into, and not the consoles once their
+      # keys come from .env. The unit tests read the files; this reads what
+      # Compose makes of them.
+      - name: Compose accepts its files, and takes away what each service does not need
+        env:
+          DB_PASSWORD: not-used
+          REDIS_PASSWORD: not-used
+          ACCOUNT_CONSOLE_CLIENT_KEY: not-used
+          ADMIN_CONSOLE_CLIENT_KEY: not-used
+          COMPOSE_PROFILES: consoles
+        run: |
+          set -euo pipefail
+          check() {
+            local expected="$1" config services
+            shift
+            config="$(docker compose "$@" config --format json)"
+            services="$(jq -r '
+              [ .services | to_entries[]
+                | select(.value.read_only == true
+                    and .value.tmpfs == ["/tmp"]
+                    and .value.cap_drop == ["ALL"]
+                    and .value.security_opt == ["no-new-privileges:true"])
+                | .key ] | sort | join(" ")' <<< "$config")"
+            if [ "$services" != "$expected" ]; then
+              echo "::error::docker compose $*: the four settings are on \"$services\", expected \"$expected\"."
+              exit 1
+            fi
+            echo "docker compose $*: $services"
+          }
+          check 'account-console admin-console auth-server ceremony-app developer-portal migration-runner' \
+            -f docker-compose.yml
+          check 'account-console admin-console migration-runner' \
+            -f docker-compose.yml -f docker-compose.dev.yml
+          check 'auth-server ceremony-app developer-portal migration-runner' \
+            -f docker-compose.yml -f docker-compose.consoles.yml
+
       - name: Run the migration runner
         run: >-
           docker run --rm --network host
@@ -1481,19 +1530,23 @@ jobs:
 
       # A binding whose bytes no longer match its sidecar stops the boot. A
       # second server process in the same container, with the container's own
-      # settings and another port, after one byte is appended to the binding:
-      # it must exit non-zero and name the checksum mismatch. The running
-      # server mapped the binding at its own boot and is not affected.
+      # settings and another port, after root appended one byte to the binding,
+      # which the server's own user cannot do (#1844): it must exit non-zero and
+      # name the checksum mismatch. The running server mapped the binding at its
+      # own boot and is not affected.
       - name: A binding with a wrong checksum stops the boot
         run: |
           set -uo pipefail
-          output="$(docker exec -e PORT=3001 "$CONTAINER" /bin/sh -c '
+          if ! docker exec --user root "$CONTAINER" /bin/sh -c '
             set -e
             binding="$(find /app -maxdepth 1 -name "qauth-crypto-native.*.node" | head -n 1)"
             test -n "$binding"
             printf "\000" >> "$binding"
-            exec timeout 90 node main.js
-          ' 2>&1)" && status=0 || status=$?
+          '; then
+            echo "::error::the binding could not be changed, so the check did not run"
+            exit 1
+          fi
+          output="$(docker exec -e PORT=3001 "$CONTAINER" timeout 90 node main.js 2>&1)" && status=0 || status=$?
           if [ "$status" -eq 0 ]; then
             echo "::error::the server started on a binding whose checksum does not match"
             printf '%s\n' "$output" | tail -n 40
@@ -2141,6 +2194,11 @@ jobs:
           DOCKER_BUILDKIT: '1'
         run: docker build -f apps/developer-portal/Dockerfile -t "$IMAGE" .
 
+      # The program belongs to root: a fault in it cannot change the code it
+      # runs (#1844).
+      - name: The image's user cannot change the program
+        run: docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - < scripts/image-app-files.mjs
+
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
       - uses: actions/setup-node@v7.2.0
@@ -2316,6 +2374,11 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f apps/ceremony-app/Dockerfile -t "$IMAGE" .
+
+      # The program belongs to root: a fault in it cannot change the code it
+      # runs (#1844).
+      - name: The image's user cannot change the program
+        run: docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - < scripts/image-app-files.mjs
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
@@ -2613,6 +2676,11 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f "apps/$APP/Dockerfile" -t "$IMAGE" .
+
+      # The program belongs to root: a fault in it cannot change the code it
+      # runs (#1844).
+      - name: The image's user cannot change the program
+        run: docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - < scripts/image-app-files.mjs
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
