@@ -341,6 +341,13 @@ describe('what each role loads (the boot-time list)', () => {
     }
   });
 
+  it('builds the registered resources wherever the JWT plugin loads, which asks them of a plain ML-DSA token (#1850)', () => {
+    for (const role of SERVICE_ROLE_NAMES) {
+      if (pluginsFor([role]).has('jwt'))
+        expect(repositoriesFor([role]), role).toContain('protectedResources');
+    }
+  });
+
   it('writes all for every role and the list otherwise', () => {
     expect(describeServiceRoles(SERVICE_ROLE_NAMES)).toBe('all');
     expect(describeServiceRoles(['web', 'api'])).toBe('web,api');

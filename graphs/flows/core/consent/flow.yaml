@@ -1508,7 +1508,7 @@ states:
       redirect URIs are what was refused.
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/api-conventions/error-classes.ts:433
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:441
     response:
       status: 400
       headers:

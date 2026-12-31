@@ -69,7 +69,7 @@ states:
       - target: login_required.no_session
   authenticatingClient:
     title: Authenticate the client
-    source: apps/auth-server/src/app/routes/oauth/introspect.ts:353
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:354
     always:
       - guard: authenticates
         target: answered
@@ -113,7 +113,7 @@ states:
     description: >-
       The answer to a token another client holds is the same (RFC 7662 §2.2), so it says only that the client
       authenticated.
-    source: apps/auth-server/src/app/routes/oauth/introspect.ts:528
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:533
     response:
       status: 200
       headers:
@@ -124,7 +124,7 @@ states:
     type: final
     title: Refuse a client that does not authenticate
     code: invalid_client
-    source: apps/auth-server/src/app/routes/oauth/introspect.ts:353
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:354
     response:
       status: 401
       headers:
