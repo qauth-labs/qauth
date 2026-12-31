@@ -147,6 +147,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `RELEASING.md` gives the command for the same list before the tag.
   `site-rebuild` waits up to 20 minutes for the site to name the new release,
   and otherwise fails and says which one the site still shows.
+- **The docs say which signatures `@qauth-labs/node` checks** ([#1871], ADR-022).
+  QAuth signs an ID token and a logout token with a classical signature and, by
+  default, with two post-quantum ones. The SDK checks the classical one only, and
+  nothing said so. Its README, the
+  [node page](https://docs.qauth.dev/sdks/node/#the-signatures-of-a-hybrid-token)
+  and the verifier guide now do, and say how an app has a post-quantum signature
+  checked today: with ID tokens signed in ML-DSA alone, on Node.js 24.7.0 or
+  later. The SDK itself is unchanged.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -514,6 +522,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
+- **The BFF example limits its sign-in routes** ([#1871], ADR-018 §6). Anyone may
+  start a sign-in, and each start takes a place in the store of pending sign-ins.
+  The README of `@qauth-labs/node` asks for a limit, and the example had none. It
+  now takes ten requests a minute from one address on each of the two routes. An
+  app made from the example, or from the Fastify code of the README, should add
+  the same, and behind a proxy
+  [name that proxy](https://docs.qauth.dev/sdks/node/#sign-in) in `trustProxy`.
 - **An account that a sign-in plugin created may own an agent whichever process
   answers** ([#1656], ADR-015 Decision 8, ADR-020 §3). A process that serves
   only the `api` role loads no plugin, so it refused such an account with
@@ -11196,6 +11211,7 @@ It adds migrations 0068 and 0069.
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#1509]: https://github.com/qauth-labs/qauth/issues/1509
+[#1871]: https://github.com/qauth-labs/qauth/issues/1871
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
