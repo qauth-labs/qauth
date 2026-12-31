@@ -156,6 +156,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, the signer nodes before the others, where the `signer` role runs
+  on nodes of its own
+  ([New recovery codes wait encrypted](#new-recovery-codes-wait-encrypted));
 - to 0.4.2 too, a look at the host names of the consoles and the developer portal,
   where one of them also answers plain `http`
   ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
@@ -5048,6 +5051,24 @@ upgrade,** check these:
 
 To give one service its writable file system back, set `read_only: false` for it
 in an override file. There is no migration.
+
+### New recovery codes wait encrypted
+
+From 0.4.2, the recovery codes of a new set wait in Redis encrypted, with the
+realm's `data_at_rest` key, until the person sees them
+([#1869](https://github.com/qauth-labs/qauth/issues/1869)). Until then they
+waited there in clear, for the lifetime of the sign-in at most. There is no
+setting and no migration, and a sign-in that waits at its codes during the
+upgrade goes on: this release shows the codes that an earlier one stored.
+
+**Upgrade the signer nodes first,** in a deployment that runs the `signer` role on
+nodes of its own. A signer of the previous release refuses to encrypt the codes,
+so a sign-in that has to show a new set fails until the signer is upgraded. A
+signer of this release serves nodes of the previous release as before.
+
+During a rolling upgrade, a node of the previous release cannot read a sign-in
+whose codes a node of this release encrypted. The person sees that the sign-in
+has ended. The next sign-in makes a new set and shows it.
 
 ### SSF events name the admin who acted on a person's account
 

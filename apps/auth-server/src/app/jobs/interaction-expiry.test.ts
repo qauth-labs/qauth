@@ -162,7 +162,7 @@ async function insert(
 ) {
   const id = mintInteractionId();
   await insertInteraction(
-    redis as unknown as FastifyInstance['redis'],
+    { redis } as unknown as FastifyInstance,
     interactionIdHash(id),
     value
   );

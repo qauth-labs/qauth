@@ -521,13 +521,13 @@ What the signer guarantees:
   `SignerAccessDeniedError`. Every role may read public keys. A `signJws` grant names token types,
   so it names the key and the kind of token together.
 
-  | Role       | May call                                                                                                                                                                                                                                                                                                |
-  | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `local`    | Everything. The caller inside the signer's own process, in a single deployment.                                                                                                                                                                                                                         |
-  | `web`      | `getCookieSecrets`, `getCookieDerivedKey`, `signRequestObject`, `signClientAssertion`, `encrypt` of an `oid4vp-response-key:` or `totp-secret:` context, `decrypt` of a `realm_secrets:mail.`, `upstream-oidc:client-secret:`, `auth-method-plugin:` or `totp-secret:` context only. It signs no token. |
-  | `api`      | `signJws` for `at+jwt`, `JWT` and `oauth-id-jag+jwt`, `signHybrid`, `signClientAssertion`, `getCookieDerivedKey`, `verifyCookieMac`, `encrypt`, `decrypt` of a `realm_secrets:mail.`, `upstream-oidc:client-secret:`, `auth-method-plugin:`, `oid4vp-response-key:` or `totp-secret:` context only.     |
-  | `delivery` | `signJws` for `secevent+jwt` and `logout+jwt`, `signWebhook`, `decrypt` of a `delivery:` context only.                                                                                                                                                                                                  |
-  | `admin`    | `signJws` for `at+jwt` and `signHybrid`, held to the act-chain profile (`actChainTokenClaimsProblem`, #523): the account API's audience and scopes, the admin as the one actor, DPoP-bound, at most ten minutes, no sign-in claim. `encrypt` and `decrypt` of an `admin-sealed-value:` context only.    |
+  | Role       | May call                                                                                                                                                                                                                                                                                                                                      |
+  | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `local`    | Everything. The caller inside the signer's own process, in a single deployment.                                                                                                                                                                                                                                                               |
+  | `web`      | `getCookieSecrets`, `getCookieDerivedKey`, `signRequestObject`, `signClientAssertion`, `encrypt` of an `oid4vp-response-key:`, `totp-secret:` or `recovery-codes:` context, `decrypt` of a `realm_secrets:mail.`, `upstream-oidc:client-secret:`, `auth-method-plugin:`, `totp-secret:` or `recovery-codes:` context only. It signs no token. |
+  | `api`      | `signJws` for `at+jwt`, `JWT` and `oauth-id-jag+jwt`, `signHybrid`, `signClientAssertion`, `getCookieDerivedKey`, `verifyCookieMac`, `encrypt`, `decrypt` of a `realm_secrets:mail.`, `upstream-oidc:client-secret:`, `auth-method-plugin:`, `oid4vp-response-key:` or `totp-secret:` context only.                                           |
+  | `delivery` | `signJws` for `secevent+jwt` and `logout+jwt`, `signWebhook`, `decrypt` of a `delivery:` context only.                                                                                                                                                                                                                                        |
+  | `admin`    | `signJws` for `at+jwt` and `signHybrid`, held to the act-chain profile (`actChainTokenClaimsProblem`, #523): the account API's audience and scopes, the admin as the one actor, DPoP-bound, at most ten minutes, no sign-in claim. `encrypt` and `decrypt` of an `admin-sealed-value:` context only.                                          |
 
   The public keys are `getVerificationKeys`, `getJwks` and `getUpstreamJwks`.
 
@@ -684,6 +684,7 @@ one of them. The contexts in use:
 | `auth-method-plugin:…`          | An authentication-method plugin's secret.                                        | `api`        | `api`, `web` |
 | `oid4vp-response-key:<kid>`     | An OID4VP request's ephemeral response-decryption key, until the wallet answers. | `web`        | `api`        |
 | `totp-secret:<realm>:<user>`    | An account's TOTP secret, which a code is checked against (#653).                | `api`, `web` | `api`, `web` |
+| `recovery-codes:<realm>:<user>` | The codes of an account's new recovery-code set, until they are shown (#1869).   | `web`        | `web`        |
 
 ## Testing
 

@@ -68,6 +68,7 @@ import {
   type DeviceRequest,
   eventClientIdOf,
   eventUserIdOf,
+  heldRecoveryCodes,
   IDENTIFIER_STEP,
   insertInteraction,
   INTERACTION_RECORD_VERSION,
@@ -1160,11 +1161,7 @@ async function createInteraction(
   // beside a sign-in's step (#619).
   const record = await withOfferedAlternatives(request, draft);
   try {
-    await insertInteraction(
-      request.server.redis,
-      interactionIdHash(id),
-      record
-    );
+    await insertInteraction(request.server, interactionIdHash(id), record);
   } catch (error) {
     // The request, or the request with its first step, is too large to hold
     // through a ceremony.
@@ -1756,9 +1753,11 @@ export function recoveryCodesShown(
  * the step's params saying `shown`, and gives the turn back in the same
  * write. The step and its CSRF value stay, so the confirmation that ends the
  * step is the same answer; a read that lost the turn to another read, or to
- * an answer, gets {@link AlreadyShownError}. A write that fails keeps the
- * codes and gives the turn back. The restart notice a form post left is not
- * written again: the step read that drew the page took it.
+ * an answer, gets {@link AlreadyShownError}. The record holds the codes sealed
+ * (#1869): they are opened before the write that drops them, so a signer that
+ * fails, as a write that fails, keeps the codes and gives the turn back. The
+ * restart notice a form post left is not written again: the step read that
+ * drew the page took it.
  *
  * A read that does not ask for the codes gets no personal data.
  */
@@ -1770,10 +1769,10 @@ async function shownOnceCodes(
   const { record, idHash } = bound;
   if (read === undefined) return {};
   if (recoveryCodesShown(record.step)) throw new AlreadyShownError();
-  if (read === 'peek') return record.personal;
+  const { redis, signer } = request.server;
+  if (read === 'peek') return heldRecoveryCodes(signer, record);
   const current = await takeBound(request, bound);
   if (current === null) throw new AlreadyShownError();
-  const { redis } = request.server;
   if (
     current.step.name !== RECOVERY_CODES_STEP ||
     recoveryCodesShown(current.step)
@@ -1782,10 +1781,17 @@ async function shownOnceCodes(
     await returnInteractionTurn(redis, current, idHash, current.revision);
     throw new AlreadyShownError();
   }
-  const { restartNotice: _taken, noticeRetryAfter: _wait, ...kept } = current;
+  const {
+    restartNotice: _taken,
+    noticeRetryAfter: _wait,
+    sealedCodes: _sealed,
+    ...kept
+  } = current;
+  let shown: InteractionPersonalData;
   let written: boolean;
   try {
-    written = await writeInteractionState(redis, idHash, {
+    shown = await heldRecoveryCodes(signer, current);
+    written = await writeInteractionState(request.server, idHash, {
       ...kept,
       step: {
         ...current.step,
@@ -1794,13 +1800,13 @@ async function shownOnceCodes(
       personal: {},
     });
   } catch (error) {
-    // The write failed, so the codes stay: give the turn back, as an answer
-    // that fails does, or no answer could end the step.
+    // Nothing was written, so the codes stay: give the turn back, as an
+    // answer that fails does, or no answer could end the step.
     await giveTurnBack(request, current, idHash);
     throw error;
   }
   if (!written) throw new InteractionExpiredError();
-  return current.personal;
+  return shown;
 }
 
 /**
@@ -2395,7 +2401,11 @@ async function settleAnswer(
       revision: taken.revision + 1,
     };
     const next = await withOfferedAlternatives(request, drafted);
-    const written = await writeInteractionState(redis, bound.idHash, next);
+    const written = await writeInteractionState(
+      request.server,
+      bound.idHash,
+      next
+    );
     settled.done = true;
     // The record was gone (the expiry sweep took it): nothing to answer.
     if (!written) refuse(request, 'expired');
@@ -2537,7 +2547,11 @@ async function settleAnswer(
   };
   // As at a next step: once someone signed in, the switch leaves that account.
   const next = await withOfferedAlternatives(request, drafted);
-  const written = await writeInteractionState(redis, bound.idHash, next);
+  const written = await writeInteractionState(
+    request.server,
+    bound.idHash,
+    next
+  );
   settled.done = true;
   if (!written) refuse(request, 'expired');
   settled.session = undefined;
@@ -2684,15 +2698,16 @@ async function signOutListedAccount(
 
 /**
  * `taken` without the restart notice (#1081), its wait (#1369), the trace id
- * (#1106) and the wallet presentation (#620) of its state: a next state keeps
- * none of them, and writes its own.
+ * (#1106), the wallet presentation (#620) and the sealed recovery codes (#1869)
+ * of its state: a next state keeps none of them, and writes its own.
  */
 function withoutStateNotes(taken: InteractionRecord): InteractionRecord {
   if (
     taken.restartNotice === undefined &&
     taken.noticeRetryAfter === undefined &&
     taken.traceId === undefined &&
-    taken.walletFlow === undefined
+    taken.walletFlow === undefined &&
+    taken.sealedCodes === undefined
   ) {
     return taken;
   }
@@ -2701,6 +2716,7 @@ function withoutStateNotes(taken: InteractionRecord): InteractionRecord {
   delete rest.noticeRetryAfter;
   delete rest.traceId;
   delete rest.walletFlow;
+  delete rest.sealedCodes;
   return rest;
 }
 
@@ -2925,11 +2941,7 @@ export async function setInteractionLocale(
   const next: InteractionRecord = { ...kept, locale: choice.locale };
   let written: boolean;
   try {
-    written = await writeInteractionState(
-      request.server.redis,
-      bound.idHash,
-      next
-    );
+    written = await writeInteractionState(request.server, bound.idHash, next);
   } catch (error) {
     // Nothing was written: the turn goes back, or no answer could take it.
     await giveTurnBack(request, taken, bound.idHash);
@@ -3003,11 +3015,7 @@ export async function noteAnswerRefusal(
       : {}),
   };
   try {
-    return await writeInteractionState(
-      request.server.redis,
-      bound.idHash,
-      next
-    );
+    return await writeInteractionState(request.server, bound.idHash, next);
   } catch (error) {
     // Nothing was written: the turn goes back, or no answer could take it.
     await giveTurnBack(request, taken, bound.idHash);
