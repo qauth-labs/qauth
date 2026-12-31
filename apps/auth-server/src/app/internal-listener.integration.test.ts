@@ -283,6 +283,87 @@ describe('the internal listener (#496)', () => {
     });
   });
 
+  describe('with two valid certificates of one name (#1859)', () => {
+    /** Boot the process with `settings`, and ask it for the peer's role with each certificate. */
+    async function answers(
+      certificates: readonly IssuedCredentials[],
+      settings: Record<string, string>
+    ): Promise<{ status: number; body: Record<string, unknown> }[]> {
+      if (!infra || !jwt) throw new Error('infrastructure not started');
+      const files = writeTlsFiles(pki.issue({ uris: [SIGNER_SAN] }), pki.caPem);
+      const made: InternalClient[] = [];
+      let server: BootedAuthServer | undefined;
+      try {
+        server = await bootAuthServer(
+          {
+            ...baseEnvironment(infra, jwt),
+            SERVICE_ROLES: 'api,signer',
+            INTERNAL_TLS_CERT_PATH: files.files.certPath,
+            INTERNAL_TLS_KEY_PATH: files.files.keyPath,
+            INTERNAL_TLS_CA_PATH: files.files.caPath,
+            INTERNAL_PEER_ROLES: JSON.stringify({
+              'spiffe://qauth.test/web': 'web',
+            }),
+            ...settings,
+          },
+          { internalListener: () => ({ modules: [FIXTURE_MODULE] }) }
+        );
+        const results: { status: number; body: Record<string, unknown> }[] = [];
+        for (const { cert, key } of certificates) {
+          const caller = createInternalClient({
+            url: server.internalUrl ?? '',
+            cert,
+            key,
+            ca: pki.caPem,
+            expectedServerSan: SIGNER_SAN,
+          });
+          made.push(caller);
+          const response = await caller.request({
+            method: 'GET',
+            path: `${PREFIX}/peer`,
+          });
+          const { trace_id: _traceId, ...body } = JSON.parse(
+            response.body.toString()
+          ) as Record<string, unknown>;
+          results.push({ status: response.status, body });
+        }
+        return results;
+      } finally {
+        for (const caller of made) caller.close();
+        await server?.close();
+        files.remove();
+      }
+    }
+
+    it('gives the listed one the answer of a peer with no role, and serves the other', async (ctx) => {
+      if (!dockerUp) {
+        ctx.skip();
+        return;
+      }
+      const leaked = pki.issue({ uris: ['spiffe://qauth.test/web'] });
+      const renewed = pki.issue({ uris: ['spiffe://qauth.test/web'] });
+      const [listed, served, stranger] = await answers(
+        [leaked, renewed, peers.stranger],
+        { INTERNAL_TLS_DENIED_CERTIFICATES: fingerprintOf(leaked.cert) }
+      );
+      expect(listed?.status).toBe(403);
+      expect(listed).toEqual(stranger);
+      expect(served).toEqual({ status: 200, body: { peerRole: 'web' } });
+    });
+
+    it('serves both while the setting is unset', async (ctx) => {
+      if (!dockerUp) {
+        ctx.skip();
+        return;
+      }
+      const both = [0, 1].map(() =>
+        pki.issue({ uris: ['spiffe://qauth.test/web'] })
+      );
+      const served = { status: 200, body: { peerRole: 'web' } };
+      expect(await answers(both, {})).toEqual([served, served]);
+    });
+  });
+
   describe('on a split process holding the signer without mutual TLS', () => {
     it('registers no signer route and refuses to boot, naming each setting', async (ctx) => {
       if (!dockerUp || !infra || !jwt) {

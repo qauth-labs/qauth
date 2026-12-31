@@ -20,6 +20,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table of the waiting events. Where you apply the roles' grants by hand, apply
   [the new ones](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream)
   before the new version starts, also with the transmitter off.
+- **An internal certificate can be refused before it expires** ([#1859],
+  ADR-019 Decision 8). In a split deployment a new certificate did not end the
+  old one, which kept its role until it expired. `INTERNAL_TLS_DENIED_CERTIFICATES`
+  lists certificates by SHA-256 fingerprint. The internal listener gives a listed
+  one no role, whatever its name, and no process calls a signer that presents one:
+  such a process also fails its `/ready`, with the new check `signer_certificate`.
+  The new metric `qauth_internal_peer_refusals_total` counts what the listener
+  refuses a peer with no role, by reason. Unset, the default, no certificate is
+  refused.
+  [A leaked certificate](https://docs.qauth.dev/operate/service-roles/#a-leaked-certificate)
+  says what to do, in which order.
+- **A process says when it cannot read its internal TLS files** ([#1859], ADR-019
+  Decision 8). When a renewed certificate, its key or the CA file stayed missing or
+  unreadable, the log said nothing until the certificate in use had expired. It now
+  says so once, after three failed reads in a row, and names the setting. It says
+  once more when the files are back.
 
 ### Changed
 
@@ -11113,6 +11129,7 @@ It adds migrations 0068 and 0069.
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#1849]: https://github.com/qauth-labs/qauth/issues/1849
+[#1859]: https://github.com/qauth-labs/qauth/issues/1859
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
 [#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1855]: https://github.com/qauth-labs/qauth/issues/1855
