@@ -105,7 +105,7 @@ settings in `apps/developer-portal/src/server/settings.ts`, `PORTAL_TRUST_PROXY`
 | `PORTAL_TRUST_PROXY`     | No       | —          | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
 | `PORTAL_TWIN_URL`        | No       | —          | The origin of the portal of the other realm of a sandbox pair: the paired sandbox's on a live realm's portal, the live realm's on the sandbox's. The flow test console's Sandbox/Live switch links to it.                                  |
 | `SECURITY_HSTS_ENABLED`  | No       | `true`     | `false` sends no `Strict-Transport-Security` for the portal's host. The auth server's own setting, with the same checks ([Browser security](/operate/browser-security/#the-consoles-and-the-developer-portal)).                            |
-| `SECURITY_HSTS_MAX_AGE`  | No       | `31536000` | The `max-age` of that header, in seconds. A value that is not a whole number stops the server at startup.                                                                                                                                  |
+| `SECURITY_HSTS_MAX_AGE`  | No       | `31536000` | The `max-age` of that header, in seconds. A value that is not a whole number stops the server at startup, and a blank one is `0`, with which browsers forget the rule.                                                                     |
 
 `AUTH_SERVER_URL` is enforced at startup: `apps/developer-portal/src/node-entry.ts` reads the
 configuration before the server listens, and a missing address stops it. Importing `config.ts` reads

@@ -124,8 +124,8 @@ auth server that leads on, not a redirect.
 ### The consoles and the developer portal
 
 The account console, the admin console and the developer portal each have a host
-of their own, which the auth server's headers do not cover. Each sets its own on
-every answer, a redirect, a refusal and a static file included:
+of their own, and each sets its own headers on every answer, a redirect, a refusal
+and a static file included:
 
 - **Strict-Transport-Security**: `max-age=31536000`, one year. A browser that
   opened the app over `https` keeps to `https` on that host for as long, on every
@@ -139,7 +139,9 @@ every answer, a redirect, a refusal and a static file included:
 
 `SECURITY_HSTS_ENABLED` and `SECURITY_HSTS_MAX_AGE` are the auth server's
 settings, and each app reads them from its own environment with the same defaults
-and checks. The [upgrade guide](/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
+and checks. With `docker-compose.yml`, a value in `.env` reaches all four: to
+change one app alone, set it on that app's service, so that the sign-in host keeps
+its own. The [upgrade guide](/operate/upgrades/#the-consoles-and-the-portal-tell-browsers-to-use-https)
 says what to look for before the first answer with the header, and how to take the
 rule back.
 

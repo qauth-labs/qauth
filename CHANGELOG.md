@@ -55,8 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-auth-server-image-runs-in-production-mode)
   has the steps and the whole list.
 - **The consoles and the developer portal tell browsers to use `https`**
-  ([#1855], ADR-019 Decision 5, ADR-020 §5). Each has a host of its own, which the
-  auth server's header does not cover. They now send
+  ([#1855], ADR-019 Decision 5, ADR-020 §5). Each has a host of its own, and the
+  auth server's header covers only its own host and the hosts below it. They now
+  send
   `Strict-Transport-Security: max-age=31536000` on every answer when their public
   URL is `https` and names no loopback host, without `includeSubDomains` and
   `preload`. `SECURITY_HSTS_ENABLED` and `SECURITY_HSTS_MAX_AGE`, the auth

@@ -223,10 +223,12 @@ own under `https`:
   sign-ins a minute, so anyone can use up the admins' share.
 - With an `https` URL, each console tells browsers to keep to `https` on its host
   for a year (`Strict-Transport-Security`), on every port. So give a console a
-  host name on which nothing answers plain `http`, and keep its certificate
-  valid: a browser that has the rule offers no way past a bad one.
-  `SECURITY_HSTS_MAX_AGE` sets another time, in seconds, and
-  `SECURITY_HSTS_ENABLED=false` sends no header; the auth server reads both too
+  host name on which no other program needs plain `http` (a redirect from port 80
+  to `https` is fine), and keep its certificate valid: a browser that has the rule
+  offers no way past a bad one. `SECURITY_HSTS_MAX_AGE` sets another time, in
+  seconds, and `SECURITY_HSTS_ENABLED=false` sends no header. Set them on the
+  console's service in your override file: in `.env` they change the auth server's
+  header too
   ([Browser security](/operate/browser-security/#the-consoles-and-the-developer-portal)).
   On `http://localhost` and `http://127.0.0.1`, as in the steps above, a console
   sends none.
