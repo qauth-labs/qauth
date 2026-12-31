@@ -555,7 +555,7 @@ Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
 | `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in.                                      |
 | `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                                                                   |
 | `name`           | The granted scope includes `profile` **and** the account has a [display name](#the-name-claim).                                                                                                                         |
-| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                                                           |
+| `email`          | The granted scope includes `email` **and** a verified email attribute exists, in a form QAuth [releases](#which-addresses-email-carries).                                                                               |
 | `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                                                                  |
 
 `sid` names the browser session the user signed in with on the auth server, and
@@ -574,6 +574,17 @@ advertise it yet.
 token and [UserInfo](#userinfo-oidc) use, so all three never disagree within
 one issuance. `name` follows the rule UserInfo applies (OIDC Core §5.4), so a
 client that asks only for `openid` gets no `name` from either.
+
+#### Which addresses `email` carries
+
+QAuth releases only a well-formed address. Before the `@` it has ASCII letters,
+digits and the characters `.`, `_`, `'`, `+` and `-`; after it stands a domain
+name in ASCII whose last part is letters only, such as `example.com`. An upstream
+provider may send an address outside this rule, for example `jürgen@example.com`.
+QAuth keeps it on the account as the provider sent it, but releases neither
+`email` nor `email_verified`: not in the ID token, not in the access token and not
+in [UserInfo](#userinfo-oidc). No other address of the account takes its place. So
+treat `email` as optional, and tell people apart by `iss` and `sub`.
 
 #### The `name` claim
 
@@ -1693,7 +1704,8 @@ curl -s http://localhost:3000/oauth/userinfo \
 ```
 
 > `email`/`email_verified` require the `email` scope AND a **verified** email
-> attribute (ADR-002 trust order). With no verified email on record, **both
+> attribute (ADR-002 trust order). With no verified email on record, or one
+> outside [the form QAuth releases](#which-addresses-email-carries), **both
 > claims are omitted entirely** — treat `email` as optional. When present,
 > `email_verified` is always `true`. `name` requires the `profile` scope and is
 > omitted for an account with [no name](#the-name-claim).

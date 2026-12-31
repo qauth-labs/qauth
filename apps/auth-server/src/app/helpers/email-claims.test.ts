@@ -2,9 +2,14 @@ import {
   ADDRESS_PROVED_PROVENANCE,
   UPSTREAM_PRESET_PROVENANCE,
 } from '@qauth-labs/fastify-plugin-federation';
+import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
+import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import type { FastifyInstance } from 'fastify';
+import Fastify from 'fastify';
 import {
+  afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -19,6 +24,7 @@ vi.mock('./wallet-verification', () => ({
   isWalletAttributeIssuerStillTrusted: vi.fn(),
 }));
 
+import { userinfoResponseSchema } from '../schemas/oauth';
 import {
   resolveEmailClaims,
   resolveEmailClaimsForScopes,
@@ -38,6 +44,7 @@ const USER = { id: 'user-1', realmId: 'realm-1' };
  */
 function fastifyStub(rows: unknown[], switches: Record<string, boolean> = {}) {
   return {
+    log: { debug: vi.fn() },
     repositories: {
       realmUpstreamProviders: {
         findSummary: vi.fn(async (_realmId: string, type: string) =>
@@ -314,6 +321,126 @@ describe('resolveEmailClaims', () => {
       );
 
       expect(isWalletAttributeIssuerStillTrusted).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('resolveEmailClaims: only an address a token may carry (#1848)', () => {
+  /** A letter outside ASCII before the `@`, as an upstream provider may send it. */
+  const UNUSUAL = 'jürgen@example.com';
+
+  it('asserts both claims for a normal address of a provider', async () => {
+    const fastify = fastifyStub([attrRow('oidc_corp', 'ada@example.com')]);
+
+    expect(await resolveEmailClaims(fastify, USER)).toEqual({
+      email: 'ada@example.com',
+      email_verified: true,
+    });
+    expect(fastify.log.debug).not.toHaveBeenCalled();
+  });
+
+  it('asserts neither claim for a trusted address with a letter outside ASCII before the @', async () => {
+    const claims = await resolveEmailClaims(
+      fastifyStub([attrRow('oidc_corp', UNUSUAL)]),
+      USER
+    );
+
+    // Absent, not undefined-valued.
+    expect(Object.keys(claims)).toEqual([]);
+  });
+
+  it('lets no source of lower trust answer in its place', async () => {
+    const fastify = fastifyStub([
+      attrRow('self_reported', 'self@example.com'),
+      attrRow('oidc_corp', UNUSUAL),
+    ]);
+
+    expect(await resolveEmailClaims(fastify, USER)).toEqual({});
+  });
+
+  it('logs at debug that the claims are left out, without the address', async () => {
+    const fastify = fastifyStub([attrRow('oidc_corp', UNUSUAL)]);
+
+    await resolveEmailClaims(fastify, USER);
+
+    expect(fastify.log.debug).toHaveBeenCalledExactlyOnceWith(
+      { userId: USER.id },
+      expect.stringContaining('email claims left out')
+    );
+    expect(
+      JSON.stringify((fastify.log.debug as unknown as Mock).mock.calls)
+    ).not.toContain('example.com');
+  });
+
+  describe("beside the server's own check of an access token", () => {
+    const signer = createTestSigner();
+    const app = Fastify();
+    let realm: TokenRealm;
+
+    beforeAll(async () => {
+      const issuer = 'https://auth.example.com';
+      realm = { id: await signer.addRealm({ issuer }), issuer };
+      await app.register(jwtPlugin, {
+        signer: signer.signer,
+        requestRealm: () => realm,
+        accessTokenLifespan: 900,
+        refreshTokenLifespan: 3600,
+      });
+      await app.ready();
+    });
+
+    afterAll(() => app.close());
+
+    /** Whether the server accepts a token it signed itself with `email` in it. */
+    async function tokenAcceptedWith(email: string): Promise<boolean> {
+      const token = await app.jwtUtils.signAccessToken(realm, {
+        sub: USER.id,
+        clientId: 'client-1',
+        email,
+        email_verified: true,
+      });
+      return app.jwtUtils.verifyOwnAccessToken(realm, token).then(
+        () => true,
+        (error: unknown) => {
+          expect(String(error)).toContain('malformed claims');
+          return false;
+        }
+      );
+    }
+
+    // None of these names its answer: whatever the rule is, the two sides must
+    // give the same one. The usual rules for an address (HTML, RFC 5322, an
+    // internationalized one) disagree on most of them, so a side that moves to
+    // another rule fails here.
+    it.each([
+      'ada@example.com',
+      'Ada.Lovelace+news@mail.example.co.uk',
+      "o'neil@example.com",
+      'ada@xn--bcher-kva.example',
+      UNUSUAL,
+      'ada@bücher.example',
+      '"ada lovelace"@example.com',
+      'a&b@example.com',
+      'ada@localhost',
+      'ada@[192.0.2.1]',
+      ' ada@example.com',
+      'ada@example.com\n',
+      'Ada Lovelace <ada@example.com>',
+      'not an address',
+    ])('asserts %j exactly when a token may carry it', async (address) => {
+      const claims = await resolveEmailClaims(
+        fastifyStub([attrRow('oidc_corp', address)]),
+        USER
+      );
+
+      const accepted = await tokenAcceptedWith(address);
+      expect(claims).toEqual(
+        accepted ? { email: address, email_verified: true } : {}
+      );
+      // Userinfo answers with the same claims, and checks what it answers.
+      expect(
+        userinfoResponseSchema.safeParse({ sub: USER.id, ...claims }).success
+      ).toBe(true);
     });
   });
 });

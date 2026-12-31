@@ -1,3 +1,4 @@
+import { emailSchema } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import type { JWTPayload } from '../types/jwt-service';
@@ -18,7 +19,10 @@ import type { JWTPayload } from '../types/jwt-service';
  *
  * - `sub` is the only always-present claim (RFC 7519 §4.1.2).
  * - `email` / `email_verified` are OMITTED for client_credentials tokens, so they
- *   are optional; when present they must be a well-formed email / boolean.
+ *   are optional; when present they must be a well-formed email / boolean. What
+ *   an address is, `emailSchema` alone says: the auth server puts only what it
+ *   accepts into a token, so no token it issues is refused here for its address
+ *   (#1848).
  * - All registered/optional claims are validated only for type, not presence,
  *   except `sub`.
  *
@@ -43,7 +47,7 @@ export const accessTokenClaimsSchema = z.looseObject({
   sub: z.string(),
   // OIDC identity claims. Omitted entirely for client_credentials tokens, so
   // optional; a present-but-malformed value is rejected rather than coerced.
-  email: z.email().optional(),
+  email: emailSchema.optional(),
   email_verified: z.boolean().optional(),
   // OAuth client identifier (`client_id` claim).
   client_id: z.string().optional(),
