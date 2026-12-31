@@ -571,8 +571,9 @@ states:
     title: Write the credential and its event in one transaction
     description: >-
       wallet.linked commits with the credential row, or neither does. A credential this account already holds is
-      renewed, and the event says so; under the default subject resolution another credential takes its row too. After
-      the commit the owner is mailed at the account's contact address.
+      renewed, and the event says so; under the default subject resolution another credential takes its row too. That
+      row holds the address the account signs in with, and moves with it when the address changes (#1853). After the
+      commit the owner is mailed at the account's contact address.
     source: apps/auth-server/src/app/helpers/wallet-link-flow.ts:337
     invoke: { external: walletCredentialStore }
     on:

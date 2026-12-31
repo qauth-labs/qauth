@@ -10,9 +10,9 @@
 #   flows/admin/console-step-up, whose answers are the classes here. The request names the account's version
 #   (If-Match): an account that changed since is refused with 412, and the page then offers no change until it loads
 #   again.
-# - For an account with a password the address is the one the password signs in with, and the new one counts as
-#   unconfirmed until its mailbox proves it; for any other it is the contact address, and a new set-up link is mailed
-#   to it. Either way the old address is told.
+# - For an account with a password the address is the one the password signs in with, the new one counts as
+#   unconfirmed until its mailbox proves it, and a wallet linked under the old one moves to it (#1853); for any other it
+#   is the contact address, and a new set-up link is mailed to it. Either way the old address is told.
 # - The change replaces the address rather than taking anything away, so it asks no confirmation before its diff.
 # - Exits are what the page says once the change ran, named in camelCase: the account's page, loaded again on its
 #   Credentials tab.

@@ -1009,6 +1009,13 @@
       "when": 1798642743473,
       "tag": "0143_ssf_poll_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798708750385,
+      "tag": "0144_wallet_follows_address",
+      "breakpoints": true
     }
   ]
 }

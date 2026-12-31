@@ -4921,6 +4921,45 @@ does not decode signs the person out instead of answering `500`
 ([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
 do.
 
+### A linked wallet follows its account's address
+
+From 0.4.2, a change of the address an account signs in with, by the person or
+by an admin, moves the wallet linked under the old address with it
+([#1853](https://github.com/qauth-labs/qauth/issues/1853)). Until then the
+wallet signed in only under the old address
+([What gets written](/integrate/wallet-login/#what-gets-written)).
+
+Migration 0144 replaces the two functions that change an address, which nodes
+of the previous release call too, and moves the wallets that earlier changes
+left behind. It reads `user_credentials` twice, also where no wallet was ever
+linked, and locks its writes until the migration run commits: sign-ins that
+write nothing there go on, and a change of a password, a passkey's use, a
+registration and a link wait. No role needs a new grant.
+
+After the run, a person who had changed their address signs in with the wallet
+under their address of today, and no longer under the old one. Two kinds of
+wallet stay under an old address, which keeps its next owner from linking one:
+
+- one whose new address another wallet holds, such as the older of two where the
+  person linked again after the change;
+- one of an account whose address was changed while the migration ran: that
+  change waited for the lock, and finished as the previous release does it.
+
+This query lists both. Run it after the upgrade:
+
+```sql
+SELECT w.realm_id, w.user_id, w.id AS credential_id
+FROM user_credentials w
+JOIN user_credentials p ON p.user_id = w.user_id AND p.provider_type = 'password'
+WHERE w.provider_type = 'wallet'
+  AND w.external_sub <> p.external_sub
+  AND w.external_sub NOT LIKE 'isc1:%';
+```
+
+The person removes such a wallet in the account console, or an admin does through
+the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api). The
+person then links it again, unless the account has another at its address.
+
 ### The auth-server image runs in production mode
 
 From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
