@@ -67,7 +67,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'server',
     default: 'true',
     since: '0.1.0',
-    docs: 'Send the `Strict-Transport-Security` header; keep it on in production.',
+    docs: 'Send the `Strict-Transport-Security` header; keep it on in production; since 0.4.2 the account console, the admin console and the developer portal read the key too, and send the header for their own host when their public URL is `https` and names no loopback host.',
   },
   {
     name: 'SECURITY_HSTS_MAX_AGE',
@@ -77,7 +77,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'server',
     default: '31536000',
     since: '0.1.0',
-    docs: 'The `max-age`, in seconds, of the `Strict-Transport-Security` header.',
+    docs: 'The `max-age`, in seconds, of the `Strict-Transport-Security` header, which the two consoles and the developer portal read too since 0.4.2; with `0`, browsers forget the rule.',
   },
   {
     name: 'LOG_LEVEL',

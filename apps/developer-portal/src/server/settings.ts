@@ -37,6 +37,18 @@ export const CLIENT_ID_VARIABLE = 'PORTAL_CLIENT_ID';
  */
 export const TWIN_URL_VARIABLE = 'PORTAL_TWIN_URL';
 
+/**
+ * Whether the portal sends `Strict-Transport-Security`, `true` or `false`: the
+ * auth server's own setting, which one `.env` gives to both (#1855).
+ */
+export const HSTS_ENABLED_VARIABLE = 'SECURITY_HSTS_ENABLED';
+
+/** The `max-age` of that header, in seconds: the auth server's own setting too. */
+export const HSTS_MAX_AGE_VARIABLE = 'SECURITY_HSTS_MAX_AGE';
+
+/** The `max-age` when {@link HSTS_MAX_AGE_VARIABLE} is not set: one year, the auth server's default. */
+export const DEFAULT_HSTS_MAX_AGE = 365 * 24 * 60 * 60;
+
 /** The system client's `client_id` when {@link CLIENT_ID_VARIABLE} is not set: the auth server's default. */
 export const DEFAULT_CLIENT_ID = 'system';
 
@@ -76,6 +88,47 @@ function secureUrl(variable: string, raw: string | undefined): URL {
     );
   }
   return url;
+}
+
+/**
+ * The `max-age` the two HSTS settings ask for, in seconds, or `undefined` when
+ * they turn the header off. The values are checked as the auth server checks
+ * them (`libs/server/config/src/lib/schemas/auth.ts`), so that one `.env`
+ * means the same to both: a blank `max-age` is 0, with which browsers forget
+ * the rule.
+ *
+ * @throws Error naming the setting; the portal then stops before listening.
+ */
+export function parseHstsMaxAge(
+  enabled: string | undefined,
+  maxAge: string | undefined
+): number | undefined {
+  if (enabled !== undefined && enabled !== 'true' && enabled !== 'false') {
+    throw new Error(`${HSTS_ENABLED_VARIABLE} must be true or false.`);
+  }
+  const seconds = maxAge === undefined ? DEFAULT_HSTS_MAX_AGE : Number(maxAge);
+  if (!Number.isSafeInteger(seconds) || seconds < 0) {
+    throw new Error(
+      `${HSTS_MAX_AGE_VARIABLE} must be a whole number of seconds, 0 or more.`
+    );
+  }
+  return enabled === 'false' ? undefined : seconds;
+}
+
+/**
+ * Whether browsers may be told to keep to https on `publicUrl`'s host: it is
+ * https, and no name of this machine. A browser keeps the rule for the host on
+ * every port, so one for `localhost` would stop every other program there that
+ * answers plain http.
+ */
+function keepsToHttps(publicUrl: URL): boolean {
+  const host = publicUrl.hostname.replace(/\.$/, '');
+  const loopback =
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '[::1]' ||
+    /^127\.\d+\.\d+\.\d+$/.test(host);
+  return publicUrl.protocol === 'https:' && !loopback;
 }
 
 /** A private JWK the portal signs its client assertions with: never a symmetric key, never a public one. */
@@ -155,6 +208,12 @@ export interface PortalSettings {
   readonly publicOrigin: string;
   /** The origin of the portal of the other realm of the pair ({@link TWIN_URL_VARIABLE}), if set. */
   readonly twinOrigin?: string;
+  /**
+   * The `max-age` of the portal's `Strict-Transport-Security`, in seconds.
+   * Absent when it sends none: the operator turned it off, or the public URL
+   * is plain http or a name of this machine.
+   */
+  readonly hstsMaxAge?: number;
 }
 
 /** The raw values {@link readPortalSettings} checks, by variable. */
@@ -164,6 +223,9 @@ export interface RawPortalSettings {
   readonly clientKeyFile: string | undefined;
   readonly publicUrl: string | undefined;
   readonly twinUrl?: string | undefined;
+  /** {@link HSTS_ENABLED_VARIABLE} and {@link HSTS_MAX_AGE_VARIABLE}, checked with or without sign-in. */
+  readonly hstsEnabled: string | undefined;
+  readonly hstsMaxAge: string | undefined;
 }
 
 /**
@@ -178,6 +240,8 @@ export function rawPortalSettings(): RawPortalSettings {
     clientKeyFile: process.env['PORTAL_CLIENT_KEY_FILE'],
     publicUrl: process.env['PORTAL_URL'],
     twinUrl: process.env['PORTAL_TWIN_URL'],
+    hstsEnabled: process.env['SECURITY_HSTS_ENABLED'],
+    hstsMaxAge: process.env['SECURITY_HSTS_MAX_AGE'],
   };
 }
 
@@ -196,6 +260,7 @@ export function readPortalSettings(
   raw: RawPortalSettings,
   readFile: (path: string) => string
 ): PortalSettings | undefined {
+  const hstsMaxAge = parseHstsMaxAge(raw.hstsEnabled, raw.hstsMaxAge);
   const signIn = [raw.issuer, raw.clientKeyFile, raw.publicUrl];
   if (signIn.every((value) => (value?.trim() ?? '') === '')) return undefined;
   // Kept as written: the issuer is compared with the one discovery names.
@@ -238,6 +303,9 @@ export function readPortalSettings(
     clientKey: parseClientKey(text),
     publicOrigin: publicUrl.origin,
     ...(twinOrigin === undefined ? {} : { twinOrigin }),
+    ...(hstsMaxAge !== undefined && keepsToHttps(publicUrl)
+      ? { hstsMaxAge }
+      : {}),
   };
 }
 

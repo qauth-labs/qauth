@@ -3,7 +3,8 @@ import { defineKeys } from '../types';
 /**
  * The keys the developer portal reads from `process.env`
  * (`apps/developer-portal/src`). The portal is a separate process, so these
- * are set on its container, not the auth server's.
+ * are set on its container, not the auth server's. It also reads the server's
+ * `HSTS_KEYS` (`keys/index.ts`), whose entries are in `keys/server.ts`.
  *
  * The portal signs developers in through `/oauth/authorize` as the system
  * client and keeps their tokens on its server (#710; ADR-017 phase F0,

@@ -30,6 +30,18 @@ export const CLIENT_KEY_FILE_VARIABLE = 'ACCOUNT_CONSOLE_CLIENT_KEY_FILE';
 /** The console's public origin, such as `https://account.example.com`. */
 export const PUBLIC_URL_VARIABLE = 'ACCOUNT_CONSOLE_URL';
 
+/**
+ * Whether the console sends `Strict-Transport-Security`, `true` or `false`: the
+ * auth server's own setting, which one `.env` gives to both (#1855).
+ */
+export const HSTS_ENABLED_VARIABLE = 'SECURITY_HSTS_ENABLED';
+
+/** The `max-age` of that header, in seconds: the auth server's own setting too. */
+export const HSTS_MAX_AGE_VARIABLE = 'SECURITY_HSTS_MAX_AGE';
+
+/** The `max-age` when {@link HSTS_MAX_AGE_VARIABLE} is not set: one year, the auth server's default. */
+export const DEFAULT_HSTS_MAX_AGE = 365 * 24 * 60 * 60;
+
 /** The shortest session secret accepted: 32 characters, such as `openssl rand -base64 48` gives 64. */
 export const MIN_SESSION_SECRET_LENGTH = 32;
 
@@ -98,6 +110,47 @@ function secureUrl(variable: string, raw: string | undefined): URL {
     );
   }
   return url;
+}
+
+/**
+ * The `max-age` the two HSTS settings ask for, in seconds, or `undefined` when
+ * they turn the header off. The values are checked as the auth server checks
+ * them (`libs/server/config/src/lib/schemas/auth.ts`), so that one `.env`
+ * means the same to both: a blank `max-age` is 0, with which browsers forget
+ * the rule.
+ *
+ * @throws Error naming the setting; the console then stops before listening.
+ */
+export function parseHstsMaxAge(
+  enabled: string | undefined,
+  maxAge: string | undefined
+): number | undefined {
+  if (enabled !== undefined && enabled !== 'true' && enabled !== 'false') {
+    throw new Error(`${HSTS_ENABLED_VARIABLE} must be true or false.`);
+  }
+  const seconds = maxAge === undefined ? DEFAULT_HSTS_MAX_AGE : Number(maxAge);
+  if (!Number.isSafeInteger(seconds) || seconds < 0) {
+    throw new Error(
+      `${HSTS_MAX_AGE_VARIABLE} must be a whole number of seconds, 0 or more.`
+    );
+  }
+  return enabled === 'false' ? undefined : seconds;
+}
+
+/**
+ * Whether browsers may be told to keep to https on `publicUrl`'s host: it is
+ * https, and no name of this machine. A browser keeps the rule for the host on
+ * every port, so one for `localhost` would stop every other program there that
+ * answers plain http.
+ */
+function keepsToHttps(publicUrl: URL): boolean {
+  const host = publicUrl.hostname.replace(/\.$/, '');
+  const loopback =
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '[::1]' ||
+    /^127\.\d+\.\d+\.\d+$/.test(host);
+  return publicUrl.protocol === 'https:' && !loopback;
 }
 
 /** A private JWK the console signs its client assertions with: never a symmetric key, never a public one. */
@@ -177,6 +230,12 @@ export interface ConsoleSettings {
   /** {@link PUBLIC_URL_VARIABLE}: an origin, with no path. */
   readonly publicOrigin: string;
   /**
+   * The `max-age` of the console's `Strict-Transport-Security`, in seconds.
+   * Absent when it sends none: the operator turned it off, or the public URL
+   * is plain http or a name of this machine.
+   */
+  readonly hstsMaxAge?: number;
+  /**
    * The account API's base URL: {@link ACCOUNT_API_PATH} on the issuer's
    * origin. The account API reads the realm from the host it is called on, so
    * the realm's own host serves the realm's account API.
@@ -191,6 +250,9 @@ export interface RawConsoleSettings {
   readonly clientId: string | undefined;
   readonly clientKeyFile: string | undefined;
   readonly publicUrl: string | undefined;
+  /** {@link HSTS_ENABLED_VARIABLE} and {@link HSTS_MAX_AGE_VARIABLE}, checked with or without sign-in. */
+  readonly hstsEnabled: string | undefined;
+  readonly hstsMaxAge: string | undefined;
 }
 
 /**
@@ -209,6 +271,7 @@ export function readConsoleSettings(
   readFile: (path: string) => string
 ): ConsoleSettings | undefined {
   checkSessionSecret(raw.sessionSecret);
+  const hstsMaxAge = parseHstsMaxAge(raw.hstsEnabled, raw.hstsMaxAge);
   const signIn = [raw.issuer, raw.clientKeyFile, raw.publicUrl];
   if (signIn.every((value) => (value?.trim() ?? '') === '')) return undefined;
   // Kept as written: the issuer is compared with the one discovery names.
@@ -240,6 +303,9 @@ export function readConsoleSettings(
     clientId,
     clientKey: parseClientKey(text),
     publicOrigin: publicUrl.origin,
+    ...(hstsMaxAge !== undefined && keepsToHttps(publicUrl)
+      ? { hstsMaxAge }
+      : {}),
     accountApiUrl: `${issuer.origin}${ACCOUNT_API_PATH}`,
   };
 }

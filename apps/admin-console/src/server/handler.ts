@@ -381,7 +381,12 @@ export function createConsoleHandler(
         });
         response = errorResponse('unavailable', 500, traceId, locale);
       }
-      return withSecurityHeaders(response, nonce, formTargets);
+      return withSecurityHeaders(
+        response,
+        nonce,
+        formTargets,
+        auth?.settings.hstsMaxAge
+      );
     });
   };
 

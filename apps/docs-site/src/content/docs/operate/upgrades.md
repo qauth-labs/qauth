@@ -143,6 +143,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, a look at the host names of the consoles and the developer portal,
+  where one of them also answers plain `http`
+  ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
@@ -4912,6 +4915,64 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 `user` misses an admin's change afterwards. The stored events do not change, and
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
+
+### The consoles and the portal tell browsers to use `https`
+
+From 0.4.2, the account console, the admin console and the developer portal send
+`Strict-Transport-Security: max-age=31536000`
+([#1855](https://github.com/qauth-labs/qauth/issues/1855)). Each sends it when
+its public URL (`ACCOUNT_CONSOLE_URL`, `ADMIN_CONSOLE_URL`, `PORTAL_URL`) is
+`https` and names no loopback host. Each has a host of its own, and the auth
+server's header covers only its own host and the hosts below it.
+
+**Browsers remember it.** After the upgrade, a browser that opened one of them
+over `https` does not open that host over plain `http` for a year, or for the
+time you set, counted from its last visit. That holds for every port of the
+host. While it holds, the browser also offers no way past a certificate that is
+not valid. Before you upgrade:
+
+- **Look for plain `http` on the same host name.** A program at
+  `http://admin.example.com:9090`, beside the admin console, stops opening in
+  those browsers. Give it `https` or another name. A redirect from port 80 to
+  `https` is fine.
+- **Start with a short time if you are not sure**, on that app alone, in an
+  override file. Five minutes, for example:
+
+  ```yaml
+  services:
+    admin-console:
+      environment:
+        SECURITY_HSTS_MAX_AGE: 300
+  ```
+
+  Do not put such a value in `.env`. The auth server reads the same settings, so
+  with the repository's `docker-compose.yml` browsers would replace the year they
+  keep for your sign-in host with five minutes too.
+
+- **Look at what you set already.** With that file, a value in `.env` now holds
+  for the three apps too. One that is not valid stops them, with a message that
+  names the setting. A blank `SECURITY_HSTS_MAX_AGE=` is `0`, with which browsers
+  forget the rule: take the line out. A `docker-compose.yml` you copied does not
+  pass the settings on: add both names to the `environment` of the three
+  services, or the apps send the default whatever `.env` says.
+- **Look at your proxy.** When it adds the header for one of these hosts itself,
+  the answer now carries two, and a browser reads only the first. That may be the
+  app's, which is weaker than one with `includeSubDomains` or a longer time. Keep
+  yours with `SECURITY_HSTS_ENABLED=false` on that app's service, or remove it.
+
+To take the rule back, set `SECURITY_HSTS_MAX_AGE=0` on that app's service and
+leave it there until people have come back: a browser forgets the rule at its next
+visit over `https` with a valid certificate. So it does not help when the
+certificate has expired: renew that. `SECURITY_HSTS_ENABLED=false` is not enough,
+and neither is an older version. Both send no new rule, and a browser keeps the
+one it has until its time is over. When the app's host is below the auth server's,
+as `admin.example.com` is below `example.com`, the auth server's rule covers it as
+well, whatever the app sends.
+
+The two consoles now send `X-Frame-Options: DENY` as well. Their
+Content-Security-Policy refused frames already.
+
+There is no migration.
 
 ### Errors and authorization redirects carry `no-store`
 

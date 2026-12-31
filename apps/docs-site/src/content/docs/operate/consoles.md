@@ -3,7 +3,7 @@ title: Consoles
 description: Turn on the admin API and passkeys, enrol the first admin, and sign in to the admin console and the account console, with Docker Compose.
 sidebar:
   order: 2
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-31'
 ---
 
 QAuth has two consoles, each a web app of its own that signs people in as a
@@ -221,6 +221,17 @@ own under `https`:
   service's. A proxy on the machine itself reaches both consoles on its loopback
   address, but there every visitor comes from one address: together they get 20
   sign-ins a minute, so anyone can use up the admins' share.
+- With an `https` URL, each console tells browsers to keep to `https` on its host
+  for a year (`Strict-Transport-Security`), on every port. So give a console a
+  host name on which no other program needs plain `http` (a redirect from port 80
+  to `https` is fine), and keep its certificate valid: a browser that has the rule
+  offers no way past a bad one. `SECURITY_HSTS_MAX_AGE` sets another time, in
+  seconds, and `SECURITY_HSTS_ENABLED=false` sends no header. Set them on the
+  console's service in your override file: in `.env` they change the auth server's
+  header too
+  ([Browser security](/operate/browser-security/#the-consoles-and-the-developer-portal)).
+  On `http://localhost` and `http://127.0.0.1`, as in the steps above, a console
+  sends none.
 - With an `https` admin console, step 3 registers
   `<admin console>/auth/backchannel-logout`, where the realm says that a session
   has ended. The auth server must reach the console there at a public address, and

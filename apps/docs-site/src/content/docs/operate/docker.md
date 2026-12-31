@@ -715,6 +715,8 @@ See `.env.docker.example` for all available variables. Key variables:
 | `PORTAL_AUTH_SERVER_URL` | No       | `http://auth-server:3000` | Base URL the portal uses (server-side) to reach auth-server                                   |
 | `QAUTH_NETWORK_PREFIX`   | No       | `172.30.80`               | Compose network `/24` (first three octets); the portal is `<prefix>.10`                       |
 | `PORTAL_TRUST_PROXY`     | No       | _(unset)_                 | Address of a reverse proxy in front of the portal (single addresses, comma-separated)         |
+| `SECURITY_HSTS_ENABLED`  | No       | `true`                    | `Strict-Transport-Security`, in the auth server, the portal and both consoles alike           |
+| `SECURITY_HSTS_MAX_AGE`  | No       | `31536000`                | The `max-age` of that header, in seconds                                                      |
 
 The three sign-in settings go together, all or none. With none, the portal
 starts with sign-in not set up, and its sign-in page says so. The portal signs

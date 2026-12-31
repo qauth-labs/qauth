@@ -471,6 +471,10 @@ export const authEnvSchema = z.object({
    * so a browser does not pin the dev host to HTTPS for a year. Production
    * MUST keep this true. HSTS is only honoured by browsers over HTTPS, so
    * leaving it on is harmless behind a TLS-terminating reverse proxy.
+   *
+   * The consoles and the developer portal read this setting and the next with
+   * the same checks (`parseHstsMaxAge` in each app's `server/settings.ts`,
+   * #1855): change them together.
    */
   SECURITY_HSTS_ENABLED: z
     .enum(['true', 'false'])
