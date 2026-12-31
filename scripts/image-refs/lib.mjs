@@ -1,7 +1,8 @@
 /**
  * Pinned container images (#1547): every image a Dockerfile builds on, a
  * Compose file runs or a workflow's `image:` or `container:` names carries its
- * tag and its digest, `tag@sha256:…`.
+ * tag and its digest, `tag@sha256:…`, and so does the BuildKit that
+ * `docker/setup-buildx-action` starts (#1858).
  *
  * A tag can be pushed again, so a tag alone does not say which bytes run. The
  * digest does. The tag stays beside it for the reader, and because Dependabot
@@ -100,6 +101,58 @@ export function yamlImages(text) {
       else if (variable[1] === '-')
         images.push({ line: index + 1, image: variable[2] });
     }
+  }
+  return images;
+}
+
+/** A step's `uses: docker/setup-buildx-action@…`; the owner's name has no case. */
+const SETUP_BUILDX =
+  /^\s*(?:-\s+)?uses:\s*["']?docker\/setup-buildx-action(?:@|["']?\s*$)/i;
+
+/**
+ * The BuildKit image of every `docker/setup-buildx-action` step of a workflow
+ * or an action: the `image=` of its `driver-opts`. A step that names none has
+ * the image `''`, which is not pinned: the action then starts whatever BuildKit
+ * is current that day.
+ *
+ * @param {string} text the file's contents
+ * @returns {{ line: number, image: string }[]} in file order; `line` counts
+ *   from 1 and is that of the `uses:`
+ */
+export function buildkitImages(text) {
+  const images = [];
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(?:^|\s)#.*$/, ''));
+  const indent = (line) => line.search(/\S/);
+  /** The lines from `start` on that stand deeper than `depth`, up to the first that does not. */
+  const below = (start, depth) => {
+    const end = lines.findIndex(
+      (line, index) =>
+        index >= start && indent(line) !== -1 && indent(line) <= depth
+    );
+    return lines.slice(start, end === -1 ? undefined : end);
+  };
+
+  for (const [index, line] of lines.entries()) {
+    if (!SETUP_BUILDX.test(line)) continue;
+    // The step's own keys are as deep as `uses`; its first line has the dash.
+    const depth = line.indexOf('uses');
+    const starts = (one) => /^\s*-\s/.test(one) && indent(one) < depth;
+    let first = index;
+    while (first > 0 && !starts(lines[first])) first -= 1;
+    const step = [
+      lines[first].replace('-', ' '),
+      ...below(first + 1, depth - 1),
+    ];
+    const at = step.findIndex((one) => /^\s*driver-opts:/.test(one));
+    const options =
+      at === -1 ? [] : [step[at], ...below(first + at + 1, indent(step[at]))];
+    const named = [
+      ...options.join('\n').matchAll(/(?:^|[\s"',:])image=([^\s"',]*)/g),
+    ].map(([, image]) => image);
+    for (const image of named.length === 0 ? [''] : named)
+      images.push({ line: index + 1, image });
   }
   return images;
 }

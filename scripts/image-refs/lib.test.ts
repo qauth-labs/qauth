@@ -1,6 +1,7 @@
 /**
  * Guard for the pinned images (#1547): every image a Dockerfile, a Compose
- * file or a workflow names carries a digest, and Dependabot reads the
+ * file or a workflow names carries a digest, the BuildKit that a workflow
+ * builds with too (#1858), and Dependabot reads the
  * directory of every Dockerfile and Compose image, so no digest is left to
  * grow old unseen. The rule is driven on strings first, then on the
  * repository's own files.
@@ -11,7 +12,12 @@ import { basename, dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { dockerfileImages, isPinned, yamlImages } from './lib.mjs';
+import {
+  buildkitImages,
+  dockerfileImages,
+  isPinned,
+  yamlImages,
+} from './lib.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const DIGEST = `sha256:${'0123456789abcdef'.repeat(4)}`;
@@ -124,6 +130,84 @@ describe('yamlImages', () => {
   });
 });
 
+describe('buildkitImages', () => {
+  const PINNED = `moby/buildkit:v0.35.2@${DIGEST}`;
+  const refused = (text: string) =>
+    buildkitImages(text).filter(({ image }) => !isPinned(image));
+
+  it('reads the image of each step, however its options are written', () => {
+    const text = [
+      '    steps:',
+      '      - uses: docker/setup-buildx-action@v4.4.1',
+      '        with:',
+      `          driver-opts: image=${PINNED} # the version`,
+      '      - name: Buildx',
+      '        with:',
+      '          driver-opts: |',
+      '            network=host',
+      `            image=${PINNED}`,
+      "        uses: 'docker/setup-buildx-action@v4.4.1'",
+      '      - uses: docker/setup-buildx-action@v4.4.1',
+      '        with:',
+      `          driver-opts: "image=${PINNED},network=host"`,
+      '      - uses: docker/build-push-action@v7.4.0',
+    ].join('\n');
+
+    expect(buildkitImages(text)).toEqual([
+      { line: 2, image: PINNED },
+      { line: 10, image: PINNED },
+      { line: 11, image: PINNED },
+    ]);
+    expect(refused(text)).toEqual([]);
+  });
+
+  it.each([
+    ['no options', []],
+    ['options that name no image', ['with:', '  driver-opts: network=host']],
+    [
+      'an image in a comment',
+      ['with:', '  driver-opts: network=host', `  # image=${PINNED}`],
+    ],
+    [
+      'an image in another input',
+      ['with:', `  buildkitd-flags: image=${PINNED}`],
+    ],
+    [
+      'a tag and no digest',
+      ['with:', '  driver-opts: image=moby/buildkit:v0.35.2'],
+    ],
+    [
+      'a digest and no tag',
+      ['with:', `  driver-opts: image=moby/buildkit@${DIGEST}`],
+    ],
+    [
+      'an expression',
+      ['with:', '  driver-opts: image=${{ env.BUILDKIT_IMAGE }}'],
+    ],
+    [
+      'a second image that is not pinned',
+      [
+        'with:',
+        '  driver-opts: |',
+        `    image=${PINNED}`,
+        '    image=moby/buildkit:latest',
+      ],
+    ],
+  ])('refuses a step with %s', (_label, below) => {
+    const text = [
+      '      - uses: docker/setup-buildx-action@v4.4.1',
+      ...below.map((line) => `        ${line}`),
+      // The next step's image is not this one's.
+      '      - uses: docker/other-action@v1.0.0',
+      '        with:',
+      `          driver-opts: image=${PINNED}`,
+    ].join('\n');
+
+    expect(refused(text)).toHaveLength(1);
+    expect(refused(text)[0].line).toBe(1);
+  });
+});
+
 describe('the repository', () => {
   const tracked = (() => {
     const { status, stdout } = spawnSync('git', ['ls-files', '-z'], {
@@ -162,17 +246,30 @@ describe('the repository', () => {
     yamlImages
   );
 
+  const buildkits = imagesOf(
+    (file) => /^\.github\/.*\.ya?ml$/.test(file),
+    buildkitImages
+  );
+
   it('names no image without a digest', () => {
     // The six app images and the three dev images.
     expect(dockerfiles.length).toBeGreaterThanOrEqual(9);
     expect(composeFiles.length).toBeGreaterThanOrEqual(4);
     expect(workflows.length).toBeGreaterThanOrEqual(2);
+    // The dry run of release-images.yml and its publish job.
+    expect(
+      buildkits.flatMap(({ images }) => images).length
+    ).toBeGreaterThanOrEqual(2);
 
-    const unpinned = [...dockerfiles, ...composeFiles, ...workflows].flatMap(
-      ({ file, images }) =>
-        images
-          .filter(({ image }) => !isPinned(image))
-          .map(({ line, image }) => `${file}:${line}: ${image}`)
+    const unpinned = [
+      ...dockerfiles,
+      ...composeFiles,
+      ...workflows,
+      ...buildkits,
+    ].flatMap(({ file, images }) =>
+      images
+        .filter(({ image }) => !isPinned(image))
+        .map(({ line, image }) => `${file}:${line}: ${image}`)
     );
     expect(unpinned, 'write the image as tag@sha256:…').toEqual([]);
   });
