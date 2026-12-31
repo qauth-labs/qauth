@@ -129,6 +129,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
   that adds these headers to error answers itself now sends them twice, unless it
   replaces them.
+- **An admin whose session ended while a page of the admin console loaded is
+  sent to sign in, on every page** ([#1834]). The webhook, client, scope,
+  identity provider, user, group and realm sessions pages could say that the
+  admin API could not answer, with no way to sign in.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -205,10 +209,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
-- **An admin whose session ended while a page of the admin console loaded is
-  sent to sign in, on every page** ([#1834]). The webhook, client, scope,
-  identity provider, user, group and realm sessions pages could say that the
-  admin API could not answer, with no way to sign in.
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
