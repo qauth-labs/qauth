@@ -21,6 +21,7 @@ import { base64url } from 'jose';
 
 import type { FetchLike } from '../types.js';
 import { IntrospectionError } from './errors.js';
+import { keepsHttpsRule } from './plain-http.js';
 
 /**
  * How long one fetch of a signature may take, in milliseconds, the metadata
@@ -71,6 +72,8 @@ export interface PqcSignatureReferenceOptions {
   readonly metadataMaxAgeMs: number;
   /** How long the fallback is used after the metadata could not be read, before it is read again. */
   readonly metadataRetryMs: number;
+  /** Whether plain `http` is intended on any host (`dangerouslyAllowPlainHttp`), not on loopback alone. */
+  readonly allowPlainHttp: boolean;
   /** Injectable fetch; defaults to the global `fetch`. */
   readonly fetch?: FetchLike;
 }
@@ -81,6 +84,7 @@ export class PqcSignatureReference {
   readonly #fallback: string;
   readonly #metadataMaxAgeMs: number;
   readonly #metadataRetryMs: number;
+  readonly #allowPlainHttp: boolean;
   readonly #fetch: FetchLike;
   /** The endpoint in use, until when (ms since the epoch), and whether the issuer said so. */
   #endpoint: Endpoint | undefined;
@@ -92,6 +96,7 @@ export class PqcSignatureReference {
     this.#fallback = `${options.issuer}${DEFAULT_ENDPOINT_PATH}`;
     this.#metadataMaxAgeMs = options.metadataMaxAgeMs;
     this.#metadataRetryMs = options.metadataRetryMs;
+    this.#allowPlainHttp = options.allowPlainHttp;
     this.#fetch = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
   }
 
@@ -175,10 +180,10 @@ export class PqcSignatureReference {
    * `pqc_signature_endpoint` from the issuer's metadata, or the fallback when
    * the document has none or the issuer serves none (`404`): both settled. A
    * document that cannot be fetched, is not a JSON object, names another
-   * issuer (RFC 8414 §3.3) or an endpoint that is not an absolute `https` URL
-   * (`http` only for an `http` issuer) gives the fallback too, unsettled. The
-   * metadata is read again after `metadataMaxAgeMs` when it named an endpoint
-   * or none, and after `metadataRetryMs` otherwise. Never throws.
+   * issuer (RFC 8414 §3.3) or an endpoint {@link #endpointOf} refuses gives
+   * the fallback too, unsettled. The metadata is read again after
+   * `metadataMaxAgeMs` when it named an endpoint or none, and after
+   * `metadataRetryMs` otherwise. Never throws.
    */
   async #readMetadata(signal: AbortSignal): Promise<Endpoint> {
     let url: string | undefined;
@@ -202,7 +207,11 @@ export class PqcSignatureReference {
           const named = (document as Record<string, unknown>)[
             'pqc_signature_endpoint'
           ];
-          url = named === undefined ? this.#fallback : this.#endpointOf(named);
+          // The guard calls the fallback whether or not the document names it.
+          url =
+            named === undefined || named === this.#fallback
+              ? this.#fallback
+              : this.#endpointOf(named);
         }
       }
     } catch {
@@ -219,20 +228,23 @@ export class PqcSignatureReference {
     return this.#endpoint;
   }
 
-  /** The metadata's endpoint as a URL the guard calls, or `undefined` when it is not one. */
+  /**
+   * The metadata's endpoint as a URL the guard calls, or `undefined` when it is
+   * not one: it keeps the rule of the configured addresses (`plain-http.ts`),
+   * and an `https` issuer never moves the guard to plain `http`.
+   */
   #endpointOf(value: unknown): string | undefined {
     if (typeof value !== 'string' || !URL.canParse(value)) {
       return undefined;
     }
     const url = new URL(value);
-    const issuerScheme = new URL(this.#issuer).protocol;
     if (
-      url.protocol !== 'https:' &&
-      !(url.protocol === 'http:' && issuerScheme === 'http:')
+      url.protocol === 'http:' &&
+      new URL(this.#issuer).protocol !== 'http:'
     ) {
       return undefined;
     }
-    return url.href;
+    return keepsHttpsRule(url, this.#allowPlainHttp) ? url.href : undefined;
   }
 }
 

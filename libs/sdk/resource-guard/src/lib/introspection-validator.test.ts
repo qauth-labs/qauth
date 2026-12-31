@@ -122,6 +122,19 @@ describe('IntrospectionValidator', () => {
     );
   });
 
+  it('asks for no redirect to be followed, and takes one a runtime reports with status 0 for a failed call', async () => {
+    let redirect: unknown;
+    const validator = makeValidator(
+      fakeFetch({ ok: false, status: 0, body: {} }, (_input, init) => {
+        redirect = init?.['redirect'];
+      })
+    );
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
+    expect(redirect).toBe('manual');
+  });
+
   it('surfaces a transport failure as an operational IntrospectionError, NOT invalid_token', async () => {
     const throwing: FetchLike = vi.fn(async () => {
       throw new Error('ECONNREFUSED');
@@ -134,6 +147,20 @@ describe('IntrospectionValidator', () => {
       InvalidTokenError
     );
     await expect(validator.validate('x')).rejects.toThrow(/unreachable/i);
+  });
+
+  it("keeps the platform's error, which can quote the address's user information, out of the message", async () => {
+    // Without a `fetch` of its own: the platform's refuses such a URL unsent.
+    const validator = new IntrospectionValidator({
+      endpoint: 'https://admin:hunter2@auth.example.com/oauth/introspect',
+      audience: RESOURCE,
+      client: CLIENT,
+    });
+    await expect(validator.validate('x')).rejects.toMatchObject({
+      name: 'IntrospectionError',
+      message: 'introspection endpoint unreachable',
+      cause: expect.any(TypeError),
+    });
   });
 
   it('surfaces a malformed (2xx) introspection body as an operational IntrospectionError', async () => {
