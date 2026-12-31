@@ -223,8 +223,9 @@ revocation (RFC 7662, RFC 7009), events (RFC 8417, SSF/CAEP), decisions
 (AuthZEN 1.0) and, since June 2026, the shape of an agent identity record
 (SCIM Agent resource, an individual draft) — and nothing about sessions,
 instances, spawn, or a tree. Three 2026 individual drafts partition the rest (McGuinness: actor identity and
-chain shape; Liu: signed per-hop records; Niyikiza: offline attenuation); none
-is adopted by a working group. QAuth defines the seams itself and says so
+chain shape; Liu: signed per-hop records; Niyikiza: offline attenuation). In
+September 2026 none was adopted by a working group; the OAuth working group
+adopted the first on 18 December 2026 ([Watch list](#watch-list)). QAuth defines the seams itself and says so
 ([Standards position](#standards-position)).
 
 ### What exists today and what this record adds
@@ -1882,7 +1883,7 @@ RFC 9396 §6.1's "fewer permissions" — composition by analogy, not text.
 A line whose `Pin row` says yes has a row in
 [`docs/spec-pin-log.md`](../spec-pin-log.md) (#1661), with a `Re-check by` date
 no later than its expiry. `spec-pins.test.ts` fails the build on a past date,
-and on a `latest` row whose re-check comes after its expiry. A `derived` or
+and on a `latest` row whose re-check comes after its expiry date. A `derived` or
 `deliberate` row takes the quarterly date instead, because the document that
 names its revision keeps it alive: ID-JAG is one, since the MCP EMA extension
 names `-04` (pin log, 2026-10-22). A draft in the RFC Editor queue does not
@@ -1912,7 +1913,7 @@ sections above cite the revision they were written against, which can be older.
 | draft-ietf-wimse-workload-creds (WG; s2s-protocol is dead)                  | `-03` · 30 Oct 2026                           | 3 May 2027                        | one identity per credential                                                                                                                                                                                     | yes                                                     |
 | draft-ietf-wimse-wpt (WG; s2s-protocol is dead)                             | `-02` · 27 Aug 2026                           | 28 Feb 2027                       | the proof that goes with a workload credential                                                                                                                                                                  | yes                                                     |
 | draft-oauth-ai-agents-on-behalf-of-user (individual)                        | `-02` · 26 Aug 2025                           | expired 27 Feb 2026, no successor | expired; its consent-time disclosure of the acting party is the precedent for §11's allowlist line; `requested_actor` itself not adopted                                                                        | none: expired, no successor                             |
-| AuthZEN COAZ Framework, COAZ-MCP Binding and AARP (OIDF WG drafts)          | working copies · 2 Dec, 16 Dec and 2 Oct 2026 | —                                 | request shape; park-and-approve. COAZ is a framework and an MCP binding, two documents, since 17 Jul 2026                                                                                                       | none: they matter only with the decision API, 1.x       |
+| AuthZEN COAZ Framework, COAZ-MCP Binding and AARP (OIDF WG drafts)          | working copies · 2 Dec, 16 Dec and 2 Oct 2026 | —                                 | request shape; park-and-approve. COAZ is split since 17 Jul 2026, into a framework and bindings: COAZ-MCP, and COAZ-RAR since December                                                                          | none: they matter only with the decision API, 1.x       |
 | OpenID CIBA Core 1.0 (OIDF, Final)                                          | Final · 1 Sep 2021                            | —                                 | the backchannel request remote approval is built on (§14)                                                                                                                                                       | yes                                                     |
 | FAPI-CIBA (OIDF, Implementer's Draft)                                       | working copy · 26 Jun 2026                    | —                                 | §14 follows its choices: poll, `binding_message`, confidential clients                                                                                                                                          | yes                                                     |
 | MCP Authorization                                                           | 2026-07-28                                    | —                                 | its `ext-auth` EMA extension fixes the ID-JAG revision                                                                                                                                                          | yes                                                     |
