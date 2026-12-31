@@ -84,7 +84,9 @@ beforeAll(async () => {
     await server.close();
   }
   lines = written.join('').trim().split('\n');
-}, 120_000);
+  // The bound of `error-handler-wiring.test.ts`, which boots the same app: a
+  // cold boot beside every other project's tests takes over a minute.
+}, 180_000);
 
 afterAll(() => {
   for (const [key, value] of savedEnvironment) {
