@@ -1316,6 +1316,44 @@ jobs:
             docker run --rm -i --entrypoint node "$image" --input-type=module - < scripts/image-app-files.mjs
           done
 
+      # Each way the docs start docker-compose.yml, and the services that then
+      # have all four settings of its `x-qauth-least-privilege` (#1844): not the
+      # containers Compose Watch writes into, and not the consoles once their
+      # keys come from .env. The unit tests read the files; this reads what
+      # Compose makes of them.
+      - name: Compose accepts its files, and takes away what each service does not need
+        env:
+          DB_PASSWORD: not-used
+          REDIS_PASSWORD: not-used
+          ACCOUNT_CONSOLE_CLIENT_KEY: not-used
+          ADMIN_CONSOLE_CLIENT_KEY: not-used
+          COMPOSE_PROFILES: consoles
+        run: |
+          set -euo pipefail
+          check() {
+            local expected="$1" config services
+            shift
+            config="$(docker compose "$@" config --format json)"
+            services="$(jq -r '
+              [ .services | to_entries[]
+                | select(.value.read_only == true
+                    and .value.tmpfs == ["/tmp"]
+                    and .value.cap_drop == ["ALL"]
+                    and .value.security_opt == ["no-new-privileges:true"])
+                | .key ] | sort | join(" ")' <<< "$config")"
+            if [ "$services" != "$expected" ]; then
+              echo "::error::docker compose $*: the four settings are on \"$services\", expected \"$expected\"."
+              exit 1
+            fi
+            echo "docker compose $*: $services"
+          }
+          check 'account-console admin-console auth-server ceremony-app developer-portal migration-runner' \
+            -f docker-compose.yml
+          check 'account-console admin-console migration-runner' \
+            -f docker-compose.yml -f docker-compose.dev.yml
+          check 'auth-server ceremony-app developer-portal migration-runner' \
+            -f docker-compose.yml -f docker-compose.consoles.yml
+
       - name: Run the migration runner
         run: >-
           docker run --rm --network host
