@@ -400,6 +400,7 @@ services:
       INTERNAL_TLS_KEY_PATH:
       INTERNAL_TLS_CA_PATH:
       INTERNAL_TLS_ALLOW_X25519_DOWNGRADE:
+      INTERNAL_TLS_DENIED_CERTIFICATES:
       # A planned change of a setting every node shares (#499).
       CONFIG_DIGEST_ROLLOUT:
 
