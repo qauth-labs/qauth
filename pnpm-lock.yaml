@@ -2217,6 +2217,9 @@ importers:
       '@qauth-labs/shared-errors':
         specifier: workspace:*
         version: link:../../shared/errors
+      '@qauth-labs/shared-validation':
+        specifier: workspace:*
+        version: link:../../shared/validation
       jose:
         specifier: 'catalog:'
         version: 6.3.1

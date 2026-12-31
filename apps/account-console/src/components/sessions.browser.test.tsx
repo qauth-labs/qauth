@@ -159,11 +159,6 @@ describe('sign out everywhere', () => {
     en.t('account.sessions.everywhere.dialog.confirm-others')
   );
   const keepThisBrowser = dialog.getByRole('checkbox');
-  /** Press the checkbox's label: the input itself is visually hidden. */
-  const pressKeepThisBrowser = () =>
-    userEvent.click(
-      dialog.getByText(en.t('account.sessions.everywhere.dialog.keep'))
-    );
 
   it('asks first, in a dialog that takes the focus and gives it back when cancelled', async () => {
     const bodies = answering({
@@ -195,7 +190,7 @@ describe('sign out everywhere', () => {
     });
     await renderPage();
     await userEvent.click(opener);
-    await pressKeepThisBrowser();
+    await userEvent.click(keepThisBrowser);
     await userEvent.click(confirmOthers);
     await expect.element(dialog).toMatchTextContent(
       en.t('account.action.undecided', {
@@ -253,7 +248,7 @@ describe('sign out everywhere', () => {
     await renderPage();
     await userEvent.click(opener);
     await expect.element(keepThisBrowser).not.toBeChecked();
-    await pressKeepThisBrowser();
+    await userEvent.click(keepThisBrowser);
     await expect.element(keepThisBrowser).toBeChecked();
     // The button says what it does now.
     await userEvent.click(confirmOthers);
