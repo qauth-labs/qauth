@@ -355,6 +355,9 @@ pull request from a fork gets no gallery, and the summary says so. The step in `
 far the fixture page's alone. A flow whose gallery passes whole is added there, and one that gets baselines must be: a
 test of this project fails until it is.
 
+Since 2026-12-31 a failed gallery does not fail that job, while delur.io's end of the connection is down: the run's page
+says that it failed. This is temporary, and the step in `ci.yml` says what ends it.
+
 **A run of every flow does not pass today.** The fixture page's gallery is whole, and passes. Of the others:
 
 - **delurio's service refuses some flows.** At 0.31.0 it takes no gallery of a flow with a state named
