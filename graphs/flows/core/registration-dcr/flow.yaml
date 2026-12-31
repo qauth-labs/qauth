@@ -588,7 +588,7 @@ states:
       FAIL.server:
         target: server_error.primary
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:738
+        source: apps/auth-server/src/app/plugins/error-handler.ts:743
 
   decidingOwner:
     title: Ask the proof of the primary identity's kind
@@ -636,7 +636,7 @@ states:
       FAIL.server:
         target: server_error.provider
         say: 'the database fails; nothing is written'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:738
+        source: apps/auth-server/src/app/plugins/error-handler.ts:743
 
   decidingProvider:
     title: Count an upstream identity only while its provider vouches for it
@@ -711,7 +711,7 @@ states:
       FAIL.server:
         target: server_error.client_store
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:738
+        source: apps/auth-server/src/app/plugins/error-handler.ts:743
 
   recordingCreated:
     title: Record the registration
@@ -732,7 +732,7 @@ states:
       FAIL.server:
         target: server_error.event
         say: 'the event store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:738
+        source: apps/auth-server/src/app/plugins/error-handler.ts:743
 
   # Exits
 

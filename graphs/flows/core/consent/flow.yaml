@@ -428,7 +428,7 @@ states:
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
         say: 'the step cannot carry the scopes, at /oauth/authorize'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:561
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
       - guard: resourcesUnshowable and atFinish and operatorClient
         target: invalid_target.consent_not_shown_at_finish
         say: 'the step cannot carry the resources, at the finish of an interaction, for a client an operator provisioned'
@@ -440,7 +440,7 @@ states:
       - guard: resourcesUnshowable
         target: invalid_target.consent_not_shown_shown
         say: 'the step cannot carry the resources, at /oauth/authorize'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:561
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
       - guard: audienceUnshowable and atFinish and operatorClient
         target: invalid_target.audience_not_shown_at_finish
         say: "the step cannot carry the client's audience, at the finish of an interaction, for a client an operator provisioned"
@@ -452,7 +452,7 @@ states:
       - guard: audienceUnshowable
         target: invalid_target.audience_not_shown_shown
         say: "the step cannot carry the client's audience, at /oauth/authorize"
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:561
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
       - target: startingConsent
         say: 'the step can show the request'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:625
@@ -485,23 +485,23 @@ states:
         - guard: atFinish
           target: server_error.interaction_store_at_finish
           say: 'the interaction store fails, at the finish of an interaction'
-          source: apps/auth-server/src/app/plugins/error-handler.ts:760
+          source: apps/auth-server/src/app/plugins/error-handler.ts:765
         - target: server_error.interaction_store
           say: 'the interaction store fails'
-          source: apps/auth-server/src/app/plugins/error-handler.ts:738
+          source: apps/auth-server/src/app/plugins/error-handler.ts:743
 
   atConsentCeremony:
     title: Send the browser to the ceremony page of the consent interaction
     description: >-
-      The redirect carries the interaction id and nothing else, as core.authorization's atConsentCeremony. The answer of
-      the finish of an interaction is no-store; the redirect from /oauth/authorize names no caching.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:594
+      The redirect carries the interaction id and nothing else, as core.authorization's atConsentCeremony.
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:601
     response:
       status: '302 from /oauth/authorize; 303 for a form post or 200 for a JSON answer at the finish of an interaction'
       headers:
         Location: >-
           /ui/interaction/<the interaction id, 43 base64url characters>, from /oauth/authorize; the same path on the
           realm's issuer, at the finish of an interaction
+        Cache-Control: no-store
         Set-Cookie: >-
           __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
       body: >-
@@ -904,7 +904,7 @@ states:
         target: server_error.store_at_finish
         effect: [rollBack]
         say: 'the database fails; the transaction rolls back and no code is left'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:760
+        source: apps/auth-server/src/app/plugins/error-handler.ts:765
 
   recordingGrant:
     title: Record the grant, in the same transaction, and commit
@@ -924,7 +924,7 @@ states:
         target: server_error.store_at_finish
         effect: [rollBack]
         say: 'the event store fails; the transaction rolls back and neither the code nor the grant is left'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:760
+        source: apps/auth-server/src/app/plugins/error-handler.ts:765
 
   continuingToSignIn:
     title: Continue the request in a new sign-in interaction
@@ -959,7 +959,7 @@ states:
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:760
+        source: apps/auth-server/src/app/plugins/error-handler.ts:765
 
   # Exits: success
 
@@ -1208,7 +1208,7 @@ states:
       browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_scope
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:561
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
     response:
       status: 400
       headers:
@@ -1258,7 +1258,7 @@ states:
       browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:561
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
     response:
       status: 400
       headers:
@@ -1308,7 +1308,7 @@ states:
       browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_target
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:561
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:568
     response:
       status: 400
       headers:
@@ -1355,11 +1355,12 @@ states:
     title: Refuse a redirect URI the consent step cannot describe, at /oauth/authorize
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: redirect_uri cannot be shown
@@ -1369,7 +1370,7 @@ states:
     title: Refuse a redirect URI the consent step cannot describe, at the finish of an interaction
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:760
+    source: apps/auth-server/src/app/plugins/error-handler.ts:765
     response:
       status: 400
       headers:
@@ -1386,11 +1387,12 @@ states:
     title: Refuse a request too large to hold in an interaction, at /oauth/authorize
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: authorization request is too large
@@ -1400,7 +1402,7 @@ states:
     title: Refuse a next interaction too large to hold
     redirect: never
     code: invalid_request
-    source: apps/auth-server/src/app/plugins/error-handler.ts:760
+    source: apps/auth-server/src/app/plugins/error-handler.ts:765
     response:
       status: 400
       headers:
@@ -1417,11 +1419,12 @@ states:
     title: Fail the request when the interaction store fails, at /oauth/authorize
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 500
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: server_error
 
@@ -1562,11 +1565,12 @@ states:
     title: Fail the answer when the interaction store fails
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:760
+    source: apps/auth-server/src/app/plugins/error-handler.ts:765
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
+        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1579,11 +1583,12 @@ states:
     description: 'The transaction rolls back: no code, no grant and no event of the grant is left.'
     redirect: never
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:760
+    source: apps/auth-server/src/app/plugins/error-handler.ts:765
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
+        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500

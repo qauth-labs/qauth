@@ -49,7 +49,7 @@ initial: idle
 states:
   idle:
     title: Wait for a request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:671
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:678
     on:
       AUTHORIZE:
         {

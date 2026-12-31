@@ -1088,15 +1088,68 @@ describe(`${flowId}, on the real server`, () => {
       );
     });
 
-    it('fails on a session cookie that is not percent-encoding', async () => {
-      const headers = { cookie: `${SESSION_COOKIE}=%zz` };
-      const { clientId } = await newClient({ flows: ['register'] });
-      const given = { session: 'malformedCookie' };
-      const ends = 'server_error.malformed_cookie';
-      await answers(given, ends, () => authorize(clientId, { headers }));
-      await answers({ ...given, create: 'allowed' }, ends, () =>
-        authorize(clientId, { headers, query: { prompt: 'create' } })
-      );
+    it('takes a session cookie that does not decode for one that does not verify, and clears it (#1847)', async () => {
+      const live = defined(somebody.jar.get(SESSION_COOKIE));
+      const [kid, payload, mac = ''] = live.split('.');
+      const unusable = {
+        'not percent-encoding': '%zz',
+        'signed wrongly': [
+          kid,
+          payload,
+          `${mac.startsWith('A') ? 'B' : 'A'}${mac.slice(1)}`,
+        ].join('.'),
+      };
+      for (const [what, value] of Object.entries(unusable)) {
+        /** Asks with the cookie, which the answer takes from the browser. */
+        const asks = async (clientId: string, query: Query = {}) => {
+          const jar = new CookieJar();
+          jar.absorb(`${SESSION_COOKIE}=${value}`);
+          const response = await authorize(clientId, { jar, query });
+          expect([response.headers['set-cookie']].flat(), what).toContainEqual(
+            expect.stringMatching(
+              new RegExp(`^${SESSION_COOKIE}=;.*; Max-Age=0(;|$)`)
+            )
+          );
+          return response;
+        };
+        const given = { session: 'unusable' };
+        await answers(given, 'atSignInCeremony', async () => {
+          const { clientId } = await newClient();
+          const response = await asks(clientId);
+          await expectStep(response, IDENTIFIER);
+          return response;
+        });
+        await refused(
+          'login_required.no_session',
+          { ...given, promptNone: true },
+          async (settings) => {
+            const { clientId } = await newClient(settings);
+            return asks(clientId, { prompt: 'none' });
+          }
+        );
+      }
+    });
+
+    it('lets no cache keep a redirect: to the client with a code or an error, or to a page (#1847)', async () => {
+      const { clientId } = await consented(somebody);
+      const jar = () => browserOf(somebody);
+      for (const [asked, target] of [
+        [{ jar: jar() }, /^https:\/\/client\.example\.com\/callback\?code=/],
+        [
+          { query: { prompt: 'none' } },
+          /^https:\/\/client\.example\.com\/callback\?error=login_required&/,
+        ],
+        [
+          { query: { code_challenge: undefined } },
+          /^https:\/\/client\.example\.com\/callback\?error=invalid_request&/,
+        ],
+        [{}, /^\/ui\/interaction\/[\w-]{43}$/],
+      ] as const) {
+        const response = await authorize(clientId, asked);
+        expect(response.statusCode, response.body).toBe(302);
+        expect(response.headers['location']).toMatch(target);
+        expect(response.headers['cache-control']).toBe('no-store');
+      }
     });
   });
 
