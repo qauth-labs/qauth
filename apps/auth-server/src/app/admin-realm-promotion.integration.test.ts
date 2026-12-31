@@ -37,7 +37,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * `/imports/apply`, with `source: { type: "sandbox" }` for a file. The
  * sandbox's realm file is planned against the live realm, each value that
  * describes the sandbox's environment withheld unless selected. One test per
- * acceptance criterion of #555 that a running server shows.
+ * acceptance criterion of #555 that a running server shows, and one of #1851:
+ * a promotion is held to the limits of the single operations.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -739,6 +740,66 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       );
       expect(response.statusCode, response.body).toBe(400);
     }
+  });
+
+  // Acceptance criterion 5 of #1851.
+  it("refuses a sandbox's client and resource past the limits of the single operations", async () => {
+    const { live, sandbox } = await paired('juliet');
+    const client = await operatorClient(sandbox.id, {
+      scopes: ['openid', 'read files'],
+    });
+    const register = (accessTokenSigningAlg: 'ML-DSA-65' | 'RS256') =>
+      app().repositories.protectedResources.create(
+        sandbox.id,
+        `https://${accessTokenSigningAlg.toLowerCase()}.example.com`,
+        {
+          scopes: [
+            {
+              scope: `${accessTokenSigningAlg.toLowerCase()}:read`,
+              text: { en: 'Read' },
+              sensitive: false,
+            },
+          ],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg,
+        }
+      );
+    // The live realm holds an RS256 key and none of an ML-DSA set.
+    await register('RS256');
+    const unsignable = defined(await register('ML-DSA-65'));
+    const admin = await adminOf([
+      { realmId: live.id, role: 'security-admin' },
+      { realmId: sandbox.id, role: 'viewer' },
+    ]);
+
+    const refused = await dryRun(live.id, admin, sandbox.id);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(
+      refused
+        .json<{ errors: { pointer: string }[] }>()
+        .errors.map((error) => error.pointer)
+    ).toEqual([
+      '/source/clients/portal/scopes/1',
+      // The export lists the resources by indicator: ml-dsa-65, then rs256.
+      '/source/resources/0/access_token_signing_alg',
+    ]);
+
+    // Both put right in the sandbox, it is promoted.
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET scopes = '["openid"]'::jsonb WHERE id = $1`,
+      [client.id]
+    );
+    await app().dbPool.query('DELETE FROM protected_resources WHERE id = $1', [
+      unsignable.id,
+    ]);
+    const { plan: planned } = await plan(live.id, admin, sandbox.id);
+    expect(
+      planned.changes.map(({ section, key, op }) => [section, key, op])
+    ).toEqual([
+      ['clients', 'portal', 'create'],
+      ['resources', 'https://rs256.example.com', 'create'],
+    ]);
   });
 
   it('answers 409 plan_changed when a selected value no longer differs at the apply', async () => {
