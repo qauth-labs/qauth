@@ -75,5 +75,6 @@
   "ServiceAccounts.disabledDone": "Service account {serviceAccount} disabled.",
   "ServiceAccounts.enabledDone": "Service account {serviceAccount} enabled.",
   "ServiceAccounts.deleted": "Service account {serviceAccount} deleted.",
+  "ServiceAccounts.issuersMoved": "Another admin changed the workload issuers since this page loaded. Reload the page to see them, then make your change again.",
   "ServiceAccounts.issuersSaved": "Workload issuers saved."
 }

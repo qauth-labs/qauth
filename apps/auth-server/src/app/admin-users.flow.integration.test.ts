@@ -435,6 +435,24 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
     );
   }
 
+  /** The account's ETag, as `users.get` answers it now. */
+  async function etagOf(userId: string, by: Caller): Promise<string> {
+    const url = accountUrl(await homeRealm(), userId);
+    const read = await admin().inject({
+      method: 'GET',
+      url,
+      headers: await adminCallHeaders(by.token, 'GET', url),
+    });
+    expect(read.statusCode, read.body).toBe(200);
+    return String(read.headers.etag);
+  }
+
+  /** A change of the account that no approval binds, and that moves its ETag. */
+  const rename = async (userId: string) =>
+    app().repositories.users.update(await homeRealm(), userId, {
+      firstName: 'Augusta',
+    });
+
   /** Files an approval of the deletion and gives it, as the approval page does. */
   async function approved(userId: string, by: Caller) {
     const realmId = await homeRealm();
@@ -487,6 +505,26 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       return answer;
     }));
 
+  it('deletes the account the call names by the ETag users.get answers', () =>
+    walk(
+      {
+        given: { ...APPROVED, ifMatch: 'current' },
+        events: ['DELETE'],
+        ends: 'deleted',
+      },
+      async () => {
+        const by = await securityAdmin();
+        const { userId } = await victim();
+        const answer = await remove(userId, by, {
+          ...(await approved(userId, by)),
+          'if-match': await etagOf(userId, by),
+        });
+        expect(await isHeld(userId)).toBe(false);
+        expect(await recorded(userId)).toEqual([SESSION_REVOKED, USER_DELETED]);
+        return answer;
+      }
+    ));
+
   it('deletes with no approval for a relying party that holds account-closer', () =>
     walk(
       {
@@ -519,9 +557,33 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       }
     ));
 
+  it('refuses the ETag of an account that is gone', () =>
+    walk(
+      {
+        given: { account: 'absent', ifMatch: 'current' },
+        events: ['DELETE'],
+        ends: 'precondition_failed.state_moved',
+      },
+      async () => {
+        const by = await securityAdmin();
+        const { userId } = await victim();
+        const etag = await etagOf(userId, by);
+        await remove(userId, await accountCloser());
+        const before = await recorded(userId);
+        const answer = await remove(userId, by, {
+          ...(await approved(userId, by)),
+          'if-match': etag,
+        });
+        expect(await recorded(userId)).toEqual(before);
+        return answer;
+      }
+    ));
+
   // Another request changes the account right before this one takes its lock.
   it.each<{
     what: string;
+    /** Left out, the call sends `*`. */
+    ifMatch?: 'current';
     underLock: string;
     ends: string;
     change: (userId: string) => Promise<unknown>;
@@ -555,27 +617,59 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
           credentialData: {},
         }),
     },
+    {
+      what: 'the account was renamed, and the call sent *',
+      underLock: 'edited',
+      ends: 'deleted',
+      change: rename,
+      events: [SESSION_REVOKED, USER_DELETED],
+    },
+    {
+      what: 'the account was renamed, and the call named its ETag',
+      ifMatch: 'current',
+      underLock: 'edited',
+      ends: 'precondition_failed.state_moved',
+      change: rename,
+    },
+    {
+      what: 'another call deleted the account, and this one named its ETag',
+      ifMatch: 'current',
+      underLock: 'gone',
+      ends: 'precondition_failed.state_moved',
+      change: async (userId) => remove(userId, await accountCloser()),
+      // The other call's: this one records nothing.
+      events: [SESSION_REVOKED, USER_DELETED],
+    },
   ])(
     'reads the account again under its lock: $what',
-    ({ underLock, ends, change, events = [] }) =>
-      walk({ given: { underLock }, events: ['DELETE'], ends }, async () => {
-        const by = await securityAdmin();
-        const { userId, sid } = await victim();
-        const headers = await approved(userId, by);
-        // Another request, so not in the async context of the call it interrupts (admin/handler-scope.ts).
-        const changed = vi.fn(AsyncResource.bind(() => change(userId)));
-        before(admin().repositories.users, 'lockForDeletion', changed);
-        const answer = await remove(userId, by, headers);
-        expect(changed).toHaveBeenCalledOnce();
-        expect(await isHeld(userId)).toBe(underLock !== 'gone');
-        expect(await recorded(userId)).toEqual(events);
-        const session = await app().repositories.sessions.findById(
-          await homeRealm(),
-          sid
-        );
-        if (underLock !== 'gone') expect(session?.revokedAt).toBeNull();
-        return answer;
-      })
+    ({ ifMatch = 'star', underLock, ends, change, events = [] }) =>
+      walk(
+        { given: { ifMatch, underLock }, events: ['DELETE'], ends },
+        async () => {
+          const by = await securityAdmin();
+          const { userId, sid } = await victim();
+          const headers = {
+            ...(await approved(userId, by)),
+            ...(ifMatch === 'current'
+              ? { 'if-match': await etagOf(userId, by) }
+              : {}),
+          };
+          const held = ends !== 'deleted' && underLock !== 'gone';
+          // Another request, so not in the async context of the call it interrupts (admin/handler-scope.ts).
+          const changed = vi.fn(AsyncResource.bind(() => change(userId)));
+          before(admin().repositories.users, 'lockForDeletion', changed);
+          const answer = await remove(userId, by, headers);
+          expect(changed).toHaveBeenCalledOnce();
+          expect(await isHeld(userId)).toBe(held);
+          expect(await recorded(userId)).toEqual(events);
+          const session = await app().repositories.sessions.findById(
+            await homeRealm(),
+            sid
+          );
+          if (held) expect(session?.revokedAt).toBeNull();
+          return answer;
+        }
+      )
   );
 
   /** Has the realm ask for a second admin before an account is deleted, whom it also has. */
@@ -635,23 +729,27 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       of: async () => (await adminOf(await homeRealm(), 'viewer')).userId,
     },
     {
-      // The account did not change: the deletion reads a version of its own.
-      what: 'the ETag users.get answers',
+      what: 'the ETag users.get answered before the account changed',
       given: { ifMatch: 'stale' },
       ends: 'precondition_failed.state_moved',
       headers: async (userId, by) => {
-        const url = accountUrl(await homeRealm(), userId);
-        const read = await admin().inject({
-          method: 'GET',
-          url,
-          headers: await adminCallHeaders(by.token, 'GET', url),
-        });
-        expect(read.statusCode).toBe(200);
-        return {
-          ...(await approved(userId, by)),
-          'if-match': String(read.headers.etag),
-        };
+        const etag = await etagOf(userId, by);
+        await rename(userId);
+        return { ...(await approved(userId, by)), 'if-match': etag };
       },
+    },
+    {
+      what: 'the right ETag from account-closer, which may not read the account',
+      given: {
+        caller: 'accountCloser',
+        approval: 'missing',
+        ifMatch: 'current',
+      },
+      ends: 'precondition_failed.state_moved',
+      by: accountCloser,
+      headers: async (userId) => ({
+        'if-match': await etagOf(userId, await securityAdmin()),
+      }),
     },
     {
       what: 'a person with no approval',

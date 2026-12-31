@@ -77,6 +77,13 @@ const NEW_ISSUER: WorkloadIssuer = {
   subject: 'project_path:acme/infra:*',
   serviceAccount: ACCOUNT.name,
 };
+/** One that another admin adds after the page loaded. */
+const OTHER_ISSUER: WorkloadIssuer = {
+  issuer: 'https://ci.example.com',
+  audience: 'qauth-admin',
+  subject: 'pipeline:acme/release',
+  serviceAccount: ACCOUNT.name,
+};
 const PUBLIC_KEY = { kty: 'OKP', crv: 'Ed25519', x: 'public', kid: 'key-1' };
 const PREVIEWED = '"policies-7"';
 
@@ -127,6 +134,7 @@ const toggleLabel = (enabled: boolean) =>
   );
 const REVIEW = en.t('admin.administration.review');
 const REFUSED_ISSUERS = en.t('admin.service-accounts.issuers.refused');
+const MOVED_ISSUERS = en.t('admin.service-accounts.issuers.moved');
 
 const field = (label: string) =>
   page.getByRole('textbox', { name: label, exact: true });
@@ -257,8 +265,16 @@ function answered(): unknown {
   }
 }
 
-/** The admin API's own diff of the workload issuers. */
-const preview = (): AdminSchemas.AdminChangePreview => ({
+const keysOf = (issuers: readonly WorkloadIssuer[]) =>
+  issuers.map((issuer) => JSON.stringify(issuer)).sort();
+
+/**
+ * The admin API's own diff of the workload issuers, from the list as it is stored: no change where that
+ * holds the same entries as the one asked for.
+ */
+const preview = (
+  stored: readonly WorkloadIssuer[] = [ISSUER]
+): AdminSchemas.AdminChangePreview => ({
   etag: PREVIEWED,
   class: 'security',
   effects: [],
@@ -267,21 +283,31 @@ const preview = (): AdminSchemas.AdminChangePreview => ({
   approvalRequired: true,
   twoAdmin: 'recommended',
   eligibleApprovers: 1,
-  changes: [
-    {
-      path: 'admin.workloadIssuers',
-      before: [ISSUER],
-      after: nextIssuers(),
-      class: 'security',
-      direction: opened.change === 'addIssuer' ? 'loosening' : 'tightening',
-      effects: [],
-      permissions: [],
-      scopes: [],
-      secret: false,
-      environmentBound: false,
-    },
-  ],
+  changes:
+    keysOf(stored).join() === keysOf(nextIssuers()).join()
+      ? []
+      : [
+          {
+            path: 'admin.workloadIssuers',
+            before: [...stored],
+            after: nextIssuers(),
+            class: 'security',
+            direction:
+              opened.change === 'addIssuer' ? 'loosening' : 'tightening',
+            effects: [],
+            permissions: [],
+            scopes: [],
+            secret: false,
+            environmentBound: false,
+          },
+        ],
 });
+/** Answers the preview of a list that another admin changed since the page loaded. */
+const answerMoved = (stored: readonly WorkloadIssuer[]) =>
+  shared.answerSaying(MOVED_ISSUERS, {
+    kind: 'preview',
+    preview: preview(stored),
+  });
 
 const chooses = (change: Change, label: string) => () => {
   opened.change = change;
@@ -351,7 +377,10 @@ const outcome = async (words: string) => {
   await expect
     .poll(() => document.querySelector('[data-outcome]')?.textContent)
     .toBe(words);
-  expect(document.activeElement).toBe(document.querySelector('[data-outcome]'));
+  // The outcome takes the focus in an effect, which may run after its text is on the page.
+  await expect
+    .poll(() => document.activeElement?.matches('[data-outcome]'))
+    .toBe(true);
 };
 
 const steps = {
@@ -377,6 +406,7 @@ const steps = {
           ? { kind: 'preview', preview: preview() }
           : { kind: 'done', status: 200, data: answered() }
       ),
+    'FAIL.moved': () => answerMoved([ISSUER, OTHER_ISSUER]),
     'FAIL.freshSignIn': () =>
       opened.answer({
         kind: 'signInAgain',
@@ -439,9 +469,10 @@ const steps = {
       await expect
         .element(page.getByRole('alert'))
         .toHaveTextContent(shared.reason());
-      await expect
-        .element(ISSUER_FIELDS.subject)
-        .toHaveValue(NEW_ISSUER.subject);
+      for (const [name, input] of Object.entries(ISSUER_FIELDS))
+        await expect
+          .element(input)
+          .toHaveValue(NEW_ISSUER[name as keyof typeof ISSUER_FIELDS]);
     },
     removalPreviewFailed: async () => {
       await card.free();
@@ -575,7 +606,8 @@ const WAYS: readonly AccountsWay[] = [
     what: 'a new workload issuer whose preview fails in each way, then asks for a new sign-in',
     events: [
       ...['ADD_ISSUER', 'REVIEW', 'FAIL.refused', 'REVIEW', 'FAIL.session'],
-      ...['REVIEW', 'FAIL.unanswered', 'REVIEW', 'FAIL.freshSignIn'],
+      ...['REVIEW', 'FAIL.unanswered', 'REVIEW', 'FAIL.moved'],
+      ...['REVIEW', 'FAIL.freshSignIn'],
     ],
     ends: 'signInAgain',
   },
@@ -612,6 +644,30 @@ const OUTCOMES: Readonly<Record<string, string>> = {
     'not previewed: the browser goes to the sign-in, and nothing changed',
 };
 
+/** Opens the page with one account and, where the admin may read them, one workload issuer. */
+async function openPage(
+  given: Opened['given'],
+  account: ServiceAccountRow = ACCOUNT
+) {
+  const calls = holdCalls();
+  vi.spyOn(Route, 'useLoaderData').mockReturnValue({
+    kind: 'shown',
+    realm: CONSOLE_VIEW.selected,
+    serviceAccounts: [account],
+    nextCursor: null,
+    workloadIssuers: given['issuers'] === 'refused' ? null : [ISSUER],
+    customRoles: [],
+    security: securityOf(SERVICE_ACCOUNTS_OPERATIONS),
+  } satisfies ServiceAccountsView as never);
+  await render(
+    <I18nProvider locale="en">
+      <Page />
+    </I18nProvider>
+  );
+  opened = { ...calls, given, account };
+  await steps.states.listing();
+}
+
 // outside replay: an entry that does not pass, a preview or a change that fails, and the ways back
 describe('the service accounts page, step by step', () => {
   it.each(WAYS)('$what', ({ given, disabled = false, events, ends }) =>
@@ -623,28 +679,75 @@ describe('the service accounts page, step by step', () => {
         ends,
       },
       async (path) => {
-        const account = { ...ACCOUNT, enabled: !disabled };
-        const calls = holdCalls();
-        vi.spyOn(Route, 'useLoaderData').mockReturnValue({
-          kind: 'shown',
-          realm: CONSOLE_VIEW.selected,
-          serviceAccounts: [account],
-          nextCursor: null,
-          workloadIssuers:
-            path.given['issuers'] === 'refused' ? null : [ISSUER],
-          customRoles: [],
-          security: securityOf(SERVICE_ACCOUNTS_OPERATIONS),
-        } satisfies ServiceAccountsView as never);
-        await render(
-          <I18nProvider locale="en">
-            <Page />
-          </I18nProvider>
-        );
-        opened = { ...calls, given: path.given, account };
-        await steps.states.listing();
+        await openPage(path.given, { ...ACCOUNT, enabled: !disabled });
         await walkPage(path, steps);
         return { body: { outcome: OUTCOMES[ends] } };
       }
     )
   );
+});
+
+describe('a workload issuer changed after another admin changed the list', () => {
+  it.each([
+    {
+      what: 'one added, where the listed one was removed',
+      change: 'addIssuer',
+      stored: [],
+    },
+    {
+      what: 'one added, where another admin added the same one',
+      change: 'addIssuer',
+      stored: [ISSUER, NEW_ISSUER],
+    },
+    {
+      what: 'one removed, where another one was added',
+      change: 'removeIssuer',
+      stored: [ISSUER, OTHER_ISSUER],
+    },
+    {
+      what: 'one removed, where another admin removed the same one',
+      change: 'removeIssuer',
+      stored: [],
+    },
+  ] as const)(
+    '$what: no review, and nothing saved',
+    async ({ change, stored }) => {
+      await openPage({ entry: 'valid', issuers: 'readable' });
+      if (change === 'addIssuer') {
+        await steps.events.ADD_ISSUER();
+        await steps.events.REVIEW();
+      } else await steps.events.REMOVE_ISSUER();
+      await steps.states.previewing();
+      answerMoved(stored);
+      // The alert says so, over the form as it was filled in, or over the list as it was.
+      await (change === 'addIssuer'
+        ? steps.states.issuerPreviewFailed()
+        : steps.states.removalPreviewFailed());
+      expect(opened.posted.map(({ action }) => action)).toEqual(['preview']);
+    }
+  );
+
+  it('says no more that the last change was saved', async () => {
+    await openPage({ entry: 'valid', issuers: 'readable' });
+    await steps.events.ADD_ISSUER();
+    await steps.events.REVIEW();
+    await steps.states.previewing();
+    steps.events.DONE('previewing');
+    await steps.events.SAVE();
+    await steps.states.steppingUp();
+    steps.events.DONE('steppingUp');
+    await steps.states.issuersSaved();
+    await steps.events.REMOVE_ISSUER();
+    await expect
+      .poll(() => opened.posted.at(-1))
+      .toMatchObject({
+        action: 'preview',
+        request: { body: { admin: { workloadIssuers: [NEW_ISSUER] } } },
+      });
+    await saysNot(en.t('admin.service-accounts.issuers.saved'));
+    answerMoved([OTHER_ISSUER]);
+    await says(MOVED_ISSUERS);
+    await saysNot(en.t('admin.service-accounts.issuers.saved'));
+    await shared.noReview();
+  });
 });

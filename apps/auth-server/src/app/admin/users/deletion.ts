@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify';
 
 import { emitUserEvent } from '../../helpers/user-events';
 import type { AdminTransaction } from '../pipeline';
-import { contactAddressOf, readAccount } from './accounts';
+import { accountStateVersion, contactAddressOf, readAccount } from './accounts';
 import {
   type AccountDeletionState,
   accountDeletionStateVersion,
@@ -26,10 +26,14 @@ import {
  *    one step 3 ended. An id the realm does not hold (unknown, deleted
  *    already, or another realm's account) locks nothing, and the call ends
  *    here: nothing is changed and no event is written, and the route answers
- *    as for a deletion.
+ *    as for a deletion; or 412 to a call that named the account's `ETag`
+ *    (#1835), since the account it names is gone.
  * 2. **The account again**, as the approval and the classification were made
  *    against: read under the lock, refused once more when it has become a
  *    service account's or an admin's (409), and 412 when its version moved.
+ *    A call that named the account's `ETag` is held to that version too: 412
+ *    when anything of the account moved, what the approval does not bind
+ *    included, such as its name.
  * 3. **Every session ends**, browser and logout-only alike, through the
  *    sessions repository's `revokeForUser`, the path every revocation takes
  *    (#624, #893): the rows are locked in id order and revoked, their
@@ -114,6 +118,12 @@ export interface AccountDeletionInput {
   readonly userId: string;
   /** The version of the state the call was classified, and approved, against. */
   readonly stateVersion: string | null;
+  /**
+   * The account's `ETag` when the call's `If-Match` named it
+   * (`OperationClassification.entityVersion`), which the deletion holds the
+   * whole account to; `null` when it named none.
+   */
+  readonly entityVersion: string | null;
   /** The admin handler's transaction (`adminTransaction`). */
   readonly tx: AdminTransaction;
   /** The events' actor (`adminEventActor`): the admin, or the service account. */
@@ -136,26 +146,37 @@ export async function deleteAccountOfRealm<
   reader: AccountDeletionReader<Account> = USER_DELETION_READER as unknown as AccountDeletionReader<Account>
 ): Promise<AccountDeletionOutcome<Account>> {
   const { repositories } = request.server;
-  const { realmId, tx, actor } = input;
+  const { realmId, entityVersion, tx, actor } = input;
   const { operation } = reader;
+
+  /** No account: nothing changes, and a call that named its `ETag` is refused. */
+  const absent = (): { readonly kind: 'absent' } => {
+    if (entityVersion !== null) {
+      throw new PreconditionFailedError({ operation });
+    }
+    return { kind: 'absent' };
+  };
 
   // 1. The lock, or no account: nothing changes.
   if (!(await repositories.users.lockForDeletion(realmId, input.userId, tx))) {
-    return { kind: 'absent' };
+    return absent();
   }
 
   // 2. The account under the lock, as it was classified and approved.
   const state = await reader.read(request.server, realmId, input.userId, tx);
   const { userId, account } = state;
-  if (account === null) return { kind: 'absent' };
+  if (account === null) return absent();
   if (reader.version(state) !== input.stateVersion) {
+    throw new PreconditionFailedError({ operation });
+  }
+  // And whole, as the call named it.
+  const whole = (await readAccount(request.server, realmId, userId, tx)).state;
+  if (entityVersion !== null && accountStateVersion(whole) !== entityVersion) {
     throw new PreconditionFailedError({ operation });
   }
 
   // Where the person is told, read while there still is an account.
-  const contactAddress = contactAddressOf(
-    (await readAccount(request.server, realmId, userId, tx)).state
-  );
+  const contactAddress = contactAddressOf(whole);
 
   // 3. Every session ends, each queuing its back-channel logout notices.
   const ended = await repositories.sessions.revokeForUser(

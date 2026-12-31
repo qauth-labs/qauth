@@ -8111,6 +8111,10 @@
     "message": "Review: remove a workload issuer",
     "description": "The heading of the diff of removing a workload issuer."
   },
+  "admin.service-accounts.issuers.moved": {
+    "message": "Another admin changed the workload issuers since this page loaded. Reload the page to see them, then make your change again.",
+    "description": "Shown instead of the review of an added or a removed workload issuer when the stored list is not the one the page shows."
+  },
   "admin.service-accounts.issuers.saved": {
     "message": "Workload issuers saved.",
     "description": "Said once the workload issuers are changed."

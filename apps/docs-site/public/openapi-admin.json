@@ -6359,7 +6359,7 @@
       "post": {
         "operationId": "users.verify",
         "summary": "Verify an account as the operator",
-        "description": "Records the operator's verification on the account: it counts as verified beside its primary identity, for signing in where verified accounts are required and for owning an agent, and an unclaimed account is claimed, so another person's later mailbox proof no longer ends it. email_verified is not changed. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands. Its body is an empty object. 404 for an account the realm does not hold, 409 for a disabled account or one an operator already verified. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
+        "description": "Records the operator's verification on the account: it counts as verified beside its primary identity, for signing in where verified accounts are required and for owning an agent, and an unclaimed account is claimed, so another person's later mailbox proof no longer ends it. email_verified is not changed. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands. Its body is an empty object. If-Match names the account's ETag, as users.get answers it, or * (428 without it, 412 when it names an ETag the account no longer has, or the caller may not read the account). 404 for an account the realm does not hold, 409 for a disabled account or one an operator already verified. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6398,7 +6398,7 @@
             "in": "header",
             "name": "if-match",
             "required": true,
-            "description": "The ETag of the account, or * for its current state: the approval binds the account's state it was filed against either way."
+            "description": "The ETag of the account, as users.get answers it: the call runs only while the account is as it was read, and is answered 412 once it changed. Only a caller that also holds users.read, with qauth:admin:read, may name it: any other is answered 412. Or * for the account as it stands. The approval binds the account's state it was filed against either way."
           }
         ],
         "security": [
@@ -6531,7 +6531,7 @@
       "delete": {
         "operationId": "users.delete",
         "summary": "Delete an account",
-        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. A service account's account, and an account that holds an admin grant, are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
+        "description": "Deletes the account at once, with its credentials, recovery codes, consents, attributes, upstream identities, refresh tokens and codes. Every session it holds ends first, browser and logout-only alike, and each client a session signed in to with a back-channel logout URI is queued a logout token in the same transaction; its access tokens no longer introspect. The person is told by email at the account's contact address, if it had one. A security operation: it needs users.delete and an approval, filed with approvals.create against the account as it stands. The one exception is a service account that holds the built-in role account-closer on exactly this realm, through a client the operator made: it deletes with no approval while the realm needs one for the deletion, and names none; where the realm's admin.twoAdminMandatoryOperations lists users.delete, it needs the approvals as anyone does. Idempotent by id: an id the realm does not hold, whether unknown, deleted already or another realm's account, is answered as a deletion is, 204, and changes nothing and records no event, so a retry with If-Match: * answers as the first call did, with an approval of its own (an approval is used once) or, for such a service account, with none. If-Match names the account's ETag, as users.get answers it, or * (428 without it, 412 when it names an ETag the account no longer has, the account is gone, or the caller may not read the account). A service account's account, and an account that holds an admin grant, are refused with 409. An approval filed against the account as it stood no longer matches once a credential is added, removed or proved: the call is answered 403 approval_required, and 412 when the account changes during the call.",
         "requestBody": {
           "required": false,
           "content": {
@@ -6570,7 +6570,7 @@
             "in": "header",
             "name": "if-match",
             "required": true,
-            "description": "The ETag of the account, or * for its state as it is: the approval binds the account's state it was filed against either way. A retry sends *: one that names the account's ETag answers 412 once the account is gone."
+            "description": "The ETag of the account, as users.get answers it: the call runs only while the account is as it was read, and is answered 412 once it changed or is gone. Only a caller that also holds users.read, with qauth:admin:read, may name it: any other is answered 412. Or * for the account as it stands. The approval binds the account's state it was filed against either way. A retry sends *: one that names the account's ETag answers 412 once the account is gone."
           }
         ],
         "security": [
