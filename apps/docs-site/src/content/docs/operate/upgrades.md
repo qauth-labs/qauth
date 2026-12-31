@@ -146,6 +146,9 @@ more:
 - to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
   where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
   ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
+- to 0.4.1, a quiet time for the migrations, and one grant of the `api` role where you
+  apply the roles' grants by hand
+  ([The agent token ledger](#the-agent-token-ledger));
 - to 0.4.2, a look at your webhook receivers and scripts that read admin events:
   they get more of them
   ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
@@ -4447,6 +4450,32 @@ fails with `permission denied`, also where the transmitter is off. Where it is o
 fails, and so do reading the status of any stream, a push stream included, and pausing or disabling
 one. Without those of `delivery`, no event reaches a poll stream: each delivery to one is retried,
 and ends as failed.
+
+### The agent token ledger
+
+Migration 0145 adds the empty table `agent_token_ledger`, which will record every token
+minted in an [Authority Tree](/operate/clients/#agent-clients-and-the-authority-tree)
+([#1672](https://github.com/qauth-labs/qauth/issues/1672)), and two nullable columns to
+`refresh_tokens`, `tree_id` and `granted_aud`. Nothing writes any of them yet, and the previous
+release keeps running on the new schema.
+
+The migration builds an index on `refresh_tokens`, which reads the table once. Until the
+migration run commits, every request that reads or writes a refresh token waits: code exchanges,
+refreshes, sign-outs. Run it at a quiet time where that table is large.
+
+An hourly job of the `api` role, `agent-ledger-purge`, deletes the ledger's rows
+`AGENT_LEDGER_RETENTION_DAYS` (90 by default) after their tokens expired. It runs with
+`AUTHORITY_TREE_ENABLED` off too, so the role needs its grant in every deployment. A deployment whose
+roles connect as one database user needs nothing, nor does one whose migration runner grants the
+roles' users (`DB_USER_*`). One that applies the grants by hand does so after the migration and before
+the new version starts, by running `db:grants` or with this statement:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "agent_token_ledger" TO <api_role>;
+```
+
+Nothing checks the grant at boot. Without it the job fails with `permission denied` every hour, and
+nothing else does.
 
 ### The `admin` role needs two new grants for admin credentials
 
