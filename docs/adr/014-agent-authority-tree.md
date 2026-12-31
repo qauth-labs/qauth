@@ -383,9 +383,9 @@ agent may petition, the grant comes from the manager's own consent prompt and
 powerbox, and a delivered file descriptor is kernel authority no QAuth
 revocation reaches (§10).
 
-**T4 — Confused deputy.** Every agent holds its own token, mcp-guard never
+**T4 — Confused deputy.** Every agent holds its own token, resource-guard never
 forwards a bearer upstream
-(`libs/fastify/plugins/mcp-guard/src/lib/core.ts:10`), and every credential
+(`ResourceGuard`, `libs/sdk/resource-guard/src/lib/core.ts`), and every credential
 the broker vends is derived by QAuth from the caller's token — resources,
 permissions and roles (for the `github` adapter, repositories and
 permissions) intersected with its `authorization_details` on the
@@ -403,8 +403,8 @@ QAuth.
 
 **T6 — Prompt injection.** A hook can be argued out of; a credential cannot.
 A read-only child persuaded to write gets `403 insufficient_scope` from
-mcp-guard's exact match (`missingScopes`,
-`libs/fastify/plugins/mcp-guard/src/lib/scope.ts:41`), no write permission
+resource-guard's exact match (`missingScopes`,
+`libs/sdk/resource-guard/src/lib/scope.ts`), no write permission
 from the STS (for `github`, no `contents: write`) — its type's registered
 rights exclude it whatever its parent grants (§5) — no writable role from the
 validator, and cannot forge its
@@ -709,14 +709,14 @@ token as a bearer; there `cnf.jkt` is an instance label, not a sender
 constraint, and the protection is the short lifetime (§6) and the single
 audience — an accepted, stated weakness. The one case
 §7.2 forbids is a dual-scheme resource receiving a DPoP-bound token as Bearer:
-an mcp-guard host with DPoP verification on, reached by an MCP client that
+a resource-guard host with DPoP verification on, reached by an MCP client that
 sends Bearer only (for example, Claude Code's does, by the documentation read
 2026-09-21).
-For exactly those resources, and for an mcp-guard host with DPoP off (below),
+For exactly those resources, and for a resource-guard host with DPoP off (below),
 the operator lists the resource identifier in `AGENT_BEARER_LEAF_RESOURCES` (default empty,
 operator-set like `ID_JAG_TRUSTED_ISSUERS`) and QAuth exercises §5's election:
 their leaves are `token_type: Bearer` without `cnf`, protected by lifetime and
-audience alone. mcp-guard's DPoP verification is a per-resource opt-in; a
+audience alone. resource-guard's DPoP verification is a per-resource opt-in; a
 resource that opts in is reached through the broker's proxy (§9) or listed.
 
 **A guard that cannot check a bound token refuses it.**
@@ -1234,8 +1234,8 @@ the portal is the remedy.
 ### 7. Telemetry — action events into QAuth, from resources and from the agent's own side
 
 QAuth exposes an RFC 8935 push endpoint, `POST /events/push`, accepting SETs
-(RFC 8417, `typ: secevent+jwt`) signed by registered transmitters — an
-mcp-guard host as a resource client and a validator, each an `oauth_clients`
+(RFC 8417, `typ: secevent+jwt`) signed by registered transmitters — a
+resource-guard host as a resource client and a validator, each an `oauth_clients`
 row whose `jwks` verifies its SETs — and by the broker for the node whose
 action it reports, which signs with that node's own DPoP key and never with
 the type's registered key (below). SSF stream
@@ -1250,7 +1250,7 @@ looks the subject `jti` up in `agent_token_ledger` and refuses (400, one
 audit line) unless the row's `aud` contains an identifier the transmitter is
 registered to report for — the resource identifiers listed on its
 `oauth_clients` row (`event_audiences`, operator-set, the same identifiers
-`AGENT_BEARER_LEAF_RESOURCES` names) for an mcp-guard host or a validator —
+`AGENT_BEARER_LEAF_RESOURCES` names) for a resource-guard host or a validator —
 so a transmitter may report only on tokens minted for it. A broker SET names
 the node's type as `iss`, carries the node's public key as its `jwk` header
 and an `events` claim but no `cnf` or `htm` (§4), and is accepted only when
@@ -1283,7 +1283,7 @@ tree whose root `agent_id` is the transmitter's agent. It is still refused
 for any `jti` outside that agent's trees, and it is still a claim: every
 member an agent-side transmitter writes lands in `agent_actions` with
 `source: agent`, is shown apart from the other rows, and is never an
-input to §8. `agent_actions.source` is one of `resource` (an mcp-guard host
+input to §8. `agent_actions.source` is one of `resource` (a resource-guard host
 or a validator), `broker` (the broker's vends and its push report, §9,
 signed with the subject node's own key: that node's report, shown as
 "reported by the node", never as a resource's observation) and `agent` (an
@@ -1330,9 +1330,9 @@ puts the agent in context so user and agent trust are evaluated independently
 — and a QAuth property `context.qauth` carries `tree_id`, `jti`, `jkt`, `act` and
 `depth`, filled from the ledger when only `jti` is supplied.
 
-The fast path stays offline: mcp-guard, the validator and the broker decide on
+The fast path stays offline: resource-guard, the validator and the broker decide on
 claims. Where an operator configures a PDP, the broker asks at vend time,
-mcp-guard optionally per tool call, and harness hooks as advice; a PDP can
+resource-guard optionally per tool call, and harness hooks as advice; a PDP can
 only refuse what the claims would allow, never allow what they refuse —
 enforced at QAuth: the evaluation endpoint first evaluates the claim ceiling
 from the ledger row (`scope`, `aud`, `authorization_details`, `revoked_at`)
@@ -1508,7 +1508,7 @@ GitHub, `gh` or PostgreSQL below are examples.
   lifetime (§6) and a short cache TTL are the window, as PostgreSQL's own
   validator guidance says for offline validation.
 - **MCP** — a proxy that attaches `Authorization: DPoP` and the per-request
-  proof for MCP servers whose mcp-guard verifies DPoP, since some harnesses'
+  proof for MCP servers whose resource-guard verifies DPoP, since some harnesses'
   MCP clients send Bearer only (for example, Claude Code's does; §3). The
   proxy is a
   `stdio` MCP server
@@ -1917,8 +1917,8 @@ bounded by its own approval, not by a parent.
 
 1. **Refusal.** A node asks for more than its ceiling: at the token
    endpoint (`invalid_scope` from GATE 4a,
-   `invalid_authorization_details` from §5), at the STS (§9), or at an
-   mcp-guard resource (`403 insufficient_scope`). The broker sees the
+   `invalid_authorization_details` from §5), at the STS (§9), or at a
+   resource behind resource-guard (`403 insufficient_scope`). The broker sees the
    refusal. A GATE 4d refusal is final and leads to no request. No approval
    lifts a type's registered scopes (decided 2026-10-09, ADR-015 question
    4), and so none lifts its `registered_rights` either, 4d's other half
@@ -2070,7 +2070,7 @@ this record and ADR-017.
 | A local broker that mints platform credentials itself (for example GitHub installation tokens) | Puts the upstream app identity's long-lived private key and the vend policy on the developer box, same uid as the model's shell: the agent could widen its own ceiling by editing a file. The STS keeps both server-side; the broker forwards, caches and deletes.                                                           |
 | Hooks as the enforcement point                                                                 | A harness's pre-tool hook (Claude Code's `PreToolUse`, for example) cannot inject or remove a credential and cannot attribute an in-process sub-agent's CLI call. Hooks stay UX.                                                                                                                                             |
 | Short lifetimes only, no ledger cascade                                                        | The floor, kept. The user must be able to kill a tree from the dashboard within the window, and a refused refresh is not an audit trail.                                                                                                                                                                                     |
-| Macaroons / Biscuits                                                                           | HMAC chaining gives attenuation without proof of possession; Biscuits need a Datalog engine at every RS; neither is an OAuth token at mcp-guard, a git host or a database (GitHub and PostgreSQL, for example).                                                                                                              |
+| Macaroons / Biscuits                                                                           | HMAC chaining gives attenuation without proof of possession; Biscuits need a Datalog engine at every RS; neither is an OAuth token at resource-guard, a git host or a database (GitHub and PostgreSQL, for example).                                                                                                         |
 | The agent as a `users` row (a service account)                                                 | A user is the on-behalf-of `sub`; making the agent one would let a tree root in it with no human, which the exchange gate refuses on purpose (§1). A user also holds credentials of its own; an agent holds none (§13).                                                                                                      |
 | The agent as an `oauth_clients` row                                                            | A `client_id` names a harness type shared across users and boxes (§6, §9); one client per agent recreates the per-instance registration ADR-012 rejected, and `developer_id` is NULL for every anonymous client. A client is not owned by a user the way an agent is.                                                        |
 | Agent identity in `act` (`act.sub` = agent)                                                    | draft-ietf-oauth-actor-profile-00 §5.2.1 makes `act.sub` of an OAuth client its `client_id`, and §13.10 wants it durable and never key-derived; the agent is not a client, and the harness type still has to be named. The agent is a ledger column and an introspection member, not an `act` member (§13).                  |
@@ -2345,7 +2345,7 @@ gate.
   expiry, the depth cap and the binding code.
 - **P3 — observation.** The RFC 8935 push endpoint and event type, the
   `agent_actions` table, the operator-set `event_audiences` column on
-  `oauth_clients` and `AGENT_EVENT_WINDOW`; mcp-guard normalises
+  `oauth_clients` and `AGENT_EVENT_WINDOW`; resource-guard normalises
   `act`/`tree_id`/`jti`, verifies DPoP per resource, emits events; the
   broker's proxy and header-hook leaves (Claude Code's `headersHelper`, in
   the example adapter) so the MCP leg joins the broker's
@@ -2358,7 +2358,7 @@ gate.
   refused re-spawn reaches it with polling off; either deletes its
   vended credentials; a foreign local process — another uid, or a container
   on host networking — cannot obtain a signed request or a DPoP proof from the
-  proxy; mcp-guard with DPoP on rejects a bound token presented as Bearer
+  proxy; resource-guard with DPoP on rejects a bound token presented as Bearer
   (RFC 9449 §7.2), with DPoP off refuses it too; an agent-side SET for a `jti`
   outside the transmitter's agent's trees is refused; a transmitter-supplied
   `agent` member is refused and the stored row carries the ledger's; `model`
@@ -2371,7 +2371,7 @@ gate.
   authority manager.** `qauth_pg_validator`,
   the libpq hook library and the `psql` path (the PostgreSQL example adapter);
   AuthZEN evaluation and metadata,
-  default off; COAZ-MCP online mode in mcp-guard; the verifier contribution to
+  default off; COAZ-MCP online mode in resource-guard; the verifier contribution to
   an OS-level authority manager once that manager schedules it (for the
   worked example, the issue named in the Example: vitrin block, §10);
   re-pin every watch-list row; `delegation_chain` if its trigger
