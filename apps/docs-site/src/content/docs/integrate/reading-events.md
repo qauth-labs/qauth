@@ -57,8 +57,8 @@ route may change in a minor release.
   ([API conventions → Paging](/reference/api-conventions/#paging)): a stream has no last page, so
   a page with no event still answers a cursor to come back to.
 - The cursor is opaque. Store it as it is; never build or change one. The server encrypts it with a
-  key of the realm, so it tells nothing about the server, and its text is new on every answer: two
-  cursors that differ may name the same place. It is about 240 characters long (shortened above) and
+  key of the realm, and its text is new on every answer: two cursors that differ may name the same
+  place. It is about 240 characters long (shortened above) and
   never longer than 512, so give it that much room where you store it.
 
 ## The loop

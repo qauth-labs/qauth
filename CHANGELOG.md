@@ -362,7 +362,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number of the whole server, which grow with the activity of every realm. It is
   now encrypted with the realm's `data_at_rest` key and opens only in its realm.
   The order of the events and the filters are the same, and a cursor stored before
-  the upgrade still works.
+  the upgrade still works, until a later release stops reading the old form.
   **Upgrading:** a new cursor has about 240 characters, up to 512, where an old
   one had 107 at most. During a rolling upgrade a node of the previous release
   answers `400 invalid_cursor` to a new one: stop the readers meanwhile, or have

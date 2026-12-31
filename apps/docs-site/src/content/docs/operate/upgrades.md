@@ -5412,7 +5412,8 @@ realm. From 0.4.2 on, the cursor is encrypted with the realm's `data_at_rest` ke
 ([#1868](https://github.com/qauth-labs/qauth/issues/1868)). The order of the
 events, the filters and what a cursor means stay the same. A cursor that a reader
 stored before the upgrade still works, and the page it gets answers a new one.
-There is no migration and no setting, and the signer nodes and the others may be
+A later release will stop reading the old form, so let every reader read once
+after this upgrade. There is no migration and no setting, and the signer nodes and the others may be
 upgraded in any order. Before the upgrade, look at three things:
 
 - **The room for a cursor.** A new one has about 240 characters, and never more
