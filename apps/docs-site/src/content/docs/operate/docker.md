@@ -1578,7 +1578,8 @@ This Docker setup is designed for **local development**. For production:
    the last entry is always one it wrote; the portal sets the header itself. The
    first hop, the proxy clients connect to, may instead replace the header with
    that address, as the reference configuration does; a proxy behind another
-   trusted hop must append. Use single addresses in both, never a client range;
+   trusted hop must append, or [restore the client's
+   address](/operate/reverse-proxy/#when-the-address-is-not-the-clients) first. Use single addresses in both, never a client range;
    on the Compose network, give the proxy a fixed address below `<prefix>.128`,
    such as `172.30.80.20`. If `172.30.80.0/24` overlaps a network on your host,
    set `QAUTH_NETWORK_PREFIX` to the first three octets of a free `/24`; the

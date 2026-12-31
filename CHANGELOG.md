@@ -116,6 +116,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again. The plugin SDK's test kits find the first in a scenario's config. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
   says what to look for.
+- **The reference proxy limits what one client can hold open** ([#1861], ADR-019
+  Decision 8). `nginx.conf` set no limit on the requests of one client, and gave
+  each 60 seconds for a header and for every pause in a body. It now answers
+  `429` above 256 open requests of one client, an IPv6 client counted by its
+  `/64`, and gives each 20 seconds. A worker process may have 4096 connections
+  open instead of 1024, and `docker-compose.yml` lets the proxy use 1 GB of memory
+  for them instead of 128 MB. **Upgrading:** people behind one address share the
+  limit. Where another proxy or the container network hides the clients'
+  addresses, everybody does: restore the address first, or lift the limit in
+  `site/realms.conf`. An existing `site/` directory works unchanged. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-reference-proxy-limits-the-requests-of-one-client)
+  says what to look at.
 
 ### Security
 
@@ -11131,6 +11143,7 @@ It adds migrations 0068 and 0069.
 [#1076]: https://github.com/qauth-labs/qauth/issues/1076
 [#1078]: https://github.com/qauth-labs/qauth/issues/1078
 [#1079]: https://github.com/qauth-labs/qauth/issues/1079
+[#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
