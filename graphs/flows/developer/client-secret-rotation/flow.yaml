@@ -133,7 +133,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:129
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:132
       - target: clientState
         say: 'the secrets are listed'
 
@@ -147,7 +147,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:129
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:132
       - guard: bothHeld
         target: conflict.two_secrets
         say: 'the client holds two secrets already'
@@ -170,7 +170,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:129
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:132
       - guard: slotOneFree
         target: not_found.secret
         say: "the client holds no such secret: it was retired already, or is another client's"
@@ -192,7 +192,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:129
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:132
       - guard: 'not slotTwo'
         target: not_found.secret
         say: "the client holds no such secret: it was retired already, or is another client's"
@@ -234,7 +234,7 @@ states:
   not_found.client:
     type: final
     title: Answer a client the developer does not own, in this realm, as not found
-    source: apps/auth-server/src/app/helpers/developer-clients.ts:129
+    source: apps/auth-server/src/app/helpers/developer-clients.ts:132
     response:
       status: 404
       body:

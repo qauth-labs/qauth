@@ -1329,7 +1329,8 @@ export interface AgentClientSettings {
   isAgent: boolean;
   maxAgentMode: OAuthClient['maxAgentMode'];
   tokenEndpointAuthMethod: OAuthClient['tokenEndpointAuthMethod'];
-  jwks: OAuthClient['jwks'];
+  /** `true` for a client with a key set of its own, else null: the set itself is not read. */
+  jwks: true | null;
   jwksUri: OAuthClient['jwksUri'];
   grantTypes: OAuthClient['grantTypes'];
 }

@@ -10,7 +10,10 @@ import type {
   EventDataOf,
   RegisteredEventType,
 } from '@qauth-labs/shared-events';
-import { isReservedQauthScope } from '@qauth-labs/shared-validation';
+import {
+  authorityTreeReadiness,
+  isReservedQauthScope,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
@@ -576,6 +579,34 @@ async function assertOwnerMayAddClientCredentials(
 }
 
 /**
+ * Refuse a change its owner makes to an agent type that would leave it one
+ * the Authority Tree refuses, while the tree is on (ADR-014 §1 and §4(e),
+ * #1673), by the rules `clients.update` holds it to. An owner sets no mode,
+ * but may own a client an administrator gave one: with another method or
+ * another grant it would stop at once, and its owner would not be told why.
+ */
+function assertAgentTypeAllowed(
+  existing: OAuthClientRow,
+  change: ClientSettingsChange,
+  effective: Pick<OAuthClientRow, 'grantTypes' | 'tokenEndpointAuthMethod'>
+): void {
+  if (
+    !env.AUTHORITY_TREE_ENABLED ||
+    (change.grantTypes === undefined &&
+      change.tokenEndpointAuthMethod === undefined)
+  ) {
+    return;
+  }
+  const problems =
+    authorityTreeReadiness({ ...existing, ...effective })?.problems ?? [];
+  if (problems.length > 0) {
+    throw new InvalidClientMetadataError(
+      problems.map(({ message }) => message).join('; ')
+    );
+  }
+}
+
+/**
  * Apply `change` to `existing`, a client the caller owns, and return the row
  * written: the update of the legacy `PATCH /api/clients/:id` and of the
  * developer API's merge patch (#524).
@@ -587,7 +618,8 @@ async function assertOwnerMayAddClientCredentials(
  * authorization_code client). The scopes the change ADDS are capped against
  * the realm's allowlist; a scope the client already holds is not checked
  * again, so a client keeps one the realm no longer allows (or an operator
- * gave it) while its owner edits another field and sends its scopes back.
+ * gave it) while its owner edits another field and sends its scopes back. An
+ * agent type is held to the Authority Tree's rules while the tree is on.
  *
  * An empty change writes nothing and records no event. With `tx` the write
  * joins that transaction; the `client.updated` event is recorded by
@@ -621,6 +653,11 @@ export async function applyClientChange(
     responseTypes,
     tokenEndpointAuthMethod,
     redirectUris,
+  });
+  assertAgentTypeAllowed(existing, change, {
+    grantTypes: grantTypes as OAuthClientRow['grantTypes'],
+    tokenEndpointAuthMethod:
+      tokenEndpointAuthMethod as OAuthClientRow['tokenEndpointAuthMethod'],
   });
 
   if (scopes !== undefined) {

@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every endpoint that authenticates a client. It uses `authorization_code`,
   `refresh_token` and token exchange alone, and gets no ID-JAG. While Redis cannot
   say whether its assertion was used, it is answered `503` with `Retry-After`. The
-  admin API, a realm-file import and the seed command store no agent type that
-  breaks these rules, and a boot names those stored already. **Turning the switch
+  admin API, a realm-file import, the seed command and the developer API store no
+  agent type that breaks these rules, and a boot names those stored already. **Turning the switch
   on stops an agent type that uses a secret or `client_credentials`**: the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)
   says how to find and change them. An agent client without a mode is left as it

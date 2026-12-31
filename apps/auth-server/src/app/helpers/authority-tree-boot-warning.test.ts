@@ -29,7 +29,7 @@ const agent = (changes: Partial<Agent> = {}): Agent => ({
   isAgent: true,
   maxAgentMode: 'readonly',
   tokenEndpointAuthMethod: 'private_key_jwt',
-  jwks: { keys: [{ kty: 'OKP' }] },
+  jwks: true,
   jwksUri: null,
   grantTypes: ['authorization_code', 'refresh_token'],
   ...changes,
@@ -102,7 +102,22 @@ describe('logAuthorityTreeProblems, while the switch is off', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('says "at least" when there are more agent clients than it read', async () => {
+  it.each([logAuthorityTreeProblems, logRefusedAgentTypes])(
+    'says nothing of a crowd of agents that registered themselves: no rule concerns them',
+    async (logAtBoot) => {
+      const { warn } = await run(logAtBoot, [
+        agent(),
+        ...many(AUTHORITY_TREE_CLIENTS_READ, {
+          maxAgentMode: null,
+          tokenEndpointAuthMethod: 'none',
+          jwks: null,
+        }),
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
+
+  it('says "at least" when there are more agent types than it read', async () => {
     const { warn } = await run(
       logAuthorityTreeProblems,
       many(AUTHORITY_TREE_CLIENTS_READ + 1, { maxAgentMode: 'exec' }),

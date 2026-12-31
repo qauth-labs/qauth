@@ -1083,7 +1083,8 @@ export function createOAuthClientsRepository(
      * The settings of the agent clients that the Authority Tree's rules read
      * (ADR-014; #1660, #1673), every realm's, at most `limit` clients: those with a
      * mode first. Only an operator or an admin sets one, so clients that
-     * registered themselves never push such a client past the limit.
+     * registered themselves never push such a client past the limit. Of a key
+     * set only whether there is one is read: its owner chose how large it is.
      */
     async findAgentClients(
       limit: number,
@@ -1096,7 +1097,9 @@ export function createOAuthClientsRepository(
           isAgent: oauthClients.isAgent,
           maxAgentMode: oauthClients.maxAgentMode,
           tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
-          jwks: oauthClients.jwks,
+          jwks: sql<
+            true | null
+          >`case when ${oauthClients.jwks} is not null then true end`,
           jwksUri: oauthClients.jwksUri,
           grantTypes: oauthClients.grantTypes,
         })

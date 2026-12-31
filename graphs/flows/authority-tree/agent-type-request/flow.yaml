@@ -42,9 +42,9 @@ scope:
     - 'an identity assertion while ID_JAG_ENABLED is off: it is refused in the same words to every client'
     - 'the authorization challenge endpoint, which authenticates a client the same way and then refuses every agent
       (core.authorization-challenge)'
-    - 'where such a client is kept from being stored: clients.create, clients.update, a realm-file import and the seed
-      command refuse an agent type with another method, no key set or another grant, and each boot names those stored
-      already'
+    - "where such a client is kept from being stored: clients.create, clients.update, a realm-file import, the seed
+      command and its owner's own change in the developer API refuse an agent type with another method, no key set or
+      another grant, and each boot names those stored already"
 
 claims:
   api:

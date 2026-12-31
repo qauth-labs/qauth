@@ -3,6 +3,7 @@ import {
   type AuthorityTreeProblem,
   authorityTreeReadiness,
   type AuthorityTreeRule,
+  isAgentType,
 } from '@qauth-labs/shared-validation';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
@@ -48,8 +49,13 @@ interface BreakingClient {
 
 /**
  * The agent clients that break a rule, among the first
- * {@link AUTHORITY_TREE_CLIENTS_READ}, and whether there are more agent
- * clients than those; undefined when they could not be read, which is logged.
+ * {@link AUTHORITY_TREE_CLIENTS_READ}, and whether there are more agent types
+ * than those; undefined when they could not be read, which is logged.
+ *
+ * The agent types are read first and no rule concerns another client, so when
+ * the first one left out is none, no client left out breaks a rule. A crowd of
+ * agents that registered themselves therefore never makes a boot say that it
+ * did not check the others.
  */
 async function breakingClients(
   {
@@ -74,14 +80,12 @@ async function breakingClients(
       problems: authorityTreeReadiness(client, rules)?.problems ?? [],
     }))
     .filter(({ problems }) => problems.length > 0);
-  return { breaking, more: found.length > AUTHORITY_TREE_CLIENTS_READ };
+  return { breaking, more: isAgentType(found[AUTHORITY_TREE_CLIENTS_READ]) };
 }
 
 /**
- * The line: `atLeast` when there are more agent clients than the boot read.
- * With none found among those it read, it says only that it read no more:
- * anyone may register an agent client where registration is open, and a crowd
- * of them must not make the boot say nothing of the others.
+ * The line: `atLeast` when there are more agent types than the boot read.
+ * With none found among those it read, it says only that it read no more.
  */
 export function authorityTreeWarning(count: number, atLeast: boolean): string {
   if (count === 0) {
@@ -98,7 +102,7 @@ export function authorityTreeWarning(count: number, atLeast: boolean): string {
 
 /**
  * While the switch is off: warn once when turning the Authority Tree on would
- * stop a client, or when there are more agent clients than the boot reads.
+ * stop a client, or when there are more agent types than the boot reads.
  */
 export async function logAuthorityTreeProblems(
   dependencies: AuthorityTreeWarningDependencies
