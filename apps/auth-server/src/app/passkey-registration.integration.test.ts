@@ -5,7 +5,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -21,9 +30,12 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
+import { failTransactionWith } from '../testing/flow-faults';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { passkeyCreationOptions } from '../testing/passkey-creation';
 import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
+import { REDIS_KEYS } from './constants/redis-keys';
+import { interactionIdHash } from './helpers/interaction-record';
 
 /**
  * PASSKEY-ONLY ACCOUNTS ON THE HOSTED PAGES (#655; ADR-017 Decision 8 and
@@ -131,6 +143,10 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   afterAll(async () => {
     await booted?.close();
     await infra?.teardown();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   function server(): FastifyInstance {
@@ -384,13 +400,13 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
   /**
    * A registration by passkey up to the account and its recovery set, on the
-   * hosted pages: the step's creation options, the software authenticator's
-   * answer, then the set shown, by the personal read or the download (#650),
-   * which takes it. Returns the flow at its `recovery_codes` step.
+   * hosted pages: the step's creation options, then the software
+   * authenticator's answer. Returns the flow at its `recovery_codes` step,
+   * the set not read yet.
    */
-  async function registerUpToCodes(
-    via: 'personal' | 'download' = 'personal'
-  ): Promise<Registered & { readonly flow: Flow }> {
+  async function registerToWaitingCodes(): Promise<
+    Omit<Registered, 'codes'> & { readonly flow: Flow }
+  > {
     const flow = await start(true);
     const options = await creationOptions(flow);
     const passkey = softPasskey(RP_ID, options.user.id);
@@ -409,6 +425,14 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     );
     const userId = credential?.user_id as string;
     expect((await read(flow.id)).step).toBe(RECOVERY_CODES);
+    return { flow, userId, passkey };
+  }
+
+  /** The set of `flow`, by the personal read or the download (#650), which takes it. */
+  async function takeCodes(
+    flow: Flow,
+    via: 'personal' | 'download'
+  ): Promise<string[]> {
     let codes: string[];
     if (via === 'personal') {
       const shown = (await personal(flow))[RECOVERY_CODES] as
@@ -428,7 +452,24 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
         .filter((line) => /^[a-z2-7]{4}(?:-[a-z2-7]{4}){3}$/.test(line));
     }
     expect(codes).toHaveLength(10);
-    return { flow, userId, passkey, codes };
+    return codes;
+  }
+
+  /** {@link registerToWaitingCodes}, then the set shown. */
+  async function registerUpToCodes(
+    via: 'personal' | 'download' = 'personal'
+  ): Promise<Registered & { readonly flow: Flow }> {
+    const waiting = await registerToWaitingCodes();
+    return { ...waiting, codes: await takeCodes(waiting.flow, via) };
+  }
+
+  /** The interaction record of `flow`, as Redis holds it. */
+  async function storedRecord(flow: Flow): Promise<string> {
+    const stored = await server().redis.get(
+      REDIS_KEYS.INTERACTION(realmId, interactionIdHash(flow.id))
+    );
+    if (stored === null) throw new Error('no interaction record');
+    return stored;
   }
 
   /** A registered passkey-only account, its codes confirmed and its first code issued. */
@@ -587,6 +628,55 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     );
     expect(stored).toHaveLength(10);
     expect(new Set(codes).size).toBe(10);
+  });
+
+  it.each(['personal', 'download'] as const)(
+    'holds none of the codes in clear while they wait, and shows them once by the %s read (#1869)',
+    async (via) => {
+      const { flow } = await registerToWaitingCodes();
+      const waiting = await storedRecord(flow);
+      expect(JSON.parse(waiting)).toMatchObject({
+        personal: {},
+        sealedCodes: expect.stringMatching(/^v1\./),
+      });
+
+      const codes = await takeCodes(flow, via);
+
+      for (const record of [waiting, await storedRecord(flow)]) {
+        for (const code of codes) {
+          expect(record).not.toContain(code);
+          expect(record).not.toContain(code.replaceAll('-', ''));
+        }
+      }
+      expect(JSON.parse(await storedRecord(flow))).not.toHaveProperty(
+        'sealedCodes'
+      );
+      const again = await download(flow);
+      expect(again.statusCode).toBe(410);
+      expect(again.json()).toMatchObject({ code: 'already_shown' });
+    }
+  );
+
+  it('keeps the codes readable when the write after the read fails (#1869)', async () => {
+    const { flow } = await registerToWaitingCodes();
+    const waiting = await storedRecord(flow);
+    const fault = failTransactionWith(
+      server().redis,
+      'set',
+      interactionIdHash(flow.id)
+    );
+
+    const failed = await download(flow);
+
+    expect(fault.failed()).toBe(true);
+    expect(failed.statusCode).toBeGreaterThanOrEqual(500);
+    expect(await storedRecord(flow)).toBe(waiting);
+    // `takeCodes` holds the read to a full set; the set then ends the step.
+    await takeCodes(flow, 'personal');
+    const confirmed = await answer(flow, RECOVERY_CODES, {
+      acknowledged: 'true',
+    });
+    expect(confirmed.statusCode, confirmed.body).toBe(303);
   });
 
   it('refuses a passkey the user did not verify, and creates nobody', async () => {

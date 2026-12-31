@@ -36,6 +36,14 @@ import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
  * matches.
  */
 
+/**
+ * The most path parameters, the most query members, and the most values of one
+ * repeated query member a filed request names, and the most path parameters a
+ * value is sealed for: far more than any operation has. They are counted
+ * before one is read.
+ */
+export const MAX_FILED_MEMBERS = 32;
+
 /** Who files an approval: an account, of the realm it lives in. */
 export interface ApprovalRequester {
   readonly kind: 'human' | 'service_account';

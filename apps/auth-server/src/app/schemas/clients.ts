@@ -1,7 +1,8 @@
+import { boundedArray } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { OAUTH_SCOPE_PARAM_MAX_LENGTH } from '../constants/security';
-import { boundedArray, exactUrl } from './common';
+import { exactUrl } from './common';
 
 /** Most redirect URIs a client may register, as in dynamic registration. */
 export const CLIENT_REDIRECT_URIS_MAX = 20;

@@ -117,20 +117,20 @@ states:
       permission of class security that a role of the realm itself may hold, and the approval its request names. Two
       admins give it where the realm's admin.twoAdminMandatoryOperations lists it, or lists users.sessions.revokeAll
       or clients.sessions.revokeAll, which it would stand in for.
-    source: apps/auth-server/src/app/admin/pipeline.ts:966
+    source: apps/auth-server/src/app/admin/pipeline.ts:980
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass, and the challenge names no scope'
-        source: apps/auth-server/src/app/admin/pipeline.ts:989
+        source: apps/auth-server/src/app/admin/pipeline.ts:1003
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:989
+        source: apps/auth-server/src/app/admin/pipeline.ts:1003
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1205
+        source: apps/auth-server/src/app/admin/pipeline.ts:1219
       - target: startingSignOut
         say: 'the caller holds the permission and the approval, which the transaction consumes'
 
@@ -185,7 +185,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:989
+    source: apps/auth-server/src/app/admin/pipeline.ts:1003
     response:
       status: 403
       body:
@@ -199,7 +199,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:989
+    source: apps/auth-server/src/app/admin/pipeline.ts:1003
     response:
       status: 403
       body:
@@ -210,7 +210,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1205
+    source: apps/auth-server/src/app/admin/pipeline.ts:1219
     response:
       status: 403
       body:
@@ -237,7 +237,7 @@ assertions:
   - id: no-sign-out-without-approval
     never: 'tokensRevoked and noApproval'
     say: 'A realm is signed out only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1205
+    source: apps/auth-server/src/app/admin/pipeline.ts:1219
   - id: a-refused-bound-is-never-everyone
     never: 'tokensRevoked and boundRefused'
     say: 'A bound the call gets wrong signs nobody out'

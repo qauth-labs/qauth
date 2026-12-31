@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   POLICIES_READ_FROM_REALM_ROW,
   POLICIES_WITHOUT_EFFECT,
+  SEED_KEYS_READ_FROM_ENVIRONMENT,
 } from './helpers/realm-policy-readers';
 
 /**
@@ -47,7 +48,34 @@ const ALLOWED_READS: Readonly<Record<string, readonly string[]>> = {
   // them.
   ACCESS_TOKEN_LIFESPAN: ['app/app.ts'],
   REFRESH_TOKEN_LIFESPAN: ['app/app.ts'],
+  // The event retention (#536): what app.ts hands the database plugin as the
+  // seed of a new realm's row, and the retention job as the retention of the
+  // events whose realm is gone, which no row holds any more. A realm that
+  // exists keeps its events as its own row says.
+  EVENT_RETENTION_USER_DAYS: ['app/app.ts'],
+  EVENT_RETENTION_ADMIN_DAYS: ['app/app.ts'],
 };
+
+/**
+ * The keys that seed a realm policy and are in none of the places that say who
+ * reads it, or in more than one: the boot would tell the operator the wrong
+ * thing about such a key, or two things. A secret seeds the realm's secret
+ * store (#529), and the boot step says nothing about it.
+ *
+ * @param readFromRealmRow - the policies the server reads from the realm row
+ */
+function misplacedSeedKeys(readFromRealmRow: ReadonlySet<string>): string[] {
+  return CONFIG_KEY_REGISTRY.flatMap(({ name, seeds, secret }) => {
+    if (seeds === undefined) return [];
+    const places = [
+      readFromRealmRow.has(seeds),
+      POLICIES_WITHOUT_EFFECT.has(seeds),
+      secret,
+      SEED_KEYS_READ_FROM_ENVIRONMENT.get(name) === seeds,
+    ].filter(Boolean).length;
+    return places === 1 ? [] : [name];
+  });
+}
 
 /** The environment keys, current and old names, that seed a policy read from the realm row or by nothing. */
 function keysReadFromRealmRow(): ReadonlyMap<string, string> {
@@ -169,6 +197,17 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
     }
   });
 
+  it('covers the sign-up switch, the breach list and the event retention (#1864)', () => {
+    for (const [key, path] of [
+      ['ALLOW_SIGN_UP', 'accounts.allowSignUp'],
+      ['PASSWORD_BREACH_LIST_SOURCE', 'password.breachListSource'],
+      ['EVENT_RETENTION_USER_DAYS', 'retention.userEventDays'],
+      ['EVENT_RETENTION_ADMIN_DAYS', 'retention.adminEventDays'],
+    ]) {
+      expect(keys.get(defined(key)), key).toBe(path);
+    }
+  });
+
   it('finds a read in each form it looks for, and nothing in a comment, a message or a write', () => {
     const watched = new Set([
       'PASSWORD_MIN_SCORE',
@@ -242,4 +281,42 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       }
     }
   });
+});
+
+/**
+ * Every key that seeds a realm policy says who reads that policy (#1864): the
+ * boot step takes a policy in no list for one the server still reads from the
+ * environment, and tells the operator so. A new policy fails here until its
+ * path is where it belongs.
+ */
+describe('who reads the policy of each seed key of the registry (#1864)', () => {
+  it('has each key in exactly one place', () => {
+    expect(misplacedSeedKeys(POLICIES_READ_FROM_REALM_ROW)).toEqual([]);
+  });
+
+  it.each([
+    ['accounts.allowSignUp', 'ALLOW_SIGN_UP'],
+    ['password.breachListSource', 'PASSWORD_BREACH_LIST_SOURCE'],
+    ['retention.userEventDays', 'EVENT_RETENTION_USER_DAYS'],
+    ['retention.adminEventDays', 'EVENT_RETENTION_ADMIN_DAYS'],
+  ])(
+    'names the key of %s when the path leaves POLICIES_READ_FROM_REALM_ROW',
+    (path, key) => {
+      const without = new Set(POLICIES_READ_FROM_REALM_ROW);
+      expect(without.delete(path)).toBe(true);
+
+      expect(misplacedSeedKeys(without)).toEqual([key]);
+    }
+  );
+
+  it('lists as read from the environment only keys the server still reads', () => {
+    const listed = new Set(SEED_KEYS_READ_FROM_ENVIRONMENT.keys());
+    const read = new Set(
+      sourceFiles(SOURCE_ROOT).flatMap((file) =>
+        readsIn(readFileSync(file, 'utf8'), listed, file).map(({ key }) => key)
+      )
+    );
+
+    expect([...read].sort()).toEqual([...listed].sort());
+  }, 30_000);
 });

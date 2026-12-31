@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`AUTHORITY_TREE_ENABLED`, the switch of the Authority Tree** ([#1660],
+  ADR-014). It is off by default, and nothing is behind it yet: a test holds the
+  answers of the token and introspection endpoints to a recording made before
+  any of the tree was built. It needs `DPOP_ENABLED=true`; without it the server
+  refuses to start. Every node of a deployment sets the same value.
+- **`qauth realm check-authority-tree` lists the agent clients of a realm**
+  ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
+  agent clients without one. The parts of the tree still to come add what
+  turning the switch on would stop. Then `--exit-code` exits 4 while there is
+  such a client, and a boot with the switch off logs how many there are.
+  [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
+  shows it.
 - **An SSF receiver without a public address polls for its events** ([#1659],
   RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
   `/ssf/poll/{stream_id}`. Each event is given with every poll until the
@@ -135,6 +147,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `RELEASING.md` gives the command for the same list before the tag.
   `site-rebuild` waits up to 20 minutes for the site to name the new release,
   and otherwise fails and says which one the site still shows.
+- **The docs say which signatures `@qauth-labs/node` checks** ([#1871], ADR-022).
+  QAuth signs an ID token and a logout token with a classical signature and, by
+  default, with two post-quantum ones. The SDK checks the classical one only, and
+  nothing said so. Its README, the
+  [node page](https://docs.qauth.dev/sdks/node/#the-signatures-of-a-hybrid-token)
+  and the verifier guide now do, and say how an app has a post-quantum signature
+  checked today: with ID tokens signed in ML-DSA alone, on Node.js 24.7.0 or
+  later. The SDK itself is unchanged.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -283,6 +303,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **The admin and developer APIs count an object's members before they read them,
+  and the admin API stops an address that sends very many bad DPoP tokens**
+  ([#1867], ADR-019 Decision 8). A request with thousands of wrong members in an
+  object, such as the consent texts of a scope, made one error for each, which
+  kept the server busy. Now an object past its limit gets one error, and none of
+  its members is read, as a list already did. An approval is filed with at most 32
+  members in `params` and 32 in `query`, which had no limit. A few other objects of
+  the admin API get one too, and the OpenAPI documents publish the limits on
+  objects as `maxProperties`. The admin API also counts the refused calls with a
+  DPoP token of each address: after 1,000 in a minute it answers `429` with
+  `Retry-After` before it checks another one, a valid one included. The limit of
+  100 refused calls stays, and still lets a valid token through. **Upgrading:**
+  callers behind a proxy share one address, so a proxy in front of the admin
+  listener has to limit each of its clients, or one of them can keep the admins
+  out. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-admin-and-developer-apis-count-before-they-read).
 - **The second of two deletions of a realm is refused** ([#1836], ADR-019
   Decision 7). When two approved `realms.delete` calls of one realm ran at the
   same time, each could wait for the other in the database, and one answered
@@ -334,6 +370,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a verified domain still shows no App ID, unless the domain is on shared hosting.
   The message after the removal of an app on shared hosting, which named the host
   alone, now names the App ID too.
+- **New recovery codes wait encrypted, and Redis forgets expired access tokens**
+  ([#1869], ADR-017 Decisions 8 and 10). The codes of a new set waited in Redis
+  in clear until the page or the download showed them. They now wait encrypted
+  with the realm's `data_at_rest` key, for that account alone, and are shown once
+  as before. Also, the list of access tokens that QAuth keeps for each
+  authorization code, device code and refresh token family, to revoke them on a
+  replay, never lost an entry while its family was in use. It now loses the
+  expired ones whenever a new token joins it. **Upgrading:** where the `signer`
+  role runs on nodes of its own, upgrade those first: see the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#new-recovery-codes-wait-encrypted).
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
@@ -451,6 +497,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sub`. Nothing changes for an address that a token could carry before. The
   [OAuth flow guide](https://docs.qauth.dev/integrate/oauth-flow/#which-addresses-email-carries)
   has the rule.
+- **The start log is right about four settings that a realm keeps for itself, and
+  warns about two weak ones** ([#1864], ADR-019 §10). `ALLOW_SIGN_UP`,
+  `PASSWORD_BREACH_LIST_SOURCE`, `EVENT_RETENTION_USER_DAYS` and
+  `EVENT_RETENTION_ADMIN_DAYS` only seed a new realm. The log said of a set one
+  that the server still applies it: an operator who set `ALLOW_SIGN_UP=false` on a
+  running deployment read that, while sign-up stayed open. It now warns that the
+  key is ignored, and also when its value is stricter than the realm's. Do not
+  remove the two retention keys for that: they still set how long the events of a
+  deleted realm are kept, and the log says so. For
+  `REDIRECT_URI_CUSTOM_SCHEMES`, which the server does still apply, the log had no
+  line, and now says so. Two warnings are new. One is for a `PASSWORD_MEMORY_COST`
+  and `PASSWORD_TIME_COST` below OWASP's minimum for Argon2id. The other, in
+  production, is for a `DATABASE_URL` with a password that QAuth's example files
+  published; the
+  [Docker guide](https://docs.qauth.dev/operate/docker/#postgresql) has the steps
+  to change it. The server starts with both.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -460,6 +522,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
+- **The BFF example limits its sign-in routes** ([#1871], ADR-018 §6). Anyone may
+  start a sign-in, and each start takes a place in the store of pending sign-ins.
+  The README of `@qauth-labs/node` asks for a limit, and the example had none. It
+  now takes ten requests a minute from one address on each of the two routes. An
+  app made from the example, or from the Fastify code of the README, should add
+  the same, and behind a proxy
+  [name that proxy](https://docs.qauth.dev/sdks/node/#sign-in) in `trustProxy`.
 - **An account that a sign-in plugin created may own an agent whichever process
   answers** ([#1656], ADR-015 Decision 8, ADR-020 §3). A process that serves
   only the `api` role loads no plugin, so it refused such an account with
@@ -11142,6 +11211,7 @@ It adds migrations 0068 and 0069.
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
 [#1505]: https://github.com/qauth-labs/qauth/issues/1505
 [#1509]: https://github.com/qauth-labs/qauth/issues/1509
+[#1871]: https://github.com/qauth-labs/qauth/issues/1871
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
@@ -11162,6 +11232,7 @@ It adds migrations 0068 and 0069.
 [#1863]: https://github.com/qauth-labs/qauth/issues/1863
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1856]: https://github.com/qauth-labs/qauth/issues/1856
+[#1869]: https://github.com/qauth-labs/qauth/issues/1869
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
@@ -11177,11 +11248,13 @@ It adds migrations 0068 and 0069.
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1870]: https://github.com/qauth-labs/qauth/issues/1870
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
+[#1660]: https://github.com/qauth-labs/qauth/issues/1660
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
 [#1850]: https://github.com/qauth-labs/qauth/issues/1850
+[#1864]: https://github.com/qauth-labs/qauth/issues/1864
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
@@ -11264,6 +11337,7 @@ It adds migrations 0068 and 0069.
 [#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
+[#1867]: https://github.com/qauth-labs/qauth/issues/1867
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
 [#1083]: https://github.com/qauth-labs/qauth/issues/1083
 [#1087]: https://github.com/qauth-labs/qauth/issues/1087

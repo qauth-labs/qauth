@@ -4,7 +4,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
  * How a boot names the `native_backend` clients that deviate from a rule of
  * ADR-017 (#664, #716): the read, bounded in time and in number, and the lines
  * it logs. `pkce-waiver-warning.ts` and `dpop-binding-warning.ts` each give it
- * their rule.
+ * their rule, and `authority-tree-boot-warning.ts` reads through it too.
  *
  * The read is one query, not waited for past
  * {@link NATIVE_BACKEND_WARNING_WAIT_MS} (Fastify bounds an `onReady` hook at
@@ -40,15 +40,17 @@ export interface NativeBackendWarning {
 
 const NOT_WAITED_FOR = Symbol('not waited for');
 
-/** Name every client `warning` applies to, as warnings on `log`. */
-export async function logNativeBackendClients(
-  { read, applies, warning, which }: NativeBackendWarning,
+/**
+ * The list `read` answers, or undefined when it fails, answers no list or
+ * takes longer than {@link NATIVE_BACKEND_WARNING_WAIT_MS}: the first and the
+ * last are logged, naming the clients the boot looked for as `which` says it.
+ */
+export async function readAtBoot<Row>(
+  read: () => Promise<Row[]>,
+  which: string,
   log: Pick<FastifyBaseLogger, 'warn'>
-): Promise<void> {
-  // One more than is named, to know whether there are more.
-  const reading = Promise.resolve().then(() =>
-    read(NATIVE_BACKEND_CLIENTS_NAMED + 1)
-  );
+): Promise<Row[] | undefined> {
+  const reading = Promise.resolve().then(read);
   // A read the boot stopped waiting for may still fail later, unheard.
   reading.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -66,7 +68,7 @@ export async function logNativeBackendClients(
       { error: error instanceof Error ? error.name : 'unknown' },
       `could not check at boot which clients ${which}`
     );
-    return;
+    return undefined;
   } finally {
     clearTimeout(timer);
   }
@@ -75,10 +77,24 @@ export async function logNativeBackendClients(
       { waitedMs: NATIVE_BACKEND_WARNING_WAIT_MS },
       `the boot's check of which clients ${which} did not finish within ${NATIVE_BACKEND_WARNING_WAIT_MS} ms`
     );
-    return;
+    return undefined;
   }
   // Only a list is read: anything else is no answer, and the boot goes on.
-  if (!Array.isArray(found)) return;
+  return Array.isArray(found) ? found : undefined;
+}
+
+/** Name every client `warning` applies to, as warnings on `log`. */
+export async function logNativeBackendClients(
+  { read, applies, warning, which }: NativeBackendWarning,
+  log: Pick<FastifyBaseLogger, 'warn'>
+): Promise<void> {
+  // One more than is named, to know whether there are more.
+  const found = await readAtBoot(
+    () => read(NATIVE_BACKEND_CLIENTS_NAMED + 1),
+    which,
+    log
+  );
+  if (found === undefined) return;
   for (const client of found
     .filter(applies)
     .slice(0, NATIVE_BACKEND_CLIENTS_NAMED)) {

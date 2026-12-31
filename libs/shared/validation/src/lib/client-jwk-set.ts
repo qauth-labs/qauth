@@ -17,7 +17,7 @@ export const CLIENT_JWKS_MAX_KEYS = 20;
  * Maximum number of members in one client JWK. RFC 7517/7518 register about
  * twenty; this leaves room for extensions and bounds the object.
  */
-const CLIENT_JWK_MAX_MEMBERS = 32;
+export const CLIENT_JWK_MAX_MEMBERS = 32;
 
 /**
  * Maximum length of a JWK member name. The names RFC 7517/7518 register are

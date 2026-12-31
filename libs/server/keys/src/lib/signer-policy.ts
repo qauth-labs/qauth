@@ -141,6 +141,17 @@ export const OID4VP_RESPONSE_KEY_CONTEXT_PREFIX = 'oid4vp-response-key:';
 export const TOTP_SECRET_CONTEXT_PREFIX = 'totp-secret:';
 
 /**
+ * The `context` prefix of a new recovery-code set's codes
+ * (`recovery-codes:<realm id>:<user id>`, #1869): the codes of the
+ * `recovery_codes` step, sealed with the realm's `data_at_rest` key in the
+ * interaction record until the one read that shows them (ADR-017 Decision 8).
+ * The `web` role serves the Interaction API, which writes the record and
+ * shows the codes, so it alone seals and opens them. The auth server builds
+ * its contexts from this constant (`recoveryCodesContext`).
+ */
+export const RECOVERY_CODES_CONTEXT_PREFIX = 'recovery-codes:';
+
+/**
  * The `context` prefix of a value sealed for one secret member of one admin
  * operation (`admin-sealed-value:<operation id>:<member>`, #984): a secret a
  * security operation's request carries, encrypted with the realm's
@@ -179,8 +190,11 @@ const NOTHING_ELSE = {
  *   is bound ({@link TOTP_SECRET_CONTEXT_PREFIX}); an upstream provider's
  *   client secret and an AuthMethod plugin's secret, which its code exchange
  *   sends, and a client assertion toward that provider; and a realm's mail
- *   transport secret, which its mail sender sends with. It encrypts nothing
- *   else, and decrypts no other kind of secret.
+ *   transport secret, which its mail sender sends with. It also seals the
+ *   codes of a new recovery-code set while they wait to be shown, and opens
+ *   them for the read that shows them ({@link RECOVERY_CODES_CONTEXT_PREFIX},
+ *   #1869), which `api` never does. It encrypts nothing else, and decrypts no
+ *   other kind of secret.
  * - `api` signs access tokens, ID tokens and ID-JAGs (`token_signing`, hybrid
  *   included), but no logout token. It never gets the cookie secrets, which
  *   would let it make a browser session cookie: it gets the keys derived from
@@ -272,8 +286,15 @@ export const SIGNER_POLICY: Readonly<Record<SignerCaller, SignerGrant>> =
       signRequestObject: true,
       getCookieSecrets: true,
       getCookieDerivedKey: true,
-      encrypt: [OID4VP_RESPONSE_KEY_CONTEXT_PREFIX, TOTP_SECRET_CONTEXT_PREFIX],
-      decrypt: [...SIGN_IN_SECRET_CONTEXT_PREFIXES],
+      encrypt: [
+        OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
+        TOTP_SECRET_CONTEXT_PREFIX,
+        RECOVERY_CODES_CONTEXT_PREFIX,
+      ],
+      decrypt: [
+        ...SIGN_IN_SECRET_CONTEXT_PREFIXES,
+        RECOVERY_CODES_CONTEXT_PREFIX,
+      ],
       ...PUBLIC_READS,
     },
     api: {

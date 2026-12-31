@@ -4,7 +4,10 @@ import {
   PQC_HEADER_ALG_MEMBER,
   PQC_SIGNATURE_MEMBER,
 } from '@qauth-labs/core-crypto';
-import { idTokenSignedResponseAlgSchema } from '@qauth-labs/shared-validation';
+import {
+  boundedArray,
+  idTokenSignedResponseAlgSchema,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import {
@@ -15,7 +18,6 @@ import {
 import { AUTHORIZATION_ACTIONS } from '../helpers/authorization-actions';
 import {
   accessTokenPqcSignatureMember,
-  boundedArray,
   clientIdParamSchema,
   exactUrl,
   idTokenPqcSignatureMembers,

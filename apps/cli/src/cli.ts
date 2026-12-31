@@ -21,7 +21,8 @@ import { printable } from './text';
  * machine, and a workload token in the caller's environment.
  *
  * Exit codes ({@link EXIT}): 0 success, 1 error, 2 usage, 3 approval needed,
- * 4 changes pending (`realm diff --exit-code`), 5 migration incomplete
+ * 4 changes pending (`realm diff --exit-code`,
+ * `realm check-authority-tree --exit-code`), 5 migration incomplete
  * (`migrate keycloak --strict`).
  */
 

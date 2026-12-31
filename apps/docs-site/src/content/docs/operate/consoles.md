@@ -265,7 +265,10 @@ own under `https`:
   proxy in front of the listener. Set `ADMIN_API_HOST` to an address the proxy
   reaches and `ADMIN_API_BASE_URL` to its `https` URL, which every caller then
   uses, the console among them. The listener itself still speaks plain HTTP on
-  that address, so only the proxy may reach it, over a private network.
+  that address, so only the proxy may reach it, over a private network. Limit
+  the requests of each client at the proxy: the listener counts refused calls
+  by address, and all callers behind the proxy share one
+  ([Limits](/reference/admin-api/#limits)).
 
 Each console's README lists all of its settings:
 [admin console](https://github.com/qauth-labs/qauth/blob/main/apps/admin-console/README.md#settings),

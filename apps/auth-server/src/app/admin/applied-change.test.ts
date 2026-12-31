@@ -212,6 +212,7 @@ async function adminRouteTable(): Promise<RouteOptions[]> {
     await app.register(adminPipeline, {
       registry: OPERATION_REGISTRY,
       refusalsByAddress: uncounted,
+      tokenRefusalsByAddress: uncounted,
       callsBySubject: uncounted,
       routes: async (scope) => {
         scope.addHook('onRoute', (route) => {
