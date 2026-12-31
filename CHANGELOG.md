@@ -161,6 +161,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so. Every review takes the focus when it opens; on the admins, admin roles,
   approvals, service accounts, two-admin, users and realm settings pages it did
   not. After a logo is removed, the focus goes to its upload field.
+- **A linked wallet follows its account to a new address** ([#1853], ADR-009
+  §1). After a person or an admin changed the address an account signs in with,
+  its linked wallet signed in only under the old one, and the next owner of the
+  old address could not link a wallet of their own. The wallet's row now moves
+  with the address. A wallet that an issuer's claim names is not affected.
+  Migration 0144 moves the rows that earlier changes left behind, and what
+  writes a credential waits while it runs: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-linked-wallet-follows-its-accounts-address).
+  Wallet sign-in is experimental, and off by default.
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -10886,6 +10895,7 @@ It adds migrations 0068 and 0069.
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
+[#1853]: https://github.com/qauth-labs/qauth/issues/1853
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
