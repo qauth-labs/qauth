@@ -282,6 +282,8 @@ export const POLICIES_SECTION = defineSection({
   schema: () => REALM_POLICY_REGISTRY.schema('document'),
   naturalKey: undefined,
   diff: diffPolicySection,
+  // The policies are one document, not a list of items: nothing is deleted.
+  onlyInRealm: () => [],
   export: exportedPolicies,
   // As `realms.policies.update` classifies one changed field
   // (`classificationOfPolicyChange`).

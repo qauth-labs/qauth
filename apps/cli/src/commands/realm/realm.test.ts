@@ -73,6 +73,7 @@ const planWith = (changes: ImportChange[]): ImportPlan => {
     secretsToSet: [],
     warnings: [],
     changes,
+    onlyInRealm: [],
   };
 };
 
@@ -209,8 +210,102 @@ describe('qauth realm diff', () => {
     expect(plain.code).toBe(EXIT.ok);
   });
 
+  /** A plan of `changes` for a realm that also has the client `added` and a role. */
+  const planBeside = (changes: ImportChange[]): ImportPlan => ({
+    ...planWith(changes),
+    onlyInRealm: [
+      { section: 'clients', key: 'added' },
+      { section: 'roles', key: 'added/editor' },
+    ],
+  });
+  const diffArgs = (...flags: string[]) => [
+    'realm',
+    'diff',
+    '--realm',
+    REALM_ID,
+    '--file',
+    file,
+    ...flags,
+  ];
+
+  it('exits 4 with --exit-code when only the realm has an item, and names it (#1839)', async () => {
+    const drifted = await cli(
+      diffArgs('--exit-code'),
+      routesFor(planBeside([]))
+    );
+    expect(drifted.code).toBe(EXIT.changesPending);
+    expect(drifted.stdout()).toContain(
+      [
+        'No change, but the realm has items that the file leaves out.',
+        '',
+        'Only in the realm: the file leaves these out, and they stay (2)',
+        '  clients: added',
+        '  roles: added/editor',
+        '',
+      ].join('\n')
+    );
+    expect(drifted.stdout()).not.toContain('the file matches the realm');
+    expect(drifted.stderr()).toBe('');
+
+    const plain = await cli(diffArgs(), routesFor(planBeside([])));
+    expect(plain.code).toBe(EXIT.ok);
+    expect(plain.stdout()).toBe(drifted.stdout());
+  });
+
+  it('prints such an item and does not count it with --partial, and still counts a change (#1839)', async () => {
+    const part = await cli(
+      diffArgs('--exit-code', '--partial'),
+      routesFor(planBeside([]))
+    );
+    expect(part.code).toBe(EXIT.ok);
+    expect(part.stdout()).toContain('  clients: added\n');
+
+    const changed = await cli(
+      diffArgs('--exit-code', '--partial'),
+      routesFor(planBeside([change()]))
+    );
+    expect(changed.code).toBe(EXIT.changesPending);
+  });
+
+  it('says on standard error that a server does not report such items, and counts the changes alone (#1839)', async () => {
+    const notice =
+      'This server does not report the items that only the realm has, such as a client added by hand: --exit-code counts the changes alone.\n';
+    const { onlyInRealm: _, ...earlier } = planWith([]);
+    const same = await cli(diffArgs('--exit-code'), routesFor(earlier));
+    expect(same.code).toBe(EXIT.ok);
+    expect(same.stderr()).toBe(notice);
+
+    const json = await cli(
+      diffArgs('--exit-code', '--json'),
+      routesFor({ ...earlier, changes: [change()] })
+    );
+    expect(json.code).toBe(EXIT.changesPending);
+    expect(json.stderr()).toBe(notice);
+    expect(JSON.parse(json.stdout())).not.toHaveProperty('onlyInRealm');
+
+    // Without --exit-code nothing is counted; a plan that prunes holds a
+    // deletion for each such item.
+    const plain = await cli(diffArgs(), routesFor(earlier));
+    expect(plain.stderr()).toBe('');
+    const pruned = await cli(
+      diffArgs('--exit-code', '--prune'),
+      routesFor({ ...earlier, prune: true })
+    );
+    expect(pruned.code).toBe(EXIT.ok);
+    expect(pruned.stderr()).toBe('');
+  });
+
+  it('exits 1 for an answer whose onlyInRealm is no list', async () => {
+    const result = await cli(
+      diffArgs('--exit-code'),
+      routesFor({ ...planWith([]), onlyInRealm: {} } as unknown as ImportPlan)
+    );
+    expect(result.code).toBe(EXIT.error);
+    expect(result.stderr()).toContain('answered no import plan');
+  });
+
   it('prints the plan exactly as the API answers it with --json', async () => {
-    const plan = planWith([change()]);
+    const plan = planBeside([change()]);
     const result = await cli(
       ['realm', 'diff', '--realm', REALM_ID, '--file', file, '--json'],
       routesFor(plan)
@@ -303,6 +398,19 @@ describe('qauth realm import', () => {
       [`POST ${REALM}/imports`]: () => json(200, planWith([])),
     });
     expect(result.code).toBe(EXIT.ok);
+    expect(result.admin('/imports/apply')).toEqual([]);
+  });
+
+  it('names what only the realm has, and applies nothing for it (#1839)', async () => {
+    const result = await cli(argv, {
+      [`POST ${REALM}/imports`]: () =>
+        json(200, {
+          ...planWith([]),
+          onlyInRealm: [{ section: 'clients', key: 'added' }],
+        }),
+    });
+    expect(result.code).toBe(EXIT.ok);
+    expect(result.stdout()).toContain('  clients: added\n');
     expect(result.admin('/imports/apply')).toEqual([]);
   });
 
