@@ -218,6 +218,9 @@ export class TokenIntrospection {
           token_type_hint: 'access_token',
         }).toString(),
         signal,
+        // Followed, a 307 or 308 would repeat the token at an address no
+        // operator set, and any redirect's answer would count as the AS's.
+        redirect: 'manual',
       });
     } catch (err) {
       // Network / transport failure: the AS could not be reached. This is an
@@ -233,7 +236,8 @@ export class TokenIntrospection {
     if (!response.ok) {
       // A non-2xx from the introspection endpoint means OUR request was
       // rejected — typically a 401 because this RS's introspection client
-      // credentials are misconfigured, or a 5xx from the AS. Either way it is
+      // credentials are misconfigured, or a 5xx from the AS. A redirect is one
+      // too; `ok` covers it where a runtime reports it with status 0. Each is
       // an operational fault on the server side, NOT a verdict that the
       // bearer's token is invalid. Do not collapse it into 401 invalid_token.
       throw new IntrospectionError(
@@ -325,7 +329,8 @@ export class IntrospectionValidator {
    * @throws {IntrospectionError} when the *introspection call itself* fails for
    * a reason that is not the token's fault — the AS is unreachable, returns a
    * non-2xx (e.g. THIS RS's introspection credentials are misconfigured → 401
-   * from the AS to *us*), or sends a malformed body. This is an operational /
+   * from the AS to *us*, or a redirect, which is not followed), or sends a
+   * malformed body. This is an operational /
    * server-side fault and must surface as a 5xx, not a 401 that wrongly blames
    * the client's token and can trigger pointless refresh loops.
    *

@@ -217,7 +217,12 @@ export type FetchLike = (
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
-    /** `manual` for a JWKS fetch: a redirect is refused, as jose refuses it. */
+    /**
+     * `manual` on every call the guard makes: it talks only to the addresses it
+     * was given, and a redirect is a failed call. An implementation of your own
+     * passes it on, or an introspection call may be repeated, token and all,
+     * wherever the redirect points.
+     */
     redirect?: 'error' | 'follow' | 'manual';
   }
 ) => Promise<{

@@ -122,6 +122,19 @@ describe('IntrospectionValidator', () => {
     );
   });
 
+  it('asks for no redirect to be followed, and takes one a runtime reports with status 0 for a failed call', async () => {
+    let redirect: unknown;
+    const validator = makeValidator(
+      fakeFetch({ ok: false, status: 0, body: {} }, (_input, init) => {
+        redirect = init?.['redirect'];
+      })
+    );
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
+    expect(redirect).toBe('manual');
+  });
+
   it('surfaces a transport failure as an operational IntrospectionError, NOT invalid_token', async () => {
     const throwing: FetchLike = vi.fn(async () => {
       throw new Error('ECONNREFUSED');
