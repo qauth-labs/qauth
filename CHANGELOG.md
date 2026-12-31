@@ -10,15 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`AUTHORITY_TREE_ENABLED`, the switch of the Authority Tree** ([#1660],
-  ADR-014). It is off by default, and nothing is behind it yet: a test holds the
-  answers of the token and introspection endpoints to a recording made before
+  ADR-014). It is off by default, and changes nothing while it is: a test holds
+  the answers of the token and introspection endpoints to a recording made before
   any of the tree was built. It needs `DPOP_ENABLED=true`; without it the server
   refuses to start. Every node of a deployment sets the same value.
+- **With `AUTHORITY_TREE_ENABLED` on, an agent type's key alone gets no token**
+  ([#1673], ADR-014 §1, ADR-015 Decision 4). An agent type, an agent client whose
+  `max_agent_mode` an operator set, authenticates by a client assertion with
+  `typ: client-authentication+jwt`, an `iat` and at most 60 seconds of life, at
+  every endpoint that authenticates a client. It uses `authorization_code`,
+  `refresh_token` and token exchange alone, and gets no ID-JAG. While Redis cannot
+  say whether its assertion was used, it is answered `503` with `Retry-After`. The
+  admin API, a realm-file import and the seed command store no agent type that
+  breaks these rules, and a boot names those stored already. **Turning the switch
+  on stops an agent type that uses a secret or `client_credentials`**: the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#turning-the-authority-tree-on-stops-some-agent-types)
+  says how to find and change them. An agent client without a mode is left as it
+  is.
 - **`qauth realm check-authority-tree` lists the agent clients of a realm**
   ([#1660], ADR-014): the agent types, which have a `max_agent_mode`, and the
-  agent clients without one. The parts of the tree still to come add what
-  turning the switch on would stop. Then `--exit-code` exits 4 while there is
-  such a client, and a boot with the switch off logs how many there are.
+  agent clients without one, and under each what turning the switch on would
+  stop. `--exit-code` exits 4 while there is such a client, and a boot with the
+  switch off logs how many there are.
   [Agent clients and the Authority Tree](https://docs.qauth.dev/operate/clients/#agent-clients-and-the-authority-tree)
   shows it.
 - **An SSF receiver without a public address polls for its events** ([#1659],
@@ -11127,6 +11140,7 @@ It adds migrations 0068 and 0069.
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#1659]: https://github.com/qauth-labs/qauth/issues/1659
 [#1660]: https://github.com/qauth-labs/qauth/issues/1660
+[#1673]: https://github.com/qauth-labs/qauth/issues/1673
 [#1811]: https://github.com/qauth-labs/qauth/issues/1811
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848

@@ -54,10 +54,12 @@ name in `If-Match`.
 ### Agent clients and the Authority Tree
 
 The Authority Tree
-([ADR-014](/reference/records/adr/014-agent-authority-tree/)) will ask more of
-an agent client than QAuth does now. It is being built, and
-`AUTHORITY_TREE_ENABLED`, off by default, will turn it on. This command says
-which clients of a realm that is about, while the switch is still off:
+([ADR-014](/reference/records/adr/014-agent-authority-tree/)) asks more of an
+**agent type**: an agent client whose `maxAgentMode` is set, which only an
+operator or an admin can do. It is being built. `AUTHORITY_TREE_ENABLED`, off by
+default, turns on what is there: the rules for how an agent type proves itself
+and what it may use. This command says which clients of a realm the switch would
+stop, while it is still off:
 
 ```bash
 qauth realm check-authority-tree --realm <realm id>
@@ -66,21 +68,38 @@ qauth realm check-authority-tree --realm <realm id>
 It reads `clients.list` and changes nothing
 ([how the CLI connects](/operate/realm-file/#connect-it)). It names by `client_id`:
 
-- the **agent types**: the agent clients whose `maxAgentMode` is set, which only
-  an operator or an admin can do;
+- the **agent types**;
 - the **agent clients without a mode**, those that registered themselves among
-  them;
-- under each client, on a line marked `!`, what turning the switch on would
-  stop. No such rule is in this release yet: each part of the tree that needs
-  one brings it.
+  them, which the switch leaves as they are;
+- under each agent type, on a line marked `!`, what turning the switch on would
+  stop, and what to change:
+
+| Line                     | The agent type                                           | Change                                                                          |
+| ------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `agent-type-auth-method` | authenticates with a secret, or as a public client       | `tokenEndpointAuthMethod` to `private_key_jwt`                                  |
+| `agent-type-key-set`     | has no key set its assertions could be checked with      | set `jwks` or `jwksUri`                                                         |
+| `agent-type-grants`      | holds a grant no tree uses, such as `client_credentials` | remove every grant but `authorization_code`, `refresh_token` and token exchange |
+
+With `--exit-code` it exits 4 while a client has a line marked `!`.
 
 **Leave the switch off until a release says that the tree is built.** Turned on
-now, it protects nothing, and a later release's rules would stop a client
-without the warning that a boot gives while the switch is off.
+now, it holds agent types to these rules and starts no tree, and a later
+release's rules would stop a client without the count that a boot gives while
+the switch is off.
 
-With `--exit-code` it exits 4 while a client has a line marked `!`. While the
-switch is off and there is such a client, each boot of a server that serves the
-token endpoint logs one warning with the number of them.
+While the switch is off and there is such a client, each boot of a server that
+serves the token endpoint logs one warning with the number of them. While it is
+on:
+
+- each such boot names the agent types that break a rule, by realm and
+  `client_id`: the server refuses what breaks it;
+- `clients.create`, `clients.update` and a realm-file import answer `422` for a
+  client that would break one, and name the member. The seed command refuses the
+  entry, writes the rest and exits 1, when `AUTHORITY_TREE_ENABLED` is set in
+  its own environment as in the server's.
+
+[An agent type while the Authority Tree is on](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on)
+says what the agent has to send.
 
 ## Change a client
 

@@ -165,6 +165,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.3, a look at your agent types before you turn `AUTHORITY_TREE_ENABLED`
+  on; the upgrade itself changes nothing while it is off
+  ([Turning the Authority Tree on stops some agent types](#turning-the-authority-tree-on-stops-some-agent-types));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5532,6 +5535,39 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### Turning the Authority Tree on stops some agent types
+
+Nothing changes while `AUTHORITY_TREE_ENABLED` is off, its default. **Turning it
+on stops an agent type that uses a secret or `client_credentials`.** An agent
+type is an agent client whose `max_agent_mode` an operator set; an agent client
+without one is left as it is.
+
+With the switch on, an agent type:
+
+- authenticates by a client assertion with `typ: client-authentication+jwt`, an
+  `iat` and at most 60 seconds between `iat` and `exp`. A secret, no credential
+  and any other assertion are `401 invalid_client`, at the token, revocation,
+  introspection and device authorization endpoints;
+- uses `authorization_code`, `refresh_token` and token exchange alone. Another
+  grant is `400 unauthorized_client`, though its row lists it;
+- gets no ID-JAG: `400 invalid_request`.
+
+Before you turn it on, per realm:
+
+1. Run `qauth realm check-authority-tree --realm <realm id>`. It names each
+   agent type the switch would stop, and what to change.
+2. Give each a key set and `private_key_jwt`, take the other grants away, and
+   have its program sign
+   [the stricter assertion](/integrate/agent-authorization/#an-agent-type-while-the-authority-tree-is-on),
+   which QAuth accepts with the switch off too. A program that has no person
+   behind it cannot be an agent type: remove its `max_agent_mode`, and it keeps
+   `client_credentials` without the `agent:*` scopes.
+3. Run it again with `--exit-code`: it exits 0 once nothing would stop.
+
+Set the same value for the seed command, so that it refuses an entry the server
+would refuse. The tree itself is still being built: leave the switch off until a
+release says that it is there.
 
 ## Upgrading within 1.x
 
