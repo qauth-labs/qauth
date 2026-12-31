@@ -197,7 +197,7 @@
                 "properties": {
                   "type": {
                     "type": "string",
-                    "description": "Who created the account: `user`, an admin; `client`, a service account; `operator_cli`, an operator on the server host, such as a break-glass enrolment; `system`, QAuth itself.",
+                    "description": "`user`: the admin who created the grant. `system`: no account is recorded for it, as for a grant by QAuth itself, by an operator on the server host, such as a break-glass enrolment, or by an account deleted since; the event does not tell these apart. QAuth writes no other value today.",
                     "x-extensible-enum": [
                       "user",
                       "client",
@@ -206,7 +206,7 @@
                     ]
                   },
                   "id": {
-                    "description": "The creator's identifier: an account id, a `client_id`, or the operating-system user for `operator_cli`. Absent for `system`.",
+                    "description": "The account id of that admin. Absent for `system`.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255
@@ -215,7 +215,7 @@
                 "required": [
                   "type"
                 ],
-                "description": "Who created the approver's account. The two-admin rule binds accounts, not people, so the event shows it."
+                "description": "Who made the approver an admin: who created the grant it approves through. The two-admin rule binds accounts, not people, so the event shows it."
               },
               "approvedAt": {
                 "description": "When the approval was given, as an RFC 3339 time in UTC.",

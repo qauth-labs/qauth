@@ -49,19 +49,17 @@ export const adminApprovalSchema = z
     approverCreatedBy: z
       .strictObject({
         type: extensibleEnum(ACTOR_TYPES).describe(
-          'Who created the account: `user`, an admin; `client`, a service account; `operator_cli`, an operator on the server host, such as a break-glass enrolment; `system`, QAuth itself.'
+          '`user`: the admin who created the grant. `system`: no account is recorded for it, as for a grant by QAuth itself, by an operator on the server host, such as a break-glass enrolment, or by an account deleted since; the event does not tell these apart. QAuth writes no other value today.'
         ),
         id: z
           .string()
           .min(1)
           .max(255)
           .optional()
-          .describe(
-            "The creator's identifier: an account id, a `client_id`, or the operating-system user for `operator_cli`. Absent for `system`."
-          ),
+          .describe('The account id of that admin. Absent for `system`.'),
       })
       .describe(
-        "Who created the approver's account. The two-admin rule binds accounts, not people, so the event shows it."
+        'Who made the approver an admin: who created the grant it approves through. The two-admin rule binds accounts, not people, so the event shows it.'
       ),
     approvedAt: z.iso
       .datetime()

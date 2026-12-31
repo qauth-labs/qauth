@@ -5246,7 +5246,7 @@ migration and no setting.
   `client.suspended`, `client.suspension_lifted`, `client.first_party_changed`
   and `client.verified_domain_changed`. It has the form it has in
   `admin.change_applied`: for each approval the approver, the passkey credential,
-  who created the approver's account, and the time.
+  who made the approver an admin, and the time.
 - **It is absent when the change ran on no approval:** a change by the person, by
   a job or by a command on the server host, and an operation that needs none.
   Events stored before the upgrade do not have it either; the admin audit log

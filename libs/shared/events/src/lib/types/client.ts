@@ -344,7 +344,7 @@ export const clientFirstPartyChanged = defineEventType({
       'How many refresh tokens the removal revoked: every token of every family of the client that was not already revoked, expired ones included. `0` when the profile was set or changed.'
     ),
     approvals: operationApprovals(
-      'an operator made the change with a command on the server host'
+      'the change needed none, as switching the DPoP binding of a `native_backend` client on, or when an operator made it with a command on the server host'
     ),
   }),
   security: true,
