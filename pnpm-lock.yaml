@@ -1139,6 +1139,9 @@ importers:
 
   examples:
     dependencies:
+      '@fastify/rate-limit':
+        specifier: 'catalog:'
+        version: 11.3.0
       '@qauth-labs/admin':
         specifier: workspace:*
         version: link:../libs/sdk/admin

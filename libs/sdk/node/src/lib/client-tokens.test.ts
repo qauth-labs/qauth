@@ -428,6 +428,34 @@ describe('verifyLogoutToken', () => {
       (await logoutTokenError(client.verifyLogoutToken('a.b'))).reason
     ).toBe('malformed');
   });
+
+  // QAuth signs a client's logout tokens with the algorithm of its ID tokens.
+  describe('with idTokenSigningAlgorithms set to ML-DSA-87', () => {
+    const pinned = { idTokenSigningAlgorithms: ['ML-DSA-87'] };
+
+    it('accepts a token signed with ML-DSA-87', async () => {
+      const server = await createFakeServer({ signingAlgorithm: 'ML-DSA-87' });
+      const token = await server.logoutToken();
+      expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ML-DSA-87' });
+      expect(
+        await clientFor(server, pinned).verifyLogoutToken(token)
+      ).toMatchObject({ sid: 'session-0001' });
+    });
+
+    it('refuses a token signed with ES384, which it accepts without the setting', async () => {
+      const server = await createFakeServer({ signingAlgorithm: 'ES384' });
+      const token = await server.logoutToken();
+      const error = await logoutTokenError(
+        clientFor(server, pinned).verifyLogoutToken(token)
+      );
+      expect(error.code).toBe('logout_token_invalid');
+      expect(error.reason).toBe('alg');
+
+      expect(await clientFor(server).verifyLogoutToken(token)).toMatchObject({
+        sid: 'session-0001',
+      });
+    });
+  });
 });
 
 describe('DPoP', () => {
