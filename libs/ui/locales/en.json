@@ -12228,8 +12228,8 @@
     "description": "The checkbox of the agent field."
   },
   "admin.clients.agent-mode.none": {
-    "message": "No ceiling",
-    "description": "A choice of the agent mode ceiling: none."
+    "message": "No agent mode",
+    "description": "An empty agent mode: a choice of the agent mode ceiling, its default, and its value in the review of a change. The client gets no agent:* scope; never word it as no limit."
   },
   "admin.clients.agent-mode.readonly": {
     "message": "Read only",
@@ -12820,7 +12820,7 @@
     "description": "The name of a client's field: Agent mode ceiling."
   },
   "admin.clients.summary.agent-mode": {
-    "message": "The most an agent may do for a person. Empty: no ceiling beyond its scopes.",
+    "message": "The most an agent may do for a person. Empty permits no agent:* scope, and does not limit the client's other scopes.",
     "description": "The explanation of a client's field Agent mode ceiling."
   },
   "admin.clients.field.auth-method": {
