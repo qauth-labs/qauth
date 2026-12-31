@@ -1313,7 +1313,8 @@ Its entry in the `db:seed-oauth-clients` manifest:
 ### Outbound calls and the egress allowlist
 
 The outbound calls the server makes for a configuration value or a request (the
-CIMD, client `jwks_uri` and ID-JAG issuer fetches, the SSF push) go through one
+CIMD, client `jwks_uri` and ID-JAG issuer fetches, the status lists of wallet
+credentials, the SSF push) go through one
 SSRF-safe egress client: `https` only, every address of the
 host checked, the connection pinned to the checked addresses, redirects checked
 the same way, time and size capped
@@ -1323,10 +1324,11 @@ deployment allowlist names the host or range **and** the destination was set by
 the operator or a realm admin, for a realm the entry names. A destination that a
 client, an end user or a fetched document supplies (a CIMD `client_id`, a
 client's `jwks_uri`, the `jwks_uri` of an issuer's discovery document) never
-uses the allowlist. The wallet status-list fetch keeps its own URI-prefix
-allowlist for now, and the OpenTelemetry export and a KEK custody adapter
-(`KEK_PROVIDER`) make their own connections: their destinations are
-deployment-wide configuration, outside the egress client by ADR-019's
+uses the allowlist. A status list is fetched only under a prefix you put in
+`OID4VP_STATUS_LIST_URI_ALLOWLIST`, so its host counts as set by the operator: an
+entry can open a private one for a realm. The OpenTelemetry export and a KEK
+custody adapter (`KEK_PROVIDER`) make their own connections: their destinations
+are deployment-wide configuration, outside the egress client by ADR-019's
 amendments of 2026-10-24 and 2026-10-27.
 
 `EGRESS_ALLOWLIST_PATH` names the allowlist, a JSON file the operator writes:
@@ -1415,6 +1417,22 @@ for the resolution model.
 | `OID4VP_STATUS_LIST_MAX_AGE`        | No                | `172800`       | The oldest a status list whose token has no `exp` may be, in seconds since it was issued.                                                                                                |
 | `OID4VP_STATUS_LIST_SIGNERS`        | No                | _(unset)_      | Which status issuer may sign the lists under a URI prefix on another host (a CDN), as JSON. Unset: the signer's certificate must name the list host.                                     |
 | `OID4VP_WALLET_INVOCATION_ENDPOINT` | No                | `openid4vp://` | The wallet deep-link / QR target. Script-capable schemes (`javascript:`, `data:`) are refused at boot.                                                                                   |
+
+**A status list anchor should issue status signing certificates and no TLS
+certificates.** A list is accepted when its signing certificate chains to an
+anchor in `OID4VP_STATUS_LIST_TRUST_ANCHORS` and names the host that serves the
+list, or a signer you named for it in `OID4VP_STATUS_LIST_SIGNERS`. A TLS
+certificate of that host names it too, so with a CA that also issues
+those, whoever runs the web server could sign a list that calls a revoked
+credential valid. QAuth refuses a certificate whose extended key usage names only
+TLS server or client authentication. It cannot tell one that the CA issued
+without the extension, or with another purpose beside these.
+
+`OID4VP_STATUS_LIST_URI_ALLOWLIST` says which lists are fetched, not which
+addresses are reached. When the host of an allowed list resolves to a private
+address, the fetch and the credential are refused, unless
+[the egress allowlist](#outbound-calls-and-the-egress-allowlist) names the host or
+its range for the realm of the sign-in.
 
 ### Post-quantum hybrid signing (ADR-005)
 

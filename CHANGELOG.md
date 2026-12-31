@@ -185,6 +185,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes a credential waits while it runs: read the
   [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-linked-wallet-follows-its-accounts-address).
   Wallet sign-in is experimental, and off by default.
+- **The status list of a wallet credential is fetched through the egress client**
+  ([#1860], ADR-004, ADR-019 Decision 8). It was the one fetch with a connection
+  of its own, so a list on an allowed host that resolves to a private address was
+  fetched, though the docs said that it is refused. Now it is refused, unless the
+  egress allowlist opens the host for the realm, and the metrics and logs name
+  these calls `status_list`. A list signed with a certificate for TLS server or
+  client authentication alone is refused too: a web server's certificate names the
+  list's host as well, and does not make its holder a status issuer. The guides now
+  say that a status list anchor should issue no TLS certificates. Wallet sign-in is
+  experimental, and off by default. **Upgrading:** with it on, a credential whose
+  list is on a private address, or is signed with such a certificate, is refused
+  from now on. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#status-lists-go-through-the-egress-client)
+  says how to check both and how to allow a private host.
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -10898,6 +10912,7 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
+[#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
