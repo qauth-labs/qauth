@@ -802,6 +802,29 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
       expect(response.body).toContain('You are signed out');
       expect(await statusFor(undefined)).toBe('signed_out');
     });
+
+    it('counts a session cookie that is not percent-encoding as no session, and clears it (#1847)', async () => {
+      const jar = new CookieJar();
+      jar.absorb(`${SESSION_COOKIE}=%zz`);
+
+      const response = await endSession(jar, {
+        client_id: CLIENT_ID,
+        post_logout_redirect_uri: RETURN_URI,
+        state: 'nobody-state',
+      });
+
+      expect(response.statusCode, response.body).toBe(303);
+      expect(response.headers['location']).toBe(
+        `${RETURN_URI}?state=nobody-state`
+      );
+      expectSessionCookieCleared(response);
+      expect(await eventsOf(SIGN_OUT_FAILED)).toEqual([
+        expect.objectContaining({
+          data: expect.objectContaining({ reason: 'no_session' }),
+        }),
+      ]);
+      expect(await statusFor(`${SESSION_COOKIE}=%zz`)).toBe('signed_out');
+    });
   });
 
   describe("the realm's ceremony app error page (#1106)", () => {

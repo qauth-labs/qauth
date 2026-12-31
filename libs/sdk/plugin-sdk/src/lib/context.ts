@@ -444,6 +444,46 @@ function originOf(value: unknown): string {
 }
 
 /**
+ * The reason of each issue {@link hostConfigIssue} made, by the issue's
+ * `params`. Kept here and not in the issue, so no other code can write one.
+ */
+const HOST_CONFIG_REASONS = new WeakMap<object, string>();
+
+/**
+ * The Zod issue of a check the server itself adds to a method's
+ * `configSchema`, as it does for an upstream OpenID Connect preset (#1840).
+ * {@link parseAuthMethodConfig} keeps its reason in the
+ * `AuthMethodConfigError`, which goes to the operator's log. The message of
+ * any other issue is the plugin's, may hold a value, and is left out.
+ *
+ * @param reason what is wrong with the config, one sentence; it names
+ *   members, and never holds a value of the config
+ * @experimental
+ */
+export function hostConfigIssue(reason: string): {
+  code: 'custom';
+  message: string;
+  params: Record<string, never>;
+} {
+  const params = Object.freeze({});
+  HOST_CONFIG_REASONS.set(params, reason);
+  return { code: 'custom', message: reason, params };
+}
+
+/** The reason of an issue {@link hostConfigIssue} made, or the schema's code. */
+function reasonOf(issue: {
+  readonly code?: string | undefined;
+  readonly params?: unknown;
+}): string {
+  const { code, params } = issue;
+  const reason =
+    typeof params === 'object' && params !== null
+      ? HOST_CONFIG_REASONS.get(params)
+      : undefined;
+  return reason ?? String(code);
+}
+
+/**
  * A method's config as a context holds it: parsed by its `configSchema`, and
  * a copy of plain data (objects with the plain prototype or none, arrays,
  * primitives). The admin API does not run it: it checks a plugin's config
@@ -452,7 +492,8 @@ function originOf(value: unknown): string {
  *
  * @throws AuthMethodConfigError when the config does not pass the schema, or
  *   its parsed form is not plain data; the error names the failing member's
- *   path, never its value
+ *   path with the schema's code, or with the server's own reason
+ *   ({@link hostConfigIssue}), never its value
  * @experimental
  */
 export function parseAuthMethodConfig<TConfig>(
@@ -465,7 +506,7 @@ export function parseAuthMethodConfig<TConfig>(
     throw new AuthMethodConfigError(
       type,
       parsed.error.issues.map(
-        (issue) => `${issue.path.join('.') || '(root)'}: ${issue.code}`
+        (issue) => `${issue.path.join('.') || '(root)'}: ${reasonOf(issue)}`
       )
     );
   }

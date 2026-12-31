@@ -338,6 +338,30 @@ describe('the grants map (#498)', () => {
     }
   });
 
+  it('lets delivery keep a SET and never read one, and api hand it out and end it (#1659)', () => {
+    expect(privilegesOf('delivery', 'ssf_poll_sets')).toEqual([]);
+    expect(
+      FUNCTION_GRANTS[
+        '"ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint)'
+      ]
+    ).toEqual(['delivery']);
+    expect(COLUMN_GRANTS['ssf_poll_sets']).toEqual({
+      delivery: ['stream_id', 'expires_at'],
+    });
+    expect(privilegesOf('api', 'ssf_poll_sets')).toEqual(['SELECT', 'DELETE']);
+    for (const role of ['web', 'admin', 'signer'] as const) {
+      expect(privilegesOf(role, 'ssf_poll_sets'), role).toEqual([]);
+    }
+    // What a refused or requeued SET changes on its delivery: through 0143 alone.
+    expect(privilegesOf('api', 'event_deliveries')).not.toContain('UPDATE');
+    expect(
+      FUNCTION_GRANTS['"ssf_poll_sets_fail"(uuid, uuid[], text[], bigint)']
+    ).toEqual(['api']);
+    expect(FUNCTION_GRANTS['"ssf_poll_sets_requeue"(uuid, bigint)']).toEqual([
+      'api',
+    ]);
+  });
+
   it('lets admin read pages of events through the functions of 0084 alone, and the retention marks (#539)', () => {
     expect(privilegesOf('admin', 'events')).toEqual(['INSERT']);
     expect(

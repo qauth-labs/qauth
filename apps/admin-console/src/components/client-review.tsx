@@ -1,11 +1,5 @@
 import { Text } from '@qauth-labs/ui';
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 
 import {
   ChangeReview,
@@ -25,9 +19,9 @@ export interface AskedReview {
  * A review a part of the page waits on (#701): the shared add-app wizard's create, and the shared
  * secret and session panels' changes, call the page and wait for what it answers. `ask` shows the
  * change's review, its diff and, for a security operation, the step-up; it settles with the admin
- * API's answer once the change ran, or `null` when the admin leaves the review. The review takes
- * the focus when it opens. A refusal stays in the review, which the admin leaves; `onRefused` hears
- * of it too, so a page can say its client moved on.
+ * API's answer once the change ran, or `null` when the admin leaves the review. A refusal stays in
+ * the review, which the admin leaves; `onRefused` hears of it too, so a page can say its client
+ * moved on.
  */
 export function useAskedReview(
   csrf: string,
@@ -41,10 +35,6 @@ export function useAskedReview(
     readonly review: AskedReview;
     readonly settle: (result: DoneResult | null) => void;
   } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (asked !== null) ref.current?.focus();
-  }, [asked]);
 
   const ask = useCallback(
     (review: AskedReview) =>
@@ -68,21 +58,19 @@ export function useAskedReview(
 
   const element =
     asked === null ? null : (
-      <div ref={ref} tabIndex={-1} className="outline-none">
-        <ChangeReview
-          heading={asked.review.heading}
-          change={asked.review.change}
-          csrf={csrf}
-          onCancel={() => {
-            asked.settle(null);
-            setAsked(null);
-          }}
-          onDone={done}
-          {...(onRefused === undefined ? {} : { onRefused })}
-        >
-          <Text>{asked.review.note}</Text>
-        </ChangeReview>
-      </div>
+      <ChangeReview
+        heading={asked.review.heading}
+        change={asked.review.change}
+        csrf={csrf}
+        onCancel={() => {
+          asked.settle(null);
+          setAsked(null);
+        }}
+        onDone={done}
+        {...(onRefused === undefined ? {} : { onRefused })}
+      >
+        <Text>{asked.review.note}</Text>
+      </ChangeReview>
     );
 
   return { ask, open: asked !== null, element };

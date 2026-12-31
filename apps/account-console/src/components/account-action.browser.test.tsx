@@ -194,6 +194,51 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     });
   });
 
+  const ITS_PAGE = `/security/recovery-codes?resume=${ID}`;
+  const toItsPage = page.getByRole('link', {
+    name: en.t('account.action.renewing-link'),
+  });
+
+  it('goes to the page that shows the answer of a change, and asks nothing on another (#1838)', async () => {
+    window.history.replaceState(null, '', `/?resume=${ID}`);
+    const post = vi.fn<ActionPost>(async () => ({
+      kind: 'openPage',
+      url: ITS_PAGE,
+    }));
+    const navigate = vi.fn();
+    const { container } = await render(
+      inEnglish(<ResumedAction csrf={CSRF} post={post} navigate={navigate} />)
+    );
+    await expect.poll(() => navigate.mock.calls).toEqual([[ITS_PAGE]]);
+    await expect.element(toItsPage).toHaveAttribute('href', ITS_PAGE);
+    expect(container.textContent).toContain(en.t('account.action.open-page'));
+    expect(container.querySelector('[data-confirm-action]')).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing on the page of a change that could not load, and links to it again (#1838)', async () => {
+    window.history.replaceState(null, '', ITS_PAGE);
+    const post = vi.fn<ActionPost>(async () => ({
+      kind: 'confirm',
+      id: ID,
+      name: 'recoveryCodes.regenerate',
+      page: ITS_PAGE,
+    }));
+    const navigate = vi.fn();
+    const { container } = await render(
+      inEnglish(
+        <ResumedAction csrf={CSRF} post={post} navigate={navigate}>
+          <p>The page could not load.</p>
+        </ResumedAction>
+      )
+    );
+    await expect.element(toItsPage).toHaveAttribute('href', ITS_PAGE);
+    expect(container.querySelector('[data-confirm-action]')).toBeNull();
+    // The person goes on themselves: a page that keeps failing is not opened again and again.
+    expect(navigate).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it('does nothing on a page that came back with no action to resume', async () => {
     window.history.replaceState(null, '', '/security');
     const post = vi.fn<ActionPost>();

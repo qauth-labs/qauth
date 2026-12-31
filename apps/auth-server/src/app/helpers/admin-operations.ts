@@ -80,7 +80,7 @@ import {
   SECURITY_EFFECTS,
   type SecurityEffect,
 } from '@qauth-labs/shared-validation';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { ADMINISTRATION_OPERATION_DEFINITIONS } from '../admin/administration/operations';
 import { approvalOperationDefinitions } from '../admin/approvals/operations';
@@ -215,6 +215,11 @@ export interface RenderedOperation {
   readonly fields?: readonly RenderedField[];
 }
 
+/** The transaction of an admin call, as the pipeline opens it. */
+export type OperationTransaction = Parameters<
+  Parameters<FastifyInstance['db']['transaction']>[0]
+>[0];
+
 /** A definition, as {@link defineOperation} takes it. */
 export interface AdminOperationDefinition<State = unknown> {
   /** The published operation id, also the route's `operationId`. */
@@ -287,6 +292,28 @@ export interface AdminOperationDefinition<State = unknown> {
    */
   stateVersion?(state: State): string;
   /**
+   * The version of the resource as its own read answers it, the opaque value
+   * of that read's `ETag`, for an operation whose state is not the resource
+   * itself: `users.delete` binds its approval to a narrower, masked state
+   * than the account `users.get` answers (#1835). `If-Match` may then name
+   * this version as well as `stateVersion`. `null` when there is no such
+   * resource: it has no `ETag`, so a request that names one is refused. MUST
+   * be `null` as well for a caller that may not read the resource: the answer
+   * would otherwise tell it whether a guess of what the version is taken of
+   * is right. Requires `loadState`.
+   *
+   * The pipeline reads it only for a request whose `If-Match` the state's
+   * version does not answer, and puts it on the classification
+   * (`entityVersion`) when it let the request through. The handler MUST then
+   * compare it again under its lock, and answer 412 when it moved. It gives a
+   * version and nothing else: what the version is taken of never enters the
+   * state, which the approval binds and `render` reads.
+   */
+  readonly loadEntityVersion?: (
+    request: FastifyRequest,
+    input: ClassifyInput
+  ) => Promise<string | null>;
+  /**
    * What an approver is shown of one request (#512), once, when the approval
    * is filed: pure and synchronous. It reads the filed request and, with
    * `loadState`, the state read at filing (`RenderInput.state`), whose
@@ -326,6 +353,19 @@ export interface AdminOperationDefinition<State = unknown> {
    * the reserved table names the ids that must be.
    */
   readonly selfProtecting?: true;
+  /**
+   * Takes a lock of the operation in its transaction, before the pipeline
+   * consumes its approval there (#1836). An approval's row is itself a lock:
+   * an operation that waits for another lock while it holds that row deadlocks
+   * with one that holds the other lock and needs the row, as the deletion of
+   * the approval's realm does. It only takes the lock: it reads nothing and
+   * refuses nothing, as the approval is not used yet. Only a security
+   * operation has one; every other takes its locks in its handler.
+   */
+  readonly lockFirst?: (
+    request: FastifyRequest,
+    transaction: OperationTransaction
+  ) => Promise<void>;
 }
 
 /** A registered operation: a definition that {@link defineOperation} accepted, frozen. */
@@ -343,9 +383,11 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set([
   'classify',
   'loadState',
   'stateVersion',
+  'loadEntityVersion',
   'render',
   'secretMembers',
   'selfProtecting',
+  'lockFirst',
 ]);
 
 /** A definition refused by {@link defineOperation} or {@link createOperationRegistry}. */
@@ -426,9 +468,11 @@ function assertOperation(operation: AdminOperationDefinition): void {
     loadState,
     // oxlint-disable-next-line typescript/unbound-method -- as above
     stateVersion,
+    loadEntityVersion,
     render,
     secretMembers,
     selfProtecting,
+    lockFirst,
   } = operation;
   if (typeof id !== 'string' || !OPERATION_ID_PATTERN.test(id)) {
     throw new OperationDefinitionError(
@@ -528,6 +572,19 @@ function assertOperation(operation: AdminOperationDefinition): void {
       `${where}: stateVersion is read only with loadState`
     );
   }
+  if (
+    loadEntityVersion !== undefined &&
+    typeof loadEntityVersion !== 'function'
+  ) {
+    throw new OperationDefinitionError(
+      `${where}: loadEntityVersion is a function`
+    );
+  }
+  if (loadEntityVersion !== undefined && loadState === undefined) {
+    throw new OperationDefinitionError(
+      `${where}: loadEntityVersion is a second version If-Match may name, and an operation without loadState reads no If-Match`
+    );
+  }
   if (render !== undefined && typeof render !== 'function') {
     throw new OperationDefinitionError(`${where}: render is a function`);
   }
@@ -576,6 +633,15 @@ function assertOperation(operation: AdminOperationDefinition): void {
   if (selfProtecting === true && operation.class !== 'security') {
     throw new OperationDefinitionError(
       `${where}: only a security operation is self-protecting; it is the two-admin rule's own guard`
+    );
+  }
+  if (lockFirst !== undefined && typeof lockFirst !== 'function') {
+    throw new OperationDefinitionError(`${where}: lockFirst is a function`);
+  }
+  // Only a security operation consumes an approval, which the lock precedes.
+  if (lockFirst !== undefined && operation.class !== 'security') {
+    throw new OperationDefinitionError(
+      `${where}: only a security operation has lockFirst; every other takes its locks in its handler`
     );
   }
   // A request whose classification fails closed gets the declaration, which
@@ -960,6 +1026,13 @@ export interface OperationClassification extends Classification {
    */
   readonly stateVersion: string | null;
   /**
+   * The version of the resource itself (`loadEntityVersion`), when the
+   * request's `If-Match` named it and not `stateVersion`; `null` for every
+   * other request. The handler's write must be conditional on it too: it
+   * compares it again under its lock. An approval never binds it.
+   */
+  readonly entityVersion: string | null;
+  /**
    * The SHA-256 digest, base64url, of a binary body (a Buffer, typed array,
    * DataView or ArrayBuffer), or `null` for any other body. A binary body
    * cannot be frozen, so a stage that approves or applies it binds to this
@@ -1109,7 +1182,10 @@ function classificationOf(
   operation: AdminOperation,
   classification: Classification,
   failedClosed: FailClosedReason | null,
-  bound: Pick<OperationClassification, 'stateVersion' | 'bodyDigest'>
+  bound: Pick<
+    OperationClassification,
+    'stateVersion' | 'entityVersion' | 'bodyDigest'
+  >
 ): OperationClassification {
   return Object.freeze({
     operationId: operation.id,
@@ -1118,6 +1194,7 @@ function classificationOf(
     permissions: Object.freeze([...classification.permissions]),
     failedClosed,
     stateVersion: bound.stateVersion,
+    entityVersion: bound.entityVersion,
     bodyDigest: bound.bodyDigest,
   });
 }
@@ -1167,6 +1244,30 @@ export function operationStateVersion(
 }
 
 /**
+ * The version of the resource `operation` acts on, as its
+ * `loadEntityVersion` gives it for a request; `null` for an operation that
+ * names none, and for a resource that does not exist.
+ *
+ * @throws {Error} when `loadEntityVersion` gives anything but `null` or an
+ *   entity-tag's opaque value: the request then fails and runs nothing
+ */
+export async function operationEntityVersion(
+  operation: AdminOperation,
+  request: FastifyRequest,
+  input: ClassifyInput
+): Promise<string | null> {
+  if (operation.loadEntityVersion === undefined) return null;
+  const version: unknown = await operation.loadEntityVersion(request, input);
+  if (version === null) return null;
+  if (typeof version !== 'string' || !STATE_VERSION_PATTERN.test(version)) {
+    throw new Error(
+      `The admin operation ${operation.id} gave an entity version that is not an entity-tag's opaque value`
+    );
+  }
+  return version;
+}
+
+/**
  * Whether an `If-Match` field lets a request act on the state of version
  * `stateVersion`; shared with the account and developer APIs (#524).
  */
@@ -1176,7 +1277,9 @@ export { ifMatchAllows } from '../api-conventions/conditional-requests';
  * What one request of `operation` needs.
  *
  * `stateVersion` is the version of `currentState` ({@link operationStateVersion})
- * and the classification carries it, with the digest of a binary body.
+ * and the classification carries it, with the digest of a binary body and,
+ * for a request whose `If-Match` named the resource's own version, that
+ * version (`entityVersion`, {@link operationEntityVersion}).
  *
  * An operation without `classify` needs its declaration. Otherwise `classify`
  * runs on frozen deep copies of the request and of `currentState`, and its
@@ -1190,9 +1293,14 @@ export function classifyRequest(
   operation: AdminOperation,
   request: ClassifyInput,
   currentState?: unknown,
-  stateVersion: string | null = null
+  stateVersion: string | null = null,
+  entityVersion: string | null = null
 ): OperationClassification {
-  const bound = { stateVersion, bodyDigest: bodyDigestOf(request.body) };
+  const bound = {
+    stateVersion,
+    entityVersion,
+    bodyDigest: bodyDigestOf(request.body),
+  };
   if (operation.classify === undefined) {
     return classificationOf(operation, operation, null, bound);
   }

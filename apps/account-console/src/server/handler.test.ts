@@ -1,18 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createTestApp, NONCE, TRACE_ID } from '../testing/render';
+import { createSignedInApp, TEST_ISSUER } from '../testing/signed-in';
+import { resumePath } from './account-actions';
+import { createConsoleAuth } from './console-auth';
 import {
   createConsoleHandler,
   MAX_REQUEST_BODY_BYTES,
   reachesServerFunctions,
+  returnPathOf,
 } from './handler';
 import { contentSecurityPolicy, newNonce, securityHeaders } from './headers';
+import {
+  MIN_SESSION_SECRET_LENGTH,
+  type RawConsoleSettings,
+  readConsoleSettings,
+} from './settings';
 
 const SECURITY_HEADERS = [
   'content-security-policy',
   'cross-origin-opener-policy',
   'referrer-policy',
   'x-content-type-options',
+  'x-frame-options',
 ];
 
 /** Every answer the handler can give, one request each. */
@@ -73,6 +83,7 @@ describe('the security headers', () => {
       'cross-origin-opener-policy': 'same-origin',
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
     });
   });
 
@@ -140,6 +151,173 @@ describe('the security headers', () => {
       for (const name of SECURITY_HEADERS) {
         expect(response.headers.get(name)).toBe(securityHeaders(NONCE)[name]);
       }
+    }
+  });
+});
+
+describe('Strict-Transport-Security (#1855)', () => {
+  const CLIENT_KEY = { kty: 'EC', crv: 'P-256', d: 'd', alg: 'ES256' };
+  const ORIGIN = 'https://account.example';
+
+  /** The header on each kind of answer of a console deployed with `changes`. */
+  async function sent(
+    changes: Partial<RawConsoleSettings> = {}
+  ): Promise<Record<string, string | null>> {
+    const settings = readConsoleSettings(
+      {
+        sessionSecret: 's'.repeat(MIN_SESSION_SECRET_LENGTH),
+        issuer: 'https://id.example',
+        clientId: undefined,
+        clientKeyFile: '/run/secrets/client-key.json',
+        publicUrl: ORIGIN,
+        hstsEnabled: undefined,
+        hstsMaxAge: undefined,
+        ...changes,
+      },
+      () => JSON.stringify(CLIENT_KEY)
+    );
+    if (settings === undefined) throw new Error('sign-in is not set up');
+    const log = () => undefined;
+    const handler = createConsoleHandler({
+      assets: () => new Response('body{}'),
+      render: (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/broken') throw new Error('no page');
+        return pathname === '/'
+          ? Response.redirect(`${ORIGIN}/signed-out`, 307)
+          : new Response('<p>page</p>');
+      },
+      auth: createConsoleAuth({ settings, log }),
+      log,
+    });
+    const requests: ReadonlyArray<[string, number, string, RequestInit?]> = [
+      ['a page', 200, '/signed-out'],
+      ['a redirect', 307, '/'],
+      ['a refusal', 405, '/signed-out', { method: 'POST' }],
+      ['a missing page', 404, '/_serverFn/abc'],
+      ['a failure', 500, '/broken'],
+      ['a static file', 200, '/assets/app-abcdefgh.css'],
+    ];
+    const headers: Record<string, string | null> = {};
+    for (const [what, status, path, init] of requests) {
+      const response = await handler(new Request(`${ORIGIN}${path}`, init));
+      expect(response.status, what).toBe(status);
+      headers[what] = response.headers.get('strict-transport-security');
+    }
+    return headers;
+  }
+
+  const onEvery = (value: string | null) => ({
+    'a page': value,
+    'a redirect': value,
+    'a refusal': value,
+    'a missing page': value,
+    'a failure': value,
+    'a static file': value,
+  });
+
+  it('is on every answer when the public URL is https, for its own host alone', async () => {
+    expect(await sent()).toEqual(onEvery('max-age=31536000'));
+    expect(await sent({ hstsMaxAge: '300' })).toEqual(onEvery('max-age=300'));
+    // Browsers then forget the rule.
+    expect(await sent({ hstsMaxAge: '0' })).toEqual(onEvery('max-age=0'));
+  });
+
+  it.each(['http://localhost', 'http://127.0.0.1', 'https://localhost'])(
+    'is on no answer when the public URL is %s',
+    async (publicUrl) => {
+      expect(await sent({ publicUrl })).toEqual(onEvery(null));
+    }
+  );
+
+  it('is on no answer when the operator turns it off', async () => {
+    expect(await sent({ hstsEnabled: 'false' })).toEqual(onEvery(null));
+  });
+
+  it('is on no answer when the console has no public URL yet', async () => {
+    const response = await createTestApp().fetch('/signed-out');
+    expect(response.headers.has('strict-transport-security')).toBe(false);
+  });
+});
+
+describe('the address a new sign-in comes back to', () => {
+  /** A query past the limit of an address. */
+  const LONG = 'x'.repeat(600);
+
+  it('is the posted address, with its query, when it is a path of the console', () => {
+    for (const address of [
+      '/',
+      '/security/recovery-codes',
+      '/security?tab=password&note=%C3%A9',
+    ]) {
+      expect(returnPathOf(address)).toBe(address);
+    }
+  });
+
+  it('is the path alone when the query is too long, or has a character no address has', () => {
+    for (const query of [
+      `?q=${LONG}`,
+      `#${LONG}`,
+      '?q=é',
+      '?q=a b',
+      '?q=\n',
+      '?q=\u0000',
+      '?q=\\',
+      `?q=//host/${LONG}`,
+      '?q=1?é#é',
+    ]) {
+      expect(returnPathOf(`/security/recovery-codes${query}`), query).toBe(
+        '/security/recovery-codes'
+      );
+    }
+  });
+
+  it('is the overview for a value that is no path of the console', () => {
+    for (const value of [
+      '//host',
+      '//host/security/recovery-codes',
+      `//host?q=${LONG}`,
+      'https://host/security/recovery-codes',
+      `https://host/security/recovery-codes?q=${LONG}`,
+      '/\\host',
+      `/\\host?q=${LONG}`,
+      '/security\\recovery-codes',
+      '/security\\recovery-codes?q=é',
+      '/\t/host',
+      '/\n/host?q=é',
+      '/sécurité',
+      `/${LONG}`,
+      `/${LONG}?q=1`,
+      'security/recovery-codes',
+      '?q=é',
+      '',
+      undefined,
+      null,
+      42,
+      ['/security'],
+    ]) {
+      expect(returnPathOf(value), String(value)).toBe('/');
+    }
+  });
+
+  it('passes the check of the sign-in that starts with it, with the kept action named', async () => {
+    const { browser } = await createSignedInApp();
+    // As long as an address may be, of what grows most when it is percent-encoded again.
+    for (const address of [
+      `/${'"'.repeat(511)}`,
+      `/?${'"'.repeat(510)}`,
+      `/?${'"&'.repeat(255)}`,
+      `/?${'%FF'.repeat(170)}`,
+    ]) {
+      const returnTo = returnPathOf(address);
+      expect(returnTo).toBe(address);
+      const back = resumePath(returnTo, 'A'.repeat(22));
+      const start = await browser.fetch(
+        `/auth/login?returnTo=${encodeURIComponent(back)}`
+      );
+      expect(start.headers.get('location'), address).toMatch(
+        new RegExp(`^${TEST_ISSUER}/`)
+      );
     }
   });
 });

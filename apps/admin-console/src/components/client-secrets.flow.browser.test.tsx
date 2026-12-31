@@ -88,6 +88,7 @@ const steps = {
     addUnread: async () => {
       await shared.noReview();
       await says(en.t('admin.clients.create.unread'));
+      await expect.element(page.getByRole('alert')).toHaveFocus();
       await expect
         .element(page.getByRole('alertdialog'))
         .not.toBeInTheDocument();

@@ -4087,6 +4087,10 @@
     "message": "That sign-in was already reported.",
     "description": "What the security log page says when the person reported a sign-in that was reported before, on another page or browser."
   },
+  "account.action.open-page": {
+    "message": "Nothing has changed yet. You finish this change on its own page.",
+    "description": "What a page says when the person comes back from signing in again to a page that cannot show the result of the change that is waiting, such as new recovery codes. The browser goes to the page that can at once. The link to continue by hand follows."
+  },
   "account.action.setting-up-passkey": {
     "message": "Taking you to sign in again and create your passkey…",
     "description": "What the passkeys page says while it sends the person to the account's sign-in page, which signs them in again and then asks their browser, phone or security key to create a passkey. The link to continue by hand follows."
@@ -7192,8 +7196,8 @@
     "description": "The heading of the review of a realm's deletion."
   },
   "admin.realms.delete.conflict": {
-    "message": "The realm was not deleted. A live realm is not deleted while its sandbox exists, and the last realm beside the operator realm is never deleted.",
-    "description": "Shown on a realm's page when the admin API refused its deletion because of the deployment's other realms."
+    "message": "The realm was not deleted. A live realm is not deleted while its sandbox exists, the last realm beside the operator realm is never deleted, and the default realm is not deleted while the server is set up to create it at start (DEFAULT_REALM_NAME).",
+    "description": "Shown on a realm's page when the admin API refused its deletion because of the deployment's other realms or of its settings. DEFAULT_REALM_NAME is the name of a setting: keep it as it is."
   },
   "admin.realms.done.created": {
     "message": "The realm was created. Point the DNS of its issuer host at this deployment and serve TLS for it, then add its first admin, account or client.",
@@ -8110,6 +8114,10 @@
   "admin.service-accounts.issuers.remove-review": {
     "message": "Review: remove a workload issuer",
     "description": "The heading of the diff of removing a workload issuer."
+  },
+  "admin.service-accounts.issuers.moved": {
+    "message": "Another admin changed the workload issuers since this page loaded. Reload the page to see them, then make your change again.",
+    "description": "Shown instead of the review of an added or a removed workload issuer when the stored list is not the one the page shows."
   },
   "admin.service-accounts.issuers.saved": {
     "message": "Workload issuers saved.",

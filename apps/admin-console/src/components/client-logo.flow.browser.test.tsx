@@ -239,6 +239,8 @@ const steps = {
     removed: async () => {
       await row();
       await says(en.t('admin.brand.logo.removed'));
+      // Its button is gone: the focus is on the field that takes the next logo.
+      await expect.element(field).toHaveFocus();
       await saysNot(en.t('admin.brand.logo.saving'));
     },
   },

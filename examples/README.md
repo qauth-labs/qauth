@@ -38,7 +38,7 @@ repository's root.
    client's secret once: keep the one of `examples-bff`.
 
    ```sh
-   docker compose cp examples/stack/clients.json auth-server:/tmp/examples-clients.json
+   docker compose exec -T auth-server sh -c 'cat > /tmp/examples-clients.json' < examples/stack/clients.json
    docker compose exec auth-server node seed-oauth-clients.js --manifest=/tmp/examples-clients.json
    ```
 
@@ -74,7 +74,7 @@ repository's root.
 
    ```sh
    pnpm --dir examples admin-ci:make-key ci
-   docker compose cp examples/ci.jwks.json auth-server:/tmp/ci.jwks.json
+   docker compose exec -T auth-server sh -c 'cat > /tmp/ci.jwks.json' < examples/ci.jwks.json
    docker compose exec auth-server node service-accounts.js create \
      --name examples-ci --client-id examples-ci --jwks /tmp/ci.jwks.json --grant viewer@master
    docker compose exec postgres psql -U qauth -d qauth -tAc "SELECT id FROM realms WHERE name = 'master'"

@@ -61,7 +61,8 @@ scope:
       (flows/admin/settings-change, flows/admin/console-step-up, flows/core/approval); here they are the answers the
       page reads'
     - "the admin API's own checks of an import (#707): the permission each change needs, the format and the sections of
-      a realm file (an unknown section is named), the digest of the plan and the If-Match"
+      a realm file (an unknown section is named), the limits of the single operations it is held to (#1851: the
+      values of a client, the key a resource's algorithm needs), the digest of the plan and the If-Match"
     - 'the realm picker, which opens the same screen for the realm picked; and a request for the file made again for
       another realm'
     - "a file the admin picks again, or the prune box turned over, after the plan's Apply was pressed: the page offers
@@ -302,7 +303,7 @@ states:
       REQUEST_FILE:
         target: downloading
         say: "the browser asks for /realm-file/download: from the console's own pages, typed, or from another site"
-        source: apps/admin-console/src/server/handler.ts:477
+        source: apps/admin-console/src/server/handler.ts:482
 
   # The Export screen and the file.
 

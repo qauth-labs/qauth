@@ -2,7 +2,7 @@ import { Button, Card, Heading, KeyValueList, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -100,10 +100,6 @@ function GroupsScreen({
   const { t } = useTranslator();
   const groupFields = useGroupFields();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (editing?.kind === 'review') reviewRef.current?.focus();
-  }, [editing?.kind]);
 
   const done = useCallback(
     (result: DoneResult) => {
@@ -148,23 +144,19 @@ function GroupsScreen({
         <ChangeOutcome>{t('admin.groups.done.deleted')}</ChangeOutcome>
       ) : null}
       {editing?.kind === 'review' ? (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={t('admin.groups.create.review')}
-            change={editing.change}
-            csrf={view.csrf}
-            onCancel={() =>
-              setEditing({ kind: 'create', draft: editing.draft })
-            }
-            onDone={done}
-          >
-            <Text>
-              {editing.draft.isDefault
-                ? t('admin.groups.create.default-effect')
-                : t('admin.groups.create.effect')}
-            </Text>
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={t('admin.groups.create.review')}
+          change={editing.change}
+          csrf={view.csrf}
+          onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
+          onDone={done}
+        >
+          <Text>
+            {editing.draft.isDefault
+              ? t('admin.groups.create.default-effect')
+              : t('admin.groups.create.effect')}
+          </Text>
+        </ChangeReview>
       ) : null}
       {editing?.kind === 'create' ? (
         <GroupForm

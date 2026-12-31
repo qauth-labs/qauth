@@ -882,6 +882,18 @@ describe('checkAuthMethod, the contract test kit', () => {
         'config 0 does not pass the JSON Schema of configSchema at clientId: invalid_type'
       );
     });
+
+    // #1840: the admin API refuses it, though a plain Zod object ignores it.
+    it('checks that the schema names every member of the scenario config', async () => {
+      expect(
+        await kitProblems(createSampleAuthMethod(), {
+          ...sampleScenario(),
+          config: { ...SAMPLE_CONFIG, clientIdd: 'a' },
+        })
+      ).toContain(
+        'config 0 does not pass the JSON Schema of configSchema at (root): unrecognized_keys'
+      );
+    });
   });
 
   it('answers the provider through the scenario, without the realm the host adds', async () => {

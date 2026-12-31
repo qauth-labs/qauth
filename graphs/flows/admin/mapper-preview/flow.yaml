@@ -131,12 +131,12 @@ states:
       never a token, and changes nothing. The mapper to preview, or, when there is none, how to get one; Find an
       account, by name or address, with Find accounts; and Preview the claims, disabled until a mapper and an account
       are chosen.
-    source: apps/admin-console/src/components/mappers.tsx:1576
+    source: apps/admin-console/src/components/mappers.tsx:1577
     on:
       FIND:
         target: searching
         say: 'the admin presses Find accounts'
-        source: apps/admin-console/src/components/mappers.tsx:1601
+        source: apps/admin-console/src/components/mappers.tsx:1602
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -156,44 +156,44 @@ states:
           target: accountsShown
           effect: [listOne]
           say: 'the search finds one account: it is listed, and picked'
-          source: apps/admin-console/src/components/mappers.tsx:1535
+          source: apps/admin-console/src/components/mappers.tsx:1536
         - guard: someFound
           target: accountsShown
           effect: [listSome]
           say: 'the search finds more than one account: they are listed, none picked'
-          source: apps/admin-console/src/components/mappers.tsx:1534
+          source: apps/admin-console/src/components/mappers.tsx:1535
         - target: noAccount
           effect: [listNone]
           say: 'the search finds no account'
-          source: apps/admin-console/src/components/mappers.tsx:1625
+          source: apps/admin-console/src/components/mappers.tsx:1626
       PICK:
         target: searching
         guard: accountsListed
         effect: [pick]
         say: 'the admin picks an account of the last search while this one runs'
-        source: apps/admin-console/src/components/mappers.tsx:1638
+        source: apps/admin-console/src/components/mappers.tsx:1639
       FAIL.refused:
         target: previewFailed
         say: "the admin API refuses the search: the admin's role does not let them read the accounts"
-        source: apps/admin-console/src/components/mappers.tsx:1538
+        source: apps/admin-console/src/components/mappers.tsx:1539
       FAIL.session:
         target: signedOut
         say: 'the session ended'
-        source: apps/admin-console/src/components/mappers.tsx:1506
+        source: apps/admin-console/src/components/mappers.tsx:1507
       FAIL.failed:
         target: previewFailed
         say: 'the admin API or the console fails, or the console stops answering'
-        source: apps/admin-console/src/components/mappers.tsx:1541
+        source: apps/admin-console/src/components/mappers.tsx:1542
 
   noAccount:
     title: Say no account matches
     description: 'Under the search, that no account of the realm matches. No account is picked.'
-    source: apps/admin-console/src/components/mappers.tsx:1626
+    source: apps/admin-console/src/components/mappers.tsx:1627
     on:
       FIND:
         target: searching
         say: 'the admin presses Find accounts again'
-        source: apps/admin-console/src/components/mappers.tsx:1601
+        source: apps/admin-console/src/components/mappers.tsx:1602
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -202,23 +202,23 @@ states:
     title: List the accounts found
     description: >-
       Under Account, a choice of each account found, by its name and address, or its id, a disabled one said so.
-    source: apps/admin-console/src/components/mappers.tsx:1628
+    source: apps/admin-console/src/components/mappers.tsx:1629
     on:
       PICK:
         target: accountsShown
         effect: [pick]
         say: 'the admin picks an account'
-        source: apps/admin-console/src/components/mappers.tsx:1638
+        source: apps/admin-console/src/components/mappers.tsx:1639
       FIND:
         target: searching
         say: 'the admin presses Find accounts again'
-        source: apps/admin-console/src/components/mappers.tsx:1601
+        source: apps/admin-console/src/components/mappers.tsx:1602
       RUN:
         target: dryRunning
         guard: canRun
         effect: [clearClaims]
         say: 'the admin presses Preview the claims'
-        source: apps/admin-console/src/components/mappers.tsx:1660
+        source: apps/admin-console/src/components/mappers.tsx:1661
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -237,26 +237,26 @@ states:
         target: claimsShown
         effect: [showClaims]
         say: 'the admin API answers what the mapper adds'
-        source: apps/admin-console/src/components/mappers.tsx:1564
+        source: apps/admin-console/src/components/mappers.tsx:1565
       PICK:
         target: dryRunning
         effect: [pick]
         say: 'the admin picks another account: the run under way is for the account picked before'
-        source: apps/admin-console/src/components/mappers.tsx:1638
+        source: apps/admin-console/src/components/mappers.tsx:1639
       FAIL.refused:
         target: previewFailed
         say: >-
           the admin API refuses the run: the admin's role does not let them read the account, the realm no longer
           holds it, or it refuses the mapper, with the members at fault
-        source: apps/admin-console/src/components/mappers.tsx:1566
+        source: apps/admin-console/src/components/mappers.tsx:1567
       FAIL.session:
         target: signedOut
         say: 'the session ended'
-        source: apps/admin-console/src/components/mappers.tsx:1506
+        source: apps/admin-console/src/components/mappers.tsx:1507
       FAIL.failed:
         target: previewFailed
         say: 'the admin API or the console fails, or the console stops answering'
-        source: apps/admin-console/src/components/mappers.tsx:1568
+        source: apps/admin-console/src/components/mappers.tsx:1569
 
   claimsShown:
     title: Show what the mapper adds for the account
@@ -265,23 +265,23 @@ states:
       gets each only where the server and the mappers before it set nothing; then, for the access token, the ID token
       and userinfo, the claims it adds as JSON, or that it adds nothing; and the audience it adds to the access token,
       or that it adds none.
-    source: apps/admin-console/src/components/mappers.tsx:1680
+    source: apps/admin-console/src/components/mappers.tsx:1681
     on:
       RUN:
         target: dryRunning
         guard: canRun
         effect: [clearClaims]
         say: 'the admin presses Preview the claims again, for the mapper and the account chosen now'
-        source: apps/admin-console/src/components/mappers.tsx:1660
+        source: apps/admin-console/src/components/mappers.tsx:1661
       PICK:
         target: claimsShown
         effect: [pick]
         say: 'the admin picks another account: the claims shown stay until the next run'
-        source: apps/admin-console/src/components/mappers.tsx:1638
+        source: apps/admin-console/src/components/mappers.tsx:1639
       FIND:
         target: searching
         say: 'the admin presses Find accounts again'
-        source: apps/admin-console/src/components/mappers.tsx:1601
+        source: apps/admin-console/src/components/mappers.tsx:1602
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -291,24 +291,24 @@ states:
     description: >-
       An error alert: the admin's role does not let them preview a mapper, as it reads the account; the realm no longer
       holds the account; the admin API refused the mapper, with why; or the preview failed, to be tried again.
-    source: apps/admin-console/src/components/mappers.tsx:1665
+    source: apps/admin-console/src/components/mappers.tsx:1666
     on:
       FIND:
         target: searching
         say: 'the admin presses Find accounts again'
-        source: apps/admin-console/src/components/mappers.tsx:1601
+        source: apps/admin-console/src/components/mappers.tsx:1602
       PICK:
         target: previewFailed
         guard: accountsListed
         effect: [pick]
         say: 'the admin picks an account of the list the last search found'
-        source: apps/admin-console/src/components/mappers.tsx:1638
+        source: apps/admin-console/src/components/mappers.tsx:1639
       RUN:
         target: dryRunning
         guard: canRun
         effect: [clearClaims]
         say: 'the admin presses Preview the claims again'
-        source: apps/admin-console/src/components/mappers.tsx:1660
+        source: apps/admin-console/src/components/mappers.tsx:1661
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab'
@@ -317,7 +317,7 @@ states:
     type: final
     title: Send the browser to the signed-out page
     description: "The session ended: the page goes to the console's signed-out page (flows/admin/console-sign-in)."
-    source: apps/admin-console/src/components/mappers.tsx:1507
+    source: apps/admin-console/src/components/mappers.tsx:1508
     response:
       body:
         {
@@ -334,4 +334,4 @@ assertions:
   - id: runs-only-with-a-mapper-and-an-account
     never: "state == 'dryRunning' and (mapper == 'none' or not picked)"
     say: 'The dry run is asked only for a chosen mapper and a picked account'
-    source: apps/admin-console/src/components/mappers.tsx:1549
+    source: apps/admin-console/src/components/mappers.tsx:1550

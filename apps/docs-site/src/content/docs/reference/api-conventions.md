@@ -188,7 +188,9 @@ Every admin route runs behind the same stages, in this order
    holds `account-closer` on the realm runs with no approval, where the realm needs one for it
    ([Unattended account deletion](/reference/security-operations/#unattended-account-deletion)).
 8. The handler, inside one database transaction. The transaction first consumes the approval
-   stage 7 checked; a call that finds it used meanwhile answers 403 `approval_required`. The
+   stage 7 checked; a call that finds it used meanwhile answers 403 `approval_required`. An
+   operation that names a lock of its own (`lockFirst`) takes it before that, so it never waits for
+   the lock while it holds the approval. The
    handler answers by returning its body: a handler
    that sends or hijacks the reply itself fails, so no answer leaves before its change commits.
    The body is serialized inside the transaction, so one its response schema refuses fails the
@@ -809,6 +811,12 @@ gets `428`, not the `400` of a failed schema. The handler's write must be condit
 matches the stored version, `412` when none does), or load, classify and write in one transaction
 under `SELECT … FOR UPDATE`: otherwise a change made between the classification and the write runs
 under a classification of other state.
+
+An operation whose state is narrower than the resource its read answers may also give the version
+in that read's `ETag` (`loadEntityVersion`), as `users.verify` and `users.delete` do. `If-Match` may
+then name either version. A request that named the `ETag` carries it as
+`classification.entityVersion`, and the handler's write must be conditional on it too. The approval
+binds `stateVersion` alone.
 
 A route declares all of it in its schema, and `@fastify/swagger` copies it onto the operation. On
 the admin API the operation is defined once in the registry, and the route names it in its config

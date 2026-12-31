@@ -20,6 +20,7 @@ import {
   VIEW,
   walkPages,
 } from '../../testing/page-walk';
+import { pressOn } from '../../testing/review-focus';
 import { Route as RealmRoute } from './realms_.$realmId';
 
 /**
@@ -139,7 +140,7 @@ describe('admin.realm-lifecycle, on the page', () => {
       },
       ADD_HOST: () => {
         asked = 'realms.hosts.add';
-        return userEvent.click(button(REVIEW).first());
+        return pressOn(button(REVIEW).first());
       },
       REMOVE_HOST: () => {
         asked = 'realms.hosts.remove';
@@ -153,7 +154,7 @@ describe('admin.realm-lifecycle, on the page', () => {
       },
       CREATE_SANDBOX: () => {
         asked = 'realms.sandbox.create';
-        return userEvent.click(button(REVIEW).last());
+        return pressOn(button(REVIEW).last());
       },
       SWITCH: (now) => {
         const on = now['enabled'] === true;
@@ -310,6 +311,7 @@ describe('admin.realm-lifecycle, on the page', () => {
       },
       'steppingUp|FAIL.conflict|1': async () => {
         await expect.poll(main).toContain('The realm was not deleted.');
+        expect(main()).toContain('DEFAULT_REALM_NAME');
         await expect.element(button(DELETE)).toBeEnabled();
       },
       'steppingUp|FAIL.moved|0': async () => {

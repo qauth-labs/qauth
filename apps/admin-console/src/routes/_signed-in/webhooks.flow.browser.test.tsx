@@ -220,6 +220,9 @@ describe('admin.webhook-create, on the page', () => {
         await expect
           .element(page.getByRole('alert').getByText(/^The change was made/))
           .toBeVisible();
+        await expect
+          .poll(() => document.activeElement?.getAttribute('role'))
+          .toBe('alert');
         await expect.element(button('Review the change')).toBeDisabled();
       },
       left: async () => {

@@ -156,14 +156,18 @@ in place of its code (#950). A plugin does not import it.
 - `createAuthMethodContext`
 - `declaresAuthMethodContract`
 - `DEFAULT_UPSTREAM_MAX_ASSURANCE`
+- `hostConfigIssue`
 - `MAX_AUTH_METHOD_CLIENT_ASSERTION_LIFETIME_SECONDS`
 - `MAX_AUTH_METHOD_SECRET_LENGTH`
 - `MAX_AUTH_METHOD_SECRET_MEMBERS`
 - `parseAuthMethodConfig`
 - `presentedUpstreamBinding`
+- `RepeatedSecretMember` (type)
+- `repeatedSecretMembers`
 - `routeProblems`
 - `startUpstreamStep`
 - `storableTransaction`
+- `unknownConfigMembers`
 - `upstreamBindingMatches`
 - `upstreamRedirectProblem`
 - `UpstreamStepCompletion` (type)

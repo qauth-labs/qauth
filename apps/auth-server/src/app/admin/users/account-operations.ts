@@ -15,7 +15,7 @@ import {
   readAccount,
   refuseUnchangeableAccount,
 } from './accounts';
-import { maskIdentifier } from './operations';
+import { maskIdentifier } from './credential-states';
 
 /**
  * THE ADMIN API'S ACCOUNT OPERATIONS (ADR-020 §3 and its Appendix, ADR-017

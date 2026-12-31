@@ -1,4 +1,8 @@
-import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  SandboxPairingError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -93,6 +97,52 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
     }
   });
 
+  it('takes the provisioning lock before the approval where a deletion may wait for that approval (#1836)', async () => {
+    const lockProvisioning = vi.fn(async (): Promise<void> => undefined);
+    const request = {
+      server: { repositories: { realms: { lockProvisioning } } },
+    };
+    for (const id of [
+      REALM_LIFECYCLE_OPERATION_IDS.delete,
+      REALM_LIFECYCLE_OPERATION_IDS.createSandbox,
+    ]) {
+      lockProvisioning.mockClear();
+      await operation(id).lockFirst?.(request as never, TX as never);
+      expect(lockProvisioning.mock.calls, id).toEqual([[TX]]);
+
+      // A wait the database gave up, for the lock or for the statement, asks
+      // the caller to come back, as drizzle wraps what Postgres answered.
+      for (const code of ['55P03', '57014']) {
+        lockProvisioning.mockRejectedValueOnce(
+          new Error('Failed query', { cause: { code } })
+        );
+        const refusal = await operation(id)
+          .lockFirst?.(request as never, TX as never)
+          .catch((error: unknown) => error);
+        expect(refusal, `${id} ${code}`).toBeInstanceOf(
+          TemporarilyUnavailableError
+        );
+        expect(refusal).toMatchObject({
+          statusCode: 503,
+          details: { reason: 'realm_change_in_progress', operation: id },
+        });
+      }
+      // Any other failure stays what it is.
+      const broken = new Error('Failed query', { cause: { code: '40P01' } });
+      lockProvisioning.mockRejectedValueOnce(broken);
+      await expect(
+        operation(id).lockFirst?.(request as never, TX as never)
+      ).rejects.toBe(broken);
+    }
+    // Their approvals are the operator realm's, which is never deleted.
+    for (const id of [
+      REALM_LIFECYCLE_OPERATION_IDS.create,
+      REALM_LIFECYCLE_OPERATION_IDS.splitOperator,
+    ]) {
+      expect(operation(id).lockFirst, id).toBeUndefined();
+    }
+  });
+
   it('keeps realms.write and realms.security to operator-realm admins, in the roles of their class', () => {
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.write')).toBe(true);
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.security')).toBe(
@@ -153,7 +203,7 @@ describe('the state a realm deletion is judged against (#694)', () => {
   it('is the realm as it stands, versioned by its policies, read in the transaction', async () => {
     const repository = realms(ROW);
     await expect(
-      readDeletionState(repository, REALM, TX as never)
+      readDeletionState(repository, REALM, null, TX as never)
     ).resolves.toEqual({
       version: 7,
       id: REALM,
@@ -175,7 +225,8 @@ describe('the state a realm deletion is judged against (#694)', () => {
   it('refuses the only realm beside the operator realm: the split is never undone', async () => {
     const alone = await readDeletionState(
       realms(ROW, undefined, [OPERATOR_ROW, ROW]),
-      REALM
+      REALM,
+      null
     ).catch((error: unknown) => error);
     expect(alone).toBeInstanceOf(RealmLifecycleConflictError);
     expect((alone as Error).message).toMatch(
@@ -186,11 +237,12 @@ describe('the state a realm deletion is judged against (#694)', () => {
     await expect(
       readDeletionState(
         realms(ROW, undefined, [ROW, OTHER_ROW, OPERATOR_ROW]),
-        REALM
+        REALM,
+        null
       )
     ).resolves.toMatchObject({ id: REALM });
     await expect(
-      readDeletionState(realms(ROW, undefined, [ROW]), REALM)
+      readDeletionState(realms(ROW, undefined, [ROW]), REALM, null)
     ).resolves.toMatchObject({
       id: REALM,
     });
@@ -198,11 +250,12 @@ describe('the state a realm deletion is judged against (#694)', () => {
 
   it('refuses the operator realm, and a live realm whose sandbox exists', async () => {
     await expect(
-      readDeletionState(realms({ ...ROW, isOperator: true }), REALM)
+      readDeletionState(realms({ ...ROW, isOperator: true }), REALM, null)
     ).rejects.toThrow(RealmLifecycleConflictError);
     const refusal = await readDeletionState(
       realms(ROW, { id: LIVE }),
-      REALM
+      REALM,
+      null
     ).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(SandboxPairingError);
     expect(refusal).toMatchObject({ rule: 'live_realm_has_sandbox' });
@@ -210,16 +263,51 @@ describe('the state a realm deletion is judged against (#694)', () => {
 
   it('takes a sandbox realm, without asking for a sandbox of its own', async () => {
     const repository = realms({ ...ROW, sandboxOfRealmId: LIVE });
-    await expect(readDeletionState(repository, REALM)).resolves.toMatchObject({
+    await expect(
+      readDeletionState(repository, REALM, null)
+    ).resolves.toMatchObject({
       sandboxOf: LIVE,
     });
     expect(repository.findSandboxOf).not.toHaveBeenCalled();
   });
 
   it('answers a realm that is gone with 404', async () => {
-    await expect(readDeletionState(realms(undefined), REALM)).rejects.toThrow(
-      NotFoundError
+    await expect(
+      readDeletionState(realms(undefined), REALM, null)
+    ).rejects.toThrow(NotFoundError);
+  });
+
+  it('refuses the realm the server creates at start, whatever else holds it, and names the setting to change (#1836)', async () => {
+    const refusalOf = (
+      repository: Parameters<typeof readDeletionState>[0]
+    ): Promise<unknown> =>
+      readDeletionState(repository, REALM, REALM, TX as never).catch(
+        (error: unknown) => error
+      );
+    // First of the refusals but the operator realm's: with its sandbox gone,
+    // or another realm beside it, it would still not be deleted.
+    for (const repository of [
+      realms(ROW),
+      realms(ROW, { id: LIVE }),
+      realms(ROW, undefined, [OPERATOR_ROW, ROW]),
+    ]) {
+      const refusal = await refusalOf(repository);
+      expect(refusal).toBeInstanceOf(RealmLifecycleConflictError);
+      expect(refusal).toMatchObject({
+        refusal: 'default_realm',
+        statusCode: 409,
+      });
+      expect((refusal as Error).message).toContain('DEFAULT_REALM_NAME');
+      expect((refusal as Error).message).toContain('JWT_ISSUER');
+    }
+    // In simple mode it is the operator realm, which no setting lets go.
+    expect(await refusalOf(realms({ ...ROW, isOperator: true }))).toMatchObject(
+      { refusal: 'operator_realm' }
     );
+    // Another realm goes, the default realm beside it.
+    await expect(
+      readDeletionState(realms(ROW), REALM, OTHER_ROW.id)
+    ).resolves.toMatchObject({ id: REALM });
   });
 
   it('answers a realm added before the split, and a second split, with 409 and fixed reasons', () => {

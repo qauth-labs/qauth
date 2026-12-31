@@ -588,7 +588,9 @@ export const userUnclaimedEnded = defineEventType({
       ),
   }),
   security: true,
-  ssf: { event: RISC_ACCOUNT_PURGED },
+  ssf: { event: RISC_ACCOUNT_PURGED, initiatingEntity: 'user' },
+  ssfNote:
+    'The actor is the person who proved the mailbox, under the id of their new account, and no admin. So `initiating_entity` is `user`.',
 });
 
 /**

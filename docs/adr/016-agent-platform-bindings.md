@@ -46,6 +46,21 @@
 > immutable resource id, and the STS always sends explicit lists (§3). The
 > pass-through leg's scope is a dangerous scope (§4). The `git-push` hashes
 > are the pushing node's report (§4). No maintainer decision changed.
+>
+> **Amended 2026-12-31** with the maintainer's decision of 2026-12-29 on the
+> scope of v0.5, the Authority Tree beta, and for what has shipped since this
+> record was accepted (#1663). Each changed place is marked. Nothing of this
+> record is implemented yet.
+>
+> - To v0.6, the federation beta: the pass-through leg (§4). Agent transfer
+>   moves there too (ADR-015), so §1's sentence on a transfer waits for it.
+> - §4: a vendor kind is a credential adapter in its own repository, and the
+>   server's code names no platform (decided 2026-12-29).
+> - §5: each realm has its own issuer now. The section argued from one issuer
+>   for each deployment, so its "deployment" reads "realm": the bare handle is
+>   shown inside its realm. The handle's form and the anchor are the same.
+> - Phasing: the WebAuthn provider has shipped, so nothing here waits for it.
+> - Rules: where a vendor kind lives is new. No other rule changed.
 
 ## Context
 
@@ -71,6 +86,7 @@ this record holds the platform side.
 ### What exists and what this record adds
 
 Verified 2026-09-30 against ADR-014 as amended and the working tree.
+_Amended 2026-12-31:_ the marked row is checked against main on that day.
 
 | Concern           | ADR-014 as amended, or the code today                                                                                    | This record adds                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
@@ -78,7 +94,7 @@ Verified 2026-09-30 against ADR-014 as amended and the working tree.
 | Installations     | Installation ids in QAuth configuration (decision 4)                                                                     | An allowlist of accounts; foreign installations removed by the STS (§2)                            |
 | Resource reach    | The STS narrows to `locations` and `actions`, or to an operator policy until ADR-014 §5 lands (§9)                       | An owner setting, "approval-only", opened by one §14 approval at a time (§3)                       |
 | Pass-through leg  | Nothing                                                                                                                  | A temporary vendor kind that hands out the owner's own token (§4)                                  |
-| Handle            | Realm-unique, first come (decision 9); one `JWT_ISSUER` per deployment (`libs/server/config/src/lib/schemas/jwt.ts:124`) | `handle@issuer-host` outside the issuer; the profile URL as the anchor (§5)                        |
+| Handle            | _Amended 2026-12-31:_ Realm-unique, first come (decision 9); one issuer per realm (`realms.issuer`, in `schema/core.ts`) | `handle@issuer-host` outside the issuer; the profile URL as the anchor (§5)                        |
 | Authorship        | Unsigned (decision 12, decided 2026-10-09)                                                                               | The binding's identity is the author; unsigned, as the maintainer decided again on 2026-10-09 (§6) |
 
 ## Decision
@@ -251,6 +267,8 @@ platform; its residual is in the Threats table.
 
 ### 4. The pass-through leg — temporary, and weaker by design
 
+_Amended 2026-12-31:_ In v0.6. v0.5 has no pass-through leg.
+
 **Work on a platform that cannot issue a narrowed credential stays inside the
 tree: the broker vends the owner's own token, and the platform's record there
 is the owner's, carrying `Agent:` and `QAuth-Session:`.** Decided 2026-09-30
@@ -304,7 +322,9 @@ Cloud is the example throughout.
 
 - One vendor interface on the STS, one kind per platform: `github` (§9) and,
   for this leg, the platform's own kind, `bitbucket` as the example. Every
-  vend names its kind.
+  vend names its kind. _Amended 2026-12-31:_ Each kind is a credential adapter
+  in its own repository, on the plugin SDK, and the server's code names no
+  platform (ADR-018 §3).
 - The STS vends the owner's token only to a node whose token carries the
   leg's own scope. Working name: `<kind>:owner-token`, as
   `bitbucket:owner-token`.
@@ -345,21 +365,23 @@ leg is temporary by design.
 
 ### 5. `handle@issuer`
 
-**A handle is unique within its realm (decision 9), and today an issuer's
-agents live in one realm. Outside the issuer it is always shown as
+_Amended 2026-12-31:_ **A handle is unique within its realm (decision 9), and
+each realm has its own issuer. Outside the issuer it is always shown as
 `handle@issuer-host`. The profile URL on the issuer's domain is the trust
 anchor.** Proposed. The maintainer raised the question: QAuth is open
 source, so anyone can self-host it and take the same handle again. The rules
 are this record's.
 
-- Identity is the pair (issuer, handle). Two deployments may each have an
+- Identity is the pair (issuer, handle). _Amended 2026-12-31:_ Two
+  deployments, or two realms of one deployment, may each have an
   agent called `builder`. They are different agents.
-- Inside its own deployment the bare handle is shown. That covers the
-  portal, the consent screen, the approval page and what QAuth sends the
-  owner.
-- Anywhere else the canonical form is `handle@issuer-host`, where the host
-  is `JWT_ISSUER`'s. The profile's JSON form carries it, so a copied name
-  keeps its issuer.
+- _Amended 2026-12-31:_ Inside its own realm the bare handle is shown. That
+  covers the portal, the consent screen, the approval page and what QAuth sends
+  the owner.
+- Anywhere else the canonical form is `handle@issuer-host`.
+  _Amended 2026-12-31:_ The host is that of the realm's issuer
+  (`realmIssuerHost`, `apps/auth-server/src/app/helpers/realm-url.ts`). The
+  profile's JSON form carries it, so a copied name keeps its issuer.
 - The profile, `https://<issuer-host>/agents/{handle}`, is the anchor. It
   names the bindings (§13). Each platform identity points back at it (§1).
   A reader checks both directions.
@@ -367,23 +389,24 @@ are this record's.
   host's App name, a chat bot's name. QAuth cannot settle it. §1 is the
   example.
 
-**Checked against the code and decision 9 (2026-09-30).** Decision 9's
-default is realm-unique handles.
+**Checked against the code and decision 9** (2026-09-30, and again for the
+amendment below). Decision 9's default is realm-unique handles.
 
-- A deployment has one `JWT_ISSUER`
-  (`libs/server/config/src/lib/schemas/jwt.ts:124`).
-- The `realms` table has no issuer column
-  (`libs/infra/db/src/lib/schema/core.ts:58`). So one issuer can hold
-  several realms. Registration already accepts a `realmId`
-  (`apps/auth-server/src/app/routes/auth/register.ts:57`).
-- The authorization endpoint serves only the default realm
-  (`apps/auth-server/src/app/routes/oauth/authorize.ts:151`). So today every
-  tree, and every agent a tree roots in, lives in one realm per issuer.
+_Amended 2026-12-31:_ ADR-019 gives each realm its own host and issuer, and that
+has shipped:
 
-In such a single-realm deployment, uniqueness within the issuer and decision
-9's realm-unique rule are one rule. This record adds only the display form.
-ADR-019 gives each realm its own host and issuer, so a realm-unique handle is
-also issuer-unique. That closes question 1 (2026-10-09).
+- `realms.issuer` holds the realm's issuer. It is unique, and permanent once
+  set (`libs/infra/db/src/lib/schema/core.ts`).
+- `realm_hosts` names the hosts of a realm, in the same file, and
+  `realmResolverPlugin` finds a request's realm by its host
+  (`apps/auth-server/src/app/plugins/realm-resolver.ts`). So every realm has
+  its own authorization endpoint, not only the default one.
+- `JWT_ISSUER` is the issuer of the default realm alone, set at first boot
+  (`libs/server/config/src/lib/schemas/jwt.ts`).
+
+So uniqueness within the issuer and decision 9's realm-unique rule are one rule
+in every deployment, with one realm or with several. This record adds only the
+display form. That closes question 1 (2026-10-09).
 
 **Why.** An email address has the same shape and the same answer: the
 domain is the namespace. A global registry of handles would need an
@@ -471,11 +494,14 @@ Only threats this record adds or changes. T-numbers are ADR-014's
 
 Each piece lands in the ADR-014 phase that builds what it depends on
 ([Phasing](./014-agent-authority-tree.md#phasing)). A piece whose owner route
-needs a passkey assertion waits for the WebAuthn provider of ADR-014 P5 or
-ADR-017 F2b, whichever comes first.
+needs a passkey assertion needs the WebAuthn provider. _Amended 2026-12-31:_
+ADR-017 F2b has shipped it, behind `WEBAUTHN_ENABLED`
+(`libs/server/federation/src/providers/webauthn.provider.ts`), so no piece
+waits for it.
 
 - **P0a — the STS.** The explicit resource list (§3) and the vendor
-  interface with its `github` kind. Test: against a mock platform, every
+  interface with its git-host kind (_Amended 2026-12-31:_ an adapter in its own
+  repository, §4). Test: against a mock platform, every
   installation-token request the STS sends names its resources and its
   permissions, and a vend whose `actions` set is empty is refused.
 - **P0c — the platform identity (§1), with the account allowlist at vend,
@@ -491,18 +517,20 @@ ADR-017 F2b, whichever comes first.
   ceiling names an approval-only resource gets no vend, and the refusal is
   logged; so does one that names it by a case variant or a former name, and
   a failed platform lookup refuses the vend.
-- **P0c — the pass-through leg (§4).** The leg's kind, the switch, the
-  scope, the broker's helper for the platform's host and the precondition.
-  Test: a node without the scope gets nothing; a node with it gets one vend,
-  logged by `jti` without the token, and its commit is owner-authored with
+- **P0c — the pass-through leg (§4).** _Amended 2026-12-31:_ In v0.6. The leg's
+  kind, the switch, the scope, the broker's helper for the platform's host and
+  the precondition. Test: a node without the scope gets nothing; a node with it
+  gets one vend, logged by `jti` without the token, and its commit is owner-authored with
   both trailers; a vend after the leg's end date is refused; a root that names
   the leg's scope from a browser session older than the realm's step-up window
   (two minutes by default) is sent to a fresh login in `staging`; storing the token without a passkey assertion is
   refused. ADR-014's P0c authorship test then covers git-host bindings only.
 - **P0c — the display form (§5).** Test: the profile's JSON names the agent
-  as `handle@issuer-host`, with the host taken from `JWT_ISSUER`.
-- **P2 — `locations` on the pass-through leg (§4).** Test: a vend for a node
-  whose `locations` do not name the resource is refused.
+  as `handle@issuer-host`. _Amended 2026-12-31:_ The host is taken from the
+  realm's issuer, and two realms with the same handle show two names.
+- **P2 — `locations` on the pass-through leg (§4).** _Amended 2026-12-31:_ In
+  v0.6. Test: a vend for a node whose `locations` do not name the resource is
+  refused.
 - **P3 — the installation webhook (§2).** Test: a badly signed webhook
   changes nothing; a valid one deletes an unlisted account's installation
   and never an allowlisted one.

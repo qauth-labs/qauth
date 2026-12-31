@@ -769,3 +769,66 @@ export function withConfigMembers(
   }
   return copy;
 }
+
+/**
+ * A plain member of a config that contains the value of a secret one, each by
+ * its path.
+ *
+ * @experimental
+ */
+export interface RepeatedSecretMember {
+  /** The plain member; the object that holds it when its name holds the value. */
+  readonly member: string;
+  readonly secret: AuthMethodSecretPath;
+}
+
+/**
+ * Every plain member of `config` that contains the value of one of `secrets`,
+ * whole or as a part of it, such as a URL's path (#1840): what an upstream
+ * OpenID Connect preset may not hold, since the member is stored, shown and
+ * sent in the clear. No path holds a value: a member whose name contains one,
+ * such as a record's, is given as the object that holds it, and a name the
+ * schema gives is not looked at.
+ *
+ * @param schema the JSON Schema of the config, one without
+ *   `configJsonSchemaProblems`
+ * @param config the plain config, without its secret members
+ * @param secrets the value of each secret member, by path
+ * @experimental
+ */
+export function repeatedSecretMembers(
+  schema: Readonly<Record<string, unknown>>,
+  config: Readonly<Record<string, unknown>>,
+  secrets: ReadonlyMap<AuthMethodSecretPath, string>
+): RepeatedSecretMember[] {
+  const values = [...secrets].filter(([, value]) => value !== '');
+  if (values.length === 0) return [];
+  const named = new Set(configSchemaMembers(schema).members);
+  const found = new Map<string, RepeatedSecretMember>();
+  /** Record each secret `text` contains as repeated at `path`; whether there is one. */
+  const repeats = (text: string, path: readonly string[]): boolean => {
+    const member = path.join('.') || '(root)';
+    const repeated = values.filter(([, value]) => text.includes(value));
+    for (const [secret] of repeated)
+      found.set(JSON.stringify([member, secret]), { member, secret });
+    return repeated.length > 0;
+  };
+  const walk = (value: unknown, path: readonly string[]): void => {
+    if (typeof value === 'string') {
+      repeats(value, path);
+      return;
+    }
+    if (typeof value !== 'object' || value === null) return;
+    for (const [name, item] of Object.entries(value)) {
+      const at = [...path, name];
+      if (
+        Array.isArray(value) ||
+        named.has(at.join('.')) ||
+        !repeats(name, path)
+      )
+        walk(item, at);
+    }
+  };
+  walk(config, []);
+  return [...found.values()];
+}

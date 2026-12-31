@@ -647,7 +647,18 @@ QAuth-Approval: <approval id>
 {}
 ```
 
-It answers the verification, with you as `verifiedBy`. The approval holds
+It answers the verification, with you as `verifiedBy`.
+
+`If-Match` is required: a call without it is refused with `428`. `*` acts on
+the account as it stands. The account's `ETag`, as `users.get` answers it,
+acts on it only as you read it: once the account changed, its name included,
+the call is refused with `412` and changes nothing. Only a caller that may
+read the account may name its `ETag`: it holds `users.read`, and its token
+`qauth:admin:read`. Any other is answered `412` too. A deletion takes the
+same two values, and [its example](#deleting-through-the-admin-api) sends the
+`ETag`.
+
+Whichever you send, the approval holds
 only for the account as it stood when the approval was filed: when a
 credential is added, removed or proved in between, it no longer matches, and
 you file a new one. A disabled account, and one an operator already verified,
@@ -826,6 +837,37 @@ It answers `204` with no body. The approval holds only for the account as it
 stood when it was filed: when a credential is added, removed or proved in
 between, it no longer matches, and you file a new one.
 
+`If-Match` is required: a call without it is refused with `428`. `*` deletes
+the account as it stands. To delete it only as you read it, send the `ETag`
+that `users.get` answered:
+
+```http
+GET /admin/v1-rc.0/realms/<realm id>/users/<user id>
+```
+
+```http
+HTTP/1.1 200 OK
+ETag: "<the account's ETag>"
+```
+
+```http
+DELETE /admin/v1-rc.0/realms/<realm id>/users/<user id>
+If-Match: "<the account's ETag>"
+QAuth-Approval: <approval id>
+```
+
+The `ETag` covers more than the approval does. Once the account changed after
+you read it, its name included, the call is refused with `412`
+`precondition_failed` and nothing is deleted. Read the account again and send
+its new `ETag`; the approval still holds while the account's credentials, and
+whether it is enabled, are as its approver was shown them. The `ETag` does not
+replace the approval.
+
+The call that names the `ETag` needs what reading it needs: `users.read`, and a
+token with `qauth:admin:read` beside `qauth:admin:security`. Any other caller,
+such as a service account with `account-closer` alone, is answered `412` to
+every `ETag`, and sends `*`.
+
 **It is idempotent by id.** An id the realm does not hold answers `204` too,
 whether the account is unknown, was deleted already, or belongs to another
 realm: the call changes nothing and records no event, and its approver is
@@ -834,7 +876,7 @@ until QAuth confirms the deletion can send the same call again with
 `If-Match: *` and gets the same answer. An approval is used once, so a retry
 needs an approval of its own, as the first call did. A call that names the account's
 `ETag` in `If-Match` instead answers `412` once the account is gone, as any
-conditional request on a changed resource does.
+conditional request on a changed resource does: send a retry with `*`.
 
 Two accounts are refused with `409`, before anything is filed:
 

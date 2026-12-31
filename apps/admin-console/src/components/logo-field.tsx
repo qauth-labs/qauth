@@ -1,6 +1,6 @@
 import { Alert, Button, Link } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
-import { type ChangeEvent, useId, useState } from 'react';
+import { type ChangeEvent, useEffect, useId, useRef, useState } from 'react';
 
 import {
   hasPngSignature,
@@ -8,6 +8,7 @@ import {
   LOGO_MEDIA_TYPE,
 } from '../server/logo-image';
 import type { LogoChange, LogoResult } from '../server/logo-store';
+import { focusIsLost } from './review-focus';
 import { ConfirmRemoval } from './user-credentials';
 
 /**
@@ -129,6 +130,12 @@ export function LogoField<Logo extends ShownLogo>({
   const [logo, setLogo] = useState<Logo | null>(saved);
   const [state, setState] = useState<LogoState>({ kind: 'idle' });
   const [confirming, setConfirming] = useState(false);
+  // Remove goes with the logo it removed: the focus goes to the file field, unless it is elsewhere.
+  const fileField = useRef<HTMLInputElement>(null);
+  const removed = state.kind === 'done' && state.removed;
+  useEffect(() => {
+    if (removed && focusIsLost()) fileField.current?.focus();
+  }, [removed]);
   const labelId = `${id}-label`;
   const inputId = `${id}-input`;
   const summaryId = `${id}-summary`;
@@ -232,6 +239,7 @@ export function LogoField<Logo extends ShownLogo>({
             {texts.upload}
           </label>
           <input
+            ref={fileField}
             id={inputId}
             type="file"
             accept={LOGO_MEDIA_TYPE}

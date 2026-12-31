@@ -3,6 +3,8 @@ import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountDeletionConflictError } from '../../helpers/account-deletion-errors';
+import { deleteAccountOfRealm } from './deletion';
+import { accountDeletionStateVersion } from './operations';
 
 /**
  * The steps of an admin's deletion of an account (#681), against fakes of the
@@ -35,7 +37,8 @@ vi.mock('../../helpers/user-events', () => ({
   ),
 }));
 
-// The account's contact address, by the one rule `accounts.test.ts` tests.
+// The whole account: its ETag's version, and its contact address by the one
+// rule `accounts.test.ts` tests.
 vi.mock('./accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./accounts')>()),
   readAccount: vi.fn(
@@ -45,10 +48,11 @@ vi.mock('./accounts', async (importOriginal) => ({
       _userId: string,
       tx: unknown
     ) => {
-      steps.push(`read contact address ${tx === TX ? 'tx' : 'no-tx'}`);
+      steps.push(`read whole account ${tx === TX ? 'tx' : 'no-tx'}`);
       return { state: {} };
     }
   ),
+  accountStateVersion: () => ETAG,
   contactAddressOf: () => 'gone@example.com',
 }));
 
@@ -58,6 +62,8 @@ const ADMIN = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e72';
 const SID_A = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e81';
 const SID_B = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e82';
 const TX = vi.hoisted(() => ({ name: 'handler-tx' }));
+/** The version of the whole account under the lock, as `users.get` answers it. */
+const ETAG = vi.hoisted(() => 'etag-under-the-lock');
 const CREATED = Date.UTC(2026, 10, 1);
 
 interface Fakes {
@@ -125,10 +131,7 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
   } as unknown as FastifyRequest;
 }
 
-async function versionOf(
-  account: { enabled: boolean } | null
-): Promise<string> {
-  const { accountDeletionStateVersion } = await import('./operations');
+function versionOf(account: { enabled: boolean } | null): string {
   return accountDeletionStateVersion({
     userId: USER,
     account:
@@ -138,12 +141,16 @@ async function versionOf(
   });
 }
 
-async function run(request: FastifyRequest, stateVersion: string | null) {
-  const { deleteAccountOfRealm } = await import('./deletion');
+async function run(
+  request: FastifyRequest,
+  stateVersion: string | null,
+  entityVersion: string | null = null
+) {
   return deleteAccountOfRealm(request, {
     realmId: REALM,
     userId: USER,
     stateVersion,
+    entityVersion,
     tx: TX as never,
     actor: { type: 'user', id: ADMIN },
   });
@@ -155,10 +162,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
   });
 
   it('locks, reads, ends every session, deletes, then records the admin events, all in the transaction', async () => {
-    const outcome = await run(
-      requestWith(),
-      await versionOf({ enabled: true })
-    );
+    const outcome = await run(requestWith(), versionOf({ enabled: true }));
     expect(outcome).toEqual({
       kind: 'deleted',
       userId: USER,
@@ -172,7 +176,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
       'read service account tx',
       'read admin grants tx',
       'read credentials tx',
-      'read contact address tx',
+      'read whole account tx',
       `end sessions realm ${USER} admin {} tx`,
       'delete account tx',
       `event user.session_revoked:v1-rc.0 {"sid":"${SID_A}","reason":"account_deleted"} ${USER} user:${ADMIN} tx`,
@@ -182,7 +186,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
   });
 
   it('records only user.deleted for an account that held no session', async () => {
-    await run(requestWith({ ended: [] }), await versionOf({ enabled: true }));
+    await run(requestWith({ ended: [] }), versionOf({ enabled: true }));
     expect(steps.filter((step) => step.startsWith('event'))).toEqual([
       `event user.deleted:v1-rc.0 {} ${USER} user:${ADMIN} tx`,
     ]);
@@ -191,10 +195,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
   it('changes nothing and records nothing for an id the realm does not hold', async () => {
     // Whatever version the call was classified against: absent at the
     // lock, it may have been deleted by another call meanwhile.
-    for (const version of [
-      await versionOf(null),
-      await versionOf({ enabled: true }),
-    ]) {
+    for (const version of [versionOf(null), versionOf({ enabled: true })]) {
       steps.length = 0;
       await expect(
         run(requestWith({ locked: false }), version)
@@ -207,17 +208,51 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
 
   it('answers 412 when the account moved since the call was classified, before anything ends', async () => {
     await expect(
-      run(requestWith(), await versionOf({ enabled: false }))
+      run(requestWith(), versionOf({ enabled: false }))
     ).rejects.toBeInstanceOf(PreconditionFailedError);
     expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
     expect(steps).not.toContain('delete account tx');
+  });
+
+  // #1835: a call that named the ETag `users.get` answered.
+  it('deletes the account a call named by its ETag while it is still at it', async () => {
+    await expect(
+      run(requestWith(), versionOf({ enabled: true }), ETAG)
+    ).resolves.toMatchObject({ kind: 'deleted', userId: USER });
+  });
+
+  it('answers 412 when the ETag moved since the call was classified, though what the approval binds did not', async () => {
+    await expect(
+      run(requestWith(), versionOf({ enabled: true }), 'etag-as-read')
+    ).rejects.toBeInstanceOf(PreconditionFailedError);
+    // Seen under the lock, before anything ends.
+    expect(steps[0]).toBe('lock tx');
+    expect(steps.at(-1)).toBe('read whole account tx');
+  });
+
+  it('answers 412 when what the approval binds moved, whatever the ETag says', async () => {
+    await expect(
+      run(requestWith(), versionOf({ enabled: false }), ETAG)
+    ).rejects.toBeInstanceOf(PreconditionFailedError);
+    expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
+  });
+
+  it('answers 412, not a deletion, when the account a call named by its ETag is gone', async () => {
+    const version = versionOf({ enabled: true });
+    for (const gone of [{ locked: false }, { user: undefined }]) {
+      steps.length = 0;
+      await expect(
+        run(requestWith(gone), version, ETAG)
+      ).rejects.toBeInstanceOf(PreconditionFailedError);
+      expect(steps.some((step) => step.startsWith('event'))).toBe(false);
+    }
   });
 
   it('refuses again under the lock an account that became an admin, before anything ends', async () => {
     await expect(
       run(
         requestWith({ grants: [{ revokedAt: null }] }),
-        await versionOf({ enabled: true })
+        versionOf({ enabled: true })
       )
     ).rejects.toBeInstanceOf(AccountDeletionConflictError);
     expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
@@ -225,7 +260,7 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
 
   it("fails, so nothing commits, when the deletion's own guard refuses", async () => {
     await expect(
-      run(requestWith({ deleted: false }), await versionOf({ enabled: true }))
+      run(requestWith({ deleted: false }), versionOf({ enabled: true }))
     ).rejects.toBeInstanceOf(PreconditionFailedError);
     expect(steps.some((step) => step.startsWith('event'))).toBe(false);
   });

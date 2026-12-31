@@ -92,6 +92,8 @@ describe('answerUnknownRouteBeforeBody', () => {
       expect(res.headers['content-type']).toMatch(
         /^application\/problem\+json(?:;|$)/
       );
+      // No cache keeps an error (#1847).
+      expect(res.headers['cache-control']).toBe('no-store');
       const body = res.json() as Record<string, unknown>;
       expect(body).toMatchObject({
         type: 'https://docs.qauth.dev/reference/problem-types/#not-found',
@@ -305,6 +307,7 @@ describe("the router's refusals and unreadable requests (#513)", () => {
     });
 
     expect(res.statusCode).toBe(400);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.headers['content-type']).toMatch(
       /^application\/problem\+json(?:;|$)/
     );
@@ -344,6 +347,7 @@ describe("the router's refusals and unreadable requests (#513)", () => {
     });
 
     expect(res.statusCode).toBe(414);
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.json()).toMatchObject({ status: 414, code: 'uri_too_long' });
     expect(res.body).not.toContain('x'.repeat(200));
   });
@@ -355,7 +359,8 @@ describe("the router's refusals and unreadable requests (#513)", () => {
     const answer = await rawExchange(app, 'NOT A REQUEST\r\n\r\n');
 
     expect(answer.split('\r\n')[0]).toBe('HTTP/1.1 400 Bad Request');
-    expect(answer).toContain('Content-Type: application/problem+json');
+    expect(answer).toContain('Content-Type: application/problem+json\r\n');
+    expect(answer).toContain('\r\nCache-Control: no-store\r\n');
     const body = rawBody(answer);
     expect(body).toMatchObject({ status: 400, code: 'bad_request' });
     expect(typeof body['trace_id']).toBe('string');
@@ -377,6 +382,7 @@ describe("the router's refusals and unreadable requests (#513)", () => {
     expect(answer.split('\r\n')[0]).toBe(
       'HTTP/1.1 431 Request Header Fields Too Large'
     );
+    expect(answer).toContain('\r\nCache-Control: no-store\r\n');
     expect(rawBody(answer)).toMatchObject({
       status: 431,
       code: 'request_header_fields_too_large',

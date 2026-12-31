@@ -20,6 +20,7 @@ export const EXPERIMENTAL_OPERATIONS: readonly string[] = [
   'GET /oid4vp/request/{handle}',
   'POST /oid4vp/response',
   'GET /ssf/jwks.json',
+  'POST /ssf/poll/{stream_id}',
   'GET /ssf/status',
   'POST /ssf/status',
   'GET /ssf/stream',

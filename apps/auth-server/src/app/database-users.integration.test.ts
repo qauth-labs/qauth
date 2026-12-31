@@ -1008,7 +1008,9 @@ describe('each service role on a database user of its own (#498)', () => {
     // account, what its credentials prove through user_credential_proofs,
     // records the verification through users_record_operator_verification
     // (it holds no SELECT on user_credentials and no UPDATE on users), and
-    // records user.verified in the event store.
+    // records user.verified in the event store. The call names the account's
+    // ETag (#1835), so it also locks the account through
+    // users_lock_for_change.
     const account = (
       await fixture.app.repositories.users.create(
         { realmId: realm.id },
@@ -1046,11 +1048,17 @@ describe('each service role on a database user of its own (#498)', () => {
       ...decision,
       response: test.answer(challenge, approver),
     });
+    const accountUrl = `/admin/v1-rc.0/realms/${realm.id}/users/${account}`;
+    const whole = await send('GET', accountUrl);
+    expect(whole.statusCode, whole.body).toBe(200);
     const verified = await send(
       'POST',
-      `/admin/v1-rc.0/realms/${realm.id}/users/${account}/verification`,
+      `${accountUrl}/verification`,
       {},
-      { 'if-match': '*', 'qauth-approval': verifyApproval }
+      {
+        'if-match': String(whole.headers.etag),
+        'qauth-approval': verifyApproval,
+      }
     );
     expect(verified.statusCode, verified.body).toBe(200);
     const recorded = await fixture.app.dbPool.query<{ count: number }>(

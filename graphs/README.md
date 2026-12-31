@@ -493,6 +493,19 @@ What no source lists has no entry, so a new one is the reviewer's to see. Two ki
 - what the admin and account consoles answer from their own servers, outside the route trees:
   `/auth/*`, `/actions/*` and a few downloads.
 
+### Commands and jobs
+
+Not every flow starts with a request. `commands-and-jobs.yaml` lists the rest: the commands an operator
+runs, the background jobs, and the events the server sends to others on its own. delurio has no
+source for them, so `scripts/graph-ci/commands-and-jobs.test.ts` reads them from the code. It fails
+when one has no entry, and when an entry is for something that is gone. Each entry has one class:
+
+| Class                   | For                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `flows: [<flow id>, …]` | what a flow graph draws. The flow cites its code with `source:`                                 |
+| `noGraph: <why>`        | one read or one write, with no steps to draw                                                    |
+| `pending: <what>`       | a flow that still has no graph, and what the graph has to draw. **It may only shrink** here too |
+
 ### Code and graph change together
 
 `graphs:claims` then reads the change itself. It fails on a `pending` entry the base branch does not
@@ -947,6 +960,15 @@ the opener on the page and gives the focus to what the page says has none: `focu
 takes the focus in each state the dialog closes into, the opener after Cancel and Escape. Where a
 flow no replay walks yet still has the edge, a comment above it says that it is true of Cancel and
 Escape only.
+
+The review of a change in the admin console is no dialog, and follows one rule on every page
+(#1846). It takes the focus when it opens: `focus.<state>` names the review's heading, or the block
+around it. Back to editing gives the focus to the button that opened the review, or, where the page
+no longer draws that button or keeps it disabled, to the heading of its section. A review that
+closes because the page is out of date gives it to the message that says so. The Back button says
+this with its `whenGone`, where `focus.<state>` does not say it already. `opener` works for a dialog
+only, so where two buttons open the review, the graph draws the Back button once for each, by the
+change it is of. Where more do, a comment above the Back button says it instead.
 
 A dialog that stays open while its change runs, or while the page leaves for a sign-in or a sign-out
 after it, as every dialog of the account console does, is drawn in those states too, with the controls

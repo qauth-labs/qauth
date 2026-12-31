@@ -74,8 +74,12 @@ RUN cd libs/core/crypto-native && \
 # (`auth-server:typecheck`): it covers the tests too, some of which read apps
 # that .dockerignore keeps out of this build. No library is built first, since
 # the bundle is made of their sources.
+#
+# Every user may read it and none but root may change it, whatever the umask of
+# the checkout was: some of its files are copies of the sources.
 RUN NX_DAEMON=false NX_NO_CLOUD=true \
-    pnpm nx run auth-server:build --skipTypeCheck --skip-nx-cache --exclude-task-dependencies
+    pnpm nx run auth-server:build --skipTypeCheck --skip-nx-cache --exclude-task-dependencies && \
+    chmod -R u=rwX,go=rX dist/apps/auth-server
 
 # The binding alone, for the crypto-native workflow, which builds the Linux
 # targets through this stage and attests what it exports:
@@ -90,7 +94,7 @@ COPY --from=builder /native/ /
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runner
 WORKDIR /app
 
-# Non-root user, created before COPY --chown so the layer lands owned correctly.
+# The user the server runs as.
 RUN groupadd --gid 1001 nodejs && \
     useradd --uid 1001 --gid nodejs --create-home --shell /usr/sbin/nologin nodejs
 
@@ -105,7 +109,8 @@ RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + && \
 # itself trusts the roots it is built with.
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
-COPY --from=builder --chown=nodejs:nodejs /app/dist/apps/auth-server/ ./
+# It belongs to root, so the server cannot change the code it runs (#1844).
+COPY --from=builder /app/dist/apps/auth-server/ ./
 
 # The image must hold no development tool and no TypeScript (#1549), and it
 # must hold the native binding with its sidecar, and the two must match: the
@@ -129,6 +134,13 @@ RUN set -eu; \
     for binding in qauth-crypto-native.*.node; do sha256sum -c "$binding.sha256"; done
 
 USER nodejs
+
+# Production mode, unless the container sets another (#1843, ADR-019 Decision
+# 9). The server's own default is development mode, for a run from source:
+# without a KEK it then starts all the same, and wraps its keys with the
+# development KEK that this repository publishes. The operator commands in the
+# image inherit it.
+ENV NODE_ENV=production
 
 # The QAuth release this image is built from: the OpenAPI document's
 # `info.version` (`openapiVersion()` in src/app/openapi-options.ts).

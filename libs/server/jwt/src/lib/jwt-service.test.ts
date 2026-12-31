@@ -821,17 +821,20 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
     );
   });
 
-  it('rejects a correctly-signed token whose email is not a valid email', async () => {
-    const { privateKey, publicKey } = await generateEdDSAKeyPair();
-    const token = await signRawClaims(
-      { sub: 'user-mal', client_id: 'client-mal', email: 'not-an-email' },
-      privateKey
-    );
+  it.each(['not-an-email', 'jürgen@example.com'])(
+    'rejects a correctly-signed token whose email is not a valid email: %s',
+    async (email) => {
+      const { privateKey, publicKey } = await generateEdDSAKeyPair();
+      const token = await signRawClaims(
+        { sub: 'user-mal', client_id: 'client-mal', email },
+        privateKey
+      );
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
-      JWTInvalidError
-    );
-  });
+      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+        JWTInvalidError
+      );
+    }
+  );
 
   it.each([
     ['a string', 'bound'],

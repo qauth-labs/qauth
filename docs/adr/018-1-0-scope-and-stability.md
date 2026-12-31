@@ -73,6 +73,28 @@
 >   re-check of 2026-12-04 (#1193) left items 1, 8 and 11 open (#1201, #1196, #1202).
 > - Consequences: the neutral line that said hybrid signing stays default-off now says when it goes
 >   on.
+>
+> **Amended 2026-12-31** with the maintainer's decision of 2026-12-29 on the scope of v0.5, the
+> Authority Tree beta (#1663).
+>
+> - To v0.6, the federation beta (§2): the pass-through leg, agent transfer, owner-registered
+>   transmitters, the live tree stream and most of `qauth-core`.
+> - To 1.x, outside 1.0 (§3, §6, answers 1, 8 and 12): ADR-014's decision API, SCIM projection,
+>   PostgreSQL adapter and OS-level manager's verifier; the PyO3 binding, and the Python
+>   `resource-guard` that needs it.
+> - §2: the Authority Tree beta ships in parts, from 0.4.3 to 0.4.11 (decided 2026-12-31).
+> - §3 and §4: a credential adapter follows the rule of the provider plugins, and its contract joins
+>   the experimental plugin API.
+> - Rules: the 1.0 promise no longer covers the parts that moved to 1.x, and the credential
+>   adapter's rule is new. No other rule changed.
+>
+> **Amended 2026-12-31 (#1669)**, before any code of `qauth-broker` or `qauth-core`.
+>
+> - §6: in v0.5 `qauth-broker` runs on Linux only, on x86-64 and arm64. ADR-014 holds the reasons
+>   for its language, Rust (its parked decision 5), and the kernel it needs (its §12).
+> - §6 and answer 8: `qauth-core` starts in v0.5, in this repository, with only what the broker
+>   uses. It moves onto the vendor-neutral crate when that crate has a first release (#1203, v0.6).
+> - Rules: the 1.0 promise did not change.
 
 ## Context
 
@@ -86,6 +108,8 @@ first-party login (ADR-017). Each record designs one area. None says which areas
 carry.
 
 ### What exists on `main` (checked 2026-10-09)
+
+_Amended 2026-12-31:_ As of 2026-10-09. The status page of docs.qauth.dev says what ships now.
 
 Shipped:
 
@@ -141,6 +165,11 @@ console, the core sections of the admin console and the developer portal. The Au
 brings the agent screens and the remote approval page. The federation beta brings the federation
 section of the admin console and the federation upstream. Decided 2026-10-10 (maintainer).
 
+_Amended 2026-12-31:_ The pass-through leg, agent transfer, owner-registered transmitters, the live
+tree stream and most of `qauth-core` come with the federation beta (decided 2026-12-29). The
+Authority Tree beta ships in parts, from 0.4.3 to 0.4.11. Each part is off by default, and 0.5.0
+joins them (decided 2026-12-31).
+
 A public release candidate with external users comes before the freeze.
 
 ### 3. Stable in 1.0
@@ -172,7 +201,9 @@ Everything in this section is inside the stability promise and inside the audit 
 - The shipped agent layer: the agent client type, RFC 8693 `act` delegation, scope modes, step-up
   and audit.
 - The environment-aware posture (ADR-008).
-- The Authority Tree (ADR-014, ADR-015, ADR-016). §9 records its new name.
+- The Authority Tree (ADR-014, ADR-015, ADR-016). §9 records its new name. _Amended 2026-12-31:_
+  without ADR-014's decision API (§8), its SCIM projection (§13), its PostgreSQL adapter and the
+  OS-level manager's verifier (P4), which are not in 1.0.
 
 **Wallet**
 
@@ -248,6 +279,10 @@ The PQC library in §7 implements it as experimental.
   claim resolution, a method built from a preset ranks with the generic client's `oidc_*`
   providers. Whether such a plugin joins the first-party list before 1.0 is still decided when the
   plugin API leaves the experiment. Decided 2026-11-09 (maintainer).
+- _Amended 2026-12-31:_ A credential adapter (ADR-014 §9) follows the same rule. It lives in its own
+  repository, depends only on the published plugin SDK, is released by QAuth on its own version
+  line, and loads only while `PLUGIN_API_ENABLED` is on. The server's code names no platform.
+  Decided 2026-12-29 (maintainer).
 
 **Events**
 
@@ -308,7 +343,8 @@ Experimental items ship in 1.0 but stay outside the stability promise.
 - The plugin API: the AuthMethod contract as plugins see it. It is public and documented, so others
   can write plugins, but it may change in a minor release. It becomes stable in 1.x, after QAuth's
   own plugins have matured on it. The first-party plugins themselves are part of 1.0 (§3). Decided
-  2026-10-10 (maintainer).
+  2026-10-10 (maintainer). _Amended 2026-12-31:_ The plugin API holds two contracts, the AuthMethod
+  contract and the credential adapter contract (§3).
 
 How an item is marked experimental, and how it becomes stable, is set in §5.
 
@@ -397,7 +433,10 @@ a minor release once four conditions hold:
 - There is no browser token SDK. Browser apps use a BFF.
 - `qauth-broker` is a local process with a language-neutral protocol. It keeps DPoP keys away from
   the model, and it alone decides a new node's parent and type (ADR-014 §12).
-- A Python `resource-guard` comes next. Go comes later.
+  _Amended 2026-12-31 (#1669):_ In v0.5 it runs on Linux only, on x86-64 and arm64 (ADR-014 §12).
+  Its stable surface is the protocol, not the language of its binary.
+- _Amended 2026-12-31:_ A Python `resource-guard` comes in 1.x, on the PyO3 binding below. Go comes
+  later.
 - Every SDK runs shared, language-neutral test vectors. Their file format follows the rule for
   event types (§5): until 1.0.0 it is `qauth-vectors/1-rc.<M>`, a breaking change raises `<M>`, and
   the release that ships 1.0.0 drops the suffix. Decided 2026-10-24 (maintainer).
@@ -409,7 +448,30 @@ The Rust core, `qauth-core`, holds verification primitives:
 - SD-JWT VC and key attestations;
 - WebAuthn, through a mature crate.
 
-The server uses `qauth-core` through napi. SDKs use it through WASM and PyO3.
+The server uses `qauth-core` through napi. _Amended 2026-12-31:_ SDKs use it through WASM. A PyO3
+binding comes in 1.x, with the Python SDK that needs it.
+
+_Amended 2026-12-31 (#1669):_ That is `qauth-core` in full. It starts in v0.5 with a first cut, in
+this repository, at `libs/core/qauth-core`. The first cut is for `qauth-broker` alone, and holds:
+
+- making and loading ES256 and Ed25519 keys;
+- the public JWK of a key, and its RFC 7638 thumbprint;
+- compact JWS signing;
+- the DPoP proof, the client assertion and the spawn assertion (ADR-014 §3 and §4);
+- the S256 challenge of a code verifier.
+
+What the first cut does not hold, and the rules it follows:
+
+- **Not in it:** verification of access tokens, the hybrid carrier, SD-JWT VC, WebAuthn, and every
+  binding (napi, WASM and PyO3). #1801 holds them. v0.5 changes no verifier: the server and the SDKs
+  keep their TypeScript code.
+- **When it moves:** at one event, the first release of the vendor-neutral crate (§7; #1203, v0.6).
+  `qauth-core` then moves onto that crate.
+- **Crypto library:** the crate that the native addon signs with, pinned to the same exact version.
+  `libs/core/crypto-native/Cargo.toml` names both (`=1.20.0` on 2026-12-31). The broker's TLS uses
+  the same library. None of its types appears in the public API of `qauth-core`, so a WASM build can
+  bring another library behind the same functions.
+- **Not published:** in v0.5 it is an internal part of the broker's binary.
 
 There is no full Rust rewrite before 1.0. A later rewrite stays possible, for three reasons:
 
@@ -493,8 +555,8 @@ decisions; §4 and §5 carry the ones that change the contract.
    - SAML comes in 1.x, first as an identity provider, then as an upstream where needed. XML
      signature handling is a defect-prone area, and it would widen the audit.
    - LDAP comes in 1.x as an extension of the AuthMethod contract.
-   - Kerberos and UMA are not planned. Fine-grained authorization uses RAR and the AuthZEN decision
-     API that ADR-014 §8 describes.
+   - Kerberos and UMA are not planned. _Amended 2026-12-31:_ Fine-grained authorization uses RAR in
+     1.0. The AuthZEN decision API of ADR-014 §8 comes in 1.x.
 2. **Deprecation and support:** see §5.
 3. **Configuration keys:** a documented subset is inside the promise; see §5.
 4. **Database migrations:** forward-only, with tested upgrades within 1.x; see §5.
@@ -508,7 +570,11 @@ decisions; §4 and §5 carry the ones that change the contract.
    follow later.
 8. **Rust layering.** Three layers: a vendor-neutral PQC and JOSE crate in its own repository;
    `qauth-core` on top of it; and its bindings. The napi binding replaces today's
-   `@qauth-labs/crypto-native`; WASM and PyO3 serve the SDKs.
+   `@qauth-labs/crypto-native`. _Amended 2026-12-31:_ WASM serves the SDKs, and PyO3 a Python SDK in
+   1.x. _Amended 2026-12-31 (#1669):_ The middle layer starts first. `qauth-core` starts in this
+   repository, directly on the crypto library that §6 names, with only what the broker uses. It moves
+   onto the vendor-neutral crate when that crate has a first release (#1203, v0.6). The three layers
+   stay as they are.
 9. **Experimental items:** marking and promotion are in §5.
 10. **Composite in the server.** Not in 1.0. The server emits only the parallel hybrid. This is
     revisited when the composite draft becomes an RFC.
@@ -524,7 +590,9 @@ decisions; §4 and §5 carry the ones that change the contract.
       editor, while 1.0 has a policy screen; general CIBA for any client, while 1.0 uses CIBA only
       for Authority Tree approval; mTLS client authentication (RFC 8705); sign-in with an x509
       client certificate; versioned acceptance of terms; a self-service "download my data"; user
-      import in the console, while 1.0 has the CLI tool.
+      import in the console, while 1.0 has the CLI tool. _Amended 2026-12-31:_ also the AuthZEN
+      decision API; the read-only SCIM `Agents` projection; the PostgreSQL adapter and the OS-level
+      manager's verifier of ADR-014 P4; the PyO3 binding.
     - Not planned: a workflow engine, because QAuth exposes every event instead; a client-policy
       engine; parameterized scopes, because RAR covers them; script mappers; passwords set by an
       admin; configurable security headers.

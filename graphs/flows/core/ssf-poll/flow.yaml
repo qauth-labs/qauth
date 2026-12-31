@@ -1,0 +1,552 @@
+# Poll delivery of the Shared Signals transmitter (#1659; RFC 8936, SSF 1.0 §6.1.2, ADR-014 §6): a receiver without a
+# public address asks POST /ssf/poll/{stream_id} for the Security Event Tokens (SETs) of its stream.
+#
+# - One walk is one poll, from the request to its answer: the receiver ends SETs of earlier polls, gets those that wait,
+#   or waits up to 20 seconds for one. A receiver polls again as soon as it is answered.
+# - Exits are HTTP answers, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). RFC 8936 §2.5.1 leaves the body
+#   of a refusal open, so each is a problem document (ADR-019 Decision 7).
+# - `invoke: { external }` names a store the flow only reads and writes rows of: the SETs that wait (Postgres,
+#   ssf_poll_sets) and the detached post-quantum signatures (Redis).
+schema: delurio-graph/0
+kind: flow
+id: core.ssf-poll
+status: captured
+domain: qauth
+title: Poll a stream for its Security Event Tokens
+summary: >-
+  A receiver polls the address its poll stream was created with, with its own access token. What it acknowledges or
+  refuses of earlier SETs is deleted first, and an error is kept on the delivery, where the stream's status shows it.
+  Then it gets the SETs that wait, oldest event first, at most maxEvents and at most 100. Each comes again with every
+  poll until it is acknowledged. With none, the poll waits up to 20 seconds, unless it asks for an answer at once: two
+  polls may wait on one stream and SSF_POLL_MAX_WAITING in one process. A poll over the process's limit is answered at
+  once, and a third one that would wait on a stream is refused.
+
+scope:
+  shows: 'one poll of one stream, from the request to the answer'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the realm resolver, a realm that does not run the transmitter (404, as for a path no route serves), and the rate
+      limits per address and per receiver (429), which answer before the flow runs'
+    - "the token's other checks, the same as on every stream management route: its signature, issuer, audience and
+      revocation, and that its client is enabled, not suspended and still holds ssf:stream (401 invalid_access_token)"
+    - 'how a SET comes to wait: the delivery role reads the event, signs the SET as it does for a push and stores it
+      (libs/server/ssf/src/lib/delivery-route.ts). This flow never signs. The delivery is held while the stream is
+      paused or 10,000 SETs wait'
+    - 'how a SET ends without its receiver: the hourly ssf-poll-set-expiry job deletes one after seven days, pausing
+      the stream gives it back to the delivery queue, and disabling or deleting the stream deletes it'
+    - 'the SETs themselves, whose claims are those of a push (SSF 1.0 §4)'
+
+claims:
+  api:
+    - POST /ssf/poll/{stream_id}
+
+context:
+  body:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: 'a JSON object of maxEvents, returnImmediately, ack and setErrs, each left out or well formed'
+      invalid: 'a negative maxEvents, an ack that is no list, or another member of the wrong form'
+  caller:
+    values: [receiver, anonymous, withoutScope, delegated]
+    initial: any
+    say:
+      receiver: "a client's own access token with ssf:stream, for the realm's issuer"
+      anonymous: 'no access token'
+      withoutScope: "a client's own access token without ssf:stream"
+      delegated: 'a token that carries act, or a user: not the own token of a client'
+  stream:
+    values: [polled, pushed, notTheirs]
+    initial: any
+    say:
+      polled: 'a poll stream of this receiver'
+      pushed: 'a push stream of this receiver, which has no address to poll'
+      notTheirs: "another receiver's stream, or none"
+  sets:
+    values: [waiting, none]
+    initial: any
+    say:
+      waiting: 'SETs wait for the receiver, once what it reported is taken out'
+      none: 'none waits, or the stream is paused or disabled and gives none'
+  asksFor:
+    values: [sets, nothing]
+    initial: any
+    say:
+      sets: 'maxEvents is left out or above 0'
+      nothing: 'maxEvents is 0: the receiver only acknowledges, and hears whether SETs wait (RFC 8936 §2.4.2)'
+  returnImmediately:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the receiver waits for a SET'
+      'true': 'the receiver wants an answer at once'
+  places:
+    values: [free, streamTaken, processTaken]
+    initial: any
+    say:
+      free: 'a poll may wait'
+      streamTaken: 'two polls wait on the stream already, and the process has room'
+      processTaken: 'SSF_POLL_MAX_WAITING polls wait in this process'
+  reported: { values: [false, true], initial: false }
+  placeHeld: { values: [false, true], initial: false }
+  handedOut: { values: [false, true], initial: false }
+
+guards:
+  invalidBody: "body == 'invalid'"
+  anonymous: "caller == 'anonymous'"
+  delegated: "caller == 'delegated'"
+  withoutScope: "caller == 'withoutScope'"
+  notTheirs: "stream == 'notTheirs'"
+  pushed: "stream == 'pushed'"
+  setsToGive: "sets == 'waiting' and asksFor == 'sets'"
+  setsToTell: "sets == 'waiting'"
+  atOnce: 'returnImmediately'
+  holdsPlace: 'placeHeld'
+  processTaken: "places == 'processTaken'"
+  streamTaken: "places == 'streamTaken'"
+
+effects:
+  endReported: { set: { reported: true } }
+  takePlace: { set: { placeHeld: true } }
+  # Another poll of the stream may have acknowledged the SET since.
+  lookAgain: { havoc: [sets] }
+  handOut: { set: { handedOut: true } }
+
+failures:
+  endingReported: { from: setStore, server: [internal_error] }
+  readingSets: { from: setStore, server: [internal_error] }
+  keepingSignatures: { from: signatureStore, server: [internal_error] }
+
+# The main story: a receiver polls while an event waits for it.
+main:
+  given:
+    body: valid
+    caller: receiver
+    stream: polled
+    sets: waiting
+    asksFor: sets
+    returnImmediately: false
+    places: free
+  events: [POLL, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: "The stream's poll address"
+    description: >-
+      The endpoint_url of the stream's configuration: /ssf/poll/ and the stream's id on the realm's issuer. QAuth sets
+      it; a request that names another is refused.
+    source: libs/server/ssf/src/lib/metadata.ts:73
+    on:
+      POLL:
+        target: checkingBody
+        say: 'the receiver sends its request to the address'
+        source: apps/auth-server/src/app/routes/ssf/index.ts:717
+
+  checkingBody:
+    title: 'Hold the body to the schema'
+    description: 'The body is validated before the token is read, as on every stream management route.'
+    source: libs/server/ssf/src/lib/poll.ts:28
+    always:
+      - guard: invalidBody
+        target: validation_error.body
+        say: 'the body is refused whole: nothing it acknowledges is ended'
+        source: apps/auth-server/src/app/routes/ssf/index.ts:727
+      - target: checkingCaller
+        say: 'the body passes'
+        source: apps/auth-server/src/app/routes/ssf/index.ts:720
+
+  checkingCaller:
+    title: "Check the receiver's token"
+    source: apps/auth-server/src/app/helpers/ssf-receiver.ts:78
+    always:
+      - guard: anonymous
+        target: unauthorized.token
+        say: 'the request carries no access token'
+        source: apps/auth-server/src/app/helpers/ssf-receiver.ts:79
+      - guard: delegated
+        target: invalid_access_token.delegated
+        say: "the token is not a client's own"
+        source: apps/auth-server/src/app/helpers/ssf-receiver.ts:87
+      - guard: withoutScope
+        target: forbidden.scope
+        say: 'the token lacks ssf:stream'
+        source: apps/auth-server/src/app/helpers/ssf-receiver.ts:90
+      - target: findingStream
+        say: 'the token is a receiver of the realm'
+        source: apps/auth-server/src/app/helpers/ssf-receiver.ts:130
+
+  findingStream:
+    title: "Find the stream among the receiver's own"
+    source: apps/auth-server/src/app/routes/ssf/index.ts:733
+    always:
+      - guard: notTheirs
+        target: not_found.stream
+        say: "the receiver has no stream with this id: another receiver's is answered alike"
+        source: apps/auth-server/src/app/routes/ssf/index.ts:163
+      - guard: pushed
+        target: not_found.push_stream
+        say: 'the stream is pushed'
+        source: apps/auth-server/src/app/routes/ssf/index.ts:735
+      - target: endingReported
+        say: 'the stream is polled'
+        source: apps/auth-server/src/app/routes/ssf/index.ts:738
+
+  endingReported:
+    title: 'End the SETs the receiver reports on'
+    description: >-
+      Each SET of setErrs is deleted and its delivery marked failed with set_ and the error's code, never the
+      receiver's own words; then each SET of ack is deleted. A jti that waits on no SET of this stream, another stream's
+      included, is ignored. A request that reports nothing changes nothing here.
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:94
+    invoke: { external: setStore }
+    on:
+      DONE:
+        target: readingSets
+        effect: [endReported]
+        say: 'none of them is given again'
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:95
+      FAIL.server:
+        target: server_error.report
+        say: 'Postgres cannot delete them'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:587
+
+  readingSets:
+    title: 'Read the SETs that wait'
+    description: >-
+      At most maxEvents, at most 100, and one more to tell whether more wait. The stream, its receiver and its realm are
+      read with them, so a stream paused, or a receiver suspended, while a poll waits gives nothing.
+    source: libs/infra/db/src/lib/repositories/ssf-poll-sets.repository.ts:76
+    invoke: { external: setStore }
+    on:
+      DONE:
+        - guard: setsToGive
+          target: keepingSignatures
+          say: 'SETs wait'
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:129
+        - guard: setsToTell
+          target: answered.more_available
+          say: 'SETs wait, and the receiver asked for none'
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:108
+        - guard: atOnce
+          target: answered.nothing_waits
+          say: 'none waits, and the receiver wants an answer at once'
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:109
+        - target: findingPlace
+          say: 'none waits: the poll waits for one'
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:110
+      FAIL.server:
+        target: server_error.sets
+        say: 'Postgres cannot be read'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:587
+
+  findingPlace:
+    title: 'Find a place to wait'
+    description: >-
+      Two polls may wait on one stream in a process, and SSF_POLL_MAX_WAITING on all of them. The process's limit is
+      read first: over it no poll is refused.
+    source: libs/server/ssf/src/lib/poll-waits.ts:72
+    always:
+      - guard: holdsPlace
+        target: waiting
+        say: 'the poll waited already: another one took the SET that woke it'
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:121
+      - guard: processTaken
+        target: answered.process_full
+        say: 'the process holds as many polls as it may'
+        source: libs/server/ssf/src/lib/poll-waits.ts:73
+      - guard: streamTaken
+        target: too_many_requests.stream
+        say: 'two polls wait on the stream already'
+        source: libs/server/ssf/src/lib/poll-waits.ts:76
+      - target: waiting
+        effect: [takePlace]
+        say: 'the poll waits'
+        source: libs/server/ssf/src/lib/poll-waits.ts:77
+
+  waiting:
+    title: 'Wait for a SET'
+    description: >-
+      One query a second asks for every waiting stream of the process at once. A SET the delivery role stores in this
+      process wakes the poll without it.
+    source: libs/server/ssf/src/lib/poll-waits.ts:137
+    on:
+      SET_STORED:
+        target: readingSets
+        effect: [lookAgain]
+        say: 'the stream has a SET'
+        source: libs/server/ssf/src/lib/poll-waits.ts:95
+      TIME_UP:
+        target: answered.time_up
+        say: 'twenty seconds have passed since the request came'
+        source: libs/server/ssf/src/lib/poll-waits.ts:129
+      DISCONNECT:
+        target: clientGone
+        say: 'the receiver closed the connection'
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:190
+      SERVER_STOPS:
+        target: answered.server_stops
+        say: 'the server begins to close'
+        source: libs/fastify/plugins/ssf/src/lib/fastify-plugin-ssf.ts:94
+
+  keepingSignatures:
+    title: "Serve the SETs' post-quantum signatures again"
+    description: >-
+      A hybrid SET's detached signatures were kept for a day when it was signed, and it may have waited longer. Its row
+      holds them too: those the store keeps for less than twelve hours more go there again, for a day from now, and the
+      reference endpoint reads them there. A SET that is not hybrid has none.
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:174
+    invoke: { external: signatureStore }
+    on:
+      DONE:
+        target: answered.sets
+        effect: [handOut]
+        say: 'the receiver can verify what it is handed'
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:131
+      FAIL.server:
+        target: server_error.signatures
+        say: 'the signature store is down: a SET no receiver could verify is not handed out, and waits on'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:587
+
+  # The answers.
+
+  answered.sets:
+    type: final
+    title: 'Hand the SETs out'
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:131
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        sets: 'each SET, a compact JWS, under its jti'
+        moreAvailable: 'whether more wait'
+
+  answered.more_available:
+    type: final
+    title: 'Say that SETs wait'
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:134
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        sets: {}
+        moreAvailable: true
+
+  answered.nothing_waits:
+    type: final
+    title: 'Answer at once that none waits'
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:134
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        sets: {}
+        moreAvailable: false
+
+  answered.process_full:
+    type: final
+    title: 'Answer at once, as the process holds no more waiting polls'
+    source: libs/server/ssf/src/lib/poll-waits.ts:74
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        sets: {}
+        moreAvailable: false
+
+  answered.time_up:
+    type: final
+    title: 'Answer that none came in twenty seconds'
+    source: libs/server/ssf/src/lib/poll-waits.ts:128
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        sets: {}
+        moreAvailable: false
+
+  answered.server_stops:
+    type: final
+    title: 'Answer that none came before the server stopped'
+    source: libs/server/ssf/src/lib/poll-waits.ts:103
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        sets: {}
+        moreAvailable: false
+
+  clientGone:
+    type: final
+    title: 'Give the place back; nobody reads an answer'
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:124
+
+  validation_error.body:
+    type: final
+    title: 'Refuse a body of the wrong form'
+    source: apps/auth-server/src/app/routes/ssf/index.ts:727
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        trace_id: the request id
+
+  unauthorized.token:
+    type: final
+    title: 'Refuse a request without an access token'
+    source: apps/auth-server/src/app/helpers/ssf-receiver.ts:79
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json
+        WWW-Authenticate: 'Bearer realm="OAuth"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+        trace_id: the request id
+
+  invalid_access_token.delegated:
+    type: final
+    title: "Refuse a token that is not a client's own"
+    source: apps/auth-server/src/app/helpers/ssf-receiver.ts:87
+    response:
+      status: 401
+      headers:
+        Content-Type: application/problem+json
+        WWW-Authenticate: a Bearer challenge with error="invalid_token"
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  forbidden.scope:
+    type: final
+    title: 'Refuse a token without ssf:stream'
+    source: apps/auth-server/src/app/helpers/ssf-receiver.ts:93
+    response:
+      status: 403
+      headers:
+        Content-Type: application/problem+json
+        WWW-Authenticate: 'Bearer realm="OAuth", error="insufficient_scope", scope="ssf:stream"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  not_found.stream:
+    type: final
+    title: 'Refuse a stream the receiver does not have'
+    source: apps/auth-server/src/app/routes/ssf/index.ts:163
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        detail: Stream not found
+        trace_id: the request id
+
+  not_found.push_stream:
+    type: final
+    title: 'Refuse to poll a push stream'
+    source: apps/auth-server/src/app/routes/ssf/index.ts:735
+    response:
+      status: 404
+      headers:
+        Content-Type: application/problem+json
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        detail: Stream not found
+        trace_id: the request id
+
+  too_many_requests.stream:
+    type: final
+    title: 'Refuse a third poll that would wait on the stream'
+    description: 'What it reported is ended all the same; the receiver reports it again with its next poll.'
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:111
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json
+        Retry-After: '20'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  server_error.report:
+    type: final
+    title: 'Fail when the reported SETs cannot be ended'
+    source: apps/auth-server/src/app/plugins/error-handler.ts:587
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body:
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.sets:
+    type: final
+    title: 'Fail when the SETs cannot be read'
+    source: apps/auth-server/src/app/plugins/error-handler.ts:587
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body:
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.signatures:
+    type: final
+    title: 'Fail when the signatures cannot be kept'
+    source: apps/auth-server/src/app/plugins/error-handler.ts:587
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body:
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+assertions:
+  - id: only-the-receiver-gets-sets
+    never: "handedOut and (caller != 'receiver' or stream != 'polled')"
+    say: "A SET is handed out only to the receiver of its own poll stream, with the receiver's own token"
+    source: apps/auth-server/src/app/routes/ssf/index.ts:733
+  - id: a-refused-body-ends-nothing
+    never: "reported and body == 'invalid'"
+    say: 'A body the schema refuses acknowledges nothing'
+    source: apps/auth-server/src/app/routes/ssf/index.ts:727
+  - id: nobody-else-ends-a-set
+    never: "reported and (caller != 'receiver' or stream != 'polled')"
+    say: 'Only the receiver of the stream ends its SETs'
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:95

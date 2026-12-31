@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUTH_SERVER_KEYS,
   DEVELOPER_PORTAL_KEYS,
+  HSTS_KEYS,
   SERVER_CONFIG_KEYS,
 } from './keys';
 import { type ConfigKey, defineKeys } from './types';
@@ -129,6 +130,14 @@ describe('the environment docker-compose.yml forwards', () => {
       forwardingProblems(DEVELOPER_PORTAL_KEYS, 'developer-portal')
     ).toEqual([]);
   });
+
+  it.each(['account-console', 'admin-console', 'developer-portal'])(
+    'takes the HSTS keys of the %s from .env (#1855)',
+    (service) => {
+      expect(HSTS_KEYS).toHaveLength(2);
+      expect(forwardingProblems(HSTS_KEYS, service)).toEqual([]);
+    }
+  );
 
   it('lists only keys of the registry as not forwarded', () => {
     const names = new Set(

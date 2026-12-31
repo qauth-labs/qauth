@@ -707,10 +707,24 @@ jobs:
       # rest of the limit is for the wait, ten minutes for a place at delur.io and
       # then for a free engine, which took 19 on 2026-12-29. A failed gallery does not
       # skip the replay, so one run reports both.
+      #
+      # TEMPORARY, since 2026-12-31: a failed gallery does not fail the job.
+      # delur.io's end of the connection has been down since its servers were
+      # restarted that night, and no gallery can run until its next release.
+      # Take `continue-on-error` and the step after this one out once a gallery
+      # passes again. The replay below still fails the job.
       - name: Take the state gallery
+        id: gallery
         if: env.FROM_FORK != 'true'
+        continue-on-error: true
         timeout-minutes: 30
         run: pnpm exec nx run ui-checks:gallery --output-style=static -- fixture.revoke-consent
+
+      - name: Say that the state gallery failed
+        if: ${{ !cancelled() && steps.gallery.outcome == 'failure' }}
+        run: |
+          echo "::warning title=State gallery::The state gallery failed, and for now that does not fail this job. Read the step's log: a capture that changed is a real finding."
+          echo "The state gallery failed. For now that does not fail this job (see the step in \`ci.yml\`)." >> "$GITHUB_STEP_SUMMARY"
 
       # Each flow's page of its captures with the pictures, of a changed one also
       # what was expected and the difference; a11y.json, the accessibility
@@ -1113,10 +1127,11 @@ jobs:
       # the repositories reaches infra-db and its dependents. A pull request
       # that changes only docs (the docs site's pages under src/content/docs,
       # docs/ or CHANGELOG.md) runs no suite: no `test-integration` input names
-      # a docs file, but for operate/consoles.md, whose commands the consoles-e2e
-      # suite runs (#1601). The OpenAPI documents auth-server generates
-      # (stable-surface/openapi.json, apps/docs-site/public/openapi.json) are
-      # not docs pages: auth-server's suites read them, so they are its inputs.
+      # a docs file, but for operate/consoles.md and two SDK pages, whose
+      # commands the consoles-e2e suite runs (#1601, #1844). The OpenAPI
+      # documents auth-server generates (stable-surface/openapi.json,
+      # apps/docs-site/public/openapi.json) are not docs pages: auth-server's
+      # suites read them, so they are its inputs.
       # The inputs are the `integration` named input in nx.json, plus what a
       # project's suite reads beyond it, named in its project.json
       # (auth-server, migration-runner); a file a suite reads that its inputs
@@ -1139,7 +1154,8 @@ jobs:
 
       # Nx prints nothing of a task that passed. This is what the consoles-e2e
       # suite did (#1601): the commands of the docs page operate/consoles on an
-      # empty checkout, up to the admin console signed in with a passkey.
+      # empty checkout, up to the admin console signed in with a passkey, and the
+      # output of the SDK pages' commands on the same stack (#1844).
       - name: The run of the consoles page
         if: ${{ !cancelled() && hashFiles('dist/consoles-e2e/run.log') != '' }}
         run: cat dist/consoles-e2e/run.log
@@ -1307,15 +1323,135 @@ jobs:
           docker build -f apps/auth-server/Dockerfile -t "$IMAGE" .
           docker build -f apps/migration-runner/Dockerfile -t "$MIGRATION_IMAGE" .
 
+      # Each program belongs to root: a fault in it cannot change the code it
+      # runs (#1844). The smoke jobs of the other images check the same.
+      - name: The images' user cannot change their programs
+        run: |
+          set -euo pipefail
+          for built in "$IMAGE" "$MIGRATION_IMAGE"; do
+            docker run --rm -i --entrypoint node "$built" --input-type=module - < scripts/image-app-files.mjs
+          done
+
+      # Each way the docs start docker-compose.yml, and the services that then
+      # have all four settings of its `x-qauth-least-privilege` (#1844): not the
+      # containers Compose Watch writes into, and not the consoles once their
+      # keys come from .env. The unit tests read the files; this reads what
+      # Compose makes of them.
+      - name: Compose accepts its files, and takes away what each service does not need
+        env:
+          DB_PASSWORD: not-used
+          REDIS_PASSWORD: not-used
+          ACCOUNT_CONSOLE_CLIENT_KEY: not-used
+          ADMIN_CONSOLE_CLIENT_KEY: not-used
+          COMPOSE_PROFILES: consoles
+        run: |
+          set -euo pipefail
+          check() {
+            local expected="$1" config services
+            shift
+            config="$(docker compose "$@" config --format json)"
+            services="$(jq -r '
+              [ .services | to_entries[]
+                | select(.value.read_only == true
+                    and .value.tmpfs == ["/tmp"]
+                    and .value.cap_drop == ["ALL"]
+                    and .value.security_opt == ["no-new-privileges:true"])
+                | .key ] | sort | join(" ")' <<< "$config")"
+            if [ "$services" != "$expected" ]; then
+              echo "::error::docker compose $*: the four settings are on \"$services\", expected \"$expected\"."
+              exit 1
+            fi
+            echo "docker compose $*: $services"
+          }
+          check 'account-console admin-console auth-server ceremony-app developer-portal migration-runner' \
+            -f docker-compose.yml
+          check 'account-console admin-console migration-runner' \
+            -f docker-compose.yml -f docker-compose.dev.yml
+          check 'auth-server ceremony-app developer-portal migration-runner' \
+            -f docker-compose.yml -f docker-compose.consoles.yml
+
       - name: Run the migration runner
         run: >-
           docker run --rm --network host
           -e DATABASE_URL='postgresql://qauth:qauth_ci_password@localhost:5432/qauth'
           "$MIGRATION_IMAGE"
 
+      # The image runs in production mode unless the container sets another
+      # (#1843, ADR-019 Decision 9). With neither NODE_ENV nor a KEK the server
+      # must stop and name the KEK. In development mode it would start, and
+      # wrap its keys with the development KEK this repository publishes.
+      - name: Without NODE_ENV and a KEK, the server refuses to start
+        timeout-minutes: 2
+        run: |
+          set -uo pipefail
+          output="$(timeout 90 docker run --rm \
+            --name "$CONTAINER-no-kek" \
+            --network host \
+            -e DATABASE_URL='postgresql://qauth:qauth_ci_password@localhost:5432/qauth' \
+            -e REDIS_URL='redis://localhost:6379/0' \
+            -e JWT_ISSUER='http://localhost:3000' \
+            -e EMAIL_FROM_ADDRESS='noreply@qauth.dev' \
+            "$IMAGE" 2>&1)" && status=0 || status=$?
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            echo "::error::the server did not refuse to start without NODE_ENV and a KEK (exit ${status})"
+            printf '%s\n' "$output" | tail -n 40
+            exit 1
+          fi
+          if ! grep -F 'KEK or KEK_PATH must be set' <<< "$output"; then
+            echo "::error::the server stopped (exit ${status}), but its error does not name the KEK"
+            printf '%s\n' "$output" | tail -n 40
+            exit 1
+          fi
+
+      # A trial may still ask for development mode, and then needs no KEK. It
+      # gets a database and a Redis database of its own, since its keys are
+      # wrapped with the development KEK. The Swagger UI is on in this mode only.
+      - name: With NODE_ENV=development, the server runs in development mode
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URL: postgresql://qauth:qauth_ci_password@localhost:5432/qauth_development
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error::$1"
+            docker logs "$CONTAINER-development" 2>&1 | tail -n 40
+            exit 1
+          }
+          docker exec "$POSTGRES_CONTAINER" createdb -U qauth qauth_development
+          docker run --rm --network host -e DATABASE_URL "$MIGRATION_IMAGE"
+          docker run -d \
+            --name "$CONTAINER-development" \
+            --network host \
+            -e NODE_ENV=development \
+            -e DATABASE_URL \
+            -e REDIS_URL='redis://localhost:6379/1' \
+            -e JWT_ISSUER='http://localhost:3000' \
+            -e EMAIL_FROM_ADDRESS='noreply@qauth.dev' \
+            "$IMAGE"
+          healthy=''
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER-development")" != "true" ]; then
+              fail "the server stopped with NODE_ENV=development and no KEK"
+            fi
+            case "$(curl -fsS --max-time 5 http://localhost:3000/health || true)" in
+              *'"status":"ok"'*) healthy=yes; break ;;
+            esac
+            sleep 2
+          done
+          [ -n "$healthy" ] || fail "the server did not report healthy with NODE_ENV=development"
+          log="$(docker logs "$CONTAINER-development" 2>&1)"
+          grep -F 'wrapped with the published development KEK' <<< "$log" ||
+            fail "with NODE_ENV=development and no KEK, the server does not say that it uses the development KEK"
+          docs="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:3000/docs || true)"
+          [ "$docs" = 200 ] || fail "with NODE_ENV=development, GET /docs answered ${docs}, expected 200"
+          docker rm -f "$CONTAINER-development"
+
       - name: Start auth-server container
         run: |
           set -euo pipefail
+          # NODE_ENV is not passed: the image's own production mode starts with
+          # a KEK (#1843).
           # No signing key is passed: a fresh deployment generates its key
           # set on first boot, with hybrid signing on by default (#1195), and
           # seals it in the realm key store with the KEK. The KEK is ephemeral
@@ -1323,7 +1459,6 @@ jobs:
           docker run -d \
             --name "$CONTAINER" \
             --network host \
-            -e NODE_ENV=production \
             -e HOST=0.0.0.0 \
             -e PORT=3000 \
             -e LOG_LEVEL=debug \
@@ -1395,19 +1530,23 @@ jobs:
 
       # A binding whose bytes no longer match its sidecar stops the boot. A
       # second server process in the same container, with the container's own
-      # settings and another port, after one byte is appended to the binding:
-      # it must exit non-zero and name the checksum mismatch. The running
-      # server mapped the binding at its own boot and is not affected.
+      # settings and another port, after root appended one byte to the binding,
+      # which the server's own user cannot do (#1844): it must exit non-zero and
+      # name the checksum mismatch. The running server mapped the binding at its
+      # own boot and is not affected.
       - name: A binding with a wrong checksum stops the boot
         run: |
           set -uo pipefail
-          output="$(docker exec -e PORT=3001 "$CONTAINER" /bin/sh -c '
+          if ! docker exec --user root "$CONTAINER" /bin/sh -c '
             set -e
             binding="$(find /app -maxdepth 1 -name "qauth-crypto-native.*.node" | head -n 1)"
             test -n "$binding"
             printf "\000" >> "$binding"
-            exec timeout 90 node main.js
-          ' 2>&1)" && status=0 || status=$?
+          '; then
+            echo "::error::the binding could not be changed, so the check did not run"
+            exit 1
+          fi
+          output="$(docker exec -e PORT=3001 "$CONTAINER" timeout 90 node main.js 2>&1)" && status=0 || status=$?
           if [ "$status" -eq 0 ]; then
             echo "::error::the server started on a binding whose checksum does not match"
             printf '%s\n' "$output" | tail -n 40
@@ -1435,7 +1574,7 @@ jobs:
 
       - name: Stop container
         if: always()
-        run: docker rm -f "$CONTAINER" || true
+        run: docker rm -f "$CONTAINER" "$CONTAINER-no-kek" "$CONTAINER-development" || true
 
   # Black-box wire suite — the guard for the wire promise (#450, ADR-018 §5).
   #
@@ -2055,6 +2194,11 @@ jobs:
           DOCKER_BUILDKIT: '1'
         run: docker build -f apps/developer-portal/Dockerfile -t "$IMAGE" .
 
+      # The program belongs to root: a fault in it cannot change the code it
+      # runs (#1844).
+      - name: The image's user cannot change the program
+        run: docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - < scripts/image-app-files.mjs
+
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
       - uses: actions/setup-node@v7.2.0
@@ -2230,6 +2374,11 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f apps/ceremony-app/Dockerfile -t "$IMAGE" .
+
+      # The program belongs to root: a fault in it cannot change the code it
+      # runs (#1844).
+      - name: The image's user cannot change the program
+        run: docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - < scripts/image-app-files.mjs
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.
@@ -2527,6 +2676,11 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
         run: docker build -f "apps/$APP/Dockerfile" -t "$IMAGE" .
+
+      # The program belongs to root: a fault in it cannot change the code it
+      # runs (#1844).
+      - name: The image's user cannot change the program
+        run: docker run --rm -i --entrypoint node "$IMAGE" --input-type=module - < scripts/image-app-files.mjs
 
       # One image serves two realm hosts by configuration alone (#1513): two
       # containers of it at once, each with a stub realm of its own.

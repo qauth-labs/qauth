@@ -19,6 +19,8 @@ export interface PortalHandlerOptions {
   readonly render: (request: Request) => Response | Promise<Response>;
   /** The origins beside the portal's own that its forms lead to (`headers.ts`). */
   readonly formTargets?: readonly string[];
+  /** The `max-age` of `Strict-Transport-Security` (`settings.ts`); with none, no answer carries the header. */
+  readonly hstsMaxAge: number | undefined;
   /** Where a request that failed is logged, with its cause. */
   readonly log: (message: string, error: unknown) => void;
   /** Makes each answer's script nonce. Defaults to {@link newNonce}. */
@@ -33,7 +35,7 @@ export interface PortalHandlerOptions {
 export function createPortalHandler(
   options: PortalHandlerOptions
 ): (request: Request) => Promise<Response> {
-  const { publicDir, render, formTargets = [], log } = options;
+  const { publicDir, render, formTargets = [], hstsMaxAge, log } = options;
   const makeNonce = options.newNonce ?? newNonce;
   // Vite gives everything under /assets a content hash in its name, so a hit can
   // be cached for good. Anything else in public/ keeps revalidating. A miss falls
@@ -67,7 +69,7 @@ export function createPortalHandler(
         },
       });
     }
-    return withSecurityHeaders(response, nonce, formTargets);
+    return withSecurityHeaders(response, nonce, formTargets, hstsMaxAge);
   };
 
   async function answer(request: Request): Promise<Response> {

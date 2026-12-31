@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B). Amended 2026-12-24: a client has no web origins; its own sign-in policy, its logo and its service-account roles (§2 B and D, Appendix).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1). Amended 2026-12-23: what a sign-in method the realm turns off means for the accounts that use it (§2 B). Amended 2026-12-24: a client has no web origins; its own sign-in policy, its logo and its service-account roles (§2 B and D, Appendix). Amended 2026-12-31: agent transfer and the live tree stream come with the federation beta (§7, Appendix); the real input of a checkbox and a switch lies over its label (§6).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -76,10 +76,28 @@
 >   admin service account take none.
 > - A client's logo shows on the client's page of the admin console and nowhere else. The consent
 >   step shows none; one there needs its own decision (ADR-019 Decision 6).
+>
+> **Amended 2026-12-31** with the maintainer's decision of 2026-12-29 on the scope of v0.5, the
+> Authority Tree beta, and for what has shipped since this record was accepted (#1663). Each changed
+> place is marked.
+>
+> - To v0.6, the federation beta: the agent transfer offers and the live stream of the tree (§7,
+>   Appendix). Both stay in 1.0.
+> - To 1.x: the AuthZEN decision API and the agents' read-only SCIM projection (Appendix).
+> - §4: a credential adapter is a plugin too, as ADR-018 §3 now says.
+> - "What exists today" and the Appendix's "QAuth today" column are of 2026-10-10. The PQC row says
+>   that hybrid signing is on by default.
+> - No other screen moved, and no rule of this record changed.
+>
+> **Amended 2026-12-31** (#1849): the real input of a checkbox and a switch is no longer one hidden
+> pixel beside the drawn box. It lies over its whole label, unseen (§6), so a tool that clicks the
+> input itself turns it on or off, as a person who presses the label always could.
 
 ## Context
 
 ### What exists today (checked 2026-10-10)
+
+_Amended 2026-12-31:_ As of 2026-10-10. The status page of docs.qauth.dev says what ships now.
 
 - The auth server renders five HTML pages itself: `/ui/login`, `/ui/consent`, `/ui/resume`,
   `/ui/wallet-login` and `/ui/wallet-link`.
@@ -447,6 +465,9 @@ destination when it is registered and again at every delivery.
 - The plugin API (the AuthMethod contract of
   [ADR-003](./003-credential-provider-interface.md) as ADR-018 extends it) is public and
   experimental in 1.0. It becomes stable in 1.x. ADR-018 records the change.
+- _Amended 2026-12-31:_ A credential adapter, which gives an agent its credential at one platform
+  (ADR-014 §9), is a plugin too, on the same plugin API (ADR-018 §3 and §4). The server's code names
+  no platform.
 
 ### 5. UX acceptance criteria
 
@@ -504,10 +525,12 @@ a regression fails the build.
 - The ceremony app imports the static entry only, and an Nx tag rule enforces it. Its forms must
   work without JavaScript (criterion 5), and native elements meet that with nothing to hide.
 - React Aria Components render the hidden form input of a checkbox, switch or select with an
-  inline `style` attribute, which the proxy's policy blocks. `libs/ui` hides those inputs with a
-  stylesheet rule that keeps them focusable (`sr-only`), never with `display: none`, which would
-  take the real input out of the focus order and the accessibility tree. The visual regression
-  checks catch a library update that breaks the rule's selector.
+  inline `style` attribute, which the proxy's policy blocks. `libs/ui` hides those inputs with
+  stylesheet rules that keep them focusable, never with `display: none`, which would take the real
+  input out of the focus order and the accessibility tree. A checkbox's and a switch's input lies
+  over its whole label at `opacity: 0`, so a click aimed at the input itself reaches it; a
+  select's is hidden as `sr-only` hides (amended 2026-12-31, #1849). The component tests and the
+  visual regression checks catch a library update that breaks a rule's selector.
 - A checkbox shows its checked state from the real input's `:checked` state, not from a data
   attribute that JavaScript sets, so it renders correctly with JavaScript off.
 - React Aria's toast is not stable yet. Until it is, `libs/ui` uses its own `Alert` region.
@@ -629,7 +652,8 @@ Each area's screens ship with that area's 0.x beta (ADR-018 §2):
    the developer portal;
 2. the Authority Tree: the agent screens of the account console and the admin console, and the
    approval page;
-3. federation: the federation section and the federation upstream.
+3. federation: the federation section and the federation upstream. _Amended 2026-12-31:_ also the
+   agent transfer offers and the live stream of the tree (v0.6).
 
 Wallet and PQC screens ship in the beta that carries their back end.
 
@@ -705,6 +729,8 @@ Every row compares one Keycloak feature with QAuth. "1.0" is in 1.0; "1.x" comes
 deliberate omission. "Decision" rows follow an earlier record or one of the forks A to G; "Row
 review" rows were decided one by one on 2026-10-10. "QAuth only" marks a feature with no Keycloak
 counterpart. Keycloak locations are admin-console paths or login-theme template names.
+_Amended 2026-12-31:_ "QAuth today" is as of 2026-10-10. The status page of docs.qauth.dev says what
+ships now.
 
 ### Ceremony app
 
@@ -764,12 +790,12 @@ counterpart. Keycloak locations are admin-console paths or login-theme template 
 | Links and applications | Groups and organizations                                            | Groups, Organizations            | —                    | 1.0 | Decision   | Groups are visible. Organizations come in 1.x (fork D).                                                                                                                                                                                                                                                                                                                            |
 | Links and applications | Resource sharing (UMA)                                              | Resources                        | —                    | No  | Decision   | UMA is not planned (ADR-018).                                                                                                                                                                                                                                                                                                                                                      |
 | My agents              | Agents: list, profile, disable, revoke (QAuth only)                 | —                                | —                    | 1.0 | Decision   | ADR-014 §13.                                                                                                                                                                                                                                                                                                                                                                       |
-| My agents              | Live tree: sessions, nodes, actions (QAuth only)                    | —                                | —                    | 1.0 | Decision   | ADR-014 P3.                                                                                                                                                                                                                                                                                                                                                                        |
+| My agents              | Live tree: sessions, nodes, actions (QAuth only)                    | —                                | —                    | 1.0 | Decision   | ADR-014 P3. _Amended 2026-12-31:_ The live stream comes in v0.6.                                                                                                                                                                                                                                                                                                                   |
 | My agents              | Approvals: pending, open windows, mutes, always-blocks (QAuth only) | —                                | —                    | 1.0 | Decision   | ADR-014 §14.                                                                                                                                                                                                                                                                                                                                                                       |
 | My agents              | Raise the root ceiling (QAuth only)                                 | —                                | —                    | 1.0 | Decision   | ADR-014 decision 17, with a passkey.                                                                                                                                                                                                                                                                                                                                               |
 | My agents              | Notification channels: web push, webhook (QAuth only)               | —                                | —                    | 1.0 | Decision   | ADR-014 decision 16. No email.                                                                                                                                                                                                                                                                                                                                                     |
 | My agents              | Platform bindings (for example GitHub) (QAuth only)                 | —                                | —                    | 1.0 | Decision   | ADR-016. The upstream identity is assigned to the owner in configuration, or its key is uploaded by the owner with a passkey (ADR-014 §13). No route returns an uploaded key. A binding vends nothing once its upstream identity is no longer assigned to the agent's owner (a reassignment or a transfer), and an upload of a configured identity's key is refused (ADR-014 §13). |
-| My agents              | Agent transfer offers (QAuth only)                                  | —                                | —                    | 1.0 | Decision   | ADR-015.                                                                                                                                                                                                                                                                                                                                                                           |
+| My agents              | Agent transfer offers (QAuth only)                                  | —                                | —                    | 1.0 | Decision   | ADR-015. _Amended 2026-12-31:_ In v0.6.                                                                                                                                                                                                                                                                                                                                            |
 
 ### Admin console
 
@@ -793,7 +819,7 @@ counterpart. Keycloak locations are admin-console paths or login-theme template 
 | Realm                        | Export and import                                                                              | Realm settings · Partial export/import                   | Seed manifest, `db:import-users`                                 | 1.0 | Decision   | A declarative realm file without secret values. Admin API and CLI, with a dry-run diff. The seed manifest is its subset (fork G).                                            |
 | Realm                        | Workflows (automation)                                                                         | Workflows (GA in 26.6)                                   | —                                                                | No  | Row review | Not QAuth's job. Every event is delivered outward; automation is built outside.                                                                                              |
 | Keys                         | Keys: active, next, retired; JWKS preview                                                      | Realm settings · Keys                                    | env, key file                                                    | 1.0 | Decision   | Per realm and purpose, envelope-encrypted, 90 days. A manual rotation needs `qauth:admin:security` and a passkey.                                                            |
-| Keys                         | PQC mode and hybrid-signing state (QAuth only)                                                 | —                                                        | env                                                              | 1.0 | Decision   | ML-DSA-65 and the hybrid, off by default.                                                                                                                                    |
+| Keys                         | PQC mode and hybrid-signing state (QAuth only)                                                 | —                                                        | env                                                              | 1.0 | Decision   | _Amended 2026-12-31:_ The hybrid key set, on by default (#1195).                                                                                                             |
 | Clients                      | Client list, search, create                                                                    | Clients                                                  | Portal shows only the developer's own clients                    | 1.0 | Decision   | —                                                                                                                                                                            |
 | Clients                      | Type-first "what are you building?" wizard                                                     | Create client                                            | —                                                                | 1.0 | Row review | The same wizard in the admin console and the developer portal.                                                                                                               |
 | Clients                      | Redirect and post-logout URIs                                                                  | Client · Access settings                                 | Portal: redirect URIs                                            | 1.0 | Decision   | —                                                                                                                                                                            |
@@ -810,7 +836,7 @@ counterpart. Keycloak locations are admin-console paths or login-theme template 
 | Clients                      | PAR, JAR and DPoP requirements; ID token algorithm                                             | Client · Advanced                                        | —                                                                | 1.0 | Decision   | PAR and JAR come with federation.                                                                                                                                            |
 | Clients                      | Allowed scopes                                                                                 | Client · Client scopes                                   | `validateScopes`                                                 | 1.0 | Decision   | —                                                                                                                                                                            |
 | Clients                      | Client roles, service-account roles                                                            | Client · Roles, Service account roles                    | —                                                                | 1.0 | Decision   | Fork D.                                                                                                                                                                      |
-| Clients                      | Authorization tab (UMA resource server)                                                        | Client · Authorization                                   | —                                                                | No  | Decision   | RAR and AuthZEN instead.                                                                                                                                                     |
+| Clients                      | Authorization tab (UMA resource server)                                                        | Client · Authorization                                   | —                                                                | No  | Decision   | _Amended 2026-12-31:_ RAR instead. The AuthZEN decision API comes in 1.x.                                                                                                    |
 | Clients                      | The client's sessions and refresh families                                                     | Client · Sessions                                        | —                                                                | 1.0 | Row review | List, single and bulk revoke. Bulk revoke needs `qauth:admin:security` and a passkey.                                                                                        |
 | Clients                      | DCR policies, CIMD allow and deny lists                                                        | Client registration policies                             | env (`CIMD_*`)                                                   | 1.0 | Row review | On the realm row, changed from the console. MCP 2026-07-28: CIMD is recommended and DCR is deprecated.                                                                       |
 | Clients                      | Agent types: `is_agent`, `max_agent_mode`, `spawn_allowlist`, `registered_rights` (QAuth only) | —                                                        | Seed manifest                                                    | 1.0 | Decision   | ADR-014 §1, §5. Only the grants a tree uses; with `AUTHORITY_TREE_ENABLED` on, no `client_credentials`, JWT-bearer or device grant.                                          |
@@ -834,7 +860,7 @@ counterpart. Keycloak locations are admin-console paths or login-theme template 
 | Users                        | Disable and delete                                                                             | Users · Enabled, Delete                                  | —                                                                | 1.0 | Decision   | —                                                                                                                                                                            |
 | Users                        | Impersonation                                                                                  | Users · Impersonate                                      | —                                                                | No  | Decision   | Act-chain delegation instead.                                                                                                                                                |
 | Users                        | Bulk import                                                                                    | Partial import                                           | `db:import-users` (ADR-017 F1d, CLI)                             | 1.x | Row review | The CLI exists in 1.0.                                                                                                                                                       |
-| Users                        | Inbound SCIM provisioning                                                                      | SCIM API (GA in 26.8)                                    | Read-only projection for agents                                  | 1.x | Row review | Together with organizations.                                                                                                                                                 |
+| Users                        | Inbound SCIM provisioning                                                                      | SCIM API (GA in 26.8)                                    | Read-only projection for agents                                  | 1.x | Row review | Together with organizations. _Amended 2026-12-31:_ The agents' read-only projection too.                                                                                     |
 | Sessions and events          | Active sessions, sign-out, revoke all                                                          | Sessions                                                 | Sessions only in Redis                                           | 1.0 | Decision   | Postgres is the source of truth, Redis a cache. Back-channel logout delivery status is visible.                                                                              |
 | Sessions and events          | User events                                                                                    | Events · User events                                     | `audit_logs`, no UI                                              | 1.0 | Row review | Filtered list with readable descriptions.                                                                                                                                    |
 | Sessions and events          | Admin events: who changed what, with a diff                                                    | Events · Admin events                                    | —                                                                | 1.0 | Row review | Always on. Secret values are masked.                                                                                                                                         |

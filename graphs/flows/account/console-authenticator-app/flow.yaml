@@ -21,7 +21,8 @@
 #   left to type the first code before the API's five-minute rule refuses it.
 # - The actions run through the console's action route (flows/account/console-fresh-authentication), drawn here as
 #   one `external` effect. A start or a removal that waits for a new sign-in leaves the page; back on it, the shell
-#   resumes it and this page shows the set-up or says the outcome. A first code is never kept for a new sign-in
+#   resumes it and this page shows the set-up or says the outcome. A start comes back here whatever the page's address
+#   was (page, #1838), since no other page shows the key. A first code is never kept for a new sign-in
 #   (refusedOnChallenge): it would be stale, so a confirmation whose sign-in grew too old is refused and the page
 #   offers to start again.
 # - Exits: the page's loader answers are HTTP answers, named `authenticator_app_page.<what it shows>` and
@@ -150,34 +151,34 @@ states:
         say: >-
           the person presses Set up, which the page shows when the account has no app and enables once its script
           runs: the page posts the totp.enrol action
-        source: apps/account-console/src/components/authenticator-app.tsx:602
+        source: apps/account-console/src/components/authenticator-app.tsx:638
       OPEN_REMOVE:
         guard: hasApp
         target: confirmingRemoval
         effect: [unconfirm]
         say: 'the person presses Remove, which the page shows when the account has an app: an alert dialog asks first'
-        source: apps/account-console/src/components/authenticator-app.tsx:576
+        source: apps/account-console/src/components/authenticator-app.tsx:612
 
   readingMethods:
     title: Read the person's sign-in methods through the account API
     description: >-
       account.signInMethods.get with the session's token, for whether the account has an authenticator app. An answer
       the console cannot read fails the page.
-    source: apps/account-console/src/server/authenticator-app.ts:82
+    source: apps/account-console/src/server/authenticator-app.ts:83
     invoke: { external: accountApi }
     on:
       DONE:
         target: authenticator_app_page.shown
         say: 'the account API answers the sign-in methods'
-        source: apps/account-console/src/server/authenticator-app.ts:103
+        source: apps/account-console/src/server/authenticator-app.ts:104
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the account API refused its token with 401'
-        source: apps/account-console/src/server/authenticator-app.ts:91
+        source: apps/account-console/src/server/authenticator-app.ts:92
       FAIL.failed:
         target: authenticator_app_page.failed
         say: 'any other refusal or failure, or an answer the console cannot read'
-        source: apps/account-console/src/server/authenticator-app.ts:99
+        source: apps/account-console/src/server/authenticator-app.ts:100
 
   startingSetUp:
     title: Start a set-up through the console's action route
@@ -185,35 +186,35 @@ states:
       The action asks for a sign-in of the last two minutes, from the session's ID token, before anything else; then
       account.totp.enrol makes a pending enrolment with a new secret. The console's server checks the answer and draws
       the QR code from its otpauth URI, and answers the page the secret, the QR code and when the set-up lapses.
-    source: apps/account-console/src/server/authenticator-app.ts:141
+    source: apps/account-console/src/server/authenticator-app.ts:143
     invoke: { external: actionRoute }
     on:
       DONE:
         target: settingUp
         say: 'the account API made a pending enrolment: nothing is bound yet'
-        source: apps/account-console/src/server/authenticator-app.ts:151
+        source: apps/account-console/src/server/authenticator-app.ts:153
       FAIL.freshSignIn:
         target: startSignsInAgain
         say: >-
           the session's sign-in is older than two minutes, or the account API asks for a recent sign-in with the
           strongest factor: nothing changed, and the route keeps the start for the new sign-in
-        source: apps/account-console/src/server/authenticator-app.ts:148
+        source: apps/account-console/src/server/authenticator-app.ts:150
       FAIL.conflict:
         target: startConflict
         say: 'the account has an app already, or is not verified yet'
-        source: apps/account-console/src/components/authenticator-app.tsx:85
+        source: apps/account-console/src/components/authenticator-app.tsx:92
       FAIL.signedOut:
         target: startSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/authenticator-app.tsx:108
+        source: apps/account-console/src/components/authenticator-app.tsx:115
       FAIL.refused:
         target: startRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/authenticator-app.tsx:108
+        source: apps/account-console/src/components/authenticator-app.tsx:115
       FAIL.unanswered:
         target: startUndecided
         say: 'nothing answered after the start may have reached the account'
-        source: apps/account-console/src/components/authenticator-app.tsx:108
+        source: apps/account-console/src/components/authenticator-app.tsx:115
 
   settingUp:
     title: Show the QR code, the key and the first code's field
@@ -221,27 +222,27 @@ states:
       Three numbered steps: the QR code to scan, drawn inline, dark on white in both modes; the key as text, wrapped
       anywhere, with Copy the key where the browser lets the page use the clipboard; and the code from the app, with
       Verify and add and Cancel.
-    source: apps/account-console/src/components/authenticator-app.tsx:264
+    source: apps/account-console/src/components/authenticator-app.tsx:271
     on:
       VERIFY:
         - guard: malformed
           target: codeMalformed
           say: 'the code is not six digits: the page says why under the field, and sends nothing'
-          source: apps/account-console/src/components/authenticator-app.tsx:233
+          source: apps/account-console/src/components/authenticator-app.tsx:240
         - target: confirmingCode
           say: 'the page posts the totp.confirm action with the six digits, its spaces taken out'
-          source: apps/account-console/src/components/authenticator-app.tsx:238
+          source: apps/account-console/src/components/authenticator-app.tsx:245
       CANCEL:
         target: setUpCancelled
         say: 'Cancel forgets the set-up, which lapses on its own: nothing is sent'
-        source: apps/account-console/src/components/authenticator-app.tsx:635
+        source: apps/account-console/src/components/authenticator-app.tsx:671
 
   confirmingCode:
     title: Check the first code through the console's action route
     description: >-
       account.totp.confirm with the code: the account API binds the app only when the code is valid for the pending
       enrolment's secret. A challenge is never kept for a new sign-in: the code would be stale.
-    source: apps/account-console/src/server/authenticator-app.ts:161
+    source: apps/account-console/src/server/authenticator-app.ts:164
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -251,35 +252,35 @@ states:
           say: >-
             the account API bound the app, sent the "authenticator app added" notice and answered the account's first
             recovery codes
-          source: apps/account-console/src/components/authenticator-app.tsx:627
+          source: apps/account-console/src/components/authenticator-app.tsx:663
         - target: appAdded
           effect: [turnOn]
           say: 'the account API bound the app and sent the "authenticator app added" notice'
-          source: apps/account-console/src/components/authenticator-app.tsx:628
+          source: apps/account-console/src/components/authenticator-app.tsx:664
       FAIL.wrongCode:
         target: wrongCode
         say: 'the code is not valid for the key: nothing is bound'
-        source: apps/account-console/src/components/authenticator-app.tsx:244
+        source: apps/account-console/src/components/authenticator-app.tsx:251
       FAIL.lapsed:
         target: setUpLapsed
         say: 'the account holds no pending enrolment: past its ten minutes, or bound or replaced meanwhile'
-        source: apps/account-console/src/components/authenticator-app.tsx:96
+        source: apps/account-console/src/components/authenticator-app.tsx:103
       FAIL.tooOld:
         target: setUpTooOld
         say: 'the sign-in grew too old while the person typed: nothing is bound, and nothing is kept'
-        source: apps/account-console/src/server/authenticator-app.ts:176
+        source: apps/account-console/src/server/authenticator-app.ts:179
       FAIL.signedOut:
         target: confirmSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/authenticator-app.tsx:354
+        source: apps/account-console/src/components/authenticator-app.tsx:361
       FAIL.refused:
         target: confirmRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/authenticator-app.tsx:354
+        source: apps/account-console/src/components/authenticator-app.tsx:361
       FAIL.unanswered:
         target: confirmUndecided
         say: 'nothing answered after the code may have reached the account'
-        source: apps/account-console/src/components/authenticator-app.tsx:354
+        source: apps/account-console/src/components/authenticator-app.tsx:361
 
   showingRecoveryCodes:
     title: Show the account's first recovery codes, once
@@ -306,7 +307,7 @@ states:
         target: confirmingRemoval
         effect: [unconfirm]
         say: 'the person presses Remove, which the page shows under the codes: an alert dialog asks first'
-        source: apps/account-console/src/components/authenticator-app.tsx:576
+        source: apps/account-console/src/components/authenticator-app.tsx:612
       LEAVE:
         target: recoveryCodesLeft
         say: 'the person leaves or reloads the page: it forgets the codes before the browser keeps it'
@@ -318,22 +319,22 @@ states:
       An alert dialog, Remove the authenticator app?, which says signing in will no longer ask for its code and that a
       new sign-in may be asked first; Keep it and Remove app. It keeps the focus inside while it is open, and gives it
       back to Remove when it closes.
-    source: apps/account-console/src/components/authenticator-app.tsx:402
+    source: apps/account-console/src/components/authenticator-app.tsx:409
     on:
       CONFIRM:
         target: removingApp
         effect: [confirm]
         say: 'the person presses Remove app: the page posts the totp.remove action'
-        source: apps/account-console/src/components/authenticator-app.tsx:394
+        source: apps/account-console/src/components/authenticator-app.tsx:401
       CANCEL:
         target: removalClosed
         say: 'Keep it or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/authenticator-app.tsx:409
+        source: apps/account-console/src/components/authenticator-app.tsx:416
 
   removingApp:
     title: Remove the app through the console's action route
     description: "account.totp.delete with the session's token: the account API asks for the recent sign-in itself."
-    source: apps/account-console/src/server/authenticator-app.ts:180
+    source: apps/account-console/src/server/authenticator-app.ts:183
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -342,34 +343,34 @@ states:
         say: >-
           the account API removed the app and sent the "authenticator app removed" notice; recovery codes the page
           still shows go with it, since the realm deletes those of a credential still new
-        source: apps/account-console/src/components/authenticator-app.tsx:395
+        source: apps/account-console/src/components/authenticator-app.tsx:402
       FAIL.freshSignIn:
         target: removalSignsInAgain
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           removal for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:599
+        source: apps/account-console/src/server/account-actions.ts:639
       FAIL.gone:
         target: alreadyRemoved
         effect: [turnOff]
         say: 'the account has no app: removed already'
-        source: apps/account-console/src/components/authenticator-app.tsx:396
+        source: apps/account-console/src/components/authenticator-app.tsx:403
       FAIL.secondFactor:
         target: secondFactorRefused
         say: 'the app is the last second factor the realm requires of the account'
-        source: apps/account-console/src/components/authenticator-app.tsx:87
+        source: apps/account-console/src/components/authenticator-app.tsx:94
       FAIL.signedOut:
         target: removalSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/authenticator-app.tsx:429
+        source: apps/account-console/src/components/authenticator-app.tsx:436
       FAIL.refused:
         target: removalRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/authenticator-app.tsx:429
+        source: apps/account-console/src/components/authenticator-app.tsx:436
       FAIL.unanswered:
         target: removalUndecided
         say: 'nothing answered after the removal may have reached the account'
-        source: apps/account-console/src/components/authenticator-app.tsx:429
+        source: apps/account-console/src/components/authenticator-app.tsx:436
 
   # The outcome of a set-up.
 
@@ -377,9 +378,11 @@ states:
     type: final
     title: Go to a new sign-in, and show the set-up on the way back
     description: >-
-      The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in); back
-      on the page, the shell resumes the start, and the page shows the set-up.
-    source: apps/account-console/src/server/account-actions.ts:609
+      The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in), which
+      comes back to /security/authenticator-app, whatever address was posted. There the shell asks the person to confirm
+      and resumes the start, and the page shows the set-up. A resume on any other page starts nothing, and leads here
+      first (flows/account/console-fresh-authentication).
+    source: apps/account-console/src/server/account-actions.ts:648
     response:
       body:
         outcome: 'startSignsInAgain: the browser leaves for the sign-in; back on the page, the set-up is open'
@@ -387,7 +390,7 @@ states:
   startConflict:
     type: final
     title: Say an app cannot be set up now
-    source: apps/account-console/src/components/authenticator-app.tsx:85
+    source: apps/account-console/src/components/authenticator-app.tsx:92
     response:
       body:
         outcome: 'conflict: under Set up, that the account has an app already or is not verified yet, and to reload'
@@ -395,7 +398,7 @@ states:
   startSignedOut:
     type: final
     title: Say the person was signed out
-    source: apps/account-console/src/components/authenticator-app.tsx:108
+    source: apps/account-console/src/components/authenticator-app.tsx:115
     response:
       body:
         outcome: 'startSignedOut: under Set up, that the person was signed out and signs in again to go on'
@@ -403,7 +406,7 @@ states:
   startRefused:
     type: final
     title: Say the set-up did not start, with the refusal's code
-    source: apps/account-console/src/components/authenticator-app.tsx:108
+    source: apps/account-console/src/components/authenticator-app.tsx:115
     response:
       body:
         outcome: 'startRefused: under Set up, that the change was not made, with its code'
@@ -411,7 +414,7 @@ states:
   startUndecided:
     type: final
     title: Say the set-up may have started, and to check the page
-    source: apps/account-console/src/components/authenticator-app.tsx:108
+    source: apps/account-console/src/components/authenticator-app.tsx:115
     response:
       body:
         outcome: 'startUndecided: under Set up, that the change may have been made, with its code, and to reload and check'
@@ -419,7 +422,7 @@ states:
   codeMalformed:
     type: final
     title: Say the code must be six digits, under the field, which takes the focus
-    source: apps/account-console/src/components/authenticator-app.tsx:233
+    source: apps/account-console/src/components/authenticator-app.tsx:240
     response:
       body:
         outcome: 'codeMalformed: under the field, to enter the six digits the app shows, with nothing else'
@@ -427,7 +430,7 @@ states:
   setUpCancelled:
     type: final
     title: Forget the set-up, the focus back on Set up
-    source: apps/account-console/src/components/authenticator-app.tsx:635
+    source: apps/account-console/src/components/authenticator-app.tsx:671
     response:
       body:
         outcome: 'cancelled: the key and its QR code are gone from the page, and the focus is back on Set up'
@@ -436,7 +439,7 @@ states:
     type: final
     title: Say the code did not work, under the field, with the same key
     description: 'The field is emptied and takes the focus once it is enabled again.'
-    source: apps/account-console/src/components/authenticator-app.tsx:211
+    source: apps/account-console/src/components/authenticator-app.tsx:218
     response:
       body:
         outcome: 'wrongCode: under the field, that the code did not work, to check the key and enter the code shown now'
@@ -444,7 +447,7 @@ states:
   setUpLapsed:
     type: final
     title: Say the set-up lapsed, with Start again
-    source: apps/account-console/src/components/authenticator-app.tsx:96
+    source: apps/account-console/src/components/authenticator-app.tsx:103
     response:
       body:
         outcome: 'lapsed: that the set-up waited more than ten minutes and ended, with Start again for a new key'
@@ -452,7 +455,7 @@ states:
   setUpTooOld:
     type: final
     title: Say the sign-in is too old to finish, with Start again
-    source: apps/account-console/src/components/authenticator-app.tsx:99
+    source: apps/account-console/src/components/authenticator-app.tsx:106
     response:
       body:
         outcome: 'signInTooOld: that the sign-in is too old to finish the set-up, with Start again, which signs in again'
@@ -460,7 +463,7 @@ states:
   confirmSignedOut:
     type: final
     title: Say, in the set-up, that the person was signed out
-    source: apps/account-console/src/components/authenticator-app.tsx:354
+    source: apps/account-console/src/components/authenticator-app.tsx:361
     response:
       body:
         outcome: 'confirmSignedOut: in the set-up, that the person was signed out and signs in again to go on'
@@ -468,7 +471,7 @@ states:
   confirmRefused:
     type: final
     title: Say, in the set-up, that the app was not added, with the refusal's code
-    source: apps/account-console/src/components/authenticator-app.tsx:354
+    source: apps/account-console/src/components/authenticator-app.tsx:361
     response:
       body:
         outcome: 'confirmRefused: in the set-up, that the change was not made, with its code'
@@ -476,7 +479,7 @@ states:
   confirmUndecided:
     type: final
     title: Say, in the set-up, that the app may have been added, and to check the page
-    source: apps/account-console/src/components/authenticator-app.tsx:354
+    source: apps/account-console/src/components/authenticator-app.tsx:361
     response:
       body:
         outcome: 'confirmUndecided: in the set-up, that the change may have been made, with its code, and to reload and check'
@@ -484,7 +487,7 @@ states:
   appAdded:
     type: final
     title: Say the app is added, and move the focus there
-    source: apps/account-console/src/components/authenticator-app.tsx:122
+    source: apps/account-console/src/components/authenticator-app.tsx:129
     response:
       body:
         outcome: 'added: the page says the app is added and signing in asks for its code, and offers its removal'
@@ -500,7 +503,7 @@ states:
   recoveryCodesForgotten:
     type: final
     title: Forget the recovery codes; the app stays added
-    source: apps/account-console/src/components/authenticator-app.tsx:553
+    source: apps/account-console/src/components/authenticator-app.tsx:589
     response:
       body:
         outcome: >-
@@ -521,7 +524,7 @@ states:
   removalClosed:
     type: final
     title: Close the dialog with nothing removed, the focus back on Remove
-    source: apps/account-console/src/components/authenticator-app.tsx:409
+    source: apps/account-console/src/components/authenticator-app.tsx:416
     response:
       body:
         outcome: 'closed: nothing removed, and the focus is back on Remove'
@@ -532,7 +535,7 @@ states:
     description: >-
       The dialog closes first, so the focus returns to Remove before the button leaves the page; then the focus moves
       to what the page says, and the page offers Set up.
-    source: apps/account-console/src/components/authenticator-app.tsx:656
+    source: apps/account-console/src/components/authenticator-app.tsx:692
     response:
       body:
         outcome: "removed: signing in no longer asks for the app's code, and the account is to be deleted from the app too"
@@ -543,7 +546,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page says the app is removed.
-    source: apps/account-console/src/server/account-actions.ts:609
+    source: apps/account-console/src/server/account-actions.ts:648
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'
@@ -551,7 +554,7 @@ states:
   alreadyRemoved:
     type: final
     title: Say the app was already removed
-    source: apps/account-console/src/components/authenticator-app.tsx:94
+    source: apps/account-console/src/components/authenticator-app.tsx:101
     response:
       body:
         outcome: 'alreadyRemoved: that the app was already removed, and the page offers Set up'
@@ -559,7 +562,7 @@ states:
   secondFactorRefused:
     type: final
     title: Say, in the dialog, that the account must keep a second way to sign in
-    source: apps/account-console/src/components/authenticator-app.tsx:87
+    source: apps/account-console/src/components/authenticator-app.tsx:94
     response:
       body:
         outcome: 'secondFactorRequired: in the dialog, that the app was not removed, and a passkey is added first'
@@ -567,7 +570,7 @@ states:
   removalSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/authenticator-app.tsx:429
+    source: apps/account-console/src/components/authenticator-app.tsx:436
     response:
       body:
         outcome: 'removalSignedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -575,7 +578,7 @@ states:
   removalRefused:
     type: final
     title: Say, in the dialog, that the app was not removed, with the refusal's code
-    source: apps/account-console/src/components/authenticator-app.tsx:429
+    source: apps/account-console/src/components/authenticator-app.tsx:436
     response:
       body:
         outcome: 'removalRefused: in the dialog, that the change was not made, with its code'
@@ -583,7 +586,7 @@ states:
   removalUndecided:
     type: final
     title: Say, in the dialog, that the removal may have been made, and to check the page
-    source: apps/account-console/src/components/authenticator-app.tsx:429
+    source: apps/account-console/src/components/authenticator-app.tsx:436
     response:
       body:
         outcome: 'removalUndecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -593,7 +596,7 @@ states:
   authenticator_app_page.shown:
     type: final
     title: Say whether the account has an authenticator app, with Set up or Remove
-    source: apps/account-console/src/components/authenticator-app.tsx:689
+    source: apps/account-console/src/components/authenticator-app.tsx:725
     response:
       status: 200
       headers:
@@ -617,7 +620,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/account-console/src/server/authenticator-app.ts:91
+    source: apps/account-console/src/server/authenticator-app.ts:92
     response:
       status: 307
       headers:
@@ -628,7 +631,7 @@ assertions:
   - id: no-malformed-code-sent
     never: "state == 'confirmingCode' and code == 'malformed'"
     say: 'A code that is not six digits is never sent to the account API'
-    source: apps/account-console/src/components/authenticator-app.tsx:233
+    source: apps/account-console/src/components/authenticator-app.tsx:240
   - id: codes-forgotten-only-once-saved
     never: "state == 'recoveryCodesForgotten' and not saved"
     say: 'Done forgets the recovery codes only once the person ticked that they saved them'
@@ -636,4 +639,4 @@ assertions:
   - id: removal-only-when-confirmed
     never: "state == 'removingApp' and not confirmed"
     say: 'The app is removed only after the person confirmed it in the alert dialog'
-    source: apps/account-console/src/components/authenticator-app.tsx:394
+    source: apps/account-console/src/components/authenticator-app.tsx:401

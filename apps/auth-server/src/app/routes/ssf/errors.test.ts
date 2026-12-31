@@ -267,10 +267,15 @@ describe('SSF stream management errors (#513)', () => {
 
     const poll = await call(app, 'POST', '/ssf/stream', {
       token: 'receiver',
-      payload: { delivery: { method: 'urn:ietf:rfc:8936' } },
+      payload: {
+        delivery: {
+          method: 'urn:ietf:rfc:8936',
+          endpoint_url: 'https://receiver.example/events',
+        },
+      },
     });
     expect(problemOf(poll, 400, 'bad_request')['detail']).toMatch(
-      /^poll delivery is not offered/
+      /^poll delivery takes no endpoint_url/
     );
 
     checkEndpoint.mockRejectedValueOnce(
