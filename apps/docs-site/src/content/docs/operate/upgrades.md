@@ -4914,10 +4914,15 @@ write nothing there go on, and a change of a password, a passkey's use, a
 registration and a link wait. No role needs a new grant.
 
 After the run, a person who had changed their address signs in with the wallet
-under their address of today, and no longer under the old one. A wallet stays
-under the old address where another wallet holds the new one. This is so for an
-account that linked its wallet again after the change, and it keeps the next
-owner of the old address from linking a wallet. This query lists such rows:
+under their address of today, and no longer under the old one. Two kinds of
+wallet stay under an old address, which keeps its next owner from linking one:
+
+- one whose new address another wallet holds, such as the older of two where the
+  person linked again after the change;
+- one of an account whose address was changed while the migration ran: that
+  change waited for the lock, and finished as the previous release does it.
+
+This query lists both. Run it after the upgrade:
 
 ```sql
 SELECT w.realm_id, w.user_id, w.id AS credential_id
@@ -4928,8 +4933,9 @@ WHERE w.provider_type = 'wallet'
   AND w.external_sub NOT LIKE 'isc1:%';
 ```
 
-The person removes the old one in the account console, or an admin does through
-the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api).
+The person removes such a wallet in the account console, or an admin does through
+the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api). The
+person then links it again, unless the account has another at its address.
 
 ### The auth-server image runs in production mode
 
