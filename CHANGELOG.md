@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
   waits for a place at delur.io any more. Only the state gallery still runs there.
+- **`auth-server:keys:create` records each key it creates** ([#1842], ADR-019
+  Decision 7): an `admin.change_applied` event per key and a row in the realm's
+  admin audit log, by the operating-system user, in the transaction that stores
+  the keys. It stores no key it cannot record, so where the roles have database
+  users of their own, run it as the tables' owner, not as the signer
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
 - **CI checks the Rust advisories every day** ([#1812]). The crates of the
   native post-quantum addon were checked when a change touched it, at a release
   and by hand, so an advisory published in between went unseen. Now the daily
@@ -68,6 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For one that does, put it in the file, leave its whole section out, or pass
   `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
+- **An SSF event names the admin who acted on a person's account** ([#1842],
+  ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
+  authenticator app, or signs a person out with an act-chain token, the event a
+  receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
+  that reads the member sees the changed value.
 - **The admin console says that an empty agent mode permits no agent scope**
   ([#1811], ADR-007 §2). A client's page said that an empty "Agent mode ceiling"
   sets no ceiling beyond the client's scopes, and called the empty choice "No
@@ -10741,6 +10752,7 @@ It adds migrations 0068 and 0069.
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
+[#1842]: https://github.com/qauth-labs/qauth/issues/1842
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
