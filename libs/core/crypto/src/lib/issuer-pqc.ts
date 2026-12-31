@@ -65,8 +65,8 @@ export interface IssuerPqcRequirement {
   readonly requiresHashBased: boolean;
   /**
    * The issuer names an algorithm this version cannot check, and for a
-   * signature it requires, no other: its tokens are refused, and
-   * {@link issuerPqcRefusalMessage} says why.
+   * signature it requires, no other. A token that carries what the issuer
+   * names is refused, and {@link issuerPqcRefusalMessage} says why.
    */
   readonly namesUncheckableAlgorithm: boolean;
   /** The issuer's post-quantum keys: the ones the signatures verify with. */
@@ -117,17 +117,18 @@ function namesUncheckable(algorithms: readonly string[]): boolean {
 
 /**
  * What the issuer's JWK Set `keys` requires of a token that its classical
- * key `jwk` verified (ADR-022 §4 and its #1195 amendment), as
- * `@qauth-labs/resource-guard` reads it. When the key carries `pqc_algs`, the
- * list decides: one that names any algorithm requires the ML-DSA signature,
- * and the hash-based one too when a name is an SLH-DSA name, whether or not
- * this version knows the names (#1852); `[]` requires none. Otherwise, the
- * post-quantum algorithms the set publishes a key of decide in the same way.
+ * key `jwk` verified (ADR-022 §4 and its #1195 amendment). When the key
+ * carries `pqc_algs`, the list decides, as it does for
+ * `@qauth-labs/resource-guard`: one that names any algorithm requires the
+ * ML-DSA signature, and the hash-based one too when a name is an SLH-DSA
+ * name, whether or not this version knows the names (#1852); `[]` requires
+ * none. A member a verifier cannot read counts as absent.
  *
- * It fails closed. A member a verifier cannot read counts as absent. An
- * ML-DSA or SLH-DSA key whose `pub` cannot be read still counts as published,
- * so the token needs its signature and, with no key to verify it, is refused
- * rather than accepted on its classical one.
+ * Without the member, the algorithms the set publishes a key of decide, and
+ * only those this version knows count. An ML-DSA or SLH-DSA key whose `pub`
+ * cannot be read still counts as published, so the token needs its signature
+ * and, with no key to verify it, is refused rather than accepted on its
+ * classical one.
  */
 export function issuerPqcRequirementOf(
   keys: readonly Readonly<Record<string, unknown>>[],
@@ -160,9 +161,9 @@ export function issuerPqcRequirementOf(
 
 /**
  * `message`, why a token of an issuer with this `requirement` was refused for
- * its post-quantum half, and the reason under it when no token of the issuer
- * can pass: it names an algorithm QAuth cannot check. The name itself stays
- * out: it is another party's text of any length.
+ * its post-quantum half, and the reason under it when there is one: the
+ * issuer names an algorithm QAuth cannot check. The name itself stays out: it
+ * is another party's text of any length.
  */
 export function issuerPqcRefusalMessage(
   requirement: IssuerPqcRequirement,

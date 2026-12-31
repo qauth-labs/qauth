@@ -86,8 +86,9 @@ const referenceAnswerSchema = z.object({
  * asks for one (ADR-022 §4, #1235). Returns once every signature the issuer
  * requires verified, or at once when it requires none.
  *
- * @throws IssuerPqcSignatureError for each refusal; its message says so when
- *   the issuer names an algorithm QAuth cannot check
+ * @throws IssuerPqcSignatureError for each refusal; for a signature that is
+ *   missing or does not verify, its message says so when the issuer names an
+ *   algorithm QAuth cannot check
  */
 export async function checkIssuerPqcSignature(
   fastify: FastifyInstance,
@@ -98,7 +99,13 @@ export async function checkIssuerPqcSignature(
   try {
     await requireSignatures(fastify, check);
   } catch (error) {
-    if (!(error instanceof IssuerPqcSignatureError)) throw error;
+    // An endpoint that does not answer is a reason of its own.
+    if (
+      !(error instanceof IssuerPqcSignatureError) ||
+      error.reason === 'pqc_signature_unavailable'
+    ) {
+      throw error;
+    }
     throw new IssuerPqcSignatureError(
       error.reason,
       issuerPqcRefusalMessage(postQuantum, error.message)

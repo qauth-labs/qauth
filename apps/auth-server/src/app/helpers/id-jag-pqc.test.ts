@@ -303,6 +303,23 @@ describe('an ID-JAG from an issuer that publishes an ML-DSA key (ADR-022 §4, #1
     });
   });
 
+  it('names the outage alone when the reference endpoint of such an issuer does not answer', async () => {
+    const idp = await hybridIssuer({
+      pqcAlgs: ['SLH-DSA-SHA2-256f'],
+      missStatus: 503,
+    });
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
+
+    await expect(
+      refusalOf(await idp.assertion({ classicalOnly: true }))
+    ).resolves.toMatchObject({
+      reason: 'pqc_signature_unavailable',
+      message: 'the issuer’s post-quantum signature endpoint did not answer',
+    });
+  });
+
   it('refuses an assertion without the hash-based signature when the list names an SLH-DSA set QAuth does not know', async () => {
     const idp = await hybridIssuer({
       pqcAlgs: ['ML-DSA-87', 'SLH-DSA-SHA2-256f'],

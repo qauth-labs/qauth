@@ -64,9 +64,9 @@ export interface IdTokenPqcInput {
  * for one.
  *
  * @throws UpstreamOidcError `invalid_response` when a signature is missing
- *   or does not verify, `upstream_unavailable` when the reference endpoint
- *   cannot be reached or answers neither `200` nor `404`; its message says so
- *   when the provider names an algorithm QAuth cannot check
+ *   or does not verify, whose message says so when the provider names an
+ *   algorithm QAuth cannot check; `upstream_unavailable` when the reference
+ *   endpoint cannot be reached or answers neither `200` nor `404`
  */
 export async function requireIdTokenPqcSignature(
   egress: AuthMethodEgress,
@@ -80,7 +80,13 @@ export async function requireIdTokenPqcSignature(
   try {
     await requireSignatures(egress, input, requirement);
   } catch (error) {
-    if (!(error instanceof UpstreamOidcError)) throw error;
+    // An endpoint that does not answer is a reason of its own.
+    if (
+      !(error instanceof UpstreamOidcError) ||
+      error.reason === 'upstream_unavailable'
+    ) {
+      throw error;
+    }
     throw new UpstreamOidcError(
       error.reason,
       issuerPqcRefusalMessage(requirement, error.message),
