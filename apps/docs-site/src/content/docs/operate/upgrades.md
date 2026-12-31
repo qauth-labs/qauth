@@ -5185,6 +5185,44 @@ In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
 Where there was one, rotate the purpose once more when it signs, and count from
 the key that was made after the move.
 
+### A resource that changes its algorithm ends its ML-DSA access tokens
+
+_Only for a realm with a resource that asks for ML-DSA access tokens
+(`accessTokenSigningAlg`)._
+
+From 0.4.2 on, QAuth accepts a plain ML-DSA access token at its own endpoints
+only when every audience of it is an approved resource that asks for exactly its
+algorithm ([#1850](https://github.com/qauth-labs/qauth/issues/1850),
+[Keys](/operate/keys/#keys-for-plain-ml-dsa-tokens)). Such a token has no
+classical signature, and until now QAuth took one for any audience, its own APIs
+included. QAuth issues these tokens by the same rule, so the upgrade itself needs
+no step, no migration and no setting.
+
+**What changes is a later change of the resource.** When you give it another
+algorithm or none, disable it or delete it, its earlier ML-DSA access tokens
+count as inactive at once: introspection answers `active: false`, and token
+exchange refuses them. Before, they stayed active until they expired. The same
+goes for a resource you changed less than one access-token lifetime before the
+upgrade. So, to change the algorithm of a resource in use:
+
+1. Have the resource server accept both algorithms, such as
+   `allowedAlgorithms: ['ML-DSA-65', 'ML-DSA-87']` of
+   `@qauth-labs/resource-guard`.
+2. Change the resource. One that introspects refuses the earlier tokens from
+   then on: its clients get new ones with their refresh token, or ask again.
+3. A resource server that verifies tokens against the JWKS itself accepts the
+   earlier ones until they expire. `/oauth/revoke` never reaches such a server,
+   before the change or after it: to end them there at once, take the earlier
+   algorithm out of what it accepts.
+
+After the change, `/oauth/revoke` answers `200` for an earlier token and revokes
+nothing. So one that has not expired is active again if the resource goes back to
+its algorithm, or is approved again. A token that must not come back is revoked
+before the change.
+
+During a rolling upgrade, a node of the previous release still takes a plain
+ML-DSA token for any audience.
+
 ### `auth-server:keys:create` records each key and needs the owner's database user
 
 From 0.4.2, the command records each key it creates in the realm's events and in
