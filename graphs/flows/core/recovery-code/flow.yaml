@@ -13,9 +13,11 @@
 #   checked against every unused hash of the set, padded to 10 with a decoy so the time says nothing of how many are
 #   left, and marked used in the same write that takes it: a code works once.
 # - A new set's codes wait, as the recovery_codes step's personal data, for one read (#650): the first of the page's
-#   personal read and the download takes them, and the interaction keeps them no longer. A later read, such as after a
-#   reload, is refused with already_shown, and the step read says the set was shown. This is a read of the Interaction
-#   API, not a round: it changes neither the step nor its CSRF value, and the answer that confirms the set is the same.
+#   personal read and the download takes them, and the interaction keeps them no longer. While they wait, the
+#   interaction holds them sealed with the realm's data_at_rest key for that account (#1869), never in clear. A later
+#   read, such as after a reload, is refused with already_shown, and the step read says the set was shown. This is a
+#   read of the Interaction API, not a round: it changes neither the step nor its CSRF value, and the answer that
+#   confirms the set is the same.
 # - A redeemed code stands in for the factor rule 8 asks for: the strongest bound factor (the downgrade rule), a
 #   second factor the MFA policy requires, or the factor beyond the password a forced update needs. It adds no amr
 #   value, never mfa, and never moves auth_time, so it never meets an MFA policy: the person binds a new second factor
@@ -537,8 +539,8 @@ states:
     title: Show the new set once
     description: >-
       The recovery_codes step with the set's 10 codes as its personal data, until one read takes them: the page's
-      personal read or the download (#650). Nothing keeps them after that, and a round that brings no confirmation
-      gets a new set, which replaces this one.
+      personal read or the download (#650). The interaction holds them sealed until then (#1869). Nothing keeps them
+      after that, and a round that brings no confirmation gets a new set, which replaces this one.
     source: libs/server/sign-in-engine/src/lib/engine.ts:2776
     response:
       kind: step
@@ -554,13 +556,13 @@ states:
           say: >-
             a read after the codes were taken, such as a reload: refused with already_shown, and the step read says
             shown; the step and its CSRF value stay
-          source: apps/auth-server/src/app/helpers/interaction.ts:1772
+          source: apps/auth-server/src/app/helpers/interaction.ts:1771
         - target: offeringSet
           effect: [showCodes]
           say: >-
             the page's script reads the codes, or the person downloads them as a file: the first read takes them, and
             the interaction keeps them no longer
-          source: apps/auth-server/src/app/helpers/interaction.ts:1803
+          source: apps/auth-server/src/app/helpers/interaction.ts:1809
       CONFIRM:
         target: completed
         effect: [newRound, confirmSet, audit, waitFloor]

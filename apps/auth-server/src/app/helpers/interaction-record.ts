@@ -33,6 +33,11 @@ import {
 } from '../constants';
 import { logoutRequestSchema } from '../schemas/end-session';
 import { authorizeQuerySchema } from '../schemas/oauth';
+import {
+  openRecoveryCodes,
+  type RecoveryCodesOwner,
+  sealRecoveryCodes,
+} from './recovery-codes-at-rest';
 
 /**
  * THE INTERACTION RECORD (#592, ADR-019 Decision 6): the server-side state of
@@ -79,6 +84,12 @@ import { authorizeQuerySchema } from '../schemas/oauth';
 /** The Redis client the auth server's cache plugin decorates. */
 type Redis = FastifyInstance['redis'];
 
+/**
+ * What a write of a record needs: Redis, and the signer that seals the codes
+ * of a new recovery-code set before they reach it (#1869).
+ */
+export type InteractionStore = Pick<FastifyInstance, 'redis' | 'signer'>;
+
 /** CSPRNG bytes per interaction id; 32 bytes are 43 base64url characters. */
 const INTERACTION_ID_BYTES = 32;
 
@@ -96,7 +107,8 @@ const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * the optional `restartNotice` (#1081), and the optional `traceId` (#1106),
  * and the optional `locale` (#1365), and the optional `noticeRetryAfter`
  * (#1369), and the optional `walletFlow` (#620), and the optional `mapped` of
- * an upstream link (#713), and its optional `trust` (#714).
+ * an upstream link (#713), and its optional `trust` (#714), and the optional
+ * `sealedCodes` (#1869).
  */
 export const INTERACTION_RECORD_VERSION = 2;
 
@@ -198,7 +210,8 @@ export const TOTP_SETUP_STEP = stepUrn('totp_setup');
 
 /**
  * The step that shows a new recovery-code set (#649): its codes are shown
- * once (#650), and a read takes them (`readInteractionPersonalData`).
+ * once (#650), and a read takes them (`readInteractionPersonalData`). Until
+ * then the record holds them sealed (#1869, {@link heldRecoveryCodes}).
  */
 export const RECOVERY_CODES_STEP = stepUrn('recovery_codes');
 
@@ -507,6 +520,12 @@ export const walletFlowReferenceSchema = z.strictObject({
 
 export type WalletFlowReference = z.infer<typeof walletFlowReferenceSchema>;
 
+/**
+ * The longest a sealed recovery-code set may be: about four times what the ten
+ * codes of a set take with the longest `kid`.
+ */
+const SEALED_CODES_MAX_LENGTH = 2_048;
+
 /** What every record holds, whatever its purpose. */
 const recordFields = {
   v: z.literal(INTERACTION_RECORD_VERSION),
@@ -590,6 +609,16 @@ const recordFields = {
    * it, unless it shows the same presentation again.
    */
   walletFlow: walletFlowReferenceSchema.optional(),
+  /**
+   * The codes of the new recovery-code set the current step shows (#1869): a
+   * ciphertext of the realm's `data_at_rest` key for this account, which
+   * every write makes from the step's codes ({@link withSealedCodes}), so
+   * `personal` never holds them. Only a `recovery_codes` step whose codes
+   * nobody has read has one: the read that shows them drops it, and so does
+   * the next state. A record an earlier release wrote has none, and holds the
+   * codes in `personal`.
+   */
+  sealedCodes: z.string().min(1).max(SEALED_CODES_MAX_LENGTH).optional(),
   revision: z.int().min(0).max(1_000_000),
   createdAt: z.int().positive(),
   expiresAt: z.int().positive(),
@@ -1095,14 +1124,70 @@ export class InteractionRecordTooLargeError extends Error {
   }
 }
 
+/** The account whose codes a `recovery_codes` step shows: the one the sign-in proved. */
+function recoveryCodesOwner(record: InteractionRecord): RecoveryCodesOwner {
+  const userId = record.signInTransaction?.subject;
+  if (userId === undefined)
+    throw new Error('a recovery_codes step with no account');
+  return { realmId: record.realmId, userId };
+}
+
+/**
+ * `record` with the codes of a new recovery-code set sealed (#1869): what the
+ * engine handed over with the step, or what a record of an earlier release
+ * still holds in clear when it is written again. Every other record is
+ * returned as it is.
+ *
+ * @throws what the signer throws: nothing is written then
+ */
+async function withSealedCodes(
+  signer: InteractionStore['signer'],
+  record: InteractionRecord
+): Promise<InteractionRecord> {
+  if (record.step.name !== RECOVERY_CODES_STEP) return record;
+  const { codes, ...personal } = record.personal;
+  if (codes === undefined) return record;
+  const sealedCodes = await sealRecoveryCodes(
+    signer,
+    recoveryCodesOwner(record),
+    codes
+  );
+  return { ...record, personal, sealedCodes };
+}
+
+/**
+ * The personal data of a `recovery_codes` step whose codes nobody has read
+ * (#1869): the codes opened from the record's ciphertext, or as a record of
+ * an earlier release holds them.
+ *
+ * @throws what the signer throws
+ */
+export async function heldRecoveryCodes(
+  signer: InteractionStore['signer'],
+  record: InteractionRecord
+): Promise<InteractionPersonalData> {
+  if (record.sealedCodes === undefined) return record.personal;
+  const codes = await openRecoveryCodes(
+    signer,
+    recoveryCodesOwner(record),
+    record.sealedCodes
+  );
+  return { ...record.personal, codes };
+}
+
 /**
  * The record as stored, refused when its request is larger than
  * {@link INTERACTION_MAX_REQUEST_BYTES} or the whole is larger than
  * {@link INTERACTION_MAX_RECORD_BYTES}. Its personal data is what
  * {@link keptPersonalData} keeps, never a TOTP secret, and its step is what
- * {@link keptStep} keeps.
+ * {@link keptStep} keeps. The codes of a new recovery-code set are sealed
+ * first ({@link withSealedCodes}), so the limit holds with the ciphertext.
  */
-function serialize(record: InteractionRecord): string {
+async function serialize(
+  signer: InteractionStore['signer'],
+  unsealed: InteractionRecord
+): Promise<string> {
+  const record = await withSealedCodes(signer, unsealed);
   const parsed = interactionRecordSchema.parse({
     ...record,
     step: keptStep(record.step),
@@ -1189,11 +1274,11 @@ function assertExecuted(results: [Error | null, unknown][] | null): unknown[] {
  * {@link writeInteractionState} does.
  */
 export async function insertInteraction(
-  redis: Redis,
+  { redis, signer }: InteractionStore,
   idHash: string,
   record: InteractionRecord
 ): Promise<void> {
-  const serialized = serialize(record);
+  const serialized = await serialize(signer, record);
   const deadline = redisDeadline(record);
   const transaction = redis
     .multi()
@@ -1243,11 +1328,11 @@ export async function insertInteraction(
  * earlier notice nobody read.
  */
 export async function writeInteractionState(
-  redis: Redis,
+  { redis, signer }: InteractionStore,
   idHash: string,
   record: InteractionRecord
 ): Promise<boolean> {
-  const serialized = serialize(record);
+  const serialized = await serialize(signer, record);
   const deadline = redisDeadline(record);
   const transaction = redis
     .multi()
