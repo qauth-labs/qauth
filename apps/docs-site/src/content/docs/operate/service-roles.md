@@ -298,25 +298,31 @@ keeps its role until it expires. To end it now, list it in
 
 When the private key of an internal certificate may have leaked:
 
-1. **Replace the certificate.** Issue one with a new key and the same SAN, and
+1. **Note the old certificate's fingerprint** before anything overwrites the file
+   ([below](#the-fingerprint-of-a-certificate)). The list holds certificates, not
+   keys: note every one with that key that has not expired, if an earlier renewal
+   kept the key.
+2. **Replace the certificate.** Issue one with a new key and the same SAN, and
    write both files on every process that uses the old one. Each process takes
    the new files within seconds, with no restart. Its log says
    `Reloaded the internal TLS files`, and
    `Reloaded the signer client's internal TLS files` where it calls the signer.
-2. **Deny the old one.** Add its fingerprint to
+3. **Deny the old one.** Add its fingerprint to
    `INTERNAL_TLS_DENIED_CERTIFICATES` on every process, and restart each one.
    The setting is read at start, and the restart also closes the connections that
    the old certificate still holds. For a role's certificate, restart the signer
    first. For the signer's own, start with the processes that call it.
-3. **Remove the entry** once the certificate has expired.
+4. **Remove the entry** once the certificate has expired.
 
-If somebody uses the certificate now, do step 2 first. Until step 1 is done, the
+If somebody uses the certificate now, do step 3 before step 2. Until step 2 is done, the
 processes that still present it are refused too. With a role's certificate, what
 that role signs answers `503`. With the signer's own, that holds for every
 process that calls the signer, and each fails its `/ready`: a load balancer then
 sends it nothing, not even requests for the JWKS.
 
-This prints the fingerprint:
+### The fingerprint of a certificate
+
+This prints it:
 
 ```bash
 openssl x509 -in old.crt -noout -fingerprint -sha256
@@ -337,8 +343,10 @@ INTERNAL_TLS_DENIED_CERTIFICATES=3F:9A:…:C2,b07d…11
 - **On a process that calls the signer** no call goes to a signer that presents a
   listed certificate. What needs a signature answers `503`, and `/ready` fails
   its check `signer_certificate`.
-- **Only the peer's own certificate is compared.** The fingerprint of a CA
-  refuses nothing. When the CA's key may have leaked, make a new CA, issue every
+- **Only the peer's own certificate is compared**, and a copy of it with a
+  rewritten CA signature, which whoever holds it can make, is refused too. From a
+  CA that signs with DSA, not ECDSA, every certificate is refused while the list
+  is set. The fingerprint of a CA refuses nothing. When the CA's key may have leaked, make a new CA, issue every
   certificate again, and replace `INTERNAL_TLS_CA_PATH` everywhere: that ends
   every certificate of the old CA.
 
