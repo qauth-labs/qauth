@@ -711,8 +711,12 @@ tokens instead of hybrid ones:
   unset, it also takes the classical algorithms the issuer lists.
 - **The runtime** must have ML-DSA in its Web Crypto:
   [Node.js 24.7.0 or later](https://nodejs.org/docs/latest-v24.x/api/webcrypto.html),
-  with OpenSSL 3.5 or later. Node.js 22 does not have it, and every sign-in there
-  fails with the code `jwks_unavailable`.
+  with OpenSSL 3.5 or later, where it is still under active development. Node.js
+  22 does not have it: every sign-in and back-channel logout there fails with the
+  code `jwks_unavailable`.
+
+For an app in use the order matters:
+[the SDK's page](/sdks/node/#the-signatures-of-a-hybrid-token) has it.
 
 Such a token has no classical signature and no hash-based one: it holds only
 while ML-DSA holds.

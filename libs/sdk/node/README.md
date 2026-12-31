@@ -118,9 +118,10 @@ Rate-limit both routes, since [anyone may start a sign-in](#pending-logins).
 `routeConfig` sets a limit on them alone, as above; a global limit of the app's
 `@fastify/rate-limit` covers them too. The limit counts by `request.ip`. Behind
 a proxy that is the proxy's address, and all visitors share one limit, until the
-app trusts the proxy: `Fastify({ trustProxy: '10.0.0.5' })`, with the proxy's own
-address. Never set `trustProxy: true` for it: a visitor then picks the address
-they are counted by.
+app trusts the proxy: `Fastify({ trustProxy: '10.0.0.5' })`, with the address of
+every proxy in front of it. The outermost one must set `X-Forwarded-For` itself,
+and not pass on what a visitor sent. Never set `trustProxy: true`. With either
+mistake a visitor picks the address they are counted by.
 
 ### Express
 
@@ -368,13 +369,19 @@ this SDK than its classical signature.
 To have a post-quantum signature checked today, let QAuth sign the client's
 tokens with ML-DSA alone:
 
-1. Register the client with `id_token_signed_response_alg` set to `ML-DSA-44`,
+1. Run the app on a runtime whose Web Crypto has ML-DSA.
+   [Node.js has it from 24.7.0 on](https://nodejs.org/docs/latest-v24.x/api/webcrypto.html),
+   with OpenSSL 3.5 or later, and still marks it as under active development;
+   Node.js 22 does not have it. For another runtime, see its own documentation.
+   Without it the SDK can check no ML-DSA token: every sign-in and every
+   back-channel logout fails with the code `jwks_unavailable`.
+2. Register the client with `id_token_signed_response_alg` set to `ML-DSA-44`,
    `ML-DSA-65` or `ML-DSA-87`
    ([how](https://docs.qauth.dev/integrate/oauth-flow/#choosing-the-algorithm-of-id-tokens-and-access-tokens)).
    QAuth then signs its ID tokens and its logout tokens with that algorithm. The
    realm needs [a key for it](https://docs.qauth.dev/operate/keys/#keys-for-plain-ml-dsa-tokens),
    which its operator creates first.
-2. Set `idTokenSigningAlgorithms` to the same algorithm, and to nothing else:
+3. Set `idTokenSigningAlgorithms` to the same algorithm, and to nothing else:
 
 ```ts
 const qauth = createClient({
@@ -383,15 +390,17 @@ const qauth = createClient({
 });
 ```
 
-Do not leave the second step out. Without it the SDK takes every algorithm the
+Do not leave the third step out. Without it the SDK takes every algorithm the
 server lists and this SDK verifies, so a token with a forged classical signature
-would still pass. For an app in use, keep this order: until the registration
-changes, the setting refuses the tokens QAuth signs.
+would still pass.
 
-The runtime's Web Crypto must have ML-DSA.
-[Node.js has it from 24.7.0 on](https://nodejs.org/docs/latest-v24.x/api/webcrypto.html),
-with OpenSSL 3.5 or later; Node.js 22 does not. Without it every such sign-in fails
-with the code `jwks_unavailable`. For another runtime, see its own documentation.
+**For an app in use**, set the option before the registration changes, to the
+algorithm of its tokens today and the new one, such as `['ES384', 'ML-DSA-87']`.
+Some minutes after the realm got its key, when the app can have read it, change
+the registration. Then take the old algorithm out. With the option unset, a
+running app goes by the server's metadata, which it keeps for up to an hour
+(`discoveryCacheSeconds`). It may refuse the new tokens for that long, and QAuth
+does not send a refused logout token again.
 
 An ML-DSA token carries no classical signature and no second post-quantum one, so
 it holds only while ML-DSA holds, and it is larger. Read

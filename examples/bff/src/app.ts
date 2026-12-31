@@ -104,8 +104,10 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
   //
   // It counts by `request.ip`. Behind a proxy that is the proxy's address, and
   // all visitors share one limit, until the app trusts the proxy:
-  // `Fastify({ trustProxy: '10.0.0.5' })`, with the proxy's own address. Never
-  // `trustProxy: true`: a visitor then picks the address they are counted by.
+  // `Fastify({ trustProxy: '10.0.0.5' })`, with the address of every proxy in
+  // front of it. Never `trustProxy: true`, and never a proxy that passes on the
+  // `X-Forwarded-For` a visitor sent as it is: the visitor then picks the
+  // address they are counted by.
   await app.register(rateLimit, { global: false });
 
   await app.register(qauthLogin, {
