@@ -6,6 +6,7 @@ import {
 } from '../../../testing/keycloak-realm';
 import { clientAttributeRule, clientRule } from './client-rules';
 import type { Conversion } from './convert';
+import { BUILT_IN_FLOWS } from './flows';
 import { realmRule } from './realm-rules';
 import { codeSpan, renderReportMarkdown, type ReportLine } from './report';
 import type { RuleLookup } from './rules';
@@ -442,13 +443,100 @@ describe('the second factor of the browser sign-in', () => {
       authenticationExecutions: [within('a', 'REQUIRED')],
     };
     const missing = await convert({ browserFlow: 'browser' });
-    expect(realmLine(missing, 'browserFlow')?.status).toBe('needs-operator');
+    expect(realmLine(missing, 'browserFlow')).toEqual({
+      element: 'browserFlow',
+      status: 'needs-operator',
+      value: 'browser',
+      target: 'policies.signIn.mfa',
+      detail:
+        'The export does not say which steps it has. If it asks for a second factor, set `signIn.mfa` to `required` before the import: realm.json sets `signIn.mfa` to `off`.',
+    });
     const looping = await convert({
       browserFlow: 'a',
       authenticationFlows: [loop],
     });
     expect(realmLine(looping, 'browserFlow')?.status).toBe('needs-operator');
   });
+
+  it('is the operator’s to check in a flow of their own that has the built-in name (#1872)', async () => {
+    const withSms = (builtIn: boolean) => ({
+      browserFlow: 'browser',
+      authenticationFlows: [
+        {
+          alias: 'browser',
+          topLevel: true,
+          builtIn,
+          authenticationExecutions: [
+            step('auth-username-password-form', 'REQUIRED'),
+            step('sms-code', 'REQUIRED'),
+          ],
+        },
+      ],
+    });
+    expect(
+      realmLine(await convert(withSms(false)), 'browserFlow')
+    ).toMatchObject({
+      status: 'needs-operator',
+      value: 'browser',
+      target: 'policies.signIn.mfa',
+      detail: expect.stringMatching(
+        /^A flow of your own, .*a step of another provider may be one\. If so, set `signIn\.mfa` to `required`/
+      ),
+    });
+    expect(
+      realmLine(await convert(withSms(true)), 'browserFlow')
+    ).toMatchObject({ status: 'dropped' });
+  });
+
+  it('is said of Keycloak’s own flow without a word of a flow of your own', async () => {
+    const result = await convert({
+      browserFlow: 'browser',
+      authenticationFlows: flows('REQUIRED', [
+        step('auth-otp-form', 'REQUIRED'),
+      ]),
+    });
+    expect(realmLine(result, 'browserFlow')?.detail).toBe(
+      'It asks everyone for a second factor. realm.json sets `signIn.mfa` to `off`, so a password alone would sign a person in: set it to `required` before the import.'
+    );
+  });
+});
+
+describe('a flow of the realm that has the built-in name (#1872)', () => {
+  it.each(
+    Object.entries(BUILT_IN_FLOWS).filter(
+      ([member]) => member !== 'browserFlow'
+    )
+  )(
+    'is Keycloak’s own as %s, unless the export marks it',
+    async (member, alias) => {
+      const lineWith = async (authenticationFlows?: object[]) =>
+        realmLine(
+          await convert({
+            [member]: alias,
+            ...(authenticationFlows === undefined
+              ? {}
+              : { authenticationFlows }),
+          }),
+          member
+        );
+      const own = {
+        status: 'needs-operator',
+        detail: expect.stringContaining('A flow of your own'),
+      };
+      const builtIn = {
+        status: 'dropped',
+        detail: expect.stringContaining('Keycloak’s own flow'),
+      };
+      expect(await lineWith([{ alias, builtIn: false }])).toMatchObject(own);
+      expect(await lineWith([{ alias, builtIn: true }])).toMatchObject(builtIn);
+      expect(await lineWith([{ alias }])).toMatchObject(builtIn);
+      expect(await lineWith()).toMatchObject(builtIn);
+      // Another flow of the realm's own says nothing of this one.
+      expect(
+        await lineWith([{ alias: 'other', builtIn: false }])
+      ).toMatchObject(builtIn);
+    }
+  );
 });
 
 describe('a secret where none belongs', () => {

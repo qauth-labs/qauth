@@ -1,5 +1,7 @@
 import type { KeycloakRealm } from './export-model';
+import { BUILT_IN_FLOWS, type FlowMember, isBuiltInFlow } from './flows';
 import type { KeycloakExport } from './read-export';
+import { OWN_FLOW } from './realm-rules';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { defaultRoleOf, referencesOf, shownRole } from './role-graph';
 import { isOff, type Ledger, OFF } from './rules';
@@ -420,7 +422,7 @@ function browserFlow({ realm, ledger }: Context): void {
   if (alias === undefined) return;
   if (alias === null || alias === '') return ledger.add('browserFlow', OFF);
   const asked = secondFactorOf(realm, alias);
-  const isOwn = alias !== 'browser';
+  const isOwn = !isBuiltInFlow(realm, 'browserFlow', alias);
   if (asked === 'nobody' && !isOwn) return;
   const off = 'realm.json sets `signIn.mfa` to `off`';
   let detail: string;
@@ -448,9 +450,22 @@ function browserFlow({ realm, ledger }: Context): void {
   });
 }
 
+/** The realm's other flows, where one of its own has the built-in name: the rule of each reads the name alone. */
+function ownFlows({ realm, ledger }: Context): void {
+  for (const member of Object.keys(BUILT_IN_FLOWS) as FlowMember[]) {
+    // `browserFlow` has its line already.
+    if (member === 'browserFlow') continue;
+    const name = BUILT_IN_FLOWS[member];
+    if (realm[member] === name && !isBuiltInFlow(realm, member, name)) {
+      ledger.add(member, OWN_FLOW);
+    }
+  }
+}
+
 function authentication(context: Context): void {
   const { realm } = context;
   browserFlow(context);
+  ownFlows(context);
   eachOf(context, 'authenticationFlows', realm.authenticationFlows, (flow) => {
     // A flow within another comes with it.
     if (flow.topLevel === false) return undefined;
