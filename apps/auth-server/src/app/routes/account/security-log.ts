@@ -445,6 +445,7 @@ async function clientNamesOf(
           name: client.name,
           metadata: client.metadata as Record<string, unknown> | null,
           dynamicRegisteredAt: client.dynamicRegisteredAt,
+          createdAt: client.createdAt,
           provisionedByOperator: client.provisionedByOperator,
           verifiedDomain: client.verifiedDomain,
         })

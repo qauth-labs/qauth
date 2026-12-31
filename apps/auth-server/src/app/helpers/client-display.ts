@@ -16,7 +16,7 @@ import {
 import { parse as parseHost } from 'tldts';
 
 import { isCimdClient } from './client-kind';
-import { isDynamicClientWithinBadgeWindow } from './consent';
+import { isNewClient, type NewClientSource } from './consent';
 
 /**
  * Who a client is, as the auth server's own records say (ADR-019 Decision 6,
@@ -56,13 +56,10 @@ import { isDynamicClientWithinBadgeWindow } from './consent';
  */
 
 /** A client row, as much of it as the display rules read. */
-export interface ClientDisplaySource {
+export interface ClientDisplaySource extends NewClientSource {
   clientId: string;
   /** The name the client declared (registration, metadata document or owner). */
   name: string;
-  /** `registrationType` says how the client was registered (`cimd`, `dynamic`). */
-  metadata: Record<string, unknown> | null;
-  dynamicRegisteredAt: number | null;
   /** `oauth_clients.provisioned_by_operator`: only such a client's verified domain counts. */
   provisionedByOperator?: boolean | null;
   /** `oauth_clients.verified_domain`, set by an admin (#593). */
@@ -374,6 +371,6 @@ export function clientDisplay(
     ...(clientIdUrl !== undefined ? { clientIdUrl } : {}),
     ...(redirect !== undefined ? { redirect } : {}),
     ...(declaredName !== undefined ? { declaredName } : {}),
-    newClient: isDynamicClientWithinBadgeWindow(client),
+    newClient: isNewClient(client),
   };
 }
