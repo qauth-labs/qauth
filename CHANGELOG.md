@@ -184,7 +184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removal and the message after it now show the app's whole address as its App
   ID, on a host of the realm's allowlist too. An app that an admin registered with
   a verified domain still shows no App ID, unless the domain is on shared hosting.
-  The message after the removal of such an app now names its App ID too.
+  The message after the removal of an app on shared hosting, which named the host
+  alone, now names the App ID too.
 - **A linked wallet follows its account to a new address** ([#1853], ADR-009
   §1). After a person or an admin changed the address an account signs in with,
   its linked wallet signed in only under the old one, and the next owner of the
