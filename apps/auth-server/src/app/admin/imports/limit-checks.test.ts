@@ -416,7 +416,7 @@ describe('the refusal of an import past the limits (#1851)', () => {
     });
   });
 
-  it('points under /source for a promotion, a client by its client_id', async () => {
+  it('points under /source for a promotion, a client by its client_id and a resource by its indicator', async () => {
     const refused = await assertImportLimits(
       requestOf('EdDSA'),
       REALM,
@@ -425,7 +425,7 @@ describe('the refusal of an import past the limits (#1851)', () => {
     expect(refused).toBeInstanceOf(UnprocessableContentError);
     expect(pointers((refused as UnprocessableContentError).fields)).toEqual([
       '/source/clients/app/scopes/0',
-      '/source/resources/0/access_token_signing_alg',
+      '/source/resources/https:~1~1notes.example.com/access_token_signing_alg',
     ]);
   });
 

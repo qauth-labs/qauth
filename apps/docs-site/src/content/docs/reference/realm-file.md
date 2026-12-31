@@ -931,8 +931,8 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
   the plan is made again from the sandbox as it stands, each change
   authorized as its single operation, a security change approved against
   the digest. A refusal of the sandbox's file points under `/source`, a
-  client named by its `client_id`; an index within a client's list counts
-  in the list as the plan would write it.
+  client named by its `client_id` and a resource by its indicator; an index
+  within a client's list counts in the list as the plan would write it.
 
 ## How the format grows
 

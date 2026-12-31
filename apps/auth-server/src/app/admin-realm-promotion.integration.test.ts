@@ -781,8 +781,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
         .errors.map((error) => error.pointer)
     ).toEqual([
       '/source/clients/portal/scopes/1',
-      // The export lists the resources by indicator: ml-dsa-65, then rs256.
-      '/source/resources/0/access_token_signing_alg',
+      '/source/resources/https:~1~1ml-dsa-65.example.com/access_token_signing_alg',
     ]);
 
     // Both put right in the sandbox, it is promoted.
