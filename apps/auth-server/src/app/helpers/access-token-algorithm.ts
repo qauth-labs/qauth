@@ -1,8 +1,15 @@
-import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
+import { isMlDsaAlgorithm, type MlDsaAlgorithm } from '@qauth-labs/core-crypto';
 import type { AccessTokenSigningAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
+import { ResourceRegistrationsUnavailableError } from '@qauth-labs/shared-errors';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
+import type { FastifyInstance } from 'fastify';
 
-import { isInForce, type RegisteredResources } from './protected-resources';
+import {
+  isInForce,
+  type RegisteredResources,
+  registeredResourcesOf,
+} from './protected-resources';
+import { withEventReason } from './user-events';
 
 /**
  * THE ALGORITHM OF AN ACCESS TOKEN (#1177, ADR-001 as amended 2026-12-06).
@@ -40,7 +47,11 @@ import { isInForce, type RegisteredResources } from './protected-resources';
  * The server's own verifiers take no RS256 access token: it is meant for the
  * resource that asked for it (`accessTokenKeys` in the JWT plugin). They do
  * take a plain ML-DSA one, under a set the operator enabled, so that
- * introspection answers for it (#1241).
+ * introspection answers for it (#1241), but only by the rule it is issued by:
+ * every audience of it is a registered resource in force that asks for exactly
+ * its set ({@link audiencesTakeAlgorithm}, #1850). It has no classical
+ * signature, so for any other audience, a QAuth API among them, one key alone
+ * would stand behind it.
  */
 
 /** What signs a token for an audience set: the realm's own algorithm, another, or nothing. */
@@ -109,6 +120,51 @@ export function needsRegisteredResources(
 ): boolean {
   const audiences = typeof aud === 'string' ? [aud] : aud;
   return audiences.some((audience) => !isReservedAudience(audience));
+}
+
+/** The `event` of the log line written while the registrations cannot be read. */
+export const RESOURCE_REGISTRATIONS_UNAVAILABLE_EVENT =
+  'resource_registrations_unavailable';
+
+/**
+ * Whether every audience of a plain ML-DSA access token takes one signed with
+ * `algorithm`, by the realm's registrations as they are now: the JWT plugin's
+ * check of such a token (`audiencesTakeAlgorithm`, #1850), with the rule that
+ * issues it ({@link accessTokenAlgorithmOf}). So a token is refused from the
+ * moment its resource asks for another algorithm, or is no longer in force.
+ *
+ * A QAuth API audience never takes one, and a token for nothing else is
+ * refused with no read. The plugin calls it only once the token's signature
+ * verified. It fails closed: when the registrations cannot be read, it writes
+ * an error-level log line named {@link RESOURCE_REGISTRATIONS_UNAVAILABLE_EVENT}
+ * and throws {@link ResourceRegistrationsUnavailableError}, tagged with the
+ * same name for the routes' failure events.
+ */
+export async function audiencesTakeAlgorithm(
+  fastify: Pick<FastifyInstance, 'repositories' | 'log'>,
+  realmId: string,
+  audiences: readonly string[],
+  algorithm: MlDsaAlgorithm
+): Promise<boolean> {
+  if (!needsRegisteredResources(audiences)) return false;
+  let registered: RegisteredResources;
+  try {
+    registered = await registeredResourcesOf(fastify, realmId, {
+      resources: audiences,
+      scopes: [],
+    });
+  } catch (error) {
+    fastify.log.error(
+      { event: RESOURCE_REGISTRATIONS_UNAVAILABLE_EVENT, err: error },
+      'the registered resources cannot be read: plain ML-DSA access tokens are refused until they can'
+    );
+    throw withEventReason(
+      new ResourceRegistrationsUnavailableError({ cause: error }),
+      RESOURCE_REGISTRATIONS_UNAVAILABLE_EVENT
+    );
+  }
+  const choice = accessTokenAlgorithmOf(audiences, registered);
+  return choice.kind === 'algorithm' && choice.algorithm === algorithm;
 }
 
 /**

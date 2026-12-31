@@ -120,7 +120,8 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
    * resolved through this list (#248 F7/F11), so the operator allowlist, not a
    * hardcoded literal, decides whether ML-DSA-65 is usable. Absent: no hybrid
    * token verifies here. A plain ML-DSA token (#1241) verifies only under a
-   * parameter set it lists, and is signed only under one too.
+   * parameter set it lists, and is signed only under one too; an access token
+   * also needs {@link audiencesTakeAlgorithm}.
    */
   enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
   /**
@@ -144,6 +145,31 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
   pqcSignatureLookup?: (
     keys: PqcSignatureLookupKeys
   ) => Promise<StoredPqcSignature | undefined>;
+  /**
+   * Whether every audience of a plain ML-DSA access token (#1241) takes a
+   * token signed with `algorithm` alone (#1850): the rule the host app issues
+   * such a token by. The token has no classical signature, so it is good only
+   * for a registered resource that asked for it, and for nothing else.
+   *
+   * Without it the plugin accepts no plain ML-DSA access token at all. ID
+   * tokens do not depend on it: a client registers their algorithm, and
+   * `verifyIdTokenHint` has its own check.
+   *
+   * Called only for a plain ML-DSA access token whose signature, expiry,
+   * issuer and key already verified, so an unsigned token never reaches the
+   * registrations, and never for a hybrid or a classical token. Anything but
+   * `true` refuses the token. Reject when the registrations cannot be read:
+   * the check fails closed with `ResourceRegistrationsUnavailableError`.
+   *
+   * @param realm - the realm whose key signed the token
+   * @param audiences - the token's `aud`, as a list; never empty
+   * @param algorithm - the parameter set that signed it
+   */
+  audiencesTakeAlgorithm?: (
+    realm: Pick<TokenRealm, 'id'>,
+    audiences: readonly string[],
+    algorithm: MlDsaAlgorithm
+  ) => Promise<boolean>;
   /**
    * Optional revocation denylist check (RFC 7009). When provided, the
    * `requireJwt` preHandler calls it AFTER a successful signature/issuer
@@ -623,9 +649,14 @@ export interface JwtUtils {
    * realm's issuer (RFC 9700 mix-up defence). When `audience` is provided,
    * the token's `aud` claim MUST match (string or array intersection per
    * RFC 7519 §4.1.3).
+   *
+   * A plain ML-DSA access token (#1241) verifies only when
+   * {@link JwtPluginOptions.audiencesTakeAlgorithm} says that every audience
+   * of it takes its algorithm (#1850).
    * @throws JWTExpiredError if token has expired
    * @throws JWTInvalidError if token is invalid, no key of the realm verifies
    *   it, the audience mismatches, or the issuer mismatches
+   * @throws ResourceRegistrationsUnavailableError when that cannot be read
    */
   verifyAccessToken(
     realm: TokenRealm,
@@ -647,11 +678,17 @@ export interface JwtUtils {
    * refused: it is not a token this server issued with hybrid signing on. So
    * is a token issued before hybrid signing was turned on.
    *
+   * A plain ML-DSA access token (#1241) has no second signature to require.
+   * It rests on one key, so it is accepted only where every audience of it is
+   * a resource that asked for it, as {@link verifyAccessToken} checks (#1850).
+   *
    * @throws JWTExpiredError if the token has expired; its Ed25519 signature,
    *   issuer and key verified first
    * @throws JWTInvalidError on every other refusal
    * @throws PqcSignatureUnavailableError when the signature store cannot be
    *   read: never an Ed25519-only answer
+   * @throws ResourceRegistrationsUnavailableError when the registrations of a
+   *   plain ML-DSA token's audiences cannot be read
    */
   verifyOwnAccessToken(
     realm: TokenRealm,

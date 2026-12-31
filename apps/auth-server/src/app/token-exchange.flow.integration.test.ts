@@ -273,6 +273,12 @@ describe(`${id}, what no request brings about`, () => {
         'temporarily_unavailable.signature_store',
         new errors.PqcSignatureUnavailableError(),
       ],
+      // And when it cannot read whether a plain ML-DSA token's audience asked for one (#1850).
+      [
+        'FAIL.unavailable',
+        'temporarily_unavailable.signature_store',
+        new errors.ResourceRegistrationsUnavailableError(),
+      ],
       [
         'FAIL.server',
         'server_error.store',

@@ -1,4 +1,5 @@
 import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
+import { createRealmKey } from '@qauth-labs/fastify-plugin-signer';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
@@ -6,7 +7,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ensureTokenClient,
@@ -60,6 +69,11 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * them. With hybrid signing off, the same classical-only token is accepted
  * everywhere, as before.
  *
+ * A plain ML-DSA token (#1241) has no second signature to require. The server
+ * takes one only where every audience of it is a registered resource in force
+ * that asks for its algorithm (#1850): anywhere else, the realm's plain ML-DSA
+ * key alone would make a token for every API of the server.
+ *
  * No admin operation is needed to reach the authority check, so the suite
  * adds the probe route of `admin-authority.integration.test.ts`: the admin
  * family's guard with the admin issuer rule, then `resolveAdminAuthority`.
@@ -82,6 +96,12 @@ const AGENT_REDIRECT_URI = 'https://agent.example.com/callback';
 const AGENT_SCOPES = ['openid', 'notes:read'];
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const PROBE_PATH = '/admin/v1-rc.0/realms/:realmId/probe';
+const ACCOUNT = API_FAMILY_AUDIENCES.account;
+// An agent whose id is a registered resource too, so that a token for the
+// resource is one the agent may exchange. No https URL: that would name a
+// client metadata document (CIMD).
+const PQ_AGENT_ID = 'urn:example:own-token-pq-agent';
+const PQ_AGENT_SECRET = 'own-token-pq-agent-secret-of-sufficient-length';
 
 /** The claims an access token is minted with, as `signAccessToken` takes them. */
 type AccessTokenClaims = Parameters<
@@ -163,6 +183,14 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     await throwaway.app.redis.flushdb();
     await throwaway.close();
 
+    await boot(extra);
+    await seedClients();
+  }
+
+  /** Boot with `extra` and the admin probe route, on the databases as they are. */
+  async function boot(extra: Record<string, string>): Promise<void> {
+    await booted?.close();
+    booted = undefined;
     booted = await bootAuthServer(noKeyVariables(extra), {
       // Imported from the module registry the booted app loaded (the harness
       // resets it per boot), so the errors are the classes its handler knows.
@@ -202,7 +230,6 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
         );
       },
     });
-    await seedClients();
   }
 
   function app(): FastifyInstance {
@@ -459,10 +486,14 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     });
   }
 
-  /** The agent exchanges `subject`, acting with `actor` when given. */
+  /** The agent, or `agent`, exchanges `subject`, acting with `actor` when given. */
   function exchange(
     subject: string,
-    actor?: string
+    actor?: string,
+    agent: { id: string; secret: string } = {
+      id: AGENT_ID,
+      secret: AGENT_SECRET,
+    }
   ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
@@ -475,11 +506,16 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
         ...(actor === undefined
           ? {}
           : { actor_token: actor, actor_token_type: ACCESS_TOKEN_TYPE }),
-        client_id: AGENT_ID,
-        client_secret: AGENT_SECRET,
+        client_id: agent.id,
+        client_secret: agent.secret,
         scope: 'notes:read',
       }).toString(),
     });
+  }
+
+  /** Watch the one read of the registered resources a request's checks make. */
+  function registrationReads() {
+    return vi.spyOn(app().repositories.protectedResources, 'listForRequest');
   }
 
   async function probe(token: string): Promise<LightMyRequestResponse> {
@@ -582,6 +618,283 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toEqual({ realm: (await realm()).id });
     }, 60_000);
+
+    it('reads no registered resource to check a hybrid token (#1850)', async () => {
+      const token = await machineToken();
+      const read = registrationReads();
+      try {
+        expect(await introspect(token)).toMatchObject({ active: true });
+        expect(read).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+      }
+    }, 60_000);
+  });
+
+  describe('a token signed with the plain ML-DSA key alone (#1850), with hybrid signing on', () => {
+    beforeAll(async () => {
+      if (!dockerUp) return;
+      await bootFresh(HYBRID);
+      const { env } = await import('../config/env');
+      for (const algorithm of ['ML-DSA-65', 'ML-DSA-87']) {
+        await createRealmKey(
+          {
+            db: app().db,
+            kekEnv: process.env,
+            warn: () => undefined,
+            enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+            hybridSigning: env.HYBRID_SIGNING_ENABLED,
+          },
+          {
+            realmName: E2E_REALM_NAME,
+            purpose: 'ml_dsa_token_signing',
+            algorithm,
+          }
+        );
+      }
+      // A node that starts after the keys were made reads them.
+      await boot(HYBRID);
+      const realmId = (await realm()).id;
+      await register(PQ_AGENT_ID);
+      await app().repositories.oauthClients.create({
+        realmId,
+        clientId: PQ_AGENT_ID,
+        clientSecretHash:
+          await app().passwordHasher.hashPassword(PQ_AGENT_SECRET),
+        tokenEndpointAuthMethod: 'client_secret_post',
+        name: 'Own-token test agent of an ML-DSA-65 resource',
+        redirectUris: [],
+        scopes: ['notes:read'],
+        grantTypes: [TOKEN_EXCHANGE],
+        audience: [PQ_AGENT_ID],
+        isAgent: true,
+        enabled: true,
+      });
+    }, 180_000);
+
+    type Settings = Parameters<
+      FastifyInstance['repositories']['protectedResources']['update']
+    >[2];
+
+    /** What a resource open to every client registers, asking for `accessTokenSigningAlg`. */
+    function settings(
+      accessTokenSigningAlg: Settings['accessTokenSigningAlg'],
+      status: NonNullable<Settings['status']> = 'approved'
+    ): Settings {
+      return {
+        scopes: [],
+        anyClient: true,
+        clientIds: [],
+        accessTokenSigningAlg,
+        status,
+      };
+    }
+
+    /** Register `resource` for ML-DSA-65 access tokens. */
+    async function register(resource: string) {
+      const row = await app().repositories.protectedResources.create(
+        (await realm()).id,
+        resource,
+        settings('ML-DSA-65')
+      );
+      if (row === undefined) throw new Error(`${resource} is registered`);
+      return row;
+    }
+
+    /** A token with `claims`, signed with the realm's plain ML-DSA-65 key alone. */
+    async function mlDsaOnly(claims: AccessTokenClaims): Promise<string> {
+      const issuer = await realm();
+      await ensureTokenClient(app(), issuer.id, claims.clientId);
+      const token = await app().jwtUtils.signAccessToken(issuer, claims, {
+        algorithm: 'ML-DSA-65',
+      });
+      expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ML-DSA-65' });
+      return token;
+    }
+
+    /** The machine client's token for `aud`: introspection by it answers `active`. */
+    function machineTokenFor(aud: string | string[]): Promise<string> {
+      return mlDsaOnly({
+        sub: MACHINE_ID,
+        clientId: MACHINE_ID,
+        aud,
+        scope: 'reports:read',
+      });
+    }
+
+    it('answers 401 at userinfo, where the same claims in a hybrid token are served', async () => {
+      const claims: AccessTokenClaims = {
+        sub: await registerPasswordAccount(
+          app(),
+          'own-token-userinfo@example.test'
+        ),
+        clientId: AGENT_ID,
+        aud: AGENT_ID,
+        scope: 'openid',
+      };
+      const userinfo = async (token: string) =>
+        app().inject({
+          method: 'GET',
+          url: '/oauth/userinfo',
+          headers: { authorization: `Bearer ${token}` },
+        });
+      const refused = await userinfo(await mlDsaOnly(claims));
+      expect(refused.statusCode, refused.body).toBe(401);
+      const served = await userinfo(await issued(claims));
+      expect(served.statusCode, served.body).toBe(200);
+
+      // Nor for a resource that asked for such tokens, named as the client too:
+      // no client has that name, whatever admin the token says is acting.
+      const { resource } = await register(
+        'https://own-token-userinfo.example.com'
+      );
+      const named = await userinfo(
+        await app().jwtUtils.signAccessToken(
+          await realm(),
+          {
+            ...claims,
+            clientId: resource,
+            aud: resource,
+            act: { sub: claims.sub, client_id: resource },
+          },
+          { algorithm: 'ML-DSA-65' }
+        )
+      );
+      expect(named.statusCode, named.body).toBe(401);
+    }, 60_000);
+
+    it('answers 401 at the admin API and the account API, and reads no registration for them', async () => {
+      const admin = await adminClaims();
+      const account: AccessTokenClaims = {
+        sub: await registerPasswordAccount(
+          app(),
+          'own-token-account@example.test'
+        ),
+        clientId: 'account-console',
+        aud: ACCOUNT,
+        scope: API_FAMILY_SCOPES.account.read,
+      };
+      const profile = async (token: string) =>
+        app().inject({
+          method: 'GET',
+          url: `${API_FAMILY_PREFIXES.account}/profile`,
+          headers: { authorization: `Bearer ${token}` },
+        });
+      const forged = {
+        admin: await mlDsaOnly(admin),
+        account: await mlDsaOnly(account),
+      };
+      const read = registrationReads();
+      try {
+        const refusedAdmin = await probe(forged.admin);
+        expect(refusedAdmin.statusCode, refusedAdmin.body).toBe(401);
+        const refusedAccount = await profile(forged.account);
+        expect(refusedAccount.statusCode, refusedAccount.body).toBe(401);
+        expect(read).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+      }
+      const takenAdmin = await probe(await issued(admin));
+      expect(takenAdmin.statusCode, takenAdmin.body).toBe(200);
+      const takenAccount = await profile(await issued(account));
+      expect(takenAccount.statusCode, takenAccount.body).toBe(200);
+    }, 60_000);
+
+    it('is active at introspection for a resource that asked for it, and is exchanged as its subject token', async () => {
+      const subject = await mlDsaOnly({
+        sub: await registerPasswordAccount(
+          app(),
+          'own-token-pq-subject@example.test'
+        ),
+        clientId: 'own-token-pq-app',
+        aud: PQ_AGENT_ID,
+        scope: 'notes:read',
+      });
+      const agent = { id: PQ_AGENT_ID, secret: PQ_AGENT_SECRET };
+      expect(await introspect(subject, agent)).toMatchObject({
+        active: true,
+        client_id: 'own-token-pq-app',
+        aud: PQ_AGENT_ID,
+      });
+
+      const delegated = await exchange(subject, undefined, agent);
+      expect(delegated.statusCode, delegated.body).toBe(200);
+      // For the same resource, so signed by the same rule, and taken by it.
+      const token = delegated.json<{ access_token: string }>().access_token;
+      expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ML-DSA-65' });
+      expect(await introspect(token, agent)).toMatchObject({ active: true });
+    }, 60_000);
+
+    it('is refused with a second audience that did not ask for it, at introspection and as a subject token', async () => {
+      const agent = { id: PQ_AGENT_ID, secret: PQ_AGENT_SECRET };
+      const userId = await registerPasswordAccount(
+        app(),
+        'own-token-pq-second@example.test'
+      );
+      // The client a token was issued to may introspect it, whatever its audience.
+      expect(
+        await introspect(await machineTokenFor(PQ_AGENT_ID))
+      ).toMatchObject({ active: true });
+      for (const second of ['https://unregistered.example.com', ADMIN]) {
+        const audiences = [PQ_AGENT_ID, second];
+        expect(
+          await introspect(await machineTokenFor(audiences)),
+          second
+        ).toEqual({ active: false });
+        const refused = await exchange(
+          await mlDsaOnly({
+            sub: userId,
+            clientId: 'own-token-pq-app',
+            aud: audiences,
+            scope: 'notes:read',
+          }),
+          undefined,
+          agent
+        );
+        // As an invalid subject token, not for what it would be exchanged to.
+        expect(refused.statusCode, `${second}: ${refused.body}`).toBe(400);
+        expect(refused.json(), second).toMatchObject({
+          error: 'invalid_request',
+        });
+      }
+    }, 60_000);
+
+    it.each([
+      ['asks for another ML-DSA set', settings('ML-DSA-87')],
+      ["goes back to the realm's own algorithm", settings(null)],
+      ['is disabled', settings('ML-DSA-65', 'disabled')],
+    ] as const)(
+      'is inactive at introspection once its resource %s',
+      async (change, changed) => {
+        const resource = await register(
+          `https://${change.replaceAll(/[^a-z]+/gi, '-').toLowerCase()}.example.com`
+        );
+        const token = await machineTokenFor(resource.resource);
+        expect(await introspect(token)).toMatchObject({ active: true });
+        const updated = await app().repositories.protectedResources.update(
+          resource.realmId,
+          resource.id,
+          changed,
+          resource.version
+        );
+        expect(updated).toBeDefined();
+        expect(await introspect(token)).toEqual({ active: false });
+      },
+      60_000
+    );
+
+    it('is refused while the registrations cannot be read', async () => {
+      const token = await machineTokenFor(PQ_AGENT_ID);
+      const read = registrationReads();
+      try {
+        read.mockRejectedValue(new Error('the database is gone'));
+        expect(await introspect(token)).toEqual({ active: false });
+        expect(read).toHaveBeenCalledOnce();
+      } finally {
+        read.mockRestore();
+      }
+      expect(await introspect(token)).toMatchObject({ active: true });
+    }, 60_000);
   });
 
   describe('with hybrid signing off', () => {
@@ -612,6 +925,17 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
 
       const admin = await probe(await ed25519Only(await adminClaims()));
       expect(admin.statusCode, admin.body).toBe(200);
+    }, 60_000);
+
+    it('reads no registered resource to check a classical token (#1850)', async () => {
+      const token = await machineToken();
+      const read = registrationReads();
+      try {
+        expect(await introspect(token)).toMatchObject({ active: true });
+        expect(read).not.toHaveBeenCalled();
+      } finally {
+        read.mockRestore();
+      }
     }, 60_000);
   });
 });

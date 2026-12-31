@@ -108,6 +108,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
   says what to look for.
 
+### Security
+
+- **QAuth accepts a plain ML-DSA access token only for a resource that asked for
+  it** ([#1850], ADR-022). Such a token has no classical signature, and QAuth
+  issues one only for a registered resource that asked for its algorithm. But
+  userinfo, the account, developer and admin APIs, introspection, revocation and
+  token exchange took one for any audience, so the realm's ML-DSA key alone was
+  enough to make a token for all of them. Now every audience of the token must
+  be an approved resource that asks for exactly its algorithm, and a QAuth API
+  never is. When the registrations cannot be read, the token is refused. Hybrid
+  and classical tokens are checked as before. Userinfo also refuses a token whose
+  client the realm does not hold when its `act` claim names an admin.
+  **Upgrading:** QAuth issued no token that this refuses, except for a resource
+  that changed since: once it gets another algorithm, or is disabled or deleted,
+  its earlier ML-DSA access tokens are inactive. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-resource-that-changes-its-algorithm-ends-its-ml-dsa-access-tokens).
+
 ### Fixed
 
 - **New recovery codes are shown after a new sign-in, whatever the page's
@@ -10957,6 +10974,7 @@ It adds migrations 0068 and 0069.
 [#1837]: https://github.com/qauth-labs/qauth/issues/1837
 [#1848]: https://github.com/qauth-labs/qauth/issues/1848
 [#1843]: https://github.com/qauth-labs/qauth/issues/1843
+[#1850]: https://github.com/qauth-labs/qauth/issues/1850
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702

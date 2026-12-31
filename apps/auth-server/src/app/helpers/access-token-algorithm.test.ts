@@ -1,10 +1,13 @@
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
+import { ResourceRegistrationsUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   accessTokenAlgorithmOf,
+  audiencesTakeAlgorithm,
   needsRegisteredResources,
+  RESOURCE_REGISTRATIONS_UNAVAILABLE_EVENT,
   unlistedAlgorithmResources,
 } from './access-token-algorithm';
 import type {
@@ -12,6 +15,7 @@ import type {
   RegisteredResources,
 } from './protected-resources';
 import { realmHoldsActiveTokenKey } from './token-signing-key';
+import { failureData } from './user-events';
 
 /**
  * Which algorithm signs an access token for an audience set (#1177): the
@@ -297,5 +301,102 @@ describe('accessTokenAlgorithmOf for ML-DSA resources (#1241)', () => {
         kind: 'realm',
       });
     }
+  });
+});
+
+describe('audiencesTakeAlgorithm: which audiences the server takes a plain ML-DSA token for (#1850)', () => {
+  const ML_DSA_65 = 'https://pq.example/api';
+  const OTHER_ML_DSA_65 = 'https://pq-files.example/api';
+  const ML_DSA_87 = 'https://pq-87.example/api';
+
+  /** A server whose realm registered `registered`, or whose registrations cannot be read. */
+  function serverWith(registered: RegisteredResources | Error) {
+    const listForRequest = vi.fn(
+      async (_realmId: string, lookup: { resources: readonly string[] }) => {
+        if (registered instanceof Error) throw registered;
+        return registered.filter((candidate) =>
+          lookup.resources.includes(candidate.resource)
+        );
+      }
+    );
+    const error = vi.fn();
+    const server = {
+      repositories: { protectedResources: { listForRequest } },
+      log: { error },
+    } as unknown as Pick<FastifyInstance, 'repositories' | 'log'>;
+    const takes = (...audiences: string[]) =>
+      audiencesTakeAlgorithm(server, 'realm-a', audiences, 'ML-DSA-65');
+    return { takes, listForRequest, error };
+  }
+
+  const registered: RegisteredResources = [
+    resource(ML_DSA_65, 'ML-DSA-65'),
+    resource(OTHER_ML_DSA_65, 'ML-DSA-65'),
+    resource(ML_DSA_87, 'ML-DSA-87'),
+    resource(RSA_RESOURCE, 'RS256'),
+    resource(OWN_RESOURCE, null),
+    // Written by hand: the writers refuse to register a QAuth API.
+    resource(ADMIN_AUDIENCE, 'ML-DSA-65'),
+  ];
+
+  it('takes a token whose every audience asks for exactly its algorithm, read from its own realm', async () => {
+    const { takes, listForRequest } = serverWith(registered);
+    expect(await takes(ML_DSA_65)).toBe(true);
+    expect(await takes(ML_DSA_65, OTHER_ML_DSA_65)).toBe(true);
+    expect(listForRequest).toHaveBeenLastCalledWith(
+      'realm-a',
+      { resources: [ML_DSA_65, OTHER_ML_DSA_65], scopes: [] },
+      undefined
+    );
+  });
+
+  it.each([
+    ['another ML-DSA set', [ML_DSA_87]],
+    ['RS256', [RSA_RESOURCE]],
+    ["the realm's own algorithm", [OWN_RESOURCE]],
+    ['no registration', ['https://unknown.example']],
+    ['a client_id', ['my-client']],
+    ['a second audience of another set', [ML_DSA_65, ML_DSA_87]],
+    ['a second audience with no algorithm', [ML_DSA_65, OWN_RESOURCE]],
+    ['a second audience no one registered', [ML_DSA_65, 'my-client']],
+    ['a QAuth API as a second audience', [ML_DSA_65, ADMIN_AUDIENCE]],
+  ])('refuses %s', async (_case, audiences) => {
+    expect(await serverWith(registered).takes(...audiences)).toBe(false);
+  });
+
+  it.each(['pending', 'rejected', 'disabled'])(
+    'refuses a resource whose registration is %s',
+    async (status) => {
+      const { takes } = serverWith([
+        { ...resource(ML_DSA_65, 'ML-DSA-65'), status },
+      ]);
+      expect(await takes(ML_DSA_65)).toBe(false);
+    }
+  );
+
+  it('refuses a QAuth API, whatever a registration says, and a token for nothing, with no read', async () => {
+    const { takes, listForRequest } = serverWith(registered);
+    expect(await takes(ADMIN_AUDIENCE)).toBe(false);
+    expect(await takes()).toBe(false);
+    expect(listForRequest).not.toHaveBeenCalled();
+  });
+
+  it('answers nothing when the registrations cannot be read: it logs and throws the tagged outage', async () => {
+    const outage = new Error('connection refused');
+    const { takes, error } = serverWith(outage);
+    const failure = await takes(ML_DSA_65).then(
+      () => undefined,
+      (thrown: unknown) => thrown
+    );
+    expect(failure).toBeInstanceOf(ResourceRegistrationsUnavailableError);
+    expect((failure as Error).cause).toBe(outage);
+    expect(failureData(failure)).toEqual({
+      error: 'temporarily_unavailable',
+      reason: 'resource_registrations_unavailable',
+    });
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      { event: RESOURCE_REGISTRATIONS_UNAVAILABLE_EVENT, err: outage },
+      expect.any(String)
+    );
   });
 });

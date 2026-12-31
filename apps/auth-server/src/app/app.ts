@@ -64,6 +64,7 @@ import { createWebAuthnApprovalFactor } from './admin/approvals/webauthn-factor'
 import { type AdminApiOptions, installAdminApi } from './admin/listener';
 import { publicRouteProblem } from './admin/route-placement';
 import { deriveCryptoCapabilities } from './crypto-capabilities';
+import { audiencesTakeAlgorithm } from './helpers/access-token-algorithm';
 import { ADMIN_ROLE_CATALOG } from './helpers/admin-roles';
 import { assertSubjectResolutionProvisioned } from './helpers/assert-subject-resolution';
 import {
@@ -826,6 +827,13 @@ async function registerJwt(fastify: FastifyInstance): Promise<void> {
     // or under its `jti` for a token issued before. The read fails closed: an
     // outage refuses the token, never accepts it on Ed25519 alone.
     pqcSignatureLookup: (keys) => lookupPqcSignature(fastify, keys),
+    // #1850: a plain ML-DSA access token has no classical signature, so the
+    // server takes one only by the rule that issues it: every audience of it is
+    // a registered resource in force that asks for its algorithm, never a QAuth
+    // API. Asked once the signature verified, and of no other token; a failed
+    // read refuses the token.
+    audiencesTakeAlgorithm: (realm, audiences, algorithm) =>
+      audiencesTakeAlgorithm(fastify, realm.id, audiences, algorithm),
   });
 }
 

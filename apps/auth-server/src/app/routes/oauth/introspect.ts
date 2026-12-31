@@ -9,6 +9,7 @@ import {
   JWTExpiredError,
   JWTInvalidError,
   PqcSignatureUnavailableError,
+  ResourceRegistrationsUnavailableError,
   TooManyRequestsError,
 } from '@qauth-labs/shared-errors';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
@@ -489,28 +490,32 @@ export default async function (fastify: FastifyInstance) {
           // introspected as ours. With hybrid signing on, the token's
           // ML-DSA-65 half must verify too (#1187): a token signed with
           // Ed25519 alone, or whose stored signature is missing or does not
-          // verify, is inactive.
+          // verify, is inactive. So is a plain ML-DSA token once an audience
+          // of it does not ask for its algorithm (#1850).
           payload = await fastify.jwtUtils.verifyOwnAccessToken(
             tokenRealm(realm),
             token
           );
         } catch (error) {
-          // A signature store that cannot be read fails closed (#1187): the
-          // token's post-quantum half is unchecked, so it is not active.
-          const storeOutage = error instanceof PqcSignatureUnavailableError;
+          // A store that cannot be read fails closed: the token's
+          // post-quantum half (#1187), or whether a plain ML-DSA token's
+          // audiences asked for it (#1850), is unchecked, so it is not active.
+          const outage =
+            error instanceof PqcSignatureUnavailableError
+              ? 'pqc_signature_unavailable'
+              : error instanceof ResourceRegistrationsUnavailableError
+                ? 'resource_registrations_unavailable'
+                : undefined;
           if (
-            storeOutage ||
+            outage !== undefined ||
             error instanceof JWTExpiredError ||
             error instanceof JWTInvalidError
           ) {
             await emitUserEvent(
               request,
               'urn:qauth:event:token.introspection_failed:v1-rc.0',
-              storeOutage
-                ? {
-                    error: 'invalid_token',
-                    reason: 'pqc_signature_unavailable',
-                  }
+              outage !== undefined
+                ? { error: 'invalid_token', reason: outage }
                 : failureData(
                     error,
                     error instanceof JWTExpiredError
