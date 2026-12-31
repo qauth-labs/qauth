@@ -844,7 +844,7 @@ export const oauthClients = pgTable(
     dynamicRegisteredAt: bigint('dynamic_registered_at', { mode: 'number' }),
     /**
      * True only for a client an OPERATOR provisioned: the system client and
-     * the clients of the `db:seed-oauth-clients` manifest / `db:seed` fixture.
+     * the clients of the `db:seed-oauth-clients` manifest.
      * RFC 9700 §4.11.2 lets the AS redirect automatically only to a redirect
      * URI it trusts, and this is that trust: only such a client receives
      * authorization error responses (`login_required` for `prompt=none`, …) by
