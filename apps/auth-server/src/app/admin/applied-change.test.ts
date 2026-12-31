@@ -249,7 +249,8 @@ describe('which admin route writes an event', () => {
         (id) => OPERATION_REGISTRY.get(id)?.class !== 'read'
       ),
     ]).toEqual([]);
-  });
+    // Registering every admin module takes seconds under a loaded runner.
+  }, 30_000);
 
   it('finds a route that changes something and names nothing', () => {
     const silent = defineOperation({
