@@ -74,13 +74,16 @@ It reads `clients.list` and changes nothing
   stop. Each part of the tree that needs such a rule brings it. This release has
   one:
 
-| Line                      | What it means                                                                                                           | What to do                                                                                                   |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | Add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them. |
+| Line                      | What it means                                                                                                           | What to do                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `exchange-without-scopes` | The client may exchange tokens and is registered for no scope, so its exchange of a token with scopes would be refused. | If you know the client, add the scopes it delegates to its `scopes`. Nothing, if registered resources open to it define all of them. |
 
-It does not see an agent that is registered for some scopes and exchanges tokens
-with others: before you turn the switch on, compare each agent's `scopes` with
-what it delegates.
+While registration is open, anyone can register such a client. Give no scope to
+one you do not know: its exchanges are then refused, as they should be.
+
+The report does not see an agent that is registered for some scopes and
+exchanges tokens with others: before you turn the switch on, compare each
+agent's `scopes` with what it delegates.
 
 **Leave the switch off until a release says that the tree is built.** Turned on
 now, it does one thing: a token exchange gives an agent only scopes it is

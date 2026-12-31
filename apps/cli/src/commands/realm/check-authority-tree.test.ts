@@ -127,7 +127,7 @@ describe('qauth realm check-authority-tree', () => {
         '',
         'Agent clients without a max_agent_mode (1)',
         '  bare',
-        '    ! exchange-without-scopes: it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: add the scopes it delegates to its scopes, unless registered resources define all of them',
+        '    ! exchange-without-scopes: it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: if you know the client, add the scopes it delegates to its scopes, unless registered resources define all of them',
         '',
         'AUTHORITY_TREE_ENABLED=true would stop 1 of them: mend each line marked ! first.',
         '',

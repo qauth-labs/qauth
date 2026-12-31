@@ -85,9 +85,13 @@ curl -s -X POST http://localhost:3000/oauth/register \
 >   Authority Tree on, a delegated token holds no scope the agent is not
 >   registered for (see §2). Registration drops a scope that the realm's
 >   allowlist for dynamic registration lacks, and by default it has the OpenID
->   Connect scopes alone. So check `scope` in the response, and have the
->   operator add the others
->   ([`registration.dynamicRegistrationAllowedScopes`](/reference/realm-policies/)).
+>   Connect scopes and `offline_access` alone. So check `scope` in the response,
+>   and have the operator add a missing scope to this one client
+>   ([Change a client](/operate/clients/#change-a-client)). The allowlist
+>   ([`registration.dynamicRegistrationAllowedScopes`](/reference/realm-policies/))
+>   is not the place for it, unless any client may have the scope: while
+>   registration is open, anyone can register a client with a scope on that list,
+>   and get a token with it through `client_credentials`, with no user involved.
 > - **The client must be confidential.** Token exchange authenticates the agent
 >   through the confidential client-auth path, so
 >   `token_endpoint_auth_method: "none"` is refused at registration rather than

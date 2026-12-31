@@ -45,7 +45,7 @@ const SETTINGS = {
   AUTHORITY_TREE_ENABLED: 'true',
   DPOP_ENABLED: 'true',
   TOKEN_RATE_LIMIT: '10000',
-  // What the guide tells an operator to allow, for its agent to register.
+  // For the guide's agent to register with its scope, which the default drops.
   DEFAULT_DYNAMIC_REGISTRATION_SCOPES:
     'openid profile email offline_access read:docs',
 };

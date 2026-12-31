@@ -54,7 +54,7 @@ const exchangeWithoutScopes: AuthorityTreeRule = ({ grantTypes, scopes }) =>
     ? {
         name: 'exchange-without-scopes',
         message:
-          'it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: add the scopes it delegates to its scopes, unless registered resources define all of them',
+          'it may exchange tokens and is registered for no scope, so an exchange of a token with scopes would be refused: if you know the client, add the scopes it delegates to its scopes, unless registered resources define all of them',
       }
     : null;
 
