@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-28'
+lastVerified: '2026-12-30'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -134,6 +134,9 @@ more:
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- to 0.4.2, a look at your realm files, where a job runs
+  `qauth realm diff --exit-code`
+  ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -4723,6 +4726,35 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### The realm drift check counts what only the realm has
+
+From 0.4.2 on, `qauth realm diff --exit-code` also exits 4 when the realm has an
+item that the file leaves out, such as a client that somebody added by hand
+([#1839](https://github.com/qauth-labs/qauth/issues/1839)). Before, it printed
+that the file matches the realm and exited 0. **A scheduled check that is green
+today turns red** when the realm holds such an item in a section that the file
+has. It takes both the server and the CLI of 0.4.2: with an older server the CLI
+says on standard error that the server does not report such items, and counts the
+changes alone.
+
+The output names each item
+([What only the realm has](/operate/realm-file/#what-only-the-realm-has)). Find
+out who added it and why, and **delete it from the realm if it does not belong
+there.** For one that does, there are three ways out:
+
+- put the item in the file; `qauth realm export` writes its entry;
+- leave its whole section out of the file. The check then sees nothing of that
+  section, neither a new item nor a changed value;
+- pass `--partial`, when the file describes only a part of the realm on purpose.
+  The items are still printed and no longer counted, so the check no longer fails
+  for one that somebody adds by hand.
+
+To see them **before the upgrade,** run `qauth realm diff --prune` with the same
+file: every item it would delete is one of them. When the server refuses the file
+instead, the refusal names what the file still uses of an item it leaves out.
+`diff` applies nothing; `qauth realm import --prune` would delete them. There is
+no migration.
 
 ## Upgrading within 1.x
 

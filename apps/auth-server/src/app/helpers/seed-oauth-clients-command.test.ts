@@ -378,6 +378,7 @@ function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
       secretsToSet: [],
       warnings: [],
       changes: [],
+      onlyInRealm: [],
       withheld: [],
     },
     selection: {
