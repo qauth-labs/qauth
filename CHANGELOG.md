@@ -24,6 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The second of two deletions of a realm is refused** ([#1836], ADR-019
+  Decision 7). When two approved `realms.delete` calls of one realm ran at the
+  same time, each could wait for the other in the database, and one answered
+  `500`. Now one deletes the realm and the other answers `403`
+  `approval_required`. A deletion also waits for an approved operation of the
+  realm that is running, its sandbox's creation among them, where the two could
+  end the same way. A deletion or a sandbox's creation that waits longer than
+  `DB_LOCK_TIMEOUT` for another change of a realm answers `503` with
+  `Retry-After`, not `500`, and its approval can still be used.
+- **The realm the server creates at start is not deleted** ([#1836], ADR-019
+  Decision 1). `realms.delete` of the realm that `DEFAULT_REALM_NAME` names now
+  answers `409`, before an approval can be filed. Once the operator realm was
+  split from it, it could be deleted, and the next start created it again, empty
+  and with new keys, or did not start when another realm had taken its host. To
+  delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
+  and restart the server
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -50,23 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   field's default, in the review of a change before the save, and in the plan of
   a realm file's import. Only the text changed. An agent that needs an `agent:*`
   scope needs a mode that covers it.
-- **The second of two deletions of a realm is refused** ([#1836], ADR-019
-  Decision 7). When two approved `realms.delete` calls of one realm ran at the
-  same time, each could wait for the other in the database, and one answered
-  `500`. Now one deletes the realm and the other answers `403`
-  `approval_required`. A deletion also waits for an approved operation of the
-  realm that is running, its sandbox's creation among them, where the two could
-  end the same way. A deletion or a sandbox's creation that waits longer than
-  `DB_LOCK_TIMEOUT` for another change of a realm answers `503` with
-  `Retry-After`, not `500`, and its approval can still be used.
-- **The realm the server creates at start is not deleted** ([#1836], ADR-019
-  Decision 1). `realms.delete` of the realm that `DEFAULT_REALM_NAME` names now
-  answers `409`, before an approval can be filed. Once the operator realm was
-  split from it, it could be deleted, and the next start created it again, empty
-  and with new keys, or did not start when another realm had taken its host. To
-  delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
-  and restart the server
-  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
 
 ## [0.4.0] - 2026-12-30
 
@@ -10889,6 +10889,7 @@ It adds migrations 0068 and 0069.
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1402]: https://github.com/qauth-labs/qauth/issues/1402
+[#1836]: https://github.com/qauth-labs/qauth/issues/1836
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
@@ -11585,7 +11586,6 @@ token carries; see Changed.
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
 [#1812]: https://github.com/qauth-labs/qauth/issues/1812
-[#1836]: https://github.com/qauth-labs/qauth/issues/1836
 [#1839]: https://github.com/qauth-labs/qauth/issues/1839
 
 - **Schema**: migration 0012 drops the vestigial
