@@ -91,6 +91,7 @@ export const BRAND_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: BRAND_LOGO_OPERATION_IDS.put,
       class: 'write',
+      changes: 'realm',
       effects: [],
       permissions: ['realms.policies.write'],
       description:
@@ -101,6 +102,7 @@ export const BRAND_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: BRAND_LOGO_OPERATION_IDS.delete,
       class: 'write',
+      changes: 'realm',
       effects: [],
       permissions: ['realms.policies.write'],
       description: "Delete a realm's brand logo of one colour scheme.",

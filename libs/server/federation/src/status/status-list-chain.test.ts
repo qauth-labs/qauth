@@ -398,6 +398,82 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
     });
   });
 
+  describe('extended key usage (#1860)', () => {
+    const SERVER_AUTH = '1.3.6.1.5.5.7.3.1';
+    const CLIENT_AUTH = '1.3.6.1.5.5.7.3.2';
+    const ANY_PURPOSE = '2.5.29.37.0';
+    const OTHER_PURPOSE = '1.3.6.1.4.1.99999.2';
+
+    /** The outcome for a signer that differs only in its extended key usage. */
+    const resolveWith = (
+      options: Partial<Parameters<typeof createTestCertificate>[0]>
+    ) =>
+      resolveStatusListSigningCertificate(
+        [
+          createTestCertificate({
+            subject: 'status.issuer.example',
+            issuer: intermediate,
+            dnsNames: ['status.issuer.example'],
+            keyUsage: ['digitalSignature'],
+            keys: leaf.keys,
+            ...valid,
+            ...options,
+          }).x5c,
+          intermediate.x5c,
+        ],
+        anchors,
+        now
+      );
+
+    it.each([
+      ['TLS server authentication', [SERVER_AUTH]],
+      ['TLS client authentication', [CLIENT_AUTH]],
+      ['both', [SERVER_AUTH, CLIENT_AUTH]],
+    ])('refuses a signer for %s alone', (_label, extendedKeyUsage) => {
+      const refused = { outcome: 'rejected', reason: 'leaf-tls-only' };
+      expect(resolveWith({ extendedKeyUsage })).toEqual(refused);
+      expect(
+        resolveWith({ extendedKeyUsage, extendedKeyUsageCritical: true })
+      ).toEqual(refused);
+    });
+
+    it('resolves the same signer without the extension', () => {
+      expect(resolveWith({}).outcome).toBe('resolved');
+    });
+
+    it.each([
+      ['any purpose', [ANY_PURPOSE]],
+      ['any purpose beside TLS', [SERVER_AUTH, ANY_PURPOSE]],
+      ['another purpose', [OTHER_PURPOSE]],
+      ['another purpose beside TLS', [SERVER_AUTH, CLIENT_AUTH, OTHER_PURPOSE]],
+    ])('resolves a signer for %s', (_label, extendedKeyUsage) => {
+      expect(resolveWith({ extendedKeyUsage }).outcome).toBe('resolved');
+    });
+
+    it('does not ask it of the issuing certificates above the signer', () => {
+      const tlsCa = createTestCertificate({
+        subject: 'TLS Intermediate',
+        ca: true,
+        issuer: root,
+        extendedKeyUsage: [SERVER_AUTH],
+        ...valid,
+      });
+      const signer = createTestCertificate({
+        subject: 'status.issuer.example',
+        issuer: tlsCa,
+        dnsNames: ['status.issuer.example'],
+        ...valid,
+      });
+      expect(
+        resolveStatusListSigningCertificate(
+          [signer.x5c, tlsCa.x5c],
+          anchors,
+          now
+        ).outcome
+      ).toBe('resolved');
+    });
+  });
+
   describe('limits an issuer put on a certificate (RFC 5280 §4.2, §4.2.1.9)', () => {
     /** The list signer under `issuer`. */
     const signedBy = (

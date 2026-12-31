@@ -352,7 +352,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       if (row === undefined)
         throw new UniqueConstraintError(ROLE_NAME_CONSTRAINT);
       const role = adminRoleOf(row);
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: null, after: role },
         annotations: {},
       } as AdminChange);
@@ -425,7 +425,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         }
         after = adminRoleOf(updated);
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: auditJson(before), after: auditJson(after) },
         annotations: {},
       } as AdminChange);
@@ -477,7 +477,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (!removed)
         throw new PreconditionFailedError({ operation: operations.delete.id });
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: auditJson(before), after: null },
         annotations: {},
       } as AdminChange);
@@ -587,7 +587,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
           tx
         );
     const after = { ...before, held: assign ? true : false };
-    recordAdminChange(request, {
+    recordAdminChange(request, userId, {
       change: { before: auditJson(before), after: auditJson(after) },
       annotations: {},
     } as AdminChange);

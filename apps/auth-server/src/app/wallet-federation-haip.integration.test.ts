@@ -1,3 +1,8 @@
+import {
+  createFixtureNetwork,
+  type EgressTransport,
+  type FixtureNetwork,
+} from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { protectEphemeralKey } from '@qauth-labs/fastify-plugin-federation';
 import { OID4VP_RESPONSE_KEY_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
 import {
@@ -20,6 +25,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 
 import {
@@ -48,7 +54,7 @@ import {
 } from '../testing/e2e-harness';
 import {
   createMockStatusList,
-  installMockStatusEndpoints,
+  serveMockStatusLists,
 } from '../testing/mock-status-list';
 import {
   createMockVerifierPki,
@@ -135,6 +141,31 @@ import {
  *
  * @see https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html
  */
+
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
+
+// The production egress client's network edges (#1860): the fixture network
+// while a test sets one, the real ones otherwise. As in
+// `egress-allowlist.integration.test.ts`.
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const REALM = 'master';
 const TRUSTED_ISSUER = 'https://issuer.example.com';
@@ -315,7 +346,8 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
   const pki = createMockVerifierPki();
 
   let statusList = createMockStatusList();
-  let restoreFetch: (() => Promise<void>) | undefined;
+  /** The network the status list is served on; re-created per test. */
+  let net: FixtureNetwork | undefined;
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -333,12 +365,15 @@ describe('wallet federation E2E — haip-1.0 with direct_post.jwt (real containe
     // A fresh status list per test: `haip-1.0` requires credential status, and
     // the checker caches a verified list per process.
     statusList = createMockStatusList();
-    restoreFetch = await installMockStatusEndpoints([statusList]);
+    net = await createFixtureNetwork();
+    network.current = net.transport;
+    await serveMockStatusLists(net, [statusList]);
   });
 
   afterEach(async () => {
-    await restoreFetch?.();
-    restoreFetch = undefined;
+    network.current = undefined;
+    await net?.close();
+    net = undefined;
   });
 
   /** A HAIP deployment that can serve wallet flows end to end. */

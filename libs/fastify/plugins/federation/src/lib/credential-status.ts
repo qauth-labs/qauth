@@ -7,6 +7,7 @@ import {
   type CredentialStatusAuditEvent,
   type CredentialStatusChecker,
   type CredentialStatusProvisioning,
+  type StatusListFetch,
 } from '@qauth-labs/server-federation';
 
 /**
@@ -88,6 +89,16 @@ export interface ConfiguredCredentialStatusOptions {
   readonly onAudit?: (event: CredentialStatusAuditEvent) => void;
 }
 
+/** What {@link createConfiguredCredentialStatusChecker} needs beyond the configuration. */
+export interface ConfiguredCredentialStatusCheckerOptions extends ConfiguredCredentialStatusOptions {
+  /**
+   * How a status list is fetched: over the server's egress client (ADR-019
+   * Decision 8). Required, so that a checker that can reach no list is a type
+   * error and not a deployment that refuses every credential.
+   */
+  readonly fetch: StatusListFetch;
+}
+
 /** Whether a list holds at least one non-blank entry. */
 function isProvisioned(entries: readonly string[]): boolean {
   return (
@@ -161,10 +172,11 @@ export function assertCredentialStatusConfigUsable(
 /**
  * Build this deployment's credential status checker (#297, #378).
  *
- * Call ONCE per process and share the result. The verified-list cache, the
+ * Call ONCE per realm and keep the result. The verified-list cache, the
  * in-flight coalescing map and the per-origin breaker are properties of the
  * INSTANCE: a per-request checker has a cold cache, a breaker that never trips,
- * and turns every login into an outbound round-trip.
+ * and turns every login into an outbound round-trip. Realms share none, because
+ * which hosts `fetch` may reach can differ between them.
  *
  * The breaker is passed EXPLICITLY. `createCredentialStatusChecker` defaults to
  * `ALWAYS_CLOSED_STATUS_ENDPOINT_BREAKER`, which never intervenes — a real
@@ -172,7 +184,7 @@ export function assertCredentialStatusConfigUsable(
  * make an outage permissive (an open circuit is the same refusal a failed fetch
  * produces) but does make it cheap to absorb.
  *
- * @param options - see {@link ConfiguredCredentialStatusOptions}.
+ * @param options - see {@link ConfiguredCredentialStatusCheckerOptions}.
  * @returns the checker, or `undefined` when this deployment configured no status
  * checking at all. `undefined` is not a permissive value: presentation
  * validation reports `statusChecked: 'not-required'` for it, and a profile whose
@@ -182,7 +194,7 @@ export function assertCredentialStatusConfigUsable(
  * {@link assertCredentialStatusConfigUsable}, which this runs first.
  */
 export function createConfiguredCredentialStatusChecker(
-  options: ConfiguredCredentialStatusOptions
+  options: ConfiguredCredentialStatusCheckerOptions
 ): CredentialStatusChecker | undefined {
   assertCredentialStatusConfigUsable(options);
 
@@ -194,6 +206,7 @@ export function createConfiguredCredentialStatusChecker(
     signerDelegations: createStatusListSignerDelegations(
       options.signerDelegations
     ),
+    fetch: options.fetch,
     breaker: createStatusEndpointBreaker(),
     ...(options.maxTokenAgeSeconds === undefined
       ? {}

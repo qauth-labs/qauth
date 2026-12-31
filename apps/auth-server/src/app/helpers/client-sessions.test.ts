@@ -491,7 +491,11 @@ describe('what a revocation does', () => {
       'reports'
     );
 
-    expect(revoked).toEqual({ revokedRefreshTokens: 7, endedSessions: 501 });
+    expect(revoked).toEqual({
+      revokedRefreshTokens: 7,
+      endedSessions: 501,
+      spentCodes: 0,
+    });
     expect(
       repositories.authorizationCodes.invalidateForClient
     ).toHaveBeenCalledWith(CLIENT, TX);
@@ -536,6 +540,7 @@ describe('what a revocation does', () => {
     ).resolves.toEqual({
       revokedRefreshTokens: 7,
       endedSessions: 2,
+      spentCodes: 0,
     });
   });
 

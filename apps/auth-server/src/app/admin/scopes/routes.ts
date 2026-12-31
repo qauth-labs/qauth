@@ -362,7 +362,7 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
       if (row === undefined)
         throw new UniqueConstraintError(REALM_SCOPE_CONSTRAINT);
       const created = adminScopeOf(row);
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: null, after: created },
         annotations: {},
       } as AdminChange);
@@ -433,7 +433,7 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
         }
         after = adminScopeOf(updated);
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: state, after },
         annotations: {},
       } as AdminChange);
@@ -548,7 +548,7 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (!removed)
         throw new PreconditionFailedError({ operation: operations.delete.id });
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: state, after: null },
         annotations: {},
       } as AdminChange);

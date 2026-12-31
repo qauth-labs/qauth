@@ -50,6 +50,7 @@ import {
 import { sandboxPairingOf } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
 import { refuseWorkloadIssuersBeyondGranter } from '../administration/operations';
+import type { ChangedField } from '../applied-change';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
@@ -60,6 +61,7 @@ import {
   type AdminChange,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { openRequestSealedValue } from '../secrets/sealed-values';
@@ -474,6 +476,28 @@ export function auditedChange(change: RealmPolicyChange): AdminChange {
   } as AdminChange;
 }
 
+/**
+ * The changed policies as the event of the change lists them, each by its
+ * path in the policy document as one name, such as `password.minScore`: under
+ * its group alone, `password`, the event would hide every one. A secret field
+ * is listed and never shown, set again included.
+ */
+export function changedPolicies(change: RealmPolicyChange): ChangedField[] {
+  return [
+    {
+      path: ['policiesVersion'],
+      before: change.version,
+      after: change.version + 1,
+    },
+    ...change.diff.changes.map((entry): ChangedField => ({
+      path: ['policies', entry.path],
+      before: entry.before,
+      after: entry.after,
+      hidden: entry.secret,
+    })),
+  ];
+}
+
 /** A refusal of the policy store as the admin API answers it. Names no other realm. */
 function storeRefusal(error: unknown, realmId: string): unknown {
   if (error instanceof PolicyVersionConflictError) {
@@ -628,7 +652,11 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         stored.diff.changes,
         adminTransaction(request)
       );
-      recordAdminChange(request, auditedChange(stored));
+      recordAdminChange(request, realmId, auditedChange(stored), {
+        fields: changedPolicies(stored),
+      });
+      // The patch named only values the realm holds: its version moved alone.
+      if (stored.diff.changes.length === 0) recordUnchanged(request);
       const { etag, body } = await realmResource(request, realmId);
       reply.header('etag', etag);
       return body;

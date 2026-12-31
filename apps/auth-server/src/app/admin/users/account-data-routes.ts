@@ -282,7 +282,7 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       forgetEndedSessionsAfterCommit(request, tasks, realmId, [
         ended.session.id,
       ]);
-      recordAdminChange(request, {
+      recordAdminChange(request, userId, {
         change: {
           before: {
             sessionId: ended.session.id,
@@ -324,15 +324,17 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       // Locked, and the version the call was approved against (412 otherwise).
       await lockedAccount(request, context);
       // Codes first, so none redeemed meanwhile opens a family after the revoke.
-      await request.server.repositories.authorizationCodes.invalidateForUser(
-        userId,
-        tx
-      );
-      await request.server.repositories.refreshTokens.revokeAllForUser(
-        userId,
-        ADMIN_SIGN_OUT_REVOKE_REASON,
-        tx
-      );
+      const codes =
+        await request.server.repositories.authorizationCodes.invalidateForUser(
+          userId,
+          tx
+        );
+      const tokens =
+        await request.server.repositories.refreshTokens.revokeAllForUser(
+          userId,
+          ADMIN_SIGN_OUT_REVOKE_REASON,
+          tx
+        );
       const ended = await request.server.repositories.sessions.revokeForUser(
         realmId,
         userId,
@@ -369,13 +371,25 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
           'what the sessions an admin ended opened meanwhile was not ended'
         );
       });
-      recordAdminChange(request, {
-        change: {
-          before: { userId, sessions: ended.map(({ session }) => session.id) },
-          after: { userId, sessions: [] },
-        },
-        annotations: {},
-      } as AdminChange);
+      recordAdminChange(
+        request,
+        userId,
+        {
+          change: {
+            before: {
+              userId,
+              sessions: ended.map(({ session }) => session.id),
+            },
+            after: { userId, sessions: [] },
+          },
+          annotations: {},
+        } as AdminChange,
+        // No event of a session tells that codes and tokens ended too, and an
+        // account with no live session may still have held some.
+        codes + tokens > 0
+          ? { hidden: ['issuedTokens'], ownEventsArePartial: true }
+          : {}
+      );
       reply.header('cache-control', 'no-store');
       return { endedSessions: ended.length };
     }
@@ -447,7 +461,7 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         consentId,
         { tx, actor: adminEventActor(caller) }
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, userId, {
         change: {
           before: {
             consentId: revoked.id,

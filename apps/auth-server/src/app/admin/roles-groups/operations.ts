@@ -868,6 +868,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: ROLE_OPERATION_IDS.create,
       class: 'write',
+      changes: 'role',
       effects: [],
       permissions: ['roles.write'],
       description:
@@ -876,6 +877,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: ROLE_OPERATION_IDS.update,
       class: 'security',
+      changes: 'role',
       effects: ['token-content'],
       permissions: ['roles.security'],
       description:
@@ -887,6 +889,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: ROLE_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'role',
       effects: ['token-content'],
       permissions: ['roles.security'],
       description:
@@ -906,6 +909,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: USER_ROLE_OPERATION_IDS.assign,
       class: 'security',
+      changes: 'user',
       effects: ['token-content'],
       permissions: ['roles.security'],
       description:
@@ -920,6 +924,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: USER_ROLE_OPERATION_IDS.remove,
       class: 'security',
+      changes: 'user',
       effects: ['token-content'],
       permissions: ['roles.security'],
       description:
@@ -950,6 +955,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.create,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description:
@@ -959,6 +965,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.update,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description:
@@ -970,6 +977,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description:
@@ -981,6 +989,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.rolesAssign,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description:
@@ -995,6 +1004,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.rolesRemove,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description: 'Make a group stop carrying a role.',
@@ -1016,6 +1026,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.membersAdd,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description:
@@ -1030,6 +1041,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: GROUP_OPERATION_IDS.membersRemove,
       class: 'security',
+      changes: 'group',
       effects: ['token-content'],
       permissions: ['groups.security'],
       description: 'Take an account out of a group.',

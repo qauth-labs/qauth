@@ -228,7 +228,7 @@ export async function mintActChainToken(
       expiresAt: (exp as number) * 1000,
     }
   );
-  recordAdminChange(request, {
+  recordAdminChange(request, session.id, {
     change: {
       before: null,
       after: {

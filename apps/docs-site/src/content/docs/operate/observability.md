@@ -3,7 +3,7 @@ title: Observability Guide
 description: QAuth's observability surface — structured logging, request-id tracking, auth events, failed sign-in throttling, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
 sidebar:
   order: 3
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-31'
 ---
 
 This guide covers QAuth's observability surface: structured logging, request-id
@@ -68,12 +68,25 @@ one nested level) is serialised with `[Redacted]` in their place.
 
 Every request gets a request id, surfaced as `reqId` on all of its log lines:
 
-- An inbound `REQUEST_ID_HEADER` (default `x-request-id`) is honoured for
-  distributed tracing/propagation.
-- When absent, a UUID is generated (`genReqId`).
-- The id is **echoed back** on the response's `REQUEST_ID_HEADER` by the
-  request-id plugin (`apps/auth-server/src/app/plugins/request-id.ts`), so a
-  caller can correlate a response — and its server logs — with the request.
+- The public listener takes the id that the caller sends in `REQUEST_ID_HEADER`
+  (default `x-request-id`), so one id covers a proxy and the server. It takes an
+  id of at most 128 characters, all of them printable ASCII, without a space,
+  `"`, `<` or `>`.
+- In place of any other id, and where the header is missing or empty, the server
+  makes a UUID. A header that arrives twice counts as another id, because its two
+  values are joined with a comma and a space.
+- The admin listener and the internal listener take no id from the caller. They
+  make a UUID for every request.
+- The id is **echoed back** in the response's `REQUEST_ID_HEADER`, so a caller can
+  correlate a response, and its server logs, with the request. It is also the
+  `trace_id` of a problem document, the `request.traceId` of an event and the id
+  an error page shows. An event leaves out an id that has the form of a token or
+  a key.
+
+**An id from the caller proves nothing about who sent the request.** Anyone can
+send an id that fits, one that another request already had included. If your
+searches need an id that only you give, have your proxy set the header itself
+and drop the value it received.
 
 ## Auth Events
 
@@ -970,17 +983,26 @@ restart, does not fire it:
 ## Background Jobs
 
 The auth server runs periodic jobs in its own process
-(`apps/auth-server/src/app/jobs/`). Every node of a deployment runs the same
-jobs, and each job runs on one node at a time. The exception is a run that keeps
+(`apps/auth-server/src/app/jobs/`). Every node runs the jobs of its
+[service roles](/operate/service-roles/), which are all of them unless you split
+the roles, and each job runs on one node at a time. The exception is a run that keeps
 going past its time limit (below): it can overlap the next node's run, which is
 why every job must be safe to repeat.
 
-| Job                   | Interval | Time limit | What it does                                                                                                                                                                                                                                      |
-| --------------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `purge-expired`       | 1 hour   | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, each refresh-token family whose every token has expired, and each CIMD client that obtained no token within a day of being stored and that nothing refers to. |
-| `approval-purge`      | 1 hour   | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                                                                   |
-| `ssf-subject-sweep`   | 1 hour   | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)).                                     |
-| `ssf-poll-set-expiry` | 1 hour   | 5 minutes  | Deletes each event of an SSF poll stream its receiver did not acknowledge within seven days, and logs a warning for each stream that lost any (see [SSF transmitter](/operate/ssf-transmitter/#poll-for-events)).                                 |
+| Job                      | Interval  | Time limit | What it does                                                                                                                                                                                                                                      |
+| ------------------------ | --------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `purge-expired`          | 1 hour    | 5 minutes  | Deletes expired authorization codes, email verification tokens and OID4VP requests, each refresh-token family whose every token has expired, and each CIMD client that obtained no token within a day of being stored and that nothing refers to. |
+| `event-retention`        | 1 hour    | 5 minutes  | Deletes each realm's events once they are older than the realm keeps them and every enabled delivery destination has finished them (see [Event retention](#event-retention)).                                                                     |
+| `approval-expiry`        | 1 minute  | 1 minute   | Marks each approval for a security operation that expired unused as `expired`, and overwrites its nonce (see [Admin API](/reference/admin-api/#approvals)).                                                                                       |
+| `approval-purge`         | 1 hour    | 5 minutes  | Deletes each closed approval for a security operation 90 days after it expired (see [Approval retention](#approval-retention)).                                                                                                                   |
+| `ssf-subject-sweep`      | 1 hour    | 5 minutes  | Deletes each SSF user subject whose receiver is no longer related to the user, once every event about the user has reached the stream (see [SSF transmitter](/operate/ssf-transmitter/#register-a-receiver)).                                     |
+| `ssf-poll-set-expiry`    | 1 hour    | 5 minutes  | Deletes each event of an SSF poll stream its receiver did not acknowledge within seven days, and logs a warning for each stream that lost any (see [SSF transmitter](/operate/ssf-transmitter/#poll-for-events)).                                 |
+| `realm-sign-out`         | 1 minute  | 1 minute   | Takes over a [realm-wide sign-out](/reference/admin-api/#realm-sessions) that has not moved for a minute because its process stopped, and goes on with it.                                                                                        |
+| `interaction-expiry`     | 1 minute  | 1 minute   | Records each browser ceremony that expired before it finished, as an `interaction.expired` event, and clears what Redis still holds of it.                                                                                                        |
+| `session-expiry`         | 5 minutes | 5 minutes  | Marks each browser session past its end as expired or idle, so the apps it served hear of it.                                                                                                                                                     |
+| `session-purge`          | 1 hour    | 5 minutes  | Deletes each browser session `SESSION_RETENTION_DAYS` (30 by default) after it ended.                                                                                                                                                             |
+| `key-rotation`           | 1 hour    | 5 minutes  | Creates each realm's next key when one is due, and switches to it once its window has run (see [The scheduled rotation](/operate/keys/#the-scheduled-rotation)).                                                                                  |
+| `webhook-secret-overlap` | 1 minute  | 1 minute   | Ends the overlap of a rotated webhook secret once its time has come, so only the new secret signs (see [Rotating the secret](/integrate/webhooks/#rotating-the-secret)).                                                                          |
 
 How a run is placed:
 

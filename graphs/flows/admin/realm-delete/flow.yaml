@@ -145,7 +145,7 @@ states:
     description: >-
       The realm the path names: the call's answer follows from what the realm is when the call is classified, and
       again under the locks.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:804
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:807
     on:
       DELETE:
         target: checkingIfMatch
@@ -172,12 +172,12 @@ states:
       a token uses only with qauth:admin:security. realms.security is an operator-realm permission: the authority
       stage drops it from a realm-local admin's permissions, whatever its role lists. A caller that holds none of it
       is refused before the realm is read.
-    source: apps/auth-server/src/app/admin/pipeline.ts:966
+    source: apps/auth-server/src/app/admin/pipeline.ts:1004
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:939
+        source: apps/auth-server/src/app/admin/pipeline.ts:977
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
@@ -185,7 +185,7 @@ states:
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:939
+        source: apps/auth-server/src/app/admin/pipeline.ts:977
       - target: readingRealm
         say: 'the caller holds the permission, and its token the scope'
 
@@ -230,12 +230,12 @@ states:
       A security operation runs only with the approval its request names. The approver was shown the realm's name,
       id, issuer, hosts, whether it is enabled and the live realm it is the sandbox of, and that the deletion takes
       everything in the realm and cannot be undone. The approval binds the realm's state at that version.
-    source: apps/auth-server/src/app/admin/pipeline.ts:1110
+    source: apps/auth-server/src/app/admin/pipeline.ts:1148
     always:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - target: takingTurn
         say: 'the approval holds as it is read'
 
@@ -247,7 +247,7 @@ states:
       the pool every realm's sign-ins share, and the deletion of a large realm holds the lock for minutes. Only then does
       it consume its approval, whose row it holds from there on. In the other order two deletions of one realm would each
       hold what the other needs: the first the lock, the second an approval the first has to delete.
-    source: apps/auth-server/src/app/admin/pipeline.ts:1444
+    source: apps/auth-server/src/app/admin/pipeline.ts:1534
     always:
       - guard: heldTooLong
         target: service_unavailable.realm_busy
@@ -256,7 +256,7 @@ states:
       - guard: goneWithApproval
         target: approval_required.no_approval
         say: 'another deletion took the realm and this approval with it: there is none left to consume'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1452
+        source: apps/auth-server/src/app/admin/pipeline.ts:1542
       - target: lockingRealm
         say: 'the approval is consumed: its use is taken back if the call is refused from here on'
 
@@ -271,7 +271,7 @@ states:
       held, so no sandbox is created for the realm meanwhile, and no other deletion runs: the realm is there. The route
       still answers 404 to a realm it does not find (lifecycle-routes.ts, `lockPolicyRecord`), which no call reaches. The
       default realm is refused here again, by the id it had when the call was classified, so no call reaches that either.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:837
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:840
     always:
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
@@ -284,7 +284,7 @@ states:
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies, whether it is enabled, or its hosts changed since the approval was filed'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:852
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:855
       - target: deletingRealm
         say: 'the realm is as it was approved'
 
@@ -296,19 +296,19 @@ states:
       log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
       the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
       cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:854
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:857
     always:
       - target: deleted
         effect: [removeRealm]
         say: 'the realm is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:860
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:863
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:869
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:872
     response:
       status: 204
 
@@ -326,7 +326,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller that does not hold realms.security
-    source: apps/auth-server/src/app/admin/pipeline.ts:939
+    source: apps/auth-server/src/app/admin/pipeline.ts:977
     response:
       status: 403
       body:
@@ -340,7 +340,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:939
+    source: apps/auth-server/src/app/admin/pipeline.ts:977
     response:
       status: 403
       body:
@@ -417,7 +417,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
     response:
       status: 403
       body:
@@ -442,11 +442,11 @@ assertions:
   - id: no-deletion-without-approval
     never: 'deleted and noApproval'
     say: 'A realm is deleted only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
   - id: write-scope-never-deletes
     never: 'deleted and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never deletes a realm'
-    source: apps/auth-server/src/app/admin/pipeline.ts:939
+    source: apps/auth-server/src/app/admin/pipeline.ts:977
   - id: realm-local-admins-delete-nothing
     never: 'deleted and operatorOnlyWithheld'
     say: 'A realm-local admin never deletes a realm, its own included, whatever its role lists'
@@ -470,4 +470,4 @@ assertions:
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:852
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:855

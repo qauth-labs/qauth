@@ -16,11 +16,9 @@ import { summarizeConfiguredValue } from '../trust/configured-value';
  * request safe; the URI has to be constrained before it is dialled.
  *
  * So: an operator-configured prefix allowlist, and no fetch to anything outside
- * it. Not a blocklist. A blocklist of "internal" addresses is a losing game
- * (DNS names resolving to RFC 1918, IPv6-mapped IPv4, redirects, rebinding),
- * and this is a case where the legitimate set is small and known — a deployment
- * federates with a handful of credential issuers whose status endpoints the
- * operator can name.
+ * it. Not a blocklist: this is a case where the legitimate set is small and
+ * known — a deployment federates with a handful of credential issuers whose
+ * status endpoints the operator can name.
  *
  * ## Unconditional refusals, on top of the allowlist
  *
@@ -46,14 +44,13 @@ import { summarizeConfiguredValue } from '../trust/configured-value';
  * issuers do shard lists by query parameter. It is covered by the prefix match
  * only in the sense that the ORIGIN and PATH prefix must still match.
  *
- * ## What this module does NOT solve, and where that is handled
+ * ## What this module does NOT decide, and where that is handled
  *
- * A hostname on the allowlist that RESOLVES to a private address (DNS
- * rebinding) is not defended here — that needs a connection-level check inside
- * the HTTP agent, which this pure `scope:server` library has no access to.
- * `fetchStatusListToken` therefore refuses REDIRECTS outright, which removes
- * the cheap version of the attack (allowlisted host 302s to the metadata
- * service). The residual risk is documented on that function.
+ * Which ADDRESS a permitted hostname resolves to. That is known only when the
+ * connection is made, so it belongs to the transport (`status-list-fetch.ts`):
+ * the auth server's is the egress client, which refuses a name with a private
+ * address unless the deployment's egress allowlist opens it for the realm, dials
+ * only the addresses it checked, and here follows no redirect.
  */
 
 /** Longest allowlist entry accepted, in characters. Mirrors the URI cap. */

@@ -586,8 +586,8 @@ describe('the admin API account operations (#1322, real containers)', () => {
       expect(response.body).not.toContain(token);
       expect(JSON.stringify(response.headers)).not.toContain(token);
     }
-    // users.create emits no event of its own: its audit row records it. No
-    // event of the realm, whatever wrote it, holds the token.
+    // The pipeline writes the event of the invitation (#1841). No event of the
+    // realm, whatever wrote it, holds the token.
     const { rows: events } = await app().dbPool.query<{ row: string }>(
       'SELECT row_to_json(e)::text AS row FROM events e WHERE realm_id = $1',
       [realm.id]

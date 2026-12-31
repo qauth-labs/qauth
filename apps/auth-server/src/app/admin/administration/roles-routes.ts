@@ -22,6 +22,7 @@ import {
   type AdminChange,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { stateIfMatchHeaders } from './admins-routes';
@@ -232,7 +233,7 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           tx
         );
         const representation = adminRoleOf(role);
-        recordAdminChange(request, {
+        recordAdminChange(request, role.id, {
           change: { before: null, after: representation },
           annotations: {},
         } as AdminChange);
@@ -324,7 +325,7 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           throw new PreconditionFailedError({ operation: updateRole.id });
         }
         const after = adminRoleOf(updated);
-        recordAdminChange(request, {
+        recordAdminChange(request, state.id, {
           change: {
             before: {
               id: state.id,
@@ -403,7 +404,7 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           if (deleted === undefined) {
             throw new PreconditionFailedError({ operation: deleteRole.id });
           }
-          recordAdminChange(request, {
+          recordAdminChange(request, state.role.id, {
             change: {
               before: {
                 id: state.role.id,
@@ -415,6 +416,8 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
             },
             annotations: {},
           } as AdminChange);
+        } else {
+          recordUnchanged(request);
         }
         reply.code(204);
         return undefined;

@@ -116,6 +116,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again. The plugin SDK's test kits find the first in a scenario's config. The
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
   says what to look for.
+- **The reference proxy limits what one client can hold open** ([#1861], ADR-019
+  Decision 8). `nginx.conf` set no limit on the requests of one client, and gave
+  each 60 seconds for a header and for every pause in a body. It now answers
+  `429` above 256 open requests of one client, an IPv6 client counted by its
+  `/64`, and gives each 20 seconds. A worker process may have 4096 connections
+  open instead of 1024, and `docker-compose.yml` lets the proxy use 1 GB of memory
+  for them instead of 128 MB. **Upgrading:** people behind one address share the
+  limit. Where another proxy or the container network hides the clients'
+  addresses, everybody does: restore the address first, or lift the limit in
+  `site/realms.conf`. An existing `site/` directory works unchanged. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-reference-proxy-limits-the-requests-of-one-client)
+  says what to look at.
 
 ### Removed
 
@@ -166,6 +178,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
   that adds these headers to error answers itself now sends them twice, unless it
   replaces them.
+- **An admin whose session ended while a page of the admin console loaded is
+  sent to sign in, on every page** ([#1834]). The webhook, client, scope,
+  identity provider, user, group and realm sessions pages could say that the
+  admin API could not answer, with no way to sign in.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -245,6 +261,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
   and restart the server
   ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
+- **Every change through the admin API writes an admin event** ([#1841], ADR-020
+  §3), in the transaction of the change. Most operations wrote only their audit
+  row, so a webhook or an event reader missed changes of scopes, roles, groups,
+  clients, resource servers, webhooks, plugins, admin roles, service accounts,
+  logos, realm policies and more. Readers of admin events and webhooks get more
+  events; those of today stay as they are, but for one of a mapper's patch, or
+  of an order of the identity providers, that changes nothing. A change of more
+  than 1,024 fields no longer fails for its event: `data.omittedChanges` says
+  how many the diff leaves out.
+  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -278,6 +304,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes a credential waits while it runs: read the
   [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-linked-wallet-follows-its-accounts-address).
   Wallet sign-in is experimental, and off by default.
+- **The status list of a wallet credential is fetched through the egress client**
+  ([#1860], ADR-004, ADR-019 Decision 8). It was the one fetch with a connection
+  of its own, so a list on an allowed host that resolves to a private address was
+  fetched, though the docs said that it is refused. Now it is refused, unless the
+  egress allowlist opens the host for the realm, and the metrics and logs name
+  these calls `status_list`. A list signed with a certificate for TLS server or
+  client authentication alone is refused too: a web server's certificate names the
+  list's host as well, and does not make its holder a status issuer. The guides now
+  say that a status list anchor should issue no TLS certificates. Wallet sign-in is
+  experimental, and off by default. **Upgrading:** with it on, a credential whose
+  list is on a private address, or is signed with such a certificate, is refused
+  from now on. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#status-lists-go-through-the-egress-client)
+  says how to check both and how to allow a private host.
 - **Deleting or verifying an account through the admin API takes the account's
   `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
   answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
@@ -335,6 +375,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already can still be renamed. `db:seed-oauth-clients` does not change.
   **Upgrading:** correct such a file before you import it again. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-realm-file-import-is-held-to-the-limits-of-the-single-operations).
+- **The caller's request id and the text of a validation error have a limit**
+  ([#1863], ADR-019 §7). The public server took any id from `REQUEST_ID_HEADER`,
+  of any length, into its answer and its log, while its events cut the id and its
+  pages left it out. It now takes an id of at most 128 printable ASCII characters
+  without a space, `"`, `<` or `>`, and makes a UUID in place of any other, so a
+  request has one id everywhere. A validation error also named an unknown member
+  of the body in full, however long its name. The `pointer` and the `message` of
+  each problem are now cut at 500 characters, in the answer and in the log.
+  **Upgrading:** a proxy that sends longer ids, or ids with other characters,
+  gets the server's own id back. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-server-takes-a-request-id-of-at-most-128-characters).
 - **A person whose provider sends an unusual email address gets tokens that
   work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
   address as the provider sent it, for example with a letter outside ASCII before
@@ -11041,6 +11092,7 @@ It adds migrations 0068 and 0069.
 [#1507]: https://github.com/qauth-labs/qauth/issues/1507
 [#1510]: https://github.com/qauth-labs/qauth/issues/1510
 [#1511]: https://github.com/qauth-labs/qauth/issues/1511
+[#1860]: https://github.com/qauth-labs/qauth/issues/1860
 [#1512]: https://github.com/qauth-labs/qauth/issues/1512
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1865]: https://github.com/qauth-labs/qauth/issues/1865
@@ -11054,6 +11106,7 @@ It adds migrations 0068 and 0069.
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
+[#1863]: https://github.com/qauth-labs/qauth/issues/1863
 [#1547]: https://github.com/qauth-labs/qauth/issues/1547
 [#1856]: https://github.com/qauth-labs/qauth/issues/1856
 [#1844]: https://github.com/qauth-labs/qauth/issues/1844
@@ -11140,6 +11193,7 @@ It adds migrations 0068 and 0069.
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
 [#1031]: https://github.com/qauth-labs/qauth/issues/1031
+[#1834]: https://github.com/qauth-labs/qauth/issues/1834
 [#1044]: https://github.com/qauth-labs/qauth/issues/1044
 [#1051]: https://github.com/qauth-labs/qauth/issues/1051
 [#1052]: https://github.com/qauth-labs/qauth/issues/1052
@@ -11150,6 +11204,7 @@ It adds migrations 0068 and 0069.
 [#1076]: https://github.com/qauth-labs/qauth/issues/1076
 [#1078]: https://github.com/qauth-labs/qauth/issues/1078
 [#1079]: https://github.com/qauth-labs/qauth/issues/1079
+[#1861]: https://github.com/qauth-labs/qauth/issues/1861
 [#1080]: https://github.com/qauth-labs/qauth/issues/1080
 [#1081]: https://github.com/qauth-labs/qauth/issues/1081
 [#1082]: https://github.com/qauth-labs/qauth/issues/1082
@@ -11505,6 +11560,7 @@ It adds migrations 0068 and 0069.
 [#928]: https://github.com/qauth-labs/qauth/issues/928
 [#930]: https://github.com/qauth-labs/qauth/issues/930
 [#935]: https://github.com/qauth-labs/qauth/issues/935
+[#1841]: https://github.com/qauth-labs/qauth/issues/1841
 
 ## [0.1.3] - 2026-10-21
 
