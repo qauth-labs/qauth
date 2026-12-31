@@ -5,6 +5,7 @@ import type {
   EventEnvelope,
   JsonObject,
   RegisteredEventType,
+  SecretFieldPath,
 } from '@qauth-labs/shared-events';
 import type { RedirectTargetRefusal } from '@qauth-labs/shared-validation';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
@@ -1541,12 +1542,14 @@ export interface RefreshTokensRepository {
   /**
    * Revoke all active tokens for a user
    * Useful for "logout all sessions" functionality
+   *
+   * @returns How many it revoked.
    */
   revokeAllForUser(
     userId: string,
     reason?: string,
     tx?: DbClient
-  ): Promise<void>;
+  ): Promise<number>;
   /**
    * Revoke the refresh families the given sign-ins of a user opened
    * (#1064): every unrevoked token, expired ones too, of each family of the
@@ -3775,10 +3778,10 @@ export interface AdminEventInput {
   after: JsonObject | null;
   /**
    * Fields the operation marks secret, by path inside the target (`smtp.password`,
-   * `webhooks.*.secret`). A field whose name looks like a secret is masked
-   * without a mark.
+   * `webhooks.*.secret`), each masked whatever it holds, a flag included. A
+   * field whose name looks like a secret is masked without a mark.
    */
-  secretFields?: readonly string[];
+  secretFields?: readonly SecretFieldPath[];
   /** The approvals the operation ran on, both of a two-admin operation. */
   approvals?: readonly AdminApproval[];
   /** The OAuth client the request came through, when there was one. */
@@ -3952,9 +3955,11 @@ export interface EventsRepository {
    * the change. Every admin operation calls it, the command-line tools on the
    * server host included; nothing turns it off.
    *
-   * It builds the diff from `before` and `after` (`buildAdminDiff`): changed
-   * fields only, nested objects diffed, arrays whole, every secret field
-   * `***`. The event then joins the realm's admin chain as {@link emit}
+   * It builds the diff from `before` and `after` (`shortenedAdminDiff`):
+   * changed fields only, nested objects diffed, arrays whole, every secret
+   * field `***`. A change too large for one diff does not fail the operation:
+   * the diff lists the first changes, and `omittedChanges` counts the rest.
+   * The event then joins the realm's admin chain as {@link emit}
    * writes any admin event.
    *
    * @returns the event id, a UUIDv7

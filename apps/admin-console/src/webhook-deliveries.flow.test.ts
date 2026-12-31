@@ -1,7 +1,6 @@
 import {
   flowWalks,
   type WalkEvent,
-  type WalkPlan,
 } from '@qauth-labs/shared-testing/flow-walk';
 import { translatorFor } from '@qauth-labs/ui/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +11,7 @@ import {
   OPERATOR_REALM_ID,
 } from './testing/fake-operator-realm';
 import { MONITORING_WEBHOOK_ID } from './testing/fake-webhooks';
+import { flowAnswer } from './testing/flow-answer';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
 
@@ -83,7 +83,7 @@ async function signedIn() {
     return done['data'] as Record<string, string>;
   };
   const page = async (path: string) => (await browser.fetch(path)).text();
-  return { realm, run, page };
+  return { browser, realm, run, page };
 }
 
 const at = (subscriptionId: string) => ({
@@ -248,53 +248,53 @@ describe('admin.webhook-deliveries, as the server answers it', () => {
       }
     ));
 
-  const failing: readonly {
-    readonly what: string;
-    readonly fails: AdminFailureOptions;
-    readonly says: string;
-    readonly tabs: boolean;
-    readonly plan: Pick<WalkPlan, 'events' | 'ends'>;
-  }[] = [
-    {
-      what: 'the admin API is down: neither the test event nor the history is read',
-      fails: { status: 503 },
-      says: en.t('admin.administration.failed'),
-      tabs: true,
-      plan: { events: ['FAIL.unread', 'FAIL.failed'], ends: 'historyFailed' },
-    },
-    {
-      what: 'the session ended: the page says the webhook could not be read',
-      fails: { status: 401, code: 'unauthorized' },
-      says: en.t('admin.administration.failed'),
-      tabs: false,
-      plan: { events: ['FAIL.signedOut'], ends: 'pageFailed' },
-    },
-  ];
-  it.each(failing)('$what', ({ fails, says, tabs, plan }) =>
+  /** The tab, once the admin API answers its reads of the deliveries with `fails`; after a test event with `test`. */
+  async function openedFailing(fails: AdminFailureOptions, test: boolean) {
+    const { browser, realm } = await signedIn();
+    realm.failAdminApi('the deliveries fail', {
+      route: `GET webhooks/${MONITORING_WEBHOOK_ID}/deliveries`,
+      ...fails,
+    });
+    return browser.fetch(
+      `/webhooks/${MONITORING_WEBHOOK_ID}${TAB}${test ? `&test=${crypto.randomUUID()}` : ''}`
+    );
+  }
+  const unread = {
+    answer: 'missing',
+    ...history('none', false, 'finished'),
+  };
+
+  it('says the history could not be read when the admin API is down, and that it holds no test event', () =>
     walk(
       {
-        given: {
-          test: 'sent',
-          answer: 'missing',
-          ...history('none', false, 'finished'),
-        },
-        ...plan,
+        given: { test: 'sent', ...unread },
+        events: ['FAIL.unread', 'FAIL.failed'],
+        ends: 'historyFailed',
       },
       async () => {
-        const { page, realm } = await signedIn();
-        realm.failAdminApi('the deliveries fail', {
-          route: `GET webhooks/${MONITORING_WEBHOOK_ID}/deliveries`,
-          ...fails,
-        });
-        const html = await page(
-          `/webhooks/${MONITORING_WEBHOOK_ID}${TAB}&test=${crypto.randomUUID()}`
-        );
-        expect(html).toContain(says);
-        expect(html.includes('data-tab="deliveries"')).toBe(tabs);
-        expect(answerOn(html)).toBe(tabs ? 'missing' : undefined);
+        const html = await (await openedFailing({ status: 503 }, true)).text();
+        expect(html).toContain(en.t('admin.administration.failed'));
+        expect(html).toContain('data-tab="deliveries"');
+        expect(answerOn(html)).toBe('missing');
         expect(deliveriesOn(html)).toEqual([]);
-        return saw(plan.ends);
+        return saw('historyFailed');
       }
+    ));
+
+  it.each([
+    { read: 'the delivery of a test event', test: true },
+    { read: 'the history', test: false },
+  ])('sends an admin whose session ended to sign in: $read', ({ test }) =>
+    walk(
+      {
+        given: { test: test ? 'sent' : 'none', ...unread },
+        events: ['FAIL.signedOut'],
+        ends: 'sign_in_required.session_ended',
+      },
+      async () =>
+        flowAnswer(
+          await openedFailing({ status: 401, code: 'unauthorized' }, test)
+        )
     )
   );
 });

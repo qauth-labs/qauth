@@ -205,7 +205,7 @@ describe('mintActChainToken (#523)', () => {
     });
     expect(findUser).toHaveBeenCalledWith(REALM.id, USER_ID, transaction);
     // The operation's change, for its audit row.
-    expect(state.change?.change.after).toMatchObject({
+    expect(state.change?.change.change.after).toMatchObject({
       id: SESSION_ID,
       userId: USER_ID,
     });

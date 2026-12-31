@@ -9,11 +9,11 @@ import {
   securityOf,
 } from './administration';
 import {
-  isSignedOut,
   loadConsoleView,
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { currentRequest } from './request-context';
 import { ACCESS_OPERATIONS, type AccessView, loadAccess } from './roles-groups';
@@ -408,7 +408,7 @@ async function realmRoles(
       return options;
     });
   } catch (error) {
-    if (isSignedOut(error)) throw error;
+    throwIfSignedOut(error);
     logged(error, 'the console could not read the realm roles');
     return null;
   }

@@ -78,6 +78,14 @@ export interface AppMetrics {
    */
   signerRefusals: Counter<'role' | 'operation' | 'reason'>;
   /**
+   * Requests the internal listener refused because their peer has no role
+   * there (#1859), by `reason` = `no_certificate` | `unknown` (no name of the
+   * certificate is in `INTERNAL_PEER_ROLES`) | `ambiguous` (its names map to
+   * two roles) | `denied` (`INTERNAL_TLS_DENIED_CERTIFICATES` lists the
+   * certificate). The label set is closed.
+   */
+  internalPeerRefusals: Counter<'reason'>;
+  /**
    * Requests the authorization challenge endpoint answered (ADR-017 Decision
    * 11, #646, #665), while `FIRST_PARTY_LOGIN_ENABLED` is on: by the `step`
    * the request started or answered (`initial` for a request that starts a
@@ -183,6 +191,13 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
       name: 'qauth_signer_refusals_total',
       help: 'Calls the signer service refused a peer, by role, operation and reason.',
       labelNames: ['role', 'operation', 'reason'] as const,
+      registers: [registry],
+    });
+
+    const internalPeerRefusals = new Counter({
+      name: 'qauth_internal_peer_refusals_total',
+      help: 'Requests the internal listener refused a peer with no role, by reason.',
+      labelNames: ['reason'] as const,
       registers: [registry],
     });
 
@@ -357,6 +372,7 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
       sessionLastSeenWrites,
       breachedPasswordChecks,
       signerRefusals,
+      internalPeerRefusals,
       firstPartySteps,
       securityNotices,
     };

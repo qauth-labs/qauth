@@ -106,6 +106,7 @@ export const PLUGIN_KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: PLUGIN_KEY_OPERATION_IDS.import,
       class: 'security',
+      changes: 'auth_method_plugin',
       effects: ['key-custody', 'credential-path'],
       permissions: ['plugins.security'],
       description:
@@ -117,6 +118,7 @@ export const PLUGIN_KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     {
       id: PLUGIN_KEY_OPERATION_IDS.activate,
       class: 'security',
+      changes: 'auth_method_plugin',
       effects: ['key-custody'],
       permissions: ['plugins.security'],
       description:

@@ -696,6 +696,7 @@ export async function bootAuthServer(
   const { env } = await import('../config/env');
   const { securityHeadersPlugin } =
     await import('../app/plugins/security-headers');
+  const { callerRequestId } = await import('../app/plugins/request-id');
 
   // Silent by default: these suites drive dozens of requests and every refusal
   // logs its reason. `E2E_DEBUG_LOG=1` turns the server's own log back on, which
@@ -714,10 +715,12 @@ export async function bootAuthServer(
     trustProxy: env.TRUST_PROXY,
     // As in `main.ts`: the router's own refusals answer problem documents (#513).
     frameworkErrors: answerFrameworkError,
-    // As in `main.ts`: the request id travels in REQUEST_ID_HEADER, which the
-    // root's own answers echo too.
-    requestIdHeader: env.REQUEST_ID_HEADER,
+    // As in `main.ts`: the caller's id, from REQUEST_ID_HEADER, when it fits.
+    requestIdHeader: false,
+    genReqId: callerRequestId(env.REQUEST_ID_HEADER),
   });
+  // As in `main.ts`: the root's own answers echo the request id too.
+  server.decorate('requestIdEchoHeader', env.REQUEST_ID_HEADER);
   server.setValidatorCompiler(validatorCompiler);
   server.setSerializerCompiler(serializerCompiler);
   // As in `main.ts`: the root's own answers carry the security headers, so
@@ -774,6 +777,7 @@ export async function bootAuthServer(
             tls: {
               files: internalPlan.tls,
               material: readInternalTlsFiles(internalPlan.tls),
+              deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
               ...(internalFixture.reloadIntervalMs === undefined
                 ? {}
                 : { reloadIntervalMs: internalFixture.reloadIntervalMs }),
@@ -798,6 +802,7 @@ export async function bootAuthServer(
             tls: {
               files: signerTls,
               material: readInternalTlsFiles(signerTls),
+              deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
               ...(options.signerClient?.reloadIntervalMs === undefined
                 ? {}
                 : { reloadIntervalMs: options.signerClient.reloadIntervalMs }),

@@ -95,6 +95,7 @@ export {
 export {
   DEFAULT_INTERNAL_HOST,
   DEFAULT_INTERNAL_PORT,
+  type DeniedCertificates,
   INTERNAL_PEER_ROLE_NAMES,
   type InternalListenerEnv,
   internalListenerEnvSchema,
@@ -102,6 +103,7 @@ export {
   type InternalPeerRoles,
   isInternalPeerRole,
   METRICS_PEER_ROLE,
+  parseCertificateFingerprint,
   parsePeerSan,
   type PeerSan,
   peerSanKey,

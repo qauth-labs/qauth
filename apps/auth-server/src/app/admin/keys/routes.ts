@@ -42,6 +42,7 @@ import {
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
   requestAuthorizedOperation,
 } from '../pipeline';
@@ -384,10 +385,12 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
         created: next.created,
         signsAt: rfc3339(next.activatesAt),
       }));
-      recordAdminChange(request, {
+      recordAdminChange(request, kid, {
         change: { before: null, after: { kid, purpose, rotations } },
         annotations: {},
       } as AdminChange);
+      // Every next key was waiting already: the call only says when each signs.
+      if (!rotations.some(({ created }) => created)) recordUnchanged(request);
       reply.header('cache-control', 'no-store');
       return { purpose, rotations };
     }
@@ -445,6 +448,23 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
                 `The realm has had ${KEY_RETIREMENTS_PER_HOUR} emergency key retirements in the last hour; try again later, or use auth-server:keys:retire on the signer's host`
               );
             }
+            if (done.signedSince !== null) {
+              started = await startRealmSignOut(
+                request.server,
+                {
+                  realmId,
+                  reason: 'key_retired',
+                  retiredKid: kid,
+                  activeSince: done.signedSince,
+                  requestedBy: actor,
+                },
+                settings,
+                tx
+              );
+            }
+            // Last: an admin event holds the realm's event chain until the
+            // call ends, and every other admin call takes it with its rows
+            // locked. The tokens and codes locked after it could deadlock.
             for (const retired of done.retired) {
               await emitUserEvent(
                 request,
@@ -453,19 +473,6 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
                 { tx, realmId, actor }
               );
             }
-            if (done.signedSince === null) return;
-            started = await startRealmSignOut(
-              request.server,
-              {
-                realmId,
-                reason: 'key_retired',
-                retiredKid: kid,
-                activeSince: done.signedSince,
-                requestedBy: actor,
-              },
-              settings,
-              tx
-            );
           },
         });
       } catch (error) {
@@ -509,7 +516,7 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
             ? null
             : adminRealmSessionRevocationOf(signOutRecord),
       };
-      recordAdminChange(request, {
+      recordAdminChange(request, kid, {
         change: {
           before: {
             keys: record.retired.map((retired) => ({

@@ -62,9 +62,9 @@ answers with an RFC 9457 problem details document, sent as `application/problem+
   into the body or the parameters, and `message` says what is wrong with it. The validator's own
   issue objects also carry the schema path, the rule keyword and a parameter bag, and those
   describe how QAuth is built rather than what it accepts, so they are not returned. At most 20
-  entries are returned. An array longer than its limit is one entry for the array as a whole; its
-  elements are not checked. A weak password's feedback arrives as entries whose pointer names the
-  password field.
+  entries are returned, and a `pointer` or a `message` longer than 500 characters is cut there. An
+  array longer than its limit is one entry for the array as a whole; its elements are not checked. A
+  weak password's feedback arrives as entries whose pointer names the password field.
 - A 5xx carries no `detail`. A 401 or 403 from a route that takes a bearer token also carries a
   `WWW-Authenticate` challenge (RFC 6750 §3): `error="invalid_token"` for a token that was
   presented and refused (`invalid_access_token`, `access_token_expired`), and no error code for a
@@ -128,7 +128,9 @@ service roles the process runs.
 
 Readiness probe. Answers on any host and runs the checks the process's roles
 need: `database` and `config_digest` on every role, `redis` on `web`, `api` and
-`admin`, `kek` on `signer` and `outbox` on `delivery`.
+`admin`, `kek` on `signer` and `outbox` on `delivery`. A process that calls the
+signer service also has `signer_certificate` while
+`INTERNAL_TLS_DENIED_CERTIFICATES` is set.
 
 **`200 OK`** (every check passed):
 

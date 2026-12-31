@@ -653,7 +653,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const subscription = adminWebhookSubscriptionOf(row);
       // The secret is in the change only to show that one was set: the
       // audit log masks it before it stores the diff.
-      recordAdminChange(request, {
+      recordAdminChange(request, subscription.id, {
         change: {
           before: null,
           after: { ...subscription, secret: generated.secret },
@@ -741,7 +741,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         }
         after = adminWebhookSubscriptionOf(updated);
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: state, after },
         annotations: {},
       } as AdminChange);
@@ -791,7 +791,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         );
       if (!removed)
         throw new PreconditionFailedError({ operation: operations.delete.id });
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: state, after: null },
         annotations: {},
       } as AdminChange);
@@ -852,7 +852,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       const after = adminWebhookSubscriptionOf(updated);
       // As at creation, the secret is in the change only to show that it
       // changed; the audit log masks it.
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before, after: { ...after, secret: rotated.secret } },
         annotations: { secret: 'secret' },
       } as AdminChange);
@@ -912,7 +912,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
           'The test event was not queued for its own subscription'
         );
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: {
           before: null,
           after: { subscription: row.id, event: eventId },
@@ -1025,7 +1025,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       });
       // It finished when it was read: only a redelivery in between moves it.
       if (moved === undefined) throw new WebhookDeliveryPendingError();
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: {
           before: {
             subscription: row.id,

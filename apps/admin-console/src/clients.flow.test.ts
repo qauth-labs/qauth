@@ -160,23 +160,7 @@ const PAGES: Readonly<Record<string, readonly Opening[]>> = {
       CLIENT,
       `GET clients/${DOCS_APP_ID}/logo`,
       en.t('admin.clients.logo.refused-read')
-    ).filter(({ plan }) => plan.ends.startsWith('client_logo_section')),
-    {
-      what: 'the session ended as the logo was read',
-      path: CLIENT,
-      before: (realm) =>
-        realm.failAdminApi('the flow test', {
-          route: `GET clients/${DOCS_APP_ID}/logo`,
-          status: 401,
-          code: 'invalid_token',
-        }),
-      shows: ['role="alert"', FAILED],
-      lacks: ['data-client-logo', 'name="name"'],
-      plan: {
-        events: ['OPEN_PAGE', 'FAIL.signedOut'],
-        ends: 'client_page.failed',
-      },
-    },
+    ),
   ],
   'admin/service-accounts': [
     {

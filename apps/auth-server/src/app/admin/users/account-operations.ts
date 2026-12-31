@@ -177,6 +177,7 @@ export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: ACCOUNT_OPERATION_IDS.create,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -185,6 +186,7 @@ export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: ACCOUNT_OPERATION_IDS.update,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -195,6 +197,7 @@ export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: ACCOUNT_OPERATION_IDS.disable,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -205,6 +208,7 @@ export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     {
       id: ACCOUNT_OPERATION_IDS.enable,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:

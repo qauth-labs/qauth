@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { adminDiffSchema } from '../admin-diff';
+import { ADMIN_DIFF_MAX_CHANGES, adminDiffSchema } from '../admin-diff';
 import { defineEventType } from '../definition';
 import { ACTOR_TYPES, extensibleEnum } from '../envelope';
 import { QAUTH_BREAK_GLASS_USED } from '../ssf-mapping';
@@ -24,6 +24,9 @@ export const ADMIN_OPERATION_PATTERN =
 
 /** What kind of thing an admin operation changed, as a `snake_case` code. */
 export const ADMIN_TARGET_TYPE_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+/** The longest such code. */
+export const ADMIN_TARGET_TYPE_MAX = 64;
 
 /** The most approvals one admin event records. */
 export const ADMIN_APPROVALS_MAX = 16;
@@ -73,7 +76,7 @@ export const adminChangeApplied = defineEventType({
   rc: 0,
   title: 'Admin change applied',
   description:
-    'An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted for every such change, in its transaction; no setting turns it off. The admin events of a realm form one hash chain.',
+    'An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted in the transaction of the change, unless the operation writes an admin event of its own for it, such as `user.disabled`; no setting turns it off. The admin events of a realm form one hash chain.',
   category: 'admin',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -92,10 +95,10 @@ export const adminChangeApplied = defineEventType({
         type: z
           .string()
           .min(1)
-          .max(64)
+          .max(ADMIN_TARGET_TYPE_MAX)
           .regex(ADMIN_TARGET_TYPE_PATTERN)
           .describe(
-            'What kind of thing the operation changed, as a `snake_case` code such as `realm`, `client` or `webhook_subscription`. The set grows with the admin API.'
+            'What kind of thing the operation changed, as a `snake_case` code such as `realm`, `client` or `webhook_subscription`. An operation on a part of a thing, such as a client’s secret, names the thing. The set grows with the admin API.'
           ),
         id: z
           .string()
@@ -107,6 +110,13 @@ export const adminChangeApplied = defineEventType({
       })
       .describe('What the operation changed.'),
     diff: adminDiffSchema,
+    omittedChanges: z
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        `How many more fields the operation changed than \`diff\` lists: those past the ${ADMIN_DIFF_MAX_CHANGES} it holds at most, and any whose name it cannot show. Absent when \`diff\` lists every one.`
+      ),
     approvals: z
       .array(adminApprovalSchema)
       .max(ADMIN_APPROVALS_MAX)

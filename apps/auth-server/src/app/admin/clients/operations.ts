@@ -1142,6 +1142,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.create,
       class: 'security',
+      changes: 'client',
       effects: ['token-content'],
       permissions: ['clients.security'],
       description:
@@ -1151,6 +1152,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.update,
       class: 'security',
+      changes: 'client',
       effects: [
         'token-content',
         'posture-loosening',
@@ -1183,6 +1185,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'client',
       effects: ['token-content'],
       permissions: ['clients.security'],
       description:
@@ -1194,6 +1197,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.enable,
       class: 'security',
+      changes: 'client',
       effects: ['token-content'],
       permissions: ['clients.security'],
       description:
@@ -1205,6 +1209,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.disable,
       class: 'security',
+      changes: 'client',
       effects: ['administration'],
       permissions: ['clients.write', 'clients.security'],
       description:
@@ -1226,6 +1231,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.secretsCreate,
       class: 'security',
+      changes: 'client',
       effects: ['token-content'],
       permissions: ['clients.security'],
       description:
@@ -1237,6 +1243,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.secretsDelete,
       class: 'security',
+      changes: 'client',
       effects: ['administration'],
       permissions: ['clients.write', 'clients.security'],
       description:
@@ -1258,6 +1265,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.refreshFamiliesDelete,
       class: 'write',
+      changes: 'client',
       effects: [],
       permissions: ['clients.write'],
       description:
@@ -1274,6 +1282,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.sessionsDelete,
       class: 'write',
+      changes: 'client',
       effects: [],
       permissions: ['clients.write'],
       description:
@@ -1282,6 +1291,7 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: CLIENT_OPERATION_IDS.sessionsRevokeAll,
       class: 'security',
+      changes: 'client',
       effects: ['bulk-revocation'],
       permissions: ['clients.security'],
       description:

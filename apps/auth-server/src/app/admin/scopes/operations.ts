@@ -417,6 +417,7 @@ export const SCOPE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: SCOPE_OPERATION_IDS.create,
       class: 'security',
+      changes: 'scope',
       effects: ['token-content'],
       permissions: ['scopes.security'],
       description:
@@ -426,6 +427,7 @@ export const SCOPE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: SCOPE_OPERATION_IDS.update,
       class: 'security',
+      changes: 'scope',
       effects: ['token-content'],
       permissions: ['scopes.security'],
       description:
@@ -445,6 +447,7 @@ export const SCOPE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: SCOPE_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'scope',
       effects: ['token-content'],
       permissions: ['scopes.security'],
       description:

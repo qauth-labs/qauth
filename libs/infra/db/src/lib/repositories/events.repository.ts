@@ -1,13 +1,13 @@
 import {
   type AdminApproval,
   adminChangeApplied,
-  buildAdminDiff,
   EVENT_CATEGORIES,
   type EventCategory,
   type EventEnvelope,
   EventValidationError,
   getEventType,
   parseEvent,
+  shortenedAdminDiff,
 } from '@qauth-labs/shared-events';
 import { and, eq, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
 
@@ -721,12 +721,14 @@ export function createEventsRepository(
           'emitAdminEvent: an admin change needs the actor who made it'
         );
       }
+      const diff = shortenedAdminDiff(input.before, input.after, {
+        secretFields: input.secretFields,
+      });
       const data = {
         operation: input.operation,
         target: { type: input.target.type, id: input.target.id },
-        diff: buildAdminDiff(input.before, input.after, {
-          secretFields: input.secretFields,
-        }),
+        diff: diff.changes,
+        ...(diff.omitted === 0 ? {} : { omittedChanges: diff.omitted }),
         approvals: (input.approvals ?? []).map(storedApproval),
       };
       return emit(tx, {

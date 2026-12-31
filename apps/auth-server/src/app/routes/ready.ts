@@ -31,7 +31,7 @@ const checkResultSchema = z
 const checksSchema = z
   .record(z.string(), checkResultSchema)
   .describe(
-    'Each check the roles registered, by name: `database` and `config_digest` (the process is in the node list, so a booting node compares its configuration digest with it) on every process, `redis` on `web`, `api` and `admin`, `kek` on `signer`, `outbox` on `delivery`.'
+    'Each check the roles registered, by name: `database` and `config_digest` (the process is in the node list, so a booting node compares its configuration digest with it) on every process, `redis` on `web`, `api` and `admin`, `kek` on `signer`, `outbox` on `delivery`, and `signer_certificate` (the signer service presents no certificate the deployment denies) on a process that calls the signer service, where `INTERNAL_TLS_DENIED_CERTIFICATES` is set.'
   );
 
 /** What `GET /ready` answers when every check passed. */

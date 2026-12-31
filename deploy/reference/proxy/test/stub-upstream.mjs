@@ -16,6 +16,10 @@
 //                          proxy has to answer by itself (502)
 //   X-Stub-Accel-Redirect  an X-Accel-Redirect value to send, asking nginx to
 //                          fetch another location internally; it must not
+//   X-Stub-Hold            a name: keep the request open, with no answer, until
+//                          a request releases that name; logged once it is held
+//   X-Stub-Release         a name: answer every request held under it, then
+//                          this one
 //
 // Plain Node, no dependencies: it runs in a stock node image.
 import { createServer } from 'node:http';
@@ -23,6 +27,9 @@ import { createServer } from 'node:http';
 const name = process.env.STUB_NAME ?? 'stub';
 const weak = process.env.STUB_WEAK === '1';
 const port = Number(process.env.PORT ?? '3000');
+
+/** The answers that wait for a release, by the name in X-Stub-Hold. */
+const held = new Map();
 
 const server = createServer((request, response) => {
   const marker = request.headers['x-test-marker'] ?? null;
@@ -66,8 +73,23 @@ const server = createServer((request, response) => {
       url: request.url,
       headers: request.headers,
     });
-    response.writeHead(status, headers);
-    response.end(request.method === 'HEAD' ? undefined : body);
+    const answer = () => {
+      response.writeHead(status, headers);
+      response.end(request.method === 'HEAD' ? undefined : body);
+    };
+
+    const release = request.headers['x-stub-release'];
+    if (typeof release === 'string') {
+      for (const answerHeld of held.get(release) ?? []) answerHeld();
+      held.delete(release);
+    }
+    const hold = request.headers['x-stub-hold'];
+    if (typeof hold === 'string') {
+      held.set(hold, [...(held.get(hold) ?? []), answer]);
+      console.log(JSON.stringify({ stub: name, held: hold }));
+      return;
+    }
+    answer();
   });
 });
 

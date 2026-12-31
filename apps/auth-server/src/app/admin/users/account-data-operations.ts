@@ -110,6 +110,7 @@ export const ACCOUNT_DATA_OPERATION_DEFINITIONS: readonly AdminOperationDefiniti
     {
       id: ACCOUNT_DATA_OPERATION_IDS.sessionsDelete,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:
@@ -118,6 +119,7 @@ export const ACCOUNT_DATA_OPERATION_DEFINITIONS: readonly AdminOperationDefiniti
     {
       id: ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
       class: 'security',
+      changes: 'user',
       effects: ['bulk-revocation'],
       permissions: ['users.security'],
       description:
@@ -138,6 +140,7 @@ export const ACCOUNT_DATA_OPERATION_DEFINITIONS: readonly AdminOperationDefiniti
     {
       id: ACCOUNT_DATA_OPERATION_IDS.consentsDelete,
       class: 'write',
+      changes: 'user',
       effects: [],
       permissions: ['users.write'],
       description:

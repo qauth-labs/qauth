@@ -116,6 +116,7 @@ async function fixtureAdminApi() {
   const rotate = operations.defineOperation({
     id: 'fixtureKeys.rotate',
     class: 'security',
+    changes: 'fixture_account',
     effects: ['key-custody'],
     permissions: ['realms.policies.security'],
     description: 'Rotate a key of the realm (fixture).',
@@ -151,7 +152,7 @@ async function fixtureAdminApi() {
             testPrimaryCredential(),
             adminTransaction(request)
           );
-          recordAdminChange(request, {
+          recordAdminChange(request, account.id, {
             change: { before: null, after: { id: account.id } },
             annotations: {},
           });

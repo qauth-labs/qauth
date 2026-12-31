@@ -16,7 +16,9 @@
  * - The signer service is not a check of a process with a remote signer
  *   (#497): such a process stays ready while the signer is down, so its
  *   JWKS, token verification, userinfo and introspection keep serving, and
- *   what signs answers 503.
+ *   what signs answers 503. Such a process has the check `signer_certificate`
+ *   only where INTERNAL_TLS_DENIED_CERTIFICATES is set, and it fails only while
+ *   the signer presents a certificate on that list (#1859).
  *
  * A check is a promise that resolves when the dependency answers and rejects
  * when it does not. Its result is `ok`, or `fail` with a reason from a closed
