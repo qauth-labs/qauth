@@ -178,24 +178,26 @@ function valueText(value: unknown): string | null {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-/** A value of a change: a secret's is never shown, an absent one says so. */
+/** Whether a change is of a client's agent mode: an empty one permits none, where "None" would read as no ceiling. */
+const isAgentMode = (change: PlanChange) =>
+  change.section === 'clients' && change.path === 'max_agent_mode';
+
+/** A value of a change: a secret's is never shown, an absent one says so, in the words of `absent`. */
 function PlanValue({
   value,
   secret,
+  absent,
 }: {
   readonly value: unknown;
   readonly secret: boolean;
+  readonly absent: string;
 }) {
   const { t } = useTranslator();
   if (secret)
     return <span className="italic">{t('admin.realm-file.secret-value')}</span>;
   const text = valueText(value);
   if (text === null) {
-    return (
-      <span className="text-muted-foreground italic">
-        {t('admin.realm-file.no-value')}
-      </span>
-    );
+    return <span className="text-muted-foreground italic">{absent}</span>;
   }
   return <code className="font-mono text-xs wrap-anywhere">{text}</code>;
 }
@@ -248,6 +250,9 @@ export function PlanTable({
           {changes.map((change) => {
             const direction = directionOf(change);
             const changeClass = change.class === 'write' ? 'write' : 'security';
+            const absent = isAgentMode(change)
+              ? t('admin.clients.agent-mode.none')
+              : t('admin.realm-file.no-value');
             return (
               <tr
                 key={`${change.section}\u0000${change.key ?? ''}\u0000${change.path}\u0000${change.op}`}
@@ -275,10 +280,18 @@ export function PlanTable({
                   </span>
                 </th>
                 <td className="text-body py-2 pe-3 align-top">
-                  <PlanValue value={change.before} secret={change.secret} />
+                  <PlanValue
+                    value={change.before}
+                    secret={change.secret}
+                    absent={absent}
+                  />
                 </td>
                 <td className="text-foreground py-2 pe-3 align-top">
-                  <PlanValue value={change.after} secret={change.secret} />
+                  <PlanValue
+                    value={change.after}
+                    secret={change.secret}
+                    absent={absent}
+                  />
                 </td>
                 <td className="py-2 align-top">
                   <span className="flex flex-col items-start gap-1">
