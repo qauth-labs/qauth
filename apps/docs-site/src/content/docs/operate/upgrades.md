@@ -137,6 +137,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2, a look at your webhook receivers and scripts that read admin events:
+  they get more of them
+  ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
