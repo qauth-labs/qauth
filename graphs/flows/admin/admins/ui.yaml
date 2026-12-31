@@ -95,7 +95,7 @@ nodes:
       - deleted
       - admins_page.refused
       - admins_page.failed
-    source: apps/admin-console/src/components/administration.tsx:565
+    source: apps/admin-console/src/components/administration.tsx:551
   body:
     type: text
     component: Text
@@ -121,7 +121,7 @@ nodes:
     tone: info
     text: { key: Admins.refused }
     in: [admins_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:204
+    source: apps/admin-console/src/components/administration.tsx:197
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -130,7 +130,7 @@ nodes:
     tone: danger
     text: { oneOf: [Admins.failedWithTrace, Admins.failed] }
     in: [admins_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:207
+    source: apps/admin-console/src/components/administration.tsx:200
 
   # A change's outcome.
   outcome:
@@ -148,7 +148,7 @@ nodes:
           Admins.deleted,
         ]
     in: [added, granted, removed, removedLast, deleted]
-    source: apps/admin-console/src/components/administration.tsx:515
+    source: apps/admin-console/src/components/administration.tsx:508
   # A CopyField: the link as code, with a copy button where the browser allows it.
   enrolmentLink:
     type: text
@@ -244,7 +244,7 @@ nodes:
     text: { key: Admins.role }
     value: { literal: viewer }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:478
+    source: apps/admin-console/src/components/administration.tsx:471
   # Only on the operator realm: a realm-local admin's grant applies to their own realm.
   targetSelect:
     type: field
@@ -254,7 +254,7 @@ nodes:
     value: { key: Admins.thisRealm, params: { realm: realm } }
     when: "pageRealm == 'operator'"
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:487
+    source: apps/admin-console/src/components/administration.tsx:480
   reviewButton:
     type: action
     component: Button
@@ -264,7 +264,7 @@ nodes:
     text: { key: Admins.review }
     emits: REVIEW
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:496
+    source: apps/admin-console/src/components/administration.tsx:489
   formCancel:
     type: action
     component: Button
@@ -274,7 +274,7 @@ nodes:
     text: { key: Admins.cancel }
     emits: CANCEL
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:499
+    source: apps/admin-console/src/components/administration.tsx:492
 
   # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -292,7 +292,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   changesTable:
     type: list
     component: List
@@ -341,7 +341,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
   # The list.
   listHeading:

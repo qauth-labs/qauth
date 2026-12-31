@@ -453,7 +453,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         - guard: editorOpen
           target: editing
@@ -470,7 +470,7 @@ states:
       mappers.update, with the merge patch of the name or the document that changed; or mappers.delete; a change and
       a deletion with If-Match naming the mapper's version, to the console's step-up function, which files its
       approval; the admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -491,7 +491,7 @@ states:
           the approval is declined, withdrawn, expired or used, the admin API refuses the change (a name taken or an
           audience the realm has not approved among them), the sign-in is older than five minutes, or the session
           ended
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
       FAIL.moved:
         target: movedNotMade
         effect: [markMoved]
@@ -503,12 +503,12 @@ states:
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         - guard: moved
           target: mapperMoved
@@ -539,7 +539,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: mapperMoved
         say: 'the admin presses Back to editing: the review closes, and the warning stays'

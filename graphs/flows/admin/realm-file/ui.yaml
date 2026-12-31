@@ -82,13 +82,13 @@ nodes:
     role: heading
     text: { key: RealmFile.exportHeading }
     in: [exportShown]
-    source: apps/admin-console/src/components/administration.tsx:565
+    source: apps/admin-console/src/components/administration.tsx:551
   exportBody:
     type: text
     component: Text
     text: { key: RealmFile.exportBody, params: { realm: realm } }
     in: [exportShown]
-    source: apps/admin-console/src/components/administration.tsx:568
+    source: apps/admin-console/src/components/administration.tsx:554
   holdsHeading:
     type: text
     component: Heading
@@ -462,7 +462,7 @@ nodes:
     tone: info
     text: { key: RealmFile.promoteRefused }
     in: [promotionRefused]
-    source: apps/admin-console/src/components/administration.tsx:204
+    source: apps/admin-console/src/components/administration.tsx:197
   # With the admin API's trace id when it named the request.
   promotionFailedAlert:
     type: alert
@@ -471,7 +471,7 @@ nodes:
     tone: danger
     text: { oneOf: [RealmFile.promoteFailedWithTrace, RealmFile.promoteFailed] }
     in: [promotionFailed]
-    source: apps/admin-console/src/components/administration.tsx:207
+    source: apps/admin-console/src/components/administration.tsx:200
   promotionInvalidAlert:
     type: alert
     component: Alert

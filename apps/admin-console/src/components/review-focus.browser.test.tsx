@@ -307,6 +307,14 @@ describe('a review left with nothing saved', () => {
     await expect.element(page.getByRole('status')).toHaveTextContent('left');
   });
 
+  it('forgets the button once the page is left, as a page kept for Back holds nothing it showed', async () => {
+    await show(<RolePage opening="preview" />);
+    await press('Review');
+    window.dispatchEvent(new Event('pagehide'));
+    await back();
+    await expectFocus(heading('The role'));
+  });
+
   it('leaves the focus where the admin put it meanwhile', async () => {
     await show(<RolePage />);
     await press('Review');

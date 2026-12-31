@@ -62,7 +62,7 @@ nodes:
       - users_page.no_match
       - users_page.refused
       - users_page.failed
-    source: apps/admin-console/src/components/administration.tsx:565
+    source: apps/admin-console/src/components/administration.tsx:551
   body:
     type: text
     component: Text
@@ -81,7 +81,7 @@ nodes:
     tone: info
     text: { key: Users.refused }
     in: [users_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:204
+    source: apps/admin-console/src/components/administration.tsx:197
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -90,7 +90,7 @@ nodes:
     tone: danger
     text: { oneOf: [Users.failedWithTrace, Users.failed] }
     in: [users_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:207
+    source: apps/admin-console/src/components/administration.tsx:200
 
   # Opens the invitation form in place (flows/admin/user-invite).
   inviteButton:

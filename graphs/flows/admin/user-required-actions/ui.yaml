@@ -481,7 +481,7 @@ nodes:
           ],
       }
     in: [reviewing, sending, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
@@ -551,7 +551,7 @@ nodes:
     tone: warning
     text: { oneOf: [RequiredActions.refusedChange, RequiredActions.signedOut] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

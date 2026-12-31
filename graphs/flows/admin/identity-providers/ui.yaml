@@ -223,7 +223,7 @@ nodes:
     role: heading
     text: { key: Providers.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   # What the change does.
   reviewNote:
     type: text
@@ -278,7 +278,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
 rules:
   - id: a-new-order-is-one-change

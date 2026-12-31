@@ -232,7 +232,7 @@ pages:
     title: Nav.clientNew
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:69
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:68
   client:
     route: /clients/{clientId}
     title: Nav.client
@@ -1281,7 +1281,7 @@ entries:
     to: clients
     how: link
     label: Nav.backToClients
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:94
   # The wizard's last step opens the new client's page (?done=created).
   - from: clientNew
     to: client
@@ -1545,7 +1545,7 @@ entries:
     to: webhooks
     how: link
     label: Nav.backToWebhooks
-    source: apps/admin-console/src/components/webhooks.tsx:82
+    source: apps/admin-console/src/components/webhooks.tsx:81
   - from: webhooks
     to: webhooksReference
     how: link
@@ -1555,7 +1555,7 @@ entries:
     to: webhooksReference
     how: link
     label: Nav.webhooksReference
-    source: apps/admin-console/src/components/webhooks.tsx:85
+    source: apps/admin-console/src/components/webhooks.tsx:84
   # The tabs of a webhook's page, and the link to its deliveries under its settings.
   - from: webhookDeliveries
     to: webhook

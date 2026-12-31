@@ -336,7 +336,7 @@ nodes:
           ],
       }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
@@ -398,7 +398,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
 rules:
   - id: a-role-gives-nothing-until-assigned

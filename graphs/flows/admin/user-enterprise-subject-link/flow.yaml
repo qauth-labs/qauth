@@ -205,12 +205,12 @@ states:
       obtain tokens for the account from then on): the enterprise subject, from none to the subject at its issuer,
       marked loosening and as a security change; the page says it needs the step-up. The tab's other changes are
       disabled while the review is open.
-    source: apps/admin-console/src/components/administration.tsx:121
+    source: apps/admin-console/src/components/administration.tsx:114
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
@@ -222,7 +222,7 @@ states:
       The page's security operation posts users.idJagSubjects.create, with the issuer and the subject as typed but for
       spaces around them and If-Match with the account's version, to the console's step-up function, which files its
       approval; the admin approves it with a passkey on the approval page, and the link runs once.
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -235,7 +235,7 @@ states:
           the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
           admin API refuses the link (an issuer the server does not trust, or a subject another account holds, among
           them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
       FAIL.moved:
         target: accountMoved
         effect: [markMoved]
@@ -264,12 +264,12 @@ states:
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: tabShown
         say: 'the admin goes back'

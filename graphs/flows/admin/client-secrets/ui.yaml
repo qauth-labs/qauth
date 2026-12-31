@@ -41,6 +41,7 @@ focus:
   reviewing: reviewHeading
   secretAdded: doneNotice
   secretRetired: doneNotice
+  addUnread: addError
   secretsMoved: movedNotice
 
 nodes:
@@ -281,7 +282,7 @@ nodes:
     role: heading
     text: { oneOf: [ClientSecrets.addReview, ClientSecrets.retireReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
@@ -349,7 +350,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
   # The new secret, once (libs/ui/src/interactive/secret-reveal.tsx).
   revealDialog:

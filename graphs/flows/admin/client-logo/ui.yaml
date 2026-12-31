@@ -99,7 +99,7 @@ nodes:
     tone: info
     text: { key: ClientLogo.refused }
     in: [client_logo_section.refused]
-    source: apps/admin-console/src/components/administration.tsx:204
+    source: apps/admin-console/src/components/administration.tsx:197
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -108,7 +108,7 @@ nodes:
     tone: danger
     text: { oneOf: [ClientLogo.failedWithTrace, ClientLogo.failed] }
     in: [client_logo_section.failed, client_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:207
+    source: apps/admin-console/src/components/administration.tsx:200
 
   # The logo's row: a group its name labels.
   rowLabel:

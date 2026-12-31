@@ -523,7 +523,7 @@ nodes:
     role: heading
     text: { key: ClientSettings.reviewHeading }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
@@ -578,7 +578,7 @@ nodes:
       }
     when: 'not saveUnanswered'
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
 rules:
   - id: a-change-is-the-admin-apis-diff

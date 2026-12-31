@@ -222,18 +222,18 @@ states:
         target: webhookShown
         effect: [editEntry]
         say: 'the admin changes the form'
-        source: apps/admin-console/src/components/webhooks.tsx:339
+        source: apps/admin-console/src/components/webhooks.tsx:338
       REVIEW:
         - guard: 'canEdit and entryInvalid'
           target: webhookShown
           effect: [showFaults]
           say: 'the admin presses Review the change with an entry that does not pass: nothing is sent'
-          source: apps/admin-console/src/components/webhooks.tsx:370
+          source: apps/admin-console/src/components/webhooks.tsx:369
         - guard: 'canEdit and entrySame'
           target: webhookShown
           effect: [sayUnchanged]
           say: 'the admin presses it with an entry that changes nothing: the form says so'
-          source: apps/admin-console/src/components/webhooks.tsx:371
+          source: apps/admin-console/src/components/webhooks.tsx:370
         - guard: canEdit
           target: reviewing
           effect: [askUpdate]
@@ -314,7 +314,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: webhookShown
         say: 'the admin presses Back to editing: nothing is sent, and the form keeps what was typed'
@@ -326,18 +326,18 @@ states:
       The review posts the operation to the console's step-up function, which files its approval; the admin approves it with
       a passkey on the approval page, a second admin too where the realm's two-admin rule names the operation, and it runs
       once. A change of the settings and a deletion carry the version the page read.
-    source: apps/admin-console/src/components/administration.tsx:159
+    source: apps/admin-console/src/components/administration.tsx:152
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: 'rotating and unread'
           target: rotatedUnread
           say: 'the secret was replaced, but the answer holds none the page can read'
-          source: apps/admin-console/src/components/webhooks.tsx:729
+          source: apps/admin-console/src/components/webhooks.tsx:728
         - guard: rotating
           target: revealing
           say: 'the secret was replaced: the review closes, and the page shows the new one'
-          source: apps/admin-console/src/components/webhooks.tsx:729
+          source: apps/admin-console/src/components/webhooks.tsx:728
         - guard: testing
           target: testSent
           say: 'the test event is queued: the console loads the Deliveries tab for its answer'
@@ -354,12 +354,12 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses it (a test event for a webhook turned
           off since among them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
       FAIL.fieldRefused:
         target: notMade
         effect: [showRefusal]
         say: 'the admin API answers 422, for a destination QAuth may not send to: its reason is said on the field too'
-        source: apps/admin-console/src/components/webhooks.tsx:292
+        source: apps/admin-console/src/components/webhooks.tsx:291
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -371,12 +371,12 @@ states:
     description: >-
       Under the diff, what the step-up answered. Nothing changed, and the diff stays. When the webhook changed since the page
       loaded, a warning over the review says so, with a link that loads the page again.
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: webhookShown
         say: 'the admin presses Back to editing: the review closes'
@@ -440,7 +440,7 @@ states:
   rotatedUnread:
     type: final
     title: Say the secret was changed but the new one could not be read
-    source: apps/admin-console/src/components/webhooks.tsx:750
+    source: apps/admin-console/src/components/webhooks.tsx:749
     response:
       body:
         outcome: >-
@@ -485,7 +485,7 @@ assertions:
   - id: a-secret-is-shown-only-by-a-rotation
     never: "state == 'revealing' and change != 'rotate'"
     say: 'The page shows a signing secret only once the admin made a new one, never the one in use'
-    source: apps/admin-console/src/components/webhooks.tsx:729
+    source: apps/admin-console/src/components/webhooks.tsx:728
   - id: no-change-without-the-version
     never: "state in ['reviewing', 'steppingUp', 'updated', 'deleted'] and change in ['update', 'delete'] and version == 'none'"
     say: 'The settings change, and the webhook is deleted, only against the version the page read'
@@ -501,7 +501,7 @@ assertions:
   - id: nothing-sent-for-a-refused-entry
     never: "state in ['reviewing', 'steppingUp', 'updated'] and change == 'update' and entry != 'changed'"
     say: 'A change of the settings is reviewed only when its entry passes the checks and changes something'
-    source: apps/admin-console/src/components/webhooks.tsx:371
+    source: apps/admin-console/src/components/webhooks.tsx:370
   - id: nothing-reviewed-once-moved
     never: "state in ['reviewing', 'confirmingDelete'] and moved"
     say: 'Once the admin API said the webhook changed since, the page offers no change until it is loaded again'

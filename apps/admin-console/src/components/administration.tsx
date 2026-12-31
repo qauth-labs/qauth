@@ -7,14 +7,7 @@ import {
   type ChangePreviewData,
   DiffBeforeSave,
 } from '@qauth-labs/ui/interactive';
-import {
-  type ComponentProps,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import type { ListFailure, SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
@@ -517,20 +510,6 @@ export function ChangeOutcome({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** An alert that takes the focus when it appears, unless something of the page has it already. */
-export function FocusedAlert(
-  props: Omit<ComponentProps<typeof Alert>, 'ref' | 'tabIndex'>
-) {
-  return (
-    <Alert
-      ref={useFocusWhenLost()}
-      tabIndex={-1}
-      className="outline-none"
-      {...props}
-    />
-  );
-}
-
 /**
  * The page's word that what it shows changed since it loaded, with the link that loads it again. It
  * takes the focus when it appears, or once the review a refusal left open is closed.
@@ -540,10 +519,17 @@ export function OutOfDateNotice({
 }: {
   readonly children: ReactNode;
 }) {
+  const ref = useFocusWhenLost();
   return (
-    <FocusedAlert variant="warning" data-out-of-date>
+    <Alert
+      ref={ref}
+      variant="warning"
+      tabIndex={-1}
+      data-out-of-date
+      className="outline-none"
+    >
       {children}
-    </FocusedAlert>
+    </Alert>
   );
 }
 

@@ -253,7 +253,7 @@ nodes:
     role: heading
     text: { key: UserEnterpriseSubjectLink.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
@@ -307,7 +307,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert

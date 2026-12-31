@@ -10,8 +10,10 @@ import { type RefObject, useEffect, useRef } from 'react';
  *   disabled or drawn again meanwhile; so the control is the last one pressed outside a dialog
  *   ({@link lastPress}), not the one that has the focus as the review opens.
  * - Where that control is gone or disabled: the heading of the section it was in.
- * - Closed by the page, whose data is out of date: the message that says so (`OutOfDateNotice`).
- * - After a save: the page's own words of it (`ChangeOutcome`), or the page it loads.
+ * - Closed by the page after a refusal: the message that says the page is out of date
+ *   (`OutOfDateNotice`), or, for any other refusal, as if the admin had left it.
+ * - After a save: the page's own words of it (`ChangeOutcome`), or the page it loads. Where the page
+ *   stays and could not read what the save answered, the alert that says so.
  *
  * Whatever took the focus for itself meanwhile keeps it, such as a form's first field in error.
  */
@@ -66,6 +68,10 @@ if (typeof window !== 'undefined') {
     },
     { capture: true }
   );
+  // A page the browser keeps for Back holds no value it showed once, nor what stood around it.
+  window.addEventListener('pagehide', () => {
+    lastPress = null;
+  });
 }
 
 /**
@@ -105,16 +111,28 @@ function openerNow(
   return again.length === 1 ? again[0] : undefined;
 }
 
-/** The heading that names `part`, able to take the focus. */
-function headingOf(part: Element): HTMLElement | undefined {
-  const heading = part
+/** Give a heading or a message the focus, which it can take only from here. */
+function takesFocusHere(words: HTMLElement | null | undefined): boolean {
+  if (words?.hasAttribute('tabindex') === false) words.tabIndex = -1;
+  return takesFocus(words);
+}
+
+/** The heading that names `part`. */
+const headingOf = (part: Element) =>
+  part
     .getAttribute('aria-labelledby')
     ?.split(/\s+/)
     .map((id) => document.getElementById(id))
     .find((label) => label?.matches('h1, h2, h3, h4, h5, h6') === true);
-  if (heading == null) return undefined;
-  if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-  return heading;
+
+const alertsNow = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="alert"]'),
+];
+
+/** After a save: the alert that came with its end, where nothing else of the page took the focus. */
+function tellSaved(before: readonly Element[]): void {
+  if (focusIsLost())
+    takesFocusHere(alertsNow().find((alert) => !before.includes(alert)));
 }
 
 function giveBack(
@@ -133,7 +151,7 @@ function giveBack(
   ) {
     return;
   }
-  parts.some((part) => takesFocus(headingOf(part)));
+  parts.some((part) => takesFocusHere(headingOf(part)));
 }
 
 /**
@@ -151,11 +169,13 @@ export function useReviewFocus(
       ...(press?.around ?? []),
       ...labelledAround(block.current?.parentElement ?? null),
     ];
+    const alerts = alertsNow();
     block.current?.focus();
     return () => {
       const ended = end.current;
-      if (ended !== 'saved')
-        afterFocusReturns(() => giveBack(ended, press, around));
+      afterFocusReturns(() =>
+        ended === 'saved' ? tellSaved(alerts) : giveBack(ended, press, around)
+      );
     };
   }, [change, end]);
   return block;

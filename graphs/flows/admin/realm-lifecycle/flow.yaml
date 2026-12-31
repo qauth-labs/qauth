@@ -398,10 +398,10 @@ states:
         - guard: needsApproval
           target: steppingUp
           say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-          source: apps/admin-console/src/components/administration.tsx:180
+          source: apps/admin-console/src/components/administration.tsx:173
         - target: saving
           say: 'the admin presses Save changes: the change is sent at once'
-          source: apps/admin-console/src/components/administration.tsx:180
+          source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: realmShown
         effect: [chooseNone]
@@ -453,13 +453,13 @@ states:
           source: apps/admin-console/src/components/realms.tsx:214
         - target: notMade
           say: 'the admin API refuses another write so: the review says it, with the code'
-          source: apps/admin-console/src/components/administration.tsx:186
+          source: apps/admin-console/src/components/administration.tsx:179
       FAIL.notRun:
         target: notMade
         say: >-
           the admin API refuses the change (the admin's role, a realm deleted meanwhile, a state that takes none of it),
           the sign-in is too old, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
 
   steppingUp:
     title: Run the creation or the deletion through the step-up
@@ -468,7 +468,7 @@ states:
       realm's version, to the console's step-up function, which files its approval; the admin approves it with a passkey
       on the approval page, and the operation runs once. A deletion the realm's state rules out is refused before an
       approval is filed.
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -487,7 +487,7 @@ states:
           source: apps/admin-console/src/components/realms.tsx:187
         - target: notMade
           say: 'the admin API refuses the deletion so: the review says it, with the code'
-          source: apps/admin-console/src/components/administration.tsx:186
+          source: apps/admin-console/src/components/administration.tsx:179
       FAIL.conflict:
         - guard: creatingSandbox
           target: realmShown
@@ -506,29 +506,29 @@ states:
           source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:222
         - target: notMade
           say: 'the live realm changed while the approval of its sandbox waited (412): the review says it, with the code'
-          source: apps/admin-console/src/components/administration.tsx:186
+          source: apps/admin-console/src/components/administration.tsx:179
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin's role does not allow it, the sign-in is older
           than five minutes, the session ended, or the process that answered holds no signer (503)
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
 
   notMade:
     title: Say the change was not made
     description: >-
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id, a
       link to sign in again, or that the session ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         - guard: needsApproval
           target: steppingUp
           say: 'the admin presses Save changes again: the step-up dialog opens'
-          source: apps/admin-console/src/components/administration.tsx:180
+          source: apps/admin-console/src/components/administration.tsx:173
         - target: saving
           say: 'the admin presses Save changes again: the write is sent again'
-          source: apps/admin-console/src/components/administration.tsx:180
+          source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: realmShown
         effect: [chooseNone]

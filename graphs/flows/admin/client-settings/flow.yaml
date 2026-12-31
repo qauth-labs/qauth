@@ -408,7 +408,7 @@ states:
         target: choosingSave
         effect: [save]
         say: 'the admin presses Save changes'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: clientShown
         say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps the draft'
@@ -432,7 +432,7 @@ states:
     description: >-
       clients.update with the merge patch the preview read and If-Match naming the ETag it read, a write the admin
       API runs at once. Save shows it is busy, and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -442,7 +442,7 @@ states:
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, with its code'
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
       FAIL.unanswered:
         target: notMade
         effect: [loseSave]
@@ -460,7 +460,7 @@ states:
       The page's security operation posts clients.update, with the merge patch the preview read and If-Match naming
       its ETag, to the console's step-up function, which files its approval; the admin approves it with a passkey on
       the approval page, a second admin too where the realm's two-admin rule names it, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -472,7 +472,7 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -486,13 +486,13 @@ states:
       a link to sign in again, or the session that ended. Nothing changed, and the diff stays. After a 412, the page
       also says the client changed since it loaded. Where the console stopped answering a write, the change may have run
       or not: Save is on again, and nothing says why.
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         target: choosingSave
         effect: [save]
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         - guard: wasMoved
           target: clientMoved

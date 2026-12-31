@@ -249,7 +249,7 @@ states:
       SAVE:
         target: creatingRealm
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: creating
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
@@ -261,7 +261,7 @@ states:
       The page posts realms.create, on the operator realm's path, with the name and the issuer, to the console's step-up
       function, which files its approval; the admin approves it with a passkey on the approval page, and the realm is
       created once.
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:153
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -283,7 +283,7 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin's role does not allow it, the sign-in is older
           than five minutes, the session ended, or the process that answered holds no signer (503)
-        source: apps/admin-console/src/components/administration.tsx:186
+        source: apps/admin-console/src/components/administration.tsx:179
 
   refusedOnField:
     title: Say the admin API's reason on the field
@@ -325,12 +325,12 @@ states:
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link to
       sign in again, or that the session ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
     on:
       SAVE:
         target: creatingRealm
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:180
+        source: apps/admin-console/src/components/administration.tsx:173
       CANCEL:
         target: creating
         say: 'the admin goes back to the form'

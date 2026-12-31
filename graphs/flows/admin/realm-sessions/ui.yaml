@@ -382,7 +382,7 @@ nodes:
     role: heading
     text: { key: RealmSessions.review }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:173
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
@@ -436,7 +436,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:186
+    source: apps/admin-console/src/components/administration.tsx:179
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
