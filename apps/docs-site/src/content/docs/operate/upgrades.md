@@ -149,8 +149,9 @@ more:
 - to 0.4.2, a look at your webhook receivers and scripts that read admin events:
   they get more of them
   ([Every change through the admin API writes an admin event](#every-change-through-the-admin-api-writes-an-admin-event));
-- to 0.4.2 too, a look at what reads your events through the admin API: how much
-  room it has for a cursor, and what it does while old and new nodes answer it
+- to 0.4.2 too, a look at what reads your events through the admin API: stop it
+  for the upgrade, and see how much room it has for a cursor; and, where you apply
+  the roles' grants by hand, one grant of the `admin` role
   ([The event API's cursor is sealed](#the-event-apis-cursor-is-sealed));
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
@@ -5224,20 +5225,46 @@ realm. From 0.4.2 on, the cursor is encrypted with the realm's `data_at_rest` ke
 ([#1868](https://github.com/qauth-labs/qauth/issues/1868)). The order of the
 events, the filters and what a cursor means stay the same. A cursor that a reader
 stored before the upgrade still works, and the page it gets answers a new one.
-A later release will stop reading the old form, so let every reader read once
-after this upgrade. There is no migration and no setting, and the signer nodes and
-the others may be upgraded in any order. Before the upgrade, look at three things:
+
+Nothing authenticates an old cursor. A reader could make some up and find the two
+counters by trial. So migration 0146 records the number of the transaction it runs
+in, in the new table `event_plain_cursor_limits`, and an old cursor that names a
+later transaction gets `400 invalid_cursor`. Every old cursor answered before the
+migration ended is still read. The migration changes and locks no other table.
+There is no setting, and the signer nodes and the others may be upgraded in any
+order. Before the upgrade, look at four things:
+
+- **The readers during a rolling upgrade.** Stop them before the migration runs,
+  and start them again when every node that serves the admin API runs the new
+  release: each then reads on from the cursor it has. Of a reader that goes on
+  meanwhile, two cursors are refused with `400 invalid_cursor`:
+  - an old one that a node of the previous release answered after the migration,
+    once the reader had read everything from before it. No new node takes it, also
+    later. The reader goes back to a cursor it stored before the migration, or
+    starts from `earliest`. It then gets events that it has already read, and knows
+    them by their `id`. One that starts from `latest` misses some;
+  - a new one that it sends to a node of the previous release. It is good again
+    once a new node gets it.
+
+  After a return to the previous release a reader needs a cursor from before the
+  upgrade, and what that release answers then is refused when you upgrade again.
+
+- **A grant of the `admin` role.** A deployment whose migration runner grants the
+  roles' database users
+  ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+  connect as the one user that owns the tables, needs nothing. One that applies
+  the grants by hand runs `db:grants`, or this, before the new version starts:
+
+  ```sql
+  GRANT SELECT ON TABLE "event_plain_cursor_limits" TO <admin_role>;
+  ```
+
+  Nothing checks the grants at boot. Without it a read from an old cursor fails
+  with `500` and logs `permission denied`. The cursor stays good.
 
 - **The room for a cursor.** A new one has about 240 characters, and never more
   than 512; an old one had 107 at most. A reader that keeps it in a shorter
   database column cannot store it.
-- **A rolling upgrade.** A node of the previous release does not read a new
-  cursor. It answers `400 invalid_cursor`, as for a wrong one. A reader that then
-  starts again from `earliest` reads every event once more, and one that starts
-  from `latest` misses some. So stop the readers until every node that serves the
-  admin API runs the new release, or have them keep the cursor and try it again.
-  The same holds after a return to the previous release: there a reader needs a
-  cursor from before the upgrade.
 - **The key of a realm made outside the admin API.** The default realm gets a
   `data_at_rest` key at start, and a realm that the admin API creates gets one with
   it. For a realm without one, `events.list` now answers `500`. This finds them:

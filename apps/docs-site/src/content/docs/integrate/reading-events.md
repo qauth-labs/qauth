@@ -159,9 +159,11 @@ retention job deletes the oldest events.
 | 429    | `too_many_requests`   | The caller's 100 calls a minute are spent.                                                          | Wait for `Retry-After`.                                 |
 | 503    | `service_unavailable` | The [signer](/operate/service-roles/#the-signer-service), which seals the cursors, does not answer. | Keep the cursor, wait for `Retry-After` and read again. |
 
-While a deployment is upgraded to 0.4.2, one of its older nodes may answer 400 `invalid_cursor` to a
-cursor a newer one answered: [the upgrade guide](/operate/upgrades/#the-event-apis-cursor-is-sealed)
-says what a reader does then.
+A cursor that a release before 0.4.2 answered is shorter and not encrypted. It is read when it was
+answered before the deployment's database was upgraded to 0.4.2; one answered later can be 400
+`invalid_cursor`. While the deployment is being upgraded, one of its older nodes may refuse a cursor
+that a newer one answered, too:
+[the upgrade guide](/operate/upgrades/#the-event-apis-cursor-is-sealed) says what a reader does then.
 
 Retention keeps user events and admin events for as long as the realm's policy says, each category
 on its own ([Observability → Event retention](/operate/observability/#event-retention)). A reader that falls further behind than
