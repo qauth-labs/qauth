@@ -1,6 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { databaseEnvSchema } from './database';
+import {
+  databaseEnvSchema,
+  databasePasswordWarnings,
+  PUBLISHED_DATABASE_PASSWORDS,
+} from './database';
 
 const URL = 'postgresql://qauth:pw@localhost:5432/qauth';
 
@@ -76,5 +83,84 @@ describe('databaseEnvSchema time limits', () => {
     for (const raw of ['a'.repeat(64), 'qäuth', 'a\nb']) {
       expect(() => parse({ DB_APPLICATION_NAME: raw }), raw).toThrow();
     }
+  });
+});
+
+/**
+ * A database password QAuth's example files published (#1864): a deployment
+ * that kept its `.env` from before 0.4.0 may still run with one.
+ */
+describe('databasePasswordWarnings', () => {
+  const warningsFor = (
+    databaseUrl: string,
+    NODE_ENV: 'development' | 'production' | 'test' = 'production'
+  ) =>
+    databasePasswordWarnings({
+      NODE_ENV,
+      DATABASE_URL: databaseEnvSchema.parse({ DATABASE_URL: databaseUrl })
+        .DATABASE_URL,
+    });
+
+  it('gives one warning for each published password in production, and none elsewhere', () => {
+    expect(PUBLISHED_DATABASE_PASSWORDS).toEqual([
+      'qauth_dev_password',
+      'password',
+    ]);
+    for (const password of PUBLISHED_DATABASE_PASSWORDS) {
+      const url = `postgresql://qauth:${password}@postgres:5432/qauth`;
+      expect(warningsFor(url), password).toHaveLength(1);
+      expect(warningsFor(url, 'development'), password).toEqual([]);
+      expect(warningsFor(url, 'test'), password).toEqual([]);
+    }
+  });
+
+  it('finds it percent-encoded, and in the `password` parameter, which pg reads first', () => {
+    for (const url of [
+      'postgresql://qauth:qauth%5Fdev%5Fpassword@postgres:5432/qauth',
+      'postgresql://qauth:%70%61%73%73%77%6F%72%64@postgres:5432/qauth',
+      'postgresql://qauth@postgres:5432/qauth?password=qauth_dev_password',
+      'postgresql://qauth:its-own@postgres:5432/qauth?password=qauth%5Fdev_password',
+      'postgresql://qauth:password@postgres:5432/qauth?password=',
+    ]) {
+      expect(warningsFor(url), url).toHaveLength(1);
+    }
+  });
+
+  it('says nothing about another password, no password, or one that does not decode', () => {
+    for (const url of [
+      'postgresql://qauth:4f1c0a9e2b7d@postgres:5432/qauth',
+      'postgresql://qauth:Password@postgres:5432/qauth',
+      'postgresql://qauth:password1@postgres:5432/qauth',
+      'postgresql://password:its-own@postgres:5432/password',
+      'postgresql://qauth:password@postgres:5432/qauth?password=its-own',
+      'postgresql://qauth@postgres:5432/qauth',
+      'postgresql://qauth:password%@postgres:5432/qauth',
+      'postgresql://qauth:%E0%A4@postgres:5432/qauth',
+    ]) {
+      expect(warningsFor(url), url).toEqual([]);
+    }
+  });
+
+  it('names the variable and the steps, and holds neither the password nor the URL', () => {
+    const [warning, ...others] = warningsFor(
+      'postgresql://qauth-owner:qauth_dev_password@db.internal:5432/identities'
+    );
+
+    expect(others).toEqual([]);
+    expect(warning).toEqual({
+      variable: 'DATABASE_URL',
+      message:
+        "DATABASE_URL holds a database password that QAuth's example files published: anyone who reaches the database can sign in to it. Change the password in PostgreSQL and in the setting; the steps are at https://docs.qauth.dev/operate/docker/#postgresql",
+    });
+  });
+
+  it('knows the password the example file of this release has', () => {
+    const example = readFileSync(
+      resolve(__dirname, '../../../../../../.env.example'),
+      'utf8'
+    );
+    const url = /^DATABASE_URL=(\S+)$/m.exec(example)?.[1] ?? '';
+
+    expect(warningsFor(url)).toHaveLength(1);
   });
 });

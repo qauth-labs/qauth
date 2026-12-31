@@ -43,7 +43,12 @@ export {
   type SigningModeWarning,
   signingModeWarnings,
 } from './crypto';
-export { type DatabaseEnv, databaseEnvSchema } from './database';
+export {
+  type DatabaseEnv,
+  databaseEnvSchema,
+  databasePasswordWarnings,
+  type DatabaseWarning,
+} from './database';
 export {
   type DeploymentNodesEnv,
   deploymentNodesEnvSchema,
@@ -135,6 +140,7 @@ export {
   observabilityEnvSchema,
 } from './observability';
 export {
+  passwordCostWarnings,
   type PasswordEnv,
   passwordEnvSchema,
   type PasswordPolicyWarning,
