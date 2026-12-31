@@ -72,6 +72,19 @@ describe('main.ts security invariants', () => {
     );
   });
 
+  // Behaviour is tested in `app/plugins/request-id.test.ts`; this pins that the
+  // server is built with it. Fastify's own `requestIdHeader` takes any value
+  // the caller sends, before it asks `genReqId`.
+  it("bounds the caller's request id and names the header it is echoed in (#1863)", () => {
+    expect(mainCode).toMatch(/requestIdHeader:\s*false\b/);
+    expect(mainCode).toMatch(
+      /genReqId:\s*callerRequestId\(\s*env\.REQUEST_ID_HEADER\s*\)/
+    );
+    expect(mainCode).toMatch(
+      /server\.decorate\(\s*'requestIdEchoHeader'\s*,\s*env\.REQUEST_ID_HEADER\s*\)/
+    );
+  });
+
   // Behaviour is tested in `app/root-security-headers.test.ts`; this pins the
   // order here (#1854): the headers are set in an `onRequest` hook, so a hook
   // or a scope added before it answers without them, silently.
