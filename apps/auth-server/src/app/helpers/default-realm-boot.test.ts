@@ -852,13 +852,31 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
 
       const fields = { variable: key, realm: 'master', policy: path };
       expect(warned).toEqual([
-        [fields, seedKeyIgnoredWarning(key, 'master', path)],
+        [
+          fields,
+          expect.stringContaining(seedKeyIgnoredWarning(key, 'master', path)),
+        ],
         [
           { ...fields, environment: 'stricter' },
           seedKeyStricterWarning(key, 'master', path),
         ],
       ]);
       expect(informed).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['EVENT_RETENTION_USER_DAYS', 'user'],
+    ['EVENT_RETENTION_ADMIN_DAYS', 'admin'],
+  ])(
+    'says that %s still sets how long the events of a deleted realm are kept (#1864)',
+    async (key, kind) => {
+      const { warned } = await bootWith({ [key]: '365' }, { [key]: '365' });
+
+      expect(warned).toHaveLength(1);
+      expect(warned[0]?.[1]).toContain(
+        `. ${key} still sets how many days the ${kind} events of a deleted realm are kept: remove or lower it, and they may be deleted sooner`
+      );
     }
   );
 

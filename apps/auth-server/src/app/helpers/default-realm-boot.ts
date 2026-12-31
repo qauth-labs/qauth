@@ -187,13 +187,20 @@ export function defaultRealmIssuerFrom(jwtIssuer: string): DefaultRealmIssuer {
  * while the default realm already has its policies and the server reads the
  * key's policy from the realm row (#516): the row owns the value, and the key
  * only seeds a realm created from then on.
+ *
+ * @param stillSets - what else the key sets (`SeedKeyInEnvironment.stillSets`):
+ *   an operator must not remove such a key because the realm ignores it
  */
 export function seedKeyIgnoredWarning(
   key: string,
   realmName: string,
-  path: string
+  path: string,
+  stillSets?: string
 ): string {
-  return `${key} only seeds new realms and is ignored: the realm "${realmName}" already has its policies, and its ${path} stays as stored`;
+  const ignored = `${key} only seeds new realms and is ignored: the realm "${realmName}" already has its policies, and its ${path} stays as stored`;
+  return stillSets === undefined
+    ? ignored
+    : `${ignored}. ${key} still sets ${stillSets}`;
 }
 
 /**
@@ -275,6 +282,8 @@ export interface SeedKeyInEnvironment extends SetSeedKey {
   readonly readFromRealmRow: boolean;
   /** Whether nothing reads the policy at all (`POLICIES_WITHOUT_EFFECT`, #711). */
   readonly withoutEffect?: boolean;
+  /** What else the server reads the key for, beside a realm that exists, in words (#1864). */
+  readonly stillSets?: string;
 }
 
 /** The configuration the boot step reads. */
@@ -458,10 +467,13 @@ export async function bootDefaultRealm(
         : 'realm policies of an earlier schema version that no upgrade of this release reaches left as they are: every read of them through the policy store is refused'
     );
   }
-  for (const { key, path, readFromRealmRow, withoutEffect } of ignoredSeedKeys(
-    result,
-    settings.seedKeysSet ?? []
-  )) {
+  for (const {
+    key,
+    path,
+    readFromRealmRow,
+    withoutEffect,
+    stillSets,
+  } of ignoredSeedKeys(result, settings.seedKeysSet ?? [])) {
     const fields = { variable: key, realm: result.realm.name, policy: path };
     if (withoutEffect) {
       deps.log.warn(
@@ -471,7 +483,7 @@ export async function bootDefaultRealm(
     } else if (readFromRealmRow) {
       deps.log.warn(
         fields,
-        seedKeyIgnoredWarning(key, result.realm.name, path)
+        seedKeyIgnoredWarning(key, result.realm.name, path, stillSets)
       );
       const comparison = storedComparison(deps, settings, result.realm, path);
       if (comparison === 'stricter') {

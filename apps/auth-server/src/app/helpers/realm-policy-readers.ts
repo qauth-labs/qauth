@@ -191,6 +191,24 @@ export const SEED_KEYS_READ_FROM_ENVIRONMENT: ReadonlyMap<string, string> =
   ]);
 
 /**
+ * What a seed key sets beside a new realm, for a policy the server reads from
+ * the realm row, by the policy's path. The boot step says it with the line that
+ * the realm ignores the key. The retention job keeps the events of a deleted
+ * realm by the two retention keys, since no row holds that realm's policy any
+ * more: an operator who removed one could lose its audit log early.
+ */
+const SEED_KEY_STILL_SETS: ReadonlyMap<string, string> = new Map([
+  [
+    'retention.userEventDays',
+    'how many days the user events of a deleted realm are kept: remove or lower it, and they may be deleted sooner',
+  ],
+  [
+    'retention.adminEventDays',
+    'how many days the admin events of a deleted realm are kept: remove or lower it, and they may be deleted sooner',
+  ],
+]);
+
+/**
  * The seed keys `environment` sets, each with what the server does with its
  * policy: what the default realm's boot step tells the operator about the key.
  *
@@ -209,11 +227,15 @@ export function seedKeysInEnvironment(
       seedKeys.push({ key, path });
     }
   }
-  return seedKeys.map((seedKey) => ({
-    ...seedKey,
-    readFromRealmRow: POLICIES_READ_FROM_REALM_ROW.has(seedKey.path),
-    withoutEffect: POLICIES_WITHOUT_EFFECT.has(seedKey.path),
-  }));
+  return seedKeys.map((seedKey) => {
+    const stillSets = SEED_KEY_STILL_SETS.get(seedKey.path);
+    return {
+      ...seedKey,
+      readFromRealmRow: POLICIES_READ_FROM_REALM_ROW.has(seedKey.path),
+      withoutEffect: POLICIES_WITHOUT_EFFECT.has(seedKey.path),
+      ...(stillSets === undefined ? {} : { stillSets }),
+    };
+  });
 }
 
 /**
