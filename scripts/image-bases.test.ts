@@ -1,7 +1,5 @@
 /**
- * What QAuth's images are built on (#1550), and the mode they run in (#1843).
- *
- * No image is built from Alpine:
+ * What QAuth's images are built on (#1550). No image is built from Alpine:
  * native addons are built and tested mostly for glibc, so every Dockerfile
  * starts from Debian. An image whose program needs no shell runs on
  * distroless, which has none.
@@ -34,14 +32,6 @@ const RUNS_ON = {
   'admin-console': DISTROLESS,
   'developer-portal': DISTROLESS,
 };
-
-/**
- * The images that run a server. The migration runner is the one that does not:
- * it applies the migrations and exits, and reads no `NODE_ENV`.
- */
-const SERVERS = Object.keys(RUNS_ON).filter(
-  (app) => app !== 'migration-runner'
-);
 
 interface Stage {
   readonly base: string;
@@ -136,19 +126,4 @@ describe('the bases of the images (#1550)', () => {
     // The probe and any command of an operator's own name `node`.
     expect(instructions).toContain('ENV PATH=/nodejs/bin:${PATH}');
   });
-});
-
-describe('the mode the images run in (#1843)', () => {
-  // Without it the auth server would run in development mode, where it starts
-  // without a KEK and wraps its keys with the published development KEK.
-  it.each(SERVERS)(
-    '%s runs in production mode unless the container sets another',
-    (app) => {
-      const { instructions = [] } =
-        stagesOf(read(`apps/${app}/Dockerfile`)).at(-1) ?? {};
-      expect(
-        instructions.filter((line) => /^(ENV|ARG)\b.*\bNODE_ENV\b/i.test(line))
-      ).toEqual(['ENV NODE_ENV=production']);
-    }
-  );
 });

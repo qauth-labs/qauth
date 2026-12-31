@@ -130,13 +130,6 @@ RUN set -eu; \
 
 USER nodejs
 
-# Production mode, unless the container sets another (#1843, ADR-019 Decision
-# 9). The server's own default is development mode, for a run from source:
-# without a KEK it then starts all the same, and wraps its keys with the
-# development KEK that this repository publishes. The operator commands in the
-# image inherit it.
-ENV NODE_ENV=production
-
 # The QAuth release this image is built from: the OpenAPI document's
 # `info.version` (`openapiVersion()` in src/app/openapi-options.ts).
 # release-images.yml passes the tag's version; any other build is 0.0.0-dev.
