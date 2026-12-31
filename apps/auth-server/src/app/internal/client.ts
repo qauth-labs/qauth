@@ -4,14 +4,21 @@ import type {
   IncomingMessage,
 } from 'node:http';
 import { Agent, request as httpsRequest } from 'node:https';
+import { isIP } from 'node:net';
 import {
+  connect,
+  type ConnectionOptions,
   createSecureContext,
   type PeerCertificate,
   type SecureContext,
 } from 'node:tls';
 
 import { observeTlsConnections } from '@qauth-labs/core-crypto';
-import { parsePeerSan, type PeerSan } from '@qauth-labs/server-config';
+import {
+  type DeniedCertificates,
+  parsePeerSan,
+  type PeerSan,
+} from '@qauth-labs/server-config';
 
 import { certificateSans, holdsSan } from './peer-certificate';
 import { INTERNAL_TLS_VERSION, internalTlsGroups } from './tls-files';
@@ -35,6 +42,8 @@ import { INTERNAL_TLS_VERSION, internalTlsGroups } from './tls-files';
  *   connection is refused before any byte of the request is sent when the
  *   certificate does not hold it; the URL's host name is not what is checked,
  *   so a SPIFFE certificate with no DNS name works;
+ * - a server whose certificate is among `deniedCertificates` is refused at the
+ *   same point, whatever its names (#1859);
  * - a keep-alive pool of connections, closed when idle;
  * - a request sent on a pooled connection the server had just closed, that
  *   failed with `ECONNRESET` or `EPIPE` before any answer, is sent once more
@@ -94,6 +103,11 @@ export interface InternalClientOptions {
    */
   readonly allowX25519Downgrade?: boolean;
   /**
+   * INTERNAL_TLS_DENIED_CERTIFICATES: the certificates no server may present,
+   * whatever their names. None unless set.
+   */
+  readonly deniedCertificates?: DeniedCertificates;
+  /**
    * Called with each new connection's TLS socket once its handshake is done,
    * such as to record the key exchange it negotiated
    * (`createTlsKeyExchangeRecorder`).
@@ -130,6 +144,7 @@ export interface InternalResponse {
  * Why a request has no answer.
  *
  * - `server_identity`: the server's certificate does not hold `expectedServerSan`;
+ * - `server_denied`: the server's certificate is among `deniedCertificates`;
  * - `timeout`: no complete answer within the deadline;
  * - `response_too_large`: the answer is larger than the cap;
  * - `unreachable`: no connection, a handshake that failed (a certificate the
@@ -139,6 +154,7 @@ export interface InternalResponse {
  */
 export type InternalClientErrorCode =
   | 'server_identity'
+  | 'server_denied'
   | 'timeout'
   | 'response_too_large'
   | 'unreachable'
@@ -168,6 +184,14 @@ export interface InternalClient {
   /** Send `request` and read the whole answer, within the deadline and the cap. */
   request(request: InternalRequest): Promise<InternalResponse>;
   /**
+   * Open a connection of its own to the server, check the certificate it
+   * presents as for a request, and close it: no request is sent.
+   *
+   * @param timeoutMs - the deadline
+   * @throws InternalClientError as for a request that has no answer
+   */
+  checkServer(timeoutMs: number): Promise<void>;
+  /**
    * Use new credentials, such as a rotated certificate, for every request
    * from now on. The requests in flight finish on their connections, which
    * close then.
@@ -188,6 +212,8 @@ interface Pool {
    * connection, closed after the answer. A request sent once more goes here.
    */
   readonly fresh: Agent;
+  /** The TLS options of each connection, for one outside both agents. */
+  readonly tls: ConnectionOptions;
   active: number;
   retired: boolean;
 }
@@ -297,18 +323,25 @@ export function createInternalClient(
     'maxSockets'
   );
   const groups = internalTlsGroups(options.allowX25519Downgrade === true);
-  const { onSecureConnection } = options;
+  const { deniedCertificates, onSecureConnection } = options;
 
   const checkServerIdentity = (
     _host: string,
     certificate: PeerCertificate
-  ): Error | undefined =>
-    holdsSan(certificateSans(certificate.subjectaltname), expected)
+  ): Error | undefined => {
+    if (deniedCertificates?.has(certificate.fingerprint256)) {
+      return new InternalClientError(
+        'server_denied',
+        `INTERNAL_TLS_DENIED_CERTIFICATES lists the internal server's certificate, sha256:${certificate.fingerprint256}`
+      );
+    }
+    return holdsSan(certificateSans(certificate.subjectaltname), expected)
       ? undefined
       : new InternalClientError(
           'server_identity',
           `The internal server's certificate does not hold the expected SAN ${expected.type}:${expected.value}`
         );
+  };
 
   /**
    * The secure context of `credentials`, built once per pool: a key that is
@@ -358,6 +391,7 @@ export function createInternalClient(
         })
       ),
       fresh: observed(new Agent({ ...tls, keepAlive: false, maxSockets })),
+      tls,
       active: 0,
       retired: false,
     };
@@ -548,6 +582,63 @@ export function createInternalClient(
       start(false);
     });
 
+  /** Where {@link InternalClient.checkServer} connects, and the server name it asks for, as a request does. */
+  const host = base.hostname.replace(/^\[|\]$/g, '');
+  const endpoint = {
+    host,
+    port: base.port === '' ? 443 : Number(base.port),
+    servername: isIP(host) === 0 ? host : '',
+  };
+
+  /** Connect with `used`'s credentials and close once the handshake ended: resolves when the server is accepted. */
+  const probe = (used: Pool, probeTimeoutMs: number): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const socket = connect({ ...used.tls, ...endpoint });
+      const fail = (error: InternalClientError): void => {
+        reject(error);
+        socket.destroy();
+      };
+      const deadline = setTimeout(() => {
+        fail(
+          new InternalClientError(
+            'timeout',
+            `The internal server did not complete a handshake within ${probeTimeoutMs} ms`
+          )
+        );
+      }, probeTimeoutMs);
+      pending.add(fail);
+      socket.on('error', (error: NodeJS.ErrnoException) => {
+        fail(
+          error instanceof InternalClientError
+            ? error
+            : new InternalClientError(
+                'unreachable',
+                `The internal server could not be reached${error.code === undefined ? '' : ` (${error.code})`}`,
+                error.code
+              )
+        );
+      });
+      socket.once('secureConnect', () => {
+        resolve();
+        // Read what the server sent with its handshake, so that both ends
+        // close in order; the deadline closes a server that does not.
+        socket.resume();
+        socket.end();
+      });
+      socket.once('close', () => {
+        clearTimeout(deadline);
+        pending.delete(fail);
+        // Closed before the handshake ended, with no error of its own; a
+        // promise already settled keeps its outcome.
+        reject(
+          new InternalClientError(
+            'unreachable',
+            'The internal server closed the connection during the handshake'
+          )
+        );
+      });
+    });
+
   return {
     async request(request: InternalRequest): Promise<InternalResponse> {
       if (closed)
@@ -562,6 +653,15 @@ export function createInternalClient(
       } finally {
         release(used);
       }
+    },
+
+    async checkServer(probeTimeoutMs: number): Promise<void> {
+      if (closed)
+        throw new InternalClientError(
+          'closed',
+          'The internal client is closed'
+        );
+      await probe(pool, probeTimeoutMs);
     },
 
     reloadCredentials(credentials: InternalClientCredentials): void {

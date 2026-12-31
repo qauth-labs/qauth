@@ -265,6 +265,7 @@ async function start() {
                 files: internalPlan.tls,
                 material: internalMaterial,
                 allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+                deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
               },
             }),
       });
@@ -289,6 +290,7 @@ async function start() {
                     server.log.warn({ component: 'signer-client' }, message),
                 }),
               allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+              deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
             },
           };
 

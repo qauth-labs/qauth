@@ -8,9 +8,10 @@ import {
   SIGNER_MAX_ANSWER_BYTES,
   type SignerTransport,
 } from '@qauth-labs/fastify-plugin-signer';
+import type { DeniedCertificates } from '@qauth-labs/server-config';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
-import { createInternalClient } from './client';
+import { createInternalClient, InternalClientError } from './client';
 import {
   describeCertificate,
   type InternalTlsFiles,
@@ -45,6 +46,11 @@ export interface RemoteSignerTls {
   readonly reloadIntervalMs?: number;
   /** INTERNAL_TLS_ALLOW_X25519_DOWNGRADE: offer X25519 besides X25519MLKEM768. Off unless set. */
   readonly allowX25519Downgrade?: boolean;
+  /**
+   * INTERNAL_TLS_DENIED_CERTIFICATES: no call is sent to a signer service that
+   * presents one of them (#1859). None unless set.
+   */
+  readonly deniedCertificates?: DeniedCertificates;
 }
 
 /** Where the signer service is and how this process reaches it. */
@@ -68,9 +74,28 @@ export interface RemoteSignerSettings {
 /** The remote signer and how to stop it. */
 export interface AppRemoteSigner {
   readonly signer: FastifyInstance['signer'];
+  /**
+   * Rejects while the signer service presents a certificate that
+   * INTERNAL_TLS_DENIED_CERTIFICATES lists: the readiness check
+   * `signer_certificate` (#1859). It opens a connection and sends no call.
+   * Any other failure passes: a signer that is down takes no process out of
+   * rotation (`helpers/readiness.ts`). Absent when no certificate is listed.
+   */
+  readonly checkSignerCertificate?: () => Promise<void>;
   /** Stop reading the TLS files and close every connection. */
   close(): void;
 }
+
+/**
+ * The deadline of {@link AppRemoteSigner.checkSignerCertificate}: under a
+ * readiness check's own (`DEFAULT_READINESS_CHECK_TIMEOUT_MS`), so a signer
+ * that hangs passes the check like one that is down.
+ */
+const SIGNER_CERTIFICATE_CHECK_TIMEOUT_MS = 1_000;
+
+/** What the operator reads in the log when the client refused the signer's certificate. */
+const SIGNER_DENIED_MESSAGE =
+  'A call to the signer service was not sent: INTERNAL_TLS_DENIED_CERTIFICATES lists the certificate it presents';
 
 /** What the operator reads in the log about each kind of failed call. */
 const FAILURE_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
@@ -80,7 +105,7 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   not_served:
     'The signer service serves no route for this operation: run the same QAuth version on the signer and on the processes that call it',
   peer_refused:
-    "The signer service's listener refused this process's certificate: map its SAN to the process's role in the signer's INTERNAL_PEER_ROLES",
+    "The signer service's listener refused this process's certificate: map its SAN to the process's role in the signer's INTERNAL_PEER_ROLES, or give the process a new certificate if the signer's INTERNAL_TLS_DENIED_CERTIFICATES lists this one",
   role_refused:
     "The signer service refused the call for the role this process's certificate maps to: either that role may not make it (SIGNER_POLICY), or the certificate maps to another role than the process serves (map its SAN to the process's role in the signer's INTERNAL_PEER_ROLES, and give each role a process and a certificate of its own)",
   rate_limited: 'The signer service refused a call for the rate of this peer',
@@ -133,7 +158,10 @@ export function logRemoteSignerEvent(
       }
       log.warn(
         fields,
-        FAILURE_MESSAGES[event.reason] ?? 'A call to the signer service failed'
+        event.code === 'server_denied'
+          ? SIGNER_DENIED_MESSAGE
+          : (FAILURE_MESSAGES[event.reason] ??
+              'A call to the signer service failed')
       );
       return;
     }
@@ -156,6 +184,8 @@ export function createAppRemoteSigner(
   }
 ): AppRemoteSigner {
   const { log } = dependencies;
+  const deniedCertificates =
+    settings.tls.deniedCertificates ?? new Set<string>();
   const client = createInternalClient({
     url: settings.url,
     cert: settings.tls.material.cert,
@@ -172,6 +202,7 @@ export function createAppRemoteSigner(
     // for one inside its deadline.
     maxSockets: DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT,
     allowX25519Downgrade: settings.tls.allowX25519Downgrade === true,
+    deniedCertificates,
     // One line at the first connection, and one more only when the signer
     // service's key exchange changes (#1188).
     onSecureConnection: createTlsKeyExchangeRecorder('The signer service', {
@@ -220,10 +251,30 @@ export function createAppRemoteSigner(
         );
       },
       onWarning: (message) => log.warn(message),
+      onUnreadable: (error) => {
+        log.warn(
+          { err: { message: error.message } },
+          'The internal TLS files cannot be read; the signer client keeps the files it uses, until their certificate expires'
+        );
+      },
+      onReadable: () => log.info('The internal TLS files can be read again'),
     }
   );
+  const checkSignerCertificate = async (): Promise<void> => {
+    try {
+      await client.checkServer(SIGNER_CERTIFICATE_CHECK_TIMEOUT_MS);
+    } catch (error) {
+      if (
+        error instanceof InternalClientError &&
+        error.code !== 'server_denied'
+      )
+        return;
+      throw error;
+    }
+  };
   return {
     signer,
+    ...(deniedCertificates.size === 0 ? {} : { checkSignerCertificate }),
     close(): void {
       watcher.stop();
       client.close();

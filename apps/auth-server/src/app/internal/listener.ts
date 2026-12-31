@@ -3,6 +3,7 @@ import { isIPv4, type Socket } from 'node:net';
 import type { Server as TlsServer, TLSSocket } from 'node:tls';
 
 import type {
+  DeniedCertificates,
   InternalPeerRole,
   InternalPeerRoles,
   ServiceRole,
@@ -39,6 +40,7 @@ import { describeServiceRoles, routeRolesProblem } from '../service-roles';
 import {
   certificateSans,
   loggableSans,
+  type PeerRefusal,
   type PeerRoleResolution,
   resolvePeerRole,
 } from './peer-certificate';
@@ -79,7 +81,8 @@ import {
  * name of its certificate: INTERNAL_PEER_ROLES maps it to the role it calls
  * as, `request.peerRole`, and a request from a peer with no role is refused
  * with 403 before any route, or the 404 of a path no route serves, is
- * reached. A route module names the peer roles that may call it, and a peer
+ * reached. A certificate INTERNAL_TLS_DENIED_CERTIFICATES lists has no role,
+ * whatever its names (#1859). A route module names the peer roles that may call it, and a peer
  * of another role gets 403 on its routes. The certificate files are read
  * again when they change, so a rotated certificate is served with no restart.
  *
@@ -155,6 +158,11 @@ export interface InternalServerTls {
    * classical X25519 key exchange alone. Off unless set.
    */
   readonly allowX25519Downgrade?: boolean;
+  /**
+   * INTERNAL_TLS_DENIED_CERTIFICATES: the certificates that give a peer no
+   * role, whatever their names. None unless set.
+   */
+  readonly deniedCertificates?: DeniedCertificates;
 }
 
 /** Options for {@link createInternalServer}. */
@@ -220,12 +228,14 @@ type SocketPeer = PeerRoleResolution & {
 /**
  * The role of the peer on `socket`: on a plain-HTTP connection,
  * `plainHttpPeerRole` when the peer's address is a loopback address and none
- * otherwise; none on a TLS connection whose certificate did not verify; and
- * otherwise the role its certificate's SANs map to.
+ * otherwise; none on a TLS connection whose certificate did not verify, or is
+ * among `deniedCertificates`; and otherwise the role its certificate's SANs
+ * map to.
  */
 function resolveSocketPeer(
   socket: PeerSocket,
   peerRoles: InternalPeerRoles,
+  deniedCertificates: DeniedCertificates,
   plainHttpPeerRole: InternalPeerRole | undefined
 ): SocketPeer {
   const none: SocketPeer = {
@@ -253,7 +263,9 @@ function resolveSocketPeer(
   // An unreadable date counts as expired.
   const notAfterMs = certificate.validToDate.getTime();
   return {
-    ...resolvePeerRole(sans, peerRoles),
+    ...(deniedCertificates.has(certificate.fingerprint256)
+      ? { refused: 'denied' }
+      : resolvePeerRole(sans, peerRoles)),
     identity: `sha256:${certificate.fingerprint256}`,
     sans: loggableSans(sans),
     notAfterMs: Number.isNaN(notAfterMs) ? 0 : notAfterMs,
@@ -302,6 +314,14 @@ function refuseInternalRequest(reply: FastifyReply, message: string): never {
   throw new ForbiddenError(message);
 }
 
+/** `qauth_internal_peer_refusals_total`'s `reason` for each refusal. */
+const PEER_REFUSAL_REASONS = {
+  'no-certificate': 'no_certificate',
+  unknown: 'unknown',
+  ambiguous: 'ambiguous',
+  denied: 'denied',
+} as const satisfies Record<PeerRefusal, string>;
+
 /**
  * The peer check: an `onRequest` hook of the listener's root, registered
  * after the request id (so a refusal carries it) and before the answer to an
@@ -312,13 +332,22 @@ function refuseInternalRequest(reply: FastifyReply, message: string): never {
  * holding while the connection lives, kept alive or resumed: each request is
  * refused once the certificate's `notAfter` has passed, or once the TLS files
  * the handshake ran under were replaced.
+ *
+ * Every request of a peer with no role is counted by reason. Whoever holds a
+ * certificate that was denied for its leaked key may call without end, so its
+ * refusals write one line a minute.
  */
 const peerRolePlugin = fp<{
   readonly peerRoles: InternalPeerRoles;
+  readonly deniedCertificates: DeniedCertificates;
   readonly plainHttpPeerRole: InternalPeerRole | undefined;
   readonly generations: TlsGenerations;
 }>(
-  async (fastify, { peerRoles, plainHttpPeerRole, generations }) => {
+  async (
+    fastify,
+    { peerRoles, deniedCertificates, plainHttpPeerRole, generations }
+  ) => {
+    const deniedLog = new LogSampler(REFUSAL_LOG_INTERVAL_MS);
     const resolved = new WeakMap<
       object,
       SocketPeer & { readonly generation: number }
@@ -333,6 +362,7 @@ const peerRolePlugin = fp<{
           ...resolveSocketPeer(
             socket as PeerSocket,
             peerRoles,
+            deniedCertificates,
             plainHttpPeerRole
           ),
           generation: generations.of(socket),
@@ -363,10 +393,28 @@ const peerRolePlugin = fp<{
         request.peerIdentity = peer.identity;
         return;
       }
-      request.log.warn(
-        { refused: peer.refused, sans: peer.sans },
-        'Refused an internal request: the peer certificate maps to no role in INTERNAL_PEER_ROLES'
-      );
+      fastify.metrics.internalPeerRefusals.inc({
+        reason: PEER_REFUSAL_REASONS[peer.refused],
+      });
+      if (peer.refused === 'denied') {
+        const suppressed = deniedLog.take(peer.identity, Date.now());
+        if (suppressed !== undefined) {
+          request.log.warn(
+            {
+              refused: peer.refused,
+              peer: peer.identity,
+              sans: peer.sans,
+              suppressed,
+            },
+            'Refused an internal request: INTERNAL_TLS_DENIED_CERTIFICATES lists the peer certificate'
+          );
+        }
+      } else {
+        request.log.warn(
+          { refused: peer.refused, sans: peer.sans },
+          'Refused an internal request: the peer certificate maps to no role in INTERNAL_PEER_ROLES'
+        );
+      }
       refuseInternalRequest(
         reply,
         'The peer has no role on the internal listener'
@@ -710,6 +758,7 @@ export function createInternalServer(
   void server.register(requestIdPlugin);
   void server.register(peerRolePlugin, {
     peerRoles: options.peerRoles,
+    deniedCertificates: tls?.deniedCertificates ?? new Set<string>(),
     // Only a listener without TLS has plain-HTTP connections.
     plainHttpPeerRole:
       tls === undefined ? options.plainHttpPeerRole : undefined,
@@ -800,6 +849,15 @@ export function createInternalServer(
           },
           onWarning: (message) => {
             server.log.warn(message);
+          },
+          onUnreadable: (error) => {
+            server.log.warn(
+              { err: { message: error.message } },
+              'The internal TLS files cannot be read; the listener keeps the files it serves, until their certificate expires'
+            );
+          },
+          onReadable: () => {
+            server.log.info('The internal TLS files can be read again');
           },
         }
       );

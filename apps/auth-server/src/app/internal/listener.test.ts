@@ -1,8 +1,15 @@
-import { type AddressInfo, connect as connectTcp, Socket } from 'node:net';
+import { rmSync } from 'node:fs';
+import {
+  type AddressInfo,
+  connect as connectTcp,
+  createServer as createTcpServer,
+  Socket,
+} from 'node:net';
 import { Readable } from 'node:stream';
 import { connect, type ConnectionOptions, type TLSSocket } from 'node:tls';
 
 import {
+  type DeniedCertificates,
   internalListenerEnvSchema,
   SERVICE_ROLE_NAMES,
 } from '@qauth-labs/server-config';
@@ -178,6 +185,8 @@ let port: number;
 let url: string;
 const clients: InternalClient[] = [];
 const warnings: string[] = [];
+/** The `reason` of each refusal the listeners counted (`qauth_internal_peer_refusals_total`). */
+const countedRefusals: string[] = [];
 
 /** A client of the listener, closed after the file. */
 function client(
@@ -196,9 +205,24 @@ function client(
   return made;
 }
 
+/** INTERNAL_TLS_DENIED_CERTIFICATES as the configuration reads it, listing `certificates` (PEM). */
+function denied(...certificates: string[]): DeniedCertificates {
+  return internalListenerEnvSchema.parse({
+    INTERNAL_TLS_DENIED_CERTIFICATES: certificates.map(fingerprintOf).join(','),
+  }).INTERNAL_TLS_DENIED_CERTIFICATES;
+}
+
+/** The app's metrics, reduced to the counter of the listener's peer check. */
+const METRICS = {
+  internalPeerRefusals: {
+    inc: ({ reason }: { reason: string }) => void countedRefusals.push(reason),
+  },
+};
+
 /** A source scope with stand-ins for the decorators the listener shares. */
-function sourceScope(): FastifyInstance {
+function sourceScope(metrics: object = METRICS): FastifyInstance {
   const scope = Fastify({ logger: false });
+  scope.decorate('metrics', metrics as never);
   for (const name of [
     'db',
     'dbPool',
@@ -330,6 +354,7 @@ afterAll(async () => {
 beforeEach(() => {
   seen.requests = 0;
   seen.adminOnly = 0;
+  countedRefusals.length = 0;
 });
 
 describe('mutual TLS on the internal listener', () => {
@@ -414,6 +439,7 @@ describe('peer roles', () => {
     expect(
       warnings.some((line) => line.includes('stranger.qauth.internal'))
     ).toBe(true);
+    expect(countedRefusals).toEqual(['unknown']);
   });
 
   it('answers 403 to such a peer before it learns which paths exist', async () => {
@@ -436,6 +462,7 @@ describe('peer roles', () => {
       path: `${FIXTURE_PREFIX}/peer`,
     });
     expect(response.status).toBe(403);
+    expect(countedRefusals).toEqual(['ambiguous']);
   });
 
   it('answers 404 to a known peer on a path no internal route serves', async () => {
@@ -724,7 +751,176 @@ describe('peer roles', () => {
   });
 });
 
+describe('a peer whose certificate INTERNAL_TLS_DENIED_CERTIFICATES lists (#1859)', () => {
+  /** Two valid certificates of one name: the one that leaked, and the one that replaced it. */
+  let leaked: IssuedCredentials;
+  let renewed: IssuedCredentials;
+
+  /** Run `body` against a listener that denies `certificates`. */
+  async function withListener(
+    certificates: DeniedCertificates,
+    body: (url: string) => Promise<void>
+  ): Promise<void> {
+    const denying = createInternalServer({
+      loggerInstance: recordingLogger() as never,
+      peerRoles: PEER_ROLES,
+      tls: {
+        files: tlsDirectory.files,
+        material: readInternalTlsFiles(tlsDirectory.files),
+        deniedCertificates: certificates,
+      },
+    });
+    const scope = sourceScope();
+    try {
+      await installInternalApi(denying, scope, {
+        roles: ['signer'],
+        modules: [FIXTURE_MODULE],
+      });
+      await denying.listen({ host: '127.0.0.1', port: 0 });
+      const { port: own } = denying.server.address() as AddressInfo;
+      await body(`https://127.0.0.1:${own}`);
+    } finally {
+      await scope.close();
+      await denying.close();
+    }
+  }
+
+  /** What the listener at `at` answers `credentials`, less the request's own id. */
+  async function answerTo(credentials: IssuedCredentials, at: string) {
+    const response = await client(credentials, { url: at }).request({
+      method: 'GET',
+      path: `${FIXTURE_PREFIX}/peer`,
+    });
+    const { trace_id: _traceId, ...body } = JSON.parse(
+      response.body.toString()
+    ) as Record<string, unknown>;
+    return { status: response.status, body };
+  }
+
+  beforeAll(() => {
+    leaked = pki.issue({ uris: ['spiffe://qauth.test/web'] });
+    renewed = pki.issue({ uris: ['spiffe://qauth.test/web'] });
+  });
+
+  it('gets the answer of a peer with no role, and another certificate of the same name is served', async () => {
+    await withListener(denied(leaked.cert), async (at) => {
+      const refused = await answerTo(leaked, at);
+      expect(refused.status).toBe(403);
+      expect(refused).toEqual(await answerTo(peers.stranger, at));
+      expect(await answerTo(renewed, at)).toEqual({
+        status: 200,
+        body: { peerRole: 'web' },
+      });
+      expect(countedRefusals).toEqual(['denied', 'unknown']);
+    });
+  });
+
+  it('is counted at every request, and logged once a minute with its fingerprint', async () => {
+    const before = warnings.length;
+    await withListener(denied(leaked.cert), async (at) => {
+      for (let call = 0; call < 3; call += 1)
+        expect((await answerTo(leaked, at)).status).toBe(403);
+    });
+    expect(countedRefusals).toEqual(['denied', 'denied', 'denied']);
+    const lines = warnings
+      .slice(before)
+      .filter((line) => line.includes('INTERNAL_TLS_DENIED_CERTIFICATES'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"refused":"denied"');
+    expect(lines[0]).toContain(`"peer":"sha256:${fingerprintOf(leaked.cert)}"`);
+    expect(
+      warnings.slice(before).some((line) => line.includes('maps to no role'))
+    ).toBe(false);
+  });
+
+  it("is known by its own certificate: a listed CA refuses none of the CA's peers", async () => {
+    await withListener(denied(pki.caPem), async (at) => {
+      expect((await answerTo(leaked, at)).status).toBe(200);
+    });
+  });
+});
+
 describe('the internal client', () => {
+  it('refuses a server whose certificate is among deniedCertificates, before sending the request (#1859)', async () => {
+    const denying = client(peers.web, {
+      deniedCertificates: denied(signer.cert),
+    });
+    const refused = await denying
+      .request({
+        method: 'POST',
+        path: `${FIXTURE_PREFIX}/echo`,
+        body: '{"secret":"x"}',
+      })
+      .catch((caught: unknown) => caught);
+    expect(refused).toBeInstanceOf(InternalClientError);
+    expect((refused as InternalClientError).code).toBe('server_denied');
+    expect((refused as Error).message).toContain(
+      `sha256:${fingerprintOf(signer.cert)}`
+    );
+    await expect(denying.checkServer(1_000)).rejects.toMatchObject({
+      code: 'server_denied',
+    });
+    expect(seen.requests).toBe(0);
+
+    // The peer's own certificate decides, not its CA's.
+    const response = await client(peers.web, {
+      deniedCertificates: denied(pki.caPem, peers.web.cert),
+    }).request({ method: 'GET', path: `${FIXTURE_PREFIX}/peer` });
+    expect(response.status).toBe(200);
+  });
+
+  it('checks the server with a connection and no request, which closes (#1859)', async () => {
+    const closed = new Promise((resolve) =>
+      internal.server.once('secureConnection', (socket: TLSSocket) =>
+        socket.once('close', resolve)
+      )
+    );
+    await expect(client(peers.web).checkServer(1_000)).resolves.toBe(undefined);
+    await closed;
+    expect(seen.requests).toBe(0);
+  });
+
+  it('says why a check of the server failed (#1859)', async () => {
+    await expect(
+      client(peers.web, {
+        expectedServerSan: 'other.qauth.internal',
+      }).checkServer(1_000)
+    ).rejects.toMatchObject({ code: 'server_identity' });
+    await expect(
+      client(peers.web, { ca: otherPki.caPem }).checkServer(1_000)
+    ).rejects.toMatchObject({ code: 'unreachable' });
+
+    // A server that takes the connection and says nothing.
+    const accepted: Socket[] = [];
+    const silent = createTcpServer((socket) => accepted.push(socket));
+    await new Promise<void>((resolve) =>
+      silent.listen(0, '127.0.0.1', resolve)
+    );
+    const { port: silentPort } = silent.address() as AddressInfo;
+    const waiting = client(peers.web, {
+      url: `https://127.0.0.1:${silentPort}`,
+    });
+    try {
+      await expect(waiting.checkServer(50)).rejects.toMatchObject({
+        code: 'timeout',
+      });
+      const pending = waiting.checkServer(10_000);
+      waiting.close();
+      await expect(pending).rejects.toMatchObject({ code: 'closed' });
+      await expect(waiting.checkServer(50)).rejects.toMatchObject({
+        code: 'closed',
+      });
+    } finally {
+      for (const socket of accepted) socket.destroy();
+      await new Promise((resolve) => silent.close(resolve));
+    }
+    await expect(
+      client(peers.web, {
+        url: `https://127.0.0.1:${silentPort}`,
+      }).checkServer(1_000)
+    ).rejects.toMatchObject({ code: 'unreachable' });
+  });
+
   it('refuses a server whose certificate does not hold expectedServerSan, before sending the request', async () => {
     for (const expectedServerSan of [
       'spiffe://qauth.test/other',
@@ -1055,6 +1251,26 @@ describe('certificate reload', () => {
     await eventually(async () => (await served()) === nextFingerprint);
   });
 
+  it('warns once of files that stay unreadable, naming the setting, and keeps the certificate it serves (#1859)', async () => {
+    const before = await served();
+    const warningsBefore = warnings.length;
+    const unreadable = () =>
+      warnings
+        .slice(warningsBefore)
+        .filter((line) => line.includes('cannot be read'));
+    const key = readInternalTlsFiles(tlsDirectory.files).key.toString();
+    rmSync(tlsDirectory.files.keyPath);
+    try {
+      await eventually(() => unreadable().length > 0);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(unreadable()).toHaveLength(1);
+      expect(unreadable()[0]).toContain('INTERNAL_TLS_KEY_PATH names ');
+      expect(await served()).toBe(before);
+    } finally {
+      tlsDirectory.writeOne('keyPath', key);
+    }
+  });
+
   it('refuses a connection opened before a reload whose handshake ends after it', async () => {
     const reloading = createInternalServer({
       loggerInstance: recordingLogger() as never,
@@ -1274,13 +1490,12 @@ describe('plain HTTP', () => {
       peerRoles: new Map(),
       plainHttpPeerRole: 'metrics',
     });
-    const scope = sourceScope();
-    scope.decorate('metrics', {
+    const scope = sourceScope({
       registry: {
         contentType: 'text/plain; version=0.0.4; charset=utf-8',
         metrics: async () => 'qauth_fixture_total 1\n',
       },
-    } as never);
+    });
     try {
       // The manifest's modules that the settings switch on: the metrics module.
       await installInternalApi(server, scope, { roles: SERVICE_ROLE_NAMES });

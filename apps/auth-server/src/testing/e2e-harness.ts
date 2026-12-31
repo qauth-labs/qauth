@@ -769,6 +769,7 @@ export async function bootAuthServer(
             tls: {
               files: internalPlan.tls,
               material: readInternalTlsFiles(internalPlan.tls),
+              deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
               ...(internalFixture.reloadIntervalMs === undefined
                 ? {}
                 : { reloadIntervalMs: internalFixture.reloadIntervalMs }),
@@ -793,6 +794,7 @@ export async function bootAuthServer(
             tls: {
               files: signerTls,
               material: readInternalTlsFiles(signerTls),
+              deniedCertificates: env.INTERNAL_TLS_DENIED_CERTIFICATES,
               ...(options.signerClient?.reloadIntervalMs === undefined
                 ? {}
                 : { reloadIntervalMs: options.signerClient.reloadIntervalMs }),
