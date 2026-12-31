@@ -27,6 +27,7 @@ import { createInternalServer } from './app/internal/listener';
 import { readInternalTlsFiles } from './app/internal/tls-files';
 import { openapiOptions } from './app/openapi-options';
 import errorHandler from './app/plugins/error-handler';
+import { securityHeadersPlugin } from './app/plugins/security-headers';
 import {
   holdsSigner,
   internalListenerPlan,
@@ -34,6 +35,7 @@ import {
   servesApiDocs,
   signerClientTlsFiles,
 } from './app/service-roles';
+import { swaggerUiOptions } from './app/swagger-ui-options';
 import { bootTlsKeyExchange } from './app/tls-key-exchange';
 import {
   env,
@@ -93,12 +95,6 @@ const server = Fastify({
   frameworkErrors: answerFrameworkError,
   clientErrorHandler: answerClientError,
 }).withTypeProvider<ZodTypeProvider>();
-
-// Answer a request for an unknown route BEFORE its body is read. The default 404
-// belongs to this root instance, outside the scope `app.ts` registers the rate
-// limiter in, yet Fastify still parses its body, so it buffered bodies for anyone
-// at any rate. Same answer and log line as Fastify's own handler.
-server.addHook('onRequest', answerUnknownRouteBeforeBody);
 
 // The root instance's own answers are problem documents too (#513): a route
 // registered here rather than in the app, such as the Swagger UI's static
@@ -308,6 +304,20 @@ async function start() {
       log: server.log,
     });
 
+    // The security headers, on the root (#1854): the root answers some
+    // requests itself, before or beside the app, and a hook of the app's scope
+    // does not run for those. The headers are set in an `onRequest` hook, and a
+    // hook that answers ends the chain, so this one MUST be added before every
+    // other: before the one below, and before the app, whose realm resolver
+    // answers a 421. The app inherits it (`plugins/security-headers.ts`).
+    await server.register(securityHeadersPlugin);
+
+    // Answer a request for an unknown route BEFORE its body is read. The default 404
+    // belongs to this root instance, outside the scope `app.ts` registers the rate
+    // limiter in, yet Fastify still parses its body, so it buffered bodies for anyone
+    // at any rate. Same answer and log line as Fastify's own handler.
+    server.addHook('onRequest', answerUnknownRouteBeforeBody);
+
     // Swagger UI + OpenAPI spec registration. Gated behind `ENABLE_SWAGGER`
     // (F-07): defaults to `true` in non-production and `false` in production
     // so the API surface is not advertised to unauthenticated callers in a
@@ -318,13 +328,21 @@ async function start() {
     // API documents the docs site publishes too, the Interaction API's and
     // each family's `<prefix>/openapi.json` (#525), are served whatever the
     // flag says (`routes/interaction-document.ts`, `routes/family-documents.ts`).
+    //
+    // The UI is outside the app and its Redis-backed rate limiter too, so it
+    // counts its callers in the process's memory, as `/health` and `/ready` do
+    // and with their limit (`app/swagger-ui-options.ts`, #1854).
     await server.register(errorHandler);
     await server.register(swagger, openapiOptions);
     if (servesApiDocs(env.SERVICE_ROLES, env.ENABLE_SWAGGER)) {
-      await server.register(swaggerUi, {
-        routePrefix: '/docs',
-        uiConfig: { docExpansion: 'list', filter: true },
-      });
+      await server.register(
+        swaggerUi,
+        swaggerUiOptions({
+          max: env.HEALTH_RATE_LIMIT_MAX,
+          windowSeconds: env.HEALTH_RATE_LIMIT_WINDOW,
+          enabled: env.RATE_LIMIT_ENABLED,
+        })
+      );
     }
 
     // Register app (routes) after swagger so they appear in OpenAPI spec

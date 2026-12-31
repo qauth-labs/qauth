@@ -93,8 +93,9 @@ wrapped under the new KEK, and keys wrapped under the old one still open until t
 (#545). `rewrapAll({ from, to, approval, onAudit })` unwraps each key's data key under the KEK
 reference `from` and wraps it under `to`, which must be the KEK the provider wraps under; the
 material, its IV and `aadVersion` stay as they are, and each new wrap must open to the same data key
-before it is written. It refuses a `to` the provider does not wrap under and a `from` it holds no KEK
-for before it uses its approval, an `ApprovedOperation` of `kek.rotate` bound to the canonical record
+before it is written. It refuses a `to` the provider does not wrap under, the published development
+KEK as `to` in every environment, and a `from` it holds no KEK for, before it uses its approval, an
+`ApprovedOperation` of `kek.rotate` bound to the canonical record
 `{ op, from, to, requester, nonce }` (`kekRotationOperation`, on the public entry point). One key
 moves per write, which matches only the row as it was read, so a run that stops resumes when run
 again. The report counts the keys per KEK reference and says whether the node opens each one;

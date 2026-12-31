@@ -50,6 +50,7 @@ import { ADMIN_ROLE_CATALOG } from './admin-roles';
 import { UnprocessableContentError } from './api-request-errors';
 import type { BreakGlassOperator } from './break-glass';
 import { hostOperator } from './break-glass-host';
+import { describeCommandError } from './command-error';
 
 /**
  * THE SEED SCRIPT'S COMMAND (issue #533): `db:seed-oauth-clients`, run on a
@@ -301,9 +302,7 @@ async function reportFailedRun(
       io.err('The failed run is recorded in the admin audit log.');
   } catch (error) {
     io.err(
-      `The failed run could not be recorded in the admin audit log: ${
-        error instanceof Error ? error.message : String(error)
-      }`
+      `The failed run could not be recorded in the admin audit log: ${describeCommandError(error)}`
     );
   }
 }
@@ -945,9 +944,7 @@ export async function runSeedProcess(
         );
         return SEED_EXIT.failed;
       }
-      io.err(
-        `${SEED_COMMAND}: ${error instanceof Error ? error.message : String(error)}`
-      );
+      io.err(`${SEED_COMMAND}: ${describeCommandError(error)}`);
       // A policy document the rules refuse names each field at fault.
       const issues =
         error instanceof UnprocessableContentError

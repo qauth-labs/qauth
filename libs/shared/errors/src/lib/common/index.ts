@@ -8,5 +8,6 @@ export * from './pqc-hbs-signing-busy.error';
 export * from './pqc-signature-unavailable.error';
 export * from './precondition-failed.error';
 export * from './precondition-required.error';
+export * from './resource-registrations-unavailable.error';
 export * from './temporarily-unavailable.error';
 export * from './too-many-requests.error';

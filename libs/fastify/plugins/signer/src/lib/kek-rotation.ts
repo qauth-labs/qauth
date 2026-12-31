@@ -77,7 +77,9 @@ export interface RotateKekInput {
  * @throws KekUnavailableError when `to` is absent and the provider reports
  *   itself unusable
  * @throws KekRewrapRefusedError (`CURRENT_KEK_UNKNOWN`) when `to` is absent
- *   and the provider does not say which KEK it wraps under
+ *   and the provider does not say which KEK it wraps under;
+ *   (`DEVELOPMENT_KEK`) when the target is the published development KEK, as
+ *   it is outside production on a host with no KEK set
  * @throws the errors of `loadKekProvider` and of `KekRewrap.rewrapAll`
  */
 export async function rotateKek(

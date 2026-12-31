@@ -296,7 +296,7 @@ states:
       JSON, or a form, of 1 MiB at most, Fastify's own limit. text/plain is read too, by the parser Fastify brings, and
       the schema refuses the string it gives, as it refuses a request with no body. These refusals come before RFC
       7591's own, so they are the invalid_request of any OAuth endpoint.
-    source: apps/auth-server/src/app/app.ts:1715
+    source: apps/auth-server/src/app/app.ts:1726
     always:
       - guard: "gate == 'unsupportedMedia'"
         target: invalid_request.unsupported_media_type
@@ -356,16 +356,16 @@ states:
     description: >-
       requireJwt, as every route that takes a Bearer token calls it: the header, the signature with the realm's own
       keys, the issuer and the expiry, the revocation denylist, then the DPoP binding.
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1278
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1338
     always:
       - guard: "caller == 'missingToken'"
         target: invalid_token.missing_token
         say: 'the header holds no Bearer token'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1296
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1356
       - guard: "caller == 'unverifiedToken'"
         target: invalid_token.unverified
         say: 'the token does not verify'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1311
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1371
       - guard: "caller == 'expiredToken'"
         target: invalid_token.expired
         say: 'the token has expired'
@@ -373,14 +373,14 @@ states:
       - guard: "caller == 'revokedToken'"
         target: invalid_token.revoked
         say: 'the token is on the revocation denylist'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1339
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1399
       - guard: "caller == 'dpopBoundToken'"
         target: invalid_token.dpop_bound
         say: 'the token is bound to a DPoP key'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1368
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1428
       - target: checkingManagementToken
         say: 'the token verifies'
-        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1371
+        source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1431
 
   checkingManagementToken:
     title: Accept only a management token of an active developer
@@ -874,7 +874,7 @@ states:
     title: Refuse a header that holds no token
     description: >-
       A bare challenge: a request without a token names no error in it (RFC 6750 §3.1).
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1296
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1356
     response:
       status: 401
       headers:
@@ -887,7 +887,7 @@ states:
   invalid_token.unverified:
     type: final
     title: Refuse a token that does not verify
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1311
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1371
     response:
       status: 401
       headers:
@@ -913,7 +913,7 @@ states:
   invalid_token.revoked:
     type: final
     title: Refuse a revoked token
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1339
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:1399
     response:
       status: 401
       headers:
@@ -926,7 +926,7 @@ states:
   invalid_token.dpop_bound:
     type: final
     title: Refuse a DPoP-bound token sent as a Bearer token
-    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:104
+    source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:105
     response:
       status: 401
       headers:

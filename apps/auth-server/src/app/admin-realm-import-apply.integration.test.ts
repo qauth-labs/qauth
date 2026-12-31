@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { createRealmKey } from '@qauth-labs/fastify-plugin-signer';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
@@ -44,7 +45,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * applies the plan the dry run answered, named by its digest, in one
  * transaction, authorized change by change; a plan with a security change
  * needs an approval, a second admin's where the realm makes one mandatory.
- * One test per acceptance criterion of #531.
+ * One test per acceptance criterion of #531, and of #1851: the import is held
+ * to the limits of the single operations.
  *
  * The suite boots the real app with the admin listener and the server's own
  * operation registry, and captures every log line the server writes, to show
@@ -57,6 +59,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 const APPLY = 'realms.imports.apply';
+/** Enables every ML-DSA set for plain tokens (#1241); hybrid signing stays off, as the harness sets it. */
+const MODE = { SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-87' };
 
 /** A client secret hash the tests store: it must never come back. */
 const SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtdGVzdA'}$never-applied-${randomUUID()}`;
@@ -119,10 +123,15 @@ describe('applying a realm-file import (#531, real containers)', () => {
   /** Every line the server logged, at every level. */
   const logged: string[] = [];
 
-  beforeAll(async () => {
-    if (!dockerUp || !infra || !jwt) return;
+  /** Boot on the suite's databases, with the approval factor of the modules this boot loads. */
+  async function boot(): Promise<void> {
+    if (!infra || !jwt) throw new Error('infrastructure not started');
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        ...MODE,
+      },
       {
         // The server's own operation registry and admin routes.
         adminListener: async () => ({}),
@@ -130,6 +139,15 @@ describe('applying a realm-file import (#531, real containers)', () => {
         logLevel: 'debug',
       }
     );
+    // Imported once the boot reset the modules, as the engine is.
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
+    test = createTestApprovalFactor();
+  }
+
+  beforeAll(async () => {
+    if (!dockerUp) return;
+    await boot();
   }, 240_000);
 
   afterAll(async () => {
@@ -142,10 +160,6 @@ describe('applying a realm-file import (#531, real containers)', () => {
       return;
     }
     await resetE2eState(booted.app);
-    // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } =
-      await import('../testing/approval-factor');
-    test = createTestApprovalFactor();
   });
 
   function app(): FastifyInstance {
@@ -1246,6 +1260,177 @@ describe('applying a realm-file import (#531, real containers)', () => {
     });
     expect(applied.statusCode, applied.body).toBe(200);
   });
+
+  /**
+   * The digest of the plan of `wanted`, as a caller that planned it before a
+   * limit refused it has it: the dry run answers none.
+   */
+  async function digestOf(
+    realm: { id: string; name: string },
+    wanted: RealmFile
+  ): Promise<string> {
+    // Imported here: each boot resets the modules.
+    const [{ parsedFileOf }, { planImport }, { readImportState }] =
+      await Promise.all([
+        import('./admin/imports/request-plan'),
+        import('./admin/imports/plan'),
+        import('./admin/imports/state'),
+      ]);
+    const state = await readImportState(
+      app(),
+      realm,
+      { systemClientId: 'system', isCimdClientId: () => false },
+      undefined
+    );
+    return planImport(state, parsedFileOf({ file: wanted })).digest;
+  }
+
+  /** The import of `wanted` is refused at `pointers`, planned or applied, and stores nothing. */
+  async function expectRefused(
+    realm: { id: string; name: string },
+    by: Admin,
+    wanted: RealmFile,
+    pointers: string[]
+  ): Promise<void> {
+    const everything = async () => ({
+      ...(await stored(realm.id)),
+      resources: await rowsText('protected_resources', realm.id),
+    });
+    const before = await everything();
+    const planned = await send(
+      'POST',
+      `${realmPath(realm.id)}/imports`,
+      by.token,
+      { mode: 'dry-run', file: wanted }
+    );
+    const applied = await apply(
+      realm.id,
+      by,
+      wanted,
+      await digestOf(realm, wanted)
+    );
+    for (const refused of [planned, applied]) {
+      expect(refused.statusCode, refused.body).toBe(422);
+      expect(refused.json()).toMatchObject({
+        code: 'unprocessable_content',
+        errors: pointers.map((pointer) => ({ pointer })),
+      });
+    }
+    expect(await everything()).toEqual(before);
+  }
+
+  // Acceptance criteria 1 and 2 of #1851.
+  it('refuses a client with a value clients.create refuses, planned or applied, and stores nothing', async () => {
+    const realm = await tenant('lima');
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const client = {
+      client_id: 'app',
+      name: 'App',
+      grant_types: ['authorization_code'],
+      redirect_uris: ['https://app.example.com/callback'],
+      scopes: ['openid'],
+    };
+    const many = (prefix: string) =>
+      Array.from({ length: 51 }, (_, index) => `${prefix}${index}`);
+    for (const [members, pointer] of [
+      [{ scopes: many('files:') }, '/file/clients/0/scopes'],
+      [{ scopes: ['openid', 'read files'] }, '/file/clients/0/scopes/1'],
+      [
+        { redirect_uris: many('https://app.example.com/') },
+        '/file/clients/0/redirect_uris',
+      ],
+    ] as const) {
+      await expectRefused(
+        realm,
+        securityAdmin,
+        { realm: realm.name, clients: [{ ...client, ...members }] },
+        [pointer]
+      );
+    }
+  });
+
+  // Acceptance criterion 4 of #1851.
+  it('renames a client that holds more scopes than clients.create takes', async () => {
+    const realm = await tenant('mike');
+    const scopes = Array.from({ length: 60 }, (_, index) => `files:${index}`);
+    await operatorClient(realm.id, { scopes });
+    const editor = await adminOf(realm.id, 'editor');
+    const renamed = editClient(
+      await exported(realm.id, editor),
+      'portal',
+      (entry) => ({ ...entry, name: 'Customer portal' })
+    );
+    const planned = await plan(realm.id, editor, renamed);
+    expect(planned.changes.map(({ path }) => path)).toEqual(['name']);
+    const applied = await apply(realm.id, editor, renamed, planned.digest);
+    expect(applied.statusCode, applied.body).toBe(200);
+    const row = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
+    expect(row?.name).toBe('Customer portal');
+    expect(row?.scopes).toHaveLength(60);
+  });
+
+  // Acceptance criterion 3 of #1851.
+  it('refuses a resource whose algorithm the realm holds no key of, and applies the same file once it does', async () => {
+    const realm = await tenant('november');
+    const wanted: RealmFile = {
+      realm: realm.name,
+      resources: [
+        {
+          resource: 'https://notes.example.com',
+          scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' } }],
+          clients: 'any_client',
+          access_token_signing_alg: 'ML-DSA-65',
+        },
+      ],
+    };
+    const before = await adminOf(realm.id, 'security-admin');
+    await expectRefused(realm, before, wanted, [
+      '/file/resources/0/access_token_signing_alg',
+    ]);
+
+    // The key, as `keys:create` makes it. A server reads a realm's key list
+    // at most once a minute: one that starts now sees it.
+    await createRealmKey(
+      {
+        db: app().db,
+        kekEnv: process.env,
+        warn: () => undefined,
+        enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65'],
+        hybridSigning: false,
+      },
+      {
+        realmName: realm.name,
+        purpose: 'ml_dsa_token_signing',
+        algorithm: 'ML-DSA-65',
+      }
+    );
+    await booted?.close();
+    await boot();
+
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const planned = await plan(realm.id, securityAdmin, wanted);
+    const filed = await file(realm.id, securityAdmin, wanted, planned.digest);
+    expect((await approve(realm.id, filed.id, securityAdmin)).status).toBe(
+      'approved'
+    );
+    const applied = await apply(
+      realm.id,
+      securityAdmin,
+      wanted,
+      planned.digest,
+      { approvalId: filed.id }
+    );
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(
+      await app().repositories.protectedResources.findByResource(
+        realm.id,
+        'https://notes.example.com'
+      )
+    ).toMatchObject({ accessTokenSigningAlg: 'ML-DSA-65' });
+  }, 240_000);
 
   // Acceptance criterion 10 of #531.
   it('writes one audit row that lists every change and masks every secret', async () => {

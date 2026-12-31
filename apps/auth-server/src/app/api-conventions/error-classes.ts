@@ -27,6 +27,7 @@ import {
   PreconditionRequiredError,
   ProviderAlreadyRegisteredError,
   ProviderNotRegisteredError,
+  ResourceRegistrationsUnavailableError,
   SandboxPairingError,
   TemporarilyUnavailableError,
   TokenAlreadyUsedError,
@@ -177,6 +178,13 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // check the server could not make.
   {
     errorClass: PqcSignatureUnavailableError,
+    code: 'service_unavailable',
+    oauthError: 'temporarily_unavailable',
+  },
+  // The registrations of a plain ML-DSA token's audiences cannot be read
+  // (#1850): the same 503.
+  {
+    errorClass: ResourceRegistrationsUnavailableError,
     code: 'service_unavailable',
     oauthError: 'temporarily_unavailable',
   },
