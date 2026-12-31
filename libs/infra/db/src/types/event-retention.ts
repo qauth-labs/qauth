@@ -19,7 +19,11 @@ export interface RealmEventRetention extends EventRetentionPolicy {
 export interface EventRetentionBatchRequest {
   readonly realmId: string;
   readonly category: EventCategory;
-  /** Delete only events written before this time, in epoch milliseconds. */
+  /**
+   * Delete only events written before this time, in epoch milliseconds. The
+   * database applies the realm's retention by its own clock as well, so a
+   * later time deletes no more.
+   */
   readonly before: number;
   /**
    * Delete only events at or before this position of the realm's stream:
@@ -28,8 +32,6 @@ export interface EventRetentionBatchRequest {
   readonly through: EventPosition;
   /** The most rows the batch deletes, 1 to 10000. */
   readonly limit: number;
-  /** The caller's clock, in epoch milliseconds: the anchor's `updated_at`. */
-  readonly now: number;
 }
 
 /** An admin row the batch did not delete because the chain breaks at it. */
@@ -77,13 +79,18 @@ export type OldestEventTimes = Readonly<Record<EventCategory, number | null>>;
  * the realm's anchor in `event_chain_anchors`, in the batch's transaction,
  * so `verifyChain` still verifies from there.
  *
+ * The rows are deleted by `events_delete_expired` (migration 0145, #1866),
+ * which applies the realm's retention, at least 90 days for admin events and
+ * 1 for user events, and the order and links of the chain itself. The
+ * repository checks the content of the admin rows before it calls it.
+ *
  * Each batch is one short transaction that holds the realm's retention lock
  * (`pg_try_advisory_xact_lock`), so two job instances at once never delete
  * from one realm together: the second gets `busy`, and each row is deleted
  * once. A short transaction also keeps the event store's read horizon moving.
  *
- * It needs the grants of `eventRetentionGrantStatements`, the only role that
- * may delete from `events`.
+ * It needs the grants of `eventRetentionGrantStatements`, the only ones that
+ * let a role delete an event, through that function alone.
  */
 export interface EventRetentionRepository {
   /**
@@ -108,7 +115,7 @@ export interface EventRetentionRepository {
 
   /**
    * Delete one batch of a realm's oldest rows of one category that are older
-   * than `before` and at or before `through`.
+   * than the realm's retention and `before`, and at or before `through`.
    *
    * @throws {TypeError} on a malformed request, or a position of another realm
    */

@@ -1016,6 +1016,13 @@
       "when": 1798708750385,
       "tag": "0144_wallet_follows_address",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1798727535455,
+      "tag": "0145_events_delete_expired",
+      "breakpoints": true
     }
   ]
 }

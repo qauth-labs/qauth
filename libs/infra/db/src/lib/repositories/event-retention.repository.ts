@@ -33,11 +33,13 @@ import {
   checkChainRow,
   ENVELOPE_COLUMNS,
 } from './events.repository';
+import { returnedRow } from './returned-row';
 
 /**
  * The prefix of a realm's retention lock key. The lock is
  * `pg_try_advisory_xact_lock(hashtextextended(prefix || realm_id, 0))`, a key
- * no other lock of QAuth uses.
+ * no other lock of QAuth uses but `events_delete_expired`, which takes the
+ * same one (migration 0145).
  */
 export const EVENT_RETENTION_LOCK_PREFIX = 'qauth:events:retention:';
 
@@ -54,10 +56,10 @@ function checkRealmId(realmId: string, caller: string): string {
   return realmId.toLowerCase();
 }
 
-function checkTime(value: number, what: string): number {
+function checkBefore(value: number): number {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new TypeError(
-      `eventRetention.deleteBatch: ${what} must be epoch milliseconds`
+      'eventRetention.deleteBatch: before must be epoch milliseconds'
     );
   }
   return value;
@@ -78,55 +80,71 @@ const REALMS_WITH_EVENTS = sql`with recursive "seen" as (
     ) from "seen" where "seen"."realm_id" is not null
   )`;
 
-/**
- * Delete up to `limit` of a realm's rows of one category that sit outside
- * the admin chain (every user row, and admin rows written before migration
- * 0032), oldest first.
- */
-async function deleteUnchained(
-  tx: DbTransaction,
-  realmId: string,
-  category: EventCategory,
-  before: number,
-  through: EventPositionParts,
-  limit: number
-): Promise<number> {
-  const result = await tx.execute(sql`
-    delete from ${events} where ${events.seq} in (
-      select ${events.seq} from ${events}
-      where ${events.realmId} = ${realmId} and ${events.category} = ${category}
-        and ${events.hash} is null
-        and ${events.time} < ${before}
-        and (${events.xid}, ${events.seq}) <= (${through.xid.toString()}::xid8, ${through.seq.toString()}::bigint)
-      order by ${events.time}
-      limit ${limit}
-    )
-  `);
-  return result.rowCount ?? 0;
+/** What bounds one batch: a realm's rows of one category. */
+interface BatchBounds {
+  readonly realmId: string;
+  readonly category: EventCategory;
+  readonly before: number;
+  readonly through: EventPositionParts;
+  readonly limit: number;
 }
 
 /**
- * Delete the start of a realm's admin chain: up to `limit` chained rows in
+ * Delete a batch through `events_delete_expired` (migration 0145), the only
+ * way the retention role deletes an event: the rows outside the admin chain
+ * (every user row, and admin rows written before migration 0032), and then
+ * the start of the chain as far as `checked` lists it. The function applies
+ * the realm's retention by the database's clock whatever `before` says, so it
+ * may delete fewer rows than `checked` holds. It moves the anchor to the last
+ * chained row it deletes.
+ *
+ * @param checked - The `seq` of the chain's first rows, each verified.
+ */
+async function deleteExpired(
+  tx: DbTransaction,
+  { realmId, category, before, through, limit }: BatchBounds,
+  checked: readonly string[] = []
+): Promise<{ deleted: number; anchor: EventChainPoint | null }> {
+  const { rows } = await tx.execute<{
+    deleted: number;
+    anchor_seq: string | null;
+    anchor_hash: Buffer | null;
+  }>(sql`
+    select "batch"."deleted", "batch"."anchor_seq"::text as "anchor_seq", "batch"."anchor_hash"
+    from "events_delete_expired"(${realmId}::uuid, ${category}::text, ${before}::bigint,
+      ${through.xid.toString()}::xid8, ${through.seq.toString()}::bigint,
+      ${limit}::integer, ${sql.param([...checked])}::bigint[]) as "batch"
+  `);
+  const row = returnedRow(rows, 'eventRetention: deleting a batch');
+  return {
+    deleted: row.deleted,
+    anchor:
+      row.anchor_seq === null || row.anchor_hash === null
+        ? null
+        : {
+            seq: BigInt(row.anchor_seq),
+            hash: row.anchor_hash.toString('hex'),
+          },
+  };
+}
+
+/**
+ * Check the start of a realm's admin chain: up to `limit` chained rows in
  * `seq` order, stopping at the first that is too young, not yet offered,
  * the chain's head, or does not verify against the row before it (the
- * stored anchor, or the genesis hash, for the first). The last row deleted
- * becomes the anchor, written before the delete in the same transaction.
+ * stored anchor, or the genesis hash, for the first). The database can hold
+ * the rows' order and links, not their hashes, so this runs before
+ * {@link deleteExpired}.
  */
-async function deleteChainStart(
+async function checkChainStart(
   tx: DbTransaction,
-  realmId: string,
-  before: number,
-  through: EventPositionParts,
-  limit: number,
-  now: number
+  { realmId, before, through, limit }: BatchBounds
 ): Promise<{
-  deleted: number;
-  full: boolean;
-  anchor: EventChainPoint | null;
+  checked: string[];
   chainBreak: EventRetentionChainBreak | null;
 }> {
   const [stored] = await tx
-    .select({ seq: eventChainAnchors.seq, hash: eventChainAnchors.hash })
+    .select({ hash: eventChainAnchors.hash })
     .from(eventChainAnchors)
     .where(sql`${eventChainAnchors.realmId} = ${realmId}`);
   const { rows: headRows } = await tx.execute<{ seq: string }>(sql`
@@ -144,8 +162,7 @@ async function deleteChainStart(
   `);
 
   let expectedPrev: Buffer = stored?.hash ?? EVENT_CHAIN_GENESIS_HASH;
-  let chainBreak: EventRetentionChainBreak | null = null;
-  const doomed: ChainRow[] = [];
+  const checked: string[] = [];
   for (const row of rows) {
     const seq = BigInt(row.seq);
     const xid = BigInt(row.xid);
@@ -157,47 +174,12 @@ async function deleteChainStart(
     const reason = checkChainRow(row, expectedPrev);
     if (reason) {
       // A changed or cut row is evidence: it stays for verifyChain to report.
-      chainBreak = { id: row.id, seq, reason };
-      break;
+      return { checked, chainBreak: { id: row.id, seq, reason } };
     }
-    doomed.push(row);
+    checked.push(row.seq);
     expectedPrev = row.hash;
   }
-  const last = doomed.at(-1);
-  if (last === undefined)
-    return { deleted: 0, full: false, anchor: null, chainBreak };
-
-  const anchor: EventChainPoint = {
-    seq: BigInt(last.seq),
-    hash: last.hash.toString('hex'),
-  };
-  // Forward only: a smaller seq would make rows already deleted the start
-  // again. The retention lock rules a concurrent job out, so this refuses
-  // only a table someone else changed.
-  const moved = await tx.execute(sql`
-    insert into ${eventChainAnchors} (realm_id, seq, hash, updated_at)
-    values (${realmId}::uuid, ${anchor.seq.toString()}::bigint, ${last.hash}, ${now})
-    on conflict (realm_id) do update
-      set seq = excluded.seq, hash = excluded.hash, updated_at = excluded.updated_at
-      where ${eventChainAnchors.seq} < excluded.seq
-  `);
-  if ((moved.rowCount ?? 0) !== 1) {
-    throw new Error(
-      `eventRetention: the chain anchor of realm ${realmId} is already past seq ${anchor.seq}; nothing was deleted`
-    );
-  }
-  const result = await tx.execute(sql`
-    delete from ${events}
-    where ${events.realmId} = ${realmId}
-      and ${events.seq} = any(${sql.param(doomed.map((row) => row.seq))}::bigint[])
-  `);
-  const deleted = result.rowCount ?? 0;
-  if (deleted !== doomed.length) {
-    throw new Error(
-      `eventRetention: deleted ${deleted} of ${doomed.length} admin rows of realm ${realmId}; nothing was deleted`
-    );
-  }
-  return { deleted, full: deleted === limit, anchor, chainBreak };
+  return { checked, chainBreak: null };
 }
 
 /**
@@ -256,8 +238,7 @@ export function createEventRetentionRepository(
           'eventRetention.deleteBatch: the category must be user or admin'
         );
       }
-      const before = checkTime(request.before, 'before');
-      const now = checkTime(request.now, 'now');
+      const before = checkBefore(request.before);
       if (
         !Number.isSafeInteger(request.limit) ||
         request.limit < 1 ||
@@ -282,37 +263,39 @@ export function createEventRetentionRepository(
           `);
           if (lock[0]?.locked !== true) return { status: 'busy' };
 
-          const unchained = await deleteUnchained(
-            tx,
-            realm,
-            request.category,
-            before,
-            through,
-            limit
-          );
-          if (request.category === 'user' || unchained === limit) {
+          const { category } = request;
+          const bounds = { realmId: realm, category, before, through };
+          const unchained = await deleteExpired(tx, { ...bounds, limit });
+          if (category === 'user' || unchained.deleted === limit) {
             return {
               status: 'done',
-              deleted: unchained,
-              more: unchained === limit,
+              deleted: unchained.deleted,
+              more: unchained.deleted === limit,
               anchor: null,
               chainBreak: null,
             };
           }
-          const chain = await deleteChainStart(
-            tx,
-            realm,
-            before,
-            through,
-            limit - unchained,
-            now
-          );
+          const rest = { ...bounds, limit: limit - unchained.deleted };
+          const { checked, chainBreak } = await checkChainStart(tx, rest);
+          const last = checked.at(-1);
+          if (last === undefined) {
+            return {
+              status: 'done',
+              deleted: unchained.deleted,
+              more: false,
+              anchor: null,
+              chainBreak,
+            };
+          }
+          const chain = await deleteExpired(tx, rest, checked);
           return {
             status: 'done',
-            deleted: unchained + chain.deleted,
-            more: chain.full,
+            deleted: unchained.deleted + chain.deleted,
+            more: chain.deleted === rest.limit,
             anchor: chain.anchor,
-            chainBreak: chain.chainBreak,
+            // The database kept a row before the break: that one is the
+            // oldest left, and a later batch meets the break.
+            chainBreak: chain.anchor?.seq === BigInt(last) ? chainBreak : null,
           };
         },
         { isolationLevel: 'read committed' }

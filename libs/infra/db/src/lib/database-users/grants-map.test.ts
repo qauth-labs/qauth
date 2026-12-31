@@ -15,6 +15,7 @@ import {
   EVENTS_WRITER_GRANTS,
 } from '../events/grants';
 import {
+  EVENT_RETENTION_FUNCTIONS,
   EVENT_RETENTION_GRANTS,
   EVENT_RETENTION_REALM_COLUMNS,
 } from '../events/retention-grants';
@@ -427,6 +428,19 @@ describe('the grants map (#498)', () => {
     expect(FUNCTION_GRANTS['"events_oldest_unread_time"()']).toContain(
       'delivery'
     );
+  });
+
+  it('lets delivery delete events and move a chain anchor through the function of 0145 alone (#1866)', () => {
+    expect(privilegesOf('delivery', 'events')).toEqual(['SELECT']);
+    expect(privilegesOf('delivery', 'event_chain_anchors')).toEqual(['SELECT']);
+    for (const signature of EVENT_RETENTION_FUNCTIONS) {
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['delivery']);
+    }
+    for (const role of DATABASE_ROLES) {
+      expect(privilegesOf(role, 'events'), role).not.toContain('DELETE');
+      if (role !== 'delivery')
+        expect(privilegesOf(role, 'event_chain_anchors'), role).toEqual([]);
+    }
   });
 
   it("lets signer read whose client an upstream provider's assertions speak for, and no plugin config or secret (#1073)", () => {

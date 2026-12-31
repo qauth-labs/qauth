@@ -351,10 +351,10 @@ Each factory takes a `defaultDb: DbClient`. Methods below take an optional
   - `listDestinations()` and `findForDelivery(streamId)` serve the SSF delivery route: streams of active receivers in realms whose `ssf_transmitter_enabled` is on, with the event store subjects of their subjects. `deliveryStatus(streamId, now)` reads the pending deliveries and the latest failed attempt, leaving out a row an attempt is running on.
   - `enqueueForEvent(tx, { streamId, eventId, now })` writes the delivery of an event addressed to one stream (a verification event) in the transaction that wrote the event, for a stream of the event's realm only.
   - `pendingByKind()` and `deliveryLagSeconds(now)` feed the metrics; `listForEvent(eventId)` returns an event's deliveries.
-- **`createEventRetentionRepository(db)`**: The retention job's access to the event store (ADR-020 §3, #536). It needs the retention role's grants (`eventRetentionGrantStatements`), the only `DELETE` on `events`.
+- **`createEventRetentionRepository(db)`**: The retention job's access to the event store (ADR-020 §3, #536). It needs the retention role's grants (`eventRetentionGrantStatements`): reads, and `EXECUTE` on `events_delete_expired` (migration 0145, #1866). No role holds `DELETE` on `events`.
   - `realms(fallback)` lists every realm that has events with its retention from the realm row, or `fallback` for a realm whose row is gone.
   - `offeredThrough(realmId, served?)` is `minOffered` with the destinations a node knows to be enabled: for a route kind in `served.kinds`, a destination that is not listed (disabled) holds nothing back; a kind not listed counts in full.
-  - `deleteBatch({ realmId, category, before, through, limit, now })` deletes one batch of the realm's oldest rows of one category, older than `before` and at or before `through`, in a short transaction under the realm's retention lock (`busy` when another instance holds it). Admin rows go only from the start of the chain, never its head, and only while each verifies; the last one deleted becomes the realm's anchor in `event_chain_anchors`, in the same transaction, and a row that breaks the chain stays (`chainBreak`). Every deleting statement also moves the category's mark in `event_retention_marks` forward to the newest row it deleted, by a trigger on `events`, in the same transaction (#539).
+  - `deleteBatch({ realmId, category, before, through, limit })` deletes one batch of the realm's oldest rows of one category, older than `before` and at or before `through`, in a short transaction under the realm's retention lock (`busy` when another instance holds it). It checks the content of the admin rows and hands their `seq` to `events_delete_expired`, which applies the realm's own retention by the database's clock (admin rows never before 90 days, user rows never before 1), the order and links of the chain and the anchor itself, whatever its arguments say. Admin rows go only from the start of the chain, never its head, and only while each verifies; the last one deleted becomes the realm's anchor in `event_chain_anchors`, in the same transaction, and a row that breaks the chain stays (`chainBreak`). Every deleting statement also moves the category's mark in `event_retention_marks` forward to the newest row it deleted, by a trigger on `events`, in the same transaction (#539).
   - `oldestEventTimes()` returns the time of each category's oldest event, for the `qauth_events_oldest_age_seconds` gauge.
 - **`createAuthorizationCodesRepository(db)`**: Authorization code lifecycle
   - `create()`, `findByCode()`, `findByCodeIncludingUsed()` (spent and expired codes too, so a second redemption is recognised as a replay), `markUsed()`
@@ -516,7 +516,8 @@ reads through and the trigger that keeps each row's `xid` its transaction's.
 
 **No updates.** A trigger refuses every `UPDATE` on `events`, for every role
 whose statements fire it, the owner included, even one that matches no row.
-Only the retention job deletes (#536). A writing role is granted `INSERT` on
+Only the retention job deletes (#536), through `events_delete_expired`, which
+takes only rows whose retention has ended (#1866). A writing role is granted `INSERT` on
 `events` and `EXECUTE` on `events_admin_chain_head` and `events_own_row`, and no
 `SELECT` (#827): with it, a writer could read every realm's events, request IPs,
 user agents and admin diffs included. `eventsWriterGrantStatements(role)`

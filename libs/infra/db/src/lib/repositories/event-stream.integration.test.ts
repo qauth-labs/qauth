@@ -51,7 +51,9 @@ import {
 } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
-const NOW = 1_800_000_000_000;
+// Retention counts from the database's clock (#1866), so the times here are
+// counted from today, not from a fixed one.
+const NOW = Date.now();
 const ADMIN_ID = '0192f1c4-4444-7000-8000-000000000004';
 const POLICY: EventRetentionPolicy = {
   userEventRetentionDays: 90,
@@ -281,7 +283,6 @@ describe('the event stream read (#539, real Postgres)', () => {
           before: NOW - days * DAY_MS,
           through,
           limit: 1000,
-          now: NOW,
         });
         if (batch.status !== 'done') throw new Error('retention is busy');
         deleted += batch.deleted;
