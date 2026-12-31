@@ -159,6 +159,9 @@ more:
   where one lists a client with very many scopes or redirect URIs, or a resource
   with an `access_token_signing_alg`
   ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
+- to 0.4.2 too, a look at what calls the admin API through a proxy of your own,
+  where one does
+  ([The admin and developer APIs count before they read](#the-admin-and-developer-apis-count-before-they-read));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -5397,6 +5400,38 @@ in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
 the host does not change
 ([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
 There is no migration.
+
+### The admin and developer APIs count before they read
+
+From 0.4.2, two answers of these APIs change
+([#1867](https://github.com/qauth-labs/qauth/issues/1867)). There is no
+migration and no setting.
+
+**A list or an object with too many members gets one error.** The server counts
+the members before it reads them. Before, it read all of them first, so a request
+with thousands of wrong entries got one error for each. The status is the same,
+and `errors` names the list or the object, not its entries. Four objects of the
+admin API had no limit and have one now, above what any request needs:
+
+| Object                                                                         | At most    |
+| ------------------------------------------------------------------------------ | ---------- |
+| `params`, and `query`, when an approval is filed                               | 32 members |
+| `params` of `secrets.seal`                                                     | 32 members |
+| `secrets` of a plugin's configuration                                          | 64 members |
+| A key in `jwks`, of a client (in a realm-file import too) or a service account | 32 members |
+
+The other limits are the ones from before. The OpenAPI documents and the realm
+file's JSON Schema now also publish the ones on objects, as `maxProperties`.
+
+**An address that sends very many refused DPoP tokens to the admin API gets `429`
+for a while.** After 1,000 refused calls with a DPoP token in one minute, the admin
+listener refuses every call with a DPoP token from that address, a valid one too,
+until the minute is over. `Retry-After` says how long that is
+([Limits](/reference/admin-api/#limits)). The admin console's users share one
+address and stay far below this number. The address is the one that connects to
+the admin listener: where a proxy of your own stands in front of it, all callers
+behind the proxy share the count, so stop a caller that sends bad tokens at the
+proxy.
 
 ## Upgrading within 1.x
 

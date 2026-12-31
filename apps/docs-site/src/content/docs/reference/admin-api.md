@@ -3,7 +3,7 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
@@ -50,6 +50,34 @@ An admin operation carries the extensions of the
 [Admin permissions](/reference/admin-permissions/). A security operation also names its effects in
 `x-qauth-effects` ([Security operations](/reference/security-operations/)) and carries
 `x-qauth-two-admin: recommended`.
+
+## Limits
+
+The admin listener counts calls on its own, over one minute at a time, whatever the rate limit of
+the public listener is. Past a count it answers 429 `too_many_requests`, with `Retry-After` in
+seconds:
+
+| Count                                                    | Allowed a minute | Past it                                                                                  |
+| -------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| Refused calls of one address                             | 100              | A call with no DPoP token is refused before the token check. A valid token still passes. |
+| Refused calls of one address that presented a DPoP token | 1,000            | Every call with a DPoP token is refused before the token check, a valid one too.         |
+| Calls of one account, from any address                   | 100              | The account's calls are refused.                                                         |
+| Calls of one address to the OpenAPI document             | 100              | The document is refused.                                                                 |
+
+A refused call is one the token check answers 401: no token, a token that is not valid or has
+expired, or a DPoP proof that does not fit. A refused DPoP token counts in the first two. Past the
+first count alone it is still checked, and answered 429 instead of 401.
+
+The second count is there because each made-up DPoP token costs the server a full check. It is ten
+times as high as the first, so that the callers of one address do not hold each other back by
+accident: the admin console calls the API from one address for all its users, and their expired
+sessions stay far below it. The address is the one that connects to the listener. If you put a
+proxy in front of the listener, all callers behind it share their counts.
+
+**A list or an object in a request** has a limit too, which the documents publish as `maxItems` or
+`maxProperties`. The server counts the members before it reads one, so a list or an object that is
+too long gets one error, which names it and none of its members. A filed approval names at most 32
+members in `params` and 32 in `query`.
 
 ## Realms
 

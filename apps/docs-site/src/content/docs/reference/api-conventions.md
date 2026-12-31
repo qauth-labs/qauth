@@ -3,7 +3,7 @@ title: API conventions
 description: The rules every route of the admin, account and developer APIs follows — paths, names, errors, paging, concurrency, OpenAPI extensions and versioning.
 sidebar:
   order: 3
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 QAuth has three API families: admin, account and developer
@@ -203,16 +203,20 @@ A route's own `onRequest`, `preParsing` and `preValidation` hooks would run befo
 module: use a `preHandler` hook or the handler. A `preHandler` refuses by throwing, never by
 sending the reply; one that sends or hijacks it fails the call.
 
-The listener also has request ceilings of its own, 100 calls a minute each, whatever
-`RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW` say for the public listener, and answers 429
-`too_many_requests` beyond them. `RATE_LIMIT_ENABLED` only chooses where the counts live: in
-Redis, or in memory while it is off.
+The listener also has request ceilings of its own, 100 calls a minute each but the second one
+below, whatever `RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW` say for the public listener, and answers
+429 `too_many_requests` beyond them ([Limits](/reference/admin-api/#limits)). `RATE_LIMIT_ENABLED`
+only chooses where the counts live: in Redis, or in memory while it is off.
 
-- Per client address, the calls the token guard refuses. Past that count, a call from the address
+- Per client address, every call the token guard refuses. Past that count, a call from the address
   that presents no token is refused before the token guard, and one whose token the guard refuses
-  answers 429. A call that presents a token under the `DPoP` scheme always reaches the token guard,
-  so a valid token is never held back by the refusals of others from the same address; a token
-  under the `Bearer` scheme is no admin credential, and is refused before the guard there.
+  answers 429. A token under the `Bearer` scheme is no admin credential, so a call with one is
+  refused before the guard too. A call that presents a token under the `DPoP` scheme still reaches
+  the token guard, so a valid token is not held back by the refusals of others from the same
+  address.
+- Per client address, the calls the token guard refuses that present a token under the `DPoP`
+  scheme: 1,000 a minute. Past that count, a call with such a token is refused before the token
+  guard, a valid one included, since each one costs the guard a full check.
 - Per token subject, every call, right after the token guard.
 - Per client address, every call to the OpenAPI document, which needs no token, in a count of its
   own.
