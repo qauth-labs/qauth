@@ -306,12 +306,15 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
       path: SIGNER_PATH,
     });
     expect(denied.status).toBe(403);
-    expect(
+    // The answer can arrive before the log line does.
+    await until(
       logged(
         server,
         'Refused an internal request: INTERNAL_TLS_DENIED_CERTIFICATES lists'
-      )()
-    ).toBe(true);
+      ),
+      'the refusal of the denied certificate in the log',
+      server
+    );
 
     // No certificate: no HTTP answer at all.
     const target = { host: '127.0.0.1', port: server.internalPort };
