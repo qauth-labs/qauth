@@ -3,7 +3,7 @@ title: Portal guide
 description: The developer portal's session model, required environment variables, and every flow it implements, each traced to its route and server action.
 sidebar:
   order: 1
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-31'
 ---
 
 `apps/developer-portal` (Nx project `developer-portal`) is a TanStack Start + React 19
@@ -72,7 +72,7 @@ access token, and redirects to `/login` when it returns `null`
 ### The start-up check
 
 With sign-in set up, the portal checks the system client's row before it listens
-(`apps/developer-portal/src/node-entry.ts:87`; `checkClientRow` at
+(`apps/developer-portal/src/node-entry.ts:73`; `checkClientRow` at
 `apps/developer-portal/src/server/portal-auth.ts:485`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
@@ -95,15 +95,17 @@ The portal's server reads these (`apps/developer-portal/src/server/config.ts`, t
 settings in `apps/developer-portal/src/server/settings.ts`, `PORTAL_TRUST_PROXY` in
 `apps/developer-portal/src/server/trust-proxy.ts`):
 
-| Variable                 | Required | Default  | What it does                                                                                                                                                                                                                               |
-| ------------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AUTH_SERVER_URL`        | Yes      | —        | Base URL of the auth-server the portal's server functions call. Read at `apps/developer-portal/src/server/config.ts:30`.                                                                                                                   |
-| `PORTAL_ISSUER`          | Sign-in  | —        | The issuer of the realm the system client is in, exactly as its discovery document names it: `https`, or `http` on a loopback host.                                                                                                        |
-| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —        | The file holding the system client's private JWK, with its `alg`. The realm holds the public half.                                                                                                                                         |
-| `PORTAL_URL`             | Sign-in  | —        | The portal's public origin, with no path: the callback is `<origin>/auth/callback`, and a sign-out returns to `<origin>/login`.                                                                                                            |
-| `PORTAL_CLIENT_ID`       | No       | `system` | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`.                                                                                                                                                                     |
-| `PORTAL_TRUST_PROXY`     | No       | —        | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
-| `PORTAL_TWIN_URL`        | No       | —        | The origin of the portal of the other realm of a sandbox pair: the paired sandbox's on a live realm's portal, the live realm's on the sandbox's. The flow test console's Sandbox/Live switch links to it.                                  |
+| Variable                 | Required | Default    | What it does                                                                                                                                                                                                                               |
+| ------------------------ | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AUTH_SERVER_URL`        | Yes      | —          | Base URL of the auth-server the portal's server functions call. Read at `apps/developer-portal/src/server/config.ts:30`.                                                                                                                   |
+| `PORTAL_ISSUER`          | Sign-in  | —          | The issuer of the realm the system client is in, exactly as its discovery document names it: `https`, or `http` on a loopback host.                                                                                                        |
+| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —          | The file holding the system client's private JWK, with its `alg`. The realm holds the public half.                                                                                                                                         |
+| `PORTAL_URL`             | Sign-in  | —          | The portal's public origin, with no path: the callback is `<origin>/auth/callback`, and a sign-out returns to `<origin>/login`.                                                                                                            |
+| `PORTAL_CLIENT_ID`       | No       | `system`   | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`.                                                                                                                                                                     |
+| `PORTAL_TRUST_PROXY`     | No       | —          | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
+| `PORTAL_TWIN_URL`        | No       | —          | The origin of the portal of the other realm of a sandbox pair: the paired sandbox's on a live realm's portal, the live realm's on the sandbox's. The flow test console's Sandbox/Live switch links to it.                                  |
+| `SECURITY_HSTS_ENABLED`  | No       | `true`     | `false` sends no `Strict-Transport-Security` for the portal's host. The auth server's own setting, with the same checks ([Browser security](/operate/browser-security/#the-consoles-and-the-developer-portal)).                            |
+| `SECURITY_HSTS_MAX_AGE`  | No       | `31536000` | The `max-age` of that header, in seconds. A value that is not a whole number stops the server at startup.                                                                                                                                  |
 
 `AUTH_SERVER_URL` is enforced at startup: `apps/developer-portal/src/node-entry.ts` reads the
 configuration before the server listens, and a missing address stops it. Importing `config.ts` reads
@@ -111,7 +113,7 @@ nothing, since the bundler can pull that module into a client chunk through the 
 `process.env` is always empty.
 
 The three sign-in variables go together, all or none
-(`apps/developer-portal/src/server/settings.ts:195`). With none, the portal starts with sign-in
+(`apps/developer-portal/src/server/settings.ts:259`). With none, the portal starts with sign-in
 not set up: its sign-in page says so, and `/auth/login` answers `404`. Some but not all, or a key
 file that holds no private key or no `alg`, stops the server at startup. The migration runner
 provisions the system client the portal signs in as (`SYSTEM_CLIENT_REDIRECT_URI` with

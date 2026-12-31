@@ -143,6 +143,9 @@ more:
 - to 0.4.2, a look at your realm files, where a job runs
   `qauth realm diff --exit-code`
   ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, a look at the host names of the consoles and the developer portal,
+  where one of them also answers plain `http`
+  ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
 - to 0.4.2 too, a look at an image of your own and at your Compose override
   files, where one of them writes into a QAuth container
   ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
@@ -4889,6 +4892,48 @@ receiver that reads `initiating_entity` of these events: one that acts only on
 `user` misses an admin's change afterwards. The stored events do not change, and
 an event recorded before the upgrade and sent after it has the new value
 ([Common members](/reference/ssf-events/#common-members)).
+
+### The consoles and the portal tell browsers to use `https`
+
+From 0.4.2, the account console, the admin console and the developer portal send
+`Strict-Transport-Security: max-age=31536000`
+([#1855](https://github.com/qauth-labs/qauth/issues/1855)). Each sends it when
+its public URL (`ACCOUNT_CONSOLE_URL`, `ADMIN_CONSOLE_URL`, `PORTAL_URL`) is
+`https` and names no loopback host. The auth server's header never covered them,
+as each has a host of its own.
+
+**Browsers remember it.** After the upgrade, a browser that opened one of them
+over `https` does not open that host over plain `http` for a year, or for the
+time you set, counted from its last visit. That holds for every port of the
+host. While it holds, the browser also offers no way past a certificate that is
+not valid. Before you upgrade:
+
+- **Look for plain `http` on the same host name.** A program at
+  `http://admin.example.com:9090`, beside the admin console, stops opening in
+  those browsers. Give it `https` or another name.
+- **Start with a short time if you are not sure.** `SECURITY_HSTS_MAX_AGE=300`
+  is five minutes, and `SECURITY_HSTS_ENABLED=false` sends no header. The auth
+  server reads both settings too, and with the repository's `docker-compose.yml`
+  one `.env` sets them for all four. For one app alone, set them on its service
+  in an override file.
+- **Look at what you set already.** With that file, a value in `.env` now holds
+  for the three apps too, and one that is not valid stops them, with a message
+  that names the setting. A `docker-compose.yml` you copied does not pass the
+  settings on: add both names to the `environment` of the three services, or the
+  apps send the default whatever `.env` says.
+- **Look at your proxy.** When it adds the header for one of these hosts itself,
+  the answer now carries two, and a browser reads only the first. Remove one of
+  them: the proxy's, or the app's with `SECURITY_HSTS_ENABLED=false`.
+
+To take the rule back, set `SECURITY_HSTS_MAX_AGE=0` on the app and leave it
+there until people have come back: a browser forgets the rule at its next visit
+over `https`. `SECURITY_HSTS_ENABLED=false` is not enough for that. It sends no
+new rule, and a browser keeps the one it has until its time is over.
+
+The two consoles now send `X-Frame-Options: DENY` as well. Their
+Content-Security-Policy refused frames already.
+
+There is no migration.
 
 ### Errors and authorization redirects carry `no-store`
 
