@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /** The props every on/off control shares (`Checkbox`, `Switch`). */
 export interface ToggleProps {
-  /** The label, beside the control. */
+  /** The label, beside the control. The input lies over it: a link goes in the `description`. */
   children: ReactNode;
   /** The field's name in the submitted form. */
   name?: string;

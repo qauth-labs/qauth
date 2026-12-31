@@ -181,12 +181,21 @@ in the HTML, with no effect running. Validation is the server's: an invalid cont
 
 React Aria hides the real input of a checkbox or a switch, and the native `<select>` behind a
 select, with an inline `style` attribute. The proxy's policy refuses inline styles (`style-src`
-without `'unsafe-inline'`, ADR-019 Decision 5), so `src/styles/interactive.css` hides them with
-a stylesheet rule instead: Tailwind's `sr-only`, which keeps an input focusable and in the
-accessibility tree, never `display: none`. `styles.css` imports it. The checkbox and the switch
-draw their state from the real input (`has-[:checked]`, `:focus-visible`, `:disabled`,
-`aria-invalid`), never from a data attribute JavaScript sets, so they are right with JavaScript
-off.
+without `'unsafe-inline'`, ADR-019 Decision 5), so the attribute is lost from the server's HTML and
+stays only on what React renders in the browser. `src/styles/interactive.css`, which `styles.css`
+imports, has rules that hold in both:
+
+- **A checkbox and a switch**: the real input lies over its whole label at `opacity: 0`, and
+  React Aria's wrapper around it has no box (`display: contents`). A click on the label or on the
+  input itself lands on the input, so a browser test finds the control by its role, clicks it and
+  reads whether it is checked. It cannot click the label's words, which are under the input.
+- **A select**: the native `<select>` only holds the value for the form, so it is hidden with
+  Tailwind's `sr-only`.
+
+None of them is `display: none`, so the real input stays focusable and in the accessibility tree.
+The checkbox and the switch draw their state from the real input (`has-[:checked]`,
+`:focus-visible`, `:disabled`, `aria-invalid`), never from a data attribute JavaScript sets, so
+they are right with JavaScript off.
 
 ## Using it in an app
 
@@ -513,7 +522,8 @@ import { Checkbox, Switch } from '@qauth-labs/ui/interactive';
 ```
 
 Props: `children` (the label), `name`, `value`, `checked` / `defaultChecked`, `onChange(checked)`,
-`disabled`, `required`, `invalid`, `error`, `description`, `id`, `autoFocus`, `className`.
+`disabled`, `required`, `invalid`, `error`, `description`, `id`, `autoFocus`, `className`. The input
+lies over the label, so a link goes in the `description`, never in the label.
 
 ### Select
 
@@ -747,7 +757,8 @@ they find each control by its role and accessible name, and press and type as a 
 the browser once with `pnpm exec playwright install chromium-headless-shell`.
 `src/form-controls.ssr.test.tsx` renders every form control with `renderToString`, and
 `src/interactive/interactive-css.browser.test.tsx` drops React Aria's inline styles, as the policy does,
-and checks that `interactive.css` hides the inputs and keeps them focusable.
+and checks that `interactive.css` lays a checkbox's and a switch's input over its label, hides the
+native select and keeps the inputs focusable.
 
 ## License
 
