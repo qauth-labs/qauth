@@ -220,6 +220,17 @@ describe('the connected apps', () => {
     );
   });
 
+  it('marks a new app that publishes its details, which did not register itself (#1870)', async () => {
+    const app: ConnectedApp = { ...NOTES, newClient: true };
+    await renderPage({
+      apps: { items: [app], nextCursor: null },
+      later: false,
+    });
+    expect(entryOf(app).querySelector('[data-new-client]')?.textContent).toBe(
+      'This service first saw this app a short while ago.'
+    );
+  });
+
   it('shows no id of an app an admin registered with a domain of its own', async () => {
     await renderPage({
       apps: { items: [DASHBOARD], nextCursor: null },

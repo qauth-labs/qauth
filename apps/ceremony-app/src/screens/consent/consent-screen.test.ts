@@ -358,13 +358,14 @@ describe('the consent screen', () => {
     );
   });
 
-  it('shows the "Newly registered app" badge while the read says it applies', async () => {
+  it('shows the "New app" badge while the read says it applies, never saying that an app known by its URL registered itself', async () => {
     const fresh = await page(
       read({ client: { ...VERIFIED_CLIENT, newClient: true } })
     );
     expect(wordsOf(only(fresh, 'data-new-client'))).toBe(
-      'Newly registered app It registered itself recently. Check the address above before you allow it.'
+      'New app This service first saw it a short while ago. Check the address above before you allow it.'
     );
+    expect(fresh).not.toContain('registered itself');
     const old = await page(read());
     expect(elementsWith(old, 'data-new-client')).toEqual([]);
   });
