@@ -216,7 +216,7 @@ export function missingAccessTokenKeyProblem(
     : 'token_signing';
   return {
     pointer: '/accessTokenSigningAlg',
-    message: `the realm holds no active ${algorithm} ${purpose} key, which would sign this resource's access tokens: create one (keys:create --purpose=${purpose} --algorithm=${algorithm}) before a resource server asks for ${algorithm}`,
+    message: `the realm holds no active ${algorithm} ${purpose} key, which would sign this resource's access tokens: create one (keys:create --realm=<realm> --purpose=${purpose} --algorithm=${algorithm}) before a resource server asks for ${algorithm}`,
   };
 }
 

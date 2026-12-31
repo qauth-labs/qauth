@@ -127,7 +127,7 @@ export const SERVER_KEYS = defineKeys([
     owner: 'realms',
     default: 'master',
     since: '0.1.0',
-    docs: 'The name of the default realm, a single-realm setting with `JWT_ISSUER`: the server creates the realm at boot when it is missing, and in simple mode it is also the operator realm.',
+    docs: 'The name of the default realm, a single-realm setting with `JWT_ISSUER`: the server creates the realm at boot when it is missing, in simple mode it is also the operator realm, and the admin API refuses to delete it until both keys name another realm and the server is restarted.',
   },
   {
     name: 'DEFAULT_REALM_ENDPOINT_HOSTS',

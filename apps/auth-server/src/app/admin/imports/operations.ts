@@ -21,7 +21,6 @@ import { ADMIN_CLIENT_PERMISSION } from '../clients/fields';
 import {
   CLIENT_OPERATION_DEFINITIONS,
   CLIENT_OPERATION_IDS,
-  CLIENT_SETTINGS_REFUSED_MESSAGE,
 } from '../clients/operations';
 import {
   REALM_OPERATION_DEFINITIONS,
@@ -33,6 +32,7 @@ import {
   unwritableMemberProblems,
 } from './client-checks';
 import { PlanChangedError } from './errors';
+import { importLimitProblems } from './limit-checks';
 import type { ImportPlan } from './plan';
 import type { PromotionSourceBody } from './promotion';
 import { importedProviderProblems } from './provider-checks';
@@ -196,8 +196,9 @@ export async function refuseImportBeyondGranter(
  *
  * @throws PlanChangedError (409) when the plan's digest is not the request's
  * @throws UnprocessableContentError (422) when the file cannot be planned, a
- *   client it writes fails the client checks of the admin API, or a security
- *   plan cannot be shown to an approver in full
+ *   client, an identity provider or a resource it writes fails the checks of
+ *   its single operations, or a security plan cannot be shown to an approver
+ *   in full
  */
 async function loadApplyState(
   request: FastifyRequest,
@@ -222,18 +223,14 @@ async function loadApplyState(
     );
   }
   const body = input.body as ApplyBody;
-  const { file, state, plan, refusal } = await planOfRequest(
-    request,
-    caller.targetRealm,
-    body,
-    {
-      operationId: IMPORT_OPERATION_IDS.apply,
-      applying: true,
-      // Inside a handler, the
-      // read takes the handler's transaction (#887).
-      tx: request.adminPipeline?.transaction,
-    }
-  );
+  const planned = await planOfRequest(request, caller.targetRealm, body, {
+    operationId: IMPORT_OPERATION_IDS.apply,
+    applying: true,
+    // Inside a handler, the
+    // read takes the handler's transaction (#887).
+    tx: request.adminPipeline?.transaction,
+  });
+  const { file, state, plan, refusal } = planned;
   if (plan.digest !== body.planDigest) {
     throw new PlanChangedError(
       'the plan of the file differs from the one the request names (planDigest): plan the import again and review what changed'
@@ -243,8 +240,10 @@ async function loadApplyState(
   // clients.update make, and changes no member no admin operation writes:
   // the import grants nothing the single operations would not. A changed
   // client's row is read in the same transaction as the plan. An identity
-  // provider's addresses are checked as its own operations check them.
+  // provider's addresses are checked as its own operations check them. The
+  // limits the dry run holds the plan to come first (#1851).
   const refused = [
+    ...(await importLimitProblems(request, caller.targetRealm.id, planned)),
     ...unwritableMemberProblems(file, plan),
     ...(await importedClientProblems(
       request,
@@ -264,7 +263,7 @@ async function loadApplyState(
   ];
   if (refused.length > 0) {
     throw refusal(
-      new UnprocessableContentError(refused, CLIENT_SETTINGS_REFUSED_MESSAGE)
+      new UnprocessableContentError(refused, planned.refusedMessage)
     );
   }
   if (plan.class === 'security') {

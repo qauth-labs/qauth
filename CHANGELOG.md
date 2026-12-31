@@ -117,6 +117,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped working, and nobody saw the new ones. The sign-in now comes back to
   the page that shows the codes, and no other page makes them. The key of an
   authenticator app's set-up is kept to its page in the same way.
+- **Every answer of the auth server carries the security headers** ([#1854],
+  ADR-020 §3). The `404` of an unknown path, the `400` and `414` of a path the
+  router refuses, the `421` of a host that names no realm, the answer to a
+  request that cannot be read and the Swagger UI had no
+  `Content-Security-Policy`, `Strict-Transport-Security`,
+  `X-Content-Type-Options`, `X-Frame-Options` or `Referrer-Policy`, and nor did
+  the same answers of the admin listener. The Swagger UI under `/docs`, off in
+  production by default, now gets the relaxed policy meant for it, and a rate
+  limit per client address: `HEALTH_RATE_LIMIT_MAX` requests per
+  `HEALTH_RATE_LIMIT_WINDOW` seconds, counted in the process's memory. A proxy
+  that adds these headers to error answers itself now sends them twice, unless it
+  replaces them.
 - **Breaking: the realm drift check also counts what only the realm has**
   ([#1839], ADR-019 Decision 11). `qauth realm diff --exit-code` said that the
   file matches the realm, and exited 0, while the realm held a client that
@@ -179,6 +191,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser a `500` on every page that read it, until the person deleted the
   cookie. It is now treated like one with a wrong signature: the person is signed
   out, and the session cookie is cleared.
+- **The second of two deletions of a realm is refused** ([#1836], ADR-019
+  Decision 7). When two approved `realms.delete` calls of one realm ran at the
+  same time, each could wait for the other in the database, and one answered
+  `500`. Now one deletes the realm and the other answers `403`
+  `approval_required`. A deletion also waits for an approved operation of the
+  realm that is running, its sandbox's creation among them, where the two could
+  end the same way. A deletion or a sandbox's creation that waits longer than
+  `DB_LOCK_TIMEOUT` for another change of a realm answers `503` with
+  `Retry-After`, not `500`, and its approval can still be used.
+- **The realm the server creates at start is not deleted** ([#1836], ADR-019
+  Decision 1). `realms.delete` of the realm that `DEFAULT_REALM_NAME` names now
+  answers `409`, before an approval can be filed. Once the operator realm was
+  split from it, it could be deleted, and the next start created it again, empty
+  and with new keys, or did not start when another realm had taken its host. To
+  delete it, first point `DEFAULT_REALM_NAME` and `JWT_ISSUER` at another realm
+  and restart the server
+  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-default-realm-is-not-deleted)).
 - **An SSF event names the admin who acted on a person's account** ([#1842],
   ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
   authenticator app, or signs a person out with an act-chain token, the event a
@@ -223,6 +252,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#1840]), such as an issuer off the preset's origins, where it said
   `(root): custom`. The text of a plugin's own check stays out of the log, since
   it may hold a value.
+- **A realm-file import stores nothing that the single operations refuse**
+  ([#1851], ADR-019 Decision 11). An import through the admin API could create a
+  client with more than 50 scopes or redirect URIs, or with a space in a scope,
+  which no request can name. It could also register a resource server whose
+  access token algorithm the realm has no active key of: the token endpoint then
+  answered `server_error` for each of its tokens. The dry run and the apply now
+  answer `422` to both, a promotion from a sandbox included. They name every
+  problem at its place in the file, and for a missing key the command that makes
+  it. Only what the import writes is checked, so a client that is past a limit
+  already can still be renamed. `db:seed-oauth-clients` does not change.
+  **Upgrading:** correct such a file before you import it again. See the
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#a-realm-file-import-is-held-to-the-limits-of-the-single-operations).
 - **A person whose provider sends an unusual email address gets tokens that
   work** ([#1848], ADR-002). A sign-in through an upstream provider keeps the
   address as the provider sent it, for example with a letter outside ASCII before
@@ -10910,8 +10951,10 @@ It adds migrations 0068 and 0069.
 [#1513]: https://github.com/qauth-labs/qauth/issues/1513
 [#1846]: https://github.com/qauth-labs/qauth/issues/1846
 [#1842]: https://github.com/qauth-labs/qauth/issues/1842
+[#1851]: https://github.com/qauth-labs/qauth/issues/1851
 [#1845]: https://github.com/qauth-labs/qauth/issues/1845
 [#1847]: https://github.com/qauth-labs/qauth/issues/1847
+[#1854]: https://github.com/qauth-labs/qauth/issues/1854
 [#1543]: https://github.com/qauth-labs/qauth/issues/1543
 [#1838]: https://github.com/qauth-labs/qauth/issues/1838
 [#1853]: https://github.com/qauth-labs/qauth/issues/1853
@@ -11082,6 +11125,7 @@ It adds migrations 0068 and 0069.
 [#1338]: https://github.com/qauth-labs/qauth/issues/1338
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1402]: https://github.com/qauth-labs/qauth/issues/1402
+[#1836]: https://github.com/qauth-labs/qauth/issues/1836
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated

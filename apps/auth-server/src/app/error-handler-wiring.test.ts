@@ -706,6 +706,25 @@ describe('assembled app — realm resolution by host (#486)', () => {
     expect(res.headers['x-request-id']).toEqual(expect.stringMatching(/\S/));
   });
 
+  it('sets the security headers on a 421 (#1854)', async () => {
+    const res = await server.inject({
+      method: 'GET',
+      url: '/.well-known/openid-configuration',
+      headers: { host: 'unknown.example' },
+    });
+
+    expect(res.statusCode).toBe(421);
+    for (const name of [
+      'content-security-policy',
+      'strict-transport-security',
+      'x-content-type-options',
+      'x-frame-options',
+      'referrer-policy',
+    ]) {
+      expect(res.headers[name], name).toEqual(expect.stringMatching(/\S/));
+    }
+  });
+
   it('refuses a browser route on an unknown host with no cookie', async () => {
     const res = await server.inject({
       method: 'GET',
@@ -896,7 +915,7 @@ describe('assembled app — an oversized request array is one issue, not one per
  *
  * ## Why a source assertion, here and nowhere else
  *
- * Five of `app.ts`'s registrations are position-sensitive, and the thing that
+ * Six of `app.ts`'s registrations are position-sensitive, and the thing that
  * makes them dangerous is precisely that breaking them produces NO runtime
  * signal — no throw, no warning, no failed boot. The tests above cover the one
  * invariant that does have a runtime signal (an autoloaded route's error shape)
@@ -924,6 +943,10 @@ describe('assembled app — an oversized request array is one issue, not one per
  *    resolver a 421 would leave without its `X-Request-Id`. The test below
  *    that asserts the header on a 421 is the runtime guard.
  *
+ *  - **`securityHeadersPlugin` before `realmResolverPlugin` (#1854).** The
+ *    same, for the security headers of a 421, with a runtime guard of the same
+ *    kind.
+ *
  *  - **`errorHandler` before `cors`.** @fastify/cors registers a route of its
  *    own (`options('*')`), so a handler installed after it leaves that one
  *    route on Fastify's built-in envelope. Cors answers most preflights from an
@@ -947,6 +970,7 @@ describe('app.ts registration order — the invariants with no runtime signal (#
   /** The registration sites, in the order `app.ts` must perform them. */
   const REQUIRED_ORDER = [
     'fastify.register(requestIdPlugin)',
+    'fastify.register(securityHeadersPlugin)',
     'fastify.register(realmResolverPlugin,',
     'fastify.register(rateLimitPlugin)',
     'fastify.register(errorHandler)',
