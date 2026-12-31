@@ -83,7 +83,8 @@ const MAX_CONTINUES = 30;
 /**
  * Run a security operation through the step-up function: `start`, then, while
  * it answers `approval`, `continue` with the approval's id, telling
- * `onApproval` each time. Resolves with the function's last answer.
+ * `onApproval` each time. Resolves with the function's last answer, and
+ * rejects when one of its answers is not the function's.
  */
 export async function runSecurityOperation(
   operation: {
@@ -99,7 +100,15 @@ export async function runSecurityOperation(
     readonly onApproval?: (approval: ApprovalView) => void;
   }
 ): Promise<StepUpResult> {
-  const post = options.post ?? postStepUp;
+  const post: StepUpPost = async (body) => {
+    const result = (await (options.post ?? postStepUp)(
+      body
+    )) as StepUpResult | null;
+    // JSON that is not the function's, such as a gateway's error, is no answer to read.
+    if (typeof result?.kind !== 'string')
+      throw new TypeError('the step-up function gave no answer');
+    return result;
+  };
   const common = { csrf: options.csrf, returnTo: options.returnTo };
   let result = await post({ ...common, action: 'start', ...operation });
   for (
@@ -127,14 +136,26 @@ export type SecurityOperationState =
   | { readonly kind: 'finished'; readonly result: StepUpResult }
   /**
    * The console stopped answering before the operation's end (a failed request, or an answer that
-   * is not the function's, such as a proxy's error page): it may have run or not.
+   * is not the function's, such as a proxy's error page), or the admin API gave the console no
+   * answer it could read: it may have run or not.
    */
   | { readonly kind: 'lost' };
 
 /**
+ * Whether `answer` stands for one that never came: the console's server got none it could read from
+ * the admin API, or a gateway between them answered in its place. The step-up function gives both as
+ * a refusal, by a code of its own (`server/step-up.ts`, `server/handler.ts`), but nothing refused the
+ * operation: it may have run or not.
+ */
+const isNoAnswer = (answer: StepUpResult): boolean =>
+  answer.kind === 'refused' &&
+  answer.status >= 500 &&
+  ['admin_api_unavailable', 'bad_response', 'unknown'].includes(answer.code);
+
+/**
  * Run security operations from a page, and follow where the last one stands. `reset` forgets a
  * finished one, so the next starts from idle; it does nothing while one runs. `run` resolves with
- * the function's last answer, or `undefined` when the console stopped answering (`lost`): it never
+ * the function's last answer, or `undefined` when no answer says whether it ran (`lost`): it never
  * rejects, so the page is never left waiting on an operation that stopped.
  */
 export function useSecurityOperation(
@@ -175,6 +196,10 @@ export function useSecurityOperation(
             onApproval: (approval) => setState({ kind: 'waiting', approval }),
           }
         );
+        if (isNoAnswer(result)) {
+          setState({ kind: 'lost' });
+          return undefined;
+        }
         setState({ kind: 'finished', result });
         return result;
       } catch {

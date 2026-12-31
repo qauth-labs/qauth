@@ -64,8 +64,8 @@ export function RealmSettingRow({ path, ...props }: RealmSettingRowProps) {
 /**
  * Where the step-up dialog stands, from where the page's security operation
  * stands (`useSecurityOperation`). `null` once the operation ran: the dialog
- * closes, and the page shows the outcome. A console that stopped answering is a
- * failure, which says the operation may have run.
+ * closes, and the page shows the outcome. An operation that got no answer is a
+ * failure, which says that it may have run.
  */
 export function useStepUpState(
   state: SecurityOperationState
@@ -79,7 +79,11 @@ export function useStepUpState(
     case 'waiting':
       return { kind: 'waiting', approvalUrl: state.approval.approvalUrl };
     case 'lost':
-      return { kind: 'failed', message: t('admin.step-up.lost') };
+      return {
+        kind: 'failed',
+        message: t('admin.step-up.lost'),
+        mayHaveRun: true,
+      };
     case 'finished':
       break;
   }

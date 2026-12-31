@@ -840,6 +840,28 @@ it is. A deployment that accepts third-party agents or MCP clients should give
 each realm the `allowlist` trust policy and list in its trusted domains only
 hosts whose every document comes from the party the user expects.
 
+A CIMD client that is new to the realm gets the notice "New app", as a client
+that registered itself does, on the consent screen and in the account and admin
+consoles. It stays for `DYNAMIC_CLIENT_BADGE_DAYS` days (30 by default) after
+the realm first stored the client, at its first request or when the seed granted
+it scopes in `cimd_clients`. Reading the document again does not start the count
+again. A client that was
+[deleted because it obtained no token](#new-clients-of-one-domain) is new again
+when it comes back.
+
+The notice never makes the server ask again: a person who
+allowed the client is not asked again for the same request because of it, since
+the server verified the address the client comes from. A client that registered
+itself has no such address, so a stored consent does not skip the screen for it
+while it has the notice. `DYNAMIC_CLIENT_BADGE_DAYS=0` turns the notice off for
+both, and with it these repeated questions about a client that registered itself.
+
+The notice says how long the realm has known the address, not how old the name
+and the redirect URIs in the document are: whoever publishes the document can
+change them at any time, and a client that has been used for longer than these
+days gets no notice then. Against a hostile document, the `allowlist` trust
+policy is the control.
+
 #### Registering a protected resource's scopes
 
 An MCP server, or any resource server, whose clients are whoever its users bring cannot be granted to its clients one `client_id` at a time. Register its protected resource in the realm instead: its resource indicator (RFC 8707), the scopes it defines with the words the consent screen shows for each, and who may ask for them. Use the `resources` section of the seed manifest, and run `db:seed-oauth-clients` as for any other manifest:

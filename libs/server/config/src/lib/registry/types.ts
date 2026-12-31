@@ -79,6 +79,7 @@ export type KeyOwner =
   | 'storage'
   | 'realms'
   | 'tokens'
+  | 'authority-tree'
   | 'signing'
   | 'key-custody'
   | 'accounts'

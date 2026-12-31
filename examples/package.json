@@ -11,6 +11,7 @@
     "admin-ci:make-key": "tsx admin-ci/src/make-key.ts"
   },
   "dependencies": {
+    "@fastify/rate-limit": "catalog:",
     "@qauth-labs/admin": "workspace:*",
     "@qauth-labs/node": "workspace:*",
     "@qauth-labs/resource-guard": "workspace:*",

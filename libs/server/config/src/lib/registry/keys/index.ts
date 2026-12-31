@@ -2,6 +2,7 @@ import type { ConfigKey } from '../types';
 import { ACCOUNT_KEYS } from './accounts';
 import { ADMIN_LISTENER_KEYS } from './admin-api';
 import { AUTH_SERVER_KEYS } from './auth-server';
+import { AUTHORITY_TREE_KEYS } from './authority-tree';
 import { DEPLOYMENT_NODE_KEYS } from './deployment-nodes';
 import { DEVELOPER_PORTAL_KEYS } from './developer-portal';
 import { DPOP_KEYS } from './dpop';
@@ -44,6 +45,7 @@ export const SERVER_CONFIG_KEYS: readonly ConfigKey[] = [
   ...STORAGE_KEYS,
   ...TOKEN_KEYS,
   ...DPOP_KEYS,
+  ...AUTHORITY_TREE_KEYS,
   ...KEK_KEYS,
   ...KEY_ROTATION_KEYS,
   ...ACCOUNT_KEYS,

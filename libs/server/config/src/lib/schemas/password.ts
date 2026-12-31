@@ -13,6 +13,29 @@ function blankAsUnset(value: unknown): unknown {
   return typeof value === 'string' && value.trim() === '' ? undefined : value;
 }
 
+/** The memory cost of a password hash when `PASSWORD_MEMORY_COST` is unset, in KiB. */
+const DEFAULT_PASSWORD_MEMORY_COST = 65536;
+
+/** The passes of a password hash when `PASSWORD_TIME_COST` is unset. */
+const DEFAULT_PASSWORD_TIME_COST = 3;
+
+/**
+ * The least memory (KiB) and passes the OWASP Password Storage Cheat Sheet
+ * gives for Argon2id: five pairs of about the same strength, so a cost is
+ * enough once it reaches one of them in both numbers.
+ * https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id
+ */
+export const ARGON2ID_MINIMUM_COSTS: ReadonlyArray<{
+  readonly memoryCost: number;
+  readonly timeCost: number;
+}> = Object.freeze([
+  { memoryCost: 47104, timeCost: 1 },
+  { memoryCost: 19456, timeCost: 2 },
+  { memoryCost: 12288, timeCost: 3 },
+  { memoryCost: 9216, timeCost: 4 },
+  { memoryCost: 7168, timeCost: 5 },
+]);
+
 /**
  * Password configuration schema
  * Password validation and hashing settings
@@ -110,14 +133,24 @@ export const passwordEnvSchema = z.object({
   ),
 
   /**
-   * Argon2 memory cost in KB (default: 64MB)
+   * Argon2 memory cost in KB (default: 64MB). With `PASSWORD_TIME_COST` below
+   * every pair of {@link ARGON2ID_MINIMUM_COSTS}, the server boots with a
+   * warning ({@link passwordCostWarnings}).
    */
-  PASSWORD_MEMORY_COST: z.coerce.number().int().min(1).default(65536),
+  PASSWORD_MEMORY_COST: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(DEFAULT_PASSWORD_MEMORY_COST),
 
   /**
-   * Argon2 time cost / iterations
+   * Argon2 time cost / iterations, held to the same pairs
    */
-  PASSWORD_TIME_COST: z.coerce.number().int().min(1).default(3),
+  PASSWORD_TIME_COST: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(DEFAULT_PASSWORD_TIME_COST),
 
   /**
    * Argon2 parallelism / threads
@@ -170,6 +203,34 @@ export function passwordPolicyWarnings(
     {
       variable: 'PASSWORD_MIN_LENGTH',
       message: `PASSWORD_MIN_LENGTH is ${minLength}, below ${PASSWORD_SINGLE_FACTOR_MIN_LENGTH}: a new realm gets this minimum password length (password.minLength), which NIST SP 800-63B-4 allows only for a password used within multi-factor authentication, and a password can still be the only factor of a sign-in; this is a recorded deviation`,
+    },
+  ];
+}
+
+/**
+ * What the boot warns about in the cost of a password hash (#1864): a memory
+ * and a time cost that reach none of {@link ARGON2ID_MINIMUM_COSTS}. The
+ * server starts all the same, since a deployment may run with such a cost
+ * today. Takes the parsed environment, as {@link passwordPolicyWarnings} does.
+ */
+export function passwordCostWarnings(
+  env: Pick<PasswordEnv, 'PASSWORD_MEMORY_COST' | 'PASSWORD_TIME_COST'>
+): PasswordPolicyWarning[] {
+  const { PASSWORD_MEMORY_COST: memory, PASSWORD_TIME_COST: time } = env;
+  if (
+    ARGON2ID_MINIMUM_COSTS.some(
+      ({ memoryCost, timeCost }) => memory >= memoryCost && time >= timeCost
+    )
+  ) {
+    return [];
+  }
+  const pairs = ARGON2ID_MINIMUM_COSTS.map(
+    ({ memoryCost, timeCost }) => `${memoryCost} and ${timeCost}`
+  ).join(', ');
+  return [
+    {
+      variable: 'PASSWORD_MEMORY_COST',
+      message: `PASSWORD_MEMORY_COST is ${memory} and PASSWORD_TIME_COST is ${time}, below OWASP's minimum for Argon2id: the passwords are cheap to guess once somebody copies their hashes. Raise them to at least one of these pairs of memory (KiB) and passes: ${pairs}; or remove both keys to take the default, ${DEFAULT_PASSWORD_MEMORY_COST} and ${DEFAULT_PASSWORD_TIME_COST}`,
     },
   ];
 }

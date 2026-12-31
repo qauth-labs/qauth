@@ -200,7 +200,7 @@ function AskingPage() {
       note: 'What it does.',
       change: CHANGE,
     });
-    setAnswered(result === null ? 'left' : 'done');
+    setAnswered(result.kind);
   };
   return (
     <section aria-labelledby="page">

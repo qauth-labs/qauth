@@ -59,6 +59,8 @@
 > - **`@qauth-labs/resource-guard`** requires it once the issuer's JWKS publishes an SLH-DSA key, as it requires the ML-DSA signature once the JWKS publishes an ML-DSA key (#741). Its SET receiver follows the same rule. The SLH-DSA key comes with the new key set of #1195. So the window in which #1195 keeps guards accepting a realm's older tokens (ADR-005, the #1191 amendment) is the same window.
 > - **QAuth verifying another issuer's token** (§4) follows the same rule.
 >
+> **[2026-12-31, #1871: this list leaves out `@qauth-labs/node`, which verifies ID tokens and logout tokens. It checks their classical signature only: it does not check the detached signatures yet.]**
+>
 > The classical signature alone is never enough where the post-quantum signatures can be checked. Where the issuer signs with both post-quantum algorithms, the classical signature with only one of them is not enough either.
 >
 > **Delivery.** The ways of §2 to §4 carry the hash-based signature as follows:

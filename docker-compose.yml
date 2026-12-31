@@ -521,6 +521,10 @@ services:
       # DPoP-bound tokens (RFC 9449, #480). Off unless set.
       DPOP_ENABLED:
 
+      # The Authority Tree (ADR-014, #1660). Off unless set, and it needs
+      # DPOP_ENABLED=true.
+      AUTHORITY_TREE_ENABLED:
+
       # Shared Signals Framework transmitter (#410). Off unless set. A poll
       # stream's receiver holds a request open for up to 20 seconds (#1659): a
       # proxy in front of this server must let one stay idle longer than that.

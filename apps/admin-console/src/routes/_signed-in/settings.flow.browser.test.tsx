@@ -379,7 +379,7 @@ describe('admin.realm-settings, on the page', () => {
         ends: 'saved',
       },
       {
-        what: 'a security change not run, left, then run',
+        what: 'a security change not run, left, unanswered, then run',
         given: { screen: 'retention', saveClass: 'security' },
         events: [
           'OPEN_PAGE',
@@ -393,6 +393,8 @@ describe('admin.realm-settings, on the page', () => {
           'DONE',
           'SAVE',
           'FAIL.notRun',
+          'SAVE',
+          'FAIL.unanswered',
           'SAVE',
           'DONE',
         ],

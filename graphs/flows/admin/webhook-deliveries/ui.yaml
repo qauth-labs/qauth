@@ -231,7 +231,7 @@ nodes:
     tone: info
     text: { key: Deliveries.refused }
     in: [historyRefused]
-    source: apps/admin-console/src/components/administration.tsx:197
+    source: apps/admin-console/src/components/administration.tsx:212
   failedAlert:
     type: alert
     component: Alert
@@ -239,7 +239,7 @@ nodes:
     tone: danger
     text: { key: Deliveries.failed }
     in: [historyFailed]
-    source: apps/admin-console/src/components/administration.tsx:201
+    source: apps/admin-console/src/components/administration.tsx:216
   historyHeading:
     type: text
     component: Heading
@@ -412,13 +412,13 @@ nodes:
     role: heading
     text: { key: Deliveries.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   reviewNote:
     type: text
     component: Text
     text: { key: Deliveries.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:84
   changesTable:
     type: list
     component: List
@@ -466,7 +466,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
 rules:
   - id: a-failure-says-why

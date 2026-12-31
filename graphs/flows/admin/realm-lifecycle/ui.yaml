@@ -707,7 +707,7 @@ nodes:
         params: { realm: realm },
       }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:180
   # What the change does.
   reviewNote:
     type: text
@@ -777,7 +777,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:179
+    source: apps/admin-console/src/components/administration.tsx:193
 
   # The deletion's outcome, on the realm list: a success alert that takes the focus.
   deletedNotice:

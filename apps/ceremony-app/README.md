@@ -367,8 +367,9 @@ Decision 6, ADR-020 §3):
   Then where the answer goes: the redirect host, "this device" with a warning for a loopback
   redirect, or a native app's scheme; nothing for the device grant ([#661]), which sends no code.
   The name the client declared comes only after that, marked as given by the app, and the
-  "Newly registered app" badge while the read says it applies. No logo: none is loaded from a URL
-  a client supplied.
+  "New app" badge while the read says it applies, in one text for an app that registered itself and
+  for one known by its URL, which did not ([#1870]). No logo: none is loaded from a URL a client
+  supplied.
 - **When Allow works**: `src/enhance/consent.js` keeps it `aria-disabled`, and ignores its press, until the page has been visible,
   with the focus, for a second, and again each time the page loses either. Deny never waits, and
   without JavaScript both work at once.
@@ -694,3 +695,4 @@ which a tag rule cannot tell from the static one.
 [#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1504]: https://github.com/qauth-labs/qauth/issues/1504
 [#1506]: https://github.com/qauth-labs/qauth/issues/1506
+[#1870]: https://github.com/qauth-labs/qauth/issues/1870

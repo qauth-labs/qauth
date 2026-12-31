@@ -34,7 +34,7 @@ export const expectReviewFocused = () =>
 /**
  * Leaves the review by Back to editing, and holds the page to where the focus goes: the button that
  * opened the review, or, where the page has it no more or keeps it disabled, the message that says why
- * or a heading.
+ * or a heading. A page that took the button away may give the focus to an alert of its own.
  */
 async function leaveReview(back: Locator): Promise<void> {
   await userEvent.click(back);
@@ -46,7 +46,8 @@ async function leaveReview(back: Locator): Promise<void> {
         return document.activeElement === button
           ? 'given back'
           : `${document.activeElement?.outerHTML} in place of ${button.outerHTML}`;
-      return focused(`[data-out-of-date], ${HEADING}`)
+      const own = button == null ? ', [role="alert"]' : '';
+      return focused(`[data-out-of-date], ${HEADING}${own}`)
         ? 'given back'
         : document.activeElement?.outerHTML;
     })

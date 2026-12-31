@@ -36,7 +36,6 @@ import {
   type RealmSecretReader,
   secretSeedKeys,
   secretSeedsFromEnv,
-  seedKeysSetIn,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
 import {
@@ -49,6 +48,8 @@ import { webhooksPlugin } from '@qauth-labs/fastify-plugin-webhooks';
 import {
   AUTH_SERVER_KEYS,
   configurationDigest,
+  databasePasswordWarnings,
+  passwordCostWarnings,
   passwordPolicyWarnings,
   resolveStatusListTrustAnchorPems,
   resolveVerifierCertificateChainPems,
@@ -71,6 +72,7 @@ import {
   type AuthMethodPluginTestSupport,
   loadDeploymentAuthMethodPlugins,
 } from './helpers/auth-method-plugins';
+import { logAuthorityTreeProblems } from './helpers/authority-tree-boot-warning';
 import { createServerBreachedPasswords } from './helpers/breached-passwords';
 import { databasePoolSettings } from './helpers/database-pool';
 import {
@@ -109,10 +111,7 @@ import { logPkceWaivingClients } from './helpers/pkce-waiver-warning';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
-import {
-  POLICIES_READ_FROM_REALM_ROW,
-  POLICIES_WITHOUT_EFFECT,
-} from './helpers/realm-policy-readers';
+import { seedKeysInEnvironment } from './helpers/realm-policy-readers';
 import {
   realmMailSource,
   realmSecretCipher,
@@ -261,11 +260,7 @@ export function defaultRealmBootSettings(): DefaultRealmBootSettings {
     // environment: a value the env schema filled in was not set. A realm
     // that already has its policies ignores each, and the step says so, and
     // whether the server still applies the key until its area reads the row.
-    seedKeysSet: seedKeysSetIn(process.env).map((seedKey) => ({
-      ...seedKey,
-      readFromRealmRow: POLICIES_READ_FROM_REALM_ROW.has(seedKey.path),
-      withoutEffect: POLICIES_WITHOUT_EFFECT.has(seedKey.path),
-    })),
+    seedKeysSet: seedKeysInEnvironment(process.env),
     // What each set key seeds, compared with the stored value of a policy
     // the server reads from the row (#529): a stricter or another value is
     // logged, so a key changed in the environment does not go unseen.
@@ -872,6 +867,15 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   for (const warning of passwordPolicyWarnings(env)) {
     fastify.log.warn({ variable: warning.variable }, warning.message);
   }
+  // Two weak settings a running deployment may have (#1864), logged and never
+  // refused: a password hash cheaper than OWASP's minimum, and in production a
+  // database password that QAuth's example files published.
+  for (const warning of [
+    ...passwordCostWarnings(env),
+    ...databasePasswordWarnings(env),
+  ]) {
+    fastify.log.warn({ variable: warning.variable }, warning.message);
+  }
   // A SIGNING_ALGORITHM_MODE of before #1195 (ed25519, ed25519+ml-dsa-65),
   // or a hybrid mode without the hash-based set: accepted, and logged.
   for (const warning of signingModeWarnings(env)) {
@@ -1095,6 +1099,16 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         log: fastify.log,
       });
     });
+    // And, while the Authority Tree is off, how many clients turning it on
+    // would stop (ADR-014, #1660).
+    if (!env.AUTHORITY_TREE_ENABLED) {
+      fastify.addHook('onReady', async () => {
+        await logAuthorityTreeProblems({
+          clients: fastify.repositories.oauthClients,
+          log: fastify.log,
+        });
+      });
+    }
   }
 
   // The `kid` denylist (ADR-019 Decision 9, #551), before the signer: an

@@ -1,0 +1,322 @@
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+
+import {
+  allowConsentStep,
+  type CookieJar,
+  decodeJwtClaims,
+  E2E_REALM_NAME,
+  leadsToCeremonyPage,
+  pkcePair,
+  registerPasswordAccount,
+  signInWithPassword,
+} from './e2e-harness';
+import {
+  type Answer,
+  type Placeholder,
+  recordedAnswer,
+  recordingFile,
+} from './recorded-answers';
+
+/**
+ * TEST SUPPORT — the requests whose answers `AUTHORITY_TREE_ENABLED` must not
+ * change while it is off (ADR-014 "Decision", #1660), made as clients make
+ * them: a person signs in and allows, and each client redeems, refreshes,
+ * exchanges and introspects.
+ *
+ * Two clients, one of each kind. The agent is an agent type (`max_agent_mode`
+ * set) that also holds what the tree will refuse an agent type, a client secret
+ * and `client_credentials` among it: with the switch off, all of it must work
+ * as it does today. The ordinary client is one the tree never concerns.
+ */
+
+/** The deployment settings the cases need besides the harness's. */
+export const AUTHORITY_TREE_CASE_ENVIRONMENT: Readonly<Record<string, string>> =
+  Object.freeze({
+    ID_JAG_ENABLED: 'true',
+    AUTHORIZE_RATE_LIMIT: '10000',
+    TOKEN_RATE_LIMIT: '10000',
+  });
+
+/** The two clients, as the case names begin. */
+export const ORDINARY = 'ordinary client';
+export const AGENT = 'agent client';
+
+interface CaseClient {
+  readonly id: string;
+  readonly secret: string;
+  readonly redirectUri: string;
+  readonly scopes: readonly string[];
+}
+
+const APP_CLIENT: CaseClient = {
+  id: 'recorded-app',
+  secret: 'recorded-app-secret-of-sufficient-length',
+  redirectUri: 'https://app.example.com/callback',
+  scopes: ['openid', 'email', 'read:notes'],
+};
+const AGENT_CLIENT: CaseClient = {
+  id: 'recorded-agent',
+  secret: 'recorded-agent-secret-of-sufficient-length',
+  redirectUri: 'https://agent.example.com/callback',
+  scopes: ['openid', 'email', 'read:notes', 'agent:readonly'],
+};
+
+const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+const ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
+const ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
+const FOREIGN_ISSUER = 'https://as.partner.example.com';
+const FOREIGN_RESOURCE = 'https://mcp.partner.example.com/';
+
+/** The email of the person in every case. */
+const EMAIL = 'recorded@example.test';
+
+/** An answered case: what came back, and how it is recorded. */
+export interface AnsweredCase {
+  readonly answer: Answer;
+  readonly placeholders: readonly Placeholder[];
+  readonly text: string;
+}
+
+/** The fixture's own words, at its top. */
+const FIXTURE_PREAMBLE = [
+  'What the auth server answers while AUTHORITY_TREE_ENABLED is off (ADR-014 "Decision", #1660).',
+  '',
+  'Only a pull request that means to change what the server answers today may touch this file. One',
+  'that builds a part of the Authority Tree leaves it as it is: while the switch is off, the tree',
+  'changes nothing.',
+  '',
+  'authority-tree-off.integration.test.ts compares every build with it, as text: a member added,',
+  'gone or in another place fails. <...> stands for a value that differs on every run. To record',
+  'the file anew, delete it and run that suite on your machine.',
+];
+
+/** The fixture that holds `texts`. */
+export function authorityTreeFixture(
+  texts: ReadonlyMap<string, string>
+): string {
+  return recordingFile(FIXTURE_PREAMBLE, texts);
+}
+
+/** The clients, in the default realm, and the person's consent to each. */
+async function createClients(app: FastifyInstance, userId: string) {
+  const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+  if (realm === undefined) throw new Error('the default realm is missing');
+  for (const client of [APP_CLIENT, AGENT_CLIENT]) {
+    const isAgent = client === AGENT_CLIENT;
+    const created = await app.repositories.oauthClients.create({
+      realmId: realm.id,
+      clientId: client.id,
+      clientSecretHash: await app.passwordHasher.hashPassword(client.secret),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: isAgent ? 'Recorded agent' : 'Recorded app',
+      redirectUris: [client.redirectUri],
+      scopes: [...client.scopes],
+      // The ordinary client lists the exchange too, so that not being an
+      // agent is the one reason it is refused.
+      grantTypes: [
+        'authorization_code',
+        'refresh_token',
+        'client_credentials',
+        TOKEN_EXCHANGE,
+      ],
+      ...(isAgent
+        ? {
+            isAgent: true,
+            maxAgentMode: 'readonly' as const,
+            idJagTargets: [FOREIGN_ISSUER, FOREIGN_RESOURCE],
+          }
+        : {}),
+      enabled: true,
+      requirePkce: true,
+      provisionedByOperator: true,
+    });
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      created.id,
+      [...client.scopes]
+    );
+  }
+}
+
+/** Post `form` as `client`, with its secret. */
+async function post(
+  app: FastifyInstance,
+  url: string,
+  client: CaseClient,
+  form: Readonly<Record<string, string>>
+): Promise<Answer> {
+  const response: LightMyRequestResponse = await app.inject({
+    method: 'POST',
+    url,
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    payload: new URLSearchParams({
+      ...form,
+      client_id: client.id,
+      client_secret: client.secret,
+    }).toString(),
+  });
+  return { status: response.statusCode, body: response.body };
+}
+
+/** The answer to the code `client` gets for the person signed in in `jar`. */
+async function redeemCode(
+  app: FastifyInstance,
+  client: CaseClient,
+  jar: CookieJar
+): Promise<Answer> {
+  const pkce = pkcePair();
+  const cookie = jar.header() ?? '';
+  const authorized = await app.inject({
+    method: 'GET',
+    url: `/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: client.id,
+      redirect_uri: client.redirectUri,
+      scope: client.scopes.join(' '),
+      code_challenge: pkce.challenge,
+      code_challenge_method: 'S256',
+      state: 'recorded-state',
+      nonce: 'recorded-nonce',
+    }).toString()}`,
+    headers: { cookie },
+  });
+  // An agent always gets the consent screen (ADR-015 Decision 11).
+  const location = leadsToCeremonyPage(authorized)
+    ? await allowConsentStep(app, cookie, authorized)
+    : String(authorized.headers['location']);
+  const code = new URL(location).searchParams.get('code');
+  if (code === null) throw new Error(`no code for ${client.id}: ${location}`);
+  return post(app, '/oauth/token', client, {
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: client.redirectUri,
+    code_verifier: pkce.verifier,
+  });
+}
+
+/** The member `name` of a successful token answer. */
+function memberOf(answer: Answer, name: string): string {
+  const value = (JSON.parse(answer.body) as Record<string, unknown>)[name];
+  if (answer.status !== 200 || typeof value !== 'string') {
+    throw new Error(`no ${name} in ${answer.status}: ${answer.body}`);
+  }
+  return value;
+}
+
+/**
+ * Make every case's request at `app`, whose database holds neither client, and
+ * answer them by name, the ordinary client's first.
+ */
+export async function answerAuthorityTreeCases(
+  app: FastifyInstance
+): Promise<Map<string, AnsweredCase>> {
+  const userId = await registerPasswordAccount(app, EMAIL);
+  await createClients(app, userId);
+  const jar = await signInWithPassword(app, EMAIL);
+
+  const answered = new Map<string, AnsweredCase>();
+  const record = (
+    name: string,
+    answer: Answer,
+    more: readonly Placeholder[] = []
+  ): Answer => {
+    const placeholders = [[`"${userId}"`, '"<user id>"'] as const, ...more];
+    answered.set(name, {
+      answer,
+      placeholders,
+      text: recordedAnswer(answer, placeholders),
+    });
+    return answer;
+  };
+  /** The grants both clients hold, and the introspection of each token by its own client. */
+  const commonCases = async (name: string, client: CaseClient) => {
+    const token = (form: Readonly<Record<string, string>>) =>
+      post(app, '/oauth/token', client, form);
+    const introspected = async (
+      what: string,
+      of: Answer,
+      more: readonly Placeholder[] = []
+    ) => {
+      record(
+        `${name}: introspection of the ${what} access token`,
+        await post(app, '/oauth/introspect', client, {
+          token: memberOf(of, 'access_token'),
+        }),
+        more
+      );
+    };
+    const code = record(
+      `${name}: authorization_code with openid`,
+      await redeemCode(app, client, jar)
+    );
+    await introspected('authorization_code', code);
+    const refreshed = record(
+      `${name}: refresh_token`,
+      await token({
+        grant_type: 'refresh_token',
+        refresh_token: memberOf(code, 'refresh_token'),
+      })
+    );
+    await introspected('refresh_token', refreshed);
+    const own = record(
+      `${name}: client_credentials`,
+      await token({ grant_type: 'client_credentials', scope: 'read:notes' })
+    );
+    await introspected('client_credentials', own);
+
+    const subject = memberOf(refreshed, 'access_token');
+    const exchange = (form: Readonly<Record<string, string>>) =>
+      token({
+        grant_type: TOKEN_EXCHANGE,
+        subject_token: subject,
+        subject_token_type: ACCESS_TOKEN,
+        ...form,
+      });
+    return { subject, exchange, introspected };
+  };
+
+  const ordinary = await commonCases(ORDINARY, APP_CLIENT);
+  record(
+    `${ORDINARY}: token exchange refused, not an agent`,
+    await ordinary.exchange({})
+  );
+
+  const agent = await commonCases(AGENT, AGENT_CLIENT);
+  // A delegated token ends with its subject token, some seconds sooner than
+  // the lifetime of a new one.
+  const untilSubjectEnds: readonly Placeholder[] = [
+    [
+      `"exp":${String(decodeJwtClaims(agent.subject)['exp'])}`,
+      '"exp":<exp of the subject token>',
+    ],
+    [
+      /"expires_in":(?:900|8[4-9][0-9])(?=[,}])/g,
+      '"expires_in":<seconds until the subject token ends>',
+    ],
+  ];
+  const delegated = record(
+    `${AGENT}: token exchange, delegated access token`,
+    await agent.exchange({ scope: 'read:notes agent:readonly' }),
+    untilSubjectEnds
+  );
+  await agent.introspected('delegated', delegated, untilSubjectEnds);
+  record(
+    `${AGENT}: token exchange minting an ID-JAG`,
+    await agent.exchange({
+      requested_token_type: ID_JAG,
+      audience: FOREIGN_ISSUER,
+      resource: FOREIGN_RESOURCE,
+      scope: 'read:notes',
+    })
+  );
+  record(
+    `${AGENT}: token exchange refused, a wider scope`,
+    await agent.exchange({ scope: 'read:notes write:notes' })
+  );
+  record(
+    `${AGENT}: token exchange refused, an audience outside the subject token`,
+    await agent.exchange({ audience: 'https://other.example.com/' })
+  );
+  return answered;
+}

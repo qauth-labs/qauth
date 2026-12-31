@@ -270,13 +270,13 @@ states:
     description: >-
       The page runs one operation at a time through useSecurityOperation, which posts to the step-up function with
       the page's check value and its own path, where a fresh sign-in comes back to.
-    source: apps/admin-console/src/components/step-up.tsx:88
+    source: apps/admin-console/src/components/step-up.tsx:89
     on:
       START:
         target: checkingPost
         effect: [askStart]
         say: 'the page posts { action: start, operation, request, reason } to POST /actions/step-up'
-        source: apps/admin-console/src/components/step-up.tsx:104
+        source: apps/admin-console/src/components/step-up.tsx:113
       CONTINUE:
         target: checkingPost
         effect: [askContinue]
@@ -511,7 +511,7 @@ states:
         target: checkingPost
         effect: [askContinue]
         say: 'the page posts { action: continue, approvalId } with the approval it was told of'
-        source: apps/admin-console/src/components/step-up.tsx:111
+        source: apps/admin-console/src/components/step-up.tsx:120
 
   # A continue.
 
