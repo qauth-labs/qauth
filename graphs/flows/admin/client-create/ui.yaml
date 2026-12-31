@@ -30,6 +30,11 @@ samples:
   reason: denied
   errorCode: bad_request
 
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
+  createUnread: [wizardError, failedAlert]
+
 nodes:
   page:
     type: page
@@ -388,13 +393,13 @@ nodes:
     role: heading
     text: { key: ClientCreate.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
     text: { key: ClientCreate.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:72
   changesTable:
     type: list
     component: List
@@ -421,6 +426,7 @@ nodes:
     name: { key: ClientCreate.backToEditing }
     text: { key: ClientCreate.backToEditing }
     emits: CANCEL
+    whenGone: [createButton, reviewChange]
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -440,7 +446,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:179
 
   # The new client's secret, once.
   revealDialog:

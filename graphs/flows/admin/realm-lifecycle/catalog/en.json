@@ -17,7 +17,7 @@
   "Realm.disabledNotice": "This realm is disabled: its hosts answer no request, and none of its own admins can sign in to the admin console.",
   "Realm.moved": "The realm changed since this page loaded, so it was not deleted. Load the page again to see it as it is now.",
   "Realm.reload": "Load the page again",
-  "Realm.notDeleted": "The realm was not deleted. A live realm is not deleted while its sandbox exists, and the last realm beside the operator realm is never deleted.",
+  "Realm.notDeleted": "The realm was not deleted. A live realm is not deleted while its sandbox exists, the last realm beside the operator realm is never deleted, and the default realm is not deleted while the server is set up to create it at start (DEFAULT_REALM_NAME).",
   "Realm.openConsole": "Open its overview to manage it",
   "Realm.details": "Details",
   "Realm.issuerHostName": "{issuerHost}",

@@ -1257,6 +1257,25 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // find its reason in the log.
   await fastify.register(requestIdPlugin);
 
+  // Security headers (#113, #1854): every answer, the server-rendered pages
+  // and the errors included, carries the CSP, HSTS, frame-options and related
+  // hardening headers.
+  //
+  // @fastify/helmet sets them in an `onRequest` hook: when a request arrives,
+  // not when its answer is sent. An `onRequest` hook that answers ends the
+  // chain, so this position IS load-bearing: behind the realm resolver below,
+  // its 421 would leave without them. It is not for the routes' sake. An
+  // `onRequest` hook of this scope reaches the routes of its children
+  // wherever it is registered, unlike the rate limiter's `onRoute` (#365).
+  //
+  // `main.ts` registers the plugin on the root server too, for the answers the
+  // root gives itself: the 404 of an unknown path, the refusals of the router
+  // and the Swagger UI. This scope then inherits the root's hooks and the
+  // plugin adds none here, so an answer gets each header once. It stays
+  // registered here so that the app never serves without the headers, on
+  // whatever server it is registered.
+  await fastify.register(securityHeadersPlugin);
+
   // Realm resolution by host (ADR-019 Decision 1, #486). Every request but a
   // `none` route's finds its realm through the host it names, or gets 421.
   // This position IS load-bearing, for the rate limiter's reason below: the
@@ -1478,22 +1497,6 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // count in the process's memory instead (#500).
   await fastify.register(rateLimitPlugin);
 
-  // Security headers (issue #113): every response — including the
-  // server-rendered pages and error responses — carries the CSP,
-  // HSTS, frame-options and related hardening headers.
-  //
-  // Unlike the rate limiter above, this position is NOT load-bearing (#365) —
-  // but for a different reason than the symmetry suggests, and the distinction
-  // is the whole point. The plugin installs an `onSend` hook, and `addHook`
-  // for that class of hook recurses into already-created child scopes
-  // (`this[kChildren].forEach(child => _addHook.call(child, name, fn))` in
-  // Fastify's `_addHook`), so it does reach routes that loaded earlier.
-  // `onRoute` is explicitly routed past that recursion — which is exactly why
-  // the rate limiter above IS position-sensitive and this is not. Do not
-  // generalise "hooks are retroactive" from this comment; it holds per hook
-  // type, not per plugin.
-  await fastify.register(securityHeadersPlugin);
-
   // Observability (T3): the metrics registry (#123/#126). Its position is not
   // load-bearing either (#365): it only `decorate()`s the instance — its sole
   // consumer, GET /internal/metrics on the internal listener (#500),
@@ -1510,14 +1513,17 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // The Shared Signals Framework transmitter (ADR-018 §3, #410). Off by
   // default: `fastify.ssf` is null, no SSF route registers below, and the
   // delivery role gets no SSF route, so no SSF delivery row is ever written.
-  // On, it builds the push route over the stream repository and the egress
-  // client; the routes, the metadata and the deliveries then serve each realm
+  // On, it builds the delivery route over the stream repository and the egress
+  // client, and holds the polls that wait (#1659); the routes, the metadata and the deliveries then serve each realm
   // whose own switch is on.
   //
   // A process registers it when its roles serve the SSF routes (`api`) or
   // deliver (`delivery`, #495); `ssf` is the transmitter, or null.
   if (plugins.has('ssf')) {
-    await fastify.register(ssfPlugin, { enabled: env.SSF_TRANSMITTER_ENABLED });
+    await fastify.register(ssfPlugin, {
+      enabled: env.SSF_TRANSMITTER_ENABLED,
+      pollMaxWaiting: env.SSF_POLL_MAX_WAITING,
+    });
   }
   const ssf = plugins.has('ssf') ? fastify.ssf : null;
   // OpenID Connect Back-Channel Logout 1.0 (#624): a session revocation

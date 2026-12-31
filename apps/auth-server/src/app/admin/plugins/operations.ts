@@ -1,3 +1,4 @@
+import type { DescribedAuthMethodPlugin } from '@qauth-labs/fastify-plugin-federation';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 
@@ -15,6 +16,7 @@ import {
   pluginEnableLines,
   pluginUpdateLines,
 } from './approval-lines';
+import { requireNamedMembers } from './state';
 
 /**
  * THE PLUGIN OPERATIONS OF THE ADMIN API (ADR-019 Decisions 7 and 12, issue
@@ -41,7 +43,9 @@ import {
  * A configure and an enable read the realm's state of the plugin
  * (`loadState`): the approver is shown each member they change with the value
  * it replaces, or all the enable turns on, whole (`./approval-lines.ts`), and
- * the request names the state's `ETag` in `If-Match`.
+ * the request names the state's `ETag` in `If-Match`. A configure with a
+ * member the plugin's schema does not name is refused there already (#1840),
+ * since an approval keeps every value it shows.
  *
  * No operation uploads, replaces or edits plugin code: the code is what the
  * operator installed with the deployment, and the operations set only data
@@ -66,11 +70,13 @@ function pluginOf(request: Pick<RenderInput, 'params'>): string {
 /**
  * The realm's state of the plugin the request's path names, checked for the
  * lines its approver would be shown (`./approval-lines.ts`): a request that
- * cannot be shown whole is 422 and is never filed.
+ * cannot be shown whole is 422 and is never filed. `check` refuses a request
+ * by its body before that.
  */
 function loadPluginState(
   operationId: string,
-  linesOf: (state: PluginApprovalState, body: unknown) => PluginChangeLines
+  linesOf: (state: PluginApprovalState, body: unknown) => PluginChangeLines,
+  check?: (plugin: DescribedAuthMethodPlugin, body: unknown) => void
 ) {
   return async (
     request: FastifyRequest,
@@ -86,6 +92,7 @@ function loadPluginState(
     const name = pluginOf(input);
     const plugin = request.server.authMethodPluginDescriptions.find(name);
     if (plugin === undefined) throw new NotFoundError('Plugin', name);
+    check?.(plugin, input.body);
     const state = pluginApprovalState(
       plugin,
       await request.server.repositories.realmAuthMethodPlugins.find(
@@ -103,6 +110,20 @@ function loadPluginState(
     }
     return state;
   };
+}
+
+/**
+ * Refuse a configure with a member the plugin's schema does not name (#1840)
+ * before its approval keeps and shows the value: it may be a secret under a
+ * mistyped name.
+ */
+function requireNamedConfig(
+  plugin: DescribedAuthMethodPlugin,
+  body: unknown
+): void {
+  const { config } = (body ?? {}) as { config?: unknown };
+  if (typeof config !== 'object' || config === null) return;
+  requireNamedMembers(plugin, config as Readonly<Record<string, unknown>>);
 }
 
 /** The version of the state, which is also the plugin's `ETag`. */
@@ -174,7 +195,8 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
         "Replace an AuthMethod plugin's configuration in a realm, set or clear its secret members, checked against the plugin's config schema, and record the installed package and type it is written for; it never changes plugin code.",
       loadState: loadPluginState(
         PLUGIN_OPERATION_IDS.update,
-        pluginUpdateLines
+        pluginUpdateLines,
+        requireNamedConfig
       ),
       stateVersion: pluginStateVersion,
       render: renderFrom(

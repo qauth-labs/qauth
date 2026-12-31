@@ -3,6 +3,7 @@ import { describe, expect, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import type { UsersView } from '../../server/users';
+import { pressOn } from '../../testing/review-focus';
 import {
   button,
   heading,
@@ -59,8 +60,8 @@ describe('an invitation', () => {
     },
     events: {
       ...REVIEW_EVENTS,
-      INVITE: () => userEvent.click(button('Invite a user')),
-      REVIEW: () => userEvent.click(button('Review the change')),
+      INVITE: () => pressOn(button('Invite a user')),
+      REVIEW: () => pressOn(button('Review the change')),
       TYPE: () =>
         userEvent.fill(
           textbox('Contact address (optional)'),
@@ -68,7 +69,7 @@ describe('an invitation', () => {
         ),
       CANCEL: async () => {
         const form = button('Cancel').query() !== null;
-        await userEvent.click(button(form ? 'Cancel' : 'Back to editing'));
+        await pressOn(button(form ? 'Cancel' : 'Back to editing'));
       },
     },
     states: {

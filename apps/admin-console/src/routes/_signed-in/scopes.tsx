@@ -2,7 +2,7 @@ import { Button, Card, Heading, KeyValueList, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -106,11 +106,6 @@ function ScopesScreen({
     data.kind === 'shown' ? data.clients : null
   );
   const [editing, setEditing] = useState<Editing | null>(null);
-  // The review takes the focus when it opens.
-  const reviewRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (editing?.kind === 'review') reviewRef.current?.focus();
-  }, [editing?.kind]);
 
   const done = useCallback(
     (result: DoneResult) => {
@@ -153,19 +148,15 @@ function ScopesScreen({
         <ChangeOutcome>{t('admin.scopes.done.deleted')}</ChangeOutcome>
       ) : null}
       {editing?.kind === 'review' ? (
-        <div ref={reviewRef} tabIndex={-1} className="outline-none">
-          <ChangeReview
-            heading={t('admin.scopes.create.review')}
-            change={editing.change}
-            csrf={view.csrf}
-            onCancel={() =>
-              setEditing({ kind: 'create', draft: editing.draft })
-            }
-            onDone={done}
-          >
-            <Text>{t('admin.scopes.create.effect')}</Text>
-          </ChangeReview>
-        </div>
+        <ChangeReview
+          heading={t('admin.scopes.create.review')}
+          change={editing.change}
+          csrf={view.csrf}
+          onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
+          onDone={done}
+        >
+          <Text>{t('admin.scopes.create.effect')}</Text>
+        </ChangeReview>
       ) : null}
       {editing?.kind === 'create' ? (
         <ScopeForm

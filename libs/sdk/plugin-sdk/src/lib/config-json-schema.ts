@@ -17,7 +17,9 @@ import { isDeepStrictEqual } from 'node:util';
  * `.superRefine()`), a transform and an option JSON Schema has no word for
  * (the `protocol` of `z.url()`) are not in the document. The process that
  * runs the plugin still parses the config with the plugin's schema at every
- * use, and refuses what fails it there.
+ * use, and refuses what fails it there. In one thing the admin side asks for
+ * more ({@link unknownConfigMembers}): a member the schema does not name,
+ * which a plain Zod object ignores, would be stored and shown.
  *
  * @experimental
  */
@@ -424,6 +426,175 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
     if (!(error instanceof UnfinishedCheck)) throw error;
     return ['(root): too_big'];
   }
+}
+
+/** The keywords that say what an object or a list holds. */
+const CONTENT_KEYWORDS = [
+  'properties',
+  'additionalProperties',
+  'items',
+  'prefixItems',
+] as const;
+
+/** Whether a schema says what an object or a list it takes holds. */
+const saysWhatItHolds = (node: SchemaNode): boolean =>
+  CONTENT_KEYWORDS.some((keyword) => keyword in node);
+
+/** Whether a schema constrains nothing, as `z.unknown()` does: it takes any value on purpose. */
+const takesAnything = (node: SchemaNode): boolean =>
+  Object.keys(node).every(
+    (keyword) =>
+      ANNOTATIONS.has(keyword) || keyword === '$schema' || /^x-/.test(keyword)
+  );
+
+/** Whether the `type` of a schema, if it has one, takes `value`. */
+function takesType({ type }: SchemaNode, value: unknown): boolean {
+  if (type === undefined) return true;
+  const types = (Array.isArray(type) ? type : [type]) as string[];
+  return types.some((name) => TYPES[name]?.(value));
+}
+
+/**
+ * Each object of `config` that holds a member `schema` names nowhere in the
+ * object where it stands (#1840), as `<path>: unrecognized_keys`, the issue
+ * of a strict object. A plain Zod object ignores such a member and leaves no
+ * word of it in its JSON Schema, so {@link configJsonSchemaIssues} takes it.
+ *
+ * - An object the schema leaves open takes any member: a record, a loose
+ *   object, one with a catchall, and a `z.unknown()`.
+ * - In a union, a member is named by any branch the object can be. A branch
+ *   whose constants differ, such as another `method`, is none of them.
+ *
+ * It reads the names alone, not whether the config passes: the answer is the
+ * same for a config whose secret members were taken out, so it can run before
+ * anything is opened or kept. The issues hold no value and no name the
+ * request made up: the object is named and not the member, and a name the
+ * schema does not give, such as a record's, is written `*`.
+ *
+ * @param schema a schema without {@link configJsonSchemaProblems}
+ * @experimental
+ */
+export function unknownConfigMembers(
+  schema: SchemaNode,
+  config: unknown
+): string[] {
+  let visits = 0;
+  const issues = new Set<string>();
+
+  /**
+   * The parts of `node` that hold for `value`: through its references, its
+   * `allOf` and its unions; none of a schema for a value of another type.
+   */
+  const partsFor = (
+    node: unknown,
+    value: object,
+    depth: number
+  ): SchemaNode[] => {
+    if (depth > MAX_DEPTH || (visits += 1) > MAX_VISITS)
+      throw new UnfinishedCheck();
+    if (!isNode(node)) return node === true ? [{}] : [];
+    if (!takesType(node, value)) return [];
+    const inner = [
+      ...('$ref' in node ? [resolveRef(schema, node['$ref'])] : []),
+      ...((node['allOf'] ?? []) as unknown[]),
+      ...(['anyOf', 'oneOf'] as const).flatMap((keyword) => {
+        const branches = node[keyword];
+        if (!Array.isArray(branches)) return [];
+        const possible = branches.filter((branch) =>
+          canBe(schema, branch, value)
+        );
+        // None: the check of the config itself says what is wrong.
+        return possible.length > 0 ? possible : [true];
+      }),
+    ];
+    return [
+      ...(inner.length === 0 || saysWhatItHolds(node) ? [node] : []),
+      ...inner.flatMap((part) => partsFor(part, value, depth + 1)),
+    ];
+  };
+
+  const walk = (
+    nodes: ReadonlySet<unknown>,
+    value: unknown,
+    path: readonly string[],
+    depth: number
+  ): void => {
+    if (typeof value !== 'object' || value === null) return;
+    const all = new Set(
+      [...nodes].flatMap((node) => partsFor(node, value, depth))
+    );
+    const parts = [...all].filter(saysWhatItHolds);
+    // A part that only constrains, such as a `required`, opens nothing.
+    if (parts.length === 0 || [...all].some(takesAnything)) return;
+    if (Array.isArray(value)) {
+      value.forEach((item: unknown, index) => {
+        const taking = parts.map((part) => {
+          const prefix = (part['prefixItems'] ?? []) as unknown[];
+          return index < prefix.length
+            ? prefix[index]
+            : (part['items'] ?? true);
+        });
+        walk(new Set(taking), item, [...path, String(index)], depth + 1);
+      });
+      return;
+    }
+    for (const [name, item] of Object.entries(value)) {
+      const named = parts.flatMap(({ properties }) =>
+        isNode(properties) && Object.hasOwn(properties, name)
+          ? [properties[name]]
+          : []
+      );
+      const rest = parts.flatMap(({ properties, additionalProperties }) =>
+        (isNode(properties) && Object.hasOwn(properties, name)) ||
+        additionalProperties === undefined ||
+        additionalProperties === false
+          ? []
+          : [additionalProperties]
+      );
+      if (named.length + rest.length === 0) {
+        issues.add(`${path.join('.') || '(root)'}: unrecognized_keys`);
+      } else {
+        const at = named.length > 0 ? name : '*';
+        walk(new Set([...named, ...rest]), item, [...path, at], depth + 1);
+      }
+    }
+  };
+
+  try {
+    walk(new Set([schema]), config, [], 0);
+    return [...issues];
+  } catch (error) {
+    if (!(error instanceof UnfinishedCheck)) throw error;
+    return ['(root): too_big'];
+  }
+}
+
+/**
+ * Whether `value`, an object or a list, can be of the union branch `branch`
+ * by its type and the constants of its members alone: `false` only for a
+ * branch that never takes it.
+ */
+function canBe(root: SchemaNode, branch: unknown, value: object): boolean {
+  let node = branch;
+  for (let hops = 0; isNode(node) && '$ref' in node; hops += 1) {
+    if (hops > MAX_DEPTH) return true;
+    node = resolveRef(root, node['$ref']);
+  }
+  if (!isNode(node)) return node === true;
+  if (!takesType(node, value)) return false;
+  const { properties, required } = node;
+  if (!isNode(properties) || !isNode(value)) return true;
+  return Object.entries(properties).every(([name, part]) => {
+    const allowed = !isNode(part)
+      ? undefined
+      : 'const' in part
+        ? [part['const']]
+        : part['enum'];
+    if (!Array.isArray(allowed)) return true;
+    return Object.hasOwn(value, name)
+      ? allowed.some((item) => isDeepStrictEqual(value[name], item))
+      : !Array.isArray(required) || !required.includes(name);
+  });
 }
 
 /**

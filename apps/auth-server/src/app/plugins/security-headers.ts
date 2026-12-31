@@ -9,6 +9,18 @@ import fp from 'fastify-plugin';
 
 import { env } from '../../config/env';
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    /**
+     * The security headers of an answer no hook runs for (#1854): a refusal of
+     * the router, and what is written to the socket for a request that cannot
+     * be read (`helpers/request-bounds.ts`). Set by
+     * {@link securityHeadersPlugin}, so a server without the plugin has none.
+     */
+    securityHeadersOutsideHooks?: Readonly<Record<string, string>>;
+  }
+}
+
 /**
  * Security headers & browser hardening (issue #113).
  *
@@ -35,13 +47,30 @@ import { env } from '../../config/env';
  * neutralised for styles too: when a nonce is present, browsers ignore an
  * accompanying `'unsafe-inline'` style fallback, so only the nonced styles run.
  *
+ * ## Which answers carry them (#1854)
+ *
+ * `@fastify/helmet` sets the headers in an `onRequest` hook, so when a request
+ * arrives, not when its answer is sent. Two things follow. A hook of a child
+ * scope does not run for what the root answers itself, such as the 404 of an
+ * unknown path; and an `onRequest` hook that answers ends the chain, so one
+ * that runs earlier answers without them. The plugin therefore belongs on the
+ * root of each listener, ahead of every hook that may answer: `main.ts` and
+ * `createAdminServer` register it there. A scope below it inherits the hooks,
+ * and registering the plugin there again adds nothing, so an answer gets each
+ * header once and its page the nonce its policy names.
+ *
+ * No hook runs at all for a refusal of the router or for a request that cannot
+ * be read. Those answers take their headers from
+ * `securityHeadersOutsideHooks`.
+ *
  * ## Swagger UI exception
  *
  * Swagger UI at `/docs` bundles its own inline scripts and styles and cannot
- * use our nonce, so the strict CSP would break it. The `/docs` prefix is
- * excluded from the global CSP and served a relaxed policy instead. The
- * exception is scoped to that prefix only; every other route keeps the strict
- * policy.
+ * use our nonce, so the strict CSP would break it. The routes under `/docs`
+ * are served a relaxed policy instead. The exception is scoped to those routes
+ * only: every other route keeps the strict policy, and so does the 404 of a
+ * path under `/docs` that no route serves, such as `/docs` itself where the
+ * Swagger UI is off.
  *
  * ## Environment-aware posture (ADR-008, kept compatible)
  *
@@ -50,8 +79,31 @@ import { env } from '../../config/env';
  * gate); production MUST keep it on.
  */
 
-/** Prefix served by Swagger UI; excluded from the strict CSP. */
-const SWAGGER_PREFIX = '/docs';
+/** Where the Swagger UI is served; its routes are excluded from the strict CSP. */
+export const SWAGGER_PREFIX = '/docs';
+
+/**
+ * The strict policy, by directive. The answer to a request also names its
+ * nonces, which `enableCSPNonces` appends to `script-src` and `style-src`.
+ */
+const STRICT_CSP_DIRECTIVES = {
+  'default-src': ["'self'"],
+  'base-uri': ["'self'"],
+  // Inline <script> is allowed ONLY when carrying the per-request nonce
+  // enableCSPNonces appends. One page emits one (the wallet sign-in
+  // poller, #239); an injected <script> cannot guess the nonce, so it is
+  // still refused outright — defence-in-depth behind html.ts escaping.
+  'script-src': ["'self'"],
+  // Inline <style> is allowed ONLY when carrying the per-request nonce
+  // (appended by enableCSPNonces).
+  'style-src': ["'self'"],
+  'img-src': ["'self'", 'data:'],
+  'font-src': ["'self'", 'data:'],
+  'connect-src': ["'self'"],
+  'form-action': ["'self'"],
+  'object-src': ["'none'"],
+  'frame-ancestors': ["'none'"],
+};
 
 /** Relaxed CSP for Swagger UI, which needs its own inline scripts/styles. */
 const SWAGGER_CSP =
@@ -65,19 +117,62 @@ const SWAGGER_CSP =
   "object-src 'none'; " +
   "frame-ancestors 'self'";
 
+/**
+ * Whether a route of the Swagger UI answers the request. It reads the URL the
+ * route was registered with, never the request's own path, so no spelling of a
+ * path gets another route the relaxed policy. A request no route serves has no
+ * such URL.
+ */
 function isSwaggerRequest(request: FastifyRequest): boolean {
-  // url includes the query string; compare against the path prefix only.
-  const [path = ''] = request.url.split('?', 1);
-  return path === SWAGGER_PREFIX || path.startsWith(`${SWAGGER_PREFIX}/`);
+  const { url } = request.routeOptions;
+  return (
+    url !== undefined &&
+    (url === SWAGGER_PREFIX || url.startsWith(`${SWAGGER_PREFIX}/`))
+  );
+}
+
+/**
+ * The headers `@fastify/helmet` sets on an answer, written out for the answers
+ * its hooks do not run for. The policy names no nonce: these answers are
+ * problem documents, with no page to stamp one on. `security-headers.test.ts`
+ * holds the list to what the plugin sets on a route's answer, so a header that
+ * changes there and not here fails it.
+ */
+function headersOutsideHooks(): Readonly<Record<string, string>> {
+  return Object.freeze({
+    'Content-Security-Policy': Object.entries(STRICT_CSP_DIRECTIVES)
+      .map(([directive, sources]) => `${directive} ${sources.join(' ')}`)
+      .join(';'),
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Origin-Agent-Cluster': '?1',
+    'Referrer-Policy': 'no-referrer',
+    ...(env.SECURITY_HSTS_ENABLED
+      ? {
+          'Strict-Transport-Security': `max-age=${env.SECURITY_HSTS_MAX_AGE}; includeSubDomains; preload`,
+        }
+      : {}),
+    'X-Content-Type-Options': 'nosniff',
+    'X-DNS-Prefetch-Control': 'off',
+    'X-Download-Options': 'noopen',
+    'X-Frame-Options': 'DENY',
+    'X-Permitted-Cross-Domain-Policies': 'none',
+    'X-XSS-Protection': '0',
+  });
 }
 
 /**
  * Register security headers. Wrapped with `fastify-plugin` so the `cspNonce`
- * reply decorator and the global helmet hooks apply to every route registered
- * by the parent app, not just this plugin's encapsulated context.
+ * reply decorator and the global helmet hooks apply to the instance it is
+ * registered on and every scope below it, not just this plugin's encapsulated
+ * context. Where the instance or one above it has them already, it adds
+ * nothing.
  */
 export const securityHeadersPlugin = fp<FastifyPluginOptions>(
   async (fastify: FastifyInstance) => {
+    if (fastify.hasPlugin('@fastify/helmet')) return;
+    fastify.decorate('securityHeadersOutsideHooks', headersOutsideHooks());
+
     await fastify.register(helmet, {
       global: true,
       // Generates a fresh per-request nonce on `reply.cspNonce.{script,style}`
@@ -85,24 +180,7 @@ export const securityHeadersPlugin = fp<FastifyPluginOptions>(
       enableCSPNonces: true,
       contentSecurityPolicy: {
         useDefaults: false,
-        directives: {
-          'default-src': ["'self'"],
-          'base-uri': ["'self'"],
-          // Inline <script> is allowed ONLY when carrying the per-request nonce
-          // enableCSPNonces appends. One page emits one (the wallet sign-in
-          // poller, #239); an injected <script> cannot guess the nonce, so it is
-          // still refused outright — defence-in-depth behind html.ts escaping.
-          'script-src': ["'self'"],
-          // Inline <style> is allowed ONLY when carrying the per-request nonce
-          // (appended by enableCSPNonces).
-          'style-src': ["'self'"],
-          'img-src': ["'self'", 'data:'],
-          'font-src': ["'self'", 'data:'],
-          'connect-src': ["'self'"],
-          'form-action': ["'self'"],
-          'object-src': ["'none'"],
-          'frame-ancestors': ["'none'"],
-        },
+        directives: STRICT_CSP_DIRECTIVES,
       },
       // HSTS: one-year max-age, subdomains, preload (issue #113). Gated so local
       // plain-HTTP dev does not pin the host to HTTPS. Browsers ignore HSTS over
@@ -125,8 +203,8 @@ export const securityHeadersPlugin = fp<FastifyPluginOptions>(
     });
 
     // Swagger UI exception: replace the strict CSP with the relaxed policy on
-    // the /docs prefix only. Runs after helmet's own onSend has set the strict
-    // header, so we overwrite rather than append.
+    // the Swagger UI's routes only. Helmet set the strict one when the request
+    // arrived; the header this sets as the answer is sent takes its place.
     fastify.addHook(
       'onSend',
       async (

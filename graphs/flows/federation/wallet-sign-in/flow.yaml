@@ -115,7 +115,9 @@ context:
     initial: any
     say:
       linked: 'the credential is linked to an active account under the identifier the person gave'
-      none: 'no account holds it: the person never linked it, or named another account'
+      none: >-
+        no account holds it under that identifier: the person never linked it, or named another account, or an address
+        their account has left (#1853)
       disabled: 'the account it is linked to is disabled'
   furtherStep:
     values: [none, owed]

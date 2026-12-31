@@ -112,7 +112,8 @@ export interface WalletLinkContext {
    * fills"*. Taking it from the account rather than from the user's typing is
    * what makes a later wallet login resolve back to THIS account: the two rows
    * agree on the identifier by construction rather than by the user retyping it
-   * identically.
+   * identically. A later change of the account's address moves the wallet row
+   * with the password row (migration 0144).
    */
   readonly accountIdentifier: string;
   /** The account store, for the strategy-scoped conflict check only. */

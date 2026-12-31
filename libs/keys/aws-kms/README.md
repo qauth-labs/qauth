@@ -171,7 +171,7 @@ RUN NX_DAEMON=false NX_NO_CLOUD=true \
     pnpm nx run keys-aws-kms:bundle --skip-nx-cache --exclude-task-dependencies
 
 # runner stage, after `COPY --from=builder ... /app/dist/apps/auth-server/ ./`
-COPY --from=builder --chown=nodejs:nodejs /app/dist/libs/keys/aws-kms/ ./node_modules/@qauth-labs/keys-aws-kms/
+COPY --from=builder /app/dist/libs/keys/aws-kms/ ./node_modules/@qauth-labs/keys-aws-kms/
 ```
 
 Then set `KEK_PROVIDER=aws-kms` and `KEK_AWS_KMS_KEY_ID`. Without the package,

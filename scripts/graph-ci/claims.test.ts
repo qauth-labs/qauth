@@ -306,6 +306,24 @@ describe('claims.mjs', () => {
     ).toBe(2);
   });
 
+  it('fails on a command or a job that is pending and was not in the base', () => {
+    const debts = 'graphs/commands-and-jobs.yaml';
+    write(debts, "jobs:\n  sweep: { pending: 'it owes a graph' }\n");
+    // A file the base lacks starts with the debts it has.
+    expect(claims('--base', 'HEAD').status).toBe(0);
+    commit('a base with a debt');
+
+    write(
+      debts,
+      "jobs:\n  sweep: { noGraph: 'one write' }\n  rotate: { pending: 'it owes one too' }\n"
+    );
+    const { status, output } = claims('--base', 'HEAD');
+
+    expect(status, output).toBe(2);
+    expect(output).toContain('“jobs: rotate” is pending');
+    expect(output).not.toContain('sweep');
+  });
+
   it('compares with origin/main by hand, and says when it is not there', () => {
     edit(CODE, 'line5()', 'changed()');
     expect(claims().status).toBe(1);

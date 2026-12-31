@@ -25,6 +25,7 @@ import {
   seedAuditEntry,
   seedClassification,
   seedFailureAuditEntry,
+  seedPlan,
   seedPlanFile,
   type SeedResult,
   type SeedRun,
@@ -288,6 +289,17 @@ describe('seedPlanFile', () => {
     expect(
       planImport(STATE, planned).changes.map((change) => change.path)
     ).toEqual(['tokens.accessTokenLifespanSeconds']);
+  });
+});
+
+describe('seedPlan', () => {
+  it('names no client it skips as one only the realm has (#1839)', () => {
+    const file = parseRealmFile({ realm: 'master', clients: [KEPT] });
+    const selection = selectSeedClients(STATE, file.clients ?? [], 'create');
+    expect(selection.skipped).toEqual(['kept']);
+    const plan = seedPlan(STATE, file, selection);
+    expect(plan.changes).toEqual([]);
+    expect(plan.onlyInRealm).toEqual([]);
   });
 });
 
@@ -575,6 +587,43 @@ async function seedRows(raw: unknown) {
   );
   return { file, selection, created, applied };
 }
+
+describe('a seed manifest past the limits of the admin API (#1851)', () => {
+  it('is accepted as before: only an import through the admin API is held to them', async () => {
+    const scopes = Array.from({ length: 51 }, (_, index) => `files:${index}`);
+    const redirectUris = Array.from(
+      { length: 51 },
+      (_, index) => `https://app.example.com/${index}`
+    );
+    const resource = {
+      resource: 'https://notes.example.com',
+      scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' } }],
+      clients: 'any_client',
+      access_token_signing_alg: 'ML-DSA-65',
+    };
+    const { file, selection, created } = await seedRows({
+      realm: 'master',
+      clients: [
+        {
+          client_id: 'app',
+          name: 'App',
+          grant_types: ['authorization_code'],
+          redirect_uris: redirectUris,
+          scopes: [...scopes, 'read files'],
+        },
+      ],
+      resources: [resource],
+    });
+    expect(selection.refused).toEqual([]);
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ clientId: 'app' });
+    expect(created[0]?.['scopes']).toHaveLength(52);
+    expect(created[0]?.['scopes']).toContain('read files');
+    expect(created[0]?.['redirectUris']).toHaveLength(51);
+    // The run's own step writes the resources, and reads no key.
+    expect(file.resources).toMatchObject([resource]);
+  });
+});
 
 describe('every pre-change seed manifest fixture produces the same rows (golden)', () => {
   it('covers every fixture the repository holds', () => {

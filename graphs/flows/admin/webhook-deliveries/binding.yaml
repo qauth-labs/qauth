@@ -54,6 +54,7 @@ states:
     url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001'
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   tabPage: { role: main }
   historyBody: { text: '/^Every event QAuth sent here or is about to send\./' } # a link follows it in the same paragraph
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message

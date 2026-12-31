@@ -2,7 +2,7 @@ import { DATABASE_PLUGIN_NAME } from '@qauth-labs/fastify-plugin-db';
 import { ssfEventsSupported, SsfRequestError } from '@qauth-labs/server-ssf';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
 import { ssfPlugin, type SsfPluginOptions } from './fastify-plugin-ssf';
 
@@ -12,7 +12,11 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-async function build(options: SsfPluginOptions): Promise<FastifyInstance> {
+const STREAM = '0192a000-0000-7000-8000-0000000000aa';
+
+async function build(
+  options: Pick<SsfPluginOptions, 'enabled' | 'egress'>
+): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   apps.push(app);
   await app.register(
@@ -24,12 +28,13 @@ async function build(options: SsfPluginOptions): Promise<FastifyInstance> {
             findForDelivery: vi.fn(async () => undefined),
             hasSubject: vi.fn(async () => false),
           },
+          ssfPollSets: { streamsWithSets: vi.fn(async () => []) },
         } as never);
       },
       { name: DATABASE_PLUGIN_NAME }
     )
   );
-  await app.register(ssfPlugin, options);
+  await app.register(ssfPlugin, { pollMaxWaiting: 1, ...options });
   await app.ready();
   return app;
 }
@@ -48,6 +53,24 @@ describe('ssfPlugin', () => {
       'https://schemas.openid.net/secevent/caep/event-type/session-revoked'
     );
     expect(await app.ssf?.deliveryRoute.destinations()).toEqual([]);
+  });
+
+  it('lets as many polls wait as its setting says, until the server closes (#1659)', async () => {
+    const app = await build({ enabled: true });
+    const polls = app.ssf?.polls;
+    const place = polls?.take(STREAM);
+    assert(place?.kind === 'wait');
+    expect(polls?.take(STREAM).kind).toBe('full');
+    const waited = place.next(
+      Date.now() + 60_000,
+      new AbortController().signal
+    );
+
+    await app.close();
+
+    expect(await waited).toBe(false);
+    place.done();
+    expect(polls?.take(STREAM).kind).toBe('full');
   });
 
   it('refuses an endpoint on a private address with the real egress client', async () => {

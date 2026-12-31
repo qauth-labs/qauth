@@ -33,6 +33,7 @@ import {
   mergePatchLeafPaths,
   OPERATION_REGISTRY,
   OperationDefinitionError,
+  operationEntityVersion,
   operationSchemaExtensions,
   operationStateVersion,
   UnknownFieldError,
@@ -129,6 +130,26 @@ describe('defineOperation: the static rule (#508)', () => {
     expect(() =>
       defineOperation(readOperation({ selfProtecting: true }))
     ).toThrow(/only a security operation is self-protecting/);
+  });
+
+  // #1836: the lock comes before an approval, which only such an operation has.
+  it('takes lockFirst only as a function, and only on a security operation', () => {
+    const lockFirst = async () => undefined;
+    const security = readOperation({
+      id: 'widgets.grant',
+      class: 'security',
+      effects: ['administration'],
+      permissions: ['realms.policies.security'],
+    });
+    expect(defineOperation({ ...security, lockFirst }).lockFirst).toBe(
+      lockFirst
+    );
+    expect(() =>
+      defineOperation({ ...security, lockFirst: true as never })
+    ).toThrow(/lockFirst is a function/);
+    expect(() => defineOperation(readOperation({ lockFirst }))).toThrow(
+      /only a security operation has lockFirst/
+    );
   });
 
   it('accepts a read, a write and a security operation', () => {
@@ -360,6 +381,33 @@ describe('defineOperation: the static rule (#508)', () => {
           stateVersion: () => 'v1',
         })
       ).stateVersion
+    ).toBeTypeOf('function');
+  });
+
+  // #1835: the version of the resource itself, beside the state's.
+  it('takes loadEntityVersion as a function, and only with loadState', () => {
+    const stateful = {
+      class: 'security' as const,
+      effects: ['credential-path' as const],
+      permissions: ['realms.policies.security'],
+      loadState: async () => ({}),
+      stateVersion: () => 'v1',
+    };
+    expect(() =>
+      defineOperation(readOperation({ loadEntityVersion: async () => 'e1' }))
+    ).toThrow(/an operation without loadState reads no If-Match/);
+    expect(() =>
+      defineOperation(
+        readOperation({
+          ...stateful,
+          loadEntityVersion: 'e1' as unknown as () => Promise<string>,
+        })
+      )
+    ).toThrow(/loadEntityVersion is a function/);
+    expect(
+      defineOperation(
+        readOperation({ ...stateful, loadEntityVersion: async () => 'e1' })
+      ).loadEntityVersion
     ).toBeTypeOf('function');
   });
 
@@ -1052,6 +1100,7 @@ describe('classifyRequest (#508)', () => {
       permissions: ['realms.read'],
       failedClosed: null,
       stateVersion: null,
+      entityVersion: null,
       bodyDigest: null,
     });
     expect(Object.isFrozen(classification)).toBe(true);
@@ -1075,6 +1124,7 @@ describe('classifyRequest (#508)', () => {
       permissions: ['realms.policies.write', 'realms.policies.security'],
       failedClosed: null,
       stateVersion: null,
+      entityVersion: null,
       bodyDigest: null,
     });
     expect(Object.isFrozen(classification.effects)).toBe(true);
@@ -1107,6 +1157,7 @@ describe('classifyRequest (#508)', () => {
       ...DECLARATION,
       failedClosed: 'threw',
       stateVersion: null,
+      entityVersion: null,
       bodyDigest: null,
     });
     const throwsValue = patchOperation(() => {
@@ -1190,6 +1241,7 @@ describe('classifyRequest (#508)', () => {
       ...DECLARATION,
       failedClosed: reason,
       stateVersion: null,
+      entityVersion: null,
       bodyDigest: null,
     });
   });
@@ -1831,6 +1883,31 @@ describe('the state version and If-Match (#508)', () => {
     );
   });
 
+  it("reads the resource's own version, null where there is none, and refuses anything else", async () => {
+    const request = {} as never;
+    const input = { method: 'PATCH', params: {}, query: {}, body: {} };
+    const giving = (version: unknown) =>
+      defineOperation({
+        ...versioned(() => 'r7'),
+        loadEntityVersion: async () => version as string,
+      }) as never;
+    await expect(
+      operationEntityVersion(giving('e9'), request, input)
+    ).resolves.toBe('e9');
+    await expect(
+      operationEntityVersion(giving(null), request, input)
+    ).resolves.toBeNull();
+    // An operation that names none.
+    await expect(
+      operationEntityVersion(versioned(() => 'r7') as never, request, input)
+    ).resolves.toBeNull();
+    for (const bad of ['', 'has"quote', 'x'.repeat(257), 7, undefined]) {
+      await expect(
+        operationEntityVersion(giving(bad), request, input)
+      ).rejects.toThrow(/an entity version that is not an entity-tag's/);
+    }
+  });
+
   it('puts the version on the classification, including one that failed closed', () => {
     const operation = versioned(() => 'r7');
     const input = { method: 'PATCH', params: {}, query: {}, body: {} };
@@ -1853,6 +1930,12 @@ describe('the state version and If-Match (#508)', () => {
       'r7'
     );
     expect([failed.failedClosed, failed.stateVersion]).toEqual(['threw', 'r7']);
+    // The resource's own version only where the caller of it says so.
+    expect(failed.entityVersion).toBeNull();
+    expect(
+      classifyRequest(permissions, throwing as never, input, {}, 'r7', 'e9')
+        .entityVersion
+    ).toBe('e9');
     expect(
       classifyRequest(permissions, readOperation() as never, input).stateVersion
     ).toBeNull();

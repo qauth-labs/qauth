@@ -149,6 +149,8 @@ interface FakePlan {
   readonly secretsToSet: string[];
   readonly warnings: string[];
   readonly changes: FakeChange[];
+  /** The items the file leaves out and the import keeps. No screen shows them. */
+  readonly onlyInRealm: { readonly section: string; readonly key: string }[];
   readonly withheld: Withheld[];
 }
 
@@ -909,6 +911,7 @@ export function createFakeRealmFiles(
     const planned =
       keep.size === 0 ? file : withheldFile(state.file, file, keep);
     const changes: FakeChange[] = [];
+    const onlyInRealm: { section: string; key: string }[] = [];
     if (present(planned, 'policies')) {
       changes.push(...policyChanges(state.file.policies, planned.policies));
     }
@@ -922,6 +925,13 @@ export function createFakeRealmFiles(
         (planned as unknown as Record<string, Section | undefined>)[section] ??
         [];
       changes.push(...listChanges(section, before, after, prune, keep));
+      if (prune) continue;
+      const key = LIST_KEYS[section] as string;
+      const listed = new Set(after.map((item) => item[key]));
+      for (const item of before) {
+        if (!listed.has(item[key]))
+          onlyInRealm.push({ section, key: item[key] as string });
+      }
     }
     const secrets: string[] = [];
     const transport = (
@@ -979,6 +989,7 @@ export function createFakeRealmFiles(
             ]
           : [],
       changes: marked,
+      onlyInRealm,
       withheld: [...withheld],
     };
     return { plan, planned };

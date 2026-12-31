@@ -23,6 +23,9 @@
 #   in there and was signed out on other browsers and devices (flows/account/console-security/ui.yaml).
 # - Back from a challenge's sign-in the shell asks for the person's word before the kept change runs: a heading, a line
 #   that names the change (one per action, and the new address where there is one), and yes and no.
+# - A change whose answer is shown once, on a page of its own (#1838), is not asked about on another page: the shell
+#   goes to that page at once and says so, with a link for a browser that does not follow (openPage). It says the same
+#   in place of the question on that page itself when it could not load.
 # - Not drawn: that line's words per action; the status while the resume's post is on its way (an info Alert, "Checking
 #   the change that is waiting…"), which is a moment of the page, not an answer of the route; and the sections' own forms, which each section's flow draws as it is built (ACC-04 to ACC-12).
 schema: delurio-graph/0
@@ -47,7 +50,7 @@ nodes:
     tone: success
     text: { key: AccountAction.done }
     in: [done, done.after_renewal]
-    source: apps/account-console/src/components/account-action.tsx:325
+    source: apps/account-console/src/components/account-action.tsx:338
   renewingAlert:
     type: status
     component: Status
@@ -55,7 +58,7 @@ nodes:
     tone: info
     text: { key: AccountAction.renewing }
     in: [renew_sign_in]
-    source: apps/account-console/src/components/account-action.tsx:328
+    source: apps/account-console/src/components/account-action.tsx:341
   endedAlert:
     type: status
     component: Status
@@ -63,7 +66,7 @@ nodes:
     tone: success
     text: { key: AccountAction.ended }
     in: [ended]
-    source: apps/account-console/src/components/account-action.tsx:349
+    source: apps/account-console/src/components/account-action.tsx:369
   renewingLink:
     type: action
     component: LinkButton
@@ -72,7 +75,7 @@ nodes:
     text: { key: AccountAction.renewingLink }
     emits: NAVIGATE
     in: [renew_sign_in, ended]
-    source: apps/account-console/src/components/account-action.tsx:330
+    source: apps/account-console/src/components/account-action.tsx:343
   closedAlert:
     type: alert
     component: Alert
@@ -81,7 +84,7 @@ nodes:
     text: { key: AccountAction.closed }
     in: [closed.gone]
     when: "mark == 'resume'"
-    source: apps/account-console/src/components/account-action.tsx:355
+    source: apps/account-console/src/components/account-action.tsx:375
   closedAfterRenewalAlert:
     type: alert
     component: Alert
@@ -90,14 +93,14 @@ nodes:
     text: { key: AccountAction.closedAfterRenewal }
     in: [closed.gone]
     when: "mark == 'renewed'"
-    source: apps/account-console/src/components/account-action.tsx:549
+    source: apps/account-console/src/components/account-action.tsx:580
   confirmHeading:
     type: text
     component: Heading
     role: heading
     text: { key: AccountAction.confirmHeading }
     in: [askingPerson]
-    source: apps/account-console/src/components/account-action.tsx:297
+    source: apps/account-console/src/components/account-action.tsx:310
   confirmButton:
     type: action
     component: Button
@@ -107,7 +110,7 @@ nodes:
     text: { key: AccountAction.confirmYes }
     emits: CONFIRM
     in: [askingPerson]
-    source: apps/account-console/src/components/account-action.tsx:310
+    source: apps/account-console/src/components/account-action.tsx:323
   cancelButton:
     type: action
     component: Button
@@ -117,7 +120,24 @@ nodes:
     text: { key: AccountAction.confirmNo }
     emits: CANCEL
     in: [askingPerson]
-    source: apps/account-console/src/components/account-action.tsx:313
+    source: apps/account-console/src/components/account-action.tsx:326
+  openPageAlert:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AccountAction.openPage }
+    in: [open_page]
+    source: apps/account-console/src/components/account-action.tsx:362
+  openPageLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountAction.renewingLink }
+    text: { key: AccountAction.renewingLink }
+    emits: NAVIGATE
+    in: [open_page]
+    source: apps/account-console/src/components/account-action.tsx:364
   cancelledAlert:
     type: status
     component: Status
@@ -125,7 +145,7 @@ nodes:
     tone: info
     text: { key: AccountAction.cancelled }
     in: [cancelled]
-    source: apps/account-console/src/components/account-action.tsx:357
+    source: apps/account-console/src/components/account-action.tsx:377
   signInAgainAlert:
     type: alert
     component: Alert
@@ -133,7 +153,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signInAgain }
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:363
+    source: apps/account-console/src/components/account-action.tsx:383
   signInAgainLink:
     type: action
     component: LinkButton
@@ -142,7 +162,7 @@ nodes:
     text: { key: AccountAction.signInAgainLink }
     emits: NAVIGATE
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:365
+    source: apps/account-console/src/components/account-action.tsx:385
   signedOutAlert:
     type: alert
     component: Alert
@@ -150,7 +170,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signedOut }
     in: [signed_out.session_ended, signed_out.no_session]
-    source: apps/account-console/src/components/account-action.tsx:369
+    source: apps/account-console/src/components/account-action.tsx:389
   refusedAlert:
     type: alert
     component: Alert
@@ -169,7 +189,7 @@ nodes:
       - payload_too_large.declared
       - payload_too_large.read
       - bad_request.input
-    source: apps/account-console/src/components/account-action.tsx:376
+    source: apps/account-console/src/components/account-action.tsx:396
   undecidedAlert:
     type: alert
     component: Alert
@@ -177,13 +197,17 @@ nodes:
     tone: warning
     text: { key: AccountAction.undecided, params: { errorCode: errorCode } }
     in: [refused.unavailable]
-    source: apps/account-console/src/components/account-action.tsx:372
+    source: apps/account-console/src/components/account-action.tsx:392
 
 rules:
   - id: asks-before-a-kept-change
     rule: >-
       A change a challenge kept never runs on the return alone: the page names it, and it runs only once the person
       confirms it.
+  - id: a-one-time-answer-is-asked-for-where-it-shows
+    rule: >-
+      A change whose answer is shown once is asked about, and made, only on the page that shows the answer: any other
+      page leads there first.
   - id: no-cause-in-the-page
     rule: >-
       A refusal shows its code and nothing else of what went wrong: no status text, no problem detail and no trace of

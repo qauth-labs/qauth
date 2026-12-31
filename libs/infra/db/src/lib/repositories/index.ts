@@ -38,6 +38,7 @@ export * from './refresh-tokens.repository';
 export * from './roles.repository';
 export * from './service-accounts.repository';
 export * from './sessions.repository';
+export * from './ssf-poll-sets.repository';
 export * from './ssf-streams.repository';
 export * from './token-mappers.repository';
 export * from './upstream-provider-icons.repository';

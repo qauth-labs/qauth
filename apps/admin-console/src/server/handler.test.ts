@@ -1,18 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createTestApp, NONCE, TRACE_ID } from '../testing/render';
+import { createConsoleAuth } from './console-auth';
 import {
   createConsoleHandler,
   MAX_REQUEST_BODY_BYTES,
   reachesServerFunctions,
 } from './handler';
 import { contentSecurityPolicy, newNonce, securityHeaders } from './headers';
+import {
+  MIN_SESSION_SECRET_LENGTH,
+  type RawConsoleSettings,
+  readConsoleSettings,
+} from './settings';
 
 const SECURITY_HEADERS = [
   'content-security-policy',
   'cross-origin-opener-policy',
   'referrer-policy',
   'x-content-type-options',
+  'x-frame-options',
 ];
 
 /** Every answer the handler can give, one request each. */
@@ -73,6 +80,7 @@ describe('the security headers', () => {
       'cross-origin-opener-policy': 'same-origin',
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
     });
   });
 
@@ -138,6 +146,93 @@ describe('the security headers', () => {
         expect(response.headers.get(name)).toBe(securityHeaders(NONCE)[name]);
       }
     }
+  });
+});
+
+describe('Strict-Transport-Security (#1855)', () => {
+  const CLIENT_KEY = { kty: 'EC', crv: 'P-256', d: 'd', alg: 'ES256' };
+  const ORIGIN = 'https://admin.example';
+
+  /** The header on each kind of answer of a console deployed with `changes`. */
+  async function sent(
+    changes: Partial<RawConsoleSettings> = {}
+  ): Promise<Record<string, string | null>> {
+    const settings = readConsoleSettings(
+      {
+        sessionSecret: 's'.repeat(MIN_SESSION_SECRET_LENGTH),
+        issuer: 'https://id.example',
+        clientId: undefined,
+        clientKeyFile: '/run/secrets/client-key.json',
+        realmId: '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01',
+        publicUrl: ORIGIN,
+        adminApiUrl: 'https://admin-api.example',
+        hstsEnabled: undefined,
+        hstsMaxAge: undefined,
+        ...changes,
+      },
+      () => JSON.stringify(CLIENT_KEY)
+    );
+    if (settings === undefined) throw new Error('sign-in is not set up');
+    const log = () => undefined;
+    const handler = createConsoleHandler({
+      assets: () => new Response('body{}'),
+      render: (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/broken') throw new Error('no page');
+        return pathname === '/'
+          ? Response.redirect(`${ORIGIN}/signed-out`, 307)
+          : new Response('<p>page</p>');
+      },
+      auth: createConsoleAuth({ settings, log }),
+      log,
+    });
+    const requests: ReadonlyArray<[string, number, string, RequestInit?]> = [
+      ['a page', 200, '/signed-out'],
+      ['a redirect', 307, '/'],
+      ['a refusal', 405, '/signed-out', { method: 'POST' }],
+      ['a missing page', 404, '/_serverFn/abc'],
+      ['a failure', 500, '/broken'],
+      ['a static file', 200, '/assets/app-abcdefgh.css'],
+    ];
+    const headers: Record<string, string | null> = {};
+    for (const [what, status, path, init] of requests) {
+      const response = await handler(new Request(`${ORIGIN}${path}`, init));
+      expect(response.status, what).toBe(status);
+      headers[what] = response.headers.get('strict-transport-security');
+    }
+    return headers;
+  }
+
+  const onEvery = (value: string | null) => ({
+    'a page': value,
+    'a redirect': value,
+    'a refusal': value,
+    'a missing page': value,
+    'a failure': value,
+    'a static file': value,
+  });
+
+  it('is on every answer when the public URL is https, for its own host alone', async () => {
+    expect(await sent()).toEqual(onEvery('max-age=31536000'));
+    expect(await sent({ hstsMaxAge: '300' })).toEqual(onEvery('max-age=300'));
+    // Browsers then forget the rule.
+    expect(await sent({ hstsMaxAge: '0' })).toEqual(onEvery('max-age=0'));
+  });
+
+  it.each(['http://localhost', 'http://127.0.0.1', 'https://localhost'])(
+    'is on no answer when the public URL is %s',
+    async (publicUrl) => {
+      expect(await sent({ publicUrl })).toEqual(onEvery(null));
+    }
+  );
+
+  it('is on no answer when the operator turns it off', async () => {
+    expect(await sent({ hstsEnabled: 'false' })).toEqual(onEvery(null));
+  });
+
+  it('is on no answer when the console has no public URL yet', async () => {
+    const response = await createTestApp().fetch('/signed-out');
+    expect(response.headers.has('strict-transport-security')).toBe(false);
   });
 });
 

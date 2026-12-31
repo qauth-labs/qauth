@@ -32,6 +32,7 @@ states:
     url: '{adminConsole}/users'
 
 nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   accountPage: { role: main }
   reviewButton: { role: button, name: Review the change, nth: 0 } # the subject's form has one too
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message

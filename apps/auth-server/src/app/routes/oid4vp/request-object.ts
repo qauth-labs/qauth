@@ -103,6 +103,14 @@ export default async function (fastify: FastifyInstance) {
       },
     },
     async (request, reply) => {
+      // `no-store` on both answers, not the discovery endpoints' `public,
+      // max-age`. The body is a single-flow artifact carrying that flow's
+      // `state` and `nonce`; a cache that kept it would hand the next holder of
+      // the handle a request the first one was still using. And a cache that
+      // kept the 404 of a store that is away would go on refusing the wallet a
+      // request that is there (#1847).
+      reply.header('Cache-Control', 'no-store');
+
       const { handle } = request.params as { handle?: unknown };
 
       // An edge bound before the store is touched, for the same reason every
@@ -130,15 +138,9 @@ export default async function (fastify: FastifyInstance) {
         return reply.code(404).send();
       }
 
-      // `no-store`, not the discovery endpoints' `public, max-age`. This body is
-      // a single-flow artifact carrying that flow's `state` and `nonce`; a cache
-      // that kept it would hand the next holder of the handle a request the
-      // first one was still using.
-      reply
+      return reply
         .header('Content-Type', OID4VP_REQUEST_OBJECT_MEDIA_TYPE)
-        .header('Cache-Control', 'no-store');
-
-      return reply.send(requestObject);
+        .send(requestObject);
     }
   );
 }

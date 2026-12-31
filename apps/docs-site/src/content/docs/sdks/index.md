@@ -46,7 +46,7 @@ removal comes at least 12 months later, in a new major release only. Until QAuth
 is under that promise yet: a minor release may change one, and the [changelog](https://github.com/qauth-labs/qauth/blob/main/CHANGELOG.md)
 says so. The [status page](/reference/status/) says what ships today.
 
-A Python `resource-guard` comes next, and Go later (ADR-018 §6). Every SDK runs the same
+A Python `resource-guard` comes in 1.x, and Go later (ADR-018 §6). Every SDK runs the same
 language-neutral test vectors.
 
 ## Runnable examples

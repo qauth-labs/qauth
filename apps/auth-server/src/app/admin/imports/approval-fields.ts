@@ -31,6 +31,8 @@ import {
  *   environment-bound values it selected and withheld, before them. A
  *   withheld value changes nothing, so the approver is shown its count, not
  *   each one, and a change that promotes a selected one is marked.
+ * - An item only the realm has (#1839) is not shown: the import leaves it as
+ *   it is, and the base line says that such items stay.
  * - Each change is one line, labelled with its section: its marks, its item,
  *   for a field the value before and after, and its annotation.
  * - The fields of an item a change creates or deletes follow it, packed as

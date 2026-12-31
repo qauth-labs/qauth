@@ -10,9 +10,10 @@
 # - The refusals of client authentication are one answer, the bare invalid_client, for many causes: a client cannot tell
 #   them apart, a test must. The 401 carries WWW-Authenticate: Basic when the request came with a Basic header (RFC 6749
 #   §5.2), so a cause that both kinds of request can meet has two exits, the second ending in `_basic`.
-# - Cache-Control: no-store and Pragma: no-cache are set once the client is authenticated (routes/oauth/token.ts:520).
-#   The exits before that, every invalid_client of client authentication among them, carry neither today; none of them
-#   holds a token (RFC 6749 §5.1 asks for both on an answer that does).
+# - Every answer carries Cache-Control: no-store, an error by the error handler (#1847). Pragma: no-cache is set once the
+#   client is authenticated (routes/oauth/token.ts:520). The exits before that, every invalid_client of client
+#   authentication among them, do not carry it; none of them holds a token (RFC 6749 §5.1 asks for both on an answer
+#   that does).
 # - A refusal thrown while the client authenticates or after is sent no sooner than 300 ms after the handler started
 #   (MIN_RESPONSE_TIME_MS.TOKEN), so a refusal that takes less tells no cause from another. It is a floor: one that
 #   waits for the password hasher or fetches a document can take longer. All but the
@@ -61,8 +62,8 @@ scope:
     - 'the causes of a 421 (a malformed or unknown host, a disabled realm, a realm with no issuer) give one answer and
       are drawn as one exit'
     - 'a failure of the database in a read, while a refused code or refresh token is ended, or while the event of a
-      refusal is recorded answers 500 with the body of server_error.store, and with its Cache-Control and Pragma only
-      once the client is authenticated; what was ended before the event could not be recorded stays ended'
+      refusal is recorded answers 500 with the body of server_error.store, and with its Pragma only once the client is
+      authenticated; what was ended before the event could not be recorded stays ended'
     - 'a failure of the cache that records access tokens and holds the denylist: it changes no answer'
     - 'the access tokens got by token exchange from one that a replay revokes: they are not recorded for the grant, and
       stay good until they expire'
@@ -669,7 +670,7 @@ states:
     description: >-
       A form or JSON, of 1 MiB at most. text/plain is read too, by the parser Fastify brings, and the schema refuses
       the string it gives.
-    source: apps/auth-server/src/app/app.ts:1703
+    source: apps/auth-server/src/app/app.ts:1706
     always:
       - guard: mediaUnsupported
         target: invalid_request.unsupported_media_type
@@ -910,8 +911,8 @@ states:
         say: 'the client is a public one'
         source: apps/auth-server/src/app/helpers/client-authentication.ts:244
 
-  # Past here every answer carries Cache-Control: no-store and Pragma: no-cache, set once the client is authenticated
-  # (routes/oauth/token.ts:520).
+  # Past here every answer carries Pragma: no-cache beside its Cache-Control: no-store, set once the client is
+  # authenticated (routes/oauth/token.ts:520).
 
   checkingProof:
     title: Check the DPoP proof
@@ -1694,6 +1695,7 @@ states:
       status: 421
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: This server does not answer for the requested host
@@ -1710,6 +1712,7 @@ states:
       status: 429
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         Retry-After: 'the seconds until the window ends, such as 60'
       body:
         error: temporarily_unavailable
@@ -1725,6 +1728,7 @@ states:
       status: 415
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: Unsupported Media Type
@@ -1738,6 +1742,7 @@ states:
       status: 413
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: Request body is too large
@@ -1751,6 +1756,7 @@ states:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: >-
@@ -1766,6 +1772,7 @@ states:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: unsupported_grant_type
 
@@ -1778,6 +1785,7 @@ states:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_request
         error_description: the fields the schema refused, each with its message
@@ -1791,6 +1799,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1803,6 +1812,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1816,6 +1826,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1829,6 +1840,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1841,6 +1853,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1854,6 +1867,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1866,6 +1880,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1878,6 +1893,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1890,6 +1906,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1902,6 +1919,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1915,6 +1933,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1927,6 +1946,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1940,6 +1960,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1952,6 +1973,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1965,6 +1987,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -1977,6 +2000,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         WWW-Authenticate: 'Basic realm="OAuth"'
       body:
         error: invalid_client
@@ -1990,6 +2014,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -2002,6 +2027,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -2014,6 +2040,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -2028,6 +2055,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -2040,6 +2068,7 @@ states:
       status: 401
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
       body:
         error: invalid_client
 
@@ -2052,6 +2081,7 @@ states:
       status: 503
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         Retry-After: '1'
       body:
         error: temporarily_unavailable
@@ -2066,6 +2096,7 @@ states:
       status: 503
       headers:
         Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
         Retry-After: '10'
       body:
         error: temporarily_unavailable
@@ -3157,7 +3188,7 @@ states:
     type: final
     title: Fail when the tokens cannot be signed
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 500
       headers:
@@ -3171,7 +3202,7 @@ states:
     type: final
     title: Fail when the database fails
     code: server_error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:738
+    source: apps/auth-server/src/app/plugins/error-handler.ts:743
     response:
       status: 500
       headers:

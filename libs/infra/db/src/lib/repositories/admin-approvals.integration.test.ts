@@ -275,10 +275,10 @@ describe('approval requests (real Postgres)', () => {
   });
 
   /** A filed approval with its one approval in. */
-  async function approved() {
-    const filedApproval = await filed();
+  async function approved(overrides: Partial<NewAdminApproval> = {}) {
+    const filedApproval = await filed(1, overrides);
     const { realm, requester, approval } = filedApproval;
-    await approvals.addApproval(realm.id, approval.id, {
+    await approvals.addApproval(approval.realmId, approval.id, {
       expectedCount: 0,
       entry: entry(requester.id, realm.id),
       now: NOW + 1_000,
@@ -1141,6 +1141,119 @@ describe('approval requests (real Postgres)', () => {
         [defined(rows[0]).id]
       );
       expect(left.rows).toEqual([]);
+    });
+  });
+
+  describe("lockOpen, before the realm's deletion (#1836)", () => {
+    const signal = () => {
+      let give: () => void = () => undefined;
+      const given = new Promise<void>((resolve) => {
+        give = resolve;
+      });
+      return { give, given };
+    };
+    const consume = (
+      realmId: string,
+      id: string,
+      tx: Parameters<AdminApprovalsRepository['consume']>[3]
+    ) =>
+      approvals.consume(
+        realmId,
+        id,
+        { opHash: sha256('operation'), now: NOW + 2_000 },
+        tx
+      );
+    /** Another approval of the realm, filed by the same requester and given. */
+    async function another({
+      realm,
+      requester,
+    }: Awaited<ReturnType<typeof approved>>) {
+      const { approval } = await approved({
+        realmId: realm.id,
+        requesterRealmId: realm.id,
+        requesterId: requester.id,
+      });
+      return approval;
+    }
+
+    it('waits for the operation that consumed one, and lets it have the others meanwhile', async () => {
+      const first = await approved();
+      const { realm, requester, approval } = first;
+      const other = await another(first);
+      const operation = signal();
+
+      // As the deletion of the requester does: it holds its own approval, then
+      // deletes the others the requester filed.
+      const running = db().database.db.transaction(async (tx) => {
+        expect(await consume(realm.id, approval.id, tx)).toBeDefined();
+        await operation.given;
+        await tx.execute(
+          sql`delete from admin_approvals where requester_id = ${requester.id} and id <> ${approval.id}`
+        );
+      });
+      await waitFor(async () => (await openTransactionsOnApprovals()) >= 1);
+      let deleted = false;
+      const deletion = db().database.db.transaction(async (tx) => {
+        await approvals.lockOpen(realm.id, tx);
+        deleted = true;
+      });
+      await waitFor(async () => (await lockWaiters()) >= 1);
+      expect(deleted).toBe(false);
+      operation.give();
+
+      await Promise.all([running, deletion]);
+      expect(deleted).toBe(true);
+      expect((await approvals.findById(realm.id, approval.id))?.status).toBe(
+        'consumed'
+      );
+      expect(await approvals.findById(realm.id, other.id)).toBeUndefined();
+    });
+
+    it('keeps every open approval of the realm from being used until its transaction ends, and no other', async () => {
+      const first = await approved();
+      const { realm, approval } = first;
+      const other = await another(first);
+      const elsewhere = await approved();
+      const locked = signal();
+      const deletion = signal();
+
+      const deleting = db().database.db.transaction(async (tx) => {
+        await approvals.lockOpen(realm.id, tx);
+        locked.give();
+        await deletion.given;
+        await tx.execute(sql`delete from realms where id = ${realm.id}`);
+      });
+      await locked.given;
+      const uses = [approval, other].map(({ id }) =>
+        db().database.db.transaction((tx) => consume(realm.id, id, tx))
+      );
+      await waitFor(async () => (await lockWaiters()) >= 2);
+      // Another realm's approval is used meanwhile.
+      expect(
+        await db().database.db.transaction((tx) =>
+          consume(elsewhere.realm.id, elsewhere.approval.id, tx)
+        )
+      ).toMatchObject({ status: 'consumed' });
+      deletion.give();
+
+      await deleting;
+      expect(await Promise.all(uses)).toEqual([undefined, undefined]);
+    });
+
+    it('leaves a closed approval alone, and an id that is no realm', async () => {
+      const { realm, approval } = await approved();
+      await db().database.db.transaction((tx) =>
+        consume(realm.id, approval.id, tx)
+      );
+      await db().database.db.transaction(async (tx) => {
+        await approvals.lockOpen(realm.id, tx);
+        await approvals.lockOpen('not-a-uuid', tx);
+        const free = await db().database.pool.query(
+          'SELECT 1 FROM admin_approvals WHERE id = $1 FOR UPDATE NOWAIT',
+          [approval.id]
+        );
+        expect(free.rows).toHaveLength(1);
+      });
     });
   });
 

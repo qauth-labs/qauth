@@ -43,7 +43,10 @@ samples:
       expires: December 30, 2026 at 9:00 AM
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   accessRevoked: doneNotice
+  tabMoved: movedNotice
 
 nodes:
   tabSection:
@@ -65,7 +68,7 @@ nodes:
         accessRevoked,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:463
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -74,7 +77,7 @@ nodes:
     tone: success
     text: { key: ClientSessions.doneRevoked }
     in: [accessRevoked]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1240
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1241
   # The client changed since the page loaded: the revocation of all was refused (412).
   movedNotice:
     type: alert
@@ -84,7 +87,7 @@ nodes:
     text: { key: ClientSessions.moved }
     when: wasMoved
     in: [steppingUp, notMade, tabMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:344
   reloadLink:
     type: action
     component: LinkButton
@@ -94,7 +97,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [notMade, tabMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
   heading:
     type: text
     component: Heading
@@ -115,7 +118,7 @@ nodes:
         endedMeanwhile,
         accessRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:804
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:805
   intro:
     type: text
     component: Text
@@ -415,13 +418,13 @@ nodes:
     role: heading
     text: { key: ClientSessions.allReview }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:166
   reviewNote:
     type: text
     component: Text
     text: { key: ClientSessions.allEffect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:72
   changesTable:
     type: list
     component: List
@@ -448,6 +451,7 @@ nodes:
     name: { key: ClientSessions.backToEditing }
     text: { key: ClientSessions.backToEditing }
     emits: CANCEL
+    whenGone: [movedNotice, allButton]
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
@@ -467,7 +471,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:179
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

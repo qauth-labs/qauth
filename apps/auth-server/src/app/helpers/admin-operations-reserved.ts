@@ -1395,6 +1395,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
 
   // key-custody.
   reserve(
+    'keys.create',
+    ['key-custody'],
+    'ADR-019 Decision 9, #1842',
+    'Create a key for a realm, on a host that holds the KEK.'
+  ),
+  reserve(
     'keys.rotate',
     ['key-custody'],
     'ADR-019 Decision 9, #544',

@@ -334,7 +334,12 @@ export function createConsoleHandler(
         });
         response = errorResponse('unavailable', 500, traceId, locale);
       }
-      return withSecurityHeaders(response, nonce, formTargets);
+      return withSecurityHeaders(
+        response,
+        nonce,
+        formTargets,
+        auth?.settings.hstsMaxAge
+      );
     });
   };
 
@@ -627,13 +632,31 @@ function signInFactsOf(person: SignedInPerson): SignInFacts {
 }
 
 /**
- * `value` when it is a path of the console (`/` and no second slash or
- * backslash after it, nothing but printable ASCII), else `/`: where a new
- * sign-in comes back to. The node SDK checks it again when the sign-in starts.
+ * The longest return address, in characters. Percent-encoded again with the
+ * kept action's id added (`resumePath`), it is at most three times as long,
+ * which stays under the node SDK's own limit of 2048.
+ */
+const MAX_RETURN_PATH_LENGTH = 512;
+
+/**
+ * Whether `value` is a path of the console: `/` and no second slash or
+ * backslash after it, nothing but printable ASCII, and no backslash anywhere.
+ */
+const isConsolePath = (value: string): boolean =>
+  value.length <= MAX_RETURN_PATH_LENGTH &&
+  /^\/(?![/\\])[\x21-\x7e]*$/.test(value) &&
+  !value.includes('\\');
+
+/**
+ * Where a new sign-in comes back to, from the address the page posted: the
+ * address when it is a path of the console ({@link isConsolePath}), its path
+ * alone when only its query makes it none (too long, or a character no
+ * address has), else `/`. The node SDK checks it again when the sign-in
+ * starts.
  */
 export function returnPathOf(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 512) return '/';
-  return /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\')
-    ? value
-    : '/';
+  if (typeof value !== 'string') return '/';
+  if (isConsolePath(value)) return value;
+  const path = value.replace(/[?#].*$/s, '');
+  return isConsolePath(path) ? path : '/';
 }

@@ -22,6 +22,8 @@ const SET_UP: TotpSetUp = {
   qr: qrCodePathOf(URI) as NonNullable<ReturnType<typeof qrCodePathOf>>,
   expiresAt: '2026-12-21T09:40:00Z',
 };
+/** The made-up key of a set-up started a second later: "TestSecret", twice, in base32. */
+const LATER = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
 const OFF: ConsoleAuthenticatorApp = { enabled: false };
 const ON: ConsoleAuthenticatorApp = { enabled: true };
 
@@ -44,6 +46,15 @@ function answering(...results: ActionResult[]) {
     })
   );
   return bodies;
+}
+
+/** An answer held back until the test lets it go. */
+function heldBack() {
+  let settle: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  return { promise, resolve: () => settle?.() };
 }
 
 const inEnglish = (node: React.ReactNode) => (
@@ -348,6 +359,93 @@ describe('setting up an authenticator app', () => {
     // The shell says nothing of it: the page does.
     expect(find('[data-resumed-action]')()).toBeNull();
   });
+
+  it('shows the key the resume made in place of the page’s own, which it stopped (#1838)', async () => {
+    const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+    const address = `/security/authenticator-app?resume=${id}`;
+    window.history.replaceState(null, '', address);
+    answering({ kind: 'done', name: 'totp.enrol', data: SET_UP });
+    const post = vi.fn<ActionPost>(async (body) =>
+      body['confirmed'] === true
+        ? {
+            kind: 'done',
+            name: 'totp.enrol',
+            data: { secret: LATER, expiresAt: '2026-12-21T09:40:01Z' },
+          }
+        : { kind: 'confirm', id, name: 'totp.enrol', page: address }
+    );
+    await render(
+      inEnglish(
+        <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+          <AuthenticatorAppPage app={OFF} csrf="check" />
+        </ResumedAction>
+      )
+    );
+    const yes = button(en.t('account.action.confirm.yes'));
+    await expect.element(yes).toBeVisible();
+    // The page's own button, while the shell still asks.
+    await userEvent.click(setUpButton);
+    await expect.poll(keyText).toBe(SECRET);
+
+    await userEvent.click(yes);
+
+    await expect.poll(keyText).toBe(LATER);
+  });
+
+  it.each(['own', 'resumed'] as const)(
+    'keeps the newer key, %s, when the older one is answered late (#1838)',
+    async (newer) => {
+      const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+      const address = `/security/authenticator-app?resume=${id}`;
+      window.history.replaceState(null, '', address);
+      const name = 'totp.enrol';
+      const later = {
+        secret: LATER,
+        expiresAt: '2026-12-21T09:40:01Z',
+      };
+      const answers = {
+        own: heldBack(),
+        resumed: heldBack(),
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          await answers.own.promise;
+          const data = newer === 'own' ? later : SET_UP;
+          return Response.json({ kind: 'done', name, data });
+        })
+      );
+      const post = vi.fn<ActionPost>(async (body) => {
+        if (body['confirmed'] !== true)
+          return { kind: 'confirm', id, name, page: address };
+        await answers.resumed.promise;
+        const data = newer === 'resumed' ? later : SET_UP;
+        return { kind: 'done', name, data };
+      });
+      await render(
+        inEnglish(
+          <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+            <AuthenticatorAppPage app={OFF} csrf="check" />
+          </ResumedAction>
+        )
+      );
+      // Both are on their way before either is answered.
+      await userEvent.click(button(en.t('account.action.confirm.yes')));
+      await userEvent.click(setUpButton);
+
+      answers[newer].resolve();
+      await expect.poll(keyText).toBe(later.secret);
+      answers[newer === 'own' ? 'resumed' : 'own'].resolve();
+
+      await expect.poll(find('[data-resumed-action]')).toBeNull();
+      // The older answer had time to change the page.
+      await new Promise((settled) => setTimeout(settled, 100));
+      expect(keyText()).toBe(later.secret);
+      // Once cancelled, no key comes back.
+      await userEvent.click(button(en.t('account.totp.set-up.cancel')));
+      await expect.poll(panel).toBeNull();
+    }
+  );
 });
 
 describe('removing the authenticator app', () => {

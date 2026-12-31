@@ -29,6 +29,10 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   filters on. Not the
  *   subject as the receiver sent it, which may be an email address or a
  *   phone number.
+ * - `ssf_poll_sets`: `SELECT` on how many SETs wait on a stream and until when
+ *   (`EVENT_DELIVERY_COLUMNS`), which tells it a full one. It keeps the SET it
+ *   signed for a poll stream's receiver (#1659) through `ssf_poll_sets_store`
+ *   (migration 0143) alone, reads none back and deletes none.
  * - `realms` and `oauth_clients`: `SELECT` on the columns that say whether a
  *   stream may receive events (`EVENT_DELIVERY_COLUMNS`): the realm's SSF
  *   switch, and whether its receiver is enabled, not suspended and still
@@ -90,6 +94,7 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<
     'event_subject_id',
     'ended_at',
   ]),
+  ssf_poll_sets: Object.freeze(['stream_id', 'expires_at']),
   webhook_subscriptions: Object.freeze([
     'id',
     'realm_id',
@@ -105,13 +110,15 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<
  * an admin event's chain head and the row its own transaction wrote
  * (migration 0033), for the event of a subscription it disabled, the webhook
  * route's count of a subscription's finished events, and the append of that
- * one event (migration 0094, #538).
+ * one event (migration 0094, #538), and keeping a SET a receiver polls for
+ * (migration 0143, #1659).
  */
 export const EVENT_DELIVERY_FUNCTIONS: readonly string[] = Object.freeze([
   '"events_admin_chain_head"(uuid)',
   '"events_own_row"(uuid)',
   '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)',
   '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)',
+  '"ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint)',
 ]);
 
 /**

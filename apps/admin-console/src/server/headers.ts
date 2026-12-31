@@ -47,13 +47,21 @@ export function contentSecurityPolicy(
   ].join('; ');
 }
 
-/** What each answer carries, by header. */
+/**
+ * What each answer carries, by header. With `hstsMaxAge`, in seconds, a browser
+ * keeps to https on the console's host for that long after each answer it got
+ * over https (#1855). The rule names no subdomain and asks for no preload
+ * list: the console speaks for its own host alone.
+ */
 export function securityHeaders(
   nonce: string,
-  formTargets: readonly string[] = []
+  formTargets: readonly string[] = [],
+  hstsMaxAge?: number
 ): Readonly<Record<string, string>> {
   return {
     'content-security-policy': contentSecurityPolicy(nonce, formTargets),
+    // For a browser that does not read `frame-ancestors`.
+    'x-frame-options': 'DENY',
     // A page another site opened the console from keeps no handle on its
     // window, so it cannot go on navigating it.
     'cross-origin-opener-policy': 'same-origin',
@@ -61,6 +69,9 @@ export function securityHeaders(
     // console URL may name a session, a client or a user.
     'referrer-policy': 'no-referrer',
     'x-content-type-options': 'nosniff',
+    ...(hstsMaxAge === undefined
+      ? {}
+      : { 'strict-transport-security': `max-age=${hstsMaxAge}` }),
   };
 }
 
@@ -95,7 +106,8 @@ export function withHeaders(
 export function withSecurityHeaders(
   response: Response,
   nonce: string,
-  formTargets: readonly string[] = []
+  formTargets: readonly string[] = [],
+  hstsMaxAge?: number
 ): Response {
-  return withHeaders(response, securityHeaders(nonce, formTargets));
+  return withHeaders(response, securityHeaders(nonce, formTargets, hstsMaxAge));
 }

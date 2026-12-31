@@ -11,7 +11,10 @@ import type {
   AuthMethodRoute,
   UpstreamStart,
 } from '../lib/auth-method.js';
-import { configJsonSchemaIssues } from '../lib/config-json-schema.js';
+import {
+  configJsonSchemaIssues,
+  unknownConfigMembers,
+} from '../lib/config-json-schema.js';
 import { createAuthMethodContext } from '../lib/context.js';
 import {
   completeUpstreamStep,
@@ -702,7 +705,8 @@ function configSecrets(
 /**
  * The problems of the manifest the build of a package with the exports
  * `plugin` makes (#950): it has one, and the JSON Schema in it takes each of
- * `configs`, as the admin API checks a config an admin sends.
+ * `configs` and names every member of it, as the admin API checks a config an
+ * admin sends.
  *
  * @experimental
  */
@@ -720,7 +724,12 @@ export function manifestProblems(
     );
   }
   return configs.flatMap((config, index) =>
-    configJsonSchemaIssues(configSchema, config).map(
+    [
+      ...new Set([
+        ...configJsonSchemaIssues(configSchema, config),
+        ...unknownConfigMembers(configSchema, config),
+      ]),
+    ].map(
       (issue) =>
         `config ${index} does not pass the JSON Schema of configSchema at ${issue}`
     )

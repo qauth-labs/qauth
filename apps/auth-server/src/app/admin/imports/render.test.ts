@@ -175,6 +175,34 @@ describe('renderPlan (#518)', () => {
     expect(renderPlan(empty)).toContain('Needs: nothing');
   });
 
+  it('names what only the realm has under a heading of its own, and no longer says that the file matches', () => {
+    const extra = onlyInRealmPlan();
+    expect(extra.changes).toEqual([]);
+    expect(renderPlan(extra).split('\n').slice(3)).toEqual([
+      'Needs: nothing; applying it changes nothing.',
+      '',
+      'No change, but the realm has items that the file leaves out.',
+      '',
+      'Only in the realm: the file leaves these out, and they stay (2)',
+      '  clients: old',
+      '  roles: admin\\u{000A}No change: the file matches the realm.',
+      '',
+    ]);
+  });
+
+  it('names them after the changes of a plan that has some, and none when the import prunes', () => {
+    const lines = renderPlan(planImport(state(), file())).split('\n');
+    const heading = lines.indexOf(
+      'Only in the realm: the file leaves these out, and they stay (1)'
+    );
+    expect(heading).toBeGreaterThan(
+      lines.findIndex((line) => line.startsWith('clients ('))
+    );
+    expect(lines[heading + 1]).toBe('  clients: old');
+    expect(lines.filter((line) => line.startsWith('No change'))).toEqual([]);
+    expect(text).not.toContain('Only in the realm');
+  });
+
   it('escapes a line break or a mark that reorders text, so a file cannot forge a line', () => {
     const forged = 'evil\n\nNo change: the file matches the realm.\n\u202e';
     const text = renderPlan(
@@ -290,10 +318,30 @@ describe("the CLI's text of a plan (#532)", () => {
         ],
       },
     ];
-    plans.push(promotionPlan());
+    plans.push(promotionPlan(), onlyInRealmPlan());
     for (const plan of plans) expect(cli(plan)).toBe(renderPlan(plan));
   });
 });
+
+/**
+ * A plan with no change of a realm that has items the file leaves out
+ * (#1839), one of which tries to forge a line.
+ */
+function onlyInRealmPlan(): ImportPlan {
+  const current = state();
+  const app = realmFileClientSchema.parse(APP);
+  return planImport(
+    {
+      ...current,
+      clients: [
+        app,
+        ...current.clients.filter((entry) => entry.client_id === 'old'),
+      ],
+      roles: [{ role: 'admin\nNo change: the file matches the realm.' }],
+    },
+    parseRealmFile({ realm: 'acme', clients: [app], roles: [] })
+  );
+}
 
 /**
  * A promotion's plan (#555): one value selected, four withheld, one with a

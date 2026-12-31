@@ -6,10 +6,13 @@
 /** The SSF version the transmitter conforms to: its metadata's `spec_version`. */
 export const SSF_SPEC_VERSION = '1_0';
 
-/** Push delivery (RFC 8935): the only delivery method the transmitter offers. */
+/** Push delivery (RFC 8935): QAuth POSTs each SET to the receiver's endpoint. */
 export const SSF_PUSH_METHOD = 'urn:ietf:rfc:8935';
 
-/** Poll delivery (RFC 8936): named so a request for it is refused by name. Not offered. */
+/**
+ * Poll delivery (RFC 8936): the receiver asks for its SETs at QAuth's own
+ * address. The method of a stream whose request names none (SSF 1.0 §8.1.1.1).
+ */
 export const SSF_POLL_METHOD = 'urn:ietf:rfc:8936';
 
 /** The verification event (SSF 1.0 §8.1.4.1). */
@@ -45,6 +48,8 @@ export const SSF_PATHS = Object.freeze({
   addSubject: '/ssf/subjects/add',
   removeSubject: '/ssf/subjects/remove',
   verify: '/ssf/verify',
+  /** A poll stream's address is this path and its `stream_id` ({@link pollEndpoint}). */
+  poll: '/ssf/poll',
   /**
    * The transmitter's own JWKS: the realm's SET verification keys
    * (`event_signing`), published apart from the realm JWKS so that no token
@@ -53,6 +58,31 @@ export const SSF_PATHS = Object.freeze({
    */
   jwks: '/ssf/jwks.json',
 });
+
+/** The most SETs one poll answers with, whatever `maxEvents` asks for. */
+export const SSF_POLL_MAX_EVENTS = 100;
+
+/** The most SETs one poll may acknowledge, and the most it may report an error for. */
+export const SSF_POLL_ACKS_MAX = 1000;
+
+/** The longest a poll waits for a SET, in milliseconds. */
+export const SSF_POLL_WAIT_MS = 20_000;
+
+/** The polls that may wait on one stream at once, in one process. */
+export const SSF_POLL_WAITING_PER_STREAM = 2;
+
+/**
+ * How long a signed SET waits for its receiver to acknowledge it, in
+ * milliseconds: seven days. The key that signed it is published at least that
+ * long after it stops signing (`keyLifetimeOf` in the auth server).
+ */
+export const SSF_POLL_SET_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The SETs that may wait on one stream; its further deliveries are held. */
+export const SSF_POLL_SETS_MAX = 10_000;
+
+/** The error class of a SET nobody acknowledged within {@link SSF_POLL_SET_LIFETIME_MS}. */
+export const SSF_NOT_ACKNOWLEDGED = 'not_acknowledged';
 
 /** The most subjects one stream may hold. */
 export const SSF_STREAM_SUBJECTS_MAX = 1000;

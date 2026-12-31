@@ -5,6 +5,7 @@ import {
   type AuthMethod,
   authMethodSecretPaths,
   configMemberAt,
+  hostConfigIssue,
   UPSTREAM_TENANT_PLACEHOLDER,
   upstreamClientAssertionOf,
   type UpstreamOidcPresetOptions,
@@ -76,7 +77,9 @@ export { MAX_UPSTREAM_OIDC_PRESET_ORIGINS } from '@qauth-labs/server-federation'
  * client id, a scope or a URL goes out, and is logged, in the clear), or has
  * the signer sign for another client than `clientAssertions` names. The
  * admin API runs none of a plugin's code, so it takes such a config, and the
- * sign-in refuses it.
+ * sign-in refuses it, with the reason in the log. One of them it sees
+ * without the code (#1840): a config in which a plain member contains a
+ * secret member's value is refused when it is saved or enabled.
  * Everything else is the generic client's, unchanged: discovery, PKCE with
  * S256, `state` and `nonce`, the ID token checks, the callback and its
  * `form_post` bounce, `verify()` and the attributes, under the preset's type.
@@ -288,13 +291,14 @@ export function createUpstreamOidcPresetMethod<TConfig>(
     type,
     display,
     // The preset's own schema, with the checks above: a config that fails
-    // them is refused where the host parses it, at every context. The issues
-    // name no value.
+    // them is refused where the host parses it, at every context. Each
+    // problem is the server's own text and names no value, so the config
+    // error keeps it for the log (#1840).
     configSchema: configSchema.superRefine((config, context) => {
       const resolved = resolve(config);
       if ('problems' in resolved) {
-        for (const message of resolved.problems)
-          context.addIssue({ code: 'custom', message });
+        for (const problem of resolved.problems)
+          context.addIssue(hostConfigIssue(problem));
       }
     }),
     // Discovered endpoints too: the document is the provider's, but a path

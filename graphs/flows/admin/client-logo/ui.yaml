@@ -30,6 +30,9 @@ samples:
   refusal: 'The logo is 4096 by 64 pixels; each side must be 1 to 1024.'
   client: Invoices web
 
+focus:
+  removed: fileField
+
 nodes:
   clientPage:
     type: page
@@ -46,7 +49,7 @@ nodes:
       - client_logo_section.refused
       - client_logo_section.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:483
   sectionHeading:
     type: text
     component: Heading
@@ -87,7 +90,7 @@ nodes:
     tone: info
     text: { key: ClientLogo.refused }
     in: [client_logo_section.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:197
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -96,7 +99,7 @@ nodes:
     tone: danger
     text: { oneOf: [ClientLogo.failedWithTrace, ClientLogo.failed] }
     in: [client_logo_section.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:200
 
   # The logo's row: a group its name labels.
   rowLabel:
@@ -114,7 +117,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:197
+    source: apps/admin-console/src/components/logo-field.tsx:204
   picture:
     type: text
     component: Text
@@ -132,7 +135,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:206
+    source: apps/admin-console/src/components/logo-field.tsx:213
   details:
     type: text
     component: Text
@@ -153,7 +156,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:217
+    source: apps/admin-console/src/components/logo-field.tsx:224
   noneText:
     type: text
     component: Text
@@ -170,7 +173,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:201
+    source: apps/admin-console/src/components/logo-field.tsx:208
   # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
   fileField:
     type: field
@@ -191,7 +194,7 @@ nodes:
         removed,
       ]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:234
+    source: apps/admin-console/src/components/logo-field.tsx:241
   removeButton:
     type: action
     component: Button
@@ -213,7 +216,7 @@ nodes:
         removed,
       ]
     disabledIn: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:246
+    source: apps/admin-console/src/components/logo-field.tsx:254
   savingStatus:
     type: status
     component: Status
@@ -221,7 +224,7 @@ nodes:
     tone: info
     text: { key: ClientLogo.saving }
     in: [uploading, removing]
-    source: apps/admin-console/src/components/logo-field.tsx:256
+    source: apps/admin-console/src/components/logo-field.tsx:264
   savedStatus:
     type: status
     component: Status
@@ -229,7 +232,7 @@ nodes:
     tone: success
     text: { key: ClientLogo.saved }
     in: [saved]
-    source: apps/admin-console/src/components/logo-field.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:268
   removedStatus:
     type: status
     component: Status
@@ -237,7 +240,7 @@ nodes:
     tone: success
     text: { key: ClientLogo.removed }
     in: [removed]
-    source: apps/admin-console/src/components/logo-field.tsx:260
+    source: apps/admin-console/src/components/logo-field.tsx:268
   # Why the browser refused the file: nothing was sent. It stays behind the confirmation of a removal, as the next does.
   fileAlert:
     type: alert
@@ -248,7 +251,7 @@ nodes:
       { oneOf: [ClientLogo.notPng, ClientLogo.tooLarge, ClientLogo.unreadable] }
     when: "said == 'fileRefused'"
     in: [fileRefused, confirmingRemoval]
-    source: apps/admin-console/src/components/logo-field.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:275
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
   # refusal with its code, a console that stopped answering, or a session that ended.
   notMadeAlert:
@@ -270,7 +273,7 @@ nodes:
       }
     when: "said == 'notMade'"
     in: [notMade, confirmingRemoval]
-    source: apps/admin-console/src/components/logo-field.tsx:267
+    source: apps/admin-console/src/components/logo-field.tsx:275
   summary:
     type: text
     component: Text
@@ -286,7 +289,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:271
+    source: apps/admin-console/src/components/logo-field.tsx:279
   docsLink:
     type: action
     component: LinkButton
@@ -305,7 +308,7 @@ nodes:
         saved,
         removed,
       ]
-    source: apps/admin-console/src/components/logo-field.tsx:274
+    source: apps/admin-console/src/components/logo-field.tsx:282
 
   # The confirmation.
   confirmDialog:
@@ -352,8 +355,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # True of Cancel and Escape alone. A confirm disables the button while the logo is removed, and nothing else of the page
-  # takes the focus.
+  # True of Cancel and Escape alone. A confirm disables the button while the logo is removed, and takes it away with the
+  # logo: the file field then takes the focus.
   - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:

@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-28'
+lastVerified: '2026-12-31'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -128,12 +128,31 @@ Read the release's `CHANGELOG.md` entry before you upgrade. These upgrades need
 more:
 
 - the upgrade from 0.1 to 0.2, in the next section;
+- to 0.4.2, a KEK for an `auth-server` container that sets neither `NODE_ENV` nor
+  a KEK, which does not start any more
+  ([The auth-server image runs in production mode](#the-auth-server-image-runs-in-production-mode));
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
+- to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
+  where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
+  ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
+- to 0.4.2, a look at your realm files, where a job runs
+  `qauth realm diff --exit-code`
+  ([The realm drift check counts what only the realm has](#the-realm-drift-check-counts-what-only-the-realm-has));
+- to 0.4.2 too, a look at the host names of the consoles and the developer portal,
+  where one of them also answers plain `http`
+  ([The consoles and the portal tell browsers to use `https`](#the-consoles-and-the-portal-tell-browsers-to-use-https));
+- to 0.4.2 too, a look at an image of your own and at your Compose override
+  files, where one of them writes into a QAuth container
+  ([The images' files belong to root, and Compose starts them read-only](#the-images-files-belong-to-root-and-compose-starts-them-read-only));
+- to 0.4.2 too, a look at the realm files that you import through the admin API,
+  where one lists a client with very many scopes or redirect URIs, or a resource
+  with an `access_token_signing_alg`
+  ([A realm-file import is held to the limits of the single operations](#a-realm-file-import-is-held-to-the-limits-of-the-single-operations));
 - migration 0011 in QAuth's history, at the end of this page.
 
 ## Upgrading from 0.1 to 0.2
@@ -3743,7 +3762,7 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
   new version takes the client id or the assertion issuer from another member: sign-in through it then
   fails, and the log says to configure it. So test a sign-in after the upgrade.
 - **A configure can accept a config the plugin then refuses.** It is checked against the JSON Schema
-  in the manifest. A rule the plugin has only in its code is applied at sign-in, which fails until the
+  in the manifest ([what it refuses](/extend/auth-method-contract/#what-a-configure-refuses)). A rule the plugin has only in its code is applied at sign-in, which fails until the
   config is right, so test a sign-in after each configure.
 - **A configure may ask for a stored secret again where it did not before**: when it writes out a
   member that decides where the secret goes and was left to its default, or sets a secret the plugin
@@ -4375,6 +4394,48 @@ A receiver that adds a user while nodes of both releases run may be answered by
 the previous one, which does not lift the mark. Have it add the user again once
 every node runs the new version.
 
+### A stream without delivery is a poll stream
+
+From 0.4.1 the [SSF transmitter](/operate/ssf-transmitter/) delivers a stream by
+push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is on, except the
+grants at the end of this section: the `api` role needs its own with the transmitter off too.
+
+- A `POST /ssf/stream` or a `PUT /ssf/stream` without `delivery` was refused with
+  `400`. Now it means poll, as SSF 1.0 §8.1.1.1 says. **Before the upgrade,** check that a
+  receiver that wants push names it in both: a `PUT` that leaves `delivery` out turns its push
+  stream into a poll stream, and nothing is pushed to it any more. A `PATCH` without `delivery`
+  changes nothing, as before.
+- Push streams go on as they are.
+- Create a poll stream only once every node runs the new release: an older node cannot deliver to
+  one, and its events end as failed. For the same reason, change a poll stream to push, or delete
+  it, before you go back to an older release.
+- A receiver may keep a poll open for 20 seconds. A proxy in front of QAuth must let a request stay
+  idle for longer ([Timeouts in front of QAuth](/operate/ssf-transmitter/#timeouts-in-front-of-qauth)).
+- A retired event signing key stays in `/ssf/jwks.json` for at least eight days instead of one, since a SET may
+  wait for a poll for seven. It shows where `KEY_RETIRED_RETENTION_DAYS` is below eight (the
+  default is 14), and for the old event key of a realm that moves to a hybrid key set.
+- Migration 0143 adds the table `ssf_poll_sets` and three functions, and lets
+  `ssf_streams.endpoint_url` be empty for a poll stream. It also replaces the function
+  `ssf_subject_events_pending`, which counts a SET that waits as well.
+
+A deployment whose roles connect as one database user needs no new grant, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+applies these after the migration and before the new version starts:
+
+```sql
+GRANT SELECT, DELETE ON TABLE "ssf_poll_sets" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_fail"(uuid, uuid[], text[], bigint) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_requeue"(uuid, bigint) TO <api_role>;
+GRANT SELECT ("stream_id", "expires_at") ON TABLE "ssf_poll_sets" TO <delivery_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) TO <delivery_role>;
+```
+
+Nothing checks the grants at boot. Without those of `api`, its hourly `ssf-poll-set-expiry` job
+fails with `permission denied`, also where the transmitter is off. Where it is on, every poll
+fails, and so do reading the status of any stream, a push stream included, and pausing or disabling
+one. Without those of `delivery`, no event reaches a poll stream: each delivery to one is retried,
+and ends as failed.
+
 ### The `admin` role needs two new grants for admin credentials
 
 Migration 0137 adds the functions `admin_enrolments_withdraw` and
@@ -4689,6 +4750,47 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
   recovery codes. If you converted an export before and have not imported it,
   convert it again.
 
+### Plugin configurations are checked further when you save or enable them
+
+_Only for a deployment that lists packages in `AUTH_METHOD_PLUGINS`._
+
+From 0.4.2 on, the admin API refuses, with `400`, two faults of a sign-in plugin's configuration that
+it stored before ([#1840](https://github.com/qauth-labs/qauth/issues/1840)). It sees both without the plugin's
+code. `plugins.update`, `plugins.enable` and `upstreamProviders.enable` give the same answer:
+
+- **A member the plugin's schema does not name**, such as a mistyped one: `(root): unrecognized_keys`,
+  or the path of the object that holds it. A plugin ignores such a member, and QAuth stored, showed and
+  audited it in the clear. A configure is refused before its approval is filed.
+- **For an upstream provider preset, a plain member that contains the value of a secret one**, such as
+  an address with the client secret in it. The answer names both members. Sign-in through such a
+  provider failed already if the preset uses the member.
+
+**A provider that is on stays on**, also with such a configuration, until somebody saves it, or turns
+it off and on. No step is needed for the upgrade itself.
+
+**After the upgrade,** read each plugin's `config` with `plugins.get` and look for a member the plugin
+does not document. Configure the plugin again without it. If it held a secret, set a new one at the
+provider: the old one is in the audit log and in the approval of that configure. If sign-in needs the
+member, the plugin reads it without naming it in its schema: ask its author for a version that names
+it, and leave the provider on until then.
+
+**Some faults still show only at sign-in**, because only the plugin's code knows them: a rule it
+checks in code, and, for a preset, an issuer or an endpoint that is not the provider's. Test a sign-in
+after each configure. The log now gives the reason of a preset's checks, such as
+`(root): the provider config names its issuer off the preset's origins`, where it said
+`(root): custom`. For a rule of the plugin's own it still says `custom`, since that text may hold a
+value.
+
+### Every answer carries the security headers
+
+From 0.4.2, the auth server also sets its
+[security headers](/operate/browser-security/#response-security-headers-issue-113)
+on the answers that had none, such as the `404` of an unknown path and the `421`
+of an unknown host ([#1854](https://github.com/qauth-labs/qauth/issues/1854)). A
+proxy that adds these headers to error answers itself now sends them twice,
+unless it replaces them, as nginx does with `proxy_hide_header` beside its
+`add_header`.
+
 ### Sign-in requests, first-party apps and wallets
 
 - A person who links an upstream account sees which account at the provider it is,
@@ -4723,6 +4825,398 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### The default realm is not deleted
+
+From 0.4.2 on, `realms.delete` answers `409` for the realm that
+`DEFAULT_REALM_NAME` names, and so does filing an approval for it
+([#1836](https://github.com/qauth-labs/qauth/issues/1836)). Before, it could be
+deleted once the operator realm was split from it, and the next start created it
+again, empty and with new keys, or did not start when another realm had taken
+its host.
+
+The only realm beside the operator realm is not deleted either, whatever the
+settings name. So where the deployment has no third realm, first create one with
+`realms.create`. Then, to delete the former default realm:
+
+1. Set `DEFAULT_REALM_NAME` to the name of another realm and `JWT_ISSUER` to that
+   realm's issuer, on every node. The other settings of the default realm go with
+   it, or the server does not start: take each host of
+   `DEFAULT_REALM_ENDPOINT_HOSTS` (`auth-server` in the Compose file) off the
+   former default realm with `realms.hosts.remove`, or out of the setting, and
+   set or unset `WEBAUTHN_RP_ID` for the new realm's host. Unset the
+   [key variables](#remove-the-key-variables) too, `SESSION_COOKIE_SECRET` among
+   them: the start would import the former default realm's keys into the other
+   realm, or refuse to.
+2. Restart every node. While you do, the nodes' settings differ, so a node starts
+   beside a running one only with `CONFIG_DIGEST_ROLLOUT=true`.
+3. Once no node runs with the old settings, delete the former default realm.
+
+An approval of its deletion that was filed before the upgrade no longer runs. A
+deployment that keeps its default realm has nothing to do. There is no migration.
+
+### The realm drift check counts what only the realm has
+
+From 0.4.2 on, `qauth realm diff --exit-code` also exits 4 when the realm has an
+item that the file leaves out, such as a client that somebody added by hand
+([#1839](https://github.com/qauth-labs/qauth/issues/1839)). Before, it printed
+that the file matches the realm and exited 0. **A scheduled check that is green
+today turns red** when the realm holds such an item in a section that the file
+has. It takes both the server and the CLI of 0.4.2: with an older server the CLI
+says on standard error that the server does not report such items, and counts the
+changes alone.
+
+The output names each item
+([What only the realm has](/operate/realm-file/#what-only-the-realm-has)). Find
+out who added it and why, and **delete it from the realm if it does not belong
+there.** For one that does, there are three ways out:
+
+- put the item in the file; `qauth realm export` writes its entry;
+- leave its whole section out of the file. The check then sees nothing of that
+  section, neither a new item nor a changed value;
+- pass `--partial`, when the file describes only a part of the realm on purpose.
+  The items are still printed and no longer counted, so the check no longer fails
+  for one that somebody adds by hand.
+
+To see them **before the upgrade,** run `qauth realm diff --prune` with the same
+file: every item it would delete is one of them. When the server refuses the file
+instead, the refusal names what the file still uses of an item it leaves out.
+`diff` applies nothing; `qauth realm import --prune` would delete them. There is
+no migration.
+
+### The images' files belong to root, and Compose starts them read-only
+
+From 0.4.2, the program below `/app` belongs to root in all six images, and the
+user that runs it, uid 1001, can only read it. The repository's Compose files
+also start every QAuth service with a read-only file system, `/tmp` in memory, no
+Linux capability and no way to gain one
+([#1844](https://github.com/qauth-labs/qauth/issues/1844),
+[What a QAuth container can do](/operate/docker/#what-a-qauth-container-can-do)).
+A deployment that starts the published images with a configuration of its own
+changes nothing, unless something of yours writes below `/app`. **Before the
+upgrade,** check these:
+
+- **You build an image on top of one of ours.** What it writes below `/app` as
+  the image's user now fails, whether a `RUN` step does it or the running
+  container. Put `USER root` before such a step and `USER nodejs` after it. Have
+  a running container write to `/tmp` or to a volume. A plugin or a KEK adapter
+  copied with `--chown=nodejs:nodejs` still loads; leave the flag out, so that
+  the server cannot change that code either.
+- **You copied `docker-compose.yml`.** Your copy works as before. To get the four
+  settings, take over the `x-qauth-least-privilege` block and the
+  `<<: *qauth-least-privilege` line of each QAuth service, and read the next
+  point.
+- **You run the repository's file with an override file, or a script of yours
+  uses its containers.** Look for three things. A secret or a config that a QAuth
+  service gets from `environment:` or `content:` stops `docker compose up`: give
+  it as a `file:` that uid 1001 alone can read. A path other than `/tmp` that
+  something writes to needs a volume. `docker compose cp` into a QAuth container
+  fails: send the file through `docker compose exec -T` instead.
+
+To give one service its writable file system back, set `read_only: false` for it
+in an override file. There is no migration.
+
+### SSF events name the admin who acted on a person's account
+
+From 0.4.2, a SET about a change an admin made to another person's account has
+the `initiating_entity` `admin`. Until then these said `user`, though an admin
+had acted ([#1842](https://github.com/qauth-labs/qauth/issues/1842)):
+
+- `token-claims-change`, when an admin revoked a person's consent
+  (`consent.revoked`);
+- `credential-change` with the `change_type` `delete`, when an admin removed a
+  person's passkey or authenticator app (`user.credential_removed`);
+- `session-revoked`, when an admin who acts for a person with an act-chain token
+  signed them out through the account API (`user.signed_out`).
+
+A change the person made still says `user`, and one a service account made
+through the admin API still names no `initiating_entity`. **Before the upgrade,** look at each
+receiver that reads `initiating_entity` of these events: one that acts only on
+`user` misses an admin's change afterwards. The stored events do not change, and
+an event recorded before the upgrade and sent after it has the new value
+([Common members](/reference/ssf-events/#common-members)).
+
+### The consoles and the portal tell browsers to use `https`
+
+From 0.4.2, the account console, the admin console and the developer portal send
+`Strict-Transport-Security: max-age=31536000`
+([#1855](https://github.com/qauth-labs/qauth/issues/1855)). Each sends it when
+its public URL (`ACCOUNT_CONSOLE_URL`, `ADMIN_CONSOLE_URL`, `PORTAL_URL`) is
+`https` and names no loopback host. Each has a host of its own, and the auth
+server's header covers only its own host and the hosts below it.
+
+**Browsers remember it.** After the upgrade, a browser that opened one of them
+over `https` does not open that host over plain `http` for a year, or for the
+time you set, counted from its last visit. That holds for every port of the
+host. While it holds, the browser also offers no way past a certificate that is
+not valid. Before you upgrade:
+
+- **Look for plain `http` on the same host name.** A program at
+  `http://admin.example.com:9090`, beside the admin console, stops opening in
+  those browsers. Give it `https` or another name. A redirect from port 80 to
+  `https` is fine.
+- **Start with a short time if you are not sure**, on that app alone, in an
+  override file. Five minutes, for example:
+
+  ```yaml
+  services:
+    admin-console:
+      environment:
+        SECURITY_HSTS_MAX_AGE: 300
+  ```
+
+  Do not put such a value in `.env`. The auth server reads the same settings, so
+  with the repository's `docker-compose.yml` browsers would replace the year they
+  keep for your sign-in host with five minutes too.
+
+- **Look at what you set already.** With that file, a value in `.env` now holds
+  for the three apps too. One that is not valid stops them, with a message that
+  names the setting. A blank `SECURITY_HSTS_MAX_AGE=` is `0`, with which browsers
+  forget the rule: take the line out. A `docker-compose.yml` you copied does not
+  pass the settings on: add both names to the `environment` of the three
+  services, or the apps send the default whatever `.env` says.
+- **Look at your proxy.** When it adds the header for one of these hosts itself,
+  the answer now carries two, and a browser reads only the first. That may be the
+  app's, which is weaker than one with `includeSubDomains` or a longer time. Keep
+  yours with `SECURITY_HSTS_ENABLED=false` on that app's service, or remove it.
+
+To take the rule back, set `SECURITY_HSTS_MAX_AGE=0` on that app's service and
+leave it there until people have come back: a browser forgets the rule at its next
+visit over `https` with a valid certificate. So it does not help when the
+certificate has expired: renew that. `SECURITY_HSTS_ENABLED=false` is not enough,
+and neither is an older version. Both send no new rule, and a browser keeps the
+one it has until its time is over. When the app's host is below the auth server's,
+as `admin.example.com` is below `example.com`, the auth server's rule covers it as
+well, whatever the app sends.
+
+The two consoles now send `X-Frame-Options: DENY` as well. Their
+Content-Security-Policy refused frames already.
+
+There is no migration.
+
+### Errors and authorization redirects carry `no-store`
+
+From 0.4.2, the errors of the auth server and the redirects of
+`/oauth/authorize` carry `Cache-Control: no-store`, and a session cookie that
+does not decode signs the person out instead of answering `500`
+([#1847](https://github.com/qauth-labs/qauth/issues/1847)). You have nothing to
+do.
+
+### A linked wallet follows its account's address
+
+From 0.4.2, a change of the address an account signs in with, by the person or
+by an admin, moves the wallet linked under the old address with it
+([#1853](https://github.com/qauth-labs/qauth/issues/1853)). Until then the
+wallet signed in only under the old address
+([What gets written](/integrate/wallet-login/#what-gets-written)).
+
+Migration 0144 replaces the two functions that change an address, which nodes
+of the previous release call too, and moves the wallets that earlier changes
+left behind. It reads `user_credentials` twice, also where no wallet was ever
+linked, and locks its writes until the migration run commits: sign-ins that
+write nothing there go on, and a change of a password, a passkey's use, a
+registration and a link wait. No role needs a new grant.
+
+After the run, a person who had changed their address signs in with the wallet
+under their address of today, and no longer under the old one. Two kinds of
+wallet stay under an old address, which keeps its next owner from linking one:
+
+- one whose new address another wallet holds, such as the older of two where the
+  person linked again after the change;
+- one of an account whose address was changed while the migration ran: that
+  change waited for the lock, and finished as the previous release does it.
+
+This query lists both. Run it after the upgrade:
+
+```sql
+SELECT w.realm_id, w.user_id, w.id AS credential_id
+FROM user_credentials w
+JOIN user_credentials p ON p.user_id = w.user_id AND p.provider_type = 'password'
+WHERE w.provider_type = 'wallet'
+  AND w.external_sub <> p.external_sub
+  AND w.external_sub NOT LIKE 'isc1:%';
+```
+
+The person removes such a wallet in the account console, or an admin does through
+the [admin API](/operate/accounts/#manage-accounts-through-the-admin-api). The
+person then links it again, unless the account has another at its address.
+
+### The auth-server image runs in production mode
+
+From 0.4.2, the `auth-server` image sets `NODE_ENV=production`, as the images of
+the ceremony app, the consoles and the portal did already
+([#1843](https://github.com/qauth-labs/qauth/issues/1843)). Until then it set
+nothing, so a container that was started without the variable ran in development
+mode. There, a server without a KEK wraps its keys with the development KEK that
+QAuth's repository publishes. **A container that sets neither `NODE_ENV` nor a
+KEK does not start with the new image**, unless its `SERVICE_ROLES` leave out the
+signer, the one role that has a KEK. Its log says:
+
+```text
+KEK or KEK_PATH must be set when NODE_ENV=production; the development KEK is not allowed there.
+```
+
+A container that sets `NODE_ENV` changes nothing, and QAuth's Compose files set
+it. A run from source stays in development mode, and the migration runner reads
+no `NODE_ENV`. To see what yours does, **before the upgrade,** run
+`docker exec <container> node -p process.env.NODE_ENV`: it prints `undefined`
+where the variable is not set.
+
+A container that never set it, with a KEK or without, also changes in this:
+
+- With `CORS_ORIGIN` unset, no browser origin is allowed. Every origin was. List
+  the origins of your browser apps there.
+- The Swagger UI at `/docs` is off, unless `ENABLE_SWAGGER=true`.
+- The server does not start with a `SESSION_COOKIE_SECRET` that QAuth's examples
+  published. [Replacing the cookie key](/operate/keys/#replacing-the-cookie-key)
+  says how to set a new one.
+- Where the admin API runs, the server does not start with a plain `http`
+  `ADMIN_API_BASE_URL`, unless it and `ADMIN_API_HOST` both name loopback.
+- A realm whose `mail.provider` is `mock` counts as one that cannot send mail.
+  The sign-in pages offer no password reset and refuse an account whose address
+  is not verified, and an admin can mail no invitation and no sign-in link. Each
+  boot warns about the realm. The log says that a mail was not delivered,
+  without its link, as it did before without the variable.
+- `LOG_PRETTY` has no effect.
+- The operator's commands in the image, such as `node keys-create.js`, inherit
+  the mode. One that opens or makes a key needs the server's KEK.
+
+Nodes of one release compare `NODE_ENV` when they start, so give every node the
+same value. During a rolling upgrade between two published releases a node only
+warns. Images that you build yourself without `QAUTH_VERSION` all count as one
+release: a new node refuses to start beside one in development mode. Set
+`CONFIG_DIGEST_ROLLOUT=true` on the new nodes until the last old one is gone.
+
+A server without a KEK has two ways on.
+
+**A trial that holds no real accounts:** set `NODE_ENV=development`. The server
+starts as before, on the same keys. One thing differs from a container without
+the variable: the log shows each mail to a realm on `mock`, with its address and
+the start of its text. Leave `LOG_PRETTY` unset: since 0.4.0 the image holds no
+pretty printer, and in development mode the server does not start with it.
+
+**A deployment that keeps its data:** give it a KEK of its own, as follows.
+
+#### Move the keys away from the development KEK
+
+Do not only set a new KEK: the server then starts and `/health` answers `ok`, but
+it opens none of its stored keys, and `/ready` fails its `kek` check. Move the
+keys first. The server is down from step 1 to step 4.
+
+1. Stop every node of the auth server. Back up the database and run the
+   migration runner of the new version, as in the
+   [upgrade procedure](#upgrade-procedure).
+2. [Make a KEK](/operate/keys/#the-kek), and keep a copy of it apart from the
+   database backups.
+3. Run `keys-rewrap.js` of the new image **once**, with the server's own
+   environment, here in `qauth.env`. Production mode refuses the development KEK
+   as `KEK_PREVIOUS` too, so this one run sets `NODE_ENV=development`:
+
+   ```bash
+   # sudo, since the KEK's file belongs to the image's user, uid 1001.
+   export KEK="$(sudo cat ~/qauth-secrets/qauth-kek)"
+   # The development KEK, as the repository publishes it.
+   export KEK_PREVIOUS="$(printf 'qauth-dev-kek-never-in-prod-0001' | base64)"
+
+   docker run --rm --network <network> --env-file qauth.env \
+     -e NODE_ENV=development -e KEK -e KEK_PREVIOUS \
+     --entrypoint node ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
+     keys-rewrap.js --from 6267b2b0f65b5cf4
+   ```
+
+   `6267b2b0f65b5cf4` is the development KEK's reference, the same in every
+   deployment. The command moves the keys of every realm, says that it is safe
+   to remove `KEK_PREVIOUS`, and exits `0`. Do not go on until it has: a run that
+   was cut off is run again
+   ([Rotating the KEK](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)),
+   and one that says the keys are wrapped under `6267b2b0f65b5cf4` already got no
+   new KEK.
+   Where the roles have database users of their own, it needs the tables'
+   owner's.
+
+4. Start the new version with the new KEK as `KEK` or `KEK_PATH`, and with
+   neither `KEK_PREVIOUS` nor `NODE_ENV`. `/ready` answers `200`. The keys are the
+   same, so tokens and sessions go on.
+
+#### Replace the keys after the move
+
+The move changes what wraps a key, not the key. Whoever could read the database
+before the move, or reads a backup from before it, can open every key that the
+store held then, whatever its state. Delete the backups you no longer need, and
+guard the rest like the keys. Then give every realm new keys.
+
+**If nobody else can have read them,** start a
+[manual rotation](/operate/keys/#manual-rotation) of each purpose, the
+token-signing keys first. It goes on without an interruption. Where a `next` key
+waits already, the rotation makes no new one, and that key was in the store at
+the move: rotate the purpose once more when it signs.
+
+**If somebody else may have,** treat every key as leaked:
+
+1. **The cookie key.** In the default realm, replace it
+   [twice, with a restart after each](/operate/keys/#replacing-the-cookie-key):
+   the second time drops the leaked key. In another realm only a manual rotation
+   replaces it, and a cookie made with the leaked key is accepted until that
+   key's retention ends, about three weeks later by default.
+   [Sign that realm out](/reference/admin-api/#realm-sessions) then.
+2. **The keys that sign tokens.** Write down every key that the realm's
+   `/.well-known/jwks.json` lists, and its state from the console's
+   [Keys page](/operate/keys/#keys-in-the-admin-api-and-the-console) or the table
+   `realm_keys`. Retire each of them
+   [at once](/operate/keys/#emergency-retirement), the `next` ones first, then the
+   `active` and the `retired` ones, with `node keys-retire.js --kid <kid> --yes`,
+   and `--realm <name>` for a realm other than the default one. A run takes a
+   key's post-quantum partners with it, and new keys sign in place of the active
+   ones. The tokens they signed are refused, and people sign in again. A `next`
+   key that you leave signs later, and a `retired` one still verifies.
+3. **The data-at-rest key, and what it seals.** Start a manual rotation. Once the
+   new key is active, after 7 days by default, replace the secrets the old one
+   sealed, where they come from: the mail password, the client secrets of upstream
+   providers, the secrets of plugins and of event destinations. The secrets of
+   authenticator apps are among them: remove each person's app
+   (`users.totp.delete`), and have them set up a new one.
+4. **The others.** Rotate the event-signing key, and the OID4VP response and agent
+   wrapping keys where a realm has them, by a manual rotation. Replace each
+   webhook's signing secret (`webhooks.rotateSecret`), and each key that a
+   provider issued, such as Apple's
+   ([Replacing the key](/operate/keys/#replacing-the-key)).
+
+In steps 1, 3 and 4 too, a `next` key that waited at the move is a leaked key.
+Where there was one, rotate the purpose once more when it signs, and count from
+the key that was made after the move.
+
+### `auth-server:keys:create` records each key and needs the owner's database user
+
+From 0.4.2, the command records each key it creates in the realm's events and in
+its admin audit log, and stores no key when it cannot
+([Adding a key](/operate/keys/#adding-a-key-auth-serverkeyscreate)). Where the
+roles have database users of their own, the signer's user may not write the audit
+log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
+owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
+deployment with one database user changes nothing.
+
+### A realm-file import is held to the limits of the single operations
+
+From 0.4.2, an import through the admin API, by the `qauth` command line, the
+admin console or a promotion from a sandbox, answers `422` to two things that it
+applied before ([#1851](https://github.com/qauth-labs/qauth/issues/1851)). The
+dry run refuses them too, so `qauth realm diff` exits 1:
+
+- **a value that `clients.create` refuses**, on a client the import creates or in
+  a member it changes: more than 50 scopes or redirect URIs, or a scope with a
+  space in it, which no request could ever name. Shorten the list, or correct the
+  scope;
+- **a resource whose `access_token_signing_alg` the realm holds no active key
+  of**, when the import registers it or changes its algorithm. The token endpoint
+  answered `server_error` for each of its tokens. Create the key first; the
+  refusal names the command.
+
+What a realm holds already stays, and a file that leaves it as it is is applied
+as before. To see what a file asks for **before the upgrade,** look for these two
+in it: an older server's dry run does not name them. `db:seed-oauth-clients` on
+the host does not change
+([The limits an import is held to](/reference/realm-file/#the-limits-an-import-is-held-to)).
+There is no migration.
 
 ## Upgrading within 1.x
 

@@ -250,48 +250,48 @@ entries:
     to: passkeys
     how: link
     label: Nav.passkeysLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:242
+    source: apps/account-console/src/components/sign-in-methods.tsx:244
   - from: security # "Set up an authenticator app" without one, "Manage the authenticator app" with one
     to: authenticatorApp
     how: link
     label: Nav.authenticatorAppLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:266
+    source: apps/account-console/src/components/sign-in-methods.tsx:268
   - from: security # once the account has a passkey, an app or codes left
     to: recoveryCodes
     how: link
     label: Nav.recoveryCodesLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:279
+    source: apps/account-console/src/components/sign-in-methods.tsx:281
   - from: security # once something is linked, or the realm offers a provider or wallet sign-in (#1507)
     to: linkedSignIns
     how: link
     label: Nav.linkedSignInsLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:291
+    source: apps/account-console/src/components/sign-in-methods.tsx:293
   - from: passkeys
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:599
+    source: apps/account-console/src/components/sign-in-methods.tsx:601
   - from: authenticatorApp
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:599
+    source: apps/account-console/src/components/sign-in-methods.tsx:601
   - from: recoveryCodes
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:599
+    source: apps/account-console/src/components/sign-in-methods.tsx:601
   - from: linkedSignIns
     to: security
     how: link
     label: Nav.backToSecurity
-    source: apps/account-console/src/components/sign-in-methods.tsx:599
+    source: apps/account-console/src/components/sign-in-methods.tsx:601
   # The sign-in and security section's way to the account deletion page, and back (#692).
   - from: security
     to: deleteAccount
     how: link
     label: Nav.deleteAccountLink
-    source: apps/account-console/src/components/sign-in-methods.tsx:541
+    source: apps/account-console/src/components/sign-in-methods.tsx:543
   - from: deleteAccount
     to: security
     how: link
@@ -306,12 +306,12 @@ entries:
     to: passkeys
     how: link
     label: Nav.addPasskey
-    source: apps/account-console/src/components/recovery-codes.tsx:200
+    source: apps/account-console/src/components/recovery-codes.tsx:220
   - from: recoveryCodes
     to: authenticatorApp
     how: link
     label: Nav.setUpAuthenticatorApp
-    source: apps/account-console/src/components/recovery-codes.tsx:203
+    source: apps/account-console/src/components/recovery-codes.tsx:223
   # An account that signs in with linked sign-ins alone is told to add a passkey first (#1507).
   - from: linkedSignIns
     to: passkeys

@@ -647,8 +647,8 @@ and `Cache-Control: public, max-age=3600`.
 Experimental, off by default. With `SSF_TRANSMITTER_ENABLED=true`, a realm whose
 `ssf_transmitter_enabled` is on is an
 [OpenID Shared Signals Framework 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
-transmitter: receivers create a stream and QAuth pushes Security Event Tokens
-(RFC 8417) to it (RFC 8935). With the switch off none of these routes exists;
+transmitter: receivers create a stream and get its Security Event Tokens
+(RFC 8417) by push (RFC 8935) or by poll (RFC 8936). With the switch off none of these routes exists;
 for a realm whose own switch is off they answer the `404` of a route that does
 not exist, before the request is validated.
 [SSF transmitter](/operate/ssf-transmitter/) covers setting one up.
@@ -665,6 +665,7 @@ not exist, before the request is validated.
 | `POST /ssf/subjects/add`               | Add an RFC 9493 subject: `200`; `403` for an unrelated user.                |
 | `POST /ssf/subjects/remove`            | Remove one: `204`.                                                          |
 | `POST /ssf/verify`                     | Ask for a verification event: `204`; `429` within 10 seconds of the last.   |
+| `POST /ssf/poll/{stream_id}`           | Acknowledge and fetch a poll stream's SETs; waits up to 20 seconds for one. |
 
 The SET keys are published only at `/ssf/jwks.json`, never in the realm JWKS at
 `/.well-known/jwks.json`, so a resource server that skips the `typ` check cannot
@@ -675,7 +676,9 @@ its own stream; another `stream_id`, or a stream deleted meanwhile, answers
 `404`. The verification interval is per receiver. A paused stream holds its
 events without spending attempts and sends them within 30 seconds of being
 enabled. In `delivery_status`, an endpoint refused or not reached reads
-`destination_unreachable`. Delivery is push only. `default_subjects` is `NONE`:
+`destination_unreachable`. A request without `delivery` means poll, whose address QAuth
+sets and returns as `endpoint_url` (see
+[Poll for events](/operate/ssf-transmitter/#poll-for-events)). `default_subjects` is `NONE`:
 a stream receives events only about the subjects its receiver added, and its
 verification events. `events_supported` lists the CAEP, RISC and QAuth-defined
 events QAuth's security events are sent as; [SSF events](/reference/ssf-events/)
@@ -690,7 +693,7 @@ stream management statuses but defines no error body, so these routes are not
 OAuth protocol endpoints. `400` is `validation_error` for a body or query the
 schema refuses and `bad_request` for a request the protocol refuses, with the
 reason in `detail` (`endpoint_url is refused`, a transmitter-supplied member that
-does not match, poll delivery); `401` is `unauthorized` for a request with no
+does not match, an address of its own for a poll stream); `401` is `unauthorized` for a request with no
 token, with a bare `WWW-Authenticate: Bearer` challenge, and `invalid_access_token`
 or `access_token_expired` for a token that was refused, with
 `error="invalid_token"` in the challenge; `403` is
