@@ -1327,9 +1327,82 @@ jobs:
           -e DATABASE_URL='postgresql://qauth:qauth_ci_password@localhost:5432/qauth'
           "$MIGRATION_IMAGE"
 
+      # The image runs in production mode unless the container sets another
+      # (#1843, ADR-019 Decision 9). With neither NODE_ENV nor a KEK the server
+      # must stop and name the KEK. In development mode it would start, and
+      # wrap its keys with the development KEK this repository publishes.
+      - name: Without NODE_ENV and a KEK, the server refuses to start
+        timeout-minutes: 2
+        run: |
+          set -uo pipefail
+          output="$(timeout 90 docker run --rm \
+            --name "$CONTAINER-no-kek" \
+            --network host \
+            -e DATABASE_URL='postgresql://qauth:qauth_ci_password@localhost:5432/qauth' \
+            -e REDIS_URL='redis://localhost:6379/0' \
+            -e JWT_ISSUER='http://localhost:3000' \
+            -e EMAIL_FROM_ADDRESS='noreply@qauth.dev' \
+            "$IMAGE" 2>&1)" && status=0 || status=$?
+          if [ "$status" -eq 0 ] || [ "$status" -eq 124 ]; then
+            echo "::error::the server did not refuse to start without NODE_ENV and a KEK (exit ${status})"
+            printf '%s\n' "$output" | tail -n 40
+            exit 1
+          fi
+          if ! grep -F 'KEK or KEK_PATH must be set' <<< "$output"; then
+            echo "::error::the server stopped (exit ${status}), but its error does not name the KEK"
+            printf '%s\n' "$output" | tail -n 40
+            exit 1
+          fi
+
+      # A trial may still ask for development mode, and then needs no KEK. It
+      # gets a database and a Redis database of its own, since its keys are
+      # wrapped with the development KEK. The Swagger UI is on in this mode only.
+      - name: With NODE_ENV=development, the server runs in development mode
+        timeout-minutes: 3
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URL: postgresql://qauth:qauth_ci_password@localhost:5432/qauth_development
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error::$1"
+            docker logs "$CONTAINER-development" 2>&1 | tail -n 40
+            exit 1
+          }
+          docker exec "$POSTGRES_CONTAINER" createdb -U qauth qauth_development
+          docker run --rm --network host -e DATABASE_URL "$MIGRATION_IMAGE"
+          docker run -d \
+            --name "$CONTAINER-development" \
+            --network host \
+            -e NODE_ENV=development \
+            -e DATABASE_URL \
+            -e REDIS_URL='redis://localhost:6379/1' \
+            -e JWT_ISSUER='http://localhost:3000' \
+            -e EMAIL_FROM_ADDRESS='noreply@qauth.dev' \
+            "$IMAGE"
+          healthy=''
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER-development")" != "true" ]; then
+              fail "the server stopped with NODE_ENV=development and no KEK"
+            fi
+            case "$(curl -fsS --max-time 5 http://localhost:3000/health || true)" in
+              *'"status":"ok"'*) healthy=yes; break ;;
+            esac
+            sleep 2
+          done
+          [ -n "$healthy" ] || fail "the server did not report healthy with NODE_ENV=development"
+          log="$(docker logs "$CONTAINER-development" 2>&1)"
+          grep -F 'wrapped with the published development KEK' <<< "$log" ||
+            fail "with NODE_ENV=development and no KEK, the server does not say that it uses the development KEK"
+          docs="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:3000/docs || true)"
+          [ "$docs" = 200 ] || fail "with NODE_ENV=development, GET /docs answered ${docs}, expected 200"
+          docker rm -f "$CONTAINER-development"
+
       - name: Start auth-server container
         run: |
           set -euo pipefail
+          # NODE_ENV is not passed: the image's own production mode starts with
+          # a KEK (#1843).
           # No signing key is passed: a fresh deployment generates its key
           # set on first boot, with hybrid signing on by default (#1195), and
           # seals it in the realm key store with the KEK. The KEK is ephemeral
@@ -1337,7 +1410,6 @@ jobs:
           docker run -d \
             --name "$CONTAINER" \
             --network host \
-            -e NODE_ENV=production \
             -e HOST=0.0.0.0 \
             -e PORT=3000 \
             -e LOG_LEVEL=debug \
@@ -1449,7 +1521,7 @@ jobs:
 
       - name: Stop container
         if: always()
-        run: docker rm -f "$CONTAINER" || true
+        run: docker rm -f "$CONTAINER" "$CONTAINER-no-kek" "$CONTAINER-development" || true
 
   # Black-box wire suite — the guard for the wire promise (#450, ADR-018 §5).
   #
