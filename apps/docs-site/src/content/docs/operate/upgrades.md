@@ -4734,7 +4734,11 @@ From 0.4.2 on, `realms.delete` answers `409` for the realm that
 ([#1836](https://github.com/qauth-labs/qauth/issues/1836)). Before, it could be
 deleted once the operator realm was split from it, and the next start created it
 again, empty and with new keys, or did not start when another realm had taken
-its host. To delete it:
+its host.
+
+The only realm beside the operator realm is not deleted either, whatever the
+settings name. So where the deployment has no third realm, first create one with
+`realms.create`. Then, to delete the former default realm:
 
 1. Set `DEFAULT_REALM_NAME` to the name of another realm and `JWT_ISSUER` to that
    realm's issuer, on every node. The other settings of the default realm go with
