@@ -33,7 +33,10 @@ import { EVENT_OPERATION_IDS } from './operations';
  *   and a reader that compares them does not learn whether the server moved.
  *
  * A release before 0.4.2 answered the plain position. A reader may have stored
- * one, so it is read as before; the page it gets answers a sealed cursor.
+ * one, so it is read as before; the page it gets answers a sealed cursor. The
+ * plain form is read for that upgrade alone, and has to go in a later release:
+ * nothing authenticates it, so a reader can still make positions up and find
+ * by trial where its own events stand between the two counters.
  */
 
 /** The context a cursor is sealed under. A stored cursor names it: it never changes. */

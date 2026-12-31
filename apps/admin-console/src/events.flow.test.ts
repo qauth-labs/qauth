@@ -54,6 +54,7 @@ const PLAIN = {
   token: 'valid',
   caller: 'viewer',
   query: 'valid',
+  cursor: 'plain',
   typeCursor: 'issued',
   category: 'admin',
   filters: 'none',

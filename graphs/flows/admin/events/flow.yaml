@@ -245,12 +245,12 @@ initial: idle
 states:
   idle:
     title: Wait for a read of the realm's events
-    source: apps/auth-server/src/app/admin/events/routes.ts:333
+    source: apps/auth-server/src/app/admin/events/routes.ts:375
     on:
       CALL:
         target: guardingToken
         say: 'an admin client sends GET /admin/v1-rc.0/realms/<realmId>/events, /event-types or /event-retention'
-        source: apps/auth-server/src/app/admin/events/routes.ts:59
+        source: apps/auth-server/src/app/admin/events/routes.ts:68
       OPEN_PAGE:
         target: readingDescriptions
         say: "a signed-in admin opens the console's /user-events or /admin-events, with filters, a cursor or an event in its query or none"
@@ -305,7 +305,7 @@ states:
       Fastify checks them before the handler's hooks run. events.list takes limit, cursor and its filters: type
       (repeated, at most 50), category, subject, client, from, to, actor, ip and target; eventTypes.list takes limit,
       cursor and category; eventRetention.get, the realm id alone.
-    source: apps/auth-server/src/app/admin/events/routes.ts:88
+    source: apps/auth-server/src/app/admin/events/routes.ts:97
     always:
       - guard: queryMalformed
         target: validation_error.query
@@ -332,25 +332,25 @@ states:
       - guard: opensCursor
         target: openingCursor
         say: 'events.list, from a sealed cursor'
-        source: apps/auth-server/src/app/admin/events/routes.ts:442
+        source: apps/auth-server/src/app/admin/events/routes.ts:204
       - guard: listsEvents
         target: readingStream
         say: 'events.list, from its start or from a position in the plain form'
-        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:86
+        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:89
       - guard: listsTypes
         target: startingTypeList
         say: 'eventTypes.list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:337
+        source: apps/auth-server/src/app/admin/events/routes.ts:379
       - target: readingOldest
         say: 'eventRetention.get'
-        source: apps/auth-server/src/app/admin/events/routes.ts:381
+        source: apps/auth-server/src/app/admin/events/routes.ts:423
 
   openingCursor:
     title: Open the cursor the query names
     description: >-
       An earlier read of this realm answered it: the store's position, encrypted with the realm's data_at_rest key.
       The signer opens it only in that realm and only as a cursor of events.list.
-    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:89
+    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:92
     invoke: { external: signer }
     on:
       DONE:
@@ -359,7 +359,7 @@ states:
       FAIL.refusedCursor:
         target: invalid_cursor.not_this_realm
         say: "it does not open: it was changed, or another realm's read answered it"
-        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:96
+        source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:99
       FAIL.unavailable:
         target: service_unavailable.no_signer
         say: 'the signer cannot be reached'
@@ -397,13 +397,13 @@ states:
       Encrypted with the realm's data_at_rest key and padded to one length, so the cursor shows neither the counters it
       holds nor how large they are. Every answer has a new text, also when the position did not move. A realm that holds
       no data_at_rest key has no cursor to answer: the call fails.
-    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:62
+    source: apps/auth-server/src/app/admin/events/sealed-cursor.ts:65
     invoke: { external: signer }
     on:
       DONE:
         target: events_listed
         say: 'the signer answers the cursor'
-        source: apps/auth-server/src/app/admin/events/routes.ts:454
+        source: apps/auth-server/src/app/admin/events/routes.ts:486
       FAIL.unavailable:
         target: service_unavailable.no_signer
         say: 'the signer cannot be reached'
@@ -416,25 +416,25 @@ states:
     description: >-
       The registry's types, of the category the query names or of both, in the registry's order; a page starts after
       the type its cursor names.
-    source: apps/auth-server/src/app/admin/events/routes.ts:360
+    source: apps/auth-server/src/app/admin/events/routes.ts:402
     always:
       - guard: foreignTypeCursor
         target: invalid_cursor.type_list
         say: 'the cursor does not parse, another list issued it, or it names no type of the list'
-        source: apps/auth-server/src/app/admin/events/routes.ts:284
+        source: apps/auth-server/src/app/admin/events/routes.ts:326
       - target: event_types_listed
         say: 'the page starts at the list, or after the type its cursor names'
-        source: apps/auth-server/src/app/admin/events/routes.ts:364
+        source: apps/auth-server/src/app/admin/events/routes.ts:406
 
   readingOldest:
     title: Read the time of the oldest user event and admin event the realm holds
-    source: apps/auth-server/src/app/admin/events/routes.ts:398
+    source: apps/auth-server/src/app/admin/events/routes.ts:440
     invoke: { external: eventStore }
     on:
       DONE:
         target: event_retention_read
         say: 'the store answers the oldest of each, or that it holds none'
-        source: apps/auth-server/src/app/admin/events/routes.ts:403
+        source: apps/auth-server/src/app/admin/events/routes.ts:445
       FAIL.server:
         target: server_error.retention
         say: 'the store fails'
@@ -542,7 +542,7 @@ states:
   events_listed:
     type: final
     title: Answer a page of the realm's events
-    source: apps/auth-server/src/app/admin/events/routes.ts:454
+    source: apps/auth-server/src/app/admin/events/routes.ts:486
     response:
       status: 200
       headers:
@@ -559,7 +559,7 @@ states:
   event_types_listed:
     type: final
     title: Answer a page of the event types QAuth records
-    source: apps/auth-server/src/app/admin/events/routes.ts:364
+    source: apps/auth-server/src/app/admin/events/routes.ts:406
     response:
       status: 200
       headers:
@@ -574,7 +574,7 @@ states:
   event_retention_read:
     type: final
     title: Answer how long the realm keeps its events, and the oldest of each it holds
-    source: apps/auth-server/src/app/admin/events/routes.ts:403
+    source: apps/auth-server/src/app/admin/events/routes.ts:445
     response:
       status: 200
       headers:
@@ -710,7 +710,7 @@ states:
   invalid_cursor.type_list:
     type: final
     title: Refuse a cursor the event type list did not issue
-    source: apps/auth-server/src/app/admin/events/routes.ts:284
+    source: apps/auth-server/src/app/admin/events/routes.ts:326
     response:
       status: 400
       body:

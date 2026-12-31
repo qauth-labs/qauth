@@ -7,7 +7,11 @@ import {
   type EventCategory,
   SCHEMA_BASE_URL,
 } from '@qauth-labs/shared-events';
-import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -24,6 +28,7 @@ import {
 import { InvalidCursorError } from '../../helpers/api-request-errors';
 import {
   type EventStreamFilters,
+  type EventStreamPage,
   readEventStream,
 } from '../../helpers/event-stream';
 import { pathIdSchema } from '../path-id';
@@ -53,6 +58,10 @@ import { openEventCursor, sealEventCursor } from './sealed-cursor';
  * - `nextCursor` is never `null`, the one exception to the list shape of
  *   #506: a stream has no last page. The filters never move it. It is the
  *   store's position, sealed for the realm (`sealed-cursor.ts`, #1868).
+ * - The page is read in the route's `preHandler`, after the pipeline's stages
+ *   and before the transaction the call's audit row commits in: the signer,
+ *   which opens and seals the cursor, may be another host, and a handler waits
+ *   on none while it holds its connection (`../handler-scope.ts`).
  */
 
 /** The path of a realm's events, as the admin listener routes it. */
@@ -169,6 +178,39 @@ const eventPageSchema = streamPageSchema(eventItemSchema).meta({
   description:
     'A page of the realm’s events, oldest first, and the cursor to read on from. nextCursor is never null: a page with no event still answers where to read on from.',
 });
+
+/** Each call's page, read before its transaction and answered by its handler. */
+const pages = new WeakMap<
+  FastifyRequest,
+  { readonly items: EventStreamPage['items']; readonly nextCursor: string }
+>();
+
+/**
+ * The preHandler of `events.list`: open the cursor, read the page and seal
+ * the position to read on from, with no database connection held while the
+ * signer is asked.
+ *
+ * @throws {InvalidCursorError} on a cursor this realm's read did not answer
+ * @throws {CursorExpiredError} on one older than an event retention deleted
+ */
+async function readEventPage(request: FastifyRequest): Promise<void> {
+  const { server } = request;
+  const realmId = requestAdminCaller(request).targetRealm.id;
+  const query = request.query as z.infer<typeof eventQuerySchema>;
+  const { items, nextPosition } = await readEventStream(
+    server.repositories.events,
+    {
+      realmId,
+      from: await openEventCursor(server, realmId, query.cursor),
+      limit: query.limit,
+      filters: filtersOf(query),
+    }
+  );
+  pages.set(request, {
+    items,
+    nextCursor: await sealEventCursor(server, realmId, nextPosition),
+  });
+}
 
 /**
  * An IP address as events record it (`eventRequest` in the event contract):
@@ -421,6 +463,7 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
     EVENTS_PATH,
     {
       config: { operation: operation.id },
+      preHandler: readEventPage,
       schema: {
         ...operationSchemaExtensions(operation),
         'x-qauth-stability': 'experimental',
@@ -437,21 +480,10 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const realmId = requestAdminCaller(request).targetRealm.id;
-      const { limit, cursor } = request.query;
-      const from = await openEventCursor(request.server, realmId, cursor);
-      const { items, nextPosition } = await readEventStream(
-        request.server.repositories.events,
-        { realmId, from, limit, filters: filtersOf(request.query) },
-        adminTransaction(request)
-      );
-      const nextCursor = await sealEventCursor(
-        request.server,
-        realmId,
-        nextPosition
-      );
+      const page = pages.get(request);
+      if (page === undefined) throw new Error('The events were not read');
       reply.header('cache-control', 'no-store');
-      return { items, nextCursor };
+      return page;
     }
   );
 };
